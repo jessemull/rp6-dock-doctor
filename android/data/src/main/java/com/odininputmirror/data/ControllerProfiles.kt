@@ -1,0 +1,119 @@
+package com.odininputmirror.data
+
+import com.odininputmirror.domain.model.Binding
+import com.odininputmirror.domain.model.ControlRef
+import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.GamepadRole
+import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.model.MappingSlot
+import com.odininputmirror.domain.model.mappingSlots
+import com.odininputmirror.domain.profile.ControllerIdentity
+import com.odininputmirror.domain.profile.Layout
+import com.odininputmirror.domain.profile.ProfileSource
+import com.odininputmirror.domain.profile.Remaps
+import com.odininputmirror.domain.profile.ResolvedProfile
+import com.odininputmirror.domain.profile.SdlMapping
+import com.odininputmirror.domain.profile.compileBindings
+import com.odininputmirror.domain.profile.identitySources
+import com.odininputmirror.domain.profile.migrateLegacy
+import com.odininputmirror.domain.profile.resolveGamepadProfile
+import com.odininputmirror.domain.repository.InputDeviceRepository
+import com.odininputmirror.domain.repository.MappingRepository
+import com.odininputmirror.domain.repository.ProfileRepository
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * The binding table for whichever controller is about to be mirrored, worked out fresh each push.
+ *
+ * Reads the live layouts, carries an old-editor mapping over once, picks the profile in force and
+ * compiles it with the user's remaps. Nothing it computes is stored except what the user made, so a
+ * database refresh, a new firmware twin or a different bus is picked up by the next push.
+ */
+internal class ControllerProfiles(
+    private val databaseLines: () -> Sequence<String>,
+    private val devices: InputDeviceRepository,
+    private val profiles: ProfileRepository,
+    private val legacy: MappingRepository,
+    private val warn: (String) -> Unit = {},
+) {
+    // The bundled database cannot change while the app runs, so one lookup per pad is enough.
+    private val databaseHits = ConcurrentHashMap<ControllerIdentity, Pair<String, SdlMapping>>()
+    private val databaseMisses: MutableSet<ControllerIdentity> = ConcurrentHashMap.newKeySet()
+
+    // What the last push resolved for each pad, for the controller card and the wizard's prefill.
+    private val lastResolved = ConcurrentHashMap<MappingKey, ResolvedProfile>()
+
+    /** The profile source the last push used for [key]; null before any push could resolve one. */
+    fun lastSource(key: MappingKey): ProfileSource? = lastResolved[key]?.source
+
+    /** The whole profile the last push used for [key]. */
+    fun lastProfile(key: MappingKey): ResolvedProfile? = lastResolved[key]
+
+    fun bindingsFor(key: MappingKey, sourcePath: String): ControllerMapping {
+        // Without either layout nothing can be resolved honestly: forward everything untouched, and
+        // leave migration for a push that can see both.
+        val target = devices.targetTraits() ?: return ControllerMapping()
+        val read = devices.readNodeLayout(sourcePath) ?: return ControllerMapping()
+        val targetLayout = Layout(target.keys, target.axes)
+        val slots = mappingSlots(target)
+
+        migrateIfNeeded(key, slots, read, targetLayout)
+
+        val resolved = resolveGamepadProfile(
+            read = read,
+            real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
+            target = targetLayout,
+            users = profiles.users(key),
+            database = { database(key) },
+        )
+        lastResolved[key] = resolved
+
+        val named = resolved.mapping?.resolve(resolved.layout ?: read).orEmpty()
+        // Roles the profile does not name still get their own code as a source, so a remap reaches
+        // them too — unless that code already plays another role in the profile.
+        val claimed = named.values.toSet()
+        val unnamed = identitySources(slots).filter { (role, ref) -> role !in named && ref !in claimed }
+        val sources: Map<GamepadRole, ControlRef> = unnamed + named
+        return compileBindings(sources, slots, profiles.remaps(key))
+    }
+
+    // What the old seeder would have written for this pad: the database entry over the REAL pad.
+    private fun databaseDefaultRows(key: MappingKey, slots: List<MappingSlot>): Set<Binding> {
+        val mapping = database(key)?.second ?: return emptySet()
+        val real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) } ?: return emptySet()
+        return compileBindings(mapping.resolve(real), slots, Remaps()).bindings.toSet()
+    }
+
+    private fun database(key: MappingKey): Pair<String, SdlMapping>? {
+        val identity = devices.identity(key) ?: return null
+        databaseHits[identity]?.let { return it }
+        if (identity in databaseMisses) return null
+        val entry = GameControllerDb(databaseLines()).lookup(identity)
+        if (entry == null) {
+            databaseMisses += identity
+            return null
+        }
+        return (entry.name to entry.mapping).also { databaseHits[identity] = it }
+    }
+
+    private fun migrateIfNeeded(key: MappingKey, slots: List<MappingSlot>, read: Layout, target: Layout) {
+        if (profiles.isMigrated(key)) return
+        var old = legacy.get(key)
+        if (read == target && !old.isEmpty) {
+            // On a twin that already speaks the internal layout, the old table was most likely the
+            // database default, seeded and then edited (which cleared the seeded mark). Its default
+            // rows are the very double translation this redesign removes: drop them, and carry over
+            // only what the user added on top.
+            val defaults = databaseDefaultRows(key, slots)
+            old = ControllerMapping(old.bindings.filterNot { it in defaults })
+        }
+        val migrated = migrateLegacy(old, legacy.isSeeded(key), slots, read, target)
+        if (migrated != null) {
+            migrated.profile?.let { profiles.saveUser(key, it) }
+            if (!migrated.remaps.isEmpty) profiles.saveRemaps(key, migrated.remaps)
+            if (migrated.lost > 0) warn("Migrating ${key.value}: ${migrated.lost} binding(s) could not be carried over")
+        }
+        profiles.markMigrated(key, migrated?.lost ?: 0)
+        legacy.clear(key)
+    }
+}

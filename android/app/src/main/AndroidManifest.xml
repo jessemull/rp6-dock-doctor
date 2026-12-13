@@ -1,0 +1,67 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- The supervisor's foreground-service notification is the only place its state is reported.
+         This handheld's firmware posts it without the permission, but stock Android 13+ blocks
+         notifications outright for a target-33+ app that never declares it, so a stricter device
+         would hide the status entirely. Declared (and requested at launch) so the app does not
+         depend on one vendor's leniency. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:name=".MainApplication"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- specialUse instead of dataSync: Android 14+ forbids launching dataSync FGS from a
+             BOOT_COMPLETED receiver (silently killing the boot autostart) and Android 15 caps
+             dataSync at ~6h/day, which a permanent supervisor would exceed. specialUse has
+             neither restriction and is the intended type for this kind of device-integration
+             service that fits no predefined category. -->
+        <service
+            android:name=".InputMirrorSupervisorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Supervises a controller input mirror daemon for docked handheld play; must run whenever the device is docked, with no user interaction." />
+        </service>
+
+        <!-- Hands the diagnostics report to whatever app the user shares it with. Not exported: a
+             receiving app gets a one-off read grant on the single file it was given. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.diagnostics"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/diagnostics_paths" />
+        </provider>
+
+        <receiver
+            android:name=".InputMirrorBootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

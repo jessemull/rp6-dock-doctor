@@ -1,0 +1,65 @@
+# Builds the e2e harness and pushes it to the connected device.
+#
+# The suite runs ON the handheld (it needs the real evdev stack and the real PServerBinder), so both
+# the synthetic gamepad and the runner have to live there. Everything lands in /data/local/tmp,
+# which `shell` owns and can execute from.
+
+$ErrorActionPreference = "Stop"
+
+$SkillRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
+$Source = Join-Path $SkillRoot "scripts/vgamepad.c"
+$OutDir = Join-Path $SkillRoot "build"
+$Output = Join-Path $OutDir "vgamepad"
+$Runner = Join-Path $SkillRoot "scripts/e2e.sh"
+$Latency = Join-Path $SkillRoot "scripts/latency.sh"
+
+# The NDK: ANDROID_NDK_HOME when set, otherwise the newest one Android Studio installed. Compared as
+# versions, not strings, so 100.x would still beat 99.x.
+if (-not $env:ANDROID_NDK_HOME) {
+    $Candidate = Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\ndk" -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -as [version] } |
+        Sort-Object { [version]$_.Name } -Descending |
+        Select-Object -First 1
+    if ($null -eq $Candidate) {
+        throw "ANDROID_NDK_HOME is not set and no NDK was found under $env:LOCALAPPDATA\Android\Sdk\ndk"
+    }
+    $env:ANDROID_NDK_HOME = $Candidate.FullName
+    Write-Host "Using NDK $($Candidate.Name)"
+}
+
+$Clang = Join-Path $env:ANDROID_NDK_HOME "toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android23-clang.cmd"
+if (-not (Test-Path $Clang)) {
+    throw "Could not find clang at $Clang"
+}
+
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+& $Clang -O2 -Wall -Wextra -std=c11 -D_GNU_SOURCE $Source -o $Output
+if ($LASTEXITCODE -ne 0) {
+    throw "vgamepad build failed with exit code $LASTEXITCODE"
+}
+
+# adb reports progress on stderr even when it succeeds. With $ErrorActionPreference = "Stop",
+# Windows PowerShell 5.1 turns that stderr into a terminating error whenever it is captured (any
+# host but a plain console), so the first push "failed" and the rest never ran. Judge adb by its
+# exit code instead, and show its output only when it really failed.
+function Invoke-Adb {
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$AdbArgs)
+    $Previous = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $Out = & adb @AdbArgs 2>&1
+    } finally {
+        $ErrorActionPreference = $Previous
+    }
+    if ($LASTEXITCODE -ne 0) {
+        $Out | ForEach-Object { Write-Host $_ }
+        throw "adb $($AdbArgs -join ' ') failed with exit code $LASTEXITCODE"
+    }
+}
+
+Invoke-Adb push $Output /data/local/tmp/vgamepad
+Invoke-Adb push $Runner /data/local/tmp/e2e.sh
+Invoke-Adb push $Latency /data/local/tmp/latency.sh
+Invoke-Adb shell chmod 755 /data/local/tmp/vgamepad /data/local/tmp/e2e.sh /data/local/tmp/latency.sh
+
+Write-Host "Harness ready on device: /data/local/tmp/{vgamepad,e2e.sh,latency.sh}"

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Docking Enhancer</string>
+    <string name="mirror_on_notice">Docking Enhancer activated</string>
+    <string name="mirror_off_notice">Docking Enhancer deactivated</string>
+</resources>
