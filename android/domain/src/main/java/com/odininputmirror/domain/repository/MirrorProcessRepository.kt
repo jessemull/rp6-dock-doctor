@@ -78,4 +78,7 @@ interface MirrorProcessRepository {
 
     /** Drop anything left in the capture log, so a new wizard run starts from a clean slate. */
     fun clearCaptures()
+
+    /** Write a single control-fifo line to the running daemon (rumble, reload, capture, …). */
+    fun sendControlFifoCommand(command: String): Boolean
 }

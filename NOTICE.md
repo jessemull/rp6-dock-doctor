@@ -1,10 +1,19 @@
 # Notices and attributions
 
-Docking Enhancer (Odin Input Mirror)
-Copyright (C) 2026 Ezequiel-CE
+Dock Pad Swap
+Copyright (C) 2026 Jesse Mull and contributors
 
 This program is free software, distributed under the terms of the GNU General
 Public License v2.0. See [LICENSE](LICENSE) for the full text.
+
+## Upstream
+
+This project is a hard fork of **Docking Enhancer (Odin Input Mirror)**
+by Ezequiel-CE (https://github.com/Ezequiel-CE/Docking-Enhancer), licensed
+under the GNU General Public License v2.0.
+
+Docking Enhancer (Odin Input Mirror)
+Copyright (C) 2026 Ezequiel-CE
 
 ## Third-party techniques and code
 

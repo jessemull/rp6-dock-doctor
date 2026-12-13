@@ -151,6 +151,8 @@ internal class InputMirrorFiles(
 
         target.setReadable(true, false)
         target.setExecutable(true, false)
+        // Drop any hash cached against the previous installed bytes (app update / re-extract).
+        installedShaCache = null
         return target
     }
 

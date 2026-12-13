@@ -124,6 +124,7 @@ class ControllerTestControllerTest {
         override fun healOrphanedHideNodes() = Unit
         override fun applyLiveSettings(settings: MirrorSettings, mapping: ControllerMapping) = true
         override fun appliedConfigGeneration(): Long? = 0L
+        override fun sendControlFifoCommand(command: String): Boolean = true
     }
 
     private companion object {

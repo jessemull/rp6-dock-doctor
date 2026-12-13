@@ -31,6 +31,7 @@ class GetMirrorStatusUseCase(
             manualExternalId = settings.manualExternalId,
             favoriteExternalId = settings.favoriteExternalId,
             favoriteExternalName = settings.favoriteExternalName,
+            masterEnabled = settings.masterEnabled,
         )
     }
 }

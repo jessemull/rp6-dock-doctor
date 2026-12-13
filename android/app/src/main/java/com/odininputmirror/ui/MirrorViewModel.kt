@@ -62,6 +62,10 @@ data class MirrorUiState(
     // telling that owner their device "doesn't have it" would be flatly wrong.
     val serviceUnresponsive: Boolean = false,
     val virtualMouse: Boolean = false,
+    val padMode: String? = null,
+    val slotSummary: List<String> = emptyList(),
+    val hookEventLog: List<String> = emptyList(),
+    val masterEnabled: Boolean = true,
 ) {
     // On a recognised handheld (e.g. Odin) the native layer flags the internal controller by
     // hardware signature and locks it. Otherwise the internal defaults to the first detected
@@ -318,6 +322,10 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 profileSource = externalDevice?.mappingKey?.let(graph::profileSource),
                 migrationLost = externalDevice?.mappingKey?.let(graph.profileRepository::migrationLost) ?: 0,
                 message = buildStatusMessage(status, available),
+                padMode = status.padMode,
+                slotSummary = status.slotSummary,
+                hookEventLog = status.hookEventLog,
+                masterEnabled = status.masterEnabled,
             )
         }
     }

@@ -43,6 +43,17 @@
                 android:value="Supervises a controller input mirror daemon for docked handheld play; must run whenever the device is docked, with no user interaction." />
         </service>
 
+        <service
+            android:name=".DockPadSwapTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_mirror"
+            android:label="@string/qs_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Hands the diagnostics report to whatever app the user shares it with. Not exported: a
              receiving app gets a one-off read grant on the single file it was given. -->
         <provider

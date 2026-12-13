@@ -12,7 +12,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.odininputmirror.BuildConfig
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.InputMirrorSupervisorService
+import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.pack.buildSlotSummary
+import com.odininputmirror.data.pack.installedEmulatorPacks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +35,7 @@ data class SettingsUiState(
     // What the last action did, in words, or null before the first one.
     val result: String? = null,
     val resultIsError: Boolean = false,
+    val dockPad: DockPadSettingsUiState = DockPadSettingsUiState(),
 )
 
 /**
@@ -44,6 +49,126 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            refreshDockPad()
+            MirrorStateStore.snapshot.collect { refreshDockPad() }
+        }
+    }
+
+    fun setMasterEnabled(enabled: Boolean) = persist { graph.settingsRepository.setMasterEnabled(enabled) }
+
+    fun setSystemExtrasEnabled(enabled: Boolean) = persist { graph.settingsRepository.setSystemExtrasEnabled(enabled) }
+
+    fun toggleSystemExtra(id: String, enabled: Boolean) = persist {
+        val settings = graph.settingsRepository.getSettings()
+        val next = if (enabled) {
+            (settings.enabledSystemExtraIds + id).distinct()
+        } else {
+            settings.enabledSystemExtraIds.filter { it != id }
+        }
+        graph.settingsRepository.setEnabledSystemExtraIds(next)
+    }
+
+    fun setConnectDebounceMs(ms: Long) = persist { graph.settingsRepository.setConnectDebounceMs(ms) }
+
+    fun setDisconnectDebounceMs(ms: Long) = persist { graph.settingsRepository.setDisconnectDebounceMs(ms) }
+
+    fun setRumbleEnabled(enabled: Boolean) = persist { graph.settingsRepository.setRumbleEnabled(enabled) }
+
+    fun setRumbleStrength(strength: Int) = persist { graph.settingsRepository.setRumbleStrength(strength) }
+
+    fun toggleEmulatorHook(packageName: String, enabled: Boolean) = persist {
+        val settings = graph.settingsRepository.getSettings()
+        val next = if (enabled) {
+            (settings.hookPackageNames + packageName).distinct()
+        } else {
+            settings.hookPackageNames.filter { it != packageName }
+        }
+        graph.settingsRepository.setHookPackageNames(next)
+    }
+
+    fun movePadPriority(id: String, delta: Int) = persist {
+        val settings = graph.settingsRepository.getSettings()
+        val devices = graph.getConnectedDevices()
+        val externals = devices.filter { !it.isInternal && it.stableId != null }
+        val ids = (if (settings.padPriorityIds.isEmpty()) {
+            externals.mapNotNull { it.stableId }
+        } else {
+            settings.padPriorityIds
+        }).toMutableList()
+        val index = ids.indexOf(id)
+        if (index < 0) return@persist
+        val target = index + delta
+        if (target !in ids.indices) return@persist
+        val tmp = ids[index]
+        ids[index] = ids[target]
+        ids[target] = tmp
+        graph.settingsRepository.setPadPriorityIds(ids)
+    }
+
+    fun testRumble() = run("Rumble test failed") {
+        val settings = graph.settingsRepository.getSettings()
+        val ok = graph.rumbleBridge.triggerTestRumble(strengthPercent = settings.rumbleStrength)
+        wakeSupervisor()
+        if (ok) "Sent test rumble command to the mirror fifo." else "Mirror is not running or fifo unavailable."
+    }
+
+    private fun persist(action: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            action()
+            wakeSupervisor()
+            refreshDockPad()
+        }
+    }
+
+    private suspend fun refreshDockPad() {
+        val settings = graph.settingsRepository.getSettings()
+        val devicePack = graph.packLoader.loadDevicePack()
+        val installed = installedEmulatorPacks(appContext.packageManager, graph.packLoader)
+        val snapshot = MirrorStateStore.snapshot.value
+        val devices = snapshot?.devices ?: emptyList()
+        val status = snapshot?.status
+        val priorityIds = if (settings.padPriorityIds.isEmpty()) {
+            devices.filter { !it.isInternal && it.stableId != null }.mapNotNull { it.stableId }
+        } else {
+            settings.padPriorityIds
+        }
+        val labels = priorityIds.mapIndexed { index, stableId ->
+            val name = devices.firstOrNull { it.stableId == stableId }?.name ?: stableId
+            PadPriorityRow(
+                id = stableId,
+                label = name,
+                canMoveUp = index > 0,
+                canMoveDown = index < priorityIds.lastIndex,
+            )
+        }
+        val dock = DockPadSettingsUiState(
+            masterEnabled = settings.masterEnabled,
+            systemExtrasEnabled = settings.systemExtrasEnabled,
+            enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
+            systemExtras = devicePack?.systemExtras.orEmpty(),
+            connectDebounceMs = settings.connectDebounceMs,
+            disconnectDebounceMs = settings.disconnectDebounceMs,
+            rumbleEnabled = settings.rumbleEnabled,
+            rumbleStrength = settings.rumbleStrength,
+            hookPackageNames = settings.hookPackageNames.toSet(),
+            installedEmulators = installed.map { EmulatorHookRow(it.displayName, it.packageName) },
+            padPriorityLabels = labels,
+            padMode = status?.padMode,
+            slotSummary = status?.slotSummary ?: buildSlotSummary(devices, settings),
+            hookEventLog = status?.hookEventLog.orEmpty(),
+            busy = _state.value.working,
+        )
+        _state.update { it.copy(dockPad = dock) }
+    }
+
+    private fun wakeSupervisor() {
+        val intent = android.content.Intent(appContext, InputMirrorSupervisorService::class.java)
+        appContext.startForegroundService(intent)
+        MirrorStateStore.wake()
+    }
 
     /** Write a fresh report to the cache and hand back a shareable uri for it. */
     fun prepareShare(onReady: (Uri) -> Unit) = run("Could not build the report") {
