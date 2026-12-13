@@ -1,6 +1,8 @@
 package com.odininputmirror.domain.model
 
 data class MirrorSettings(
+    // Master off: when false the supervisor stands down completely (no mirror, no hooks).
+    val masterEnabled: Boolean = true,
     val source: String? = null,
     val target: String? = null,
     val sourceGuid: String? = null,
@@ -36,4 +38,19 @@ data class MirrorSettings(
     // The nodes the running mirror was told to hide. A mirror on the right pad but hiding the wrong
     // set (the firmware twinned or untwinned it meanwhile) still has to be restarted.
     val startedHideNodes: List<String> = emptyList(),
+    // Extra player slots the running daemon was launched with (slot, source path, hide nodes).
+    val startedExtraPads: List<ExtraPadSlot> = emptyList(),
+    // How long to wait after the last display event before acting (see InputMirrorSupervisorService).
+    val connectDebounceMs: Long = 300L,
+    val disconnectDebounceMs: Long = 750L,
+    // Manual TV/handheld choice while docked; cleared when the display disconnects.
+    val manualModeOverride: PadMode? = null,
+    // Ordered [ControllerDevice.stableId] values for slot assignment (P2–P4 later); empty = discovery order.
+    val padPriorityIds: List<String> = emptyList(),
+    val rumbleEnabled: Boolean = true,
+    val rumbleStrength: Int = 100,
+    // Allowlisted packages HookRunner may touch when hook packs are wired up.
+    val hookPackageNames: List<String> = emptyList(),
+    val systemExtrasEnabled: Boolean = false,
+    val enabledSystemExtraIds: List<String> = emptyList(),
 )

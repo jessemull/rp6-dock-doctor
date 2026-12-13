@@ -1,8 +1,10 @@
 package com.odininputmirror.domain.usecase
 
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.model.SlotAssigner
 import com.odininputmirror.domain.model.selectExternalController
 
 class ResolveAutoMirrorDecisionUseCase {
@@ -47,6 +49,13 @@ class ResolveAutoMirrorDecisionUseCase {
                 AutoMirrorDecision.WaitingForExternalController
             }
 
+        val assignment = SlotAssigner.assign(
+            devices = devices,
+            local = local,
+            playerOne = external,
+            padPriorityIds = settings.padPriorityIds,
+        )
+
         // Hiding the external's framework-visible Odin node is the mirror's default behaviour.
         val request = MirrorStartRequest(
             source = external.path,
@@ -58,6 +67,7 @@ class ResolveAutoMirrorDecisionUseCase {
             virtualMouse = settings.virtualMouse,
             nintendoLayout = local.nintendoLayout,
             hideNodes = listOfNotNull(external.hideNodePath),
+            extraPads = assignment.extraPads,
             configGeneration = settings.configGeneration,
         )
 
@@ -68,7 +78,8 @@ class ResolveAutoMirrorDecisionUseCase {
             // Only a node that should be hidden and was not is a reason to restart. The reverse — a
             // node hidden at start that is no longer asked for — is usually that very node, now out
             // of /dev because we hid it.
-            request.hideNodes.all { it in settings.startedHideNodes }
+            request.hideNodes.all { it in settings.startedHideNodes } &&
+            extraPadsStable(request.extraPads, settings.startedExtraPads, devices)
         // A daemon left over from before an app update is the right mirror running the wrong code:
         // whatever the update fixed in it would only arrive at the next dock. Restarting costs the
         // second of visible controller a restart always does, once per update.
@@ -94,6 +105,40 @@ class ResolveAutoMirrorDecisionUseCase {
             AutoMirrorDecision.Start(request)
         }
     }
+}
+
+/**
+ * Whether the running daemon's extra slots still match what we want.
+ *
+ * A disconnected extra is not a restart: the native poll loop tears that slot down and keeps P1 and
+ * the other extras. A newly joined pad is a restart so it can be passed on the command line.
+ */
+internal fun extraPadsStable(
+    assigned: List<ExtraPadSlot>,
+    started: List<ExtraPadSlot>,
+    devices: List<ControllerDevice>,
+): Boolean {
+    val assignedBySlot = assigned.associateBy { it.slot }
+    for (startedSlot in started) {
+        val stillConnected = devices.any { it.path == startedSlot.source }
+        if (!stillConnected) {
+            continue
+        }
+        val want = assignedBySlot[startedSlot.slot]
+        if (want == null ||
+            want.source != startedSlot.source ||
+            want.hideNodes.toSet() != startedSlot.hideNodes.toSet()
+        ) {
+            return false
+        }
+    }
+    for (want in assigned) {
+        val had = started.find { it.slot == want.slot }
+        if (had == null || had.source != want.source || had.hideNodes.toSet() != want.hideNodes.toSet()) {
+            return false
+        }
+    }
+    return true
 }
 
 sealed class AutoMirrorDecision {

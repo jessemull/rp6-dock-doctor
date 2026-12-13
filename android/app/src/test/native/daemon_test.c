@@ -19,6 +19,7 @@
 #include "../../main/native/hide_nodes.c"
 #include "../../main/native/mapping.c"
 #include "../../main/native/mouse.c"
+#include "../../main/native/multi_pad.c"
 
 static int failures = 0;
 #define CHECK(cond)                                                              \

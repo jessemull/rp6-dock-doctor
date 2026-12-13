@@ -17,6 +17,7 @@
 #include "hide_nodes.h"
 #include "mapping.h"
 #include "mouse.h"
+#include "multi_pad.h"
 
 static volatile sig_atomic_t keep_running = 1;
 static const long long COMBO_HOLD_KILL_APP_MS = 3000;
@@ -31,6 +32,32 @@ static const int HEARTBEAT_MISSING_LIMIT = 5;
 // coalesces a frame's worth of axis+button+SYN events instead of one syscall each. 32 is ample —
 // a single frame rarely exceeds ~10 events; any overflow is drained by the next loop.
 #define EVENT_BATCH_SIZE 32
+
+#define MAX_EXTRA_SOURCE_ARGS 3
+
+struct extra_source_arg {
+    char path[256];
+    int slot;
+    const char *hide_paths[MAX_HIDE_NODES];
+    int hide_count;
+};
+
+static void write_combined_hidden_state(const char *path, const struct hidden_node *primary, int primary_count,
+                                        const struct multi_pad_state *extras) {
+    if (path == NULL) {
+        return;
+    }
+    struct hidden_node all[MAX_HIDE_NODES];
+    int total = primary_count;
+    if (total > MAX_HIDE_NODES) {
+        total = MAX_HIDE_NODES;
+    }
+    if (total > 0 && primary != NULL) {
+        memcpy(all, primary, (size_t)total * sizeof(all[0]));
+    }
+    total += multi_pad_collect_hidden(extras, all + total, MAX_HIDE_NODES - total);
+    write_hidden_state(path, all, total);
+}
 
 // Virtual mouse mode (opt-in via --virtual-mouse). Select+R3 held this long toggles the mode; while
 // on, the grabbed controller drives a self-created uinput pointer instead of the target node. The
@@ -804,7 +831,14 @@ int main(int argc, char **argv) {
     }
 
     if (argc < 3) {
-        fprintf(stderr, "Usage: %s /dev/input/eventSOURCE /dev/input/eventTARGET [--home-as-back] [--combo-hold-kill-app] [--virtual-mouse] [--nintendo-layout] [--hide-node PATH]... [--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--capture-file PATH] [--pid-file PATH] [--heartbeat-file PATH]\n       %s --heal --hidden-state-file PATH\n", argv[0], argv[0]);
+        fprintf(stderr,
+                "Usage: %s /dev/input/eventSOURCE /dev/input/eventTARGET [--home-as-back] [--combo-hold-kill-app] "
+                "[--virtual-mouse] [--nintendo-layout] [--hide-node PATH]... "
+                "[--extra-source PATH --slot N [--extra-hide-node PATH]...]... "
+                "[--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--capture-file PATH] "
+                "[--pid-file PATH] [--heartbeat-file PATH]\n"
+                "       %s --heal --hidden-state-file PATH\n",
+                argv[0], argv[0]);
         return EXIT_FAILURE;
     }
 
@@ -822,6 +856,9 @@ int main(int argc, char **argv) {
     int nintendo_layout = 0;
     const char *hide_paths[MAX_HIDE_NODES];
     int hide_count = 0;
+    struct extra_source_arg extra_sources[MAX_EXTRA_SOURCE_ARGS];
+    int extra_source_count = 0;
+    memset(extra_sources, 0, sizeof(extra_sources));
 
     for (int index = 3; index < argc; index++) {
         if (strcmp(argv[index], "--home-as-back") == 0) {
@@ -880,6 +917,41 @@ int main(int argc, char **argv) {
 
         if (strcmp(argv[index], "--heartbeat-file") == 0 && index + 1 < argc) {
             heartbeat_file_path = argv[++index];
+            continue;
+        }
+
+        if (strcmp(argv[index], "--extra-source") == 0 && index + 1 < argc) {
+            if (extra_source_count < MAX_EXTRA_SOURCE_ARGS) {
+                struct extra_source_arg *arg = &extra_sources[extra_source_count++];
+                strncpy(arg->path, argv[++index], sizeof(arg->path) - 1);
+                arg->path[sizeof(arg->path) - 1] = '\0';
+            } else {
+                index++;
+            }
+            continue;
+        }
+
+        if (strcmp(argv[index], "--slot") == 0 && index + 1 < argc) {
+            if (extra_source_count > 0) {
+                extra_sources[extra_source_count - 1].slot = atoi(argv[++index]);
+            } else {
+                index++;
+            }
+            continue;
+        }
+
+        // Hide nodes for the most recent --extra-source (P1 uses --hide-node).
+        if (strcmp(argv[index], "--extra-hide-node") == 0 && index + 1 < argc) {
+            if (extra_source_count > 0) {
+                struct extra_source_arg *arg = &extra_sources[extra_source_count - 1];
+                if (arg->hide_count < MAX_HIDE_NODES) {
+                    arg->hide_paths[arg->hide_count++] = argv[++index];
+                } else {
+                    index++;
+                }
+            } else {
+                index++;
+            }
             continue;
         }
 
@@ -999,7 +1071,19 @@ int main(int argc, char **argv) {
     for (int i = 0; i < hide_count; i++) {
         hide_node(hide_paths[i], &hidden[i], hide_vendor, source_rdev, target_rdev);
     }
-    write_hidden_state(hidden_state_path, hidden, hide_count);
+    struct multi_pad_state extras;
+    multi_pad_init(&extras, hide_vendor, target_rdev);
+    for (int i = 0; i < extra_source_count; i++) {
+        const struct extra_source_arg *arg = &extra_sources[i];
+        if (arg->slot < EXTRA_SLOT_MIN || arg->slot > EXTRA_SLOT_MAX) {
+            fprintf(stderr, "extra source %s: slot %d out of range\n", arg->path, arg->slot);
+            continue;
+        }
+        if (multi_pad_start_slot(&extras, arg->slot, arg->path, arg->hide_paths, arg->hide_count) != 0) {
+            fprintf(stderr, "extra slot %d on %s failed to start; continuing without it\n", arg->slot, arg->path);
+        }
+    }
+    write_combined_hidden_state(hidden_state_path, hidden, hide_count, &extras);
 
     while (keep_running) {
         int timeout_ms = compute_loop_timeout(&s);
@@ -1028,7 +1112,7 @@ int main(int argc, char **argv) {
         // Watch the source and the control fifo together. Adding the fifo here rather than checking
         // it on a timer is what keeps a settings change effectively instant while leaving the grab,
         // and the forwarding path, completely untouched.
-        struct pollfd fds[2];
+        struct pollfd fds[2 + MAX_EXTRA_PAD_SLOTS];
         memset(fds, 0, sizeof(fds));
         fds[0].fd = s.source_fd;
         fds[0].events = POLLIN;
@@ -1040,6 +1124,9 @@ int main(int argc, char **argv) {
             control_index = 1;
             poll_count = 2;
         }
+        int extra_slot_map[MAX_EXTRA_PAD_SLOTS];
+        int extra_poll_base = poll_count;
+        poll_count += multi_pad_poll_sources(&extras, fds, extra_poll_base, extra_slot_map);
 
         int poll_result = poll(fds, (nfds_t)poll_count, timeout_ms);
         if (poll_result < 0) {
@@ -1100,6 +1187,12 @@ int main(int argc, char **argv) {
         // worst possible answer: the user sees "on" and the pad does nothing. Leaving through the
         // normal shutdown puts the hidden node back and lets the supervisor start a fresh daemon on
         // whatever node the controller comes back as.
+        for (int ei = 0; ei < poll_count - extra_poll_base; ei++) {
+            if (multi_pad_on_source_revents(&extras, extra_slot_map[ei], fds[extra_poll_base + ei].revents)) {
+                write_combined_hidden_state(hidden_state_path, hidden, hide_count, &extras);
+            }
+        }
+
         if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) {
             fprintf(stderr, "source %s went away (revents 0x%x); shutting down\n",
                     source_path, fds[0].revents);
@@ -1180,6 +1273,8 @@ int main(int argc, char **argv) {
             break;
         }
     }
+
+    multi_pad_shutdown(&extras);
 
     // Restore the hidden nodes FIRST — highest-priority cleanup, so a KILL escalation racing this
     // shutdown is least likely to leave them orphaned. Then drop the state file: a clean exit has

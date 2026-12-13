@@ -3,6 +3,7 @@ package com.odininputmirror.data
 import android.content.Context
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 
 class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsRepository {
@@ -30,7 +31,23 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
                 ?.split('\n')
                 ?.filter { it.isNotBlank() }
                 .orEmpty(),
+            startedExtraPads = decodeStartedExtraPads(prefs.getString(KEY_STARTED_EXTRA_PADS, null)),
             configGeneration = prefs.getLong(KEY_CONFIG_GENERATION, 0L),
+            masterEnabled = prefs.getBoolean(KEY_MASTER_ENABLED, true),
+            connectDebounceMs = prefs.getLong(KEY_CONNECT_DEBOUNCE_MS, 300L),
+            disconnectDebounceMs = prefs.getLong(KEY_DISCONNECT_DEBOUNCE_MS, 750L),
+            manualModeOverride = PadMode.fromStorage(prefs.getString(KEY_MANUAL_MODE_OVERRIDE, null)),
+            padPriorityIds = prefs.getString(KEY_PAD_PRIORITY_IDS, null)
+                ?.split('\n')
+                ?.filter { it.isNotBlank() }
+                .orEmpty(),
+            rumbleEnabled = prefs.getBoolean(KEY_RUMBLE_ENABLED, true),
+            rumbleStrength = prefs.getInt(KEY_RUMBLE_STRENGTH, 100).coerceIn(0, 100),
+            hookPackageNames = prefs.getString(KEY_HOOK_PACKAGE_NAMES, null)
+                ?.split('\n')
+                ?.filter { it.isNotBlank() }
+                .orEmpty(),
+            systemExtrasEnabled = prefs.getBoolean(KEY_SYSTEM_EXTRAS_ENABLED, false),
         )
     }
 
@@ -45,6 +62,7 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
             .putString(KEY_SOURCE_GUID, request.sourceGuid)
             .putString(KEY_TARGET_GUID, request.targetGuid)
             .putString(KEY_STARTED_HIDE_NODES, request.hideNodes.joinToString("\n"))
+            .putString(KEY_STARTED_EXTRA_PADS, encodeStartedExtraPads(request.extraPads))
             .putBoolean(KEY_EXPECTED_RUNNING, true)
             .putLong(KEY_STARTED_AT, startedAt)
             .apply()
@@ -130,5 +148,23 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
                 putString(key, guid)
             }
         }.apply()
+    }
+
+    override fun setMasterEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MASTER_ENABLED, enabled).apply()
+    }
+
+    override fun setManualModeOverride(mode: PadMode?) {
+        prefs.edit().apply {
+            if (mode == null) {
+                remove(KEY_MANUAL_MODE_OVERRIDE)
+            } else {
+                putString(KEY_MANUAL_MODE_OVERRIDE, mode.name)
+            }
+        }.apply()
+    }
+
+    override fun clearManualModeOverride() {
+        prefs.edit().remove(KEY_MANUAL_MODE_OVERRIDE).apply()
     }
 }

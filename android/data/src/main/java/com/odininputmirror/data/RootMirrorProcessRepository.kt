@@ -58,6 +58,12 @@ internal class RootMirrorProcessRepository(
         val virtualMouseArg = if (request.virtualMouse) " --virtual-mouse" else ""
         val nintendoLayoutArg = if (request.nintendoLayout) " --nintendo-layout" else ""
         val hideNodeArgs = request.hideNodes.joinToString("") { " --hide-node ${it.shellQuote()}" }
+        val extraPadArgs = request.extraPads.sortedBy { it.slot }.joinToString("") { pad ->
+            buildString {
+                append(" --extra-source ${pad.source.shellQuote()} --slot ${pad.slot}")
+                pad.hideNodes.forEach { append(" --extra-hide-node ${it.shellQuote()}") }
+            }
+        }
         val hiddenStateArg = " --hidden-state-file ${files.hiddenStateFile.absolutePath.shellQuote()}"
         val pidFileArg = " --pid-file ${files.pidFile.absolutePath.shellQuote()}"
         val heartbeatFileArg = " --heartbeat-file ${files.heartbeatFile.absolutePath.shellQuote()}"
@@ -70,7 +76,7 @@ internal class RootMirrorProcessRepository(
         // sends the whole line to /dev/null afterwards, and a redirect INSIDE the group is applied
         // after the group's own, so it wins for the daemon alone.
         val invocation =
-            "nice -n -20 ${binary.absolutePath.shellQuote()} ${request.source.shellQuote()} ${request.target.shellQuote()}$homeAsBackArg$comboHoldKillAppArg$virtualMouseArg$nintendoLayoutArg$hideNodeArgs$hiddenStateArg$configArg$controlFifoArg$captureArg$pidFileArg$heartbeatFileArg"
+            "nice -n -20 ${binary.absolutePath.shellQuote()} ${request.source.shellQuote()} ${request.target.shellQuote()}$homeAsBackArg$comboHoldKillAppArg$virtualMouseArg$nintendoLayoutArg$hideNodeArgs$extraPadArgs$hiddenStateArg$configArg$controlFifoArg$captureArg$pidFileArg$heartbeatFileArg"
         val launch = "{ $invocation >>${files.daemonLogFile.absolutePath.shellQuote()} 2>&1; }"
         files.prepareDaemonLog(
             "=== ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(nowMillis()))} " +
@@ -204,6 +210,9 @@ internal class RootMirrorProcessRepository(
     override fun clearCaptures() {
         files.captureFile.delete()
     }
+
+    override fun sendControlFifoCommand(command: String): Boolean =
+        sendCommand(files.ensureControlFifo(), command.let { if (it.endsWith("\n")) it else "$it\n" })
 
     // The log is append-only and the caller carries the offset, so two presses in quick succession
     // both survive — which a single-value file the daemon rewrote would not manage.
