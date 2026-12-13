@@ -1,0 +1,525 @@
+package com.odininputmirror.data
+
+import android.view.InputDevice
+import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.model.TargetTraits
+import com.odininputmirror.domain.profile.ControllerIdentity
+import com.odininputmirror.domain.profile.Layout
+import com.odininputmirror.domain.repository.InputDeviceRepository
+import java.io.File
+
+internal class AndroidInputDeviceRepository(
+    private val shell: MirrorShell = UnavailableShell,
+    private val pathExists: (String) -> Boolean = { File(it).exists() },
+    private val manualInternalGuidProvider: () -> String? = { null },
+    // Path of the mirror source we may have hidden (its /dev node unlinked). Lets us re-materialise
+    // it from /proc so the UI and auto-mirror logic still see the controller being mirrored.
+    private val hiddenSourcePathProvider: () -> String? = { null },
+    // True only while the mirror is actually running. Gates re-materialisation so a STALE persisted
+    // source (from a prior session, e.g. a real node that never has a /dev entry) is never revived
+    // when nothing is running — which would otherwise block restarting on the live node.
+    private val mirrorRunningProvider: () -> Boolean = { false },
+    private val keyLayouts: KeyLayoutFiles = KeyLayoutFiles(),
+    // The nodes the app asked the mirror to hide. Out of /dev because of us, so the handheld
+    // detection still counts them as present (see HandheldSnapshot).
+    private val hiddenNodesProvider: () -> Set<String> = { emptySet() },
+    // A firmware vendor inferred on an earlier read, remembered so an unlisted handheld is still
+    // recognised with no external pad connected. Written back whenever a read changes it.
+    private val learnedVendorProvider: () -> Int? = { null },
+    private val onLearnedVendorChanged: (Int?) -> Unit = {},
+) : InputDeviceRepository {
+    private fun handheldSnapshot(entries: List<ProcInputEntry>): HandheldSnapshot =
+        HandheldSnapshot(entries, pathExists, hiddenNodesProvider(), learnedVendorProvider())
+
+    /**
+     * What the internal pad can actually receive, straight from the running system: its capability
+     * bitmasks out of /proc, and its Android key layout for what the codes mean. Built fresh per
+     * call — the editor opens rarely, and a cached answer would survive a controller swap.
+     */
+    override fun targetTraits(): TargetTraits? {
+        val procEntries = readProcEntries()
+        val internal = getConnectedControllers().firstOrNull { it.isInternal } ?: return null
+        val entry = procEntries.firstOrNull { it.path == internal.path } ?: return null
+        if (entry.keyBits.isEmpty() && entry.absBits.isEmpty()) {
+            return null
+        }
+        val layout = keyLayouts.resolve(entry.vendorId, entry.productId)
+        return TargetTraits(
+            keys = entry.keyBits,
+            axes = entry.absBits,
+            keyLabels = layout.keyLabels,
+            axisLabels = layout.axisLabels,
+        )
+    }
+
+    // The real pad keeps its /proc entry — bitmasks included — even while its /dev node is hidden,
+    // which is exactly when seeding runs.
+    override fun sourceTraits(key: MappingKey): TargetTraits? {
+        val entries = readProcEntries()
+        val firmwareVendors = handheldSnapshot(entries).firmwareVendors
+        val entry = entries.firstOrNull {
+            it.vendorId !in firmwareVendors &&
+                it.vendorId != 0 &&
+                MappingKey.of(it.vendorId, it.productId) == key
+        } ?: return null
+        if (entry.keyBits.isEmpty() && entry.absBits.isEmpty()) {
+            return null
+        }
+        return TargetTraits(keys = entry.keyBits, axes = entry.absBits)
+    }
+
+    override fun twinTraits(key: MappingKey): TargetTraits? = twinTraits(key, readProcEntries())
+
+    // The real pad's own /proc entry, which keeps its bus, version and name while its node is hidden.
+    override fun identity(key: MappingKey): ControllerIdentity? {
+        val entries = readProcEntries()
+        val firmwareVendors = handheldSnapshot(entries).firmwareVendors
+        val entry = entries.firstOrNull {
+            it.vendorId !in firmwareVendors && it.vendorId != 0 && MappingKey.of(it.vendorId, it.productId) == key
+        } ?: return null
+        return ControllerIdentity(entry.bus, entry.vendorId, entry.productId, entry.version, entry.name)
+    }
+
+    // What the daemon actually reads: the twin when the firmware republished the pad, else the pad.
+    override fun readNodeLayout(path: String): Layout? {
+        val entry = readProcEntries().firstOrNull { it.path == path } ?: return null
+        if (entry.keyBits.isEmpty() && entry.absBits.isEmpty()) return null
+        return Layout(keys = entry.keyBits, axes = entry.absBits)
+    }
+
+    // The twin is a firmware-vendor node under the real pad's name, and not the built-in pad. With
+    // two pads of one name, the pairing by creation order says which twin is this pad's.
+    internal fun twinTraits(key: MappingKey, entries: List<ProcInputEntry>): TargetTraits? {
+        val handheld = handheldSnapshot(entries)
+        val real = entries.firstOrNull {
+            !handheld.isFirmwareVendor(it.vendorId) &&
+                it.vendorId != 0 &&
+                MappingKey.of(it.vendorId, it.productId) == key
+        } ?: return null
+        val twin = entries.firstOrNull { entry ->
+            handheld.isFirmwareVendor(entry.vendorId) &&
+                handheld.builtInProfile(entry.vendorId, entry.productId)?.builtInIdIsReserved != true &&
+                entry.name.equals(real.name, ignoreCase = true) &&
+                pairedRealEntry(entry, entries)?.path == real.path
+        } ?: return null
+        if (twin.keyBits.isEmpty() && twin.absBits.isEmpty()) {
+            return null
+        }
+        return TargetTraits(keys = twin.keyBits, axes = twin.absBits)
+    }
+
+    private fun readProcEntries(): List<ProcInputEntry> =
+        shell.read("cat /proc/bus/input/devices")
+            .split(Regex("\\n\\s*\\n"))
+            .mapNotNull { parseProcInputBlock(it) }
+
+    override fun getConnectedControllers(): List<ControllerDevice> {
+        val procEntries = readProcEntries()
+        rememberLearnedVendor(procEntries)
+
+        val mirroredNames = computeMirroredNames(procEntries)
+
+        val candidates = InputDevice.getDeviceIds()
+            .asSequence()
+            .mapNotNull { id -> InputDevice.getDevice(id) }
+            .filter { device -> isPhysicalGameController(device) }
+            .map { it.toCandidate() }
+            .toList()
+        val framework = resolveControllerDevices(candidates, procEntries, mirroredNames)
+
+        val devices = (framework + hiddenSourceDevice(framework, procEntries))
+            .sortedBy { it.controllerNumber }
+
+        return resolveInternalController(devices, manualInternalGuidProvider())
+    }
+
+    // Once per poll: keep what this read says about an unlisted handheld's vendor. Read before
+    // anything is resolved, so this very poll already uses it.
+    internal fun rememberLearnedVendor(procEntries: List<ProcInputEntry>) {
+        val learned = learnedVendorProvider()
+        val next = handheldSnapshot(procEntries).learnedVendor
+        if (next != learned) {
+            onLearnedVendorChanged(next)
+        }
+    }
+
+    // When the hide-external feature has unlinked the mirror source's /dev node, the framework drops
+    // it from enumeration but its /proc entry persists. Rebuild a ControllerDevice from that entry so
+    // the external is still shown and still treated as present (it hides itself, so hideNodePath is
+    // its own path). Returns empty when the source isn't hidden (present in /dev, already resolved)
+    // or its /proc entry is gone (controller actually disconnected).
+    internal fun hiddenSourceDevice(
+        resolved: List<ControllerDevice>,
+        procEntries: List<ProcInputEntry>,
+    ): List<ControllerDevice> {
+        if (!mirrorRunningProvider()) {
+            return emptyList()
+        }
+        val hiddenSource = hiddenSourcePathProvider() ?: return emptyList()
+        if (resolved.any { it.path == hiddenSource } || pathExists(hiddenSource)) {
+            return emptyList()
+        }
+        val entry = procEntries.firstOrNull { it.path == hiddenSource } ?: return emptyList()
+        return listOf(
+            ControllerDevice(
+                name = entry.name,
+                path = entry.path,
+                guid = guidOf(entry.vendorId, entry.productId),
+                controllerNumber = 0,
+                handlers = entry.handlers,
+                isInternal = false,
+                isKnownInternal = false,
+                hideNodePath = entry.path,
+                // The mirror is running, so this is the path the wizard sees the pad through.
+                mappingKey = resolveMappingKey(entry.name, procEntries),
+                // Same answer the pad got before it was hidden: a favourite being mirrored must still
+                // be recognised as the favourite, or the supervisor would stop it on the next tick.
+                stableId = resolveStableId(entry, procEntries),
+            ),
+        )
+    }
+
+    // Decides which controller is the internal one:
+    //  1. The user's manual pick wins, if its controller is connected — even over a recognised
+    //     signature, so the auto-detection can always be overridden just in case.
+    //  2. Otherwise the built-in pad of a listed (or inferred) handheld, see HandheldProfiles.kt.
+    //  3. Otherwise the first detected controller, assumed to be the always-attached built-in.
+    internal fun resolveInternalController(
+        devices: List<ControllerDevice>,
+        manualGuid: String?,
+    ): List<ControllerDevice> {
+        if (devices.isEmpty()) {
+            return devices
+        }
+
+        val manualMatch = manualGuid?.let { guid -> devices.firstOrNull { it.guid == guid } }
+        if (manualMatch != null) {
+            return devices.map { device -> device.copy(isInternal = device.path == manualMatch.path) }
+        }
+
+        if (devices.any { it.isKnownInternal }) {
+            return devices
+        }
+
+        val first = devices.first()
+        return devices.map { device ->
+            if (device.path == first.path) device.copy(isInternal = true) else device
+        }
+    }
+
+    // Some handhelds (e.g. the Odin) re-expose any active controller as a virtual HID node
+    // carrying the handheld's own vendor id, for game-compatibility reasons. Such a mirrored
+    // node always has a "twin" proc entry with the same name on a real, non-quirk vendor id
+    // (e.g. the actual Bluetooth identity). The genuine internal controller has no such twin,
+    // so this distinguishes it from a mirrored external controller. Only relevant when a
+    // mirroring-quirk device is actually present; otherwise there is nothing to disambiguate.
+    internal fun computeMirroredNames(procEntries: List<ProcInputEntry>): Set<String> {
+        val firmwareVendors = handheldSnapshot(procEntries).firmwareVendors
+        val hasQuirkDevice = procEntries.any { it.vendorId in firmwareVendors }
+        if (!hasQuirkDevice) {
+            return emptySet()
+        }
+        return procEntries
+            .filter { it.vendorId !in firmwareVendors }
+            .map { it.name.lowercase() }
+            .toSet()
+    }
+
+    /**
+     * The identity a saved mapping is keyed on.
+     *
+     * The device we resolve for an external controller is the firmware's quirk twin, and every twin
+     * carries the same vendor:product — so keying a mapping on it would hand the second pad the
+     * first pad's mapping. The real controller keeps its own /proc entry under the same name (its
+     * /dev node is gone, which is why it is filtered out everywhere else), and that entry has its
+     * true vendor:product. Returns null when no such entry exists, which is the normal case for the
+     * internal controller.
+     */
+    internal fun resolveMappingKey(name: String, entries: List<ProcInputEntry>): MappingKey? {
+        val firmwareVendors = handheldSnapshot(entries).firmwareVendors
+        val real = entries.firstOrNull { entry ->
+            entry.vendorId !in firmwareVendors &&
+                entry.vendorId != 0 &&
+                entry.name.lowercase() == name.lowercase()
+        } ?: return null
+        return MappingKey.of(real.vendorId, real.productId)
+    }
+
+    /**
+     * Resolve every framework candidate to its own /dev node.
+     *
+     * Two pads of the same model look identical to the framework and both match the same nodes by
+     * name, so resolving each on its own handed both the first node and one of them vanished from
+     * the list. Each node is given out once instead, in enumeration order on both sides.
+     */
+    internal fun resolveControllerDevices(
+        candidates: List<ControllerCandidate>,
+        entries: List<ProcInputEntry>,
+        mirroredNames: Set<String>,
+    ): List<ControllerDevice> {
+        val taken = mutableSetOf<String>()
+        return candidates.mapNotNull { candidate ->
+            resolveControllerDevice(candidate, entries, mirroredNames, taken)
+                ?.also { taken += it.path }
+        }
+    }
+
+    /**
+     * Which physical controller a node belongs to, for the favourite (see [ControllerDevice.stableId]).
+     *
+     * The node we mirror is usually the firmware's twin, which carries no MAC, serial or port of its
+     * own, so the identity is read off the real pad's /proc entry behind it. Strongest first:
+     *  - `uniq`: the Bluetooth MAC, or the USB serial for a pad that reports one. Kept WITHOUT the
+     *    model: many pads change vendor:product with their mode switch (Switch / D-input / X-input),
+     *    and a favourite must survive that. The MAC or serial alone already names the pad.
+     *  - `phys`: the USB port path. What a 2.4 GHz dongle without a serial is left with — it tells two
+     *    identical dongles apart, but moves with the port: plugged in elsewhere, it is a new pad.
+     *  - the model and name: says nothing two identical pads would not share.
+     */
+    internal fun resolveStableId(source: ProcInputEntry, entries: List<ProcInputEntry>): String {
+        val real = if (handheldSnapshot(entries).isFirmwareVendor(source.vendorId)) {
+            pairedRealEntry(source, entries) ?: source
+        } else {
+            source
+        }
+        val model = String.format("%04x:%04x", real.vendorId, real.productId)
+        return when {
+            real.uniq.isNotBlank() -> "uniq/${real.uniq.lowercase()}"
+            real.phys.isNotBlank() -> "$model/phys/${real.phys}"
+            else -> "$model/name/${real.name.lowercase()}"
+        }
+    }
+
+    /**
+     * The real pad behind a firmware twin.
+     *
+     * With one pad of a given name the answer is simply that pad. With several, the name cannot say
+     * which is which; what can is that the firmware publishes a twin right after the pad it copies
+     * (input69 -> input70), so each twin is paired with the latest real entry created before it.
+     */
+    internal fun pairedRealEntry(twin: ProcInputEntry, entries: List<ProcInputEntry>): ProcInputEntry? {
+        val name = twin.name.lowercase()
+        val handheld = handheldSnapshot(entries)
+        val reals = entries.filter {
+            !handheld.isFirmwareVendor(it.vendorId) && it.vendorId != 0 && it.name.lowercase() == name
+        }
+        if (reals.size <= 1) {
+            return reals.firstOrNull()
+        }
+        val twins = entries
+            .filter {
+                handheld.isFirmwareVendor(it.vendorId) &&
+                    handheld.builtInProfile(it.vendorId, it.productId)?.builtInIdIsReserved != true &&
+                    it.name.lowercase() == name
+            }
+            .sortedBy { it.inputNumber }
+        val unpaired = reals.sortedBy { it.inputNumber }.toMutableList()
+        for (current in twins) {
+            val match = unpaired.lastOrNull { it.inputNumber < current.inputNumber } ?: unpaired.firstOrNull()
+            if (match != null) {
+                unpaired.remove(match)
+            }
+            if (current.path == twin.path) {
+                return match
+            }
+        }
+        return null
+    }
+
+    internal fun resolveControllerDevice(
+        candidate: ControllerCandidate,
+        entries: List<ProcInputEntry>,
+        mirroredNames: Set<String>,
+        taken: Set<String> = emptySet(),
+    ): ControllerDevice? {
+        val normalizedName = candidate.name.lowercase()
+        val handheld = handheldSnapshot(entries)
+        val firmwareVendors = handheld.firmwareVendors
+        fun ProcInputEntry.builtInProfile() = handheld.builtInProfile(vendorId, productId)
+        // A reserved built-in id is never given to a twin by any listed handheld, so the candidate
+        // carrying one is that built-in pad even if this /proc read raced its entry.
+        val candidateHasDistinctInternalId = HANDHELD_PROFILES.any {
+            it.builtInIdIsReserved && it.matchesBuiltInPad(candidate.vendorId, candidate.productId)
+        }
+        val candidates = entries.filter { entry ->
+            if (entry.path in taken || !pathExists(entry.path)) {
+                return@filter false
+            }
+
+            val sameIds = entry.vendorId == candidate.vendorId && entry.productId == candidate.productId
+            // A reserved built-in ID identifies its node even when an external pad shares its name.
+            if (candidateHasDistinctInternalId || entry.builtInProfile()?.builtInIdIsReserved == true) {
+                return@filter sameIds
+            }
+
+            val sameVendorProduct =
+                sameIds &&
+                    candidate.vendorId != 0 &&
+                    candidate.productId != 0 &&
+                    candidate.vendorId !in firmwareVendors &&
+                    entry.vendorId !in firmwareVendors
+            val sameName = entry.name.lowercase() == normalizedName
+            sameVendorProduct || sameName
+        }
+
+        return candidates
+            .sortedWith(
+                compareByDescending<ProcInputEntry> {
+                    candidate.vendorId !in firmwareVendors &&
+                        it.vendorId == candidate.vendorId &&
+                        it.productId == candidate.productId
+                }
+                    .thenByDescending { it.bus == BUS_BLUETOOTH }
+                    .thenByDescending { it.bus == BUS_USB && it.vendorId !in firmwareVendors }
+                    .thenBy { it.builtInProfile() != null }
+                    .thenBy { it.eventNumber }
+            )
+            .firstOrNull()
+            ?.let { entry ->
+                val profile = entry.builtInProfile()
+                val isInternal = profile != null &&
+                    (profile.builtInIdIsReserved || entry.name.lowercase() !in mirroredNames)
+                ControllerDevice(
+                    name = entry.name,
+                    path = entry.path,
+                    guid = candidate.guid,
+                    controllerNumber = candidate.controllerNumber,
+                    handlers = entry.handlers,
+                    isInternal = isInternal,
+                    isKnownInternal = isInternal,
+                    nintendoLayout = isInternal && profile?.nintendoLayoutProductIds?.contains(entry.productId) == true,
+                    hideNodePath = if (isInternal) null else resolveHideNodePath(entry, normalizedName, entries, handheld),
+                    // Only an external controller gets one: the internal pad IS the quirk vendor, so
+                    // it has no separate real entry to point at, and it is never the one remapped.
+                    mappingKey = if (isInternal) null else resolveMappingKey(entry.name, entries),
+                    stableId = if (isInternal) null else resolveStableId(entry, entries),
+                )
+            }
+    }
+
+    // Hide the firmware's copy: either the resolved source itself or its separate twin.
+    private fun resolveHideNodePath(
+        source: ProcInputEntry,
+        normalizedName: String,
+        entries: List<ProcInputEntry>,
+        handheld: HandheldSnapshot,
+    ): String? {
+        if (handheld.isFirmwareVendor(source.vendorId)) {
+            return source.path
+        }
+        val twins = entries.filter { entry ->
+            handheld.isFirmwareVendor(entry.vendorId) &&
+                handheld.builtInProfile(entry.vendorId, entry.productId)?.builtInIdIsReserved != true &&
+                entry.name.lowercase() == normalizedName
+        }
+        twins.firstOrNull { pathExists(it.path) }?.let { return it.path }
+        // A twin still in /proc but out of /dev is one the running mirror hid: it is still the node to
+        // hide, and answering anything else would read as "hide something new" and restart the mirror.
+        if (twins.isNotEmpty()) {
+            return twins.first().path
+        }
+        // No twin: the firmware left this pad on its real node — the Odin republishes only one
+        // external pad at a time, so with two connected the other keeps its own node. That node IS
+        // what games list, so it is the one to hide. Only on a handheld that republishes pads at all:
+        // elsewhere a pad's own node is simply how it is listed, and nothing would ever restore it.
+        return if (entries.any { handheld.isFirmwareVendor(it.vendorId) }) source.path else null
+    }
+
+    internal fun parseProcInputBlock(block: String): ProcInputEntry? {
+        val identityMatch = Regex("I: Bus=([0-9A-Fa-f]+) Vendor=([0-9A-Fa-f]+) Product=([0-9A-Fa-f]+)(?: Version=([0-9A-Fa-f]+))?")
+            .find(block)
+            ?: return null
+        val name = Regex("N: Name=\"([^\"]+)\"").find(block)?.groupValues?.getOrNull(1) ?: return null
+        val handlersLine = Regex("H: Handlers=(.+)").find(block)?.groupValues?.getOrNull(1) ?: return null
+        val eventName = Regex("\\bevent\\d+\\b").find(handlersLine)?.value ?: return null
+        // `[^\n]*`, not `.+`: an empty value is the normal case, and `\s*` would run on into the
+        // next line and read that as the value.
+        val phys = Regex("P: Phys=([^\\n]*)").find(block)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        val uniq = Regex("U: Uniq=([^\\n]*)").find(block)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        val inputNumber = Regex("S: Sysfs=\\S*/input(\\d+)\\s*$", RegexOption.MULTILINE).find(block)
+            ?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+        return ProcInputEntry(
+            name = name,
+            handlers = handlersLine.split(Regex("\\s+")).filter { it.isNotBlank() },
+            path = "/dev/input/$eventName",
+            eventName = eventName,
+            bus = identityMatch.groupValues[1].toInt(16),
+            vendorId = identityMatch.groupValues[2].toInt(16),
+            productId = identityMatch.groupValues[3].toInt(16),
+            version = identityMatch.groupValues[4].toIntOrNull(16) ?: 0,
+            keyBits = capabilityBits(block, "KEY"),
+            absBits = capabilityBits(block, "ABS"),
+            phys = phys,
+            uniq = uniq,
+            inputNumber = inputNumber ?: Int.MAX_VALUE,
+        )
+    }
+
+    private fun capabilityBits(block: String, kind: String): Set<Int> =
+        Regex("B: $kind=(.+)").find(block)?.groupValues?.getOrNull(1)
+            ?.let(::parseCapabilityBits)
+            ?: emptySet()
+
+    private fun isPhysicalGameController(device: InputDevice?): Boolean {
+        device ?: return false
+        if (device.isVirtual) return false
+
+        val sources = device.sources
+        val hasControllerSource =
+            sources.hasSource(InputDevice.SOURCE_GAMEPAD) ||
+                sources.hasSource(InputDevice.SOURCE_JOYSTICK)
+        if (!hasControllerSource) return false
+
+        val hasControllerButtons = device.hasKeys(*CONTROLLER_BUTTONS).any { it }
+        val hasControllerAxes = device.motionRanges.any { range ->
+            CONTROLLER_AXES.contains(range.axis)
+        }
+        return hasControllerButtons || hasControllerAxes
+    }
+
+    internal data class ProcInputEntry(
+        val name: String,
+        val handlers: List<String>,
+        val path: String,
+        val eventName: String,
+        val bus: Int,
+        val vendorId: Int,
+        val productId: Int,
+        val version: Int = 0,
+        val keyBits: Set<Int> = emptySet(),
+        val absBits: Set<Int> = emptySet(),
+        val phys: String = "",
+        val uniq: String = "",
+        // The N of the kernel's inputN, which only grows: the order the devices were created in.
+        val inputNumber: Int = Int.MAX_VALUE,
+    ) {
+        val eventNumber: Int
+            get() = eventName.removePrefix("event").toIntOrNull() ?: Int.MAX_VALUE
+    }
+}
+
+internal data class ControllerCandidate(
+    val name: String,
+    val vendorId: Int,
+    val productId: Int,
+    val controllerNumber: Int,
+    val guid: String,
+)
+
+private fun InputDevice.toCandidate(): ControllerCandidate = ControllerCandidate(
+    name = name,
+    vendorId = vendorId,
+    productId = productId,
+    controllerNumber = controllerNumber,
+    guid = getGuid(),
+)
+
+private fun InputDevice.getGuid(): String = guidOf(vendorId, productId)
+
+// Controller GUID from vendor + product only — matches InputDevice.getGuid() so a device
+// re-materialised from /proc keeps the same identity the framework had assigned it.
+internal fun guidOf(vendorId: Int, productId: Int): String = String.format("%016x%016x", productId, vendorId)
+
+private fun Int.hasSource(source: Int): Boolean = this and source == source
