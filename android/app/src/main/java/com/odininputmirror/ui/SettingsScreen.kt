@@ -203,6 +203,21 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
                 }
             }
 
+            DockPadSettingsSection(
+                state = state.dockPad,
+                onMasterEnabled = viewModel::setMasterEnabled,
+                onConnectDebounce = viewModel::setConnectDebounceMs,
+                onDisconnectDebounce = viewModel::setDisconnectDebounceMs,
+                onRumbleEnabled = viewModel::setRumbleEnabled,
+                onRumbleStrength = viewModel::setRumbleStrength,
+                onSystemExtrasMaster = viewModel::setSystemExtrasEnabled,
+                onToggleSystemExtra = viewModel::toggleSystemExtra,
+                onToggleEmulatorHook = viewModel::toggleEmulatorHook,
+                onTestRumble = { viewModel.testRumble() },
+                onMovePadPriorityUp = { viewModel.movePadPriority(it, -1) },
+                onMovePadPriorityDown = { viewModel.movePadPriority(it, 1) },
+            )
+
             Spacer(Modifier.height(16.dp))
             SettingsSection(
                 title = "Diagnostics",
@@ -280,7 +295,7 @@ private fun shareReport(context: Context, uri: Uri) {
 }
 
 @Composable
-private fun SettingsSection(title: String, description: String, content: @Composable () -> Unit) {
+internal fun SettingsSection(title: String, description: String, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = Modifier
@@ -299,7 +314,7 @@ private fun SettingsSection(title: String, description: String, content: @Compos
 }
 
 @Composable
-private fun StatusLine(label: String, ok: Boolean) {
+internal fun StatusLine(label: String, ok: Boolean) {
     Text(
         text = label,
         color = if (ok) Palette.custom else Palette.danger,
@@ -313,7 +328,7 @@ private fun StatusLine(label: String, ok: Boolean) {
 }
 
 @Composable
-private fun SettingsButton(
+internal fun SettingsButton(
     text: String,
     background: Color,
     onClick: () -> Unit,

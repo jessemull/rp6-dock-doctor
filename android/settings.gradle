@@ -15,7 +15,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "OdinInputMirror"
+rootProject.name = "DockPadSwap"
 include ":app"
 include ":domain"
 include ":data"

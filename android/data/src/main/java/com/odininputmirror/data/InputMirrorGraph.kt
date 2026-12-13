@@ -23,6 +23,10 @@ import com.odininputmirror.domain.usecase.SetManualInternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetVirtualMouseEnabledUseCase
 import com.odininputmirror.domain.usecase.StartMirrorUseCase
 import com.odininputmirror.domain.usecase.StopMirrorUseCase
+import com.odininputmirror.data.pack.DockPadHookOrchestrator
+import com.odininputmirror.data.pack.EmulatorConfigWriters
+import com.odininputmirror.data.pack.PackLoader
+import com.odininputmirror.data.pack.RumbleBridge
 
 class InputMirrorGraph private constructor(context: Context, forceDockMode: Boolean) {
     private val appContext = context.applicationContext
@@ -122,6 +126,13 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
     val setManualExternalController = SetManualExternalControllerUseCase(settingsRepository)
     val setFavoriteExternalController = SetFavoriteExternalControllerUseCase(settingsRepository)
     val resolveAutoMirrorDecision = ResolveAutoMirrorDecisionUseCase()
+
+    val packLoader = PackLoader(appContext)
+    val emulatorConfigWriters = EmulatorConfigWriters(shell)
+    val rumbleBridge = RumbleBridge(processRepository)
+
+    fun dockPadHookOrchestrator(callbacks: DockPadHookOrchestrator.Callbacks): DockPadHookOrchestrator =
+        DockPadHookOrchestrator(appContext, shell, callbacks)
 
     companion object {
         @Volatile

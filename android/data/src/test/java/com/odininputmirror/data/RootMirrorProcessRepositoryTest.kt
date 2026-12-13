@@ -510,6 +510,38 @@ private class FakeSettingsRepository(
     override fun clearManualModeOverride() {
         state = state.copy(manualModeOverride = null)
     }
+
+    override fun setConnectDebounceMs(ms: Long) {
+        state = state.copy(connectDebounceMs = ms)
+    }
+
+    override fun setDisconnectDebounceMs(ms: Long) {
+        state = state.copy(disconnectDebounceMs = ms)
+    }
+
+    override fun setPadPriorityIds(ids: List<String>) {
+        state = state.copy(padPriorityIds = ids)
+    }
+
+    override fun setRumbleEnabled(enabled: Boolean) {
+        state = state.copy(rumbleEnabled = enabled)
+    }
+
+    override fun setRumbleStrength(strength: Int) {
+        state = state.copy(rumbleStrength = strength)
+    }
+
+    override fun setHookPackageNames(packages: List<String>) {
+        state = state.copy(hookPackageNames = packages)
+    }
+
+    override fun setSystemExtrasEnabled(enabled: Boolean) {
+        state = state.copy(systemExtrasEnabled = enabled)
+    }
+
+    override fun setEnabledSystemExtraIds(ids: List<String>) {
+        state = state.copy(enabledSystemExtraIds = ids)
+    }
 }
 
 private class RecordingShell : MirrorShell {

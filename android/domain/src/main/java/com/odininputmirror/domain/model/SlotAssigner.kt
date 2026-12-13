@@ -21,7 +21,11 @@ object SlotAssigner {
                 device.path != local.path &&
                 device.path != playerOne.path &&
                 !device.isSamePhysicalControllerAs(local) &&
-                !device.isSamePhysicalControllerAs(playerOne)
+                !device.isSamePhysicalControllerAs(playerOne) &&
+                // Real BT/USB pads carry a stableId. Firmware twins, virtual mice, and other
+                // republished ghosts do not — and must never become Dock Pad 2–4.
+                !device.stableId.isNullOrBlank() &&
+                !device.name.contains("Virtual Mouse", ignoreCase = true)
         }
         val ordered = orderByPriority(padPriorityIds, others)
         val extras = ordered.take(3).mapIndexed { index, device ->

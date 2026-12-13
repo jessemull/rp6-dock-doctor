@@ -18,4 +18,8 @@ data class MirrorStatus(
     val manualExternalId: String? = null,
     val favoriteExternalId: String? = null,
     val favoriteExternalName: String? = null,
+    val padMode: String? = null,
+    val slotSummary: List<String> = emptyList(),
+    val hookEventLog: List<String> = emptyList(),
+    val masterEnabled: Boolean = true,
 )

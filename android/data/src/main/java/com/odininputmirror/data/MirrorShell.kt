@@ -10,7 +10,7 @@ package com.odininputmirror.data
  * [launchDaemon] to start the long-running mirror. Success/failure that used to be an exit code
  * must become a token in the command's stdout.
  */
-internal interface MirrorShell {
+interface MirrorShell {
     /** True when this backend can actually run privileged commands on this device. */
     val isAvailable: Boolean
 
@@ -46,7 +46,7 @@ internal interface MirrorShell {
  * No-op backend reported as unavailable. Used as the default when no real shell is injected (the
  * graph always injects [PServerShell]); keeps repositories constructible in tests.
  */
-internal object UnavailableShell : MirrorShell {
+object UnavailableShell : MirrorShell {
     override val isAvailable: Boolean = false
     override fun exec(command: String): Boolean = false
     override fun read(command: String): String = ""

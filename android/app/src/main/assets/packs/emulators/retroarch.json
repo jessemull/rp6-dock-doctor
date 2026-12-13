@@ -1,0 +1,19 @@
+{
+  "id": "retroarch",
+  "displayName": "RetroArch",
+  "packageName": "com.retroarch",
+  "restartOnDock": true,
+  "restartOnUndock": true,
+  "configPaths": [
+    "/sdcard/Android/data/com.retroarch/files/retroarch.cfg",
+    "/sdcard/RetroArch/autoconfig/android"
+  ],
+  "dockHooks": [
+    { "type": "forceStop", "package": "@package" }
+  ],
+  "undockHooks": [
+    { "type": "forceStop", "package": "@package" }
+  ],
+  "playerSetupWriter": "retroarch_autoconfig",
+  "playerSetupNote": "Best-effort: document Dock Pad device names; autoconfig varies by core. Prefer force-stop after physical pad swap."
+}

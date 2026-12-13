@@ -2,6 +2,7 @@ package com.odininputmirror.domain.repository
 
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.model.PadMode
 
 interface MirrorSettingsRepository {
     fun getSettings(): MirrorSettings
@@ -28,4 +29,20 @@ interface MirrorSettingsRepository {
      * the supervisor pushes the config when the number it sees differs from the one stored here.
      */
     fun bumpConfigGeneration()
+
+    fun setMasterEnabled(enabled: Boolean)
+
+    fun setManualModeOverride(mode: PadMode?)
+
+    /** Drops a dock-only manual mode pick when the external display goes away. */
+    fun clearManualModeOverride()
+
+    fun setConnectDebounceMs(ms: Long)
+    fun setDisconnectDebounceMs(ms: Long)
+    fun setPadPriorityIds(ids: List<String>)
+    fun setRumbleEnabled(enabled: Boolean)
+    fun setRumbleStrength(strength: Int)
+    fun setHookPackageNames(packages: List<String>)
+    fun setSystemExtrasEnabled(enabled: Boolean)
+    fun setEnabledSystemExtraIds(ids: List<String>)
 }

@@ -320,7 +320,15 @@ class MirrorUseCaseTest {
         )
 
         assertEquals(
-            AutoMirrorDecision.Start(mirrorRequest(source = "/dev/input/event11", sourceGuid = twinGuid)),
+            AutoMirrorDecision.Start(
+                mirrorRequest(
+                    source = "/dev/input/event11",
+                    sourceGuid = twinGuid,
+                    extraPads = listOf(
+                        ExtraPadSlot(slot = 2, source = "/dev/input/event9", sourceGuid = twinGuid),
+                    ),
+                ),
+            ),
             decision,
         )
     }
@@ -350,7 +358,17 @@ class MirrorUseCaseTest {
 
         assertEquals(
             AutoMirrorDecision.Start(
-                mirrorRequest(source = "/dev/input/event11", sourceGuid = "000000000000301c0000000000002dc8"),
+                mirrorRequest(
+                    source = "/dev/input/event11",
+                    sourceGuid = "000000000000301c0000000000002dc8",
+                    extraPads = listOf(
+                        ExtraPadSlot(
+                            slot = 2,
+                            source = "/dev/input/event9",
+                            sourceGuid = "00000000000001110000000000002020",
+                        ),
+                    ),
+                ),
             ),
             decision,
         )
@@ -768,7 +786,17 @@ class MirrorUseCaseTest {
             mirrorRunning = false,
         )
 
-        assertEquals(AutoMirrorDecision.Start(mirrorRequest(source = "/dev/input/event11")), decision)
+        assertEquals(
+            AutoMirrorDecision.Start(
+                mirrorRequest(
+                    source = "/dev/input/event11",
+                    extraPads = listOf(
+                        ExtraPadSlot(slot = 2, source = "/dev/input/event9", sourceGuid = "external-guid"),
+                    ),
+                ),
+            ),
+            decision,
+        )
     }
 
     @Test
@@ -783,7 +811,17 @@ class MirrorUseCaseTest {
             mirrorRunning = false,
         )
 
-        assertEquals(AutoMirrorDecision.Start(mirrorRequest(source = "/dev/input/event11")), decision)
+        assertEquals(
+            AutoMirrorDecision.Start(
+                mirrorRequest(
+                    source = "/dev/input/event11",
+                    extraPads = listOf(
+                        ExtraPadSlot(slot = 2, source = "/dev/input/event9", sourceGuid = "picked"),
+                    ),
+                ),
+            ),
+            decision,
+        )
     }
 
     @Test
@@ -951,6 +989,7 @@ class MirrorUseCaseTest {
         homeAsBack: Boolean = false,
         comboHoldKillApp: Boolean = false,
         virtualMouse: Boolean = false,
+        extraPads: List<ExtraPadSlot> = emptyList(),
     ) = MirrorStartRequest(
         source = source,
         target = target,
@@ -959,6 +998,7 @@ class MirrorUseCaseTest {
         homeAsBack = homeAsBack,
         comboHoldKillApp = comboHoldKillApp,
         virtualMouse = virtualMouse,
+        extraPads = extraPads,
     )
 
     private fun externalController(
@@ -1051,6 +1091,8 @@ private class FakeMirrorProcessRepository(
     override fun clearCaptures() {
         captureCommands += "clear"
     }
+
+    override fun sendControlFifoCommand(command: String): Boolean = true
 }
 
 private class FakeMirrorSettingsRepository(
@@ -1117,6 +1159,38 @@ private class FakeMirrorSettingsRepository(
 
     override fun clearManualModeOverride() {
         state = state.copy(manualModeOverride = null)
+    }
+
+    override fun setConnectDebounceMs(ms: Long) {
+        state = state.copy(connectDebounceMs = ms)
+    }
+
+    override fun setDisconnectDebounceMs(ms: Long) {
+        state = state.copy(disconnectDebounceMs = ms)
+    }
+
+    override fun setPadPriorityIds(ids: List<String>) {
+        state = state.copy(padPriorityIds = ids)
+    }
+
+    override fun setRumbleEnabled(enabled: Boolean) {
+        state = state.copy(rumbleEnabled = enabled)
+    }
+
+    override fun setRumbleStrength(strength: Int) {
+        state = state.copy(rumbleStrength = strength)
+    }
+
+    override fun setHookPackageNames(packages: List<String>) {
+        state = state.copy(hookPackageNames = packages)
+    }
+
+    override fun setSystemExtrasEnabled(enabled: Boolean) {
+        state = state.copy(systemExtrasEnabled = enabled)
+    }
+
+    override fun setEnabledSystemExtraIds(ids: List<String>) {
+        state = state.copy(enabledSystemExtraIds = ids)
     }
 }
 

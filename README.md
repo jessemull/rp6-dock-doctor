@@ -1,141 +1,52 @@
-<div align="center">
+# Dock Pad Swap
 
-<img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="88" alt="Docking Enhancer icon">
+**Dock your Retroid Pocket 6, pick up Bluetooth pads, and play — including local multiplayer — without remapping every emulator.**
 
-# Docking Enhancer
+Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL-2.0), extended for RP6 with:
 
-**Play docked with the controller in your hands — no remapping, no root.**
+- Auto swap when an external display connects / disconnects
+- Manual TV-pad / Handheld toggle (notification, Quick Settings tile, in-app)
+- Players 1–4 (P1 mirrored onto the built-in pad; P2–P4 as stable virtual pads)
+- Rumble passthrough to real controllers
+- Allowlisted emulator restart hooks and optional Retroid system extras
+- Data packs for devices / emulators (no hard-coded lists in logic)
 
-![Android](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)
-![License](https://img.shields.io/badge/license-GPL--2.0-blue)
-![Root](https://img.shields.io/badge/root-not%20required-brightgreen)
+## What this is not
 
-<br>
+It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after undock, reboot with the dock attached (firmware issue).
 
-<img src="docking-enhancer-ui.png" alt="Docking Enhancer" width="820">
+## Requirements
 
-<br><br>
-
-<img src="docking-enhancer-ui-2.png" alt="Controller mapping editor, showing a pad mapped from its bundled profile" width="820">
-
-</div>
-
-## What it does
-
-Dock your handheld to a TV and games still expect its *built-in* controller, not the pad you're
-actually holding — so every session starts with remapping. Docking Enhancer grabs your external
-controller and replays its input onto the internal controller's input device, so everything just
-sees the built-in pad. Nothing to remap, ever.
-
-It runs without root, using a privileged service the stock firmware already ships.
-
-## Features
-
-- **Automatic** — starts on its own while docked, and survives reboots
-- **Fast start** — reacts to the dock and to a controller connecting the moment they happen, instead
-  of waiting for the next status check
-- **On/off notices** — a short "Docking Enhancer activated" / "deactivated" toast whenever the mirror
-  starts or stops, and the firmware's own "controller connected" pop-up is silenced
-- **Favorite controller** — pin one pad with ★ Favorite and it is the only one ever mirrored; while
-  it is away the mirror waits for it instead of grabbing another. Pads are told apart by their real
-  MAC/serial (or USB port), so two of the same model no longer look like one
-- **Hides the external pad** while mirroring, so games see one controller instead of a phantom player 2
-- **Controller setup screen** — **Set up controls** on a pad's card shows it live: test every
-  button and stick, map all buttons in one guided pass driven from the pad itself, swap what any
-  button acts as, or reset to default. Pads the bundled
-  [SDL database](third-party/gamecontrollerdb/NOTICE.md) knows arrive already mapped
-- **Virtual mouse** — Select + R3 turns the pad into a pointer for tapping through Android UI
-- **Home as Back** (a tap; holding Home to power the pad off sends nothing), and **Select + Start** (3s) to close the current app
-- **Nintendo layout aware** — swaps A/B and X/Y when targeting the Odin's Nintendo profile
-- **Gamepad-navigable UI** — set it up without touching the screen
-- **Settings & diagnostics** — the ⚙ gear shows whether the status notification is allowed and
-  exports a troubleshooting report (see [Reporting a problem](#reporting-a-problem))
-- **~0.04 ms of added latency** — a fraction of one 60Hz frame ([measured](docs/TECHNICAL.md#latency))
+- Retroid Pocket 6 (Android 13) with stock `PServerBinder` (no Magisk / root)
+- External display (USB-C hub / dock + HDMI)
+- Bluetooth or USB gamepads
 
 ## Install
 
-1. Download the APK from [Releases](../../releases) and install it (allow "unknown sources" if
-   prompted). It installs over any older version.
-2. Open it once. Check that **Local Controller** shows your handheld's built-in pad — tap the card
-   to fix it if not — then tap **Turn On Automatic Mirror** and allow notifications.
-3. Connect a controller and dock. It takes over on its own.
+1. Download the APK from [Releases](../../releases).
+2. Install, open once, allow notifications, turn on automatic mirror.
+3. Optionally pick pad priority and emulator restart hooks in Settings.
 
-That's the whole setup, and you only do it once.
+## Development
 
-## Supported devices
+```bash
+export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
 
-| Device | Status |
-| --- | --- |
-| **AYN Odin 2 / Portal** | ✅ Tested |
-| **Retroid Pocket 5** | ✅ Tested |
-| **Retroid Pocket 6** | 🟡 Supported, untested |
-| **AYN Odin 2 Mini** | ❌ Not supported ([why](docs/TECHNICAL.md#the-odin-2-mini)) |
-| Other handhelds with `PServerBinder` | 🟡 Likely to work, untested |
+# App
+./android/gradlew -p android :app:assembleDebug
+adb install -r ./android/app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.jessemull.dockpadswap/com.odininputmirror.MainActivity
 
-### Adding a handheld
-
-Every supported handheld is one line in the profile table in
-[`HandheldProfiles.kt`](android/data/src/main/java/com/odininputmirror/data/HandheldProfiles.kt),
-built only from what `/proc/bus/input/devices` shows with an external pad connected:
-
-```kotlin
-HandheldProfile("Retroid Pocket 5", vendorId = 0x2022, builtInPadProductIds = setOf(0x3002), twinProductIds = setOf(0x3001)),
+# Native daemon (only when android/app/src/main/native/*.c changes)
+./scripts/build-input-mirror.sh
+./scripts/check-input-mirror-sync.sh
 ```
 
-| Field | What to put there |
-| --- | --- |
-| `vendorId` | The vendor id of the built-in pad. The firmware republishes every external pad under it (the "twin") |
-| `builtInPadProductIds` | The built-in pad's product id(s), one per mode if it has modes |
-| `twinProductIds` | Optional: the product id the firmware gives a republished external pad |
-| `nintendoLayoutProductIds` | Optional: the built-in pad's id(s) in a Nintendo-layout mode, so A/B and X/Y get swapped |
+Pack authoring: [docs/PACKS.md](docs/PACKS.md). On-device spike notes: [docs/SPIKES.md](docs/SPIKES.md).
 
-An unlisted handheld that republishes pads the same way is still detected without an entry: the app
-infers its vendor the first time an external pad is connected, and remembers it afterwards.
-
-Support is decided at runtime by whether the firmware's service actually answers — not by a model
-list — so any handheld with a working one has a good chance. Devices without it are told so instead
-of silently doing nothing.
-
-## Reporting a problem
-
-Controller not detected, mirror not starting, buttons wrong? A diagnostics report is what makes it
-fixable:
-
-1. Reproduce the problem once (dock, connect the pad, press the buttons that misbehave).
-2. Open the app, tap the **⚙ gear** next to the mirror heading, and go to **Diagnostics**.
-3. Tap **Share report** to send it straight from the share sheet, or **Save to Downloads** to get a
-   text file in `Downloads/DockingEnhancer/` (Android 10+) that you can copy over USB.
-4. [Open an issue](../../issues/new) describing what you did and what happened, and attach the file.
-
-The report includes the app version, the device model, every input device Android and the kernel
-see, which controllers the app picked, the mirror's own output and the app's recent history.
-Bluetooth addresses are masked. **Clear logs** starts the history fresh, which helps when you want a
-report that only covers the problem.
-
-## How it works
-
-A small native daemon reads the external controller, grabs it exclusively, and replays every event
-onto the internal controller's `/dev/input` node. While mirroring it also unlinks the external pad's
-node so Android drops it from the device list, and puts it back on exit.
-
-Privileged work goes through the stock firmware's `PServerBinder` service via a raw binder
-transaction — the same no-root technique used by ClusterTune and PULSE.
-
-Details, design notes and the build instructions live in **[docs/TECHNICAL.md](docs/TECHNICAL.md)**.
-
-## Credits
-
-The no-root PServer technique comes from [**ClusterTune**](https://github.com/AurelioB/ClusterTune),
-and the `PServerBinder` access code is adapted from [**PULSE**](https://github.com/keiretrogaming/pulse).
-Full third-party notices in [NOTICE.md](NOTICE.md).
-
-Built with heavy help from an AI coding assistant (Anthropic's Claude), always directed and reviewed
-by the maintainer — every change compiled, unit-tested and confirmed on a real handheld before
-shipping. Spelled out here for transparency.
-
-Not affiliated with AYN.
+Release: push a `v*` tag; GitHub Actions builds a signed APK when keystore secrets are set (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`).
 
 ## License
 
-[GNU General Public License v2.0](LICENSE). Please keep the attribution above intact in any fork —
-the GPL requires it.
+[GNU General Public License v2.0](LICENSE). See [NOTICE.md](NOTICE.md) for upstream and third-party attribution.

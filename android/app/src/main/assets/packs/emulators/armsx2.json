@@ -1,0 +1,18 @@
+{
+  "id": "armsx2",
+  "displayName": "ARMSX2",
+  "packageName": "xyz.aethersx2.android",
+  "restartOnDock": true,
+  "restartOnUndock": true,
+  "configPaths": [
+    "/sdcard/ARMSX2/settings.ini"
+  ],
+  "dockHooks": [
+    { "type": "forceStop", "package": "@package" }
+  ],
+  "undockHooks": [
+    { "type": "forceStop", "package": "@package" }
+  ],
+  "playerSetupWriter": "armsx2_bindings",
+  "playerSetupNote": "Best-effort force-stop/relaunch; confirm package name on device (xyz.aethersx2.android vs forks)."
+}

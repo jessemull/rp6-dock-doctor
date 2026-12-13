@@ -48,6 +48,10 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
                 ?.filter { it.isNotBlank() }
                 .orEmpty(),
             systemExtrasEnabled = prefs.getBoolean(KEY_SYSTEM_EXTRAS_ENABLED, false),
+            enabledSystemExtraIds = prefs.getString(KEY_ENABLED_SYSTEM_EXTRA_IDS, null)
+                ?.split('\n')
+                ?.filter { it.isNotBlank() }
+                .orEmpty(),
         )
     }
 
@@ -166,5 +170,37 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
 
     override fun clearManualModeOverride() {
         prefs.edit().remove(KEY_MANUAL_MODE_OVERRIDE).apply()
+    }
+
+    override fun setConnectDebounceMs(ms: Long) {
+        prefs.edit().putLong(KEY_CONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)).apply()
+    }
+
+    override fun setDisconnectDebounceMs(ms: Long) {
+        prefs.edit().putLong(KEY_DISCONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)).apply()
+    }
+
+    override fun setPadPriorityIds(ids: List<String>) {
+        prefs.edit().putString(KEY_PAD_PRIORITY_IDS, ids.joinToString("\n")).apply()
+    }
+
+    override fun setRumbleEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_RUMBLE_ENABLED, enabled).apply()
+    }
+
+    override fun setRumbleStrength(strength: Int) {
+        prefs.edit().putInt(KEY_RUMBLE_STRENGTH, strength.coerceIn(0, 100)).apply()
+    }
+
+    override fun setHookPackageNames(packages: List<String>) {
+        prefs.edit().putString(KEY_HOOK_PACKAGE_NAMES, packages.joinToString("\n")).apply()
+    }
+
+    override fun setSystemExtrasEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SYSTEM_EXTRAS_ENABLED, enabled).apply()
+    }
+
+    override fun setEnabledSystemExtraIds(ids: List<String>) {
+        prefs.edit().putString(KEY_ENABLED_SYSTEM_EXTRA_IDS, ids.joinToString("\n")).apply()
     }
 }

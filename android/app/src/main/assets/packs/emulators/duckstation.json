@@ -1,0 +1,18 @@
+{
+  "id": "duckstation",
+  "displayName": "DuckStation",
+  "packageName": "com.github.stenzek.duckstation",
+  "restartOnDock": true,
+  "restartOnUndock": true,
+  "configPaths": [
+    "/sdcard/duckstation/settings.ini"
+  ],
+  "dockHooks": [
+    { "type": "forceStop", "package": "@package" }
+  ],
+  "undockHooks": [
+    { "type": "forceStop", "package": "@package" }
+  ],
+  "playerSetupWriter": "duckstation_bindings",
+  "playerSetupNote": "Best-effort force-stop/relaunch; P2+ bindings are version-specific."
+}

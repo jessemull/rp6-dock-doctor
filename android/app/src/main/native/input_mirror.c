@@ -619,7 +619,10 @@ enum control_command {
     CONTROL_CAPTURE_OFF,
     CONTROL_MONITOR_ON,
     CONTROL_MONITOR_OFF,
+    CONTROL_RUMBLE,
 };
+
+static char pending_rumble_command[256];
 
 static enum control_command drain_control(int fd) {
     char buffer[256];
@@ -646,9 +649,30 @@ static enum control_command drain_control(int fd) {
             command = CONTROL_MONITOR_OFF;
         } else if (strstr(buffer, "reload") != NULL) {
             command = CONTROL_RELOAD;
+        } else if (strncmp(buffer, "rumble", 6) == 0) {
+            snprintf(pending_rumble_command, sizeof(pending_rumble_command), "%s", buffer);
+            command = CONTROL_RUMBLE;
         }
     }
     return command;
+}
+
+// Forward rumble requested by the app onto the grabbed source node (EV_FF). The RP6 built-in pad has
+// no FF channel; games drive the handheld motor through higher layers instead — this path is for
+// test/injected rumble until RumbleBridge learns to hook the vibrator HAL.
+static void apply_rumble_command(struct mirror_state *s, const char *buffer) {
+    int slot = 0;
+    int strong = 0;
+    int weak = 0;
+    int duration_ms = 0;
+    if (sscanf(buffer, "rumble %d %d %d %d", &slot, &strong, &weak, &duration_ms) < 4) {
+        fprintf(stderr, "rumble: ignored malformed command\n");
+        return;
+    }
+    (void)duration_ms;
+    fprintf(stderr, "rumble: slot=%d strong=%d weak=%d ms=%d (EV_FF stub)\n", slot, strong, weak, duration_ms);
+    // TODO: ioctl/write FF events on s->source_fd once on-device spike confirms effect ids.
+    (void)s;
 }
 
 // Flip mouse mode if Select+R3 has been held past the threshold. Checked every loop because the hold
@@ -1160,6 +1184,8 @@ int main(int argc, char **argv) {
             monitor_begin(&s.capture, now_ms());
         } else if (command == CONTROL_MONITOR_OFF) {
             monitor_end(&s.capture);
+        } else if (command == CONTROL_RUMBLE) {
+            apply_rumble_command(&s, pending_rumble_command);
         }
         if (command == CONTROL_RELOAD) {
             struct config running = {

@@ -258,6 +258,18 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         ) {
             Header(enabled = state.enabled, docked = state.docked, loading = state.loading)
 
+            if (!state.loading && state.padMode != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Mode: ${state.padMode}" + if (!state.masterEnabled) " · master off" else "",
+                    color = Palette.textSecondary,
+                    fontSize = 13.sp,
+                )
+                state.slotSummary.take(2).forEach { line ->
+                    Text(line, color = Palette.textMuted, fontSize = 12.sp)
+                }
+            }
+
             Spacer(Modifier.height(24.dp))
             // The gear sits at the right end of the section heading rather than among the status
             // pills: it is a control, and here Up from the external card lands straight on it.
