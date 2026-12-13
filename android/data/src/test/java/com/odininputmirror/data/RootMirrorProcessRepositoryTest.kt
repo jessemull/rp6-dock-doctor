@@ -141,6 +141,29 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
+    fun startPassesExtraPadArguments() {
+        repository.start(
+            MirrorStartRequest(
+                source = "/dev/input/event9",
+                target = "/dev/input/event2",
+                homeAsBack = false,
+                comboHoldKillApp = false,
+                extraPads = listOf(
+                    com.odininputmirror.domain.model.ExtraPadSlot(
+                        slot = 2,
+                        source = "/dev/input/event10",
+                        hideNodes = listOf("/dev/input/event11"),
+                    ),
+                ),
+            ),
+        )
+
+        val command = shell.launchedDaemons.single()
+        assertTrue(command.contains(" --extra-source '/dev/input/event10' --slot 2"))
+        assertTrue(command.contains(" --extra-hide-node '/dev/input/event11'"))
+    }
+
+    @Test
     fun startExtractsBinaryAndLaunchesGuardedQuotedCommand() {
         repository.start(
             MirrorStartRequest(
@@ -474,6 +497,18 @@ private class FakeSettingsRepository(
 
     override fun setFavoriteExternalController(id: String?, name: String?) {
         state = state.copy(favoriteExternalId = id, favoriteExternalName = name)
+    }
+
+    override fun setMasterEnabled(enabled: Boolean) {
+        state = state.copy(masterEnabled = enabled)
+    }
+
+    override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) {
+        state = state.copy(manualModeOverride = mode)
+    }
+
+    override fun clearManualModeOverride() {
+        state = state.copy(manualModeOverride = null)
     }
 }
 

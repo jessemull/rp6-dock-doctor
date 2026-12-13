@@ -1,0 +1,29 @@
+package com.odininputmirror.data
+
+import com.odininputmirror.domain.model.ExtraPadSlot
+
+internal fun encodeStartedExtraPads(pads: List<ExtraPadSlot>): String =
+    pads.joinToString("\n") { pad ->
+        "${pad.slot}\t${pad.source}\t${pad.hideNodes.joinToString(",")}"
+    }
+
+internal fun decodeStartedExtraPads(raw: String?): List<ExtraPadSlot> {
+    if (raw.isNullOrBlank()) {
+        return emptyList()
+    }
+    return raw.lineSequence()
+        .mapNotNull { line ->
+            val parts = line.split('\t')
+            if (parts.size < 2) {
+                return@mapNotNull null
+            }
+            val slot = parts[0].toIntOrNull() ?: return@mapNotNull null
+            val source = parts[1]
+            val hides = parts.getOrNull(2)
+                ?.split(',')
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+            ExtraPadSlot(slot = slot, source = source, hideNodes = hides)
+        }
+        .toList()
+}

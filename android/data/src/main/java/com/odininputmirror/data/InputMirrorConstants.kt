@@ -58,6 +58,17 @@ internal const val KEY_MANUAL_EXTERNAL_ID = "manual_external_id"
 internal const val KEY_FAVORITE_EXTERNAL_ID = "favorite_external_id"
 internal const val KEY_FAVORITE_EXTERNAL_NAME = "favorite_external_name"
 internal const val KEY_STARTED_HIDE_NODES = "started_hide_nodes"
+internal const val KEY_STARTED_EXTRA_PADS = "started_extra_pads"
+internal const val KEY_MASTER_ENABLED = "master_enabled"
+internal const val KEY_CONNECT_DEBOUNCE_MS = "connect_debounce_ms"
+internal const val KEY_DISCONNECT_DEBOUNCE_MS = "disconnect_debounce_ms"
+internal const val KEY_MANUAL_MODE_OVERRIDE = "manual_mode_override"
+internal const val KEY_PAD_PRIORITY_IDS = "pad_priority_ids"
+internal const val KEY_RUMBLE_ENABLED = "rumble_enabled"
+internal const val KEY_RUMBLE_STRENGTH = "rumble_strength"
+internal const val KEY_HOOK_PACKAGE_NAMES = "hook_package_names"
+internal const val KEY_SYSTEM_EXTRAS_ENABLED = "system_extras_enabled"
+internal const val KEY_ENABLED_SYSTEM_EXTRA_IDS = "enabled_system_extra_ids"
 // Namespace for per-controller mappings, keyed by the REAL device's vendor:product. Namespaced
 // because these share a preferences file with the mirror's own settings.
 internal const val KEY_MAPPING_PREFIX = "mapping_"
@@ -81,6 +92,8 @@ internal const val CAPTURE_STICK_COMMAND = "capture stick\n"
 internal const val CAPTURE_OFF_COMMAND = "capture off\n"
 internal const val MONITOR_ON_COMMAND = "monitor on\n"
 internal const val MONITOR_OFF_COMMAND = "monitor off\n"
+// `rumble SLOT STRONG WEAK DURATION_MS` — handled by input_mirror when built from matching sources.
+internal const val RUMBLE_COMMAND_PREFIX = "rumble"
 // Give the daemon time to run its cleanup (restore hidden nodes, destroy uinput devices) on SIGTERM
 // before escalating to SIGKILL. 0.5s comfortably covers the restore (a handful of syscalls) even
 // under load, so a stop never orphans a hidden node.

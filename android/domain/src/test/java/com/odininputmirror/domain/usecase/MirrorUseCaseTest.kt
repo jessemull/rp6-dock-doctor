@@ -4,6 +4,7 @@ import com.odininputmirror.domain.model.CaptureKind
 import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.findSavedControllerDevice
@@ -877,6 +878,33 @@ class MirrorUseCaseTest {
     }
 
     @Test
+    fun extraPadDisconnectDoesNotRequireRestart() {
+        val started = listOf(
+            ExtraPadSlot(slot = 2, source = "/dev/input/event10"),
+            ExtraPadSlot(slot = 3, source = "/dev/input/event11"),
+        )
+        val assigned = listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10"))
+        val devices = listOf(localController(), externalController(), externalController(path = "/dev/input/event10"))
+        assertTrue(extraPadsStable(assigned, started, devices))
+    }
+
+    @Test
+    fun extraPadJoinRequiresRestart() {
+        val started = listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10"))
+        val assigned = listOf(
+            ExtraPadSlot(slot = 2, source = "/dev/input/event10"),
+            ExtraPadSlot(slot = 3, source = "/dev/input/event11"),
+        )
+        val devices = listOf(
+            localController(),
+            externalController(),
+            externalController(path = "/dev/input/event10"),
+            externalController(path = "/dev/input/event11", controllerNumber = 3),
+        )
+        assertFalse(extraPadsStable(assigned, started, devices))
+    }
+
+    @Test
     fun theSameNodesToHideKeepTheMirrorRunning() {
         val decision = ResolveAutoMirrorDecisionUseCase()(
             dockActive = true,
@@ -1077,6 +1105,18 @@ private class FakeMirrorSettingsRepository(
 
     override fun setFavoriteExternalController(id: String?, name: String?) {
         state = state.copy(favoriteExternalId = id, favoriteExternalName = name)
+    }
+
+    override fun setMasterEnabled(enabled: Boolean) {
+        state = state.copy(masterEnabled = enabled)
+    }
+
+    override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) {
+        state = state.copy(manualModeOverride = mode)
+    }
+
+    override fun clearManualModeOverride() {
+        state = state.copy(manualModeOverride = null)
     }
 }
 

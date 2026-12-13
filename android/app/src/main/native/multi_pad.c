@@ -1,0 +1,287 @@
+#include "multi_pad.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <linux/uinput.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "evdev.h"
+
+#ifndef BTN_SOUTH
+#define BTN_SOUTH 0x130
+#endif
+
+static const int GAMEPAD_KEYS[] = {
+    BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST,
+    BTN_TL, BTN_TR, BTN_TL2, BTN_TR2,
+    BTN_SELECT, BTN_START, BTN_MODE,
+    BTN_THUMBL, BTN_THUMBR,
+};
+
+static const int KERNEL_AXES[] = { ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ };
+
+static const unsigned short DOCK_PAD_VENDOR = 0x2323;
+// Slot 2 → product 0x0002, slot 3 → 0x0003, slot 4 → 0x0004 (0x0001 is the virtual mouse).
+static unsigned short dock_pad_product_for_slot(int slot) {
+    return (unsigned short)(0x0001u + (unsigned)slot);
+}
+
+static int create_uinput_gamepad(int slot, int abs_min, int abs_max) {
+    int fd = open("/dev/uinput", O_RDWR | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) {
+        fprintf(stderr, "extra slot %d: open /dev/uinput failed: %s\n", slot, strerror(errno));
+        return -1;
+    }
+
+    if (ioctl(fd, UI_SET_EVBIT, EV_KEY) < 0 || ioctl(fd, UI_SET_EVBIT, EV_ABS) < 0 ||
+        ioctl(fd, UI_SET_EVBIT, EV_SYN) < 0) {
+        fprintf(stderr, "extra slot %d: UI_SET_EVBIT failed: %s\n", slot, strerror(errno));
+        close(fd);
+        return -1;
+    }
+
+    for (size_t i = 0; i < sizeof(GAMEPAD_KEYS) / sizeof(GAMEPAD_KEYS[0]); i++) {
+        if (ioctl(fd, UI_SET_KEYBIT, GAMEPAD_KEYS[i]) < 0) {
+            fprintf(stderr, "extra slot %d: UI_SET_KEYBIT failed: %s\n", slot, strerror(errno));
+            close(fd);
+            return -1;
+        }
+    }
+
+    for (size_t i = 0; i < sizeof(KERNEL_AXES) / sizeof(KERNEL_AXES[0]); i++) {
+        if (ioctl(fd, UI_SET_ABSBIT, KERNEL_AXES[i]) < 0) {
+            fprintf(stderr, "extra slot %d: UI_SET_ABSBIT failed: %s\n", slot, strerror(errno));
+            close(fd);
+            return -1;
+        }
+        struct uinput_abs_setup abs_setup;
+        memset(&abs_setup, 0, sizeof(abs_setup));
+        abs_setup.code = KERNEL_AXES[i];
+        abs_setup.absinfo.minimum = abs_min;
+        abs_setup.absinfo.maximum = abs_max;
+        abs_setup.absinfo.value = (abs_min + abs_max) / 2;
+        if (ioctl(fd, UI_ABS_SETUP, &abs_setup) < 0) {
+            fprintf(stderr, "extra slot %d: UI_ABS_SETUP failed: %s\n", slot, strerror(errno));
+            close(fd);
+            return -1;
+        }
+    }
+
+    struct uinput_setup setup;
+    memset(&setup, 0, sizeof(setup));
+    setup.id.bustype = BUS_VIRTUAL;
+    setup.id.vendor = DOCK_PAD_VENDOR;
+    setup.id.product = dock_pad_product_for_slot(slot);
+    setup.id.version = 1;
+    snprintf(setup.name, sizeof(setup.name), "Dock Pad %d", slot);
+
+    if (ioctl(fd, UI_DEV_SETUP, &setup) < 0) {
+        fprintf(stderr, "extra slot %d: UI_DEV_SETUP failed: %s\n", slot, strerror(errno));
+        close(fd);
+        return -1;
+    }
+    if (ioctl(fd, UI_DEV_CREATE) < 0) {
+        fprintf(stderr, "extra slot %d: UI_DEV_CREATE failed: %s\n", slot, strerror(errno));
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static void read_abs_range_from_source(int source_fd, int *abs_min, int *abs_max) {
+    *abs_min = -32768;
+    *abs_max = 32767;
+    struct input_absinfo info;
+    if (ioctl(source_fd, EVIOCGABS(ABS_X), &info) == 0 && info.maximum > info.minimum) {
+        *abs_min = info.minimum;
+        *abs_max = info.maximum;
+    }
+}
+
+static struct extra_pad_slot *slot_by_number(struct multi_pad_state *state, int slot) {
+    for (int i = 0; i < state->configured_count; i++) {
+        if (state->slots[i].slot == slot) {
+            return &state->slots[i];
+        }
+    }
+    return NULL;
+}
+
+static void teardown_slot(struct extra_pad_slot *slot) {
+    if (slot->source_fd >= 0) {
+        ioctl(slot->source_fd, EVIOCGRAB, 0);
+        close(slot->source_fd);
+        slot->source_fd = -1;
+    }
+    if (slot->uinput_fd >= 0) {
+        ioctl(slot->uinput_fd, UI_DEV_DESTROY);
+        close(slot->uinput_fd);
+        slot->uinput_fd = -1;
+    }
+    restore_hidden_nodes(slot->hidden, slot->hide_count);
+    memset(slot->hidden, 0, sizeof(slot->hidden));
+    slot->hide_count = 0;
+    slot->active = 0;
+}
+
+void multi_pad_init(struct multi_pad_state *state, unsigned short hide_vendor, dev_t target_rdev) {
+    memset(state, 0, sizeof(*state));
+    state->hide_vendor = hide_vendor;
+    state->target_rdev = target_rdev;
+    for (int i = 0; i < MAX_EXTRA_PAD_SLOTS; i++) {
+        state->slots[i].source_fd = -1;
+        state->slots[i].uinput_fd = -1;
+    }
+}
+
+int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *source_path,
+                         const char *const *hide_paths, int hide_count) {
+    if (slot < EXTRA_SLOT_MIN || slot > EXTRA_SLOT_MAX) {
+        fprintf(stderr, "extra slot %d: invalid slot number\n", slot);
+        return -1;
+    }
+    if (state->configured_count >= MAX_EXTRA_PAD_SLOTS) {
+        fprintf(stderr, "extra slot %d: at most %d extra pads\n", slot, MAX_EXTRA_PAD_SLOTS);
+        return -1;
+    }
+    if (slot_by_number(state, slot) != NULL) {
+        fprintf(stderr, "extra slot %d: duplicate slot\n", slot);
+        return -1;
+    }
+
+    int source_fd = open(source_path, O_RDONLY | O_CLOEXEC);
+    if (source_fd < 0) {
+        fprintf(stderr, "extra slot %d: failed to open %s: %s\n", slot, source_path, strerror(errno));
+        return -1;
+    }
+
+    int abs_min = 0;
+    int abs_max = 0;
+    read_abs_range_from_source(source_fd, &abs_min, &abs_max);
+
+    int uinput_fd = create_uinput_gamepad(slot, abs_min, abs_max);
+    if (uinput_fd < 0) {
+        close(source_fd);
+        return -1;
+    }
+
+    if (ioctl(source_fd, EVIOCGRAB, 1) < 0) {
+        fprintf(stderr, "extra slot %d: EVIOCGRAB %s failed: %s\n", slot, source_path, strerror(errno));
+        ioctl(uinput_fd, UI_DEV_DESTROY);
+        close(uinput_fd);
+        close(source_fd);
+        return -1;
+    }
+
+    struct extra_pad_slot *entry = &state->slots[state->configured_count++];
+    memset(entry, 0, sizeof(*entry));
+    entry->slot = slot;
+    entry->source_fd = source_fd;
+    entry->uinput_fd = uinput_fd;
+    entry->active = 1;
+
+    struct stat source_st;
+    dev_t source_rdev = fstat(source_fd, &source_st) == 0 ? source_st.st_rdev : 0;
+    if (hide_count > MAX_HIDE_NODES) {
+        hide_count = MAX_HIDE_NODES;
+    }
+    entry->hide_count = hide_count;
+    for (int i = 0; i < hide_count; i++) {
+        hide_node(hide_paths[i], &entry->hidden[i], state->hide_vendor, source_rdev, state->target_rdev);
+    }
+
+    return 0;
+}
+
+int multi_pad_poll_sources(const struct multi_pad_state *state, struct pollfd *fds, int base_index,
+                           int slot_index_out[MAX_EXTRA_PAD_SLOTS]) {
+    int added = 0;
+    for (int i = 0; i < state->configured_count; i++) {
+        if (!state->slots[i].active || state->slots[i].source_fd < 0) {
+            continue;
+        }
+        slot_index_out[added] = i;
+        fds[base_index + added].fd = state->slots[i].source_fd;
+        fds[base_index + added].events = POLLIN;
+        fds[base_index + added].revents = 0;
+        added++;
+    }
+    return added;
+}
+
+int multi_pad_collect_hidden(const struct multi_pad_state *state, struct hidden_node *out, int max) {
+    int total = 0;
+    for (int i = 0; i < state->configured_count && total < max; i++) {
+        const struct extra_pad_slot *slot = &state->slots[i];
+        for (int j = 0; j < slot->hide_count && total < max; j++) {
+            if (slot->hidden[j].active) {
+                out[total++] = slot->hidden[j];
+            }
+        }
+    }
+    return total;
+}
+
+static int forward_source_batch(struct extra_pad_slot *slot) {
+    struct input_event events[32];
+    ssize_t bytes_read = read(slot->source_fd, events, sizeof(events));
+    if (bytes_read == 0) {
+        return -1;
+    }
+    if (bytes_read < 0) {
+        if (errno == EINTR) {
+            return 0;
+        }
+        return -1;
+    }
+    size_t count = (size_t)bytes_read / sizeof(struct input_event);
+    for (size_t i = 0; i < count; i++) {
+        const struct input_event *event = &events[i];
+        if (event->type != EV_KEY && event->type != EV_ABS && event->type != EV_SYN) {
+            continue;
+        }
+        if (write_event_tolerant(slot->uinput_fd, event) != 0) {
+            fprintf(stderr, "extra slot %d: write to uinput failed\n", slot->slot);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+int multi_pad_on_source_revents(struct multi_pad_state *state, int slot_array_index,
+                                unsigned short revents) {
+    if (slot_array_index < 0 || slot_array_index >= state->configured_count) {
+        return 0;
+    }
+    struct extra_pad_slot *slot = &state->slots[slot_array_index];
+    if (!slot->active) {
+        return 0;
+    }
+    if (revents & (POLLERR | POLLHUP | POLLNVAL)) {
+        fprintf(stderr, "extra slot %d: source went away (revents 0x%x); releasing slot\n", slot->slot,
+                revents);
+        teardown_slot(slot);
+        return 1;
+    }
+    if (revents & POLLIN) {
+        if (forward_source_batch(slot) != 0) {
+            teardown_slot(slot);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void multi_pad_shutdown(struct multi_pad_state *state) {
+    for (int i = 0; i < state->configured_count; i++) {
+        if (state->slots[i].active || state->slots[i].source_fd >= 0 || state->slots[i].uinput_fd >= 0) {
+            teardown_slot(&state->slots[i]);
+        }
+    }
+    state->configured_count = 0;
+}
