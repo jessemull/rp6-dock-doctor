@@ -27,6 +27,12 @@ data class SystemExtraPack(
     val undockActions: List<HookAction>,
 )
 
+/**
+ * Device pack loaded from assets/packs/devices/.
+ *
+ * [vendorId] and [builtInProductId] are documentation only — handheld detection uses the hard-coded
+ * HANDHELD_PROFILES table, not these fields.
+ */
 data class DevicePack(
     val id: String,
     val displayName: String,
@@ -45,11 +51,8 @@ data class EmulatorPack(
     val packageName: String,
     val restartOnDock: Boolean,
     val restartOnUndock: Boolean,
-    val configPaths: List<String>,
     val dockHooks: List<HookAction>,
     val undockHooks: List<HookAction>,
-    val playerSetupWriter: String?,
-    val playerSetupNote: String?,
 )
 
 data class HookActionCatalog(

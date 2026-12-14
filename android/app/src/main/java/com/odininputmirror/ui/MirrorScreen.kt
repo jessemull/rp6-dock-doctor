@@ -260,13 +260,23 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
 
             if (!state.loading && state.padMode != null) {
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "Mode: ${state.padMode}" + if (!state.masterEnabled) " · master off" else "",
-                    color = Palette.textSecondary,
-                    fontSize = 13.sp,
-                )
-                state.slotSummary.take(2).forEach { line ->
-                    Text(line, color = Palette.textMuted, fontSize = 12.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Mode: ${state.padMode}" + if (!state.masterEnabled) " · master off" else "",
+                            color = Palette.textSecondary,
+                            fontSize = 13.sp,
+                        )
+                        state.slotSummary.take(2).forEach { line ->
+                            Text(line, color = Palette.textMuted, fontSize = 12.sp)
+                        }
+                    }
+                    if (state.docked && state.masterEnabled && !state.busy) {
+                        SettingsButton("Toggle mode", Palette.surface, { viewModel.togglePadMode() })
+                    }
                 }
             }
 
@@ -428,7 +438,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             // built into the handheld?", and the mirror source is never that. Matching on path keeps
             // a placeholder external (resolved from saved identity, absent from the list) from
             // filtering anything out. "Automatic (detect)" stays available to undo a wrong pick.
-            devices = state.devices.filter { it.path != state.externalDevice?.path },
+            devices = state.devices.filter { it.isInternal || it.isKnownInternal },
             selectedGuid = state.manualInternalGuid,
             onSelect = { device ->
                 pickerOpen = false

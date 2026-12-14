@@ -78,14 +78,21 @@ object MirrorStateStore {
         tickMonitor.notifyAll()
     }
 
-    /** The supervisor sleeps here between ticks so [setUiVisible] can cut the wait short. Spurious
-     * wakeups only cost one early tick, which is harmless. Propagates interrupts for clean shutdown. */
-    fun awaitNextTick(maxSleepMs: Long) {
+    /**
+     * The supervisor sleeps here between ticks so [setUiVisible] can cut the wait short.
+     * [park] is the wait itself (default: [Object.wait]); tests inject a no-op/custom park so the
+     * suite never wall-clock sleeps.
+     */
+    @JvmOverloads
+    fun awaitNextTick(
+        maxSleepMs: Long,
+        park: (monitor: Object, maxSleepMs: Long) -> Unit = { monitor, ms -> monitor.wait(ms) },
+    ) {
         synchronized(tickMonitor) {
             // Skipped outright when a flip already happened: that wake is owed to us whether or not
             // we were here to hear it.
             if (!pendingWake) {
-                tickMonitor.wait(maxSleepMs)
+                park(tickMonitor, maxSleepMs)
             }
             pendingWake = false
         }

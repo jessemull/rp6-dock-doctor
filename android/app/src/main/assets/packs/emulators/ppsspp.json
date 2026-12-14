@@ -4,16 +4,16 @@
   "packageName": "org.ppsspp.ppsspp",
   "restartOnDock": true,
   "restartOnUndock": true,
-  "configPaths": [
-    "/sdcard/PSP/SYSTEM/controls.ini",
-    "/sdcard/Android/data/org.ppsspp.ppsspp/files/controls.ini"
-  ],
   "dockHooks": [
-    { "type": "forceStop", "package": "@package" }
+    {
+      "type": "forceStop",
+      "package": "@package"
+    }
   ],
   "undockHooks": [
-    { "type": "forceStop", "package": "@package" }
-  ],
-  "playerSetupWriter": "ppsspp_controls",
-  "playerSetupNote": "Best-effort force-stop/relaunch; binding format varies by PPSSPP build."
+    {
+      "type": "forceStop",
+      "package": "@package"
+    }
+  ]
 }

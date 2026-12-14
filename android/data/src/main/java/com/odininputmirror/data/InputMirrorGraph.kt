@@ -24,7 +24,6 @@ import com.odininputmirror.domain.usecase.SetVirtualMouseEnabledUseCase
 import com.odininputmirror.domain.usecase.StartMirrorUseCase
 import com.odininputmirror.domain.usecase.StopMirrorUseCase
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
-import com.odininputmirror.data.pack.EmulatorConfigWriters
 import com.odininputmirror.data.pack.PackLoader
 import com.odininputmirror.data.pack.RumbleBridge
 
@@ -128,7 +127,6 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
     val resolveAutoMirrorDecision = ResolveAutoMirrorDecisionUseCase()
 
     val packLoader = PackLoader(appContext)
-    val emulatorConfigWriters = EmulatorConfigWriters(shell)
     val rumbleBridge = RumbleBridge(processRepository)
     val bondedGamepadReconnecter = BondedGamepadReconnecter(appContext, shell)
 

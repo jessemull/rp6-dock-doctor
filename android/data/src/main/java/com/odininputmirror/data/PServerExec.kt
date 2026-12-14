@@ -92,8 +92,11 @@ internal class PServerExec : PServerTransactor {
         if (current != null && current.isBinderAlive) {
             return current
         }
-        // A fresh handle deserves a fresh verdict: the old one may have been probed while dead.
-        respondsToTransactions = null
+        // Keep a prior DeadObject "unresponsive" verdict — re-probing a permanently dead service
+        // (Odin 2 Mini) blocks every caller. Only clear unknown/positive caches on refresh.
+        if (respondsToTransactions != false) {
+            respondsToTransactions = null
+        }
         return resolveBinder().also { cachedBinder = it }
     }
 
@@ -121,13 +124,14 @@ internal class PServerExec : PServerTransactor {
             data.writeStringArray(arrayOf(command, "1"))
             val handled = target.transact(TRANSACTION_EXEC, data, reply, 0)
             if (handled) {
+                respondsToTransactions = true
                 Result.success(decodeReply(reply))
             } else {
                 Result.failure(IllegalStateException("$SERVICE_NAME did not handle the exec transaction"))
             }
         } catch (throwable: Throwable) {
             if (throwable is DeadObjectException) {
-                // Drop the dead handle so the next call re-resolves the (possibly restarted) service.
+                // Drop the dead handle; keep unresponsive so isAvailable does not re-probe forever.
                 cachedBinder = null
                 respondsToTransactions = false
             }

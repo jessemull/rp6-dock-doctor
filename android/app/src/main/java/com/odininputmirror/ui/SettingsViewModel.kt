@@ -17,6 +17,7 @@ import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.data.pack.installedEmulatorPacks
+import com.odininputmirror.domain.model.PadPriority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -92,20 +93,10 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
     fun movePadPriority(id: String, delta: Int) = persist {
         val settings = graph.settingsRepository.getSettings()
         val devices = graph.getConnectedDevices()
-        val externals = devices.filter { !it.isInternal && it.stableId != null }
-        val ids = (if (settings.padPriorityIds.isEmpty()) {
-            externals.mapNotNull { it.stableId }
-        } else {
-            settings.padPriorityIds
-        }).toMutableList()
-        val index = ids.indexOf(id)
-        if (index < 0) return@persist
-        val target = index + delta
-        if (target !in ids.indices) return@persist
-        val tmp = ids[index]
-        ids[index] = ids[target]
-        ids[target] = tmp
-        graph.settingsRepository.setPadPriorityIds(ids)
+        val connectedIds = devices.mapNotNull { if (!it.isInternal) it.stableId else null }
+        val ids = PadPriority.mergeIds(settings.padPriorityIds, connectedIds)
+        val moved = PadPriority.move(ids, id, delta) ?: return@persist
+        graph.settingsRepository.setPadPriorityIds(moved)
     }
 
     fun testRumble() = run("Rumble test failed") {
@@ -124,44 +115,43 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
     }
 
     private suspend fun refreshDockPad() {
-        val settings = graph.settingsRepository.getSettings()
-        val devicePack = graph.packLoader.loadDevicePack()
-        val installed = installedEmulatorPacks(appContext.packageManager, graph.packLoader)
-        val snapshot = MirrorStateStore.snapshot.value
-        val devices = snapshot?.devices ?: emptyList()
-        val status = snapshot?.status
-        val priorityIds = if (settings.padPriorityIds.isEmpty()) {
-            devices.filter { !it.isInternal && it.stableId != null }.mapNotNull { it.stableId }
-        } else {
-            settings.padPriorityIds
-        }
-        val labels = priorityIds.mapIndexed { index, stableId ->
-            val name = devices.firstOrNull { it.stableId == stableId }?.name ?: stableId
-            PadPriorityRow(
-                id = stableId,
-                label = name,
-                canMoveUp = index > 0,
-                canMoveDown = index < priorityIds.lastIndex,
+        val dock = withContext(Dispatchers.IO) {
+            val settings = graph.settingsRepository.getSettings()
+            val devicePack = graph.packLoader.loadDevicePack()
+            val installed = installedEmulatorPacks(appContext.packageManager, graph.packLoader)
+            val snapshot = MirrorStateStore.snapshot.value
+            val devices = snapshot?.devices ?: emptyList()
+            val status = snapshot?.status
+            val connectedIds = devices.mapNotNull { if (!it.isInternal) it.stableId else null }
+            val priorityIds = PadPriority.mergeIds(settings.padPriorityIds, connectedIds)
+            val labels = priorityIds.mapIndexed { index, stableId ->
+                val name = devices.firstOrNull { it.stableId == stableId }?.name ?: stableId
+                PadPriorityRow(
+                    id = stableId,
+                    label = name,
+                    canMoveUp = index > 0,
+                    canMoveDown = index < priorityIds.lastIndex,
+                )
+            }
+            DockPadSettingsUiState(
+                masterEnabled = settings.masterEnabled,
+                systemExtrasEnabled = settings.systemExtrasEnabled,
+                enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
+                systemExtras = devicePack?.systemExtras.orEmpty(),
+                connectDebounceMs = settings.connectDebounceMs,
+                disconnectDebounceMs = settings.disconnectDebounceMs,
+                rumbleEnabled = settings.rumbleEnabled,
+                rumbleStrength = settings.rumbleStrength,
+                hookPackageNames = settings.hookPackageNames.toSet(),
+                installedEmulators = installed.map { EmulatorHookRow(it.displayName, it.packageName) },
+                padPriorityLabels = labels,
+                padMode = status?.padMode,
+                slotSummary = status?.slotSummary ?: buildSlotSummary(devices, settings),
+                hookEventLog = status?.hookEventLog.orEmpty(),
+                busy = false,
             )
         }
-        val dock = DockPadSettingsUiState(
-            masterEnabled = settings.masterEnabled,
-            systemExtrasEnabled = settings.systemExtrasEnabled,
-            enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
-            systemExtras = devicePack?.systemExtras.orEmpty(),
-            connectDebounceMs = settings.connectDebounceMs,
-            disconnectDebounceMs = settings.disconnectDebounceMs,
-            rumbleEnabled = settings.rumbleEnabled,
-            rumbleStrength = settings.rumbleStrength,
-            hookPackageNames = settings.hookPackageNames.toSet(),
-            installedEmulators = installed.map { EmulatorHookRow(it.displayName, it.packageName) },
-            padPriorityLabels = labels,
-            padMode = status?.padMode,
-            slotSummary = status?.slotSummary ?: buildSlotSummary(devices, settings),
-            hookEventLog = status?.hookEventLog.orEmpty(),
-            busy = _state.value.working,
-        )
-        _state.update { it.copy(dockPad = dock) }
+        _state.update { it.copy(dockPad = dock.copy(busy = it.working)) }
     }
 
     private fun wakeSupervisor() {
@@ -217,15 +207,22 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
 
     private fun run(failure: String, action: suspend () -> String) {
         if (_state.value.working) return
-        _state.update { it.copy(working = true) }
+        _state.update { it.copy(working = true, dockPad = it.dockPad.copy(busy = true)) }
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) { runCatching { action() } }
             _state.update {
                 outcome.fold(
-                    onSuccess = { text -> it.copy(working = false, result = text, resultIsError = false) },
+                    onSuccess = { text ->
+                        it.copy(working = false, result = text, resultIsError = false, dockPad = it.dockPad.copy(busy = false))
+                    },
                     onFailure = { error ->
                         AppLog.w(TAG, failure, error)
-                        it.copy(working = false, result = "$failure: ${error.message ?: error}", resultIsError = true)
+                        it.copy(
+                            working = false,
+                            result = "$failure: ${error.message ?: error}",
+                            resultIsError = true,
+                            dockPad = it.dockPad.copy(busy = false),
+                        )
                     },
                 )
             }

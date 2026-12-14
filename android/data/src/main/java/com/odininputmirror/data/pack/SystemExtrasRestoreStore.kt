@@ -35,6 +35,7 @@ internal object SystemExtrasRestoreStore {
             // Also include undockActions keys for older packs that only listed restore keys there.
             val actions = (extra.dockActions + extra.undockActions).distinctBy { actionKey(it) }
             val captured = actions.mapNotNull { action -> readBaseline(shell, action, device) }
+            if (captured.isEmpty()) return
             baselines[extra.id] = captured
             persistLocked()
         }
@@ -78,18 +79,14 @@ internal object SystemExtrasRestoreStore {
         saved.forEach { value ->
             when (value) {
                 is RestoredValue.Setprop -> {
-                    if (value.key !in device.permittedSetprops) {
+                    if (!shell.setprop(value.key, value.value, device.permittedSetprops)) {
                         AppLog.w(TAG, "SKIP restore setprop not permitted: ${value.key} ($extraId)")
-                        return@forEach
                     }
-                    shell.setprop(value.key, value.value)
                 }
                 is RestoredValue.Settings -> {
-                    if (value.permit !in device.permittedSettings) {
+                    if (!shell.settingsPut(value.permit, value.value, device.permittedSettings)) {
                         AppLog.w(TAG, "SKIP restore settings not permitted: ${value.permit} ($extraId)")
-                        return@forEach
                     }
-                    shell.settingsPut(value.permit, value.value)
                 }
             }
         }
@@ -120,13 +117,17 @@ internal object SystemExtrasRestoreStore {
                 val key = action.key ?: return null
                 val permit = SettingsPermit(ns, key)
                 if (permit !in device.permittedSettings) return null
-                val raw = shell.readSettings(permit)
-                // `settings get` prints the literal "null" for an unset key; a failed read is "".
-                if (raw.isEmpty() || raw.equals("null", ignoreCase = true)) {
-                    AppLog.w(TAG, "Baseline settings unset or unreadable: $ns/$key")
-                    return null
+                return when (val read = shell.readSettings(permit)) {
+                    is SettingsRead.Value -> RestoredValue.Settings(permit, read.value)
+                    SettingsRead.Unset -> {
+                        AppLog.w(TAG, "Baseline settings unset: $ns/$key")
+                        null
+                    }
+                    SettingsRead.Failed -> {
+                        AppLog.w(TAG, "Baseline settings read failed: $ns/$key")
+                        null
+                    }
                 }
-                return RestoredValue.Settings(permit, raw)
             }
             else -> return null
         }

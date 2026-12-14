@@ -17,17 +17,37 @@ internal class PrivilegedHookShell(private val shell: MirrorShell) {
             "monkey -p ${packageName.shellQuote()} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1",
         )
 
-    fun setprop(key: String, value: String): Boolean =
-        shell.exec("setprop ${key.shellQuote()} ${value.shellQuote()}")
+    /** Returns false when [key] is not on the device pack permit list. */
+    fun setprop(key: String, value: String, permitted: Set<String>): Boolean {
+        if (key !in permitted) return false
+        return shell.exec("setprop ${key.shellQuote()} ${value.shellQuote()}")
+    }
 
-    fun settingsPut(permit: SettingsPermit, value: String): Boolean =
-        shell.exec(
+    /** Returns false when [permit] is not on the device pack permit list. */
+    fun settingsPut(permit: SettingsPermit, value: String, permitted: Set<SettingsPermit>): Boolean {
+        if (permit !in permitted) return false
+        return shell.exec(
             "settings put ${permit.namespace.shellQuote()} ${permit.key.shellQuote()} ${value.shellQuote()}",
         )
+    }
 
-    fun readSettings(permit: SettingsPermit): String =
-        shell.read("settings get ${permit.namespace.shellQuote()} ${permit.key.shellQuote()}").trim()
+    /**
+     * Read a settings value. Distinguishes a failed privileged read from an unset key:
+     * `settings get` prints the literal `null` when the key is unset; a failed PServer read is "".
+     */
+    fun readSettings(permit: SettingsPermit): SettingsRead =
+        when (val raw = shell.read("settings get ${permit.namespace.shellQuote()} ${permit.key.shellQuote()}").trim()) {
+            "" -> SettingsRead.Failed
+            else -> if (raw.equals("null", ignoreCase = true)) SettingsRead.Unset else SettingsRead.Value(raw)
+        }
 
     fun readSetprop(key: String): String =
         shell.read("getprop ${key.shellQuote()}").trim()
+}
+
+/** Result of [PrivilegedHookShell.readSettings]. */
+internal sealed interface SettingsRead {
+    data class Value(val value: String) : SettingsRead
+    data object Unset : SettingsRead
+    data object Failed : SettingsRead
 }

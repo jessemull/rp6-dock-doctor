@@ -7,6 +7,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NATIVE_DIR="$ROOT/android/app/src/main/native"
 BINARY="$ROOT/android/app/src/main/assets/input_mirror/input_mirror"
 HASH_FILE="$BINARY.sha256"
+SOURCES_HASH_FILE="$BINARY.sources.sha256"
 
 problems=()
 
@@ -22,7 +23,19 @@ else
   fi
 fi
 
-if [[ -f "$BINARY" ]]; then
+actual_sources="$(
+  {
+    find "$NATIVE_DIR" -maxdepth 1 \( -name '*.c' -o -name '*.h' \) | sort | while read -r f; do
+      shasum -a 256 "$f"
+    done
+  } | shasum -a 256 | awk '{print tolower($1)}'
+)"
+if [[ -f "$SOURCES_HASH_FILE" ]]; then
+  recorded_sources="$(tr -d '[:space:]' < "$SOURCES_HASH_FILE" | tr '[:upper:]' '[:lower:]')"
+  if [[ "$recorded_sources" != "$actual_sources" ]]; then
+    problems+=("native sources do not match the recorded sources hash (rebuild required)."$'\n'"    recorded $recorded_sources"$'\n'"    actual   $actual_sources")
+  fi
+elif [[ -f "$BINARY" ]]; then
   stale=()
   while IFS= read -r -d '' src; do
     if [[ "$src" -nt "$BINARY" ]]; then

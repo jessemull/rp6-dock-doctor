@@ -69,5 +69,24 @@ if ($LASTEXITCODE -ne 0) {
 $Hash = (Get-FileHash -Algorithm SHA256 -Path $Output).Hash.ToLower()
 Set-Content -Path "$Output.sha256" -Value $Hash -Encoding ascii -NoNewline
 
+# Content hash of native sources (mtime-independent) so sync checks work after a fresh clone.
+# Matches scripts/build-input-mirror.sh: sha256 of sorted "hash  path" lines for *.c/*.h.
+$SourceFiles = Get-ChildItem -Path $NativeDir -File |
+    Where-Object { $_.Extension -in ".c", ".h" } |
+    Sort-Object FullName
+$SourceLines = foreach ($f in $SourceFiles) {
+    $h = (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash.ToLower()
+    "$h  $($f.FullName)"
+}
+$Joined = ($SourceLines -join "`n") + "`n"
+$Sha = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $SourcesHash = ([BitConverter]::ToString($Sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($Joined))) -replace "-", "").ToLower()
+} finally {
+    $Sha.Dispose()
+}
+Set-Content -Path "$Output.sources.sha256" -Value $SourcesHash -Encoding ascii -NoNewline
+
 Write-Host "Built $Output"
 Write-Host "  sha256 $Hash"
+Write-Host "  sources $SourcesHash"

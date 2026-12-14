@@ -1,99 +1,116 @@
 package com.odininputmirror
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
-import kotlin.system.measureTimeMillis
 
 /**
  * The supervisor's between-tick sleep, and the wake the UI sends it.
  *
- * The bug these guard against: the wake used to be delivered with a bare `notifyAll`, which reaches
- * nobody unless a thread is already inside `wait`. The flip lands while the supervisor is off doing
- * its PServer call far more often than not, so the wake was routinely dropped and the screen sat on
- * an empty device list for the whole idle interval.
+ * Uses the injectable [MirrorStateStore.awaitNextTick] park hook so tests never wall-clock sleep.
  */
 class MirrorStateStoreTest {
 
     @Before
     fun reset() {
-        // Shared object, so each test starts from hidden and drains anything a previous test left.
         MirrorStateStore.setUiVisible(false)
-        MirrorStateStore.awaitNextTick(1L)
+        // Drain any pending wake left by a previous test.
+        MirrorStateStore.awaitNextTick(1L) { _, _ -> }
     }
 
     @Test
     fun `a flip that lands before the wait is not lost`() {
-        // Exactly the losing interleaving: the supervisor is still mid-tick, so nobody is waiting.
         MirrorStateStore.setUiVisible(true)
 
-        val elapsed = measureTimeMillis { MirrorStateStore.awaitNextTick(SLEEP_MS) }
+        var parked = false
+        MirrorStateStore.awaitNextTick(SLEEP_MS) { _, _ -> parked = true }
 
-        assertTrue("slept ${elapsed}ms, so the pending wake was dropped", elapsed < SLEEP_MS / 2)
+        assertFalse("parked even though a wake was already pending", parked)
     }
 
     @Test
     fun `a flip delivered while already waiting still cuts the wait short`() {
-        val waiter = thread { MirrorStateStore.awaitNextTick(SLEEP_MS) }
-        Thread.sleep(150L)
-
+        val enteredWait = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        val failed = AtomicBoolean(false)
+        thread {
+            try {
+                MirrorStateStore.awaitNextTick(1L) { _, _ -> }
+                enteredWait.countDown()
+                MirrorStateStore.awaitNextTick(SLEEP_MS) { monitor, _ ->
+                    // Block until setUiVisible notifies, without sleeping the full interval.
+                    monitor.wait(SLEEP_MS)
+                }
+            } catch (t: Throwable) {
+                failed.set(true)
+            } finally {
+                done.countDown()
+            }
+        }
+        assertTrue("waiter never reached the sleep", enteredWait.await(2, TimeUnit.SECONDS))
         MirrorStateStore.setUiVisible(true)
-        waiter.join(SLEEP_MS / 2)
-
-        assertTrue("the waiter was never woken", !waiter.isAlive)
+        assertTrue("the waiter was never woken", done.await(2, TimeUnit.SECONDS))
+        assertTrue(!failed.get())
     }
 
     @Test
     fun `a pending wake is consumed once, not replayed`() {
         MirrorStateStore.setUiVisible(true)
-        MirrorStateStore.awaitNextTick(SLEEP_MS)
+        MirrorStateStore.awaitNextTick(SLEEP_MS) { _, _ -> }
 
-        // A second sleep has no wake owed to it and must run its full course.
-        val elapsed = measureTimeMillis { MirrorStateStore.awaitNextTick(SHORT_SLEEP_MS) }
+        val parks = AtomicInteger(0)
+        MirrorStateStore.awaitNextTick(SHORT_SLEEP_MS) { _, _ -> parks.incrementAndGet() }
 
-        assertTrue("returned after ${elapsed}ms; the wake was replayed", elapsed >= SHORT_SLEEP_MS - GRACE_MS)
+        assertTrue("expected a real park after the wake was consumed", parks.get() == 1)
     }
 
     @Test
     fun `staying visible is not a new wake`() {
         MirrorStateStore.setUiVisible(true)
-        MirrorStateStore.awaitNextTick(SLEEP_MS)
+        MirrorStateStore.awaitNextTick(SLEEP_MS) { _, _ -> }
 
-        // No hidden->visible edge, so nothing is owed: the supervisor should keep its idle cadence
-        // rather than spinning every time the Activity reports the same state again.
         MirrorStateStore.setUiVisible(true)
-        val elapsed = measureTimeMillis { MirrorStateStore.awaitNextTick(SHORT_SLEEP_MS) }
+        val parks = AtomicInteger(0)
+        MirrorStateStore.awaitNextTick(SHORT_SLEEP_MS) { _, _ -> parks.incrementAndGet() }
 
-        assertTrue("returned after ${elapsed}ms; a no-op flip woke the supervisor", elapsed >= SHORT_SLEEP_MS - GRACE_MS)
+        assertTrue("a no-op flip should not skip the next park", parks.get() == 1)
     }
 
     @Test
     fun `a system wake that lands mid-tick is not lost`() {
-        // A dock or a controller connecting, reported while the supervisor is off doing its tick.
         MirrorStateStore.wake()
 
-        val elapsed = measureTimeMillis { MirrorStateStore.awaitNextTick(SLEEP_MS) }
+        var parked = false
+        MirrorStateStore.awaitNextTick(SLEEP_MS) { _, _ -> parked = true }
 
-        assertTrue("slept ${elapsed}ms, so the system wake was dropped", elapsed < SLEEP_MS / 2)
+        assertFalse("parked even though a system wake was already pending", parked)
     }
 
     @Test
     fun `a system wake cuts a wait already in progress short`() {
-        val waiter = thread { MirrorStateStore.awaitNextTick(SLEEP_MS) }
-        Thread.sleep(150L)
-
+        val enteredWait = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        thread {
+            MirrorStateStore.awaitNextTick(1L) { _, _ -> }
+            enteredWait.countDown()
+            MirrorStateStore.awaitNextTick(SLEEP_MS) { monitor, _ ->
+                monitor.wait(SLEEP_MS)
+            }
+            done.countDown()
+        }
+        assertTrue(enteredWait.await(2, TimeUnit.SECONDS))
         MirrorStateStore.wake()
-        waiter.join(SLEEP_MS / 2)
-
-        assertTrue("the waiter was never woken", !waiter.isAlive)
+        assertTrue("the waiter was never woken", done.await(2, TimeUnit.SECONDS))
     }
 
     private companion object {
         const val SLEEP_MS = 4_000L
         const val SHORT_SLEEP_MS = 400L
-
-        // Object.wait may return marginally early; only a wake shortens it by more than this.
-        const val GRACE_MS = 60L
     }
 }

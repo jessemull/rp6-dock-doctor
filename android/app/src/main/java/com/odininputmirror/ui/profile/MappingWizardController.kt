@@ -18,6 +18,7 @@ import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.repository.ProfileRepository
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -73,6 +74,10 @@ class MappingWizardController(
      * mapping ends when nothing is pressed.
      */
     private val stepTimeoutMs: Long = STEP_TIMEOUT_MS,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    /** Injectable for virtual-time tests; production uses wall clock. */
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
 ) {
     private val _state = MutableStateFlow(WizardUiState())
     val state: StateFlow<WizardUiState> = _state.asStateFlow()
@@ -99,7 +104,7 @@ class MappingWizardController(
         this.key = key
         this.asRemaps = asRemaps
         scope.launch {
-            val (traits, layout) = withContext(Dispatchers.IO) {
+            val (traits, layout) = withContext(ioDispatcher) {
                 val source = settings.getSettings().source
                 devices.targetTraits() to source?.let { runCatching { devices.readNodeLayout(it) }.getOrNull() }
             }
@@ -157,7 +162,7 @@ class MappingWizardController(
         val mapping = built.finish(finished)
         val remapMode = asRemaps
         val padSlots = slots
-        scope.launch(Dispatchers.IO) {
+        scope.launch(ioDispatcher) {
             process.endCapture()
             // One unit: a cancel between the save and the bump would store a profile the daemon never
             // hears about until something unrelated restarts it.
@@ -173,7 +178,7 @@ class MappingWizardController(
                     settings.bumpConfigGeneration()
                 }
             }
-            withContext(Dispatchers.Main) {
+            withContext(mainDispatcher) {
                 _state.update { it.copy(saved = true) }
                 onSaved()
             }
@@ -183,7 +188,7 @@ class MappingWizardController(
     /** Leave without writing anything. */
     fun cancel() {
         stopListening()
-        scope.launch(Dispatchers.IO) { process.endCapture() }
+        scope.launch(ioDispatcher) { process.endCapture() }
         reset()
     }
 
@@ -191,7 +196,7 @@ class MappingWizardController(
     suspend fun cancelAndWait() {
         stopListening()
         reset()
-        withContext(Dispatchers.IO) { process.endCapture() }
+        withContext(ioDispatcher) { process.endCapture() }
     }
 
     /** Close after a save (the screen has moved on). */
@@ -223,18 +228,18 @@ class MappingWizardController(
      */
     private fun listen() {
         poller?.cancel()
-        poller = scope.launch(Dispatchers.IO) {
+        poller = scope.launch(ioDispatcher) {
             process.clearCaptures()
             var offset = 0L
             if (!process.beginCapture(CaptureKind.BUTTON)) {
-                withContext(Dispatchers.Main) { _state.update { it.copy(blocker = MIRROR_NOT_RUNNING) } }
+                withContext(mainDispatcher) { _state.update { it.copy(blocker = MIRROR_NOT_RUNNING) } }
                 return@launch
             }
-            var stepStarted = System.currentTimeMillis()
+            var stepStarted = nowMs()
             while (isActive) {
-                val idle = System.currentTimeMillis() - stepStarted
+                val idle = nowMs() - stepStarted
                 if (idle >= stepTimeoutMs) {
-                    withContext(Dispatchers.Main) {
+                    withContext(mainDispatcher) {
                         // A single mapping ends saving nothing; the full one moves to the next control.
                         if (_state.value.single) finishLeavingRest() else skip()
                     }
@@ -242,7 +247,7 @@ class MappingWizardController(
                 }
                 val secondsLeft = ((stepTimeoutMs - idle + 999) / 1000).toInt()
                 if (secondsLeft != _state.value.secondsLeft) {
-                    withContext(Dispatchers.Main) { _state.update { it.copy(secondsLeft = secondsLeft) } }
+                    withContext(mainDispatcher) { _state.update { it.copy(secondsLeft = secondsLeft) } }
                 }
                 val log = process.readCaptures(offset)
                 offset = log.offset
@@ -256,35 +261,35 @@ class MappingWizardController(
                         .firstOrNull { it.verdict != WizardVerdict.IGNORED }
                 }
                 if (outcome != null) {
-                    withContext(Dispatchers.Main) { _state.update { it.copy(wizard = outcome.state) } }
+                    withContext(mainDispatcher) { _state.update { it.copy(wizard = outcome.state) } }
                     when (outcome.verdict) {
                         WizardVerdict.ACCEPTED -> {
                             if (outcome.state.done || _state.value.single) {
-                                withContext(Dispatchers.Main) { finishLeavingRest() }
+                                withContext(mainDispatcher) { finishLeavingRest() }
                                 return@launch
                             }
                             // The daemon latched on this press. Let the control settle before reopening:
                             // a trigger sends its axis first and its digital button at the end of the
                             // travel, and that tail would otherwise answer the next step.
-                            withContext(Dispatchers.Main) { _state.update { it.copy(settling = true) } }
+                            withContext(mainDispatcher) { _state.update { it.copy(settling = true) } }
                             delay(SETTLE_MS)
-                            withContext(Dispatchers.Main) { _state.update { it.copy(settling = false) } }
+                            withContext(mainDispatcher) { _state.update { it.copy(settling = false) } }
                             process.clearCaptures()
                             offset = 0L
                             process.beginCapture(CaptureKind.BUTTON)
-                            stepStarted = System.currentTimeMillis()
+                            stepStarted = nowMs()
                         }
                         WizardVerdict.REFUSED -> {
                             // Pressing a control already set this session skips the step: the
                             // external pad is busy answering prompts and cannot reach a Skip button.
                             if (!_state.value.single && outcome.repeatOf != null) {
-                                withContext(Dispatchers.Main) {
+                                withContext(mainDispatcher) {
                                     _state.update {
                                         it.copy(settling = true, settlingSkip = true, wizard = it.wizard.copy(notice = null))
                                     }
                                 }
                                 delay(SETTLE_MS)
-                                withContext(Dispatchers.Main) {
+                                withContext(mainDispatcher) {
                                     _state.update { it.copy(settling = false, settlingSkip = false) }
                                     skip()
                                 }
@@ -293,7 +298,7 @@ class MappingWizardController(
                             process.clearCaptures()
                             offset = 0L
                             process.beginCapture(CaptureKind.BUTTON)
-                            stepStarted = System.currentTimeMillis()
+                            stepStarted = nowMs()
                         }
                         WizardVerdict.IGNORED -> Unit
                     }

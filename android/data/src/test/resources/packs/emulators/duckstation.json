@@ -1,0 +1,19 @@
+{
+  "id": "duckstation",
+  "displayName": "DuckStation",
+  "packageName": "com.github.stenzek.duckstation",
+  "restartOnDock": true,
+  "restartOnUndock": true,
+  "dockHooks": [
+    {
+      "type": "forceStop",
+      "package": "@package"
+    }
+  ],
+  "undockHooks": [
+    {
+      "type": "forceStop",
+      "package": "@package"
+    }
+  ]
+}
