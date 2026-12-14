@@ -260,17 +260,24 @@ repo describes one daemon and ships another.
 Stack: Kotlin 2.0.21 · Compose + Material 3 (BOM 2024.10.01) · Gradle 8.11.1 · AGP 8.7.3 · JVM 17 ·
 minSdk 28 · target/compileSdk 35.
 
+## Retroid Pocket 6 notes
+
+- Device pack: vendor `0x2022`, built-in product `0x3001`. The firmware twin often shares that
+  product id, so the built-in pad is told apart by **name** (“Retroid Pocket Controller”).
+- Built-in `/dev/input` node has no `EV_FF`; rumble from games still reaches the motor via Android’s
+  vibrator path. The daemon’s rumble fifo sends `EV_FF` to the **grabbed real** external pad.
+- Virtual extras are named **Dock Pad 2/3/4** (vendor `0x2323`, products `0x0002`–`0x0004`).
+- Application id: `com.jessemull.dockpadswap` (Kotlin package namespace remains `com.odininputmirror`
+  from the upstream fork).
+
 ## Testing
 
-Unit tests cover the pure logic. Everything that only breaks on real hardware — evdev grabs, node
-lifetimes, SELinux labels, a daemon outliving its app — is covered by an on-device e2e suite driven
-by synthetic controllers, which lives in `.claude/skills/mirror-e2e/`.
+Unit tests cover the pure logic. The C sources also have host tests in
+`android/app/src/test/native/`. `run.sh` compiles the daemon together with the tests using the host C
+compiler (`cc`, or `$CC`), with AddressSanitizer and UndefinedBehaviorSanitizer, and runs them with
+no device. They cover the combos, capture, mouse mode, config reload, exit cleanup and `--heal`.
+They need Linux or WSL for the `linux/input.h` headers.
 
-The C sources also have host tests, in `android/app/src/test/native/`. `run.sh` compiles the daemon
-together with the tests using the host C compiler (`cc`, or `$CC`), with AddressSanitizer and
-UndefinedBehaviorSanitizer, and runs them with no device. They cover the combos, capture, mouse mode,
-config reload, exit cleanup and `--heal`. They need Linux or WSL for the `linux/input.h` headers.
-
-Unit tests, compilation, the host daemon tests and `scripts/check-input-mirror-sync.ps1` can all run
-without a device, so they could run in CI. The tests that matter most for this app, the e2e suite,
-cannot: they need the handheld attached.
+Unit tests, compilation, the host daemon tests and `scripts/check-input-mirror-sync` can all run
+without a device (and do run in the release workflow). Paths that only break on real hardware —
+evdev grabs, node lifetimes, SELinux labels, Bluetooth reconnect — still need a handheld.
