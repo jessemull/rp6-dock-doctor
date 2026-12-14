@@ -17,14 +17,27 @@ if [[ ${#SOURCES[@]} -eq 0 ]]; then
   exit 1
 fi
 
+# Recorded NDK that produced the committed arm64 binary (see docs/TECHNICAL.md).
+EXPECTED_NDK_REVISION="28.2.13676358"
+
 if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
   SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
   if [[ ! -d "$SDK/ndk" ]]; then
     echo "ANDROID_NDK_HOME is not set and no NDK was found under $SDK/ndk" >&2
     exit 1
   fi
-  ANDROID_NDK_HOME="$(ls -d "$SDK/ndk"/* | sort -V | tail -1)"
+  if [[ -d "$SDK/ndk/$EXPECTED_NDK_REVISION" ]]; then
+    ANDROID_NDK_HOME="$SDK/ndk/$EXPECTED_NDK_REVISION"
+  else
+    ANDROID_NDK_HOME="$(ls -d "$SDK/ndk"/* | sort -V | tail -1)"
+  fi
   echo "Using NDK $(basename "$ANDROID_NDK_HOME")"
+fi
+
+ndk_basename="$(basename "$ANDROID_NDK_HOME")"
+if [[ "$ndk_basename" != "$EXPECTED_NDK_REVISION" ]]; then
+  echo "warning: NDK is $ndk_basename; committed daemon was built with $EXPECTED_NDK_REVISION (r28c)." >&2
+  echo "         Set ANDROID_NDK_HOME to that revision for a matching hash." >&2
 fi
 
 PREBUILT=""

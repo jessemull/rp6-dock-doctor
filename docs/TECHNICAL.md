@@ -21,7 +21,8 @@ shipped as an app asset:
 2. Opens the **target** (internal controller) read-write and replays every event onto it, so the
    whole system sees the external pad as the internal one.
 3. Unlinks the external controller's `/dev/input` node, which makes Android drop it from the device
-   list. The node is recreated on exit.
+   list. The node is recreated on exit. Extra players (P2–P4) each get a virtual Dock Pad uinput
+   device fed from their own `--extra-source`, with their own hide nodes.
 4. Writes `pid` and `heartbeat` files the app polls to track liveness.
 
 ## Running without root
@@ -130,9 +131,16 @@ the daemon.
 | `--control-fifo PATH` | The command channel (`input_mirror.ctl`). |
 | `--capture-file PATH` | Where capture results are appended (`input_mirror.capture`). |
 | `--pid-file PATH`, `--heartbeat-file PATH` | Liveness files (`input_mirror.pid`, `input_mirror.heartbeat`). |
+| `--extra-source PATH` | Evdev source for an extra player (P2–P4). Up to three extras. |
+| `--slot N` | Slot number (2–4) for the preceding `--extra-source`. Creates virtual **Dock Pad N**. |
+| `--extra-hide-node PATH` | Node to hide for that extra slot (repeatable; follows the latest `--extra-source`). |
 
 `input_mirror --heal --hidden-state-file PATH` is a separate mode: it recreates whatever a dead
 daemon left hidden and exits.
+
+**Hidden-state file.** One line per still-hidden node:
+`path maj min twin_vendor_hex mode_octal uid gid selinux_or_-`. Only `/dev/input/eventN` with
+input major 13 is restorable.
 
 **Config file.** JSON, written with temp-file-and-rename:
 
@@ -163,19 +171,26 @@ on its own.
 | `capture button` | Stop forwarding and report the next button press (or trigger pull). |
 | `capture stick` | Stop forwarding and report the next two axes moved. |
 | `capture off` | End the capture step and resume forwarding. |
+| `monitor on` / `monitor off` | Echo forwarded events into the capture file for the on-device live view. |
+| `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). |
 
-A capture step with no command for 30 s ends on its own, so a crashed wizard cannot leave the pad mute.
+A capture or monitor session with no command for 30 s ends on its own, so a crashed wizard or test
+view cannot leave the pad mute or keep growing the capture file.
 
-**Heartbeat.** Rewritten while the daemon runs. Line 1 is the wall-clock time in milliseconds, which
-the liveness check reads (stale after 5 s). Line 2 is `generation N`, the config the daemon is
-actually running. The pid file holds the daemon's pid; the daemon deletes both on exit, but only if
-they are still its own.
+**Heartbeat.** Rewritten in place while the daemon runs so the file's **mtime** advances. The app
+judges liveness by non-empty file + mtime freshness (stale after 5 s), not by parsing line 1. Line 1
+is still a wall-clock timestamp in milliseconds; line 2 is `generation N`, the config the daemon is
+actually running (used for live-option ack). The pid file holds the daemon's pid. The daemon deletes
+both on exit only if they are still its own. If the heartbeat **path** stays missing for several
+beats, the daemon shuts itself down (restoring hidden nodes) — deleting the file is how the owner
+asks a live daemon to leave.
 
 **Capture file.** Append-only, one result per line:
 
 - `button CODE` — a key press.
 - `axis_button CODE SIGN` — an axis pushed past the threshold in a button step (an analog trigger).
 - `stick FIRST SECOND FIRST_SIGN SECOND_SIGN` — the two axes moved in a stick step, in order.
+- `out TYPE CODE VALUE` — a forwarded event while monitor mode is on (decimal evdev fields).
 
 ## Latency
 
@@ -189,14 +204,15 @@ so it excludes the measurement harness's own overhead. For scale, that is a frac
 single 60Hz frame, against the 10–25 ms a Bluetooth pad already spends on radio. Forwarding costs one
 read and one write per event, with the daemon at `nice -20`.
 
-Reproduce it with the e2e suite's `latency.sh`.
+The measurement harness lived with an on-device e2e suite that is no longer in this repo; treat the
+numbers as historical. Re-measure on device if you need a fresh figure.
 
 ## Known limitations
 
-- Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots, so controllers
-  are resolved by GUID first and path second.
-- Controller GUIDs derive from vendor + product only, so two identical controllers of the same model
-  share a GUID and can't be told apart.
+- Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots. Pads are matched
+  by **stableId** first (Bluetooth MAC / USB `uniq` serial when present), then GUID, then path.
+- Controller GUIDs still derive from vendor + product only, so two identical controllers share a GUID;
+  when both expose a distinct `uniq`, stableId tells them apart.
 - "Home as Back" injects a framework-level Back key, on the release of a press shorter than 700 ms;
   a longer hold (how many pads power off) sends nothing. Apps reading controllers directly via evdev
   (some emulators) may not react to it.
@@ -222,7 +238,9 @@ Reproduce it with the e2e suite's `latency.sh`.
 ## Building from source
 
 **Prerequisites:** JDK 17, Android SDK (compileSdk 35), and an NDK only if you intend to change the C
-core — a prebuilt binary is committed.
+core — a prebuilt binary is committed. The committed daemon was built with **NDK 28.2.13676358
+(r28c)** (clang 19.0.1 / `r530567e`). Prefer that NDK via `ANDROID_NDK_HOME`; the build scripts warn
+when the selected NDK basename differs.
 
 ```powershell
 # App
@@ -235,9 +253,10 @@ adb install -r .\android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
 The daemon is one binary split across a few translation units — `input_mirror.c` holds the mirror
-loop and its handlers, `config.c` the live configuration and control fifo, `hide_nodes.c` the
-hide/restore/heal of `/dev/input` entries, `mapping.c` the per-controller remapping, `capture.c` the
-wizard's capture step, `mouse.c` the virtual pointer, and `evdev.c` the few write primitives the rest
+loop and its handlers, `multi_pad.c` the P2–P4 virtual Dock Pads, `config.c` the live configuration
+and control fifo, `hide_nodes.c` the hide/restore/heal of `/dev/input` entries, `mapping.c` the
+per-controller remapping, `capture.c` the wizard's capture step and monitor echo, `mouse.c` the
+virtual pointer (uinput identity `0x2323:0x0001`), and `evdev.c` the few write primitives the rest
 share. The build script compiles every `.c` in that directory, so adding a module means dropping a
 file in rather than editing the script.
 
@@ -262,13 +281,29 @@ minSdk 28 · target/compileSdk 35.
 
 ## Retroid Pocket 6 notes
 
-- Device pack: vendor `0x2022`, built-in product `0x3001`. The firmware twin often shares that
-  product id, so the built-in pad is told apart by **name** (“Retroid Pocket Controller”).
-- Built-in `/dev/input` node has no `EV_FF`; rumble from games still reaches the motor via Android’s
-  vibrator path. The daemon’s rumble fifo sends `EV_FF` to the **grabbed real** external pad.
+- Handheld detection uses the hard-coded `HANDHELD_PROFILES` table (vendor `0x2022`, built-in product
+  `0x3001` for RP6). The device pack's `vendorId` / `builtInProductId` are documentation / future
+  wiring; they do not drive detection today.
+- Built-in `/dev/input` node has no `EV_FF`; game rumble still reaches the handheld motor via
+  Android’s vibrator path. The control-fifo `rumble …` command is a **stub** today (parsed and
+  logged; no `EV_FF` upload yet). Settings “Test rumble” only proves the fifo path.
 - Virtual extras are named **Dock Pad 2/3/4** (vendor `0x2323`, products `0x0002`–`0x0004`).
+- On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect
+  of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
+  which drops every Bluetooth device briefly.
 - Application id: `com.jessemull.dockpadswap` (Kotlin package namespace remains `com.odininputmirror`
   from the upstream fork).
+
+### Root / PServer command surface
+
+All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical commands:
+
+- Launch/stop the daemon (`nice -20 …/input_mirror …`, `pidof`/`kill` for stop and heal).
+- Read `/proc/bus/input/devices` (and other staged reads) via `PServerShell.read`.
+- Pack hooks (`PrivilegedHookShell`): `am force-stop`, `monkey` launch, `setprop`, `settings put` /
+  `settings get`, `getprop` — only keys allowlisted on the device pack.
+- Bluetooth bounce: `cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable`.
+- Emulator config writers (when wired): `cat` / `cp` / `mv` / `printf` under pack `configPaths`.
 
 ## Testing
 
@@ -276,8 +311,10 @@ Unit tests cover the pure logic. The C sources also have host tests in
 `android/app/src/test/native/`. `run.sh` compiles the daemon together with the tests using the host C
 compiler (`cc`, or `$CC`), with AddressSanitizer and UndefinedBehaviorSanitizer, and runs them with
 no device. They cover the combos, capture, mouse mode, config reload, exit cleanup and `--heal`.
-They need Linux or WSL for the `linux/input.h` headers.
+They need Linux or WSL (or Docker) for the `linux/input.h` headers.
 
-Unit tests, compilation, the host daemon tests and `scripts/check-input-mirror-sync` can all run
-without a device (and do run in the release workflow). Paths that only break on real hardware —
-evdev grabs, node lifetimes, SELinux labels, Bluetooth reconnect — still need a handheld.
+Unit tests, Android Lint, and `scripts/check-input-mirror-sync` run in the release workflow without a
+device. Host daemon tests are runnable the same way but are not yet a release job step — run
+`android/app/src/test/native/run.sh` (or the Docker gate) locally before shipping native changes.
+Paths that only break on real hardware — evdev grabs, node lifetimes, SELinux labels, Bluetooth
+reconnect — still need a handheld.

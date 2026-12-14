@@ -54,6 +54,7 @@ class ResolveAutoMirrorDecisionUseCase {
             local = local,
             playerOne = external,
             padPriorityIds = settings.padPriorityIds,
+            previousExtras = settings.startedExtraPads,
         )
 
         // Hiding the external's framework-visible Odin node is the mirror's default behaviour.
@@ -110,8 +111,9 @@ class ResolveAutoMirrorDecisionUseCase {
 /**
  * Whether the running daemon's extra slots still match what we want.
  *
- * A disconnected extra is not a restart: the native poll loop tears that slot down and keeps P1 and
- * the other extras. A newly joined pad is a restart so it can be passed on the command line.
+ * Identity is [ExtraPadSlot.sourceStableId] (path only when no stableId was stored). A disconnected
+ * extra is not a restart: the native poll loop tears that slot down and keeps P1 and the other
+ * extras. A newly joined pad is a restart so it can be passed on the command line.
  */
 internal fun extraPadsStable(
     assigned: List<ExtraPadSlot>,
@@ -120,13 +122,14 @@ internal fun extraPadsStable(
 ): Boolean {
     val assignedBySlot = assigned.associateBy { it.slot }
     for (startedSlot in started) {
-        val stillConnected = devices.any { it.path == startedSlot.source }
+        // Event paths recycle across reconnects; prefer stableId when present.
+        val stillConnected = devices.any { deviceMatchesExtra(it, startedSlot) }
         if (!stillConnected) {
             continue
         }
         val want = assignedBySlot[startedSlot.slot]
         if (want == null ||
-            want.source != startedSlot.source ||
+            !sameExtraIdentity(want, startedSlot) ||
             want.hideNodes.toSet() != startedSlot.hideNodes.toSet()
         ) {
             return false
@@ -134,11 +137,31 @@ internal fun extraPadsStable(
     }
     for (want in assigned) {
         val had = started.find { it.slot == want.slot }
-        if (had == null || had.source != want.source || had.hideNodes.toSet() != want.hideNodes.toSet()) {
+        if (had == null ||
+            !sameExtraIdentity(want, had) ||
+            had.hideNodes.toSet() != want.hideNodes.toSet()
+        ) {
             return false
         }
     }
     return true
+}
+
+private fun deviceMatchesExtra(device: ControllerDevice, slot: ExtraPadSlot): Boolean {
+    val stable = slot.sourceStableId
+    if (!stable.isNullOrBlank()) {
+        return device.stableId == stable
+    }
+    return device.path == slot.source
+}
+
+private fun sameExtraIdentity(a: ExtraPadSlot, b: ExtraPadSlot): Boolean {
+    val aStable = a.sourceStableId
+    val bStable = b.sourceStableId
+    if (!aStable.isNullOrBlank() && !bStable.isNullOrBlank()) {
+        return aStable == bStable
+    }
+    return a.source == b.source
 }
 
 sealed class AutoMirrorDecision {

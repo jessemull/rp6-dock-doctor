@@ -2,6 +2,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/input.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -103,8 +104,9 @@ static int json_tuples(const char *json, const char *key, int width, int *out, i
         int read = 0;
         while (read < width) {
             char *end = NULL;
+            errno = 0;
             long parsed = strtol(at, &end, 10);
-            if (end == at) {
+            if (end == at || errno == ERANGE || parsed < INT_MIN || parsed > INT_MAX) {
                 break;
             }
             values[read++] = (int)parsed;
@@ -184,6 +186,19 @@ int parse_config(const char *path, const struct config *current, struct config *
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
         fprintf(stderr, "config: cannot open %s: %s\n", path, strerror(errno));
+        return -1;
+    }
+
+    struct stat st;
+    if (fstat(fd, &st) != 0) {
+        fprintf(stderr, "config: fstat %s: %s\n", path, strerror(errno));
+        close(fd);
+        return -1;
+    }
+    if (st.st_size > CONFIG_MAX_BYTES) {
+        fprintf(stderr, "config: %s is %lld bytes (max %d); refusing it\n", path,
+                (long long)st.st_size, CONFIG_MAX_BYTES);
+        close(fd);
         return -1;
     }
 

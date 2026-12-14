@@ -325,7 +325,7 @@ class MirrorUseCaseTest {
                     source = "/dev/input/event11",
                     sourceGuid = twinGuid,
                     extraPads = listOf(
-                        ExtraPadSlot(slot = 2, source = "/dev/input/event9", sourceGuid = twinGuid),
+                        ExtraPadSlot(slot = 2, source = "/dev/input/event9", sourceGuid = twinGuid, sourceStableId = "uniq/aaaa"),
                     ),
                 ),
             ),
@@ -366,6 +366,7 @@ class MirrorUseCaseTest {
                             slot = 2,
                             source = "/dev/input/event9",
                             sourceGuid = "00000000000001110000000000002020",
+                            sourceStableId = "045e:028e/phys/usb-1.4.3/input0",
                         ),
                     ),
                 ),
@@ -791,7 +792,7 @@ class MirrorUseCaseTest {
                 mirrorRequest(
                     source = "/dev/input/event11",
                     extraPads = listOf(
-                        ExtraPadSlot(slot = 2, source = "/dev/input/event9", sourceGuid = "external-guid"),
+                        ExtraPadSlot(slot = 2, source = "/dev/input/event9", sourceGuid = "external-guid", sourceStableId = "pad/uniq/aa"),
                     ),
                 ),
             ),
@@ -816,7 +817,7 @@ class MirrorUseCaseTest {
                 mirrorRequest(
                     source = "/dev/input/event11",
                     extraPads = listOf(
-                        ExtraPadSlot(slot = 2, source = "/dev/input/event9", sourceGuid = "picked"),
+                        ExtraPadSlot(slot = 2, source = "/dev/input/event9", sourceGuid = "picked", sourceStableId = "a"),
                     ),
                 ),
             ),

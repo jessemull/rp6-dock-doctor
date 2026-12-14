@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.data.BondedGamepadReconnecter
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.data.pack.HookEventLog
@@ -223,16 +224,16 @@ class InputMirrorSupervisorService : Service() {
         val liveSettingsWatch = LiveSettingsWatch()
         var heldGeneration: Long? = null
         var sleepMs = SUPERVISOR_INTERVAL_MS
-        // ElapsedRealtime so a wall-clock jump after reboot cannot skip the grace.
-        val bootGraceUntilElapsed = SystemClock.elapsedRealtime() + BOOT_GRACE_MS
-        AppLog.i(TAG, "Supervisor started (boot grace ${BOOT_GRACE_MS}ms)")
+        // Grace is measured from boot (elapsedRealtime ≈ 0), not from this worker start, so a
+        // START_STICKY restart minutes later does not re-impose the quiet period.
+        AppLog.i(TAG, "Supervisor started (boot grace ${BOOT_GRACE_MS}ms from boot)")
 
         while (running) {
             try {
-                val now = System.currentTimeMillis()
+                val now = SystemClock.elapsedRealtime()
                 val settings = graph.settingsRepository.getSettings()
                 val dockActive = graph.dockStateRepository.isDockActive()
-                val inBootGrace = SystemClock.elapsedRealtime() < bootGraceUntilElapsed
+                val inBootGrace = now < BOOT_GRACE_MS
                 // Enumerate controllers only when the result is actually consumed: docked (the
                 // auto-mirror decision below reads the list) or the UI is on-screen (it renders the
                 // list for setup). Undocked with the UI hidden, this is the one privileged PServer
@@ -243,23 +244,23 @@ class InputMirrorSupervisorService : Service() {
                 } else {
                     emptyList()
                 }
-                // Learn pad MACs whenever we can see them; only reconnect while docked, and only
-                // allowlisted pads that HID reports as fully disconnected.
-                if (allDevices.isNotEmpty() || settings.favoriteExternalId != null ||
-                    settings.manualExternalId != null || settings.padPriorityIds.isNotEmpty()
-                ) {
+                // Allowlist only configured pads (favourite / manual / priority) — never every live
+                // external. Reconnect only while docked and while mirroring is actually enabled.
+                val configuredPadIds = listOfNotNull(
+                    settings.favoriteExternalId,
+                    settings.manualExternalId,
+                ) + settings.padPriorityIds
+                if (configuredPadIds.isNotEmpty()) {
                     runCatching {
                         graph.bondedGamepadReconnecter.remember(
-                            configuredStableIds = listOfNotNull(
-                                settings.favoriteExternalId,
-                                settings.manualExternalId,
-                            ) + settings.padPriorityIds,
-                            liveStableIds = allDevices.mapNotNull { it.stableId },
+                            configuredStableIds = configuredPadIds,
                         )
-                    }
+                    }.onFailure { AppLog.w(TAG, "remember bonded pads failed", it) }
                 }
-                if (dockActive) {
+                val mirroringEnabled = settings.masterEnabled && settings.autoMirrorEnabled
+                if (dockActive && mirroringEnabled) {
                     runCatching { graph.bondedGamepadReconnecter.reconnectIfNeeded() }
+                        .onFailure { AppLog.w(TAG, "Bluetooth reconnect failed", it) }
                 }
                 val mirrorRunning = graph.processRepository.isRunning()
                 startGate.observe(now, mirrorRunning)
@@ -268,6 +269,7 @@ class InputMirrorSupervisorService : Service() {
                 // hidden-state record to restore).
                 if (!mirrorRunning) {
                     runCatching { graph.processRepository.healOrphanedHideNodes() }
+                        .onFailure { AppLog.w(TAG, "heal orphaned hide nodes failed", it) }
                 }
                 publishSnapshot(settings, dockActive, allDevices, mirrorRunning, currentPadMode)
                 logChanges(dockActive, allDevices, dockActive || MirrorStateStore.uiVisible)
@@ -575,13 +577,25 @@ class InputMirrorSupervisorService : Service() {
                     (if (device.isKnownInternal) " known" else "") +
                     (device.hideNodePath?.let { " hide=$it" } ?: "") +
                     (device.mappingKey?.let { " key=$it" } ?: "") +
-                    (device.stableId?.let { " id=$it" } ?: "")
+                    (device.stableId?.let { " id=${maskStableIdForLog(it)}" } ?: "")
             }
         }
         if (summary != loggedDevices) {
             loggedDevices = summary
             AppLog.i(TAG, "Controllers:\n$summary")
         }
+    }
+
+    /** Mask MAC/serial in supervisor logs; keep enough to tell pads apart. */
+    private fun maskStableIdForLog(stableId: String): String {
+        val raw = stableId.removePrefix("uniq/")
+        val mac = BondedGamepadReconnecter.normalizeMac(raw)
+        if (mac != null) {
+            val parts = mac.split(":")
+            return "uniq/${parts.take(3).joinToString(":")}:##:##:##"
+        }
+        if (raw.length <= 4) return "uniq/****"
+        return "uniq/…${raw.takeLast(4)}"
     }
 
     private fun logDecision(decision: String) {
@@ -691,8 +705,10 @@ class InputMirrorSupervisorService : Service() {
             InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD ->
                 graph.settingsRepository.setManualModeOverride(PadMode.Handheld)
             InputMirrorSupervisorIntents.ACTION_TOGGLE_MODE -> {
-                val current = graph.settingsRepository.getSettings().manualModeOverride
-                graph.settingsRepository.setManualModeOverride(ModeController.toggledManualOverride(current))
+                // Toggle from the effective mode (what the tile/UI shows), not the stored override.
+                graph.settingsRepository.setManualModeOverride(
+                    ModeController.toggledManualOverride(currentPadMode),
+                )
             }
             else -> return
         }
@@ -842,8 +858,8 @@ class InputMirrorSupervisorService : Service() {
         Starting("Starting dock mirror"),
         Active("Dock mirror active"),
         Restarting("Restarting dock mirror"),
-        MirrorStartFailed("Could not start the mirror"),
-        Error("Mirror supervisor error"),
+        MirrorStartFailed("Could not start the mirror — reconnect the pad or open the app and share diagnostics"),
+        Error("Mirror supervisor error — open the app and share diagnostics"),
     }
 
     companion object {

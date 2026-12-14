@@ -24,6 +24,7 @@ import com.odininputmirror.ui.profile.RemapController
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.findSavedControllerDevice
 import com.odininputmirror.domain.model.selectExternalController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -245,6 +246,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
             }
             applyStatus(status, devices)
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             _state.update { it.copy(message = error.message ?: error.toString()) }
         } finally {
             _state.update { it.copy(loading = false) }
@@ -257,7 +259,8 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 graph.getConnectedDevices() to graph.getMirrorStatus()
             }
             applyStatus(status, devices)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
             // Transient root/device failures are expected during reconnects; keep last state.
         }
     }
@@ -367,6 +370,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
+            if (error is CancellationException) throw error
                 _state.update { it.copy(homeAsBack = !nextValue, message = error.message ?: error.toString()) }
             }
         }
@@ -384,6 +388,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
+            if (error is CancellationException) throw error
                 _state.update { it.copy(comboHoldKillApp = !nextValue, message = error.message ?: error.toString()) }
             }
         }
@@ -414,6 +419,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                     )
                 }
             } catch (error: Exception) {
+            if (error is CancellationException) throw error
                 _state.update { it.copy(autoMirrorEnabled = !nextValue, message = error.message ?: error.toString()) }
             } finally {
                 _state.update { it.copy(busy = false) }
@@ -434,6 +440,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 _state.update { it.copy(manualInternalGuid = guid) }
                 refresh()
             } catch (error: Exception) {
+            if (error is CancellationException) throw error
                 _state.update { it.copy(message = error.message ?: error.toString()) }
             } finally {
                 _state.update { it.copy(busy = false) }
@@ -465,6 +472,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 _state.update { it.copy(manualExternalGuid = guid, manualExternalName = name, manualExternalId = id) }
                 refresh()
             } catch (error: Exception) {
+            if (error is CancellationException) throw error
                 _state.update { it.copy(message = error.message ?: error.toString()) }
             } finally {
                 _state.update { it.copy(busy = false) }
@@ -510,6 +518,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 MirrorStateStore.wake()
                 refresh()
             } catch (error: Exception) {
+            if (error is CancellationException) throw error
                 _state.update {
                     it.copy(
                         favoriteExternalId = current.favoriteExternalId,
@@ -537,6 +546,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
+            if (error is CancellationException) throw error
                 _state.update { it.copy(virtualMouse = !nextValue, message = error.message ?: error.toString()) }
             }
         }

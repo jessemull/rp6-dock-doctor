@@ -3,6 +3,9 @@ package com.odininputmirror.domain.model
 /**
  * Maps connected externals to stable player slots: P1 is chosen elsewhere (mirror onto the built-in
  * pad); P2–P4 become virtual "Dock Pad N" devices in priority order after P1.
+ *
+ * Slot numbers stick to [ExtraPadSlot.sourceStableId] across reconnects and mid-session disconnects
+ * so a non-last extra leaving does not renumber the remaining pads (and force a mirror restart).
  */
 object SlotAssigner {
     data class Assignment(
@@ -15,6 +18,7 @@ object SlotAssigner {
         local: ControllerDevice,
         playerOne: ControllerDevice,
         padPriorityIds: List<String>,
+        previousExtras: List<ExtraPadSlot> = emptyList(),
     ): Assignment {
         val playerOneStableId = playerOne.stableId
         val others = devices.filter { device ->
@@ -34,16 +38,45 @@ object SlotAssigner {
                 !device.isOwnVirtualDockPad()
         }
         val ordered = orderByPriority(padPriorityIds, others)
-        val extras = ordered.take(3).mapIndexed { index, device ->
-            ExtraPadSlot(
-                slot = index + 2,
-                source = device.path,
-                sourceGuid = device.guid,
-                hideNodes = listOfNotNull(device.hideNodePath),
-            )
+        val previousByStableId = previousExtras
+            .mapNotNull { slot -> slot.sourceStableId?.let { it to slot } }
+            .toMap()
+        val usedSlots = mutableSetOf<Int>()
+        val assigned = mutableListOf<ExtraPadSlot>()
+
+        // Keep prior slot numbers for pads that are still present.
+        for (device in ordered) {
+            val stableId = device.stableId ?: continue
+            val prior = previousByStableId[stableId] ?: continue
+            if (prior.slot !in 2..4 || prior.slot in usedSlots) continue
+            assigned.add(device.toExtraPadSlot(prior.slot))
+            usedSlots.add(prior.slot)
         }
-        return Assignment(playerOne = playerOne, extraPads = extras)
+
+        // Fill empty slots 2–4 with remaining pads (priority order), capped at three extras.
+        val remaining = ordered.filter { device ->
+            assigned.none { it.sourceStableId != null && it.sourceStableId == device.stableId }
+        }.toMutableList()
+        for (slot in 2..4) {
+            if (slot in usedSlots) continue
+            val device = remaining.removeFirstOrNull() ?: break
+            assigned.add(device.toExtraPadSlot(slot))
+            usedSlots.add(slot)
+        }
+
+        return Assignment(
+            playerOne = playerOne,
+            extraPads = assigned.sortedBy { it.slot },
+        )
     }
+
+    private fun ControllerDevice.toExtraPadSlot(slot: Int) = ExtraPadSlot(
+        slot = slot,
+        source = path,
+        sourceGuid = guid,
+        sourceStableId = stableId,
+        hideNodes = listOfNotNull(hideNodePath),
+    )
 
     private fun orderByPriority(padPriorityIds: List<String>, devices: List<ControllerDevice>): List<ControllerDevice> {
         if (padPriorityIds.isEmpty()) {

@@ -29,7 +29,7 @@ internal class DiagnosticsReport(
 ) {
     fun build(appSummary: String): String {
         val report = buildString {
-            line("Docking Enhancer diagnostics")
+            line("Dock Pad Swap diagnostics")
             line("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
             line(appSummary)
             section("Device") { deviceInfo() }
@@ -118,19 +118,26 @@ internal class DiagnosticsReport(
     }
 
     companion object {
-        private val MAC = Regex("(?i)\\b([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2}):[0-9a-f]{2}:[0-9a-f]{2}:[0-9a-f]{2}\\b")
+        private val MAC = Regex("(?i)\\b([0-9a-f]{2}:){5}[0-9a-f]{2}\\b")
+        private val UNIQ = Regex("(?i)\\b(Uniq|Phys)=([^\\s]+)")
 
         /**
-         * Replace every MAC-shaped string with its vendor prefix and a short hash of the whole.
-         *
-         * The prefix still says what kind of radio it is, and the hash still lets a reader see that two
-         * lines name the same controller — which is most of what the address is for in a diagnosis —
-         * without publishing the address itself.
+         * Replace MAC-shaped strings and USB/BT uniq values with irreversible short hashes so the
+         * same controller still matches across lines without revealing the address or serial.
          */
-        internal fun maskAddresses(text: String): String = MAC.replace(text) { match ->
-            val digest = MessageDigest.getInstance("SHA-256").digest(match.value.lowercase().toByteArray())
-            val hash = digest.take(3).joinToString("") { "%02x".format(it) }
-            "${match.groupValues[1]}:${match.groupValues[2]}:${match.groupValues[3]}:#$hash"
+        internal fun maskAddresses(text: String): String {
+            var out = MAC.replace(text) { match ->
+                "#${shortHash(match.value.lowercase())}"
+            }
+            out = UNIQ.replace(out) { match ->
+                "${match.groupValues[1]}=#${shortHash(match.groupValues[2].lowercase())}"
+            }
+            return out
+        }
+
+        private fun shortHash(value: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+            return digest.take(4).joinToString("") { "%02x".format(it) }
         }
 
         private val PROBE_KEYS = listOf(

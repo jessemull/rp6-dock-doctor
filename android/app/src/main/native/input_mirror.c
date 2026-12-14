@@ -47,15 +47,15 @@ static void write_combined_hidden_state(const char *path, const struct hidden_no
     if (path == NULL) {
         return;
     }
-    struct hidden_node all[MAX_HIDE_NODES];
+    struct hidden_node all[MAX_HIDDEN_STATE_NODES];
     int total = primary_count;
-    if (total > MAX_HIDE_NODES) {
-        total = MAX_HIDE_NODES;
+    if (total > MAX_HIDDEN_STATE_NODES) {
+        total = MAX_HIDDEN_STATE_NODES;
     }
     if (total > 0 && primary != NULL) {
         memcpy(all, primary, (size_t)total * sizeof(all[0]));
     }
-    total += multi_pad_collect_hidden(extras, all + total, MAX_HIDE_NODES - total);
+    total += multi_pad_collect_hidden(extras, all + total, MAX_HIDDEN_STATE_NODES - total);
     write_hidden_state(path, all, total);
 }
 
@@ -210,7 +210,7 @@ static void force_stop_foreground_app(void) {
         "if [ -z \"$pkg\" ] || [ -z \"$task\" ]; then win=$(dumpsys window 2>/dev/null); fi; "
         "[ -z \"$pkg\" ] && pkg=$(printf '%s\\n' \"$win\" | sed -n 's/.*mFocusedApp=ActivityRecord{[^ ]* [^ ]* \\([^/ ]*\\)\\/.*/\\1/p' | head -n 1); "
         "[ -z \"$task\" ] && task=$(printf '%s\\n' \"$win\" | sed -n 's/.*mFocusedApp=ActivityRecord{.* t\\([0-9][0-9]*\\)}.*/\\1/p' | head -n 1); "
-        "case \"$pkg\" in ''|com.odininputmirror|com.android.systemui|com.android.launcher*|*launcher*) ;; *) [ -n \"$task\" ] && cmd activity stack remove \"$task\" 2>/dev/null; am force-stop \"$pkg\" ;; esac"
+        "case \"$pkg\" in ''|com.jessemull.dockpadswap|com.odininputmirror|com.android.systemui|com.android.launcher*|*launcher*) ;; *) [ -n \"$task\" ] && cmd activity stack remove \"$task\" 2>/dev/null; am force-stop \"$pkg\" ;; esac"
     );
 }
 
@@ -229,7 +229,9 @@ static int write_pid_file(const char *pid_file_path) {
     fclose(pid_file);
     // 644: the app only ever READS these root-owned files back (delete goes through the
     // app-owned parent directory, which needs no write bit on the file itself).
-    chmod(pid_file_path, 0644);
+    if (chmod(pid_file_path, 0644) != 0) {
+        fprintf(stderr, "Failed to chmod pid file %s: %s\n", pid_file_path, strerror(errno));
+    }
     return 0;
 }
 
@@ -273,7 +275,9 @@ static int open_heartbeat_file(const char *heartbeat_file_path, int create) {
         return -1;
     }
     // Explicit, since umask can strip bits off the O_CREAT mode: the app reads this root-owned file.
-    chmod(heartbeat_file_path, 0644);
+    if (chmod(heartbeat_file_path, 0644) != 0) {
+        fprintf(stderr, "Failed to chmod heartbeat file %s: %s\n", heartbeat_file_path, strerror(errno));
+    }
     return fd;
 }
 
@@ -467,7 +471,8 @@ static void write_heartbeat(struct mirror_state *s) {
     // Trim any tail left by a longer previous stamp. now_ms() is monotonic so this never actually
     // shortens in practice; keeping it makes the file exact regardless.
     if (ftruncate(s->heartbeat_fd, (off_t)length) != 0) {
-        // Harmless: a stale tail byte doesn't affect the reader, which only checks mtime and size.
+        // Harmless to the reader (mtime + size); still worth logging when it fails.
+        fprintf(stderr, "heartbeat: ftruncate %s: %s\n", s->heartbeat_file_path, strerror(errno));
     }
 }
 
@@ -531,27 +536,39 @@ static int compute_loop_timeout(const struct mirror_state *s) {
     return timeout_ms;
 }
 
-// Release whatever the mapping in force is currently driving on the target: buttons its analog rows
-// hold down, and axes its one-way rows push off rest. Called before that mapping is replaced.
+// Release whatever the mapping in force is currently driving on the target: analog→button presses,
+// one-way axis drives, and key→key / axis→axis rows that leave state only in key_down / abs_last.
+// Called before that mapping is replaced, and when capture opens (nothing is forwarded while it is).
 static void release_mapping_holds(struct mirror_state *s) {
     int wrote = 0;
     for (int i = 0; i < s->mapping.count; i++) {
         const struct binding *b = &s->mapping.entries[i];
         if (b->target_kind == BIND_KEY) {
-            if (s->mapping.pressed[i] && b->target_code < KEY_CNT) {
+            if (b->target_code >= KEY_CNT) {
+                continue;
+            }
+            // Analog→key uses pressed[]; key→key only marks key_down on the way through.
+            int held = s->mapping.pressed[i] ||
+                       (b->source_kind == BIND_KEY && s->key_down[b->target_code]);
+            if (held) {
                 emit_event(s->target_fd, EV_KEY, b->target_code, 0);
                 s->key_down[b->target_code] = 0;
+                s->mapping.pressed[i] = 0;
                 wrote = 1;
             }
             continue;
         }
-        if (b->target_code >= ABS_CNT || s->mapping.drive[i] <= 0.0f) {
+        if (b->target_code >= ABS_CNT) {
             continue;
         }
         const struct axis_range *axis = &s->target_axes[b->target_code];
-        if (axis->present && s->abs_last[b->target_code] != axis->rest) {
+        int driven = s->mapping.drive[i] > 0.0f ||
+                     (b->source_kind == BIND_AXIS && b->target_kind == BIND_AXIS &&
+                      axis->present && s->abs_last[b->target_code] != axis->rest);
+        if (driven && axis->present && s->abs_last[b->target_code] != axis->rest) {
             emit_event(s->target_fd, EV_ABS, b->target_code, axis->rest);
             s->abs_last[b->target_code] = axis->rest;
+            s->mapping.drive[i] = 0.0f;
             wrote = 1;
         }
     }
@@ -624,9 +641,44 @@ enum control_command {
 
 static char pending_rumble_command[256];
 
-static enum control_command drain_control(int fd) {
-    char buffer[256];
-    enum control_command command = CONTROL_NONE;
+// Classify one control-fifo line. Unknown lines are CONTROL_NONE so a newer app talking to an older
+// daemon degrades to "no-op" rather than to a parse error.
+static enum control_command parse_control_line(const char *line) {
+    while (*line == ' ' || *line == '\t') {
+        line++;
+    }
+    if (strncmp(line, "capture button", 14) == 0) {
+        return CONTROL_CAPTURE_BUTTON;
+    }
+    if (strncmp(line, "capture stick", 13) == 0) {
+        return CONTROL_CAPTURE_STICK;
+    }
+    if (strncmp(line, "capture off", 11) == 0) {
+        return CONTROL_CAPTURE_OFF;
+    }
+    if (strncmp(line, "monitor on", 10) == 0) {
+        return CONTROL_MONITOR_ON;
+    }
+    if (strncmp(line, "monitor off", 11) == 0) {
+        return CONTROL_MONITOR_OFF;
+    }
+    if (strncmp(line, "reload", 6) == 0) {
+        return CONTROL_RELOAD;
+    }
+    if (strncmp(line, "rumble", 6) == 0) {
+        snprintf(pending_rumble_command, sizeof(pending_rumble_command), "%s", line);
+        // Trim a trailing newline copied into the pending buffer.
+        pending_rumble_command[strcspn(pending_rumble_command, "\r\n")] = '\0';
+        return CONTROL_RUMBLE;
+    }
+    return CONTROL_NONE;
+}
+
+// Drain everything currently queued on the control fifo into `out` (one entry per complete line).
+// Several commands may arrive between polls; every one must run, not only the last.
+static int drain_control(int fd, enum control_command *out, int max) {
+    char buffer[512];
+    int count = 0;
 
     for (;;) {
         ssize_t got = read(fd, buffer, sizeof(buffer) - 1);
@@ -634,27 +686,23 @@ static enum control_command drain_control(int fd) {
             break;
         }
         buffer[got] = '\0';
-        // A command is a short word written in one call, and a write below PIPE_BUF is atomic, so a
-        // command never arrives split across two reads. Where several arrived between polls the last
-        // one read wins, which is the state the app most recently asked for.
-        if (strstr(buffer, "capture button") != NULL) {
-            command = CONTROL_CAPTURE_BUTTON;
-        } else if (strstr(buffer, "capture stick") != NULL) {
-            command = CONTROL_CAPTURE_STICK;
-        } else if (strstr(buffer, "capture off") != NULL) {
-            command = CONTROL_CAPTURE_OFF;
-        } else if (strstr(buffer, "monitor on") != NULL) {
-            command = CONTROL_MONITOR_ON;
-        } else if (strstr(buffer, "monitor off") != NULL) {
-            command = CONTROL_MONITOR_OFF;
-        } else if (strstr(buffer, "reload") != NULL) {
-            command = CONTROL_RELOAD;
-        } else if (strncmp(buffer, "rumble", 6) == 0) {
-            snprintf(pending_rumble_command, sizeof(pending_rumble_command), "%s", buffer);
-            command = CONTROL_RUMBLE;
+        char *cursor = buffer;
+        while (*cursor != '\0' && count < max) {
+            char *line_end = strchr(cursor, '\n');
+            if (line_end != NULL) {
+                *line_end = '\0';
+            }
+            enum control_command cmd = parse_control_line(cursor);
+            if (cmd != CONTROL_NONE) {
+                out[count++] = cmd;
+            }
+            if (line_end == NULL) {
+                break;
+            }
+            cursor = line_end + 1;
         }
     }
-    return command;
+    return count;
 }
 
 // Forward rumble requested by the app onto the grabbed source node (EV_FF). The RP6 built-in pad has
@@ -1167,40 +1215,46 @@ int main(int argc, char **argv) {
 
         // Settings first: applying them before this batch of events means the events are handled
         // under the config the user has already asked for, never under the one they just replaced.
-        enum control_command command = CONTROL_NONE;
+        // Every queued line runs — a burst of "reload\ncapture button\n" must not drop the capture.
+        enum control_command commands[16];
+        int command_count = 0;
         if (control_index >= 0 && (fds[control_index].revents & POLLIN)) {
-            command = drain_control(s.control_fd);
+            command_count = drain_control(s.control_fd, commands, 16);
         }
-        if (command == CONTROL_CAPTURE_BUTTON) {
-            capture_begin(&s.capture, CAPTURE_BUTTON, now_ms());
-            reset_combos(&s);
-        } else if (command == CONTROL_CAPTURE_STICK) {
-            capture_begin(&s.capture, CAPTURE_STICK, now_ms());
-            reset_combos(&s);
-        } else if (command == CONTROL_CAPTURE_OFF) {
-            capture_end(&s.capture);
-            reset_combos(&s);
-        } else if (command == CONTROL_MONITOR_ON) {
-            monitor_begin(&s.capture, now_ms());
-        } else if (command == CONTROL_MONITOR_OFF) {
-            monitor_end(&s.capture);
-        } else if (command == CONTROL_RUMBLE) {
-            apply_rumble_command(&s, pending_rumble_command);
-        }
-        if (command == CONTROL_RELOAD) {
-            struct config running = {
-                .home_as_back = s.home_as_back,
-                .combo_hold_kill_app = s.combo_hold_kill_app,
-                .virtual_mouse = s.virtual_mouse,
-                .generation = s.config_generation,
-            };
-            struct config next = running;
-            if (parse_config(config_path, &running, &next) == 0) {
-                apply_config(&s, &next);
-            } else {
-                // Keep running exactly as we were. The app notices because the generation it is
-                // waiting for never shows up in the heartbeat, and can put its toggle back.
-                fprintf(stderr, "reload: keeping the running config\n");
+        for (int ci = 0; ci < command_count; ci++) {
+            enum control_command command = commands[ci];
+            if (command == CONTROL_CAPTURE_BUTTON) {
+                release_mapping_holds(&s);
+                capture_begin(&s.capture, CAPTURE_BUTTON, now_ms());
+                reset_combos(&s);
+            } else if (command == CONTROL_CAPTURE_STICK) {
+                release_mapping_holds(&s);
+                capture_begin(&s.capture, CAPTURE_STICK, now_ms());
+                reset_combos(&s);
+            } else if (command == CONTROL_CAPTURE_OFF) {
+                capture_end(&s.capture);
+                reset_combos(&s);
+            } else if (command == CONTROL_MONITOR_ON) {
+                monitor_begin(&s.capture, now_ms());
+            } else if (command == CONTROL_MONITOR_OFF) {
+                monitor_end(&s.capture);
+            } else if (command == CONTROL_RUMBLE) {
+                apply_rumble_command(&s, pending_rumble_command);
+            } else if (command == CONTROL_RELOAD) {
+                struct config running = {
+                    .home_as_back = s.home_as_back,
+                    .combo_hold_kill_app = s.combo_hold_kill_app,
+                    .virtual_mouse = s.virtual_mouse,
+                    .generation = s.config_generation,
+                };
+                struct config next = running;
+                if (parse_config(config_path, &running, &next) == 0) {
+                    apply_config(&s, &next);
+                } else {
+                    // Keep running exactly as we were. The app notices because the generation it is
+                    // waiting for never shows up in the heartbeat, and can put its toggle back.
+                    fprintf(stderr, "reload: keeping the running config\n");
+                }
             }
         }
 
@@ -1222,6 +1276,7 @@ int main(int argc, char **argv) {
         if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) {
             fprintf(stderr, "source %s went away (revents 0x%x); shutting down\n",
                     source_path, fds[0].revents);
+            release_target_holds(&s);
             break;
         }
 
@@ -1300,20 +1355,24 @@ int main(int argc, char **argv) {
         }
     }
 
+    // Quiesce the target before teardown so a stick/button held at disconnect does not stick.
+    release_target_holds(&s);
+
     multi_pad_shutdown(&extras);
 
     // Restore the hidden nodes FIRST — highest-priority cleanup, so a KILL escalation racing this
-    // shutdown is least likely to leave them orphaned. Then drop the state file: a clean exit has
-    // nothing left to heal.
+    // shutdown is least likely to leave them orphaned. Then drop the state file only when both the
+    // primary set and any extra-slot leftovers have settled; extras that failed restore stay active
+    // so the next --heal can finish them.
     restore_hidden_nodes(hidden, hide_count);
     if (hidden_state_path != NULL) {
-        // Drop the file only on a restore that actually settled everything. If a node is still
-        // hidden, leave the record behind: the supervisor's next heal is the user's only remaining
-        // path back to a visible controller.
-        if (count_active_hidden(hidden, hide_count) > 0) {
-            write_hidden_state(hidden_state_path, hidden, hide_count);
-        } else {
-            unlink(hidden_state_path);
+        int primary_left = count_active_hidden(hidden, hide_count);
+        struct hidden_node extra_left[MAX_HIDDEN_STATE_NODES];
+        int extras_left = multi_pad_collect_hidden(&extras, extra_left, MAX_HIDDEN_STATE_NODES);
+        if (primary_left > 0 || extras_left > 0) {
+            write_combined_hidden_state(hidden_state_path, hidden, hide_count, &extras);
+        } else if (unlink(hidden_state_path) != 0 && errno != ENOENT) {
+            fprintf(stderr, "hidden-state: unlink %s: %s\n", hidden_state_path, strerror(errno));
         }
     }
 

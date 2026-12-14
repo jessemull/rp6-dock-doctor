@@ -11,6 +11,9 @@
 // Nodes hidden from the Android framework for the lifetime of one mirror (the external controller's
 // firmware quirk twin). See hide_node / restore_hidden_nodes.
 #define MAX_HIDE_NODES 8
+// P1 plus three extra Dock Pad slots, each with up to MAX_HIDE_NODES twins.
+#define MAX_HIDDEN_STATE_NODES (MAX_HIDE_NODES * 4)
+
 struct hidden_node {
     char path[256];
     dev_t rdev;  // device number captured before unlink, used to recreate the node on exit
@@ -18,6 +21,13 @@ struct hidden_node {
     // The handheld's twin vendor (the target's) when this node was hidden; 0 when unknown, e.g. a
     // state file from an older daemon. Lets restore tell whether the firmware twinned the pad since.
     unsigned short twin_vendor;
+    // Permissions captured from fstat before unlink. Restore uses these; 0 means "unknown / old
+    // state file" and falls back to 0660 root:input.
+    mode_t mode;
+    uid_t uid;
+    gid_t gid;
+    // SELinux label from security.selinux xattr; empty means use the input_device default.
+    char selinux[64];
 };
 
 // How many nodes are still hidden, i.e. still owed a restore. Drives whether the hidden-state file
@@ -44,7 +54,7 @@ void hide_node(const char *path, struct hidden_node *slot, unsigned short expect
 // Recreate the nodes hidden by hide_node so the framework re-enumerates them when the mirror stops.
 void restore_hidden_nodes(struct hidden_node *nodes, int count);
 
-// Persist which nodes are hidden (path + device number) so a crashed session can be healed later.
+// Persist which nodes are hidden so a crashed session can be healed later. Atomic (temp + rename).
 void write_hidden_state(const char *path, const struct hidden_node *nodes, int count);
 
 // Restore nodes recorded by a previous session that never got to clean up, then drop the record.

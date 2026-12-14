@@ -7,8 +7,7 @@
 * text=auto
 
 # These run on Linux (Android's shell, or the Gradle wrapper) and MUST keep LF. A CRLF shell script
-# fails on-device with errors that point nowhere near the real cause — `e2e.sh` is pushed to the
-# handheld and would break on a fresh Windows clone.
+# fails on-device with errors that point nowhere near the real cause.
 *.sh   text eol=lf
 gradlew text eol=lf
 # Git runs hooks through sh, which chokes on a CRLF shebang with "bad interpreter". They carry no

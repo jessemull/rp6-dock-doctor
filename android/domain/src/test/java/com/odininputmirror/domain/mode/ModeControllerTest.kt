@@ -100,6 +100,6 @@ class ModeControllerTest {
   fun toggleOverrideAlternatesTvAndHandheld() {
     assertEquals(PadMode.Handheld, ModeController.toggledManualOverride(PadMode.TvPad))
     assertEquals(PadMode.TvPad, ModeController.toggledManualOverride(PadMode.Handheld))
-    assertEquals(PadMode.TvPad, ModeController.toggledManualOverride(null))
+    assertEquals(PadMode.Handheld, ModeController.toggledManualOverride(PadMode.Pending))
   }
 }
