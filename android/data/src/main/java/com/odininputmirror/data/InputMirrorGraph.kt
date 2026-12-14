@@ -130,6 +130,7 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
     val packLoader = PackLoader(appContext)
     val emulatorConfigWriters = EmulatorConfigWriters(shell)
     val rumbleBridge = RumbleBridge(processRepository)
+    val bondedGamepadReconnecter = BondedGamepadReconnecter(appContext, shell)
 
     fun dockPadHookOrchestrator(callbacks: DockPadHookOrchestrator.Callbacks): DockPadHookOrchestrator =
         DockPadHookOrchestrator(appContext, shell, callbacks)

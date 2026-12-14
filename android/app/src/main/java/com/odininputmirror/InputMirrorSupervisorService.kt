@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
@@ -222,13 +223,16 @@ class InputMirrorSupervisorService : Service() {
         val liveSettingsWatch = LiveSettingsWatch()
         var heldGeneration: Long? = null
         var sleepMs = SUPERVISOR_INTERVAL_MS
-        AppLog.i(TAG, "Supervisor started")
+        // ElapsedRealtime so a wall-clock jump after reboot cannot skip the grace.
+        val bootGraceUntilElapsed = SystemClock.elapsedRealtime() + BOOT_GRACE_MS
+        AppLog.i(TAG, "Supervisor started (boot grace ${BOOT_GRACE_MS}ms)")
 
         while (running) {
             try {
                 val now = System.currentTimeMillis()
                 val settings = graph.settingsRepository.getSettings()
                 val dockActive = graph.dockStateRepository.isDockActive()
+                val inBootGrace = SystemClock.elapsedRealtime() < bootGraceUntilElapsed
                 // Enumerate controllers only when the result is actually consumed: docked (the
                 // auto-mirror decision below reads the list) or the UI is on-screen (it renders the
                 // list for setup). Undocked with the UI hidden, this is the one privileged PServer
@@ -238,6 +242,24 @@ class InputMirrorSupervisorService : Service() {
                     graph.inputDeviceRepository.getConnectedControllers()
                 } else {
                     emptyList()
+                }
+                // Learn pad MACs whenever we can see them; only reconnect while docked, and only
+                // allowlisted pads that HID reports as fully disconnected.
+                if (allDevices.isNotEmpty() || settings.favoriteExternalId != null ||
+                    settings.manualExternalId != null || settings.padPriorityIds.isNotEmpty()
+                ) {
+                    runCatching {
+                        graph.bondedGamepadReconnecter.remember(
+                            configuredStableIds = listOfNotNull(
+                                settings.favoriteExternalId,
+                                settings.manualExternalId,
+                            ) + settings.padPriorityIds,
+                            liveStableIds = allDevices.mapNotNull { it.stableId },
+                        )
+                    }
+                }
+                if (dockActive) {
+                    runCatching { graph.bondedGamepadReconnecter.reconnectIfNeeded() }
                 }
                 val mirrorRunning = graph.processRepository.isRunning()
                 startGate.observe(now, mirrorRunning)
@@ -462,27 +484,39 @@ class InputMirrorSupervisorService : Service() {
                         sleepMs = SUPERVISOR_INTERVAL_MS
                     }
                     is AutoMirrorDecision.Start -> {
-                        val request = decision.request.copy(mapping = mappingFor(devices, decision.request.source))
-                        updateSupervisorState(SupervisorState.Starting)
-                        val delivered = startMirror(request)
-                        if (delivered) {
-                            updateSupervisorState(SupervisorState.Active)
+                        if (inBootGrace) {
+                            logDecision("BootGrace")
+                            updateSupervisorState(SupervisorState.WaitingForExternalController)
+                            sleepMs = SUPERVISOR_INTERVAL_MS
+                        } else {
+                            val request = decision.request.copy(mapping = mappingFor(devices, decision.request.source))
+                            updateSupervisorState(SupervisorState.Starting)
+                            val delivered = startMirror(request)
+                            if (delivered) {
+                                updateSupervisorState(SupervisorState.Active)
+                            }
+                            startGate.onLaunch(now, delivered)
+                            announcer.onLaunch(delivered)
+                            sleepMs = if (delivered) POST_LAUNCH_CHECK_MS else SUPERVISOR_INTERVAL_MS
                         }
-                        startGate.onLaunch(now, delivered)
-                        announcer.onLaunch(delivered)
-                        sleepMs = if (delivered) POST_LAUNCH_CHECK_MS else SUPERVISOR_INTERVAL_MS
                     }
                     is AutoMirrorDecision.Restart -> {
-                        val request = decision.request.copy(mapping = mappingFor(devices, decision.request.source))
-                        updateSupervisorState(SupervisorState.Restarting)
-                        runCatching { graph.stopMirror() }
-                        val delivered = startMirror(request)
-                        if (delivered) {
-                            updateSupervisorState(SupervisorState.Active)
+                        if (inBootGrace) {
+                            logDecision("BootGrace")
+                            updateSupervisorState(SupervisorState.WaitingForExternalController)
+                            sleepMs = SUPERVISOR_INTERVAL_MS
+                        } else {
+                            val request = decision.request.copy(mapping = mappingFor(devices, decision.request.source))
+                            updateSupervisorState(SupervisorState.Restarting)
+                            runCatching { graph.stopMirror() }
+                            val delivered = startMirror(request)
+                            if (delivered) {
+                                updateSupervisorState(SupervisorState.Active)
+                            }
+                            startGate.onLaunch(now, delivered)
+                            announcer.onLaunch(delivered)
+                            sleepMs = if (delivered) POST_LAUNCH_CHECK_MS else SUPERVISOR_INTERVAL_MS
                         }
-                        startGate.onLaunch(now, delivered)
-                        announcer.onLaunch(delivered)
-                        sleepMs = if (delivered) POST_LAUNCH_CHECK_MS else SUPERVISOR_INTERVAL_MS
                     }
                 }
                 var runningNow = mirrorRunning
@@ -830,7 +864,13 @@ class InputMirrorSupervisorService : Service() {
         // retry can fire.
         private const val POST_LAUNCH_CHECK_MS = 1800L
         // Quiet period after the last controller event before the supervisor decides.
-        private const val DEVICE_SETTLE_MS = 250L
+        // Identical BT pads (two 8BitDo N30s, etc.) connect seconds apart; a 250ms window
+        // started the mirror/hide path on the first pad and broke pairing the second.
+        private const val DEVICE_SETTLE_MS = 4000L
+        // After boot the BT stack and pads are still reconnecting. Do not Start/hide until
+        // this grace expires — otherwise one pad comes up, we grab it, and the second never
+        // finishes HID connect.
+        private const val BOOT_GRACE_MS = 20_000L
         private const val DEFAULT_CONNECT_DEBOUNCE_MS = 300L
         private const val DEFAULT_DISCONNECT_DEBOUNCE_MS = 750L
     }

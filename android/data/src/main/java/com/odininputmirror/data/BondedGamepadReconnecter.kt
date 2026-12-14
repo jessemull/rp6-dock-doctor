@@ -1,0 +1,202 @@
+package com.odininputmirror.data
+
+import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.SystemClock
+
+/**
+ * Host-initiated reconnect for pads this app already knows.
+ *
+ * Allowlist only: MAC addresses learned from configured stableIds (`uniq/<mac>`) and from
+ * externals we have actually seen. Never probes the rest of the bonded set.
+ *
+ * A normal app cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`). Running that call through
+ * PServer as root also fails on stock Retroid firmware: the `pservice` SELinux domain cannot see
+ * the `bluetooth_manager` binder (`BluetoothAdapter` is null under root `app_process`). What *does*
+ * work as root is `cmd bluetooth_manager disable/enable`, which restarts the host stack so bonded
+ * pads that are already on (or that wake afterward) can attach again. Only used when at least one
+ * allowlisted pad is fully HID-disconnected.
+ */
+class BondedGamepadReconnecter(
+    context: Context,
+    private val shell: MirrorShell,
+) {
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private var lastAttemptElapsedMs = 0L
+    private var bouncesThisBoot = 0
+
+    @Volatile
+    private var hidHost: BluetoothProfile? = null
+
+    @Volatile
+    private var hidProxyRequested = false
+
+    /**
+     * Persist pad MACs from configured ids and from live externals that already have a BT uniq.
+     * Safe to call every tick; empty inputs are ignored.
+     */
+    fun remember(configuredStableIds: Collection<String>, liveStableIds: Collection<String>) {
+        val macs = LinkedHashSet(loadAllowlist())
+        var changed = false
+        for (id in configuredStableIds.asSequence() + liveStableIds.asSequence()) {
+            val mac = macFromStableId(id) ?: continue
+            if (macs.add(mac)) {
+                changed = true
+            }
+        }
+        if (changed) {
+            // Copy: Android SharedPreferences reuses the getStringSet instance and can drop writes.
+            prefs.edit().putStringSet(KEY_ALLOWLIST, HashSet(macs)).apply()
+            AppLog.i(TAG, "Allowlist now has ${macs.size} pad MAC(s)")
+        }
+    }
+
+    /**
+     * If any allowlisted pad is fully HID-disconnected, bounce the Bluetooth adapter so the host
+     * retries those bonds. No-op when the allowlist is empty or every allowlisted pad is already
+     * connected / connecting.
+     */
+    fun reconnectIfNeeded(): Int {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastAttemptElapsedMs < MIN_INTERVAL_MS) {
+            return 0
+        }
+        if (bouncesThisBoot >= MAX_BOUNCES_PER_BOOT) {
+            return 0
+        }
+
+        if (!hasConnectPermission()) {
+            AppLog.w(TAG, "BLUETOOTH_CONNECT not granted; cannot auto-connect pads")
+            return 0
+        }
+        if (!shell.isAvailable) {
+            AppLog.w(TAG, "PServer unavailable; cannot bounce Bluetooth for pads")
+            return 0
+        }
+
+        val allowlist = loadAllowlist()
+        if (allowlist.isEmpty()) {
+            return 0
+        }
+
+        val adapter = adapterOrNull() ?: return 0
+        if (!adapter.isEnabled) {
+            return 0
+        }
+        ensureHidProxy(adapter)
+
+        val host = hidHost
+        if (host == null) {
+            // Without HID state we cannot tell connecting from disconnected.
+            return 0
+        }
+
+        var disconnected = 0
+        for (mac in allowlist) {
+            val device = runCatching { adapter.getRemoteDevice(mac) }.getOrNull() ?: continue
+            if (device.bondState != BluetoothDevice.BOND_BONDED) continue
+            val state = runCatching { host.getConnectionState(device) }.getOrNull()
+                ?: continue
+            if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                disconnected++
+            }
+        }
+        if (disconnected == 0) {
+            return 0
+        }
+
+        lastAttemptElapsedMs = now
+        bouncesThisBoot++
+        AppLog.i(
+            TAG,
+            "Bouncing Bluetooth ($disconnected allowlisted pad(s) disconnected; " +
+                "attempt $bouncesThisBoot/$MAX_BOUNCES_PER_BOOT)",
+        )
+        // One PServer transaction: disable, wait for pads that are already on to be pageable, enable.
+        val ok = shell.exec(
+            "cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable",
+        )
+        if (!ok) {
+            AppLog.w(TAG, "PServer Bluetooth bounce failed to deliver")
+            return 0
+        }
+        return disconnected
+    }
+
+    private fun ensureHidProxy(adapter: BluetoothAdapter) {
+        if (hidHost != null || hidProxyRequested) {
+            return
+        }
+        hidProxyRequested = true
+        // HID_HOST is not in the public SDK stubs; AOSP value is 4.
+        val ok = runCatching {
+            adapter.getProfileProxy(
+                appContext,
+                object : BluetoothProfile.ServiceListener {
+                    override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+                        if (profile == PROFILE_HID_HOST) {
+                            hidHost = proxy
+                            AppLog.i(TAG, "HID Host profile ready")
+                        }
+                    }
+
+                    override fun onServiceDisconnected(profile: Int) {
+                        if (profile == PROFILE_HID_HOST) {
+                            hidHost = null
+                            hidProxyRequested = false
+                        }
+                    }
+                },
+                PROFILE_HID_HOST,
+            )
+        }.getOrDefault(false)
+        if (!ok) {
+            hidProxyRequested = false
+            AppLog.w(TAG, "Could not bind HID Host profile")
+        }
+    }
+
+    private fun loadAllowlist(): Set<String> =
+        prefs.getStringSet(KEY_ALLOWLIST, emptySet())?.mapNotNull { normalizeMac(it) }?.toSet()
+            ?: emptySet()
+
+    private fun hasConnectPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return true
+        }
+        return appContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun adapterOrNull(): BluetoothAdapter? =
+        appContext.getSystemService(BluetoothManager::class.java)?.adapter
+
+    companion object {
+        private const val TAG = "BondedGamepadReconnect"
+        private const val PREFS = "known_bt_pads"
+        private const val KEY_ALLOWLIST = "allowlist_macs"
+        private const val MIN_INTERVAL_MS = 45_000L
+        private const val MAX_BOUNCES_PER_BOOT = 3
+        private const val PROFILE_HID_HOST = 4
+
+        /** `uniq/e4:17:…` or a raw MAC → canonical `AA:BB:…` or null. */
+        fun macFromStableId(stableId: String?): String? {
+            if (stableId.isNullOrBlank()) return null
+            val raw = stableId.removePrefix("uniq/").trim()
+            return normalizeMac(raw)
+        }
+
+        fun normalizeMac(value: String): String? {
+            val hex = value.lowercase().replace(Regex("[^0-9a-f]"), "")
+            if (hex.length != 12) return null
+            return hex.chunked(2).joinToString(":") { it.uppercase() }
+        }
+    }
+}

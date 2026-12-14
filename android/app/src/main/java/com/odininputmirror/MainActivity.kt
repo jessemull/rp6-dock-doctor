@@ -51,16 +51,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Asked for once, never insisted on. A denial costs the status notification and nothing else —
-    // the supervisor and the mirror run either way — so there is no prompt to re-raise and no
-    // reason to block the UI on the answer.
-    private val requestNotificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // Asked for once, never insisted on. Denials cost the status notification and/or pad
+    // auto-connect after reboot — the rest of the app still runs — so there is no prompt to
+    // re-raise and no reason to block the UI on the answer.
+    private val requestStartupPermissions =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        requestNotificationPermissionIfNeeded()
+        requestStartupPermissionsIfNeeded()
         setContent {
             DockingEnhancerTheme {
                 val vm: MirrorViewModel = viewModel(factory = MirrorViewModel.factory(applicationContext))
@@ -69,14 +69,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return
+    private fun requestStartupPermissionsIfNeeded() {
+        val needed = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.POST_NOTIFICATIONS
         }
-        val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-        if (!granted) {
-            requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.BLUETOOTH_CONNECT
+        }
+        if (needed.isNotEmpty()) {
+            requestStartupPermissions.launch(needed.toTypedArray())
         }
     }
 
