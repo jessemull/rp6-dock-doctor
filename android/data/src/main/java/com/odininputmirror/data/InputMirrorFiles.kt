@@ -49,6 +49,8 @@ internal class InputMirrorFiles(
     val controlFifo: File
         get() = File(filesDir, "input_mirror.ctl")
 
+    private val fifoLock = Any()
+
     /**
      * Create the control fifo if it isn't already there.
      *
@@ -57,17 +59,28 @@ internal class InputMirrorFiles(
      * root — can read it. That keeps every settings change off the PServer transaction queue, which
      * is serialized process-wide and would otherwise be in the path of a toggle.
      */
-    fun ensureControlFifo(): File {
+    fun ensureControlFifo(): File = synchronized(fifoLock) {
         val fifo = controlFifo
-        // A leftover of the wrong kind (a plain file from an interrupted write, say) would make
-        // mkfifo fail with EEXIST forever, so replace anything that is not already a fifo.
-        val existingIsFifo = runCatching { isFifo(fifo.absolutePath) }.getOrDefault(false)
+        if (!fifo.exists()) {
+            makeFifo(fifo.absolutePath)
+            return fifo
+        }
+        // A stat failure is not "this is not a fifo". Deleting on that guess unlinks a fifo the
+        // daemon already has open, and it never sees commands written to the replacement.
+        val existingIsFifo = try {
+            isFifo(fifo.absolutePath)
+        } catch (error: Exception) {
+            AppLog.w("InputMirrorFiles", "Could not stat the control fifo; leaving it in place", error)
+            return fifo
+        }
         if (existingIsFifo) {
             return fifo
         }
+        // A leftover of the wrong kind (a plain file from an interrupted write, say) would make
+        // mkfifo fail with EEXIST forever, so replace anything that is not already a fifo.
         fifo.delete()
         makeFifo(fifo.absolutePath)
-        return fifo
+        fifo
     }
 
     /**
@@ -185,7 +198,7 @@ internal class InputMirrorFiles(
                 log.renameTo(previousDaemonLogFile)
             }
             log.appendText("$header\n")
-        }
+        }.onFailure { AppLog.w("InputMirrorFiles", "Could not prepare the daemon log", it) }
     }
 
     private companion object {

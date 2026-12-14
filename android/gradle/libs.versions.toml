@@ -3,9 +3,10 @@ agp = "8.7.3"
 kotlin = "2.0.21"
 coreKtx = "1.13.1"
 junit = "4.13.2"
-# Matches what lifecycle 2.8.7 already pulls in transitively; declared only so the test artifact
-# (which nothing brings in on its own) cannot drift away from the runtime one.
-coroutines = "1.8.1"
+# lifecycle 2.8.7 and Compose runtime 1.7.5 (compose-bom 2024.10.01) pull kotlinx-coroutines 1.7.3.
+# The test artifact is declared so it cannot drift ahead of that runtime.
+coroutines = "1.7.3"
+orgJson = "20240303"
 activityCompose = "1.9.3"
 composeBom = "2024.10.01"
 lifecycle = "2.8.7"
@@ -13,6 +14,7 @@ lifecycle = "2.8.7"
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 androidx-activity-compose ={ group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }

@@ -9,6 +9,10 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+# Jobs that do not set their own permissions inherit this. Publish overrides contents for the release.
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,13 +20,18 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      # Used by actions/attest-build-provenance. The preferred long-term signing path is the AWS
+      # OIDC role in infra/release-keystore-role.yaml, which also needs id-token: write. Signing
+      # today still reads the GitHub keystore secrets and checks ANDROID_CERT_SHA256.
       id-token: write
+      attestations: write
     steps:
       - name: Checkout
         # actions/checkout@v4.2.2
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up JDK 17
         # actions/setup-java@v4.7.1
@@ -37,6 +46,14 @@ jobs:
 
       - name: Verify native binary sync
         run: ./scripts/check-input-mirror-sync.sh
+
+      - name: Native daemon tests
+        # Same image digest as the review native-test gate (.cursor/review/scripts/review-lib.js).
+        run: docker run --rm -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
+
+      - name: Secrets scan
+        # Same image digest as the review secrets gate.
+        run: docker run --rm -v "$PWD":/repo:ro -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner
 
       - name: Unit tests
         working-directory: android
@@ -71,6 +88,38 @@ jobs:
           rm -f keystore.properties
           shred -u "$KEYSTORE_PATH" 2>/dev/null || rm -f "$KEYSTORE_PATH"
 
+      - name: Verify release certificate
+        # Preferred long-term path: assume the role from infra/release-keystore-role.yaml and read
+        # the keystore from Secrets Manager. Until that is wired, GitHub secrets still sign the APK
+        # and this step rejects any other certificate. Required environment secret:
+        # ANDROID_CERT_SHA256 (colon-separated or bare hex). Also required:
+        # ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+        env:
+          ANDROID_CERT_SHA256: ${{ secrets.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_CERT_SHA256:-}" ]; then
+            echo "::error::ANDROID_CERT_SHA256 is required; refusing to publish an APK whose signer was not checked."
+            exit 1
+          fi
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          APKSIGNER=$(find "$SDK/build-tools" -type f -name apksigner | sort | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $SDK/build-tools"
+            exit 1
+          fi
+          certs=$("$APKSIGNER" verify --print-certs -Werr "$APK")
+          printf '%s\n' "$certs"
+          line=$(printf '%s\n' "$certs" | grep -F 'SHA-256 digest:' | head -n 1)
+          norm() { printf '%s' "$1" | tr 'A-F' 'a-f' | tr -cd '0-9a-f'; }
+          got=$(norm "${line#*:}")
+          want=$(norm "$ANDROID_CERT_SHA256")
+          if [ -z "$got" ] || [ "$got" != "$want" ]; then
+            echo "::error::APK signer SHA-256 does not match ANDROID_CERT_SHA256"
+            exit 1
+          fi
+
       - name: Checksum APK
         id: checksum
         run: |
@@ -79,6 +128,14 @@ jobs:
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
           (cd "$(dirname "$APK")" && sha256sum "$(basename "$APK")" > SHA256SUMS)
           cp "$(dirname "$APK")/SHA256SUMS" ./SHA256SUMS
+
+      - name: Attest build provenance
+        # actions/attest-build-provenance@v4.2.2
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: |
+            ${{ steps.checksum.outputs.apk }}
+            SHA256SUMS
 
       - name: Upload APK artifact
         # actions/upload-artifact@v4.6.2

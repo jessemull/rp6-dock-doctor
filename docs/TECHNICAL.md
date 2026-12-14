@@ -38,9 +38,11 @@ Two properties of the service shape the implementation:
   code.
 - It **cannot service overlapping transactions**, so every call is serialized process-wide.
 
-The daemon is launched in the foreground inside a backgrounded `sh` script — never `setsid` or an
-inline `&`, because the binary handles `SIGHUP` and would otherwise exit the moment the transaction
-returns.
+The daemon runs in the foreground of a launcher script. `PServerShell.launchDaemon` writes that
+script and starts it with `sh <script> </dev/null >/dev/null 2>&1 &` — the `&` is on the wrapper
+`sh`, not on `input_mirror`. There is no `setsid`. A session leader is SIGHUP'd when the transaction
+returns, and so is a directly backgrounded binary. The daemon exits on `SIGHUP`, so either of those
+looks like a start that never stuck. The still-running `sh` is what keeps the child alive.
 
 ### The Odin 2 Mini
 
@@ -62,8 +64,9 @@ Two platform details make this possible:
 - Android's `EventHub` **watches `/dev/input` with inotify** and drops a device the moment its entry
   vanishes.
 
-Restoring it is the fiddly half. The node is rebuilt (`mknod` + owner `root:input` + `0666` + the
-`u:object_r:input_device:s0` SELinux label) in a staging path **outside** `/dev/input`, then
+Restoring it is the fiddly half. The node is rebuilt (`mknod` with the mode, uid, gid, and SELinux
+label recorded when it was hidden; when a state file left those unset, mode `0660`, owner
+`root:input`, and the `u:object_r:input_device:s0` label) in a staging path **outside** `/dev/input`, then
 hard-linked into place — so `EventHub` only ever sees a fully-labelled node and never races a
 half-built one.
 
@@ -179,11 +182,11 @@ view cannot leave the pad mute or keep growing the capture file.
 
 **Heartbeat.** Rewritten in place while the daemon runs so the file's **mtime** advances. The app
 judges liveness by non-empty file + mtime freshness (stale after 5 s), not by parsing line 1. Line 1
-is still a wall-clock timestamp in milliseconds; line 2 is `generation N`, the config the daemon is
-actually running (used for live-option ack). The pid file holds the daemon's pid. The daemon deletes
-both on exit only if they are still its own. If the heartbeat **path** stays missing for several
-beats, the daemon shuts itself down (restoring hidden nodes) — deleting the file is how the owner
-asks a live daemon to leave.
+is a `CLOCK_MONOTONIC` timestamp in milliseconds (`now_ms()` in `evdev.c`);
+line 2 is `generation N`, the config the daemon is actually running (used for live-option ack). The
+pid file holds the daemon's pid. The daemon deletes both on exit only if they are still its own. If the
+heartbeat **path** stays missing for several beats, the daemon shuts itself down (restoring hidden
+nodes) — deleting the file is how the owner asks a live daemon to leave.
 
 **Capture file.** Append-only, one result per line:
 
@@ -209,8 +212,14 @@ numbers as historical. Re-measure on device if you need a fresh figure.
 
 ## Known limitations
 
-- Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots. Pads are matched
-  by **stableId** first (Bluetooth MAC / USB `uniq` serial when present), then GUID, then path.
+- Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots. Match order
+  depends on which pick it is:
+  - A **favourite** matches stableId only (Bluetooth MAC / USB `uniq`, ignoring a leading model).
+    While it is set and absent, player 1 waits. There is no GUID or path fallback.
+  - A **manual pick** matches its saved stableId when one was recorded, otherwise GUID plus name
+    (GUID alone when no name was saved).
+  - **Saved-device lookup** (`findSavedControllerDevice`, for a source that is not the live pick)
+    matches GUID, then path.
 - Controller GUIDs still derive from vendor + product only, so two identical controllers share a GUID;
   when both expose a distinct `uniq`, stableId tells them apart.
 - "Home as Back" injects a framework-level Back key, on the release of a press shorter than 700 ms;
@@ -239,16 +248,18 @@ numbers as historical. Re-measure on device if you need a fresh figure.
 
 **Prerequisites:** JDK 17, Android SDK (compileSdk 35), and an NDK only if you intend to change the C
 core — a prebuilt binary is committed. The committed daemon was built with **NDK 28.2.13676358
-(r28c)** (clang 19.0.1 / `r530567e`). Prefer that NDK via `ANDROID_NDK_HOME`; the build scripts warn
-when the selected NDK basename differs.
+(r28c)** (clang 19.0.1 / `r530567e`). When `ANDROID_NDK_HOME` is unset, `scripts/build-input-mirror.sh`
+and `scripts/build-input-mirror.ps1` select the directory named `28.2.13676358` if it is installed,
+and only otherwise the newest NDK. They warn when the selected basename differs.
 
 ```powershell
 # App
 .\android\gradlew.bat -p .\android :app:assembleDebug
 adb install -r .\android\app\build\outputs\apk\debug\app-debug.apk
 
-# Native binary (only when input_mirror.c changes). Uses ANDROID_NDK_HOME if set,
-# otherwise the newest NDK under %LOCALAPPDATA%\Android\Sdk\ndk.
+# Native binary (when android/app/src/main/native changes). Uses ANDROID_NDK_HOME if set;
+# otherwise NDK 28.2.13676358 when that directory exists, else the newest NDK under
+# %LOCALAPPDATA%\Android\Sdk\ndk. scripts/build-input-mirror.sh does the same.
 .\scripts\build-input-mirror.ps1
 ```
 
@@ -287,7 +298,8 @@ minSdk 28 · target/compileSdk 35.
 - Built-in `/dev/input` node has no `EV_FF`; game rumble still reaches the handheld motor via
   Android’s vibrator path. The control-fifo `rumble …` command is a **stub** today (parsed and
   logged; no `EV_FF` upload yet). Settings “Test rumble” only proves the fifo path.
-- Virtual extras are named **Dock Pad 2/3/4** (vendor `0x2323`, products `0x0002`–`0x0004`).
+- Virtual extras are named **Dock Pad 2/3/4** (vendor `0x2323`, products `0x0003`–`0x0005`,
+  i.e. `0x0001 + slot`). The virtual mouse is product `0x0001`; its touch helper is `0x0002`.
 - On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect
   of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
   which drops every Bluetooth device briefly.
@@ -298,12 +310,20 @@ minSdk 28 · target/compileSdk 35.
 
 All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical commands:
 
-- Launch/stop the daemon (`nice -20 …/input_mirror …`, `pidof`/`kill` for stop and heal).
+- Launch/stop the daemon (`sh` on the launcher script, backgrounded; `pidof`/`kill` for stop and heal).
+  The daemon binary itself runs in the foreground of that script. Config JSON and the control fifo
+  are written by the app, not through PServer.
 - Read `/proc/bus/input/devices` (and other staged reads) via `PServerShell.read`.
 - Pack hooks (`PrivilegedHookShell`): `am force-stop`, `monkey` launch, `setprop`, `settings put` /
-  `settings get`, `getprop` — only keys allowlisted on the device pack.
+  `settings get` / `settings delete`, `getprop` — only keys allowlisted on the device pack.
+  Undock restores the captured value, or a sentinel when that read was empty, unset, or failed
+  (`setprop` of `""` or the pack's undock value; `settings delete` when a setting had no value).
 - Bluetooth bounce: `cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable`.
-- Emulator config writers (when wired): `cat` / `cp` / `mv` / `printf` under pack `configPaths`.
+- Commands the **daemon** runs as root (fixed strings in `input_mirror.c`, never pack JSON):
+  `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `cmd statusbar collapse`
+  (virtual-mouse shade), and the Select+Start hold (`dumpsys activity` / `dumpsys window`,
+  `cmd activity stack remove`, `am force-stop` of the resumed app, skipping this package, the
+  upstream package, SystemUI, and launchers).
 
 ## Testing
 
@@ -313,8 +333,8 @@ compiler (`cc`, or `$CC`), with AddressSanitizer and UndefinedBehaviorSanitizer,
 no device. They cover the combos, capture, mouse mode, config reload, exit cleanup and `--heal`.
 They need Linux or WSL (or Docker) for the `linux/input.h` headers.
 
-Unit tests, Android Lint, and `scripts/check-input-mirror-sync` run in the release workflow without a
-device. Host daemon tests are runnable the same way but are not yet a release job step — run
+Unit tests, Android Lint, `scripts/check-input-mirror-sync`, the Docker native daemon tests, and
+the gitleaks scan run in the release workflow without a device. Run
 `android/app/src/test/native/run.sh` (or the Docker gate) locally before shipping native changes.
 Paths that only break on real hardware — evdev grabs, node lifetimes, SELinux labels, Bluetooth
 reconnect — still need a handheld.

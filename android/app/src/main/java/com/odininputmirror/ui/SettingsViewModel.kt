@@ -18,12 +18,15 @@ import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.data.pack.installedEmulatorPacks
 import com.odininputmirror.domain.model.PadPriority
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -47,6 +50,10 @@ data class SettingsUiState(
  */
 class SettingsViewModel(private val appContext: Context) : ViewModel() {
     private val graph = InputMirrorGraph.of(appContext, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV)
+
+    // Dock-pad toggles read a list, change one entry, and write it back. Two of those at once both
+    // read the same list and the slower write drops the other change.
+    private val settingsWrite = Mutex()
 
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
@@ -107,11 +114,30 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
     }
 
     private fun persist(action: () -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
-            action()
-            wakeSupervisor()
-            refreshDockPad()
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    settingsWrite.withLock { action() }
+                }
+                wakeSupervisor()
+                refreshDockPad()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLog.w(TAG, "Could not save dock-pad setting", error)
+                _state.update {
+                    it.copy(
+                        result = "Could not save that setting. Try again. ${error.message ?: error}",
+                        resultIsError = true,
+                    )
+                }
+            }
         }
+    }
+
+    /** Surface a failure that happened on the screen itself (a chooser or settings page that would not open). */
+    fun noteFailure(message: String) {
+        _state.update { it.copy(result = message, resultIsError = true) }
     }
 
     private suspend fun refreshDockPad() {
@@ -160,11 +186,19 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
         MirrorStateStore.wake()
     }
 
-    /** Write a fresh report to the cache and hand back a shareable uri for it. */
-    fun prepareShare(onReady: (Uri) -> Unit) = run("Could not build the report") {
+    /**
+     * Write a fresh report to the cache and hand back a shareable uri for it.
+     *
+     * [onReady] returns whether the share sheet actually opened. The success line is only published
+     * when it did; a chooser failure is the result the screen shows instead.
+     */
+    fun prepareShare(onReady: (Uri) -> Boolean) = run("Could not share the report") {
         val file = writeReportToCache()
         val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.diagnostics", file)
-        withContext(Dispatchers.Main) { onReady(uri) }
+        val opened = withContext(Dispatchers.Main) { onReady(uri) }
+        if (!opened) {
+            error("Could not open the share sheet. Try Save to Downloads instead.")
+        }
         "Report ready to share: ${file.name}"
     }
 
@@ -210,6 +244,8 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
         _state.update { it.copy(working = true, dockPad = it.dockPad.copy(busy = true)) }
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) { runCatching { action() } }
+            val cancelled = outcome.exceptionOrNull()
+            if (cancelled is CancellationException) throw cancelled
             _state.update {
                 outcome.fold(
                     onSuccess = { text ->

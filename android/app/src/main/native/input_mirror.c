@@ -42,6 +42,13 @@ struct extra_source_arg {
     int hide_count;
 };
 
+struct hide_persist_ctx {
+    const char *path;
+    struct hidden_node *primary;
+    int primary_count;
+    const struct multi_pad_state *extras;
+};
+
 static void write_combined_hidden_state(const char *path, const struct hidden_node *primary, int primary_count,
                                         const struct multi_pad_state *extras) {
     if (path == NULL) {
@@ -57,6 +64,12 @@ static void write_combined_hidden_state(const char *path, const struct hidden_no
     }
     total += multi_pad_collect_hidden(extras, all + total, MAX_HIDDEN_STATE_NODES - total);
     write_hidden_state(path, all, total);
+}
+
+// hide_node calls this before unlink, so a kill in that window still has a heal record.
+static void persist_hidden_progress(void *ctx) {
+    struct hide_persist_ctx *progress = ctx;
+    write_combined_hidden_state(progress->path, progress->primary, progress->primary_count, progress->extras);
 }
 
 // Virtual mouse mode (opt-in via --virtual-mouse). Select+R3 held this long toggles the mode; while
@@ -139,6 +152,7 @@ static void handle_signal(int signal_number) {
 static void run_detached(const char *command) {
     pid_t pid = fork();
     if (pid < 0) {
+        fprintf(stderr, "fork failed: %s\n", strerror(errno));
         return;
     }
     if (pid == 0) {
@@ -639,11 +653,30 @@ enum control_command {
     CONTROL_RUMBLE,
 };
 
-static char pending_rumble_command[256];
+// One fifo read is this many bytes. Each rumble line keeps its own copy of that size so two
+// rumbles in one read do not share a buffer, and so the copy cannot trip -Wformat-truncation.
+#define CONTROL_LINE_MAX 512
+
+struct control_event {
+    enum control_command command;
+    char payload[CONTROL_LINE_MAX];
+};
+
+static void copy_control_line(char *dest, size_t dest_size, const char *line) {
+    size_t i = 0;
+    if (dest_size == 0) {
+        return;
+    }
+    while (i + 1 < dest_size && line[i] != '\0' && line[i] != '\n' && line[i] != '\r') {
+        dest[i] = line[i];
+        i++;
+    }
+    dest[i] = '\0';
+}
 
 // Classify one control-fifo line. Unknown lines are CONTROL_NONE so a newer app talking to an older
-// daemon degrades to "no-op" rather than to a parse error.
-static enum control_command parse_control_line(const char *line) {
+// daemon degrades to "no-op" rather than to a parse error. Rumble payload is copied into `payload`.
+static enum control_command parse_control_line(const char *line, char *payload, size_t payload_size) {
     while (*line == ' ' || *line == '\t') {
         line++;
     }
@@ -666,9 +699,7 @@ static enum control_command parse_control_line(const char *line) {
         return CONTROL_RELOAD;
     }
     if (strncmp(line, "rumble", 6) == 0) {
-        snprintf(pending_rumble_command, sizeof(pending_rumble_command), "%s", line);
-        // Trim a trailing newline copied into the pending buffer.
-        pending_rumble_command[strcspn(pending_rumble_command, "\r\n")] = '\0';
+        copy_control_line(payload, payload_size, line);
         return CONTROL_RUMBLE;
     }
     return CONTROL_NONE;
@@ -676,8 +707,8 @@ static enum control_command parse_control_line(const char *line) {
 
 // Drain everything currently queued on the control fifo into `out` (one entry per complete line).
 // Several commands may arrive between polls; every one must run, not only the last.
-static int drain_control(int fd, enum control_command *out, int max) {
-    char buffer[512];
+static int drain_control(int fd, struct control_event *out, int max) {
+    char buffer[CONTROL_LINE_MAX];
     int count = 0;
 
     for (;;) {
@@ -692,9 +723,13 @@ static int drain_control(int fd, enum control_command *out, int max) {
             if (line_end != NULL) {
                 *line_end = '\0';
             }
-            enum control_command cmd = parse_control_line(cursor);
+            enum control_command cmd = parse_control_line(cursor, out[count].payload, sizeof(out[count].payload));
             if (cmd != CONTROL_NONE) {
-                out[count++] = cmd;
+                out[count].command = cmd;
+                if (cmd != CONTROL_RUMBLE) {
+                    out[count].payload[0] = '\0';
+                }
+                count++;
             }
             if (line_end == NULL) {
                 break;
@@ -876,6 +911,38 @@ static int forward_event(struct mirror_state *s, const struct input_event *ev) {
     return 0;
 }
 
+// --slot must be a whole integer in range. "2abc" is not slot 2.
+static int parse_extra_slot(const char *text, int *slot_out) {
+    if (text == NULL || *text == '\0' || slot_out == NULL) {
+        return -1;
+    }
+    char *end = NULL;
+    errno = 0;
+    long parsed = strtol(text, &end, 10);
+    if (end == text || *end != '\0' || errno == ERANGE || parsed < EXTRA_SLOT_MIN ||
+        parsed > EXTRA_SLOT_MAX) {
+        return -1;
+    }
+    *slot_out = (int)parsed;
+    return 0;
+}
+
+static void close_failed_start(struct mirror_state *s) {
+    mouse_destroy(&s->mouse);
+    if (s->control_fd >= 0) {
+        close(s->control_fd);
+        s->control_fd = -1;
+    }
+    if (s->target_fd >= 0) {
+        close(s->target_fd);
+        s->target_fd = -1;
+    }
+    if (s->source_fd >= 0) {
+        close(s->source_fd);
+        s->source_fd = -1;
+    }
+}
+
 int main(int argc, char **argv) {
     // Heal mode (no mirroring): restore nodes a crashed session left hidden, then exit. Invoked as
     // `input_mirror --heal --hidden-state-file PATH`. Detected up front so the source/target
@@ -1004,10 +1071,15 @@ int main(int argc, char **argv) {
         }
 
         if (strcmp(argv[index], "--slot") == 0 && index + 1 < argc) {
+            const char *text = argv[++index];
             if (extra_source_count > 0) {
-                extra_sources[extra_source_count - 1].slot = atoi(argv[++index]);
-            } else {
-                index++;
+                int slot = 0;
+                if (parse_extra_slot(text, &slot) != 0) {
+                    fprintf(stderr, "invalid --slot %s\n", text);
+                    extra_sources[extra_source_count - 1].slot = -1;
+                } else {
+                    extra_sources[extra_source_count - 1].slot = slot;
+                }
             }
             continue;
         }
@@ -1107,16 +1179,31 @@ int main(int argc, char **argv) {
     // Create the touch helper on every mirror start, regardless of the virtual-mouse setting: it is
     // what hides the cursor on mouse-mode exit when enabled, and mouse mode can be switched on live.
     // Created once and kept for the whole session, so it has long been enumerated when it is needed.
-    mouse_create_touch_device(&s.mouse);
+    if (mouse_create_touch_device(&s.mouse) != 0) {
+        fprintf(stderr, "touch helper: could not create device; cursor hide will be unavailable\n");
+    }
+
+    // Refuse to grab the built-in pad. Event numbers are recycled between the app resolving the
+    // path and this open, so the source node may now be the target. Device number is the check:
+    // a firmware twin shares the target's vendor and must still be grabbable.
+    struct stat source_st;
+    struct stat target_st;
+    if (fstat(s.source_fd, &source_st) != 0 || fstat(s.target_fd, &target_st) != 0) {
+        fprintf(stderr, "Failed to stat source or target before grab: %s\n", strerror(errno));
+        close_failed_start(&s);
+        return EXIT_FAILURE;
+    }
+    if (source_st.st_rdev == target_st.st_rdev) {
+        fprintf(stderr, "Refusing to grab %s: it is the built-in target pad\n", source_path);
+        close_failed_start(&s);
+        return EXIT_FAILURE;
+    }
+    dev_t source_rdev = source_st.st_rdev;
+    dev_t target_rdev = target_st.st_rdev;
 
     if (ioctl(s.source_fd, EVIOCGRAB, 1) < 0) {
         fprintf(stderr, "Failed to grab source %s: %s\n", source_path, strerror(errno));
-        mouse_destroy(&s.mouse);
-        if (s.control_fd >= 0) {
-            close(s.control_fd);
-        }
-        close(s.target_fd);
-        close(s.source_fd);
+        close_failed_start(&s);
         return EXIT_FAILURE;
     }
 
@@ -1133,25 +1220,28 @@ int main(int argc, char **argv) {
     struct hidden_node hidden[MAX_HIDE_NODES];
     memset(hidden, 0, sizeof(hidden));
     // The grabbed source's device number: a node carrying it is our own source by construction, so it
-    // may be hidden whatever its vendor (see hide_node).
-    struct stat source_st;
-    dev_t source_rdev = fstat(s.source_fd, &source_st) == 0 ? source_st.st_rdev : 0;
-    // The target carries the hide vendor by definition, so the vendor check alone would let it go:
-    // it is named here to be refused outright.
-    struct stat target_st;
-    dev_t target_rdev = fstat(s.target_fd, &target_st) == 0 ? target_st.st_rdev : 0;
-    for (int i = 0; i < hide_count; i++) {
-        hide_node(hide_paths[i], &hidden[i], hide_vendor, source_rdev, target_rdev);
-    }
+    // may be hidden whatever its vendor (see hide_node). target_rdev is refused outright: it carries
+    // the hide vendor by definition, and hiding it would take the built-in pad away.
     struct multi_pad_state extras;
     multi_pad_init(&extras, hide_vendor, target_rdev);
+    struct hide_persist_ctx progress = {
+        .path = hidden_state_path,
+        .primary = hidden,
+        .primary_count = hide_count,
+        .extras = &extras,
+    };
+    for (int i = 0; i < hide_count; i++) {
+        hide_node(hide_paths[i], &hidden[i], hide_vendor, source_rdev, target_rdev, persist_hidden_progress,
+                  &progress);
+    }
     for (int i = 0; i < extra_source_count; i++) {
         const struct extra_source_arg *arg = &extra_sources[i];
         if (arg->slot < EXTRA_SLOT_MIN || arg->slot > EXTRA_SLOT_MAX) {
             fprintf(stderr, "extra source %s: slot %d out of range\n", arg->path, arg->slot);
             continue;
         }
-        if (multi_pad_start_slot(&extras, arg->slot, arg->path, arg->hide_paths, arg->hide_count) != 0) {
+        if (multi_pad_start_slot(&extras, arg->slot, arg->path, arg->hide_paths, arg->hide_count,
+                                 persist_hidden_progress, &progress) != 0) {
             fprintf(stderr, "extra slot %d on %s failed to start; continuing without it\n", arg->slot, arg->path);
         }
     }
@@ -1216,13 +1306,13 @@ int main(int argc, char **argv) {
         // Settings first: applying them before this batch of events means the events are handled
         // under the config the user has already asked for, never under the one they just replaced.
         // Every queued line runs — a burst of "reload\ncapture button\n" must not drop the capture.
-        enum control_command commands[16];
+        struct control_event commands[16];
         int command_count = 0;
         if (control_index >= 0 && (fds[control_index].revents & POLLIN)) {
             command_count = drain_control(s.control_fd, commands, 16);
         }
         for (int ci = 0; ci < command_count; ci++) {
-            enum control_command command = commands[ci];
+            enum control_command command = commands[ci].command;
             if (command == CONTROL_CAPTURE_BUTTON) {
                 release_mapping_holds(&s);
                 capture_begin(&s.capture, CAPTURE_BUTTON, now_ms());
@@ -1239,7 +1329,7 @@ int main(int argc, char **argv) {
             } else if (command == CONTROL_MONITOR_OFF) {
                 monitor_end(&s.capture);
             } else if (command == CONTROL_RUMBLE) {
-                apply_rumble_command(&s, pending_rumble_command);
+                apply_rumble_command(&s, commands[ci].payload);
             } else if (command == CONTROL_RELOAD) {
                 struct config running = {
                     .home_as_back = s.home_as_back,

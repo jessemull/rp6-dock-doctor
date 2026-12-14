@@ -22,7 +22,8 @@ import com.odininputmirror.ui.profile.ControllerTestController
 import com.odininputmirror.ui.profile.MappingWizardController
 import com.odininputmirror.ui.profile.RemapController
 import com.odininputmirror.domain.model.MirrorStatus
-import com.odininputmirror.domain.model.findSavedControllerDevice
+import com.odininputmirror.domain.model.isFavorite
+import com.odininputmirror.domain.model.retainingPresentation
 import com.odininputmirror.domain.model.selectExternalController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -205,7 +206,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
         viewModelScope.launch {
             // Off the main thread: establishing this costs a binder transact the first time, and on
             // a device that publishes PServerBinder without answering it that transact hangs until it
-            // fails. It used to run right here, in the ViewModel's constructor, on the UI thread.
+            // fails.
             val support = withContext(Dispatchers.IO) {
                 graph.isSupportedDevice to graph.isServiceUnresponsive
             }
@@ -241,9 +242,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
 
     private suspend fun initialLoad() {
         try {
-            val (devices, status) = withContext(Dispatchers.IO) {
-                graph.getConnectedDevices() to graph.getMirrorStatus()
-            }
+            val (devices, status) = readDevicesAndStatus()
             applyStatus(status, devices)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
@@ -255,9 +254,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
 
     private suspend fun refresh() {
         try {
-            val (devices, status) = withContext(Dispatchers.IO) {
-                graph.getConnectedDevices() to graph.getMirrorStatus()
-            }
+            val (devices, status) = readDevicesAndStatus()
             applyStatus(status, devices)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
@@ -265,40 +262,18 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
         }
     }
 
-    private fun applyStatus(status: MirrorStatus, available: List<ControllerDevice>) {
-        val autoLocal = available.firstOrNull { it.isInternal }
-        // The same selection the supervisor makes, so the card never names a pad other than the one
-        // being mirrored.
-        val autoExternal = available.selectExternalController(
-            autoLocal,
-            status.manualExternalGuid,
-            status.manualExternalName,
-            status.favoriteExternalId,
-            status.manualExternalId,
-        )
-        val savedExternalIsLocal =
-            autoLocal != null && savedIdentityMatches(status.source, status.sourceGuid, autoLocal)
+    // The use case does not know pad mode or slot lines. Copy them from the supervisor snapshot,
+    // read again after the privileged calls so a publish that landed during the read wins.
+    private suspend fun readDevicesAndStatus(): Pair<List<ControllerDevice>, MirrorStatus> {
+        val (devices, status) = withContext(Dispatchers.IO) {
+            val published = MirrorStateStore.snapshot.value?.status
+            graph.getConnectedDevices() to graph.getMirrorStatus(published)
+        }
+        return devices to status.retainingPresentation(MirrorStateStore.snapshot.value?.status)
+    }
 
-        val localDevice = autoLocal
-            ?: deviceFromSavedIdentity(status.target, status.targetGuid, available, "Saved built-in controller")
-        val externalDevice = autoExternal
-            ?: if (status.favoriteExternalId != null) {
-                // The favourite is away. Still name it, so the card says what it is waiting for and
-                // keeps the button that lets go of it.
-                ControllerDevice(
-                    name = status.favoriteExternalName ?: "Favorite controller",
-                    path = "",
-                    guid = "",
-                    controllerNumber = 0,
-                    stableId = status.favoriteExternalId,
-                )
-            } else if (savedExternalIsLocal || status.manualExternalGuid != null) {
-                // With a manual pick that is absent, the last-mirrored identity may be the very
-                // device the user picked away from; showing it would claim it is still the source.
-                null
-            } else {
-                deviceFromSavedIdentity(status.source, status.sourceGuid, available, "Waiting for external controller")
-            }
+    private fun applyStatus(status: MirrorStatus, available: List<ControllerDevice>) {
+        val (localDevice, externalDevice) = displayedControllers(status, available)
 
         _state.update {
             it.copy(
@@ -325,9 +300,12 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 profileSource = externalDevice?.mappingKey?.let(graph::profileSource),
                 migrationLost = externalDevice?.mappingKey?.let(graph.profileRepository::migrationLost) ?: 0,
                 message = buildStatusMessage(status, available),
-                padMode = status.padMode,
-                slotSummary = status.slotSummary,
-                hookEventLog = status.hookEventLog,
+                // A status with no pad mode came from a refresh that had nothing to copy. Keep the
+                // lines the supervisor already published; wiping them sticks until some other field
+                // changes, because an equal snapshot does not emit again.
+                padMode = status.padMode ?: it.padMode,
+                slotSummary = if (status.padMode == null) it.slotSummary else status.slotSummary,
+                hookEventLog = if (status.padMode == null) it.hookEventLog else status.hookEventLog,
                 masterEnabled = status.masterEnabled,
             )
         }
@@ -370,7 +348,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
-            if (error is CancellationException) throw error
+                if (error is CancellationException) throw error
                 _state.update { it.copy(homeAsBack = !nextValue, message = error.message ?: error.toString()) }
             }
         }
@@ -388,7 +366,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
-            if (error is CancellationException) throw error
+                if (error is CancellationException) throw error
                 _state.update { it.copy(comboHoldKillApp = !nextValue, message = error.message ?: error.toString()) }
             }
         }
@@ -445,7 +423,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                     )
                 }
             } catch (error: Exception) {
-            if (error is CancellationException) throw error
+                if (error is CancellationException) throw error
                 _state.update { it.copy(autoMirrorEnabled = !nextValue, message = error.message ?: error.toString()) }
             } finally {
                 _state.update { it.copy(busy = false) }
@@ -466,7 +444,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 _state.update { it.copy(manualInternalGuid = guid) }
                 refresh()
             } catch (error: Exception) {
-            if (error is CancellationException) throw error
+                if (error is CancellationException) throw error
                 _state.update { it.copy(message = error.message ?: error.toString()) }
             } finally {
                 _state.update { it.copy(busy = false) }
@@ -498,7 +476,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 _state.update { it.copy(manualExternalGuid = guid, manualExternalName = name, manualExternalId = id) }
                 refresh()
             } catch (error: Exception) {
-            if (error is CancellationException) throw error
+                if (error is CancellationException) throw error
                 _state.update { it.copy(message = error.message ?: error.toString()) }
             } finally {
                 _state.update { it.copy(busy = false) }
@@ -544,15 +522,9 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 MirrorStateStore.wake()
                 refresh()
             } catch (error: Exception) {
-            if (error is CancellationException) throw error
+                if (error is CancellationException) throw error
                 _state.update {
-                    it.copy(
-                        favoriteExternalId = current.favoriteExternalId,
-                        favoriteExternalName = current.favoriteExternalName,
-                        manualExternalGuid = current.manualExternalGuid,
-                        manualExternalName = current.manualExternalName,
-                        message = error.message ?: error.toString(),
-                    )
+                    it.restoreFavoriteAfterFailedUnpin(current, error.message ?: error.toString())
                 }
             } finally {
                 _state.update { it.copy(busy = false) }
@@ -572,7 +544,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
-            if (error is CancellationException) throw error
+                if (error is CancellationException) throw error
                 _state.update { it.copy(virtualMouse = !nextValue, message = error.message ?: error.toString()) }
             }
         }
@@ -605,25 +577,6 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
         else -> "Automatic dock mirror is ready."
     }
 
-    private fun savedIdentityMatches(path: String?, guid: String?, device: ControllerDevice): Boolean =
-        (guid != null && device.guid == guid) || (path != null && device.path == path)
-
-    private fun deviceFromSavedIdentity(
-        path: String?,
-        guid: String?,
-        devices: List<ControllerDevice>,
-        fallbackName: String,
-    ): ControllerDevice? {
-        devices.findSavedControllerDevice(path = path, guid = guid)?.let { return it }
-        if (path.isNullOrEmpty() && guid.isNullOrEmpty()) return null
-        return ControllerDevice(
-            name = fallbackName,
-            path = path ?: "",
-            guid = guid ?: "",
-            controllerNumber = 0,
-        )
-    }
-
     companion object {
         private const val TAG = "MirrorUi"
         fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
@@ -632,4 +585,109 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 MirrorViewModel(context.applicationContext) as T
         }
     }
+}
+
+/**
+ * Which pads the mirror screen should name for [status].
+ *
+ * The live external pick is [selectExternalController]. When that returns nothing, a saved source is
+ * matched on stable id, then guid. The event path is not an identity: the kernel reuses it, and a
+ * pad that now owns the old number must not be labeled as the saved controller. The built-in target
+ * may still match on path, because older saves have no guid.
+ */
+internal fun displayedControllers(
+    status: MirrorStatus,
+    available: List<ControllerDevice>,
+): Pair<ControllerDevice?, ControllerDevice?> {
+    val autoLocal = available.firstOrNull { it.isInternal }
+    val autoExternal = available.selectExternalController(
+        autoLocal,
+        status.manualExternalGuid,
+        status.manualExternalName,
+        status.favoriteExternalId,
+        status.manualExternalId,
+    )
+    val savedExternalIsLocal =
+        autoLocal != null && savedIdentityMatches(status.source, status.sourceGuid, autoLocal)
+    val localDevice = autoLocal
+        ?: deviceFromSavedIdentity(
+            status.target,
+            status.targetGuid,
+            available,
+            "Saved built-in controller",
+            stableId = null,
+            matchPath = true,
+        )
+    val externalDevice = autoExternal
+        ?: if (status.favoriteExternalId != null) {
+            // The favourite is away. Still name it, so the card says what it is waiting for and
+            // keeps the button that lets go of it.
+            ControllerDevice(
+                name = status.favoriteExternalName ?: "Favorite controller",
+                path = "",
+                guid = "",
+                controllerNumber = 0,
+                stableId = status.favoriteExternalId,
+            )
+        } else if (savedExternalIsLocal || status.manualExternalGuid != null) {
+            // With a manual pick that is absent, the last-mirrored identity may be the very
+            // device the user picked away from; showing it would claim it is still the source.
+            null
+        } else {
+            deviceFromSavedIdentity(
+                status.source,
+                status.sourceGuid,
+                available,
+                "Waiting for external controller",
+                stableId = status.manualExternalId,
+                matchPath = false,
+            )
+        }
+    return localDevice to externalDevice
+}
+
+/** Put the pre-unpin favorite and manual pick back, including the stable id. */
+internal fun MirrorUiState.restoreFavoriteAfterFailedUnpin(
+    previous: MirrorUiState,
+    message: String,
+): MirrorUiState = copy(
+    favoriteExternalId = previous.favoriteExternalId,
+    favoriteExternalName = previous.favoriteExternalName,
+    manualExternalGuid = previous.manualExternalGuid,
+    manualExternalName = previous.manualExternalName,
+    manualExternalId = previous.manualExternalId,
+    message = message,
+)
+
+private fun savedIdentityMatches(path: String?, guid: String?, device: ControllerDevice): Boolean =
+    (guid != null && device.guid == guid) || (path != null && device.path == path)
+
+private fun deviceFromSavedIdentity(
+    path: String?,
+    guid: String?,
+    devices: List<ControllerDevice>,
+    fallbackName: String,
+    stableId: String?,
+    matchPath: Boolean,
+): ControllerDevice? {
+    if (!stableId.isNullOrBlank()) {
+        devices.find { it.isFavorite(stableId) }?.let { return it }
+    }
+    if (!guid.isNullOrBlank()) {
+        devices.find { it.guid == guid }?.let { return it }
+    }
+    // Event nodes are reused. Matching the saved path alone labels whichever pad now owns that
+    // number. The built-in lookup still may, because that path is how a saved target is found
+    // when the guid was never stored.
+    if (matchPath && !path.isNullOrBlank()) {
+        devices.find { it.path == path }?.let { return it }
+    }
+    if (path.isNullOrEmpty() && guid.isNullOrEmpty() && stableId.isNullOrEmpty()) return null
+    return ControllerDevice(
+        name = fallbackName,
+        path = if (matchPath) path.orEmpty() else "",
+        guid = guid.orEmpty(),
+        controllerNumber = 0,
+        stableId = stableId,
+    )
 }

@@ -13,6 +13,30 @@
 #include <sys/xattr.h>
 #include <unistd.h>
 
+// Only an evdev event node (major 13, /dev/input/event plus digits) may be unlinked or recreated.
+#define INPUT_MAJOR 13
+
+// Host tests set this so restore_hidden_nodes leaves the node active without mknod, the same
+// outcome as a recreate that did not settle. Production leaves it 0.
+static int restore_test_leave_active = 0;
+
+static int is_evdev_event_node(const char *path, unsigned int maj) {
+    static const char prefix[] = "/dev/input/event";
+    if (maj != INPUT_MAJOR || strncmp(path, prefix, sizeof(prefix) - 1) != 0) {
+        return 0;
+    }
+    const char *digits = path + sizeof(prefix) - 1;
+    if (*digits == '\0') {
+        return 0;
+    }
+    for (; *digits != '\0'; digits++) {
+        if (*digits < '0' || *digits > '9') {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 // How many nodes are still hidden, i.e. still owed a restore. Drives whether the hidden-state file
 // is kept for a later --heal or dropped as fully settled.
 int count_active_hidden(const struct hidden_node *nodes, int count) {
@@ -31,7 +55,7 @@ int count_active_hidden(const struct hidden_node *nodes, int count) {
 // they are duplicate representations of the source we simply want gone while mirroring. Records the
 // device number so restore_hidden_nodes can recreate the node on exit.
 void hide_node(const char *path, struct hidden_node *slot, unsigned short expected_vendor, dev_t own_rdev,
-               dev_t target_rdev) {
+               dev_t target_rdev, hide_persist_fn persist, void *persist_ctx) {
     memset(slot, 0, sizeof(*slot));
     // Refuse anything we could not record verbatim. unlink() below would take the FULL path while the
     // state file kept a truncated one, so the node would go away and no restore — not on exit, not on
@@ -62,6 +86,11 @@ void hide_node(const char *path, struct hidden_node *slot, unsigned short expect
     struct input_id id;
     if (fstat(probe, &st) != 0 || !S_ISCHR(st.st_mode)) {
         fprintf(stderr, "hide: %s is not a character device, refusing\n", path);
+        close(probe);
+        return;
+    }
+    if (!is_evdev_event_node(path, major(st.st_rdev))) {
+        fprintf(stderr, "hide: %s is not an evdev event node, refusing\n", path);
         close(probe);
         return;
     }
@@ -96,10 +125,21 @@ void hide_node(const char *path, struct hidden_node *slot, unsigned short expect
     }
     close(probe);
 
+    // Record the node before unlink so a kill in between still has something for --heal to recreate.
+    if (persist != NULL) {
+        slot->active = 1;
+        persist(persist_ctx);
+    }
     if (unlink(path) == 0) {
         slot->active = 1;
     } else {
         fprintf(stderr, "hide: unlink %s failed: %s\n", path, strerror(errno));
+        if (slot->active) {
+            slot->active = 0;
+            if (persist != NULL) {
+                persist(persist_ctx);
+            }
+        }
     }
 }
 
@@ -195,6 +235,9 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count) {
     for (int i = 0; i < count; i++) {
         struct hidden_node *n = &nodes[i];
         if (!n->active) {
+            continue;
+        }
+        if (restore_test_leave_active) {
             continue;
         }
         char syschar[64];
@@ -299,23 +342,12 @@ void write_hidden_state(const char *path, const struct hidden_node *nodes, int c
 }
 
 // Only an evdev node is ever hidden, so only one may be recreated. The state file sits in the app's
-// directory, and restoring makes a world-writable device node: a corrupt or foreign line must not
-// turn into one at an arbitrary path, or for an arbitrary device.
-#define INPUT_MAJOR 13
+// directory, and restoring makes a device node: a corrupt or foreign line must not turn into one
+// at an arbitrary path, or for an arbitrary device.
 static int is_restorable_input_node(const char *path, unsigned int maj) {
-    static const char prefix[] = "/dev/input/event";
-    if (maj != INPUT_MAJOR || strncmp(path, prefix, sizeof(prefix) - 1) != 0) {
+    if (!is_evdev_event_node(path, maj)) {
         fprintf(stderr, "heal: refusing to restore %s (major %u)\n", path, maj);
         return 0;
-    }
-    const char *digits = path + sizeof(prefix) - 1;
-    if (*digits == '\0') {
-        return 0;
-    }
-    for (; *digits != '\0'; digits++) {
-        if (*digits < '0' || *digits > '9') {
-            return 0;
-        }
     }
     return 1;
 }

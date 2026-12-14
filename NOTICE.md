@@ -33,3 +33,10 @@ because it incorporates that work.
 
 Please keep this attribution intact in any fork or redistribution; the GPL
 requires it.
+
+## Bundled third-party assets
+
+SDL_GameControllerDB and PromptFont have their own notices:
+
+- [third-party/gamecontrollerdb/NOTICE.md](third-party/gamecontrollerdb/NOTICE.md)
+- [third-party/promptfont/NOTICE.md](third-party/promptfont/NOTICE.md)

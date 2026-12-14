@@ -1,16 +1,11 @@
-# Verify the committed daemon binary is the one the committed sources produce.
+# Verify the committed daemon binary matches its sources.
+# Windows counterpart of check-input-mirror-sync.sh.
 #
-# The daemon is not built by Gradle. It is compiled out of band and its ELF is checked into the repo
-# as an app asset, which means the code a reviewer reads and the code that ships are only related by
-# convention — docs/TECHNICAL.md asks for it in prose. This is the mechanical half of that
-# promise, and the closest thing to CI a project that needs a handheld to test can have.
-#
-# Two checks, because they fail differently:
-#   1. The binary matches its recorded hash. Catches a binary edited, truncated, or replaced.
-#   2. No source is newer than the binary. Catches the real mistake: a .c change committed without
-#      rebuilding, which ships behaviour nobody has seen.
-#
-# Exit 0 when in sync, 1 when not.
+# Checks:
+#   1. The binary matches its recorded .sha256.
+#   2. When input_mirror.sources.sha256 exists, native *.c/*.h match that content-only digest
+#      (sorted SHA-256 hex lines of each file, then SHA-256 of that list — no paths).
+#   3. Otherwise, fall back to mtime: no source newer than the binary.
 
 $ErrorActionPreference = "Stop"
 
@@ -18,8 +13,25 @@ $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $NativeDir = Join-Path $Root "android/app/src/main/native"
 $Binary = Join-Path $Root "android/app/src/main/assets/input_mirror/input_mirror"
 $HashFile = "$Binary.sha256"
+$SourcesHashFile = "$Binary.sources.sha256"
 
 $problems = @()
+
+function Get-NativeSourcesContentHash {
+    $files = Get-ChildItem -Path $NativeDir -File |
+        Where-Object { $_.Extension -in ".c", ".h" } |
+        Sort-Object Name
+    $lines = foreach ($f in $files) {
+        (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash.ToLower()
+    }
+    $joined = ($lines -join "`n") + "`n"
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return ([BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($joined))) -replace "-", "").ToLower()
+    } finally {
+        $sha.Dispose()
+    }
+}
 
 if (-not (Test-Path $Binary)) {
     $problems += "the daemon binary is missing: $Binary"
@@ -33,10 +45,16 @@ if (-not (Test-Path $Binary)) {
     }
 }
 
-if (Test-Path $Binary) {
+if (Test-Path $SourcesHashFile) {
+    $recordedSources = (Get-Content $SourcesHashFile -Raw).Trim().ToLower()
+    $actualSources = Get-NativeSourcesContentHash
+    if ($recordedSources -ne $actualSources) {
+        $problems += "native sources do not match the recorded sources hash (rebuild required).`n    recorded $recordedSources`n    actual   $actualSources"
+    }
+} elseif (Test-Path $Binary) {
     $builtAt = (Get-Item $Binary).LastWriteTimeUtc
-    $stale = Get-ChildItem -Path $NativeDir -Include *.c, *.h -Recurse |
-        Where-Object { $_.LastWriteTimeUtc -gt $builtAt }
+    $stale = Get-ChildItem -Path $NativeDir -File |
+        Where-Object { $_.Extension -in ".c", ".h" -and $_.LastWriteTimeUtc -gt $builtAt }
     if ($stale) {
         $names = ($stale | ForEach-Object { $_.Name }) -join ", "
         $problems += "these sources are newer than the committed binary: $names"

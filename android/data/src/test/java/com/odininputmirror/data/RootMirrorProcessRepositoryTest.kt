@@ -41,6 +41,7 @@ class RootMirrorProcessRepositoryTest {
             files = files,
             shell = shell,
             nowMillis = { now },
+            monoNow = { now },
             procRoot = procRoot,
         )
     }
@@ -83,6 +84,13 @@ class RootMirrorProcessRepositoryTest {
     @Test
     fun graceExpiresAfterItsWindow() {
         settings.state = MirrorSettings(expectedRunning = true, startedAt = now - STARTING_GRACE_MS - 1L)
+
+        assertFalse(repository.isRunning())
+    }
+
+    @Test
+    fun graceDoesNotApplyWhenTheStartStampIsAheadOfTheClock() {
+        settings.state = MirrorSettings(expectedRunning = true, startedAt = now + 5_000L)
 
         assertFalse(repository.isRunning())
     }
@@ -186,6 +194,11 @@ class RootMirrorProcessRepositoryTest {
         assertTrue(guard.contains("[ \"\$2\" = '/dev/input/event9' ]"))
         assertTrue(guard.contains("[ \"\$3\" = '/dev/input/event2' ]"))
         assertTrue(guard.contains("kill -TERM \$p"))
+        assertTrue(guard.contains("kill -KILL \$pids"))
+        assertTrue(guard.contains("echo BUSY"))
+        val lastPidof = guard.lastIndexOf("pidof input_mirror")
+        val clearEcho = guard.lastIndexOf("echo CLEAR")
+        assertTrue(lastPidof in 0 until clearEcho)
 
         val command = shell.launchedDaemons.single()
         assertTrue(command.contains("'/dev/input/event9' '/dev/input/event2'"))
@@ -264,12 +277,95 @@ class RootMirrorProcessRepositoryTest {
         assertTrue(files.heartbeatFile.exists())
         assertTrue(files.pidFile.exists())
         val guard = shell.reads.single()
-        assertTrue("keep-it guard missing: $guard", guard.contains("exit 0"))
+        assertTrue("keep-it guard missing: $guard", guard.contains("echo KEEP"))
+        assertTrue(guard.contains("exit 0"))
         val clear = shell.executed.single {
             it.startsWith("rm -f ") && it.contains(files.pidFile.absolutePath)
         }
         assertTrue(clear.contains(files.heartbeatFile.absolutePath))
         assertTrue(shell.launchedDaemons.single().contains("nice -n -20"))
+    }
+
+    @Test
+    fun startKeepsADaemonAlreadyOnTheseNodes() {
+        shell.readResult = { "KEEP" }
+        files.heartbeatFile.writeText("beat\n")
+
+        repository.start(
+            MirrorStartRequest(
+                source = "/dev/input/event9",
+                target = "/dev/input/event2",
+                homeAsBack = false,
+                comboHoldKillApp = false,
+            ),
+        )
+
+        assertTrue(shell.launchedDaemons.isEmpty())
+        assertFalse(shell.executed.any { it.startsWith("rm -f") })
+        assertEquals("beat\n", files.heartbeatFile.readText())
+    }
+
+    @Test
+    fun startDoesNotLaunchWhenTheGuardCannotProveTheOldDaemonExited() {
+        shell.readResult = { "" }
+        files.heartbeatFile.writeText("beat\n")
+
+        assertThrows(IllegalStateException::class.java) {
+            repository.start(
+                MirrorStartRequest(
+                    source = "/dev/input/event9",
+                    target = "/dev/input/event2",
+                    homeAsBack = false,
+                    comboHoldKillApp = false,
+                ),
+            )
+        }
+
+        assertTrue(shell.launchedDaemons.isEmpty())
+        assertFalse(shell.executed.any { it.startsWith("rm -f") })
+        assertEquals("beat\n", files.heartbeatFile.readText())
+    }
+
+    @Test
+    fun startDoesNotLaunchWhenADaemonSurvivesKill() {
+        shell.readResult = { "BUSY" }
+        files.heartbeatFile.writeText("beat\n")
+
+        assertThrows(IllegalStateException::class.java) {
+            repository.start(
+                MirrorStartRequest(
+                    source = "/dev/input/event9",
+                    target = "/dev/input/event2",
+                    homeAsBack = false,
+                    comboHoldKillApp = false,
+                ),
+            )
+        }
+
+        assertTrue(shell.launchedDaemons.isEmpty())
+        assertFalse(shell.executed.any { it.startsWith("rm -f") })
+        assertTrue(files.heartbeatFile.exists())
+    }
+
+    @Test
+    fun startKeepsTheRunningDaemonWhenTheGuardSaysKeep() {
+        files.heartbeatFile.writeText("$now\n")
+        files.pidFile.writeText("123\n")
+        shell.readResult = { "KEEP\n" }
+
+        repository.start(
+            MirrorStartRequest(
+                source = "/dev/input/event9",
+                target = "/dev/input/event2",
+                homeAsBack = false,
+                comboHoldKillApp = false,
+            )
+        )
+
+        assertTrue(files.heartbeatFile.exists())
+        assertTrue(files.pidFile.exists())
+        assertTrue(shell.launchedDaemons.isEmpty())
+        assertTrue(shell.executed.none { it.startsWith("rm -f ") })
     }
 
     @Test
@@ -280,6 +376,7 @@ class RootMirrorProcessRepositoryTest {
             files = files,
             shell = shell,
             nowMillis = { now },
+            monoNow = { now },
             procRoot = procRoot,
             sendCommand = { fifo, _ -> poked = fifo; true },
         )
@@ -341,8 +438,20 @@ class RootMirrorProcessRepositoryTest {
         repository.healOrphanedHideNodes()
 
         val command = shell.executed.single()
+        assertTrue(command.startsWith("pidof input_mirror >/dev/null 2>&1 && exit 0; "))
         assertTrue(command.contains(" --heal "))
         assertTrue(command.contains("--hidden-state-file '${files.hiddenStateFile.absolutePath}'"))
+    }
+
+    @Test
+    fun healBacksOffWhileTheHiddenStateFileRemains() {
+        files.hiddenStateFile.writeText("/dev/input/event10 13 74\n")
+
+        repository.healOrphanedHideNodes()
+        repository.healOrphanedHideNodes()
+
+        assertEquals(1, shell.executed.size)
+        assertTrue(shell.executed.single().contains("pidof input_mirror >/dev/null 2>&1 && exit 0; "))
     }
 
     @Test
@@ -440,6 +549,11 @@ class RootMirrorProcessRepositoryTest {
         assertEquals(CaptureResult.Forwarded(1, 305, 1), parseCaptureLine("out 1 305 1"))
         assertEquals(CaptureResult.Forwarded(3, 0, -42), parseCaptureLine("out 3 0 -42"))
         assertEquals(null, parseCaptureLine("out 3 x 1"))
+        assertEquals(CaptureResult.Button(304), parseCaptureLine("button 304"))
+        assertEquals(CaptureResult.AxisButton(304, -1), parseCaptureLine("axis_button 304 -1"))
+        assertEquals(CaptureResult.Stick(0, 1, 1, -1), parseCaptureLine("stick 0 1 1 -1"))
+        assertEquals(null, parseCaptureLine("button"))
+        assertEquals(null, parseCaptureLine("stick 0 1"))
     }
 
     private companion object {
@@ -546,6 +660,7 @@ private class FakeSettingsRepository(
 
 private class RecordingShell : MirrorShell {
     var deliver = true
+    var readResult: (String) -> String = { "CLEAR" }
     val executed = mutableListOf<String>()
     val reads = mutableListOf<String>()
     val launchedDaemons = mutableListOf<String>()
@@ -559,7 +674,7 @@ private class RecordingShell : MirrorShell {
 
     override fun read(command: String): String {
         reads += command
-        return ""
+        return readResult(command)
     }
 
     override fun launchDaemon(command: String): Boolean {

@@ -135,12 +135,6 @@ class MappingWizardController(
         }
     }
 
-    /** Open on a message instead of the steps, when mapping cannot help this pad. */
-    fun openBlocked(controllerName: String, message: String) {
-        if (_state.value.open) return
-        _state.value = WizardUiState(open = true, controllerName = controllerName, blocker = message)
-    }
-
     fun skip() {
         if (_state.value.single) cancel() else move { it.skip(_state.value.wizard) }
     }
@@ -274,9 +268,8 @@ class MappingWizardController(
                             withContext(mainDispatcher) { _state.update { it.copy(settling = true) } }
                             delay(SETTLE_MS)
                             withContext(mainDispatcher) { _state.update { it.copy(settling = false) } }
-                            process.clearCaptures()
+                            if (!reopenCapture()) return@launch
                             offset = 0L
-                            process.beginCapture(CaptureKind.BUTTON)
                             stepStarted = nowMs()
                         }
                         WizardVerdict.REFUSED -> {
@@ -295,9 +288,8 @@ class MappingWizardController(
                                 }
                                 return@launch
                             }
-                            process.clearCaptures()
+                            if (!reopenCapture()) return@launch
                             offset = 0L
-                            process.beginCapture(CaptureKind.BUTTON)
                             stepStarted = nowMs()
                         }
                         WizardVerdict.IGNORED -> Unit
@@ -306,6 +298,14 @@ class MappingWizardController(
                 delay(POLL_INTERVAL_MS)
             }
         }
+    }
+
+    /** Clear the log and open a fresh capture. False means the mirror is not listening. */
+    private suspend fun reopenCapture(): Boolean {
+        process.clearCaptures()
+        if (process.beginCapture(CaptureKind.BUTTON)) return true
+        withContext(mainDispatcher) { _state.update { it.copy(blocker = MIRROR_NOT_RUNNING) } }
+        return false
     }
 
     private fun stopListening() {

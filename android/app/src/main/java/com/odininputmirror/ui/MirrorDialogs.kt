@@ -83,6 +83,9 @@ internal fun ControllerPicker(
     // The pick's stable id, when it recorded one: the only thing that tells two pads of one model
     // apart, and that still finds the picked pad after the firmware twins or untwins it.
     selectedId: String? = null,
+    // The internal picker includes the built-in pad. selectExternalController drops isInternal
+    // devices, so that picker matches the saved guid directly instead.
+    selectInternal: Boolean = false,
     // The picked device, or null for automatic. Devices without a guid cannot be saved as a pick.
     onSelect: (ControllerDevice?) -> Unit,
     onClose: () -> Unit,
@@ -114,8 +117,12 @@ internal fun ControllerPicker(
                 } else {
                     // The same rule the mirror uses, so the tick is on the pad actually mirrored:
                     // by stable id first, guid and name only when no listed pad carries that id.
-                    val picked = selectedGuid?.let {
-                        devices.selectExternalController(null, selectedGuid, selectedName, manualId = selectedId)
+                    val picked = selectedGuid?.let { guid ->
+                        if (selectInternal) {
+                            devices.firstOrNull { it.guid == guid }
+                        } else {
+                            devices.selectExternalController(null, guid, selectedName, manualId = selectedId)
+                        }
                     }
                     devices.forEach { device ->
                         PickerOption(

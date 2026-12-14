@@ -10,16 +10,23 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.odininputmirror.data.AppLog
 import com.odininputmirror.ui.MirrorScreen
 import com.odininputmirror.ui.MirrorViewModel
 import com.odininputmirror.ui.theme.DockingEnhancerTheme
 import kotlin.math.abs
 
+/**
+ * DEVICE-CHECK: .cursor/review/criteria/device.md (DEV-01). Launch the app, deny Bluetooth connect,
+ * and confirm a message tells you to grant it so controllers can reconnect after a reboot.
+ * Not hosted by a JVM test.
+ */
 class MainActivity : ComponentActivity() {
     // The Compose screen registers how to scroll itself; the right stick feeds it pixel deltas.
     var scrollConsumer: ((Float) -> Unit)? = null
@@ -53,9 +60,15 @@ class MainActivity : ComponentActivity() {
 
     // Asked for once, never insisted on. Denials cost the status notification and/or pad
     // auto-connect after reboot — the rest of the app still runs — so there is no prompt to
-    // re-raise and no reason to block the UI on the answer.
+    // re-raise and no reason to block the UI on the answer. A Bluetooth denial is said out loud:
+    // notification denial is already visible on the settings screen, and this one is not.
     private val requestStartupPermissions =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+            if (granted[Manifest.permission.BLUETOOTH_CONNECT] == false) {
+                AppLog.w(TAG, "BLUETOOTH_CONNECT denied; controllers will not auto-connect after reboot")
+                Toast.makeText(this, R.string.bluetooth_connect_denied, Toast.LENGTH_LONG).show()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -144,8 +157,18 @@ class MainActivity : ComponentActivity() {
 
     private fun sendDpadTap(keyCode: Int) {
         val now = SystemClock.uptimeMillis()
-        dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
-        dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+        injectKey(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+        injectKey(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+    }
+
+    // androidx.core.app.ComponentActivity.dispatchKeyEvent is @RestrictTo, so calling it from here
+    // fails lint. This is the public half of Activity's own dispatch: the window first, then the
+    // activity callback, after counting the tap as user interaction.
+    private fun injectKey(event: KeyEvent) {
+        onUserInteraction()
+        val win = window
+        if (win.superDispatchKeyEvent(event)) return
+        event.dispatch(this, win.decorView.keyDispatcherState, this)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -176,6 +199,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val TAG = "MainActivity"
         private const val STICK_DEADZONE = 0.25f
         // Focus navigation needs a firmer push than scrolling so a resting/drifting stick can't
         // skip focus between controls; the scroll deadzone stays loose for smooth scrolling.

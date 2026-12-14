@@ -120,18 +120,25 @@ internal class DiagnosticsReport(
     companion object {
         private val MAC = Regex("(?i)\\b([0-9a-f]{2}:){5}[0-9a-f]{2}\\b")
         private val UNIQ = Regex("(?i)\\b(Uniq|Phys)=([^\\s]+)")
+        // stableId form printed in the resolved-controller and settings sections (`uniq/<serial>`).
+        private val STABLE_UNIQ = Regex("(?i)\\buniq/([^\\s,)\\]}]+)")
 
         /**
          * Replace MAC-shaped strings and USB/BT uniq values with irreversible short hashes so the
          * same controller still matches across lines without revealing the address or serial.
+         *
+         * A colon MAC is hashed once, whether it appears bare, as `Uniq=`/`Phys=`, or as `uniq/`.
+         * Hashing the already-masked text would make the same address look like two controllers.
          */
         internal fun maskAddresses(text: String): String {
-            var out = MAC.replace(text) { match ->
-                "#${shortHash(match.value.lowercase())}"
+            fun token(raw: String): String = "#${shortHash(raw.trim().lowercase())}"
+            var out = UNIQ.replace(text) { match ->
+                "${match.groupValues[1]}=${token(match.groupValues[2])}"
             }
-            out = UNIQ.replace(out) { match ->
-                "${match.groupValues[1]}=#${shortHash(match.groupValues[2].lowercase())}"
+            out = STABLE_UNIQ.replace(out) { match ->
+                "uniq/${token(match.groupValues[1])}"
             }
+            out = MAC.replace(out) { match -> token(match.value) }
             return out
         }
 

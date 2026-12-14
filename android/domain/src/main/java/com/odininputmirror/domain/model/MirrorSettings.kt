@@ -12,6 +12,9 @@ data class MirrorSettings(
     val virtualMouse: Boolean = false,
     val autoMirrorEnabled: Boolean = true,
     val expectedRunning: Boolean = false,
+    // elapsedRealtime when this mirror was launched, not wall clock. Starting grace compares it to
+    // a monotonic clock so a backward clock step cannot report the daemon alive with no heartbeat.
+    // 0 means unset (no grace).
     val startedAt: Long = 0L,
     val manualInternalGuid: String? = null,
     // The external controller the user picked. Null means "first other controller".
@@ -30,8 +33,9 @@ data class MirrorSettings(
     // actually adopted in its heartbeat, so comparing the two says whether a toggle has taken
     // effect — which is what lets a settings change reach the daemon without restarting it.
     val configGeneration: Long = 0L,
-    // The favourite external controller's [ControllerDevice.stableId]. While set, it is the only pad
-    // ever mirrored: absent, the mirror waits for it rather than taking another. Null: no favourite.
+    // The favourite external controller's [ControllerDevice.stableId]. While set, it is the only
+    // player-1 source: if it is away the mirror stops instead of taking another pad as P1. Other
+    // connected pads are still assigned to P2–P4 once this favourite is player 1. Null: no favourite.
     val favoriteExternalId: String? = null,
     // Its name, so the card can still say which pad it is waiting for while that pad is away.
     val favoriteExternalName: String? = null,
@@ -45,11 +49,12 @@ data class MirrorSettings(
     val disconnectDebounceMs: Long = 750L,
     // Manual TV/handheld choice while docked; cleared when the display disconnects.
     val manualModeOverride: PadMode? = null,
-    // Ordered [ControllerDevice.stableId] values for slot assignment (P2–P4 later); empty = discovery order.
+    // Ordered [ControllerDevice.stableId] values. SlotAssigner uses them for P2–P4 after P1;
+    // empty means discovery order.
     val padPriorityIds: List<String> = emptyList(),
     val rumbleEnabled: Boolean = true,
     val rumbleStrength: Int = 100,
-    // Allowlisted packages HookRunner may touch when hook packs are wired up.
+    // Packages DockPadHookOrchestrator allows HookRunner to force-stop or launch.
     val hookPackageNames: List<String> = emptyList(),
     val systemExtrasEnabled: Boolean = false,
     val enabledSystemExtraIds: List<String> = emptyList(),

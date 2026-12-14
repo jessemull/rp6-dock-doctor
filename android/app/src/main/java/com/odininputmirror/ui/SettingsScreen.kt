@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,8 +64,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.BuildConfig
 import com.odininputmirror.InputMirrorSupervisorService
+import com.odininputmirror.data.AppLog
 import com.odininputmirror.ui.theme.Palette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Settings: whether the app may post its status notification, and the diagnostics export.
@@ -75,7 +79,9 @@ import kotlinx.coroutines.delay
  * nothing to navigate from.
  *
  * DEVICE-CHECK (on handheld): flip master / auto-mirror / system-extras toggles and confirm the
- * supervisor reacts on dock/undock; export diagnostics and clear logs once each.
+ * supervisor reacts on dock/undock; export diagnostics and clear logs once each. Deny notifications
+ * and confirm the status line and the settings button still work.
+ * Checklist: .cursor/review/criteria/device.md (DEV-01 through DEV-09). Not covered by a JVM test.
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -86,19 +92,25 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
 
     // Re-read on every resume: the answer changes behind our back whenever the user comes back from
     // the system's notification settings, which is where most of them will have just been.
-    var notifications by remember { mutableStateOf(readNotificationState(context)) }
+    // The read is a binder call (permission, notification manager, channel), so it stays off the
+    // composition thread. Resume and the permission result only bump the token.
+    var notifications by remember { mutableStateOf<NotificationState?>(null) }
+    var notificationRead by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) notifications = readNotificationState(context)
+            if (event == Lifecycle.Event.ON_RESUME) notificationRead++
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    LaunchedEffect(notificationRead) {
+        notifications = withContext(Dispatchers.IO) { readNotificationState(context) }
+    }
     var askedThisVisit by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         askedThisVisit = true
-        notifications = readNotificationState(context)
+        notificationRead++
     }
 
     // Same two halves as the other screens: the right stick scrolls this page, and the D-pad gets an
@@ -167,6 +179,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
             ) {
                 StatusLine(
                     label = when (notifications) {
+                        null -> "Checking…"
                         NotificationState.Allowed -> "Allowed"
                         NotificationState.NotGranted -> "Not allowed"
                         NotificationState.TurnedOff -> "Turned off in system settings"
@@ -194,12 +207,14 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
                             },
                             modifier = Modifier.focusRequester(firstFocus),
                         )
-                        SettingsButton("Notification settings", Palette.surface, { openNotificationSettings(context) })
+                        SettingsButton("Notification settings", Palette.surface, {
+                            openNotificationSettings(context)?.let(viewModel::noteFailure)
+                        })
                     } else {
                         SettingsButton(
                             "Notification settings",
                             if (notifications == NotificationState.Allowed) Palette.surface else Palette.accentSoft,
-                            onClick = { openNotificationSettings(context) },
+                            onClick = { openNotificationSettings(context)?.let(viewModel::noteFailure) },
                             modifier = Modifier.focusRequester(firstFocus),
                         )
                     }
@@ -276,16 +291,22 @@ private fun readNotificationState(context: Context): NotificationState {
     return NotificationState.Allowed
 }
 
-private fun openNotificationSettings(context: Context) {
+/** @return a message to show when neither the notification page nor the app details page will open. */
+private fun openNotificationSettings(context: Context): String? {
     val appNotifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
     val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
     // Some firmwares strip the notification page; the app's details page always exists.
-    runCatching { context.startActivity(appNotifications) }
+    val opened = runCatching { context.startActivity(appNotifications) }
         .recoverCatching { context.startActivity(appDetails) }
+    return opened.exceptionOrNull()?.let { error ->
+        AppLog.w(TAG, "Could not open notification settings", error)
+        "Could not open notification settings. Open the system Settings app and allow notifications for Dock Pad Swap."
+    }
 }
 
-private fun shareReport(context: Context, uri: Uri) {
+/** @return false when the chooser does not open, so the caller does not report a successful share. */
+private fun shareReport(context: Context, uri: Uri): Boolean {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_STREAM, uri)
@@ -294,8 +315,12 @@ private fun shareReport(context: Context, uri: Uri) {
         clipData = ClipData.newRawUri("", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    runCatching { context.startActivity(Intent.createChooser(send, "Share diagnostics")) }
+    return runCatching { context.startActivity(Intent.createChooser(send, "Share diagnostics")) }
+        .onFailure { AppLog.w(TAG, "Could not open the share sheet", it) }
+        .isSuccess
 }
+
+private const val TAG = "Settings"
 
 @Composable
 internal fun SettingsSection(title: String, description: String, content: @Composable () -> Unit) {

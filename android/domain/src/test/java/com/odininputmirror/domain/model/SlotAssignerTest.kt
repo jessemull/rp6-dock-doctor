@@ -91,4 +91,46 @@ class SlotAssignerTest {
         )
         assertEquals(listOf("/dev/input/event10"), assignment.extraPads.map { it.source })
     }
+
+    @Test
+    fun priorityReorderMovesPadsThatAlreadyHaveSlots() {
+        val local = local()
+        val p1 = external("/dev/input/event9", 2, stableId = "uniq/p1")
+        val bb = external("/dev/input/event10", 3, stableId = "uniq/bb")
+        val cc = external("/dev/input/event11", 4, stableId = "uniq/cc")
+        val previous = listOf(
+            ExtraPadSlot(slot = 2, source = bb.path, sourceStableId = "uniq/bb"),
+            ExtraPadSlot(slot = 3, source = cc.path, sourceStableId = "uniq/cc"),
+        )
+        val assignment = SlotAssigner.assign(
+            listOf(local, p1, bb, cc),
+            local,
+            p1,
+            padPriorityIds = listOf("uniq/cc", "uniq/bb"),
+            previousExtras = previous,
+        )
+        assertEquals(listOf("uniq/cc", "uniq/bb"), assignment.extraPads.map { it.sourceStableId })
+        assertEquals(listOf(2, 3), assignment.extraPads.map { it.slot })
+    }
+
+    @Test
+    fun slotsStickWhenThereIsNoPriorityList() {
+        val local = local()
+        val p1 = external("/dev/input/event9", 2, stableId = "uniq/p1")
+        val bb = external("/dev/input/event10", 3, stableId = "uniq/bb")
+        val cc = external("/dev/input/event11", 4, stableId = "uniq/cc")
+        val previous = listOf(
+            ExtraPadSlot(slot = 2, source = cc.path, sourceStableId = "uniq/cc"),
+            ExtraPadSlot(slot = 3, source = bb.path, sourceStableId = "uniq/bb"),
+        )
+        val assignment = SlotAssigner.assign(
+            listOf(local, p1, bb, cc),
+            local,
+            p1,
+            padPriorityIds = emptyList(),
+            previousExtras = previous,
+        )
+        assertEquals(listOf("uniq/cc", "uniq/bb"), assignment.extraPads.map { it.sourceStableId })
+        assertEquals(listOf(2, 3), assignment.extraPads.map { it.slot })
+    }
 }

@@ -11,6 +11,7 @@ import com.odininputmirror.domain.profile.remapRows
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.repository.ProfileRepository
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -42,6 +43,8 @@ class RemapController(
     private val settings: MirrorSettingsRepository,
     private val scope: CoroutineScope,
     private val onSaved: () -> Unit = {},
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
     private val _state = MutableStateFlow(RemapUiState())
     val state: StateFlow<RemapUiState> = _state.asStateFlow()
@@ -52,7 +55,7 @@ class RemapController(
         if (_state.value.open) return
         this.key = key
         scope.launch {
-            val (traits, remaps) = withContext(Dispatchers.IO) { devices.targetTraits() to profiles.remaps(key) }
+            val (traits, remaps) = withContext(ioDispatcher) { devices.targetTraits() to profiles.remaps(key) }
             if (traits == null) {
                 AppLog.w(TAG, "Remap could not start for $controllerName: target traits unreadable")
                 _state.value = RemapUiState(open = true, controllerName = controllerName, blocker = NOT_READABLE)
@@ -74,7 +77,7 @@ class RemapController(
     fun reload() {
         val profileKey = key ?: return
         scope.launch {
-            val remaps = withContext(Dispatchers.IO) { profiles.remaps(profileKey) }
+            val remaps = withContext(ioDispatcher) { profiles.remaps(profileKey) }
             openedWith = remaps
             _state.update { it.copy(remaps = remaps) }
         }
@@ -124,12 +127,12 @@ class RemapController(
         val remaps = _state.value.remaps
         if (remaps == openedWith) return
         openedWith = remaps
-        scope.launch(Dispatchers.IO) {
+        scope.launch(ioDispatcher) {
             withContext(NonCancellable) {
                 profiles.saveRemaps(profileKey, remaps)
                 settings.bumpConfigGeneration()
             }
-            withContext(Dispatchers.Main) { onSaved() }
+            withContext(mainDispatcher) { onSaved() }
         }
     }
 

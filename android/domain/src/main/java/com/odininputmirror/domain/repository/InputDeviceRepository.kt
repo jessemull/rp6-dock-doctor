@@ -11,8 +11,9 @@ interface InputDeviceRepository {
 
     /**
      * What the mirror's target — the internal pad — declares it can receive, read from the live
-     * device. Null when there is no internal pad to inspect; callers fall back to the measured Odin
-     * defaults rather than to an empty editor.
+     * device. Null when there is no internal pad to inspect. A profile push then forwards untouched
+     * (an empty binding table); the editor and the test view report that the built-in pad could
+     * not be read.
      */
     fun targetTraits(): TargetTraits? = null
 

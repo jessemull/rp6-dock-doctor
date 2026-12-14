@@ -24,6 +24,20 @@ class DiagnosticsReportTest {
     }
 
     @Test
+    fun theSameAddressHashesOnceAcrossUniqPhysAndStableId() {
+        val mac = "e4:17:d8:12:34:56"
+        val masked = DiagnosticsReport.maskAddresses("Uniq=$mac pad $mac uniq/$mac uniq/e4aa8fa3ba")
+
+        assertFalse(masked.contains(mac))
+        assertFalse(masked.contains("e4aa8fa3ba"))
+        val hashes = Regex("#([0-9a-f]+)").findAll(masked).map { it.groupValues[1] }.toList()
+        assertEquals(4, hashes.size)
+        assertEquals(hashes[0], hashes[1])
+        assertEquals(hashes[0], hashes[2])
+        assertTrue(hashes[3] != hashes[0])
+    }
+
+    @Test
     fun theSameAddressMasksTheSameWayWhateverItsCase() {
         val masked = DiagnosticsReport.maskAddresses("e4:17:d8:12:34:56 E4:17:D8:12:34:56 e4:17:d8:12:34:57")
             .split(" ")

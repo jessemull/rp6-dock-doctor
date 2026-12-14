@@ -7,8 +7,9 @@
  * mode, when a reload may keep the mapping state, and which files a daemon may delete on exit.
  *
  * Built as ONE translation unit that includes the daemon's sources, so the tests can reach its static
- * helpers without the daemon exporting anything for them. Run it with ./run.sh (Linux/macOS clang
- * or gcc); it needs no device and no NDK.
+ * helpers without the daemon exporting anything for them. Run it with ./run.sh. The unity build
+ * includes linux/input.h and linux/uinput.h, so it needs Linux, WSL, or Docker — not stock macOS.
+ * No device and no NDK.
  */
 #define main input_mirror_main
 #include "../../main/native/input_mirror.c"
@@ -233,6 +234,9 @@ static void heal_restores_only_evdev_nodes(void) {
     CHECK(!is_restorable_input_node("/dev/mem", 13));
     CHECK(!is_restorable_input_node("/dev/input/event", 13));
     CHECK(!is_restorable_input_node("/dev/input/event1/../../x", 13));
+    CHECK(is_evdev_event_node("/dev/input/event3", 13));
+    CHECK(!is_evdev_event_node("/dev/input/mice", 13));
+    CHECK(!is_evdev_event_node("/dev/input/event3", 1));
 }
 
 // A pad read from its raw HID node reports the vendor's ranges. Copied raw into the internal pad,
@@ -429,13 +433,13 @@ static void control_parses_monitor_commands(void) {
     int fds[2];
     CHECK(pipe(fds) == 0);
     fcntl(fds[0], F_SETFL, O_NONBLOCK);
-    enum control_command cmds[8];
+    struct control_event cmds[8];
     (void)!write(fds[1], "monitor on\n", 11);
     CHECK(drain_control(fds[0], cmds, 8) == 1);
-    CHECK(cmds[0] == CONTROL_MONITOR_ON);
+    CHECK(cmds[0].command == CONTROL_MONITOR_ON);
     (void)!write(fds[1], "monitor off\n", 12);
     CHECK(drain_control(fds[0], cmds, 8) == 1);
-    CHECK(cmds[0] == CONTROL_MONITOR_OFF);
+    CHECK(cmds[0].command == CONTROL_MONITOR_OFF);
     close(fds[0]);
     close(fds[1]);
 }
@@ -444,12 +448,12 @@ static void control_drains_every_queued_line(void) {
     int fds[2];
     CHECK(pipe(fds) == 0);
     fcntl(fds[0], F_SETFL, O_NONBLOCK);
-    enum control_command cmds[8];
+    struct control_event cmds[8];
     (void)!write(fds[1], "reload\ncapture button\nmonitor on\n", 33);
     CHECK(drain_control(fds[0], cmds, 8) == 3);
-    CHECK(cmds[0] == CONTROL_RELOAD);
-    CHECK(cmds[1] == CONTROL_CAPTURE_BUTTON);
-    CHECK(cmds[2] == CONTROL_MONITOR_ON);
+    CHECK(cmds[0].command == CONTROL_RELOAD);
+    CHECK(cmds[1].command == CONTROL_CAPTURE_BUTTON);
+    CHECK(cmds[2].command == CONTROL_MONITOR_ON);
     close(fds[0]);
     close(fds[1]);
 }
@@ -490,6 +494,71 @@ static void config_parses_a_valid_document(void) {
     CHECK(out.bindings[0].source_code == 304 && out.bindings[0].target_code == 305);
     CHECK(out.bindings[1].source_dir == 1 && out.bindings[1].target_dir == -1);
     unlink(path);
+}
+
+static void config_drops_a_bad_binding_and_keeps_the_rest(void) {
+    char path[] = "/tmp/daemon_cfg_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    const char *json =
+        "{\"generation\":3,\"bindings\":[[9,1,0,0,1,0],[0,304,0,0,305,0]]}";
+    CHECK(write(fd, json, strlen(json)) == (ssize_t)strlen(json));
+    close(fd);
+    struct config current = {0};
+    struct config out = {0};
+    CHECK(parse_config(path, &current, &out) == 0);
+    CHECK(out.binding_count == 1);
+    CHECK(out.bindings[0].source_code == 304);
+    CHECK(out.bindings[0].target_code == 305);
+    unlink(path);
+}
+
+static void config_rejects_a_missing_or_junk_generation(void) {
+    char path[] = "/tmp/daemon_cfg_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    const char *missing = "{\"home_as_back\":true}";
+    CHECK(write(fd, missing, strlen(missing)) == (ssize_t)strlen(missing));
+    close(fd);
+    struct config current = {.generation = 4, .virtual_mouse = 1};
+    struct config out = current;
+    CHECK(parse_config(path, &current, &out) != 0);
+
+    fd = open(path, O_WRONLY | O_TRUNC);
+    CHECK(fd >= 0);
+    const char *junk = "{\"generation\":7abc,\"virtual_mouse\":10}";
+    CHECK(write(fd, junk, strlen(junk)) == (ssize_t)strlen(junk));
+    close(fd);
+    out = current;
+    CHECK(parse_config(path, &current, &out) != 0);
+
+    fd = open(path, O_WRONLY | O_TRUNC);
+    CHECK(fd >= 0);
+    const char *overflow = "{\"generation\":999999999999999999999}";
+    CHECK(write(fd, overflow, strlen(overflow)) == (ssize_t)strlen(overflow));
+    close(fd);
+    CHECK(parse_config(path, &current, &out) != 0);
+
+    fd = open(path, O_WRONLY | O_TRUNC);
+    CHECK(fd >= 0);
+    const char *ten = "{\"generation\":1,\"virtual_mouse\":10}";
+    CHECK(write(fd, ten, strlen(ten)) == (ssize_t)strlen(ten));
+    close(fd);
+    current.virtual_mouse = 0;
+    out = current;
+    CHECK(parse_config(path, &current, &out) == 0);
+    CHECK(out.virtual_mouse == 0);
+    unlink(path);
+}
+
+static void extra_slot_rejects_a_partial_number(void) {
+    int slot = 0;
+    CHECK(parse_extra_slot("2", &slot) == 0 && slot == 2);
+    CHECK(parse_extra_slot("4", &slot) == 0 && slot == 4);
+    CHECK(parse_extra_slot("2abc", &slot) != 0);
+    CHECK(parse_extra_slot("1", &slot) != 0);
+    CHECK(parse_extra_slot("5", &slot) != 0);
+    CHECK(parse_extra_slot("", &slot) != 0);
 }
 
 static void a_key_to_key_mapping_releases_on_replace(void) {
@@ -557,23 +626,47 @@ static void hidden_state_round_trips_mode_fields(void) {
 }
 
 static void multi_pad_keeps_active_hidden_after_teardown_restore(void) {
-    // teardown_slot restores then keeps still-active records. Simulate by leaving an active
-    // slot hidden entry and collecting it after marking the slot inactive the same way.
+    // teardown_slot restores, then keeps a record restore could not settle. Clearing hidden[]
+    // inside teardown would drop that pad from the next heal file.
     struct multi_pad_state state;
     multi_pad_init(&state, 0x18d1, 0);
     state.configured_count = 1;
     state.slots[0].slot = 2;
-    state.slots[0].active = 0;
+    state.slots[0].source_fd = -1;
+    state.slots[0].uinput_fd = -1;
+    state.slots[0].active = 1;
     state.slots[0].hide_count = 1;
     snprintf(state.slots[0].hidden[0].path, sizeof(state.slots[0].hidden[0].path),
              "/dev/input/event3");
     state.slots[0].hidden[0].rdev = makedev(13, 3);
     state.slots[0].hidden[0].active = 1;
 
+    restore_test_leave_active = 1;
+    teardown_slot(&state.slots[0]);
+    restore_test_leave_active = 0;
+
+    CHECK(state.slots[0].active == 0);
+    CHECK(state.slots[0].hide_count == 1);
     struct hidden_node out[4];
     CHECK(multi_pad_collect_hidden(&state, out, 4) == 1);
     CHECK(out[0].active == 1);
     CHECK(strcmp(out[0].path, "/dev/input/event3") == 0);
+}
+
+static void control_keeps_each_rumble_payload(void) {
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    struct control_event cmds[8];
+    const char *lines = "rumble 1 10 20 30\nrumble 2 40 50 60\n";
+    (void)!write(fds[1], lines, strlen(lines));
+    CHECK(drain_control(fds[0], cmds, 8) == 2);
+    CHECK(cmds[0].command == CONTROL_RUMBLE);
+    CHECK(cmds[1].command == CONTROL_RUMBLE);
+    CHECK(strcmp(cmds[0].payload, "rumble 1 10 20 30") == 0);
+    CHECK(strcmp(cmds[1].payload, "rumble 2 40 50 60") == 0);
+    close(fds[0]);
+    close(fds[1]);
 }
 
 static int home(struct mirror_state *s, int value) {
@@ -663,8 +756,12 @@ int main(void) {
         {"monitor expires and yields to capture", monitor_expires_and_yields_to_capture},
         {"control parses monitor commands", control_parses_monitor_commands},
         {"control drains every queued line", control_drains_every_queued_line},
+        {"control keeps each rumble payload", control_keeps_each_rumble_payload},
         {"config refuses an oversized file", config_refuses_an_oversized_file},
         {"config parses a valid document", config_parses_a_valid_document},
+        {"config drops a bad binding row", config_drops_a_bad_binding_and_keeps_the_rest},
+        {"config rejects a missing generation", config_rejects_a_missing_or_junk_generation},
+        {"extra slot rejects a partial number", extra_slot_rejects_a_partial_number},
         {"a key-to-key mapping releases on replace", a_key_to_key_mapping_releases_on_replace},
         {"capture releases mapping holds", capture_releases_mapping_holds},
         {"hidden state round-trips mode fields", hidden_state_round_trips_mode_fields},

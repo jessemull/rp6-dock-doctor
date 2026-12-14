@@ -48,8 +48,16 @@ int count_active_hidden(const struct hidden_node *nodes, int count);
 // `target_rdev`, when non-zero, is the device the daemon writes to. It is always refused: it carries
 // the expected vendor by definition, and hiding it would take the built-in pad away from the games.
 // An `expected_vendor` of 0 means "unknown" and lets only the own source through.
+//
+// The path must be `/dev/input/event` plus digits, major 13. Anything else is refused before unlink.
+//
+// When `persist` is non-NULL it is called after the node is recorded and before unlink, then again
+// if unlink fails and the record is cleared. That is the heal file: a kill between those two calls
+// still names the node.
+typedef void (*hide_persist_fn)(void *ctx);
+
 void hide_node(const char *path, struct hidden_node *slot, unsigned short expected_vendor, dev_t own_rdev,
-               dev_t target_rdev);
+               dev_t target_rdev, hide_persist_fn persist, void *persist_ctx);
 
 // Recreate the nodes hidden by hide_node so the framework re-enumerates them when the mirror stops.
 void restore_hidden_nodes(struct hidden_node *nodes, int count);

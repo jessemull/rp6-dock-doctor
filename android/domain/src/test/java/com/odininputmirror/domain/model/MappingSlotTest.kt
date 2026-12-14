@@ -30,8 +30,8 @@ class MappingSlotTest {
     @Test
     fun faceLettersFollowTheKeyLayoutFileNotTheHeaderNames() {
         // The firmware's .kl says 0x133 is X and 0x134 is Y — the reverse of what the kernel names
-        // (BTN_NORTH/BTN_WEST) suggest for an Xbox pad. Trusting the convention over the file is
-        // what once shipped X and Y swapped: the user bound X, the pad pressed Y.
+        // (BTN_NORTH/BTN_WEST) suggest for an Xbox pad. The slot list follows the file, so the
+        // X slot's target is 0x133 and the Y slot's target is 0x134.
         val byLabel = mappingSlots(odinFallbackTraits()).associateBy { it.label }
 
         assertEquals(ControlRef.button(0x133), byLabel.getValue("X").target)
@@ -63,6 +63,20 @@ class MappingSlotTest {
         val byLabel = mappingSlots(traits).associateBy { it.label }
 
         assertEquals(ControlRef.button(0x220), byLabel.getValue("D-pad up").target)
+    }
+
+    @Test
+    fun dpadButtonSlotsAreOnlyCreatedForDeclaredKeys() {
+        val traits = TargetTraits(
+            keys = setOf(0x220),
+            axes = setOf(0x00, 0x01),
+        )
+        val labels = mappingSlots(traits).map { it.label }
+
+        assertTrue("D-pad up" in labels)
+        assertTrue("D-pad down" !in labels)
+        assertTrue("D-pad left" !in labels)
+        assertTrue("D-pad right" !in labels)
     }
 
     @Test

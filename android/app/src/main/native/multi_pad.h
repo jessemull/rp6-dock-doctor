@@ -33,8 +33,11 @@ struct multi_pad_state {
 void multi_pad_init(struct multi_pad_state *state, unsigned short hide_vendor, dev_t target_rdev);
 
 // Open [source_path], create "Dock Pad [slot]", grab, and hide [hide_paths]. Returns 0 on success.
+// Refuses to grab when the source device number is the built-in target. `persist` is forwarded to
+// hide_node so the heal file is written before each unlink.
 int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *source_path,
-                         const char *const *hide_paths, int hide_count);
+                         const char *const *hide_paths, int hide_count, hide_persist_fn persist,
+                         void *persist_ctx);
 
 // poll() helpers: append one POLLIN entry per active extra source. Returns how many fds were added.
 int multi_pad_poll_sources(const struct multi_pad_state *state, struct pollfd *fds, int base_index,

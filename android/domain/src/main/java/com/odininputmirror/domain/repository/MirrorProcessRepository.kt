@@ -43,8 +43,8 @@ interface MirrorProcessRepository {
 
     /**
      * Generation of the config the running daemon has adopted, or null when it cannot be read — no
-     * fresh heartbeat, or a daemon predating the ack. Null is what sends callers back to the restart
-     * path instead of leaving a toggle silently unapplied.
+     * fresh heartbeat, or a daemon that has not echoed a generation yet. Callers leave a running
+     * mirror alone on null; a generation that differs from settings is what requests a live apply.
      */
     fun appliedConfigGeneration(): Long?
 

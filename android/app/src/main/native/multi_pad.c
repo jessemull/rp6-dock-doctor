@@ -31,7 +31,8 @@ static const int KERNEL_AXES[] = {
 };
 
 static const unsigned short DOCK_PAD_VENDOR = 0x2323;
-// Slot 2 → product 0x0002, slot 3 → 0x0003, slot 4 → 0x0004 (0x0001 is the virtual mouse).
+// Product is 0x0001 + slot: slot 2 → 0x0003, slot 3 → 0x0004, slot 4 → 0x0005.
+// 0x0001 is the virtual mouse; 0x0002 is its touch helper.
 static unsigned short dock_pad_product_for_slot(int slot) {
     return (unsigned short)(0x0001u + (unsigned)slot);
 }
@@ -159,7 +160,8 @@ void multi_pad_init(struct multi_pad_state *state, unsigned short hide_vendor, d
 }
 
 int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *source_path,
-                         const char *const *hide_paths, int hide_count) {
+                         const char *const *hide_paths, int hide_count, hide_persist_fn persist,
+                         void *persist_ctx) {
     if (slot < EXTRA_SLOT_MIN || slot > EXTRA_SLOT_MAX) {
         fprintf(stderr, "extra slot %d: invalid slot number\n", slot);
         return -1;
@@ -179,6 +181,21 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
         return -1;
     }
 
+    // Same rule as the primary grab: do not EVIOCGRAB the built-in pad if this path was recycled
+    // onto it. Vendor is not compared; an untwinned external pad keeps its own.
+    struct stat source_st;
+    if (fstat(source_fd, &source_st) != 0) {
+        fprintf(stderr, "extra slot %d: fstat %s failed: %s\n", slot, source_path, strerror(errno));
+        close(source_fd);
+        return -1;
+    }
+    if (state->target_rdev != 0 && source_st.st_rdev == state->target_rdev) {
+        fprintf(stderr, "extra slot %d: refusing to grab %s (it is the built-in target pad)\n", slot,
+                source_path);
+        close(source_fd);
+        return -1;
+    }
+
     int abs_min = 0;
     int abs_max = 0;
     read_abs_range_from_source(source_fd, &abs_min, &abs_max);
@@ -191,7 +208,9 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
 
     if (ioctl(source_fd, EVIOCGRAB, 1) < 0) {
         fprintf(stderr, "extra slot %d: EVIOCGRAB %s failed: %s\n", slot, source_path, strerror(errno));
-        ioctl(uinput_fd, UI_DEV_DESTROY);
+        if (ioctl(uinput_fd, UI_DEV_DESTROY) < 0) {
+            fprintf(stderr, "extra slot %d: UI_DEV_DESTROY failed: %s\n", slot, strerror(errno));
+        }
         close(uinput_fd);
         close(source_fd);
         return -1;
@@ -204,14 +223,14 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
     entry->uinput_fd = uinput_fd;
     entry->active = 1;
 
-    struct stat source_st;
-    dev_t source_rdev = fstat(source_fd, &source_st) == 0 ? source_st.st_rdev : 0;
+    dev_t source_rdev = source_st.st_rdev;
     if (hide_count > MAX_HIDE_NODES) {
         hide_count = MAX_HIDE_NODES;
     }
     entry->hide_count = hide_count;
     for (int i = 0; i < hide_count; i++) {
-        hide_node(hide_paths[i], &entry->hidden[i], state->hide_vendor, source_rdev, state->target_rdev);
+        hide_node(hide_paths[i], &entry->hidden[i], state->hide_vendor, source_rdev, state->target_rdev,
+                  persist, persist_ctx);
     }
 
     return 0;

@@ -27,7 +27,7 @@ class PackJsonTest {
 
     @Test
     fun shippedEmulatorPacksParseAndRequirePackageNames() {
-        val names = listOf("dolphin", "retroarch", "ppsspp", "duckstation", "armsx2")
+        val names = listOf("dolphin", "retroarch", "retroarch-aarch64", "ppsspp", "duckstation", "armsx2")
         val packs = names.map { name ->
             parseEmulatorPack(JSONObject(shippedPackText("packs/emulators/$name.json")))
         }
@@ -37,6 +37,10 @@ class PackJsonTest {
         assertTrue(packs.all { it.restartOnUndock })
         assertTrue(packs.all { it.dockHooks.any { hook -> hook.type == "forceStop" } })
         assertTrue(packs.all { it.undockHooks.any { hook -> hook.type == "forceStop" } })
+        assertEquals(
+            "com.retroarch.aarch64",
+            packs.single { it.id == "retroarch-aarch64" }.packageName,
+        )
     }
 
     @Test

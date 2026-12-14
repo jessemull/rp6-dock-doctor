@@ -6,7 +6,6 @@ import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.SettingsPermit
 import com.odininputmirror.domain.pack.SystemExtraPack
 import org.json.JSONObject
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -80,10 +79,12 @@ class SystemExtrasRestoreStoreTest {
         val lockedDown = device.copy(permittedSettings = emptySet())
         SystemExtrasRestoreStore.restore(privileged, lockedDown, "tv_landscape")
         assertFalse(shell.execCommands.any { it.contains("settings put") })
+        // The write never happened, so the captured value has to stay for a later undock.
+        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
     }
 
     @Test
-    fun unsetSettingsAreNotCapturedAsBaseline() {
+    fun unsetSettingsAreRestoredByDelete() {
         val permit = SettingsPermit("system", "user_rotation")
         shell.settingsValues[permit] = "null"
         val device = device(
@@ -101,7 +102,66 @@ class SystemExtrasRestoreStoreTest {
             ),
         )
         SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
-        assertEquals(emptySet<String>(), SystemExtrasRestoreStore.trackedExtraIds())
+        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
+
+        SystemExtrasRestoreStore.restore(privileged, device, "tv_landscape")
+        assertTrue(
+            shell.execCommands.any { it.contains("settings delete") && it.contains("user_rotation") },
+        )
+        assertFalse(shell.execCommands.any { it.contains("settings put") })
+        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun failedSettingsReadStillUndoesTheDockWrite() {
+        val permit = SettingsPermit("system", "user_rotation")
+        val device = device(
+            settings = setOf(permit),
+            extras = listOf(
+                SystemExtraPack(
+                    id = "tv_landscape",
+                    label = "TV",
+                    description = "",
+                    dockActions = listOf(
+                        HookAction("settings", namespace = "system", key = "user_rotation", value = "1"),
+                    ),
+                    undockActions = emptyList(),
+                ),
+            ),
+        )
+        SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
+        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
+        SystemExtrasRestoreStore.restore(privileged, device, "tv_landscape")
+        assertTrue(shell.execCommands.any { it.contains("settings delete") && it.contains("user_rotation") })
+    }
+
+    @Test
+    fun unsetSettingUsesPackUndockValueWhenThePackHasOne() {
+        val permit = SettingsPermit("system", "accelerometer_rotation")
+        shell.settingsValues[permit] = "null"
+        val device = device(
+            settings = setOf(permit),
+            extras = listOf(
+                SystemExtraPack(
+                    id = "tv_landscape",
+                    label = "TV",
+                    description = "",
+                    dockActions = listOf(
+                        HookAction("settings", namespace = "system", key = "accelerometer_rotation", value = "0"),
+                    ),
+                    undockActions = listOf(
+                        HookAction("settings", namespace = "system", key = "accelerometer_rotation", value = "1"),
+                    ),
+                ),
+            ),
+        )
+        SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
+        SystemExtrasRestoreStore.restore(privileged, device, "tv_landscape")
+        assertTrue(
+            shell.execCommands.any {
+                it.contains("settings put") && it.contains("accelerometer_rotation") && it.contains("'1'")
+            },
+        )
     }
 
     @Test
@@ -148,6 +208,77 @@ class SystemExtrasRestoreStoreTest {
             },
         )
         assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun emptyGamepadTakeoverRestoresThePackOffValue() {
+        val pack = shippedRp6()
+        val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
+        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
+        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+
+        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        assertTrue(
+            shell.execCommands.any {
+                it.contains("setprop") &&
+                    it.contains("persist.sys.retroid.gamepad_takeover") &&
+                    it.contains("'0'")
+            },
+        )
+        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun failedRestoreKeepsTheBaselineUntilTheWriteSucceeds() {
+        val pack = shippedRp6()
+        val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
+        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
+
+        shell.execSucceeds = false
+        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+        assertTrue(baselineFile.readText().contains("gamepad_takeover"))
+
+        SystemExtrasRestoreStore.attach(baselineFile)
+        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+
+        shell.execSucceeds = true
+        shell.execCommands.clear()
+        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        assertTrue(
+            shell.execCommands.any {
+                it.contains("setprop") && it.contains("persist.sys.retroid.gamepad_takeover") && it.contains("'0'")
+            },
+        )
+        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun restoreAllKeepsBaselinesWhenEveryWriteFails() {
+        val pack = shippedRp6()
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
+        shell.settingsValues[SettingsPermit("system", "accelerometer_rotation")] = "1"
+        shell.settingsValues[SettingsPermit("system", "user_rotation")] = "0"
+        SystemExtrasRestoreStore.captureUndockBaseline(
+            privileged,
+            pack.systemExtras.first { it.id == "gamepad_takeover" },
+            pack,
+        )
+        SystemExtrasRestoreStore.captureUndockBaseline(
+            privileged,
+            pack.systemExtras.first { it.id == "tv_landscape" },
+            pack,
+        )
+
+        shell.execSucceeds = false
+        SystemExtrasRestoreStore.restoreAll(privileged, pack)
+        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
+
+        SystemExtrasRestoreStore.attach(baselineFile)
+        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
     }
 
     @Test
@@ -207,12 +338,15 @@ private class ScriptedShell : MirrorShell {
         execCommands.clear()
         settingsValues.clear()
         props.clear()
+        execSucceeds = true
     }
 
     override val isAvailable: Boolean = true
+    var execSucceeds = true
+
     override fun exec(command: String): Boolean {
         execCommands += command
-        return true
+        return execSucceeds
     }
 
     override fun read(command: String): String {

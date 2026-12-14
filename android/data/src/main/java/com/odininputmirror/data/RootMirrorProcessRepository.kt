@@ -20,6 +20,9 @@ internal class RootMirrorProcessRepository(
     private val files: InputMirrorFiles,
     private val shell: MirrorShell = UnavailableShell,
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    // Grace uses the same monotonic clock [StartMirrorUseCase] stores in startedAt. Heartbeat
+    // freshness stays on [nowMillis] because file mtimes are wall clock.
+    private val monoNow: () -> Long = { android.os.SystemClock.elapsedRealtime() },
     private val procRoot: File = File("/proc"),
     // Injected like the shell above: android.system.Os is a stub on the JVM, and this path deserves
     // to stay unit-testable.
@@ -27,7 +30,15 @@ internal class RootMirrorProcessRepository(
 ) : MirrorProcessRepository {
 
     override fun isRunningBinaryCurrent(): Boolean =
-        runCatching { files.isInstalledBinaryCurrent() }.getOrDefault(true)
+        runCatching { files.isInstalledBinaryCurrent() }
+            .onFailure {
+                AppLog.w("RootMirrorProcess", "Could not check whether the installed daemon matches this build", it)
+            }
+            .getOrDefault(true)
+
+    // Skip heal until this monotonic instant after a delivery failure or a heal that left the
+    // hidden-state file in place.
+    private var healBackoffUntilMs = 0L
 
     override fun start(request: MirrorStartRequest) {
         val binary = files.ensureBinaryInstalled()
@@ -87,9 +98,15 @@ internal class RootMirrorProcessRepository(
         )
 
         // Kill any input_mirror that is not already mirroring THESE nodes, wait for it to exit,
-        // then launch. The kill-and-wait runs synchronously (shell.exec) so a later stop cannot
+        // then launch. The kill-and-wait runs synchronously (shell.read) so a later stop cannot
         // race a backgrounded guard; only the daemon itself is backgrounded via launchDaemon.
         // Matching is on argv source/target exactly — a substring would treat event1 as event10.
+        //
+        // CLEAR is printed only after pidof is empty. A daemon that survives SIGTERM is SIGKILL'd
+        // (same escalation as stop). If it is still alive, or the read comes back empty because
+        // PServer never delivered it, do not delete the heartbeat and do not launch: deleting the
+        // heartbeat is the live daemon's signal to exit, and a second input_mirror would start
+        // while the first still holds nodes.
         val guard = buildString {
             append("for p in \$(pidof input_mirror 2>/dev/null); do ")
             append("set -- \$(tr '\\0' ' ' < /proc/\$p/cmdline 2>/dev/null); ")
@@ -98,11 +115,22 @@ internal class RootMirrorProcessRepository(
             append("kill -TERM \$p 2>/dev/null; ")
             append("done; ")
             append("i=0; while pidof input_mirror >/dev/null 2>&1 && [ \$i -lt 20 ]; do sleep 0.1; i=\$((i+1)); done; ")
+            append("pids=\$(pidof input_mirror 2>/dev/null); ")
+            append("if [ -n \"\$pids\" ]; then ")
+            append("kill -KILL \$pids 2>/dev/null; ")
+            append("i=0; while pidof input_mirror >/dev/null 2>&1 && [ \$i -lt 5 ]; do sleep 0.1; i=\$((i+1)); done; ")
+            append("fi; ")
+            append("if pidof input_mirror >/dev/null 2>&1; then echo BUSY; exit 0; fi; ")
             append("echo CLEAR")
         }
         val guardResult = shell.read(guard).trim()
         if (guardResult == "KEEP") {
             return
+        }
+        if (guardResult != "CLEAR") {
+            throw IllegalStateException(
+                "input_mirror is still running or the start guard failed; not launching another daemon",
+            )
         }
         // Clear pid/heartbeat only on the path that really launches. Clearing before the guard
         // would delete the heartbeat of a daemon we decide to keep, and that daemon treats a
@@ -123,8 +151,13 @@ internal class RootMirrorProcessRepository(
     // Cheap no-op when there's nothing to heal — only reaches PServer when the state file is present
     // and non-empty. Runs the daemon in its [--heal] mode, which restores and clears the file.
     override fun healOrphanedHideNodes() {
+        val now = monoNow()
+        if (now < healBackoffUntilMs) {
+            return
+        }
         val stateFile = files.hiddenStateFile
         if (!stateFile.exists() || stateFile.length() == 0L) {
+            healBackoffUntilMs = 0L
             return
         }
         val binary = files.ensureBinaryInstalled()
@@ -132,10 +165,21 @@ internal class RootMirrorProcessRepository(
         // a mirror starved of CPU for a few seconds reads as dead — healing on that would recreate
         // the very node it still has hidden and hand the framework a duplicate pad mid-session. The
         // daemon restores its own nodes on exit, so a live one is never the orphan we are after.
-        shell.exec(
+        val delivered = shell.exec(
             "pidof input_mirror >/dev/null 2>&1 && exit 0; " +
                 "${binary.absolutePath.shellQuote()} --heal --hidden-state-file ${stateFile.absolutePath.shellQuote()}"
         )
+        if (!delivered) {
+            AppLog.w("RootMirrorProcess", "Heal command was not delivered")
+            healBackoffUntilMs = now + HEAL_BACKOFF_MS
+            return
+        }
+        if (stateFile.exists() && stateFile.length() > 0L) {
+            AppLog.w("RootMirrorProcess", "Heal left the hidden-state file in place; backing off")
+            healBackoffUntilMs = now + HEAL_BACKOFF_MS
+        } else {
+            healBackoffUntilMs = 0L
+        }
     }
 
     override fun stop() {
@@ -146,8 +190,10 @@ internal class RootMirrorProcessRepository(
 
     override fun isRunning(): Boolean {
         val settings = mirrorSettingsRepository.getSettings()
-        val startingGrace = settings.expectedRunning &&
-            nowMillis() - settings.startedAt < STARTING_GRACE_MS
+        // A negative span means startedAt is still in the future (reboot, or a wall-clock stamp
+        // left by an older build). That is not a grace window.
+        val sinceStart = monoNow() - settings.startedAt
+        val startingGrace = settings.expectedRunning && sinceStart in 0 until STARTING_GRACE_MS
         if (isHeartbeatFresh()) {
             return true
         }
@@ -232,7 +278,8 @@ internal class RootMirrorProcessRepository(
                 stream.channel.position(start)
                 stream.readBytes()
             }
-        }.getOrNull() ?: return CaptureRead(offset = start)
+        }.onFailure { AppLog.w("RootMirrorProcess", "Could not read the capture log", it) }
+            .getOrNull() ?: return CaptureRead(offset = start)
 
         // Only whole lines: a line still being appended is picked up on the next read. The cut is
         // found in BYTES because that is what the offset counts — measuring the decoded string would
@@ -353,7 +400,8 @@ private fun configJson(
 private fun writeControlCommand(fifo: File, command: String): Boolean {
     val descriptor = runCatching {
         Os.open(fifo.absolutePath, OsConstants.O_WRONLY or OsConstants.O_NONBLOCK, 0)
-    }.getOrNull() ?: return false
+    }.onFailure { AppLog.w("RootMirrorProcess", "Could not open the control fifo", it) }
+        .getOrNull() ?: return false
 
     return try {
         // Well under PIPE_BUF, so the kernel delivers it as one indivisible chunk and the daemon
@@ -361,9 +409,11 @@ private fun writeControlCommand(fifo: File, command: String): Boolean {
         val payload = command.toByteArray()
         Os.write(descriptor, payload, 0, payload.size)
         true
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        AppLog.w("RootMirrorProcess", "Could not write the control command", error)
         false
     } finally {
         runCatching { Os.close(descriptor) }
+            .onFailure { AppLog.w("RootMirrorProcess", "Could not close the control fifo", it) }
     }
 }
