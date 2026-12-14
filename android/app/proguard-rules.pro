@@ -4,3 +4,4 @@
 -keep class com.odininputmirror.InputMirrorBootReceiver { *; }
 -keep class com.odininputmirror.MainActivity { *; }
 -keep class com.odininputmirror.MainApplication { *; }
+

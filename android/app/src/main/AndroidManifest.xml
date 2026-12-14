@@ -8,6 +8,10 @@
          would hide the status entirely. Declared (and requested at launch) so the app does not
          depend on one vendor's leniency. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Wake already-bonded pads after reboot when the handheld is docked (no Settings dig). -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <application
         android:name=".MainApplication"

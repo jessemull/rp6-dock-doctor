@@ -16,16 +16,22 @@ object SlotAssigner {
         playerOne: ControllerDevice,
         padPriorityIds: List<String>,
     ): Assignment {
+        val playerOneStableId = playerOne.stableId
         val others = devices.filter { device ->
             !device.isInternal &&
                 device.path != local.path &&
                 device.path != playerOne.path &&
                 !device.isSamePhysicalControllerAs(local) &&
                 !device.isSamePhysicalControllerAs(playerOne) &&
+                // P1's raw HID node shares the twin's stableId but is a different path/number —
+                // treating it as P2 restarts the mirror in a loop.
+                !(playerOneStableId != null && device.stableId == playerOneStableId) &&
                 // Real BT/USB pads carry a stableId. Firmware twins, virtual mice, and other
                 // republished ghosts do not — and must never become Dock Pad 2–4.
                 !device.stableId.isNullOrBlank() &&
-                !device.name.contains("Virtual Mouse", ignoreCase = true)
+                !device.name.contains("Virtual Mouse", ignoreCase = true) &&
+                // Our own uinput extras (vendor 0x2323, name "Dock Pad N") must never be re-slotted.
+                !device.isOwnVirtualDockPad()
         }
         val ordered = orderByPriority(padPriorityIds, others)
         val extras = ordered.take(3).mapIndexed { index, device ->
@@ -57,4 +63,12 @@ object SlotAssigner {
 
     private fun ControllerDevice.isSamePhysicalControllerAs(other: ControllerDevice): Boolean =
         controllerNumber > 0 && controllerNumber == other.controllerNumber
+
+    /**
+     * Virtual pads this app creates via uinput (`multi_pad.c`: vendor `0x2323`, name `Dock Pad N`).
+     * [guid] encodes product then vendor as 16 hex digits each, so vendor `0x2323` is the suffix.
+     */
+    private fun ControllerDevice.isOwnVirtualDockPad(): Boolean =
+        name.startsWith("Dock Pad", ignoreCase = true) ||
+            guid.endsWith("0000000000002323")
 }

@@ -55,4 +55,40 @@ class SlotAssignerTest {
         )
         assertEquals(listOf("/dev/input/event11", "/dev/input/event10"), assignment.extraPads.map { it.source })
     }
+
+    @Test
+    fun excludesPlayerOnesOwnRawNodeByStableId() {
+        val local = local()
+        val p1 = external("/dev/input/event9", 2, stableId = "uniq/e4:17:d8:8f:f6:82")
+        val p1Raw = external("/dev/input/event12", 6, stableId = "uniq/e4:17:d8:8f:f6:82")
+        val p2 = external("/dev/input/event10", 3, stableId = "uniq/e4:17:d8:c5:09:7d")
+        val assignment = SlotAssigner.assign(
+            listOf(local, p1, p1Raw, p2),
+            local,
+            p1,
+            padPriorityIds = emptyList(),
+        )
+        assertEquals(listOf("/dev/input/event10"), assignment.extraPads.map { it.source })
+    }
+
+    @Test
+    fun excludesOwnVirtualDockPads() {
+        val local = local()
+        val p1 = external("/dev/input/event9", 2, stableId = "uniq/p1")
+        val realP2 = external("/dev/input/event10", 3, stableId = "uniq/p2")
+        val virtual = ControllerDevice(
+            name = "Dock Pad 2",
+            path = "/dev/input/event13",
+            guid = "00000000000000020000000000002323",
+            controllerNumber = 7,
+            stableId = "uniq/virtual-should-not-matter",
+        )
+        val assignment = SlotAssigner.assign(
+            listOf(local, p1, realP2, virtual),
+            local,
+            p1,
+            padPriorityIds = emptyList(),
+        )
+        assertEquals(listOf("/dev/input/event10"), assignment.extraPads.map { it.source })
+    }
 }
