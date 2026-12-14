@@ -43,7 +43,7 @@ adb shell am start -n com.jessemull.dockpadswap/com.odininputmirror.MainActivity
 ./scripts/check-input-mirror-sync.sh
 ```
 
-Pack authoring: [docs/PACKS.md](docs/PACKS.md). On-device spike notes: [docs/SPIKES.md](docs/SPIKES.md).
+Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 Release: push a `v*` tag; GitHub Actions builds a signed APK when keystore secrets are set (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`).
 

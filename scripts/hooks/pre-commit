@@ -6,7 +6,7 @@
 #
 # The daemon ships as a committed ELF asset, so a source-only commit leaves the repo describing one
 # daemon and shipping another — and nothing downstream would notice, because Gradle never compiles
-# the C. AGENTS.md states the rule; this enforces it.
+# the C. docs/TECHNICAL.md states the rule; this enforces it.
 #
 # Install with: scripts/install-hooks.ps1  (or: git config core.hooksPath scripts/hooks)
 
