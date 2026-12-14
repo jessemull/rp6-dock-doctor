@@ -62,7 +62,7 @@ adb shell am start -n com.jessemull.dockpadswap/com.odininputmirror.MainActivity
 ./scripts/check-input-mirror-sync.sh
 ```
 
-Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](docs/TECHNICAL.md).
+Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](docs/TECHNICAL.md). Product roadmap (setup wizard / UI): [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Release: push a `v*` tag. GitHub Actions signs the APK from environment secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`, then checks the signer against `ANDROID_CERT_SHA256` (colon-separated or bare hex). The preferred long-term path is the AWS OIDC role in [infra/README.md](infra/README.md); the workflow still uses the GitHub secrets until that role is wired in.
 
