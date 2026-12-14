@@ -32,8 +32,8 @@ data class TestUiState(
 )
 
 /**
- * The live test view: what the internal pad RECEIVES, lit up as it arrives, so a profile can be
- * checked without leaving the app. Reads the daemon's monitor echo, which keeps forwarding meanwhile.
+ * The live test view: what the internal pad RECEIVES, lit up as it arrives.
+ * [open] only loads slots; [resume] starts the daemon monitor; [pause]/[close] stop it.
  */
 class ControllerTestController(
     private val devices: InputDeviceRepository,
@@ -44,20 +44,29 @@ class ControllerTestController(
     val state: StateFlow<TestUiState> = _state.asStateFlow()
     private var poller: Job? = null
 
-    fun open(controllerName: String) {
+    /**
+     * Load slots for [controllerName]. Monitor stays off unless [startMonitor] is true (setup screen);
+     * tests leave it false and call [resume] explicitly.
+     */
+    fun open(controllerName: String, startMonitor: Boolean = false) {
         if (_state.value.open) return
         poller?.cancel()
-        poller = scope.launch(Dispatchers.IO) {
+        poller = null
+        scope.launch(Dispatchers.IO) {
             val traits = devices.targetTraits()
             if (traits == null) {
-                _state.value = TestUiState(open = true, controllerName = controllerName, blocker = NOT_READABLE)
+                withContext(Dispatchers.Main) {
+                    _state.value = TestUiState(open = true, controllerName = controllerName, blocker = NOT_READABLE)
+                }
                 return@launch
             }
             val slots = mappingSlots(traits)
             withContext(Dispatchers.Main) {
                 _state.value = TestUiState(open = true, controllerName = controllerName, slots = slots)
             }
-            watch(slots)
+            if (startMonitor) {
+                poller = scope.launch(Dispatchers.IO) { watch(slots) }
+            }
         }
     }
 
@@ -75,7 +84,7 @@ class ControllerTestController(
         _state.update { it.copy(lit = emptySet()) }
     }
 
-    /** Light controls again after [pause]. */
+    /** Light controls again after [pause], or after [open] has loaded slots. */
     fun resume() {
         val current = _state.value
         if (!current.open || current.slots.isEmpty() || poller?.isActive == true) return
@@ -88,39 +97,41 @@ class ControllerTestController(
         process.clearCaptures()
         var offset = 0L
         var lastKeepAlive = 0L
-        while (currentCoroutineContext().isActive) {
-            val now = System.currentTimeMillis()
-            // The daemon drops monitor mode 30 s after the last command; renewing well inside that
-            // keeps it alive exactly as long as this screen is open.
-            if (now - lastKeepAlive >= KEEP_ALIVE_MS) {
-                if (!process.beginMonitor()) {
-                    withContext(Dispatchers.Main) { _state.update { it.copy(blocker = MIRROR_NOT_RUNNING) } }
-                    return
+        try {
+            while (currentCoroutineContext().isActive && _state.value.open) {
+                val now = System.currentTimeMillis()
+                if (now - lastKeepAlive >= KEEP_ALIVE_MS) {
+                    if (!process.beginMonitor()) {
+                        withContext(Dispatchers.Main) { _state.update { it.copy(blocker = MIRROR_NOT_RUNNING) } }
+                        return
+                    }
+                    lastKeepAlive = now
                 }
-                lastKeepAlive = now
+                val log = process.readCaptures(offset)
+                offset = log.offset
+                if (log.results.isNotEmpty()) {
+                    log.results.filterIsInstance<CaptureResult.Forwarded>().forEach { tracker.feed(it.type, it.code, it.value) }
+                    val lit = tracker.lit()
+                    withContext(Dispatchers.Main) { _state.update { it.copy(lit = lit) } }
+                }
+                delay(POLL_INTERVAL_MS)
             }
-            val log = process.readCaptures(offset)
-            offset = log.offset
-            if (log.results.isNotEmpty()) {
-                log.results.filterIsInstance<CaptureResult.Forwarded>().forEach { tracker.feed(it.type, it.code, it.value) }
-                val lit = tracker.lit()
-                withContext(Dispatchers.Main) { _state.update { it.copy(lit = lit) } }
-            }
-            delay(POLL_INTERVAL_MS)
+        } finally {
+            process.endMonitor()
+            process.clearCaptures()
         }
     }
 
     fun say(message: String) = _state.update { it.copy(message = message) }
 
     fun close() {
+        _state.value = TestUiState()
         poller?.cancel()
         poller = null
         scope.launch(Dispatchers.IO) {
             process.endMonitor()
-            // The echo grows with every event; nothing else reads it once this screen is gone.
             process.clearCaptures()
         }
-        _state.value = TestUiState()
     }
 
     private companion object {

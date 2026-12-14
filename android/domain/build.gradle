@@ -1,7 +1,9 @@
 plugins {
     id "org.jetbrains.kotlin.jvm"
+    id "java-test-fixtures"
 }
 
 dependencies {
     testImplementation libs.junit
+    testImplementation testFixtures(project(":domain"))
 }

@@ -79,6 +79,9 @@ class ControllerSetupActions(
  *
  * Mapping runs on this same screen: the drawn pad points at the control to press, so the user never
  * loses sight of the pad they are setting up.
+ *
+ * DEVICE-CHECK (on handheld): dock with an external pad, open setup, map a face button and a
+ * trigger, confirm Test view lights the remapped slots, then Reset to default and re-check.
  */
 @Composable
 fun ControllerSetupScreen(

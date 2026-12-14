@@ -54,7 +54,6 @@ A malformed device pack fails to load and disables pack hooks for that device id
 | `id`, `displayName`, `packageName` | Identity; Settings lists the pack only when `packageName` is installed (subject to Android package visibility). |
 | `restartOnDock` / `restartOnUndock` | **Required gating.** Defaults to `false`. Emulator `dockHooks` / `undockHooks` run only when the matching flag is true **and** the user enabled that package under Emulator hooks. |
 | `dockHooks[]` / `undockHooks[]` | Usually `forceStop` with `"package": "@package"`. |
-| `configPaths[]`, `playerSetupWriter`, `playerSetupNote` | Parsed today. Player-setup writers are **not wired** into the supervisor yet — leave them for future use or omit them; they do not rewrite emulator configs at runtime. |
 
 ## Adding an emulator
 

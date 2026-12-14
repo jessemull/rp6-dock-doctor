@@ -73,6 +73,9 @@ import kotlinx.coroutines.delay
  * pad's B) leaves. Every control is a focusable row or button the D-pad reaches, and nothing on it is
  * ever disabled: a control that turns disabled under the focus drops it, and the pad is then left with
  * nothing to navigate from.
+ *
+ * DEVICE-CHECK (on handheld): flip master / auto-mirror / system-extras toggles and confirm the
+ * supervisor reacts on dock/undock; export diagnostics and clear logs once each.
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable

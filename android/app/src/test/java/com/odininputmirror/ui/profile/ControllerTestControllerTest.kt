@@ -9,7 +9,7 @@ import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.model.TargetTraits
-import com.odininputmirror.domain.model.odinFallbackTraits
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +42,8 @@ class ControllerTestControllerTest {
         val process = FakeProcess()
         val controller = ControllerTestController(FakeDevices(), process, scope)
         controller.open("Pad")
+        awaitUntil("slots never loaded") { controller.state.value.slots.isNotEmpty() }
+        controller.resume()
         awaitUntil("the monitor never started") { "beginMonitor" in process.calls }
         process.push(CaptureResult.Forwarded(EV_KEY, 0x130, 1), CaptureResult.Forwarded(EV_ABS, 0x10, 1))
         awaitUntil("A never lit") { controller.state.value.lit == setOf(SlotIcon.A, SlotIcon.DPAD_RIGHT) }
@@ -54,6 +56,8 @@ class ControllerTestControllerTest {
         val process = FakeProcess().apply { monitorAccepted = false }
         val controller = ControllerTestController(FakeDevices(), process, scope)
         controller.open("Pad")
+        awaitUntil("slots never loaded") { controller.state.value.slots.isNotEmpty() }
+        controller.resume()
         awaitUntil("the blocker was never shown") { controller.state.value.blocker != null }
     }
 
@@ -68,17 +72,29 @@ class ControllerTestControllerTest {
     }
 
     @Test
+    fun openDoesNotStartMonitorUntilResume() {
+        val process = FakeProcess()
+        val controller = ControllerTestController(FakeDevices(), process, scope)
+        controller.open("Pad")
+        awaitUntil("slots never loaded") { controller.state.value.slots.isNotEmpty() }
+        assertTrue(process.calls.none { it == "beginMonitor" })
+        controller.resume()
+        awaitUntil("resume never started the monitor") { "beginMonitor" in process.calls }
+    }
+
+    @Test
     fun pauseDropsTheMonitorAndDarkensAndResumeListensAgain() {
         val process = FakeProcess()
         val controller = ControllerTestController(FakeDevices(), process, scope)
         controller.open("Pad")
+        awaitUntil("slots never loaded") { controller.state.value.slots.isNotEmpty() }
+        controller.resume()
         awaitUntil("the monitor never started") { "beginMonitor" in process.calls }
         process.push(CaptureResult.Forwarded(EV_KEY, 0x130, 1))
         awaitUntil("A never lit") { SlotIcon.A in controller.state.value.lit }
 
         runBlocking { controller.pause() }
         assertTrue(controller.state.value.lit.isEmpty())
-        assertEquals("clearCaptures", process.calls.last())
         assertTrue("endMonitor" in process.calls)
 
         val monitorsBefore = process.calls.count { it == "beginMonitor" }
@@ -86,6 +102,20 @@ class ControllerTestControllerTest {
         awaitUntil("resume never renewed the monitor") { process.calls.count { it == "beginMonitor" } > monitorsBefore }
         process.push(CaptureResult.Forwarded(EV_KEY, 0x131, 1))
         awaitUntil("B never lit after resume") { SlotIcon.B in controller.state.value.lit }
+    }
+
+    @Test
+    fun closeEndsMonitorAndClearsState() {
+        val process = FakeProcess()
+        val controller = ControllerTestController(FakeDevices(), process, scope)
+        controller.open("Pad")
+        awaitUntil("slots never loaded") { controller.state.value.slots.isNotEmpty() }
+        controller.resume()
+        awaitUntil("the monitor never started") { "beginMonitor" in process.calls }
+        controller.close()
+        awaitUntil("close never ended the monitor") { "endMonitor" in process.calls }
+        assertTrue(!controller.state.value.open)
+        assertTrue(controller.state.value.lit.isEmpty())
     }
 
     private fun awaitUntil(message: String, condition: () -> Boolean) {

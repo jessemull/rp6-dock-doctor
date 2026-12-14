@@ -10,7 +10,7 @@ import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.TargetTraits
-import com.odininputmirror.domain.model.odinFallbackTraits
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
@@ -22,23 +22,31 @@ import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.repository.ProfileRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class MappingWizardControllerTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scheduler = TestCoroutineScheduler()
+    private val dispatcher = StandardTestDispatcher(scheduler)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val read = Layout(setOf(0x130, 0x131, 0x133, 0x134), setOf(0x00, 0x01))
     private val key = MappingKey("2dc8:3106")
 
     @Before
-    fun installMainDispatcher() = Dispatchers.setMain(Dispatchers.Unconfined)
+    fun installMainDispatcher() = Dispatchers.setMain(dispatcher)
 
     @After
     fun tearDown() {
@@ -47,7 +55,7 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun pressAdvances() {
+    fun pressAdvances() = runTest(dispatcher) {
         val process = FakeProcess()
         val controller = controllerWith(process = process)
         controller.openAndAwait()
@@ -57,7 +65,7 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun finishSavesWithReadFingerprintAndBumps() {
+    fun finishSavesWithReadFingerprintAndBumps() = runTest(dispatcher) {
         val process = FakeProcess()
         val profiles = FakeProfiles()
         val settings = FakeSettings()
@@ -73,7 +81,7 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun finishWithoutPressesSavesNothing() {
+    fun finishWithoutPressesSavesNothing() = runTest(dispatcher) {
         val profiles = FakeProfiles()
         val controller = controllerWith(profiles = profiles)
         controller.openAndAwait()
@@ -83,7 +91,7 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun cancelWritesNothing() {
+    fun cancelWritesNothing() = runTest(dispatcher) {
         val process = FakeProcess()
         val profiles = FakeProfiles()
         val controller = controllerWith(process = process, profiles = profiles)
@@ -91,13 +99,39 @@ class MappingWizardControllerTest {
         process.deliver(CaptureResult.Button(0x131))
         awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
         controller.cancel()
-        Thread.sleep(200)
+        scheduler.advanceUntilIdle()
         assertEquals(null, profiles.saved)
         assertTrue("capture left open", process.calls.last() == "endCapture")
     }
 
     @Test
-    fun mappingOneControlSavesAfterOnePress() {
+    fun cancelAndWaitEndsCaptureAndCloses() = runTest(dispatcher) {
+        val process = FakeProcess()
+        val controller = controllerWith(process = process)
+        controller.openAndAwait()
+        assertTrue(controller.state.value.open)
+        controller.cancelAndWait()
+        scheduler.advanceUntilIdle()
+        assertFalse(controller.state.value.open)
+        assertTrue("endCapture" in process.calls)
+    }
+
+    @Test
+    fun closeAfterSaveResetsState() = runTest(dispatcher) {
+        val process = FakeProcess()
+        val profiles = FakeProfiles()
+        val controller = controllerWith(process = process, profiles = profiles)
+        controller.open("Test pad", key, startFrom = null, only = GamepadRole.X)
+        awaitUntil("the wizard never opened") { controller.state.value.open }
+        process.deliver(CaptureResult.Button(0x134))
+        awaitUntil("one press never saved") { controller.state.value.saved }
+        controller.close()
+        assertFalse(controller.state.value.open)
+        assertEquals(null, controller.state.value.current)
+    }
+
+    @Test
+    fun mappingOneControlSavesAfterOnePress() = runTest(dispatcher) {
         val process = FakeProcess()
         val profiles = FakeProfiles()
         val controller = controllerWith(process = process, profiles = profiles)
@@ -110,7 +144,7 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun skippingTheOnlyControlLeavesWithoutSaving() {
+    fun skippingTheOnlyControlLeavesWithoutSaving() = runTest(dispatcher) {
         val profiles = FakeProfiles()
         val controller = controllerWith(profiles = profiles)
         controller.open("Test pad", key, startFrom = null, only = GamepadRole.X)
@@ -121,14 +155,15 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun aStepWithNoPressIsSkippedSoTheControllerAloneCanGetThrough() {
+    fun aStepWithNoPressIsSkippedSoTheControllerAloneCanGetThrough() = runTest(dispatcher) {
         val controller = controllerWith(stepTimeoutMs = 150L)
         controller.openAndAwait()
+        // Step timeout uses wall clock; pump the poll loop until it fires.
         awaitUntil("an idle step was never skipped") { controller.state.value.wizard.index >= 1 }
     }
 
     @Test
-    fun mappingOneControlWithNoPressLeavesWithoutSaving() {
+    fun mappingOneControlWithNoPressLeavesWithoutSaving() = runTest(dispatcher) {
         val profiles = FakeProfiles()
         val controller = controllerWith(profiles = profiles, stepTimeoutMs = 150L)
         controller.open("Test pad", key, startFrom = null, only = GamepadRole.X)
@@ -137,7 +172,7 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun onAPadTheConsoleTranslatesPressesBecomeRemaps() {
+    fun onAPadTheConsoleTranslatesPressesBecomeRemaps() = runTest(dispatcher) {
         val process = FakeProcess()
         val profiles = FakeProfiles()
         val controller = controllerWith(process = process, profiles = profiles)
@@ -151,7 +186,7 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun theTailOfAnAcceptedPressDoesNotFillTheNextStep() {
+    fun theTailOfAnAcceptedPressDoesNotFillTheNextStep() = runTest(dispatcher) {
         // A trigger reports its axis first and its digital button at the end of its travel: the
         // second event must not answer the step after the one the first answered.
         val process = FakeProcess()
@@ -159,14 +194,17 @@ class MappingWizardControllerTest {
         controller.openAndAwait()
         process.deliver(CaptureResult.Button(0x131))
         awaitUntil("the press never advanced the wizard") { controller.state.value.wizard.index == 1 }
-        Thread.sleep(100)
+        // Still settling: a tail press during SETTLE_MS must be ignored.
+        scheduler.advanceTimeBy(100)
+        scheduler.runCurrent()
         process.deliver(CaptureResult.Button(0x130))
-        Thread.sleep(1_500)
+        scheduler.advanceTimeBy(1_500)
+        scheduler.runCurrent()
         assertEquals(1, controller.state.value.wizard.index)
     }
 
     @Test
-    fun theScreenIsToldWhileAPressSettles() {
+    fun theScreenIsToldWhileAPressSettles() = runTest(dispatcher) {
         val process = FakeProcess()
         val controller = controllerWith(process = process)
         controller.openAndAwait()
@@ -177,7 +215,7 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun pressingAControlAlreadySetSkipsTheStep() {
+    fun pressingAControlAlreadySetSkipsTheStep() = runTest(dispatcher) {
         val process = FakeProcess()
         val controller = controllerWith(process = process)
         controller.openAndAwait()
@@ -190,7 +228,7 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun timingOutOnTheLastStepSavesWhatWasPressed() {
+    fun timingOutOnTheLastStepSavesWhatWasPressed() = runTest(dispatcher) {
         val process = FakeProcess()
         val profiles = FakeProfiles()
         val controller = controllerWith(process = process, profiles = profiles, stepTimeoutMs = 400L)
@@ -203,7 +241,7 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun aPressBehindAnIgnoredResultInTheSameReadIsNotLost() {
+    fun aPressBehindAnIgnoredResultInTheSameReadIsNotLost() = runTest(dispatcher) {
         val process = FakeProcess()
         val controller = controllerWith(process = process)
         controller.openAndAwait()
@@ -212,26 +250,32 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun anAnalogAndADigitalTriggerArrivingTogetherFillOnlyTheirOwnStep() {
-        // A trigger with both an axis and an end-of-travel button reports both for one pull.
-        val withTriggers = Layout(read.keys + 0x138, read.axes + 0x02)
+    fun anAnalogAndADigitalTriggerArrivingTogetherFillOnlyTheirOwnStep() = runTest(dispatcher) {
+        // A trigger with both an axis (BRAKE/LTRIGGER = 0x0a) and an end-of-travel button (0x138)
+        // reports both for one pull; only the axis should fill LEFTTRIGGER.
+        val withTriggers = Layout(read.keys + 0x138, read.axes + 0x0a)
         val process = FakeProcess()
         val controller = controllerWith(process = process, read = withTriggers)
         controller.openAndAwait()
         val lt = controller.state.value.steps.indexOfFirst { it.role == GamepadRole.LEFTTRIGGER }
+        assertTrue("LEFTTRIGGER step missing", lt >= 0)
         controller.goTo(lt)
-        process.deliverAll(CaptureResult.AxisButton(0x02, 1), CaptureResult.Button(0x138))
+        // goTo restarts listen(): wait for the fresh capture before delivering.
+        awaitUntil("capture never reopened on the trigger step") { process.isCapturing }
+        process.deliverAll(CaptureResult.AxisButton(0x0a, 1), CaptureResult.Button(0x138))
         awaitUntil("the trigger never filled its step") { controller.state.value.wizard.index == lt + 1 }
         awaitUntil("never stopped settling") { !controller.state.value.settling }
-        Thread.sleep(300)
+        scheduler.advanceTimeBy(300)
+        scheduler.runCurrent()
         val wizard = controller.state.value.wizard
         assertEquals(lt + 1, wizard.index)
+        // SDL axis index among the read layout's axes (0x00, 0x01, 0x0a) — not the linux code.
         assertEquals(SdlSource.Axis(2, half = 1), wizard.captured[GamepadRole.LEFTTRIGGER])
         assertEquals(false, GamepadRole.RIGHTTRIGGER in wizard.captured)
     }
 
     @Test
-    fun aMirrorThatRefusesTheCaptureShowsTheBlocker() {
+    fun aMirrorThatRefusesTheCaptureShowsTheBlocker() = runTest(dispatcher) {
         val process = FakeProcess().apply { refuseCapture = true }
         val controller = controllerWith(process = process)
         controller.openAndAwait()
@@ -240,7 +284,24 @@ class MappingWizardControllerTest {
     }
 
     @Test
-    fun aStickCannotBeRemappedOnItsOwn() {
+    fun unreadablePadsShowTheBlocker() = runTest(dispatcher) {
+        val controller = MappingWizardController(
+            profiles = FakeProfiles(),
+            devices = FakeDevices(traits = null, read = null),
+            process = FakeProcess(),
+            settings = FakeSettings(),
+            scope = scope,
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+            nowMs = { scheduler.currentTime },
+        )
+        controller.open("Test pad", key, startFrom = null)
+        awaitUntil("blocker never shown") { controller.state.value.blocker != null }
+        assertTrue(controller.state.value.steps.isEmpty())
+    }
+
+    @Test
+    fun aStickCannotBeRemappedOnItsOwn() = runTest(dispatcher) {
         val controller = controllerWith()
         controller.open("Test pad", key, startFrom = null, only = GamepadRole.LEFTX, asRemaps = true)
         awaitUntil("the wizard never opened") { controller.state.value.open }
@@ -263,6 +324,9 @@ class MappingWizardControllerTest {
         settings = settings,
         scope = scope,
         stepTimeoutMs = stepTimeoutMs,
+        ioDispatcher = dispatcher,
+        mainDispatcher = dispatcher,
+        nowMs = { scheduler.currentTime },
     )
 
     private fun MappingWizardController.openAndAwait() {
@@ -271,15 +335,18 @@ class MappingWizardControllerTest {
     }
 
     private fun awaitUntil(message: String, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5_000L
-        while (System.currentTimeMillis() < deadline) {
+        repeat(2_000) {
+            scheduler.runCurrent()
             if (condition()) return
-            Thread.sleep(10L)
+            scheduler.advanceTimeBy(5)
         }
         throw AssertionError(message)
     }
 
-    private class FakeDevices(private val traits: TargetTraits, private val read: Layout) : InputDeviceRepository {
+    private class FakeDevices(
+        private val traits: TargetTraits? = odinFallbackTraits(),
+        private val read: Layout? = Layout(emptySet(), emptySet()),
+    ) : InputDeviceRepository {
         override fun getConnectedControllers(): List<ControllerDevice> = emptyList()
         override fun targetTraits() = traits
         override fun readNodeLayout(path: String) = read
@@ -328,18 +395,16 @@ class MappingWizardControllerTest {
         val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
         @Volatile private var pending: List<CaptureResult>? = null
         @Volatile private var capturing = false
+        val isCapturing: Boolean get() = capturing
         /** Makes the daemon refuse to open a capture, as it does when the mirror is not running. */
         @Volatile var refuseCapture = false
-        /** Waits for an open capture: a press sent before it would be wiped by the clear that opens it. */
         fun deliver(result: CaptureResult) {
-            val deadline = System.currentTimeMillis() + 5_000L
-            while (!capturing && System.currentTimeMillis() < deadline) Thread.sleep(5L)
+            check(capturing) { "deliver before capture opened — advance the test dispatcher first" }
             pending = listOf(result)
         }
         /** Several results landing in the log between two polls, read back in one go. */
         fun deliverAll(vararg results: CaptureResult) {
-            val deadline = System.currentTimeMillis() + 5_000L
-            while (!capturing && System.currentTimeMillis() < deadline) Thread.sleep(5L)
+            check(capturing) { "deliverAll before capture opened — advance the test dispatcher first" }
             pending = results.toList()
         }
         override fun readCaptures(offset: Long): CaptureRead {

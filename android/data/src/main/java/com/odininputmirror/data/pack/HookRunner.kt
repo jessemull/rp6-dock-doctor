@@ -121,11 +121,10 @@ internal class HookRunner(
             "setprop" -> {
                 val key = action.key ?: return
                 val value = action.value ?: return
-                if (key !in device.permittedSetprops) {
+                if (!privileged.setprop(key, value, device.permittedSetprops)) {
                     HookEventLog.record("SKIP setprop not permitted: $key")
                     return
                 }
-                privileged.setprop(key, value)
                 HookEventLog.record("setprop $key")
             }
             "settings" -> {
@@ -133,11 +132,10 @@ internal class HookRunner(
                 val key = action.key ?: return
                 val value = action.value ?: return
                 val permit = SettingsPermit(ns, key)
-                if (permit !in device.permittedSettings) {
+                if (!privileged.settingsPut(permit, value, device.permittedSettings)) {
                     HookEventLog.record("SKIP settings not permitted: $ns/$key")
                     return
                 }
-                privileged.settingsPut(permit, value)
                 HookEventLog.record("settings $ns/$key")
             }
             else -> HookEventLog.record("SKIP unimplemented ${action.type}")

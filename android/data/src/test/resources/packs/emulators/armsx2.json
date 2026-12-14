@@ -1,0 +1,19 @@
+{
+  "id": "armsx2",
+  "displayName": "ARMSX2",
+  "packageName": "xyz.aethersx2.android",
+  "restartOnDock": true,
+  "restartOnUndock": true,
+  "dockHooks": [
+    {
+      "type": "forceStop",
+      "package": "@package"
+    }
+  ],
+  "undockHooks": [
+    {
+      "type": "forceStop",
+      "package": "@package"
+    }
+  ]
+}

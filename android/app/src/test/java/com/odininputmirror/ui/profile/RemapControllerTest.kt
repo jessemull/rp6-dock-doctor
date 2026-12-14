@@ -6,7 +6,7 @@ import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.TargetTraits
-import com.odininputmirror.domain.model.odinFallbackTraits
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.UserProfile

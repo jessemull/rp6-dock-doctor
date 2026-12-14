@@ -122,7 +122,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
     fun openControllerSetup() {
         val device = _state.value.externalDevice ?: return
         val key = device.mappingKey ?: return
-        controllerTest.open(device.name)
+        controllerTest.open(device.name, startMonitor = true)
         remapEditor.open(device.name, key)
     }
 
@@ -390,6 +390,32 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
             } catch (error: Exception) {
             if (error is CancellationException) throw error
                 _state.update { it.copy(comboHoldKillApp = !nextValue, message = error.message ?: error.toString()) }
+            }
+        }
+    }
+
+    /** Flip the manual TV-pad / handheld override while docked (same path as the QS tile). */
+    fun togglePadMode() {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    AppLog.i(TAG, "User: toggle pad mode")
+                    appContext.startForegroundService(
+                        com.odininputmirror.InputMirrorSupervisorIntents.supervisorIntent(
+                            appContext,
+                            com.odininputmirror.InputMirrorSupervisorIntents.ACTION_TOGGLE_MODE,
+                        ),
+                    )
+                }
+                MirrorStateStore.wake()
+                _state.update { it.copy(message = "Toggled TV pad / handheld mode.") }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                _state.update { it.copy(message = error.message ?: error.toString()) }
+            } finally {
+                _state.update { it.copy(busy = false) }
             }
         }
     }

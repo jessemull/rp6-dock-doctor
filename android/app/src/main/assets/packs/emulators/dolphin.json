@@ -4,15 +4,16 @@
   "packageName": "org.dolphinemu.dolphinemu",
   "restartOnDock": true,
   "restartOnUndock": true,
-  "configPaths": [
-    "/sdcard/Android/data/org.dolphinemu.dolphinemu/files/User/Config/GCPadNew.ini"
-  ],
   "dockHooks": [
-    { "type": "forceStop", "package": "@package" }
+    {
+      "type": "forceStop",
+      "package": "@package"
+    }
   ],
   "undockHooks": [
-    { "type": "forceStop", "package": "@package" }
-  ],
-  "playerSetupWriter": "dolphin_gcpad",
-  "playerSetupNote": "Writes GCPadNew.ini Device= lines for ports 1-4 as Android/N/Dock Pad N (backup first)."
+    {
+      "type": "forceStop",
+      "package": "@package"
+    }
+  ]
 }

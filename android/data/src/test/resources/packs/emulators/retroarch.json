@@ -1,0 +1,19 @@
+{
+  "id": "retroarch",
+  "displayName": "RetroArch",
+  "packageName": "com.retroarch",
+  "restartOnDock": true,
+  "restartOnUndock": true,
+  "dockHooks": [
+    {
+      "type": "forceStop",
+      "package": "@package"
+    }
+  ],
+  "undockHooks": [
+    {
+      "type": "forceStop",
+      "package": "@package"
+    }
+  ]
+}

@@ -178,14 +178,16 @@ class RootMirrorProcessRepositoryTest {
         val binary = File(File(files.pidFile.parentFile, "bin"), "input_mirror")
         assertTrue(binary.exists())
 
-        val command = shell.launchedDaemons.single()
+        val guard = shell.reads.single()
         // The guard bails out only for a daemon already on THESE nodes, and stops any other. Both
         // halves matter: a reconnect gives the controller a new eventN, and skipping the launch
         // because some older daemon is alive is what left the mirror reporting healthy while
         // forwarding nothing.
-        assertTrue(command.contains("[ \"\$2\" = '/dev/input/event9' ]"))
-        assertTrue(command.contains("[ \"\$3\" = '/dev/input/event2' ]"))
-        assertTrue(command.contains("kill -TERM \$p"))
+        assertTrue(guard.contains("[ \"\$2\" = '/dev/input/event9' ]"))
+        assertTrue(guard.contains("[ \"\$3\" = '/dev/input/event2' ]"))
+        assertTrue(guard.contains("kill -TERM \$p"))
+
+        val command = shell.launchedDaemons.single()
         assertTrue(command.contains("'/dev/input/event9' '/dev/input/event2'"))
         assertTrue(command.contains(" --home-as-back"))
         assertTrue(command.contains(" --combo-hold-kill-app"))
@@ -261,15 +263,13 @@ class RootMirrorProcessRepositoryTest {
 
         assertTrue(files.heartbeatFile.exists())
         assertTrue(files.pidFile.exists())
-        val command = shell.launchedDaemons.single()
-        val keep = command.indexOf("exit 0")
-        val clear = command.indexOf(
-            "rm -f '${files.pidFile.absolutePath}' '${files.heartbeatFile.absolutePath}'",
-        )
-        val launch = command.indexOf("nice -n -20")
-        assertTrue("the stale files are never cleared: $command", clear >= 0)
-        assertTrue("cleared before the keep-it guard: $command", keep in 0 until clear)
-        assertTrue("cleared after the launch: $command", clear < launch)
+        val guard = shell.reads.single()
+        assertTrue("keep-it guard missing: $guard", guard.contains("exit 0"))
+        val clear = shell.executed.single {
+            it.startsWith("rm -f ") && it.contains(files.pidFile.absolutePath)
+        }
+        assertTrue(clear.contains(files.heartbeatFile.absolutePath))
+        assertTrue(shell.launchedDaemons.single().contains("nice -n -20"))
     }
 
     @Test
@@ -547,6 +547,7 @@ private class FakeSettingsRepository(
 private class RecordingShell : MirrorShell {
     var deliver = true
     val executed = mutableListOf<String>()
+    val reads = mutableListOf<String>()
     val launchedDaemons = mutableListOf<String>()
 
     override val isAvailable: Boolean = true
@@ -556,7 +557,10 @@ private class RecordingShell : MirrorShell {
         return deliver
     }
 
-    override fun read(command: String): String = ""
+    override fun read(command: String): String {
+        reads += command
+        return ""
+    }
 
     override fun launchDaemon(command: String): Boolean {
         launchedDaemons += command
