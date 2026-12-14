@@ -1,6 +1,7 @@
 package com.odininputmirror.data
 
 import android.content.Context
+import android.os.SystemClock
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.profile.ProfileSource
@@ -110,11 +111,16 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
         // Truncated, not deleted: a running daemon holds it open in append mode, and would go on
         // writing into an unlinked file nobody can read until its next launch.
         runCatching { if (files.daemonLogFile.exists()) files.daemonLogFile.writeText("") }
+            .onFailure { AppLog.w("InputMirrorGraph", "Could not truncate the daemon log", it) }
         files.previousDaemonLogFile.delete()
     }
 
     val getConnectedDevices = GetConnectedDevicesUseCase(inputDeviceRepository)
-    val startMirror = StartMirrorUseCase(processRepository, settingsRepository)
+    val startMirror = StartMirrorUseCase(
+        processRepository,
+        settingsRepository,
+        nowMillis = { SystemClock.elapsedRealtime() },
+    )
     val stopMirror = StopMirrorUseCase(processRepository, settingsRepository)
     val getMirrorStatus = GetMirrorStatusUseCase(processRepository, settingsRepository, dockStateRepository)
     val setHomeAsBackEnabled = SetHomeAsBackEnabledUseCase(settingsRepository)

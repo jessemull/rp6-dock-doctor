@@ -47,22 +47,19 @@ class BondedGamepadReconnecter(
     }
 
     /**
-     * Persist pad MACs from configured ids only. Safe to call every tick; empty inputs are ignored.
+     * Replace the allowlist with MACs from the current favourite, manual pick, and priority ids.
+     *
+     * Safe to call every tick. An empty collection clears the list: a pad the user no longer has
+     * configured must not keep triggering a Bluetooth bounce.
      */
     fun remember(configuredStableIds: Collection<String>) {
-        val macs = LinkedHashSet(loadAllowlist())
-        var changed = false
-        for (id in configuredStableIds) {
-            val mac = macFromStableId(id) ?: continue
-            if (macs.add(mac)) {
-                changed = true
-            }
+        val macs = configuredStableIds.mapNotNull { macFromStableId(it) }.toSet()
+        if (macs == loadAllowlist()) {
+            return
         }
-        if (changed) {
-            // Copy: Android SharedPreferences reuses the getStringSet instance and can drop writes.
-            prefs.edit().putStringSet(KEY_ALLOWLIST, HashSet(macs)).apply()
-            AppLog.i(TAG, "Allowlist now has ${macs.size} pad MAC(s)")
-        }
+        // Copy: Android SharedPreferences reuses the getStringSet instance and can drop writes.
+        prefs.edit().putStringSet(KEY_ALLOWLIST, HashSet(macs)).apply()
+        AppLog.i(TAG, "Allowlist now has ${macs.size} pad MAC(s)")
     }
 
     /**
@@ -111,10 +108,13 @@ class BondedGamepadReconnecter(
 
         var disconnected = 0
         for (mac in allowlist) {
-            val device = runCatching { adapter.getRemoteDevice(mac) }.getOrNull() ?: continue
+            val device = runCatching { adapter.getRemoteDevice(mac) }
+                .onFailure { AppLog.w(TAG, "Could not resolve an allowlisted Bluetooth device", it) }
+                .getOrNull() ?: continue
             if (!isBonded(device)) continue
-            val state = runCatching { host.getConnectionState(device) }.getOrNull()
-                ?: continue
+            val state = runCatching { host.getConnectionState(device) }
+                .onFailure { AppLog.w(TAG, "Could not read HID connection state", it) }
+                .getOrNull() ?: continue
             if (state == BluetoothProfile.STATE_DISCONNECTED) {
                 disconnected++
             }
@@ -208,7 +208,9 @@ class BondedGamepadReconnecter(
     @SuppressLint("MissingPermission")
     private fun isBonded(device: BluetoothDevice): Boolean {
         if (!hasConnectPermission()) return false
-        return runCatching { device.bondState }.getOrNull() == BluetoothDevice.BOND_BONDED
+        return runCatching { device.bondState }
+            .onFailure { AppLog.w(TAG, "Could not read bond state", it) }
+            .getOrNull() == BluetoothDevice.BOND_BONDED
     }
 
     private fun adapterOrNull(): BluetoothAdapter? =

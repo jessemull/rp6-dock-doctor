@@ -31,6 +31,14 @@ internal class PrivilegedHookShell(private val shell: MirrorShell) {
         )
     }
 
+    /** Remove a settings key. Returns false when [permit] is not on the device pack permit list. */
+    fun settingsDelete(permit: SettingsPermit, permitted: Set<SettingsPermit>): Boolean {
+        if (permit !in permitted) return false
+        return shell.exec(
+            "settings delete ${permit.namespace.shellQuote()} ${permit.key.shellQuote()}",
+        )
+    }
+
     /**
      * Read a settings value. Distinguishes a failed privileged read from an unset key:
      * `settings get` prints the literal `null` when the key is unset; a failed PServer read is "".

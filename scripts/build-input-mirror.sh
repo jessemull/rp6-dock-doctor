@@ -71,11 +71,11 @@ CFLAGS=(
 HASH="$(shasum -a 256 "$OUTPUT" | awk '{print tolower($1)}')"
 printf '%s' "$HASH" > "$OUTPUT.sha256"
 
-# Content hash of native sources (mtime-independent) so sync checks work after a fresh clone.
+# Content-only hash of native sources (sorted digests, no paths) so sync checks match across machines.
 SOURCES_HASH="$(
   {
     find "$NATIVE_DIR" -maxdepth 1 \( -name '*.c' -o -name '*.h' \) | sort | while read -r f; do
-      shasum -a 256 "$f"
+      shasum -a 256 "$f" | awk '{print $1}'
     done
   } | shasum -a 256 | awk '{print tolower($1)}'
 )"

@@ -2,6 +2,7 @@ package com.odininputmirror.data
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -59,6 +60,22 @@ class PServerShellTest {
         val leftovers = temp.root.listFiles { f -> f.name.startsWith("pserver_read_") } ?: emptyArray()
         assertTrue("staging files should be cleaned up, found ${leftovers.map { it.name }}", leftovers.isEmpty())
     }
+
+    @Test
+    fun launchDaemonBackgroundsTheScriptAndWaitsForTheProcess() {
+        val fake = FakeTransactor { "" }
+        val shell = PServerShell(temp.root, fake)
+
+        assertTrue(shell.launchDaemon("nice -n -20 /data/bin/input_mirror /dev/input/event9 /dev/input/event2"))
+
+        val command = fake.commands.single()
+        assertTrue(command.contains("sh "))
+        assertTrue(command.contains(" </dev/null >/dev/null 2>&1 & "))
+        assertTrue(command.contains("pidof input_mirror"))
+        val script = File(temp.root, "pserver_daemon.sh")
+        assertTrue(script.readText().contains("nice -n -20 /data/bin/input_mirror"))
+        assertFalse(File(temp.root, "pserver_daemon.sh.tmp").exists())
+    }
 }
 
 /**
@@ -73,7 +90,10 @@ private class FakeTransactor(
 
     override val isAvailable: Boolean = true
 
+    val commands = mutableListOf<String>()
+
     override fun executeAsRoot(command: String): Result<String?> {
+        commands += command
         if (!succeed) return Result.failure(IllegalStateException("transact failed"))
         val path = Regex("> '([^']*)'").find(command)?.groupValues?.get(1)
         val inner = Regex("^\\((.*)\\) > '").find(command)?.groupValues?.get(1)

@@ -60,7 +60,7 @@ fun resolveGamepadProfile(
     return ResolvedProfile(ProfileSource.UnrecognisedLayout, null, null)
 }
 
-/** The controller card's line for where the profile in force came from (spec §4). */
+/** The controller card's line for where the profile in force came from. */
 fun describeProfileSource(source: ProfileSource): String = when (source) {
     ProfileSource.Firmware -> "Translated by the console"
     ProfileSource.User -> "Your profile"

@@ -64,6 +64,15 @@ internal fun Context.findMainActivity(): MainActivity? {
     return null
 }
 
+/**
+ * The dock-mirror screen: which pads are in use, the automatic-mirror switch, and the pickers.
+ *
+ * DEVICE-CHECK (on handheld): with two pads connected, open the internal picker and choose a pad
+ * that is not the known built-in, then Automatic; pin and unpin a favorite; leave Settings and
+ * confirm the D-pad still moves without a face-button press. Dock and undock once and confirm the
+ * mode line.
+ * Checklist: .cursor/review/criteria/device.md (DEV-01 through DEV-09). Not covered by a JVM test.
+ */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun MirrorScreen(viewModel: MirrorViewModel) {
@@ -434,12 +443,17 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         ControllerPicker(
             title = "Select internal controller",
             emptyMessage = "No controllers detected. Connect the built-in controller and try again.",
-            // Drop whatever is currently acting as the external pad: this list answers "which one is
-            // built into the handheld?", and the mirror source is never that. Matching on path keeps
-            // a placeholder external (resolved from saved identity, absent from the list) from
-            // filtering anything out. "Automatic (detect)" stays available to undo a wrong pick.
-            devices = state.devices.filter { it.isInternal || it.isKnownInternal },
+            // Every connected controller except the one currently used as the external source.
+            // resolveInternalController applies a manual guid to any connected device, including one
+            // that overrides a recognised built-in signature, so the list cannot be only the pads
+            // already flagged internal. Matching on path keeps a placeholder external (empty path,
+            // favourite away) from hiding a real device. "Automatic (detect)" undoes a wrong pick.
+            devices = state.devices.filter { device ->
+                val externalPath = state.externalDevice?.path
+                externalPath.isNullOrEmpty() || device.path != externalPath
+            },
             selectedGuid = state.manualInternalGuid,
+            selectInternal = true,
             onSelect = { device ->
                 pickerOpen = false
                 viewModel.selectInternalController(device?.guid)

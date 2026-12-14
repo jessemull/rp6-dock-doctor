@@ -1,6 +1,7 @@
 package com.odininputmirror.domain.usecase
 
 import com.odininputmirror.domain.model.MirrorStatus
+import com.odininputmirror.domain.model.retainingPresentation
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
@@ -10,7 +11,11 @@ class GetMirrorStatusUseCase(
     private val mirrorSettingsRepository: MirrorSettingsRepository,
     private val dockStateRepository: DockStateRepository,
 ) {
-    operator fun invoke(): MirrorStatus {
+    /**
+     * [published] is the supervisor's last snapshot, when the caller has one. Pad mode, slot lines,
+     * and the hook log are filled from it so a refresh does not replace them with empty defaults.
+     */
+    operator fun invoke(published: MirrorStatus? = null): MirrorStatus {
         val running = mirrorProcessRepository.isRunning()
         val settings = mirrorSettingsRepository.getSettings()
         return MirrorStatus(
@@ -32,6 +37,6 @@ class GetMirrorStatusUseCase(
             favoriteExternalId = settings.favoriteExternalId,
             favoriteExternalName = settings.favoriteExternalName,
             masterEnabled = settings.masterEnabled,
-        )
+        ).retainingPresentation(published)
     }
 }

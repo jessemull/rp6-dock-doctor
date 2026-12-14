@@ -23,10 +23,12 @@ else
   fi
 fi
 
+# Content-only digest (sorted file hashes, no paths) so macOS/Linux/Windows and absolute/relative
+# checkouts agree. Matches scripts/build-input-mirror.sh|.ps1.
 actual_sources="$(
   {
     find "$NATIVE_DIR" -maxdepth 1 \( -name '*.c' -o -name '*.h' \) | sort | while read -r f; do
-      shasum -a 256 "$f"
+      shasum -a 256 "$f" | awk '{print $1}'
     done
   } | shasum -a 256 | awk '{print tolower($1)}'
 )"

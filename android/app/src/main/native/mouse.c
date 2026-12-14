@@ -120,35 +120,45 @@ static int create_uinput_mouse(void) {
  * enumeration takes ~100ms+). On leaving mouse mode we push one touch-DOWN through it and cancel the
  * gesture, so Android switches to touch mode (cursor hidden immediately) with nothing dispatched.
  */
+static int setup_touch_axis(int fd, int code, int maximum) {
+    struct uinput_abs_setup abs;
+    memset(&abs, 0, sizeof(abs));
+    abs.code = code;
+    abs.absinfo.maximum = maximum;
+    if (ioctl(fd, UI_ABS_SETUP, &abs) < 0) {
+        fprintf(stderr, "touch helper: UI_ABS_SETUP failed: %s\n", strerror(errno));
+        return -1;
+    }
+    return 0;
+}
+
 static int create_touch_device(void) {
     int fd = open("/dev/uinput", O_RDWR | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0) {
+        fprintf(stderr, "touch helper: open /dev/uinput failed: %s\n", strerror(errno));
         return -1;
     }
 
-    ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_DIRECT);
-    ioctl(fd, UI_SET_EVBIT, EV_KEY);
-    ioctl(fd, UI_SET_KEYBIT, BTN_TOUCH);
-    ioctl(fd, UI_SET_EVBIT, EV_ABS);
-    ioctl(fd, UI_SET_ABSBIT, ABS_MT_SLOT);
-    ioctl(fd, UI_SET_ABSBIT, ABS_MT_TRACKING_ID);
-    ioctl(fd, UI_SET_ABSBIT, ABS_MT_POSITION_X);
-    ioctl(fd, UI_SET_ABSBIT, ABS_MT_POSITION_Y);
+    if (ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_DIRECT) < 0 ||
+        ioctl(fd, UI_SET_EVBIT, EV_KEY) < 0 ||
+        ioctl(fd, UI_SET_KEYBIT, BTN_TOUCH) < 0 ||
+        ioctl(fd, UI_SET_EVBIT, EV_ABS) < 0 ||
+        ioctl(fd, UI_SET_ABSBIT, ABS_MT_SLOT) < 0 ||
+        ioctl(fd, UI_SET_ABSBIT, ABS_MT_TRACKING_ID) < 0 ||
+        ioctl(fd, UI_SET_ABSBIT, ABS_MT_POSITION_X) < 0 ||
+        ioctl(fd, UI_SET_ABSBIT, ABS_MT_POSITION_Y) < 0) {
+        fprintf(stderr, "touch helper: UI_SET_*BIT failed: %s\n", strerror(errno));
+        close(fd);
+        return -1;
+    }
 
-    struct uinput_abs_setup abs;
-    memset(&abs, 0, sizeof(abs));
-    abs.code = ABS_MT_SLOT;
-    abs.absinfo.maximum = 9;
-    ioctl(fd, UI_ABS_SETUP, &abs);
-    abs.code = ABS_MT_TRACKING_ID;
-    abs.absinfo.maximum = 65535;
-    ioctl(fd, UI_ABS_SETUP, &abs);
-    abs.code = ABS_MT_POSITION_X;
-    abs.absinfo.maximum = 32767;
-    ioctl(fd, UI_ABS_SETUP, &abs);
-    abs.code = ABS_MT_POSITION_Y;
-    abs.absinfo.maximum = 32767;
-    ioctl(fd, UI_ABS_SETUP, &abs);
+    if (setup_touch_axis(fd, ABS_MT_SLOT, 9) != 0 ||
+        setup_touch_axis(fd, ABS_MT_TRACKING_ID, 65535) != 0 ||
+        setup_touch_axis(fd, ABS_MT_POSITION_X, 32767) != 0 ||
+        setup_touch_axis(fd, ABS_MT_POSITION_Y, 32767) != 0) {
+        close(fd);
+        return -1;
+    }
 
     struct uinput_setup setup;
     memset(&setup, 0, sizeof(setup));
@@ -164,6 +174,7 @@ static int create_touch_device(void) {
     snprintf(setup.name, sizeof(setup.name), "Wireless Controller Touchpad");
 
     if (ioctl(fd, UI_DEV_SETUP, &setup) < 0 || ioctl(fd, UI_DEV_CREATE) < 0) {
+        fprintf(stderr, "touch helper: UI_DEV_SETUP/CREATE failed: %s\n", strerror(errno));
         close(fd);
         return -1;
     }
@@ -247,7 +258,9 @@ void mouse_leave(struct mouse_state *m) {
         if (m->left_click_down) emit_event(m->uinput_fd, EV_KEY, BTN_LEFT, 0);
         if (m->right_click_down) emit_event(m->uinput_fd, EV_KEY, BTN_RIGHT, 0);
         emit_event(m->uinput_fd, EV_SYN, SYN_REPORT, 0);
-        ioctl(m->uinput_fd, UI_DEV_DESTROY);
+        if (ioctl(m->uinput_fd, UI_DEV_DESTROY) < 0) {
+            fprintf(stderr, "virtual mouse: UI_DEV_DESTROY failed: %s\n", strerror(errno));
+        }
         close(m->uinput_fd);
         m->uinput_fd = -1;
     }
@@ -334,12 +347,16 @@ enum mouse_action mouse_handle_event(struct mouse_state *m, const struct input_e
 
 void mouse_destroy(struct mouse_state *m) {
     if (m->uinput_fd >= 0) {
-        ioctl(m->uinput_fd, UI_DEV_DESTROY);
+        if (ioctl(m->uinput_fd, UI_DEV_DESTROY) < 0) {
+            fprintf(stderr, "virtual mouse: UI_DEV_DESTROY failed: %s\n", strerror(errno));
+        }
         close(m->uinput_fd);
         m->uinput_fd = -1;
     }
     if (m->touch_fd >= 0) {
-        ioctl(m->touch_fd, UI_DEV_DESTROY);
+        if (ioctl(m->touch_fd, UI_DEV_DESTROY) < 0) {
+            fprintf(stderr, "touch helper: UI_DEV_DESTROY failed: %s\n", strerror(errno));
+        }
         close(m->touch_fd);
         m->touch_fd = -1;
     }

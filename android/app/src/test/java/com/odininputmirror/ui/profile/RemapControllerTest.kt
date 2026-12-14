@@ -15,8 +15,11 @@ import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.repository.ProfileRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -25,15 +28,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class RemapControllerTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scheduler = TestCoroutineScheduler()
+    private val dispatcher = StandardTestDispatcher(scheduler)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val key = MappingKey("2dc8:3106")
     private val profiles = FakeProfiles()
     private val settings = FakeSettings()
-    private val controller = RemapController(profiles, FakeDevices(), settings, scope)
+    private val controller = RemapController(
+        profiles,
+        FakeDevices(),
+        settings,
+        scope,
+        ioDispatcher = dispatcher,
+        mainDispatcher = dispatcher,
+    )
 
     @Before
-    fun installMainDispatcher() = Dispatchers.setMain(Dispatchers.Unconfined)
+    fun installMainDispatcher() = Dispatchers.setMain(dispatcher)
 
     @After
     fun tearDown() {
@@ -78,7 +91,7 @@ class RemapControllerTest {
     fun saveBumpsGenerationOnlyWhenChanged() {
         openAndAwait()
         controller.close()
-        Thread.sleep(200)
+        scheduler.advanceUntilIdle()
         assertEquals(0, settings.bumps)
         openAndAwait()
         controller.applyPreset(Remaps.dpadAsLeftStick())
@@ -116,7 +129,7 @@ class RemapControllerTest {
         controller.reload()
         awaitUntil { controller.state.value.remaps.isEmpty }
         controller.close()
-        Thread.sleep(200)
+        scheduler.advanceUntilIdle()
         assertEquals(0, settings.bumps)
         assertTrue(profiles.stored.isEmpty)
     }
@@ -126,14 +139,21 @@ class RemapControllerTest {
         openAndAwait()
         controller.startPicking(GamepadRole.A)
         controller.pick(RoleTarget(GamepadRole.A))
-        Thread.sleep(200)
+        scheduler.advanceUntilIdle()
         assertEquals(0, settings.bumps)
         assertEquals(null, controller.state.value.picking)
     }
 
     @Test
     fun anUnreadableTargetShowsTheBlockerAndNoRows() {
-        val blocked = RemapController(profiles, FakeDevices(traits = null), settings, scope)
+        val blocked = RemapController(
+            profiles,
+            FakeDevices(traits = null),
+            settings,
+            scope,
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+        )
         blocked.open("Pad", key)
         awaitUntil { blocked.state.value.open }
         assertTrue(blocked.state.value.blocker != null)
@@ -141,10 +161,10 @@ class RemapControllerTest {
     }
 
     private fun awaitUntil(condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5_000L
-        while (System.currentTimeMillis() < deadline) {
+        repeat(2_000) {
+            scheduler.runCurrent()
             if (condition()) return
-            Thread.sleep(10L)
+            scheduler.advanceTimeBy(5)
         }
         throw AssertionError("condition never held")
     }

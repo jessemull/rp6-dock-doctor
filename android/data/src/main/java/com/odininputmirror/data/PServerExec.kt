@@ -104,7 +104,8 @@ internal class PServerExec : PServerTransactor {
         val serviceManager = Class.forName("android.os.ServiceManager")
         val getService = serviceManager.getDeclaredMethod("getService", String::class.java)
         getService.invoke(null, SERVICE_NAME) as? IBinder
-    }.getOrNull()
+    }.onFailure { AppLog.w("PServerExec", "Could not resolve $SERVICE_NAME", it) }
+        .getOrNull()
 
     /** Runs [command] through PServer as root and returns its stdout, or a failure. */
     // Serialized here, not only in [PServerShell]: the availability probe above calls this directly,

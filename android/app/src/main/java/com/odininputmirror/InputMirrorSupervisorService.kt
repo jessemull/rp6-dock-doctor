@@ -29,15 +29,30 @@ import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.selectExternalController
 import com.odininputmirror.domain.usecase.AutoMirrorDecision
+import java.util.concurrent.atomic.AtomicBoolean
 
+/**
+ * Keeps the dock mirror running: dock and pad changes, the master switch, and live settings.
+ *
+ * DEVICE-CHECK: .cursor/review/criteria/device.md (DEV-01 through DEV-09). On a handheld, confirm
+ * boot starts the supervisor, the master switch off and an undock both stop the mirror, a failed
+ * controller listing while undocked still stops it, and a settings push the daemon rejects does not
+ * leave the notification saying the mirror is active. Not hosted by a JVM test.
+ */
 class InputMirrorSupervisorService : Service() {
     @Volatile
     private var running = false
     private var worker: Thread? = null
     private lateinit var graph: InputMirrorGraph
     private lateinit var notificationManager: NotificationManager
+    // Read on the main thread when a notification is rebuilt; written on the worker.
+    @Volatile
     private var supervisorState = SupervisorState.WaitingForDock
+    @Volatile
     private var currentPadMode = PadMode.Handheld
+    // Set on the main thread by a tile or in-app toggle; consumed on the worker, which recomputes
+    // the effective mode from a fresh device list instead of this field's last value.
+    private val modeToggleRequested = AtomicBoolean(false)
     // Worker thread only: last mode hooks ran for (TvPad enter/exit).
     private var padModeForHooks: PadMode? = null
     private lateinit var hookOrchestrator: DockPadHookOrchestrator
@@ -112,8 +127,14 @@ class InputMirrorSupervisorService : Service() {
     private fun unregisterSystemListeners() {
         eventHandler.removeCallbacks(wakeRunnable)
         eventHandler.removeCallbacks(displayWakeRunnable)
-        displayManager?.let { runCatching { it.unregisterDisplayListener(displayListener) } }
-        inputManager?.let { runCatching { it.unregisterInputDeviceListener(inputDeviceListener) } }
+        displayManager?.let { manager ->
+            runCatching { manager.unregisterDisplayListener(displayListener) }
+                .onFailure { AppLog.w(TAG, "Could not stop listening for display changes", it) }
+        }
+        inputManager?.let { manager ->
+            runCatching { manager.unregisterInputDeviceListener(inputDeviceListener) }
+                .onFailure { AppLog.w(TAG, "Could not stop listening for controller changes", it) }
+        }
         displayManager = null
         inputManager = null
     }
@@ -210,7 +231,7 @@ class InputMirrorSupervisorService : Service() {
                 }
 
                 override fun requestMirrorStop() {
-                    runCatching { graph.stopMirror() }
+                    stopMirror("hook requested stop")
                 }
             },
         )
@@ -239,10 +260,16 @@ class InputMirrorSupervisorService : Service() {
                 // list for setup). Undocked with the UI hidden, this is the one privileged PServer
                 // call per tick that nobody reads — skip it so a pocketed handheld isn't spawning a
                 // subprocess every idle tick. The undocked decision uses an empty list regardless.
-                val allDevices = if (dockActive || MirrorStateStore.uiVisible) {
-                    graph.inputDeviceRepository.getConnectedControllers()
-                } else {
-                    emptyList()
+                val allDevices = when {
+                    !dockActive && !MirrorStateStore.uiVisible -> emptyList()
+                    else -> runCatching { graph.inputDeviceRepository.getConnectedControllers() }
+                        .getOrElse { error ->
+                            AppLog.w(TAG, "Could not list controllers", error)
+                            // Undock must still reach the stop below. A docked listing failure is a
+                            // tick failure: there is no mode decision without the device list.
+                            if (dockActive) throw error
+                            emptyList()
+                        }
                 }
                 // Allowlist only configured pads (favourite / manual / priority) — never every live
                 // external. Reconnect only while docked and while mirroring is actually enabled.
@@ -250,13 +277,11 @@ class InputMirrorSupervisorService : Service() {
                     settings.favoriteExternalId,
                     settings.manualExternalId,
                 ) + settings.padPriorityIds
-                if (configuredPadIds.isNotEmpty()) {
-                    runCatching {
-                        graph.bondedGamepadReconnecter.remember(
-                            configuredStableIds = configuredPadIds,
-                        )
-                    }.onFailure { AppLog.w(TAG, "remember bonded pads failed", it) }
-                }
+                // Always, including when the list is empty, so a removed favourite or priority
+                // entry is dropped from the bounce allowlist instead of living there forever.
+                runCatching {
+                    graph.bondedGamepadReconnecter.remember(configuredPadIds)
+                }.onFailure { AppLog.w(TAG, "remember bonded pads failed", it) }
                 val mirroringEnabled = settings.masterEnabled && settings.autoMirrorEnabled
                 if (dockActive && mirroringEnabled) {
                     runCatching { graph.bondedGamepadReconnecter.reconnectIfNeeded() }
@@ -280,6 +305,7 @@ class InputMirrorSupervisorService : Service() {
                     activeSettings = graph.settingsRepository.getSettings()
                 }
 
+                val toggleMode = modeToggleRequested.getAndSet(false)
                 if (!activeSettings.masterEnabled) {
                     logDecision("MasterDisabled")
                     if (padModeForHooks == PadMode.TvPad) {
@@ -290,24 +316,48 @@ class InputMirrorSupervisorService : Service() {
                         padModeForHooks = null
                     }
                     graph.rumbleBridge.setEnabled(false, activeSettings.rumbleStrength)
+                    val dockDevices = if (dockActive) allDevices else emptyList()
+                    val (manualForceTvPad, manualForceHandheld) =
+                        ModeController.manualForceFlags(activeSettings.manualModeOverride)
+                    currentPadMode = ModeController.desiredMode(
+                        displayConnected = dockActive,
+                        preferredPadPresent = preferredPadPresent(dockDevices, activeSettings),
+                        manualForceTvPad = manualForceTvPad,
+                        manualForceHandheld = manualForceHandheld,
+                        autoEnabled = activeSettings.autoMirrorEnabled,
+                    )
                     var runningNow = mirrorRunning
                     if (mirrorRunning || activeSettings.expectedRunning) {
-                        runCatching { graph.stopMirror() }
+                        stopMirror("master switch off")
                         runningNow = graph.processRepository.isRunning()
-                        publishSnapshot(
-                            graph.settingsRepository.getSettings(),
-                            dockActive,
-                            allDevices,
-                            runningNow,
-                            currentPadMode,
-                        )
                     }
+                    publishSnapshot(
+                        graph.settingsRepository.getSettings(),
+                        dockActive,
+                        allDevices,
+                        runningNow,
+                        currentPadMode,
+                    )
                     announce(announcer.next(runningNow))
                     startGate.reset()
                     updateSupervisorState(SupervisorState.Disabled)
                     sleepMs = SUPERVISOR_IDLE_INTERVAL_MS
                     MirrorStateStore.awaitNextTick(sleepMs)
                     continue
+                }
+
+                if (toggleMode) {
+                    val present = preferredPadPresent(if (dockActive) allDevices else emptyList(), activeSettings)
+                    val (forceTv, forceHandheld) = ModeController.manualForceFlags(activeSettings.manualModeOverride)
+                    val effective = ModeController.desiredMode(
+                        displayConnected = dockActive,
+                        preferredPadPresent = present,
+                        manualForceTvPad = forceTv,
+                        manualForceHandheld = forceHandheld,
+                        autoEnabled = activeSettings.autoMirrorEnabled,
+                    )
+                    graph.settingsRepository.setManualModeOverride(ModeController.toggledManualOverride(effective))
+                    activeSettings = graph.settingsRepository.getSettings()
                 }
 
                 val dockDevices = if (dockActive) allDevices else emptyList()
@@ -336,7 +386,7 @@ class InputMirrorSupervisorService : Service() {
                     logDecision("AutoMirrorDisabled")
                     var runningNow = mirrorRunning
                     if (mirrorRunning || activeSettings.expectedRunning) {
-                        runCatching { graph.stopMirror() }
+                        stopMirror("automatic mirror off")
                         runningNow = graph.processRepository.isRunning()
                         publishSnapshot(
                             graph.settingsRepository.getSettings(),
@@ -360,7 +410,7 @@ class InputMirrorSupervisorService : Service() {
                     logDecision("PadMode:$padMode")
                     var runningNow = mirrorRunning
                     if (mirrorRunning || activeSettings.expectedRunning) {
-                        runCatching { graph.stopMirror() }
+                        stopMirror("leaving TV pad mode")
                         runningNow = graph.processRepository.isRunning()
                         publishSnapshot(
                             graph.settingsRepository.getSettings(),
@@ -407,10 +457,11 @@ class InputMirrorSupervisorService : Service() {
                     },
                 )
 
+                var liveSettingsStoppedMirror = false
                 when (decision) {
                     AutoMirrorDecision.StopForDock -> {
                         if (mirrorRunning || settings.expectedRunning) {
-                            runCatching { graph.stopMirror() }
+                            stopMirror("dock disconnected")
                         }
                         // No gate reset here: a dock that flickers would otherwise earn a fresh,
                         // unthrottled start on every blink. A real redock still starts at once —
@@ -427,7 +478,7 @@ class InputMirrorSupervisorService : Service() {
                         sleepMs = SUPERVISOR_WAITING_FOR_DEVICE_INTERVAL_MS
                     }
                     AutoMirrorDecision.StopForSourceChange -> {
-                        runCatching { graph.stopMirror() }
+                        stopMirror("external source changed")
                         // The user picked another pad; starting on it is not a retry of the old one.
                         startGate.reset()
                         // Stopped, so the next tick sees no mirror and simply waits for the pick.
@@ -445,21 +496,24 @@ class InputMirrorSupervisorService : Service() {
                         sleepMs = SUPERVISOR_INTERVAL_MS
                     }
                     AutoMirrorDecision.ApplyLiveSettings -> {
+                        var stopped = false
                         when (liveSettingsWatch.next(settings.configGeneration)) {
                             LiveSettingsWatch.Action.Push -> {
+                                var deliveryError: Throwable? = null
                                 val delivered = runCatching {
                                     graph.processRepository.applyLiveSettings(
                                         settings,
                                         mappingFor(devices, settings.source),
                                     )
-                                }.getOrDefault(false)
+                                }.onFailure { deliveryError = it }.getOrDefault(false)
                                 if (!delivered) {
                                     // The daemon is alive but deaf on its control channel. Stopping it
                                     // hands the next tick a clean start carrying the new options — the
                                     // restart path is still here, it is just the fallback now rather
                                     // than the mechanism.
-                                    AppLog.w(TAG, "Could not deliver settings to the daemon; restarting it")
-                                    runCatching { graph.stopMirror() }
+                                    AppLog.w(TAG, "Could not deliver settings to the daemon; restarting it", deliveryError)
+                                    stopMirror("live settings undelivered")
+                                    stopped = true
                                 }
                             }
                             LiveSettingsWatch.Action.Restart -> {
@@ -469,7 +523,8 @@ class InputMirrorSupervisorService : Service() {
                                     TAG,
                                     "The daemon never adopted config generation ${settings.configGeneration}; restarting it",
                                 )
-                                runCatching { graph.stopMirror() }
+                                stopMirror("live settings rejected")
+                                stopped = true
                             }
                             LiveSettingsWatch.Action.Hold -> {
                                 // Said once per generation: this branch runs every tick while held.
@@ -482,7 +537,12 @@ class InputMirrorSupervisorService : Service() {
                                 }
                             }
                         }
-                        updateSupervisorState(SupervisorState.Active)
+                        if (stopped) {
+                            liveSettingsStoppedMirror = true
+                            updateSupervisorState(SupervisorState.Restarting)
+                        } else {
+                            updateSupervisorState(SupervisorState.Active)
+                        }
                         sleepMs = SUPERVISOR_INTERVAL_MS
                     }
                     is AutoMirrorDecision.Start -> {
@@ -510,7 +570,7 @@ class InputMirrorSupervisorService : Service() {
                         } else {
                             val request = decision.request.copy(mapping = mappingFor(devices, decision.request.source))
                             updateSupervisorState(SupervisorState.Restarting)
-                            runCatching { graph.stopMirror() }
+                            stopMirror("restart")
                             val delivered = startMirror(request)
                             if (delivered) {
                                 updateSupervisorState(SupervisorState.Active)
@@ -522,7 +582,7 @@ class InputMirrorSupervisorService : Service() {
                     }
                 }
                 var runningNow = mirrorRunning
-                if (decision.changesMirror()) {
+                if (decision.changesMirror() || liveSettingsStoppedMirror) {
                     // The snapshot above was taken before this tick acted. Publish the outcome now so
                     // the screen shows the mirror started or stopped without waiting a whole tick.
                     // isRunning() is file-based (heartbeat, starting grace), no PServer call.
@@ -674,6 +734,11 @@ class InputMirrorSupervisorService : Service() {
         return graph.bindingsFor(key, sourcePath)
     }
 
+    private fun stopMirror(reason: String) {
+        runCatching { graph.stopMirror() }
+            .onFailure { AppLog.w(TAG, "stopMirror failed ($reason)", it) }
+    }
+
     private fun startMirror(request: MirrorStartRequest): Boolean {
         return runCatching {
             graph.startMirror(request)
@@ -704,12 +769,7 @@ class InputMirrorSupervisorService : Service() {
                 graph.settingsRepository.setManualModeOverride(PadMode.TvPad)
             InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD ->
                 graph.settingsRepository.setManualModeOverride(PadMode.Handheld)
-            InputMirrorSupervisorIntents.ACTION_TOGGLE_MODE -> {
-                // Toggle from the effective mode (what the tile/UI shows), not the stored override.
-                graph.settingsRepository.setManualModeOverride(
-                    ModeController.toggledManualOverride(currentPadMode),
-                )
-            }
+            InputMirrorSupervisorIntents.ACTION_TOGGLE_MODE -> modeToggleRequested.set(true)
             else -> return
         }
         if (running) {
@@ -808,6 +868,9 @@ class InputMirrorSupervisorService : Service() {
         val pendingIntent = PendingIntent.getActivity(this, 0, launchIntent, pendingIntentFlags)
 
         val contentText = when {
+            // A stale Pending mode must not hide "Automatic mirror disabled" after the master switch
+            // is turned off while the supervisor was still waiting for a pad.
+            state == SupervisorState.Disabled -> state.notificationText
             currentPadMode == PadMode.Pending -> getString(R.string.no_pad_while_docked)
             currentPadMode == PadMode.Handheld && state == SupervisorState.HandheldDocked ->
                 getString(R.string.mode_handheld)

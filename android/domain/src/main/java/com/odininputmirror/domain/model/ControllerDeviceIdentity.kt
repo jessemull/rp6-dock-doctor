@@ -46,7 +46,9 @@ fun List<ControllerDevice>.selectExternalController(
     val candidates = filter { device ->
         !device.isInternal &&
             device.path != local?.path &&
-            !(local != null && device.isSamePhysicalControllerAs(local))
+            !(local != null && device.isSamePhysicalControllerAs(local)) &&
+            // Never mirror a Dock Pad this app created (vendor 0x2323 / name "Dock Pad N").
+            !device.isOwnVirtualDockPad()
     }
     if (!favoriteId.isNullOrBlank()) {
         return candidates.firstOrNull { it.isFavorite(favoriteId) }
@@ -89,3 +91,12 @@ fun ControllerDevice.matchesManualPick(guid: String?, name: String?): Boolean {
 private fun ControllerDevice.isSamePhysicalControllerAs(other: ControllerDevice): Boolean {
     return controllerNumber > 0 && controllerNumber == other.controllerNumber
 }
+
+/**
+ * Virtual pads this app creates via uinput (`multi_pad.c`: vendor `0x2323`, name `Dock Pad N`).
+ * [ControllerDevice.guid] encodes product then vendor as 16 hex digits each, so vendor `0x2323`
+ * is the suffix. These must never be chosen as a source or as another player slot.
+ */
+fun ControllerDevice.isOwnVirtualDockPad(): Boolean =
+    name.startsWith("Dock Pad", ignoreCase = true) ||
+        guid.endsWith("0000000000002323")

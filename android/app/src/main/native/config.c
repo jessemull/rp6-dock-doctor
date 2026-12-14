@@ -49,15 +49,26 @@ static const char *json_value_of(const char *json, const char *key) {
 
 // Accepts true/false and 1/0; anything else leaves the value alone, so an unknown spelling degrades
 // to "keep what we had" instead of silently reading as off.
+static int json_token_ends(char c) {
+    return c == '\0' || c == ',' || c == '}' || c == ']' || c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
 static int json_bool(const char *json, const char *key, int fallback) {
     const char *value = json_value_of(json, key);
     if (value == NULL) {
         return fallback;
     }
-    if (strncmp(value, "true", 4) == 0 || *value == '1') {
+    if (strncmp(value, "true", 4) == 0 && json_token_ends(value[4])) {
         return 1;
     }
-    if (strncmp(value, "false", 5) == 0 || *value == '0') {
+    if (strncmp(value, "false", 5) == 0 && json_token_ends(value[5])) {
+        return 0;
+    }
+    // "10" is not true. Only a bare 1 or 0, the same way the app writes them.
+    if (value[0] == '1' && json_token_ends(value[1])) {
+        return 1;
+    }
+    if (value[0] == '0' && json_token_ends(value[1])) {
         return 0;
     }
     return fallback;
@@ -69,8 +80,12 @@ static long long json_number(const char *json, const char *key, long long fallba
         return fallback;
     }
     char *end = NULL;
+    errno = 0;
     long long parsed = strtoll(value, &end, 10);
-    return end == value ? fallback : parsed;
+    if (end == value || errno == ERANGE || !json_token_ends(*end)) {
+        return fallback;
+    }
+    return parsed;
 }
 
 /*

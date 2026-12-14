@@ -14,10 +14,13 @@ import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,11 +28,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ControllerTestControllerTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scheduler = TestCoroutineScheduler()
+    private val dispatcher = StandardTestDispatcher(scheduler)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
     @Before
-    fun installMainDispatcher() = Dispatchers.setMain(Dispatchers.Unconfined)
+    fun installMainDispatcher() = Dispatchers.setMain(dispatcher)
 
     @After
     fun tearDown() {
@@ -38,9 +44,9 @@ class ControllerTestControllerTest {
     }
 
     @Test
-    fun aForwardedPressLightsItsSlotAndReleasingItGoesDark() {
+    fun aForwardedPressLightsItsSlotAndReleasingItGoesDark() = runControllerTest {
         val process = FakeProcess()
-        val controller = ControllerTestController(FakeDevices(), process, scope)
+        val controller = controller(process)
         controller.open("Pad")
         awaitUntil("slots never loaded") { controller.state.value.slots.isNotEmpty() }
         controller.resume()
@@ -52,9 +58,9 @@ class ControllerTestControllerTest {
     }
 
     @Test
-    fun aMirrorThatIsNotRunningShowsTheBlocker() {
+    fun aMirrorThatIsNotRunningShowsTheBlocker() = runControllerTest {
         val process = FakeProcess().apply { monitorAccepted = false }
-        val controller = ControllerTestController(FakeDevices(), process, scope)
+        val controller = controller(process)
         controller.open("Pad")
         awaitUntil("slots never loaded") { controller.state.value.slots.isNotEmpty() }
         controller.resume()
@@ -62,9 +68,9 @@ class ControllerTestControllerTest {
     }
 
     @Test
-    fun anUnreadableTargetShowsTheBlockerWithoutTouchingTheDaemon() {
+    fun anUnreadableTargetShowsTheBlockerWithoutTouchingTheDaemon() = runControllerTest {
         val process = FakeProcess()
-        val controller = ControllerTestController(FakeDevices(traits = null), process, scope)
+        val controller = controller(process, traits = null)
         controller.open("Pad")
         awaitUntil("the blocker was never shown") { controller.state.value.blocker != null }
         assertTrue(controller.state.value.slots.isEmpty())
@@ -72,9 +78,9 @@ class ControllerTestControllerTest {
     }
 
     @Test
-    fun openDoesNotStartMonitorUntilResume() {
+    fun openDoesNotStartMonitorUntilResume() = runControllerTest {
         val process = FakeProcess()
-        val controller = ControllerTestController(FakeDevices(), process, scope)
+        val controller = controller(process)
         controller.open("Pad")
         awaitUntil("slots never loaded") { controller.state.value.slots.isNotEmpty() }
         assertTrue(process.calls.none { it == "beginMonitor" })
@@ -83,9 +89,9 @@ class ControllerTestControllerTest {
     }
 
     @Test
-    fun pauseDropsTheMonitorAndDarkensAndResumeListensAgain() {
+    fun pauseDropsTheMonitorAndDarkensAndResumeListensAgain() = runControllerTest {
         val process = FakeProcess()
-        val controller = ControllerTestController(FakeDevices(), process, scope)
+        val controller = controller(process)
         controller.open("Pad")
         awaitUntil("slots never loaded") { controller.state.value.slots.isNotEmpty() }
         controller.resume()
@@ -93,7 +99,7 @@ class ControllerTestControllerTest {
         process.push(CaptureResult.Forwarded(EV_KEY, 0x130, 1))
         awaitUntil("A never lit") { SlotIcon.A in controller.state.value.lit }
 
-        runBlocking { controller.pause() }
+        controller.pause()
         assertTrue(controller.state.value.lit.isEmpty())
         assertTrue("endMonitor" in process.calls)
 
@@ -105,9 +111,9 @@ class ControllerTestControllerTest {
     }
 
     @Test
-    fun closeEndsMonitorAndClearsState() {
+    fun closeEndsMonitorAndClearsState() = runControllerTest {
         val process = FakeProcess()
-        val controller = ControllerTestController(FakeDevices(), process, scope)
+        val controller = controller(process)
         controller.open("Pad")
         awaitUntil("slots never loaded") { controller.state.value.slots.isNotEmpty() }
         controller.resume()
@@ -118,11 +124,30 @@ class ControllerTestControllerTest {
         assertTrue(controller.state.value.lit.isEmpty())
     }
 
+    /** Cancel the monitor before runTest drains the scheduler, or the poll loop never goes idle. */
+    private fun runControllerTest(block: suspend kotlinx.coroutines.test.TestScope.() -> Unit) = runTest(dispatcher) {
+        try {
+            block()
+        } finally {
+            scope.cancel()
+            scheduler.advanceUntilIdle()
+        }
+    }
+
+    private fun controller(process: FakeProcess, traits: TargetTraits? = odinFallbackTraits()) =
+        ControllerTestController(
+            FakeDevices(traits),
+            process,
+            scope,
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+        )
+
     private fun awaitUntil(message: String, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5_000L
-        while (System.currentTimeMillis() < deadline) {
+        repeat(2_000) {
+            scheduler.runCurrent()
             if (condition()) return
-            Thread.sleep(10L)
+            scheduler.advanceTimeBy(5)
         }
         throw AssertionError(message)
     }

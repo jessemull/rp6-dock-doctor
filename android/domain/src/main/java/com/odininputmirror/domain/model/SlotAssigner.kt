@@ -4,8 +4,10 @@ package com.odininputmirror.domain.model
  * Maps connected externals to stable player slots: P1 is chosen elsewhere (mirror onto the built-in
  * pad); P2–P4 become virtual "Dock Pad N" devices in priority order after P1.
  *
- * Slot numbers stick to [ExtraPadSlot.sourceStableId] across reconnects and mid-session disconnects
- * so a non-last extra leaving does not renumber the remaining pads (and force a mirror restart).
+ * Pads the user has ranked in [padPriorityIds] are re-slotted in that order, including ones that
+ * already have a slot, so a Settings reorder takes effect. Pads with no priority entry keep their
+ * slot across reconnects and mid-session disconnects so a non-last extra leaving does not renumber
+ * the remaining pads (and force a mirror restart).
  */
 object SlotAssigner {
     data class Assignment(
@@ -41,16 +43,32 @@ object SlotAssigner {
         val previousByStableId = previousExtras
             .mapNotNull { slot -> slot.sourceStableId?.let { it to slot } }
             .toMap()
+        val held = ordered.mapNotNull { device ->
+            val stableId = device.stableId ?: return@mapNotNull null
+            val prior = previousByStableId[stableId] ?: return@mapNotNull null
+            if (prior.slot !in 2..4) return@mapNotNull null
+            device to prior.slot
+        }
+        // Ranked pads give up sticky slots and take those slots again in priority order.
+        val (ranked, pinned) = held.partition { (device, _) ->
+            padPriorityIds.any { id -> device.isFavorite(id) }
+        }
         val usedSlots = mutableSetOf<Int>()
         val assigned = mutableListOf<ExtraPadSlot>()
 
-        // Keep prior slot numbers for pads that are still present.
-        for (device in ordered) {
-            val stableId = device.stableId ?: continue
-            val prior = previousByStableId[stableId] ?: continue
-            if (prior.slot !in 2..4 || prior.slot in usedSlots) continue
-            assigned.add(device.toExtraPadSlot(prior.slot))
-            usedSlots.add(prior.slot)
+        for ((device, slot) in pinned) {
+            if (slot in usedSlots) continue
+            assigned.add(device.toExtraPadSlot(slot))
+            usedSlots.add(slot)
+        }
+
+        val rankSlots = ranked.map { it.second }.distinct().filter { it !in usedSlots }.sorted()
+        val rankDevices = ordered.filter { device ->
+            ranked.any { (heldDevice, _) -> heldDevice.stableId == device.stableId }
+        }
+        for ((device, slot) in rankDevices.zip(rankSlots)) {
+            assigned.add(device.toExtraPadSlot(slot))
+            usedSlots.add(slot)
         }
 
         // Fill empty slots 2–4 with remaining pads (priority order), capped at three extras.
@@ -96,12 +114,4 @@ object SlotAssigner {
 
     private fun ControllerDevice.isSamePhysicalControllerAs(other: ControllerDevice): Boolean =
         controllerNumber > 0 && controllerNumber == other.controllerNumber
-
-    /**
-     * Virtual pads this app creates via uinput (`multi_pad.c`: vendor `0x2323`, name `Dock Pad N`).
-     * [guid] encodes product then vendor as 16 hex digits each, so vendor `0x2323` is the suffix.
-     */
-    private fun ControllerDevice.isOwnVirtualDockPad(): Boolean =
-        name.startsWith("Dock Pad", ignoreCase = true) ||
-            guid.endsWith("0000000000002323")
 }

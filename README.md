@@ -7,7 +7,7 @@ Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL
 - Auto swap when an external display connects / disconnects
 - Manual TV-pad / Handheld toggle (notification, Quick Settings tile, and Settings)
 - Players 1–4 (P1 mirrored onto the built-in pad; P2–P4 as stable virtual pads)
-- Test rumble to real controllers via the daemon (full game→pad rumble bridging is firmware-limited on RP6)
+- Rumble on the daemon control fifo is a stub (parsed and logged; no `EV_FF` upload). The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
 - Allowlisted emulator restart hooks and optional Retroid system extras
 - Data packs for devices / emulators (device and emulator lists live in JSON packs)
 
@@ -29,10 +29,14 @@ While docked with automatic mirror on, if a **configured** pad (favourite, manua
 
 Through Retroid’s `PServerBinder` the app can:
 
-- Start/stop the native input-mirror daemon and write its config / control fifo
-- Hide and restore `/dev/input` nodes the daemon mirrors or virtualizes
+- Start and stop the native input-mirror daemon
+- Read `/proc/bus/input/devices` (and other staged reads)
 - Run allowlisted pack hooks: `setprop`, `settings put`, `am force-stop`, and app launches for opted-in emulator packages
 - Bounce the Bluetooth adapter as described above
+
+The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.
+
+The daemon runs as root and hides or restores the `/dev/input` nodes it mirrors. It also runs a few fixed commands of its own, not from pack JSON: `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `collapse` (virtual-mouse shade), and a Select+Start hold that may `am force-stop` the foreground app (this app, SystemUI, and launchers are skipped).
 
 Nothing else is sent as free-form shell from pack JSON.
 
@@ -60,8 +64,8 @@ adb shell am start -n com.jessemull.dockpadswap/com.odininputmirror.MainActivity
 
 Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
-Release: push a `v*` tag; GitHub Actions builds a signed APK when keystore secrets are set (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`).
+Release: push a `v*` tag. GitHub Actions signs the APK from environment secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`, then checks the signer against `ANDROID_CERT_SHA256` (colon-separated or bare hex). The preferred long-term path is the AWS OIDC role in [infra/README.md](infra/README.md); the workflow still uses the GitHub secrets until that role is wired in.
 
 ## License
 
-[GNU General Public License v2.0](LICENSE). See [NOTICE.md](NOTICE.md) for upstream and third-party attribution.
+[GNU General Public License v2.0](LICENSE). Upstream and the PServer technique are attributed in [NOTICE.md](NOTICE.md). SDL_GameControllerDB and PromptFont are attributed in [third-party/gamecontrollerdb/NOTICE.md](third-party/gamecontrollerdb/NOTICE.md) and [third-party/promptfont/NOTICE.md](third-party/promptfont/NOTICE.md).

@@ -33,13 +33,15 @@ fi
 
 binary='android/app/src/main/assets/input_mirror/input_mirror'
 hash_file="$binary.sha256"
+sources_hash_file="$binary.sources.sha256"
 
 binary_staged=$(printf '%s\n' "$staged" | grep -Fx "$binary" || true)
 hash_staged=$(printf '%s\n' "$staged" | grep -Fx "$hash_file" || true)
+sources_hash_staged=$(printf '%s\n' "$staged" | grep -Fx "$sources_hash_file" || true)
 
-if [ -n "$binary_staged" ] && [ -n "$hash_staged" ]; then
-    # Both present: confirm the staged binary really is what the staged hash claims. Read from the
-    # index, not the working tree, so a rebuild left unstaged cannot make this pass.
+if [ -n "$binary_staged" ] && [ -n "$hash_staged" ] && [ -n "$sources_hash_staged" ]; then
+    # All three present: confirm the staged binary matches its staged hash. Read from the index,
+    # not the working tree, so a rebuild left unstaged cannot make this pass.
     actual=$(git show ":$binary" | sha256sum | cut -d' ' -f1)
     recorded=$(git show ":$hash_file" | tr -d '[:space:]')
     if [ "$actual" = "$recorded" ]; then
@@ -48,7 +50,7 @@ if [ -n "$binary_staged" ] && [ -n "$hash_staged" ]; then
     echo "pre-commit: the staged input_mirror does not match its staged hash." >&2
     echo "  recorded $recorded" >&2
     echo "  actual   $actual" >&2
-    echo "Rebuild with scripts/build-input-mirror.ps1 and stage both files." >&2
+    echo "Rebuild with scripts/build-input-mirror.sh (or .ps1) and stage the binary and both hashes." >&2
     exit 1
 fi
 
@@ -57,7 +59,8 @@ echo "" >&2
 printf '%s\n' "$sources_changed" | sed 's/^/  changed: /' >&2
 echo "" >&2
 echo "The daemon is not built by Gradle; the committed binary IS what ships." >&2
-echo "Run scripts/build-input-mirror.ps1, then stage:" >&2
+echo "Run scripts/build-input-mirror.sh (or .ps1), then stage:" >&2
 echo "  $binary" >&2
 echo "  $hash_file" >&2
+echo "  $sources_hash_file" >&2
 exit 1

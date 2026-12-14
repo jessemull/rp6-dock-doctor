@@ -42,7 +42,7 @@ Only types in `allowedActionTypes` may appear on hooks. There is no free-form sh
 | `vendorId`, `builtInProductId` | Documented identifiers; **not** what drives handheld detection today. |
 | `permittedSetprops` | Allowlist of `setprop` keys. |
 | `permittedSettings` | Allowlist of `{ "namespace", "key" }` for `settings put/get`. |
-| `systemExtras[]` | Optional toggles: `id`, `label`, `description`, `dockActions[]`, `undockActions[]`. On undock, previous values are restored when captured. |
+| `systemExtras[]` | Optional toggles: `id`, `label`, `description`, `dockActions[]`. On undock, previous values are restored when captured. `undockActions[]` is still parsed for older packs that listed restore keys only; the runner does not write those values. |
 | `dockHooks[]` / `undockHooks[]` | Device-level hooks run on pad-mode enter/exit (always, independent of emulator restart flags). |
 
 A malformed device pack fails to load and disables pack hooks for that device id.

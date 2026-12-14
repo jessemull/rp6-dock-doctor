@@ -14,11 +14,11 @@ data class ControllerDevice(
     // True for a built-in pad in a Nintendo-layout mode (its handheld profile says which ids), so a
     // mirrored pad gets its face buttons swapped to match. Only ever set on a recognised internal pad.
     val nintendoLayout: Boolean = false,
-    // The /dev/input node the hide-external feature unlinks to remove THIS external controller from
-    // the framework's device list — the Odin quirk (vendor 0x2020) node bearing this controller's
-    // name. It may be a separate re-exposed twin OR the very node the mirror reads as source (when
-    // the firmware exposes only the re-exposed node in /dev); either way it is the framework-visible
-    // one. Null for the internal controller and when no such node exists.
+    // The /dev/input node unlinked so the framework drops this external controller. On Odin
+    // (vendor 0x2020) and Retroid (vendor 0x2022) that is the firmware-visible node: a republished
+    // twin when one exists, otherwise the pad's own node on a handheld that republishes pads. It
+    // may differ from the node the mirror reads. Null for the internal controller and when nothing
+    // should be hidden.
     val hideNodePath: String? = null,
     // Identity of the REAL controller behind this entry, used to key a saved mapping. [guid] cannot
     // do that job for an external pad: the firmware republishes every one of them under its own

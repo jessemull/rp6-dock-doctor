@@ -275,6 +275,17 @@ class MappingWizardControllerTest {
     }
 
     @Test
+    fun reopeningCaptureAfterAnAcceptedPressShowsTheBlocker() = runTest(dispatcher) {
+        val process = FakeProcess().apply { acceptBegins = 1 }
+        val controller = controllerWith(process = process)
+        controller.openAndAwait()
+        process.deliver(CaptureResult.Button(0x131))
+        awaitUntil("the failed reopen was never shown") { controller.state.value.blocker != null }
+        assertEquals(1, controller.state.value.wizard.index)
+        assertFalse(controller.state.value.saved)
+    }
+
+    @Test
     fun aMirrorThatRefusesTheCaptureShowsTheBlocker() = runTest(dispatcher) {
         val process = FakeProcess().apply { refuseCapture = true }
         val controller = controllerWith(process = process)
@@ -398,6 +409,9 @@ class MappingWizardControllerTest {
         val isCapturing: Boolean get() = capturing
         /** Makes the daemon refuse to open a capture, as it does when the mirror is not running. */
         @Volatile var refuseCapture = false
+        /** How many successful beginCapture calls to allow before the next one fails. */
+        @Volatile var acceptBegins: Int = Int.MAX_VALUE
+        private var begins = 0
         fun deliver(result: CaptureResult) {
             check(capturing) { "deliver before capture opened — advance the test dispatcher first" }
             pending = listOf(result)
@@ -415,7 +429,8 @@ class MappingWizardControllerTest {
         override fun clearCaptures() { calls += "clearCaptures"; capturing = false; pending = null }
         override fun beginCapture(kind: CaptureKind): Boolean {
             calls += "beginCapture"
-            if (refuseCapture) return false
+            val attempt = ++begins
+            if (refuseCapture || attempt > acceptBegins) return false
             capturing = true
             return true
         }

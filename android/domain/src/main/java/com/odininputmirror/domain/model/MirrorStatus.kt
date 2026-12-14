@@ -23,3 +23,19 @@ data class MirrorStatus(
     val hookEventLog: List<String> = emptyList(),
     val masterEnabled: Boolean = true,
 )
+
+/**
+ * Keep pad mode, slot lines, and the hook log from the supervisor's last publish.
+ *
+ * [com.odininputmirror.domain.usecase.GetMirrorStatusUseCase] does not compute those. A refresh
+ * that copied this status's defaults over the screen would drop them, and the supervisor would
+ * not emit again while its snapshot was unchanged.
+ */
+fun MirrorStatus.retainingPresentation(published: MirrorStatus?): MirrorStatus {
+    if (published?.padMode == null) return this
+    return copy(
+        padMode = published.padMode,
+        slotSummary = published.slotSummary,
+        hookEventLog = published.hookEventLog,
+    )
+}

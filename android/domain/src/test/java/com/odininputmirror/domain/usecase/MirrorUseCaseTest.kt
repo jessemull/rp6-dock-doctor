@@ -7,6 +7,7 @@ import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.findSavedControllerDevice
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
@@ -28,6 +29,12 @@ class MirrorUseCaseTest {
         val process = FakeMirrorProcessRepository()
         // The user has since turned both options off; the request still carries them on.
         val settings = FakeMirrorSettingsRepository(MirrorSettings(homeAsBack = false, comboHoldKillApp = false))
+        val extra = ExtraPadSlot(
+            slot = 2,
+            source = "/dev/input/event10",
+            sourceStableId = "uniq/p2",
+            hideNodes = listOf("/dev/input/event11"),
+        )
         val request = mirrorRequest(
             source = "/dev/input/event9",
             target = "/dev/input/event2",
@@ -35,7 +42,8 @@ class MirrorUseCaseTest {
             targetGuid = "local-guid",
             homeAsBack = true,
             comboHoldKillApp = true,
-        )
+            extraPads = listOf(extra),
+        ).copy(hideNodes = listOf("/dev/input/event12"))
 
         StartMirrorUseCase(process, settings, nowMillis = { 1234L })(request)
 
@@ -50,6 +58,8 @@ class MirrorUseCaseTest {
                 comboHoldKillApp = false,
                 expectedRunning = true,
                 startedAt = 1234L,
+                startedHideNodes = listOf("/dev/input/event12"),
+                startedExtraPads = listOf(extra),
             ),
             settings.state,
         )
@@ -110,6 +120,36 @@ class MirrorUseCaseTest {
         assertFalse(status.comboHoldKillApp)
         assertTrue(status.docked)
         assertEquals(1, process.isRunningCount)
+    }
+
+    @Test
+    fun getMirrorStatusKeepsPublishedPadModeAndSlots() {
+        val process = FakeMirrorProcessRepository(running = true)
+        val settings = FakeMirrorSettingsRepository()
+        val published = MirrorStatus(
+            running = false,
+            expectedRunning = false,
+            source = null,
+            target = null,
+            sourceGuid = null,
+            targetGuid = null,
+            homeAsBack = false,
+            comboHoldKillApp = false,
+            virtualMouse = false,
+            autoMirrorEnabled = true,
+            docked = false,
+            manualInternalGuid = null,
+            padMode = "TvPad",
+            slotSummary = listOf("P1: Pad"),
+            hookEventLog = listOf("notify: hi"),
+        )
+
+        val status = GetMirrorStatusUseCase(process, settings, FakeDockStateRepository())(published)
+
+        assertEquals("TvPad", status.padMode)
+        assertEquals(listOf("P1: Pad"), status.slotSummary)
+        assertEquals(listOf("notify: hi"), status.hookEventLog)
+        assertTrue(status.running)
     }
 
     @Test
@@ -919,28 +959,52 @@ class MirrorUseCaseTest {
     @Test
     fun extraPadDisconnectDoesNotRequireRestart() {
         val started = listOf(
-            ExtraPadSlot(slot = 2, source = "/dev/input/event10"),
-            ExtraPadSlot(slot = 3, source = "/dev/input/event11"),
+            ExtraPadSlot(slot = 2, source = "/dev/input/event10", sourceStableId = "uniq/p2"),
+            ExtraPadSlot(slot = 3, source = "/dev/input/event11", sourceStableId = "uniq/p3"),
         )
-        val assigned = listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10"))
-        val devices = listOf(localController(), externalController(), externalController(path = "/dev/input/event10"))
+        val assigned = listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10", sourceStableId = "uniq/p2"))
+        val devices = listOf(
+            localController(),
+            externalController(),
+            externalController(path = "/dev/input/event10", stableId = "uniq/p2"),
+        )
         assertTrue(extraPadsStable(assigned, started, devices))
     }
 
     @Test
     fun extraPadJoinRequiresRestart() {
-        val started = listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10"))
+        val started = listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10", sourceStableId = "uniq/p2"))
         val assigned = listOf(
-            ExtraPadSlot(slot = 2, source = "/dev/input/event10"),
-            ExtraPadSlot(slot = 3, source = "/dev/input/event11"),
+            ExtraPadSlot(slot = 2, source = "/dev/input/event10", sourceStableId = "uniq/p2"),
+            ExtraPadSlot(slot = 3, source = "/dev/input/event11", sourceStableId = "uniq/p3"),
         )
         val devices = listOf(
             localController(),
             externalController(),
-            externalController(path = "/dev/input/event10"),
-            externalController(path = "/dev/input/event11", controllerNumber = 3),
+            externalController(path = "/dev/input/event10", stableId = "uniq/p2"),
+            externalController(path = "/dev/input/event11", controllerNumber = 3, stableId = "uniq/p3"),
         )
         assertFalse(extraPadsStable(assigned, started, devices))
+    }
+
+    @Test
+    fun aRecycledEventPathIsNotTheSameExtraWithoutStableIdOrGuid() {
+        val started = listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10"))
+        val assigned = listOf(
+            ExtraPadSlot(slot = 2, source = "/dev/input/event10", sourceStableId = "uniq/new"),
+        )
+        val devices = listOf(externalController(path = "/dev/input/event10", stableId = "uniq/new"))
+        assertFalse(extraPadsStable(assigned, started, devices))
+
+        val byGuid = ExtraPadSlot(slot = 2, source = "/dev/input/event10", sourceGuid = "guid-a")
+        val moved = ExtraPadSlot(slot = 2, source = "/dev/input/event12", sourceGuid = "guid-a")
+        assertTrue(
+            extraPadsStable(
+                listOf(moved),
+                listOf(byGuid),
+                listOf(externalController(path = "/dev/input/event12", guid = "guid-a")),
+            ),
+        )
     }
 
     @Test
@@ -1111,6 +1175,8 @@ private class FakeMirrorSettingsRepository(
             targetGuid = request.targetGuid,
             expectedRunning = true,
             startedAt = startedAt,
+            startedHideNodes = request.hideNodes,
+            startedExtraPads = request.extraPads,
         )
     }
 

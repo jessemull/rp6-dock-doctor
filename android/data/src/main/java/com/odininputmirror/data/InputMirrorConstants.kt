@@ -78,6 +78,9 @@ internal const val KEY_PROFILE_PREFIX = "profile_v1_"
 
 internal const val STARTING_GRACE_MS = 1500L
 internal const val HEARTBEAT_STALE_MS = 5000L
+// After a heal that was not delivered, or that left the hidden-state file in place, wait this long
+// before spawning another root --heal. The supervisor otherwise retries every tick.
+internal const val HEAL_BACKOFF_MS = 30_000L
 // Line prefix the daemon uses to acknowledge the config it is actually running. Liveness uses the
 // heartbeat file's mtime (and non-emptiness), not line 1; the body still carries a timestamp then
 // "key value" pairs such as generation.

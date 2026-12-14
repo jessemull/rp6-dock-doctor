@@ -30,5 +30,5 @@ dependencies {
     testImplementation libs.junit
     testImplementation testFixtures(project(":domain"))
     // Real org.json for JVM unit tests (android.jar stubs return null under returnDefaultValues).
-    testImplementation "org.json:json:20240303"
+    testImplementation libs.org.json
 }

@@ -4,7 +4,7 @@ $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $NativeDir = Join-Path $Root "android/app/src/main/native"
 # Every .c in the directory: the daemon is one binary split across a few translation units, so
 # adding a module means dropping a file in, not editing this script.
-$Sources = @(Get-ChildItem -Path $NativeDir -Filter *.c | ForEach-Object { $_.FullName })
+$Sources = @(Get-ChildItem -Path $NativeDir -Filter *.c | Sort-Object Name | ForEach-Object { $_.FullName })
 if ($Sources.Count -eq 0) {
     throw "No .c sources found in $NativeDir"
 }
@@ -69,14 +69,12 @@ if ($LASTEXITCODE -ne 0) {
 $Hash = (Get-FileHash -Algorithm SHA256 -Path $Output).Hash.ToLower()
 Set-Content -Path "$Output.sha256" -Value $Hash -Encoding ascii -NoNewline
 
-# Content hash of native sources (mtime-independent) so sync checks work after a fresh clone.
-# Matches scripts/build-input-mirror.sh: sha256 of sorted "hash  path" lines for *.c/*.h.
+# Content-only hash of native sources (sorted digests, no paths) — matches build-input-mirror.sh.
 $SourceFiles = Get-ChildItem -Path $NativeDir -File |
     Where-Object { $_.Extension -in ".c", ".h" } |
-    Sort-Object FullName
+    Sort-Object Name
 $SourceLines = foreach ($f in $SourceFiles) {
-    $h = (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash.ToLower()
-    "$h  $($f.FullName)"
+    (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash.ToLower()
 }
 $Joined = ($SourceLines -join "`n") + "`n"
 $Sha = [System.Security.Cryptography.SHA256]::Create()

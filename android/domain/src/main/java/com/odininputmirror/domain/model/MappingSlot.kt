@@ -93,10 +93,10 @@ private const val ABS_HAT0X = 0x10
 private const val ABS_HAT0Y = 0x11
 
 /**
- * The measured traits of the Odin 2's internal pad, for when the live target cannot be inspected.
+ * Measured traits of the Odin 2 internal pad (Xbox mode), for tests that need a fixed slot list.
  *
- * Matches `/proc/bus/input/devices` (`ABS=30627`) and `Vendor_2020_Product_0112.kl` on the device.
- * A fallback and nothing more: the live path reads the same facts from the running system.
+ * Matches `/proc/bus/input/devices` (`ABS=30627`) and `Vendor_2020_Product_0112.kl`. Production
+ * reads live traits from the device and does not call this.
  */
 fun odinFallbackTraits(): TargetTraits = TargetTraits(
     keys = setOf(
@@ -126,8 +126,8 @@ fun odinFallbackTraits(): TargetTraits = TargetTraits(
  * Every decision here prefers the device's own answer over a convention:
  *
  * - **Face letters** come from the key layout file. On this firmware `0x133` is X and `0x134` is Y —
- *   the reverse of what the kernel header names (`BTN_NORTH`/`BTN_WEST`) suggest for an Xbox pad,
- *   and following the convention instead of the file is what once shipped X and Y swapped.
+ *   the reverse of what the kernel header names (`BTN_NORTH`/`BTN_WEST`) suggest for an Xbox pad.
+ *   Trust the layout file; the header names would label X and Y backwards.
  * - **The d-pad** goes to the hat when the target has one, because that is what a pad with a hat
  *   reports natively and what its key layout listens to; only a target without a hat gets the
  *   `BTN_DPAD_*` keys.
@@ -194,11 +194,19 @@ fun mappingSlots(traits: TargetTraits): List<MappingSlot> {
         slots += MappingSlot("D-pad down", DPAD, ControlRef.half(ABS_HAT0Y, 1), SlotIcon.DPAD_DOWN)
         slots += MappingSlot("D-pad left", DPAD, ControlRef.half(ABS_HAT0X, -1), SlotIcon.DPAD_LEFT)
         slots += MappingSlot("D-pad right", DPAD, ControlRef.half(ABS_HAT0X, 1), SlotIcon.DPAD_RIGHT)
-    } else if (key(BTN_DPAD_UP)) {
-        slots += MappingSlot("D-pad up", DPAD, ControlRef.button(BTN_DPAD_UP), SlotIcon.DPAD_UP)
-        slots += MappingSlot("D-pad down", DPAD, ControlRef.button(BTN_DPAD_DOWN), SlotIcon.DPAD_DOWN)
-        slots += MappingSlot("D-pad left", DPAD, ControlRef.button(BTN_DPAD_LEFT), SlotIcon.DPAD_LEFT)
-        slots += MappingSlot("D-pad right", DPAD, ControlRef.button(BTN_DPAD_RIGHT), SlotIcon.DPAD_RIGHT)
+    } else if (key(BTN_DPAD_UP) || key(BTN_DPAD_DOWN) || key(BTN_DPAD_LEFT) || key(BTN_DPAD_RIGHT)) {
+        if (key(BTN_DPAD_UP)) {
+            slots += MappingSlot("D-pad up", DPAD, ControlRef.button(BTN_DPAD_UP), SlotIcon.DPAD_UP)
+        }
+        if (key(BTN_DPAD_DOWN)) {
+            slots += MappingSlot("D-pad down", DPAD, ControlRef.button(BTN_DPAD_DOWN), SlotIcon.DPAD_DOWN)
+        }
+        if (key(BTN_DPAD_LEFT)) {
+            slots += MappingSlot("D-pad left", DPAD, ControlRef.button(BTN_DPAD_LEFT), SlotIcon.DPAD_LEFT)
+        }
+        if (key(BTN_DPAD_RIGHT)) {
+            slots += MappingSlot("D-pad right", DPAD, ControlRef.button(BTN_DPAD_RIGHT), SlotIcon.DPAD_RIGHT)
+        }
     }
 
     // Sticks. Up is the axis's NEGATIVE half: evdev counts Y downward.

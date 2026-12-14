@@ -3,7 +3,6 @@ package com.odininputmirror.ui.profile
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +80,8 @@ class ControllerSetupActions(
  *
  * DEVICE-CHECK (on handheld): dock with an external pad, open setup, map a face button and a
  * trigger, confirm Test view lights the remapped slots, then Reset to default and re-check.
+ * D-pad focus must land on the panel (and on the test view) without a face-button press.
+ * Checklist: .cursor/review/criteria/device.md (DEV-01 through DEV-09). Not covered by a JVM test.
  */
 @Composable
 fun ControllerSetupScreen(
@@ -94,7 +94,7 @@ fun ControllerSetupScreen(
     var panel by remember { mutableStateOf(Panel.CONTROLS) }
     var selected by remember { mutableStateOf(SlotIcon.A) }
     var testing by remember { mutableStateOf(false) }
-    val panelFocus = remember { FocusRequester() }
+    val panelFocus = remember { FocusAnchor() }
 
     if (testing) {
         PadTestView(test, onLeave = { testing = false })
@@ -242,7 +242,7 @@ private fun ControlList(
     test: TestUiState,
     remap: RemapUiState,
     selected: SlotIcon,
-    focus: FocusRequester,
+    focus: FocusAnchor,
     onSelect: (SlotIcon) -> Unit,
     onOpen: (SlotIcon) -> Unit,
 ) {
@@ -313,7 +313,7 @@ private class GridButton(val text: String, val fill: Color, val onClick: () -> U
  * screen; side by side every panel fits without scrolling.
  */
 @Composable
-private fun ButtonGrid(buttons: List<GridButton>, focus: FocusRequester) {
+private fun ButtonGrid(buttons: List<GridButton>, focus: FocusAnchor) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         buttons.chunked(2).forEachIndexed { row, pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -344,7 +344,7 @@ private fun ActionsPanel(
     remap: RemapUiState,
     selected: SlotIcon,
     actions: ControllerSetupActions,
-    focus: FocusRequester,
+    focus: FocusAnchor,
     onDone: () -> Unit,
 ) {
     val slot = test.slots.firstOrNull { it.icon == selected } ?: return
@@ -389,7 +389,7 @@ private fun MappingPanel(
     wizard: WizardUiState,
     slots: List<MappingSlot>,
     actions: ControllerSetupActions,
-    focus: FocusRequester,
+    focus: FocusAnchor,
 ) {
     val blocker = wizard.blocker
     val step = wizard.current
@@ -490,7 +490,7 @@ private fun ChoicePanel(
     remap: RemapUiState,
     slots: List<MappingSlot>,
     actions: ControllerSetupActions,
-    focus: FocusRequester,
+    focus: FocusAnchor,
 ) {
     val current = remap.remaps.targetOf(role)
     // Cancel sits beside the title: below the grid it fell off the bottom of the screen.
@@ -557,7 +557,7 @@ private fun ChoiceChip(icon: SlotIcon, chosen: Boolean, onClick: () -> Unit, mod
 }
 
 @Composable
-private fun PresetsPanel(actions: ControllerSetupActions, focus: FocusRequester, onDone: () -> Unit) {
+private fun PresetsPanel(actions: ControllerSetupActions, focus: FocusAnchor, onDone: () -> Unit) {
     PanelTitle("Presets")
     Spacer(Modifier.height(4.dp))
     PanelNote("Each one replaces your remaps.")
@@ -585,7 +585,7 @@ private fun PanelNote(text: String) {
  */
 @Composable
 private fun PadTestView(test: TestUiState, onLeave: () -> Unit) {
-    val focus = remember { FocusRequester() }
+    val focus = remember { FocusAnchor() }
     AnchorFocus(focus, Unit)
     BackHandler { /* B from the pad under test arrives as Back: it is a test press, not a request to leave. */ }
     LaunchedEffect(test.lit) {
@@ -595,7 +595,7 @@ private fun PadTestView(test: TestUiState, onLeave: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(Palette.screen)
-            .focusRequester(focus)
+            .anchoredBy(focus)
             .onPreviewKeyEvent { true }
             .focusable(),
     ) {

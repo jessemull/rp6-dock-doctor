@@ -111,7 +111,8 @@ class ResolveAutoMirrorDecisionUseCase {
 /**
  * Whether the running daemon's extra slots still match what we want.
  *
- * Identity is [ExtraPadSlot.sourceStableId] (path only when no stableId was stored). A disconnected
+ * Identity is [ExtraPadSlot.sourceStableId], or [ExtraPadSlot.sourceGuid] when no stable id was
+ * stored. An event path alone is not identity: those numbers are reused after unplug. A disconnected
  * extra is not a restart: the native poll loop tears that slot down and keeps P1 and the other
  * extras. A newly joined pad is a restart so it can be passed on the command line.
  */
@@ -152,7 +153,11 @@ private fun deviceMatchesExtra(device: ControllerDevice, slot: ExtraPadSlot): Bo
     if (!stable.isNullOrBlank()) {
         return device.stableId == stable
     }
-    return device.path == slot.source
+    val guid = slot.sourceGuid
+    if (!guid.isNullOrBlank()) {
+        return device.guid == guid
+    }
+    return false
 }
 
 private fun sameExtraIdentity(a: ExtraPadSlot, b: ExtraPadSlot): Boolean {
@@ -161,7 +166,14 @@ private fun sameExtraIdentity(a: ExtraPadSlot, b: ExtraPadSlot): Boolean {
     if (!aStable.isNullOrBlank() && !bStable.isNullOrBlank()) {
         return aStable == bStable
     }
-    return a.source == b.source
+    // One side missing a stable id must not fall through to the event path. A shared guid is the
+    // only other identity a legacy row can carry.
+    if (!aStable.isNullOrBlank() || !bStable.isNullOrBlank()) {
+        return false
+    }
+    val aGuid = a.sourceGuid
+    val bGuid = b.sourceGuid
+    return !aGuid.isNullOrBlank() && aGuid == bGuid
 }
 
 sealed class AutoMirrorDecision {

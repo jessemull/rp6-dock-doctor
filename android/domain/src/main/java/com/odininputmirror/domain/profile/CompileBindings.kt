@@ -10,9 +10,9 @@ import com.odininputmirror.domain.model.MappingSlot
 /**
  * The daemon's binding table for a profile and the user's remaps, on this target's slots.
  *
- * Recomputed on every push and never stored: a derived table saved to disk is exactly what went stale
- * in the old seeding. A binding whose source already is its target is left out, so an identity
- * profile with no remaps compiles to nothing and the daemon forwards everything untouched.
+ * Recomputed on every push and never stored. A binding whose source already is its target is left
+ * out, so an identity profile with no remaps compiles to nothing and the daemon forwards everything
+ * untouched.
  */
 fun compileBindings(
     sources: Map<GamepadRole, ControlRef>,

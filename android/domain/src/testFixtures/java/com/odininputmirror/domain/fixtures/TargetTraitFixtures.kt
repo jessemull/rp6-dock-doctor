@@ -59,30 +59,3 @@ fun odinFallbackTraits(): TargetTraits = TargetTraits(
         ABS_HAT0X to "HAT_X", ABS_HAT0Y to "HAT_Y",
     ),
 )
-
-/**
- * Retroid Pocket 6 built-in pad target layout (vendor `0x2022`, product `0x3001`, Xbox face mapping).
- * Same HID-style axis set as the measured Odin Xbox pad: sticks on X/Y + Z/RZ, triggers on BRAKE/GAS,
- * d-pad on the hat. Used by tests that exercise the RP6-shaped slot list.
- */
-fun rp6FallbackTraits(): TargetTraits = TargetTraits(
-    keys = setOf(
-        BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2,
-        BTN_SELECT, BTN_START, BTN_THUMBL, BTN_THUMBR,
-        BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT,
-    ),
-    axes = setOf(ABS_X, ABS_Y, ABS_Z, ABS_RZ, ABS_GAS, ABS_BRAKE, ABS_HAT0X, ABS_HAT0Y),
-    keyLabels = mapOf(
-        BTN_SOUTH to "BUTTON_A", BTN_EAST to "BUTTON_B",
-        BTN_NORTH to "BUTTON_X", BTN_WEST to "BUTTON_Y",
-        BTN_TL to "BUTTON_L1", BTN_TR to "BUTTON_R1",
-        BTN_TL2 to "BUTTON_L2", BTN_TR2 to "BUTTON_R2",
-        BTN_SELECT to "BUTTON_SELECT", BTN_START to "BUTTON_START",
-        BTN_THUMBL to "BUTTON_THUMBL", BTN_THUMBR to "BUTTON_THUMBR",
-    ),
-    axisLabels = mapOf(
-        ABS_X to "X", ABS_Y to "Y", ABS_Z to "Z", ABS_RZ to "RZ",
-        ABS_GAS to "RTRIGGER", ABS_BRAKE to "LTRIGGER",
-        ABS_HAT0X to "HAT_X", ABS_HAT0Y to "HAT_Y",
-    ),
-)

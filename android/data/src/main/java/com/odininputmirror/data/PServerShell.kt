@@ -51,7 +51,9 @@ internal class PServerShell(
             if (!transact("($command) > $outQ 2>/dev/null; chmod 644 $outQ")) {
                 ""
             } else {
-                runCatching { out.readText() }.getOrDefault("")
+                runCatching { out.readText() }
+                    .onFailure { AppLog.w(TAG, "Could not read PServer command output", it) }
+                    .getOrDefault("")
             }
         } finally {
             out.delete()
@@ -80,7 +82,21 @@ internal class PServerShell(
             launcher.setExecutable(true, false)
             staging.delete()
         }
-        return transact("sh ${launcher.absolutePath.shellQuote()} </dev/null >/dev/null 2>&1 &")
+        // The transact returns when this shell exits, which used to be as soon as `sh script &`
+        // was accepted — before that script had exec'd input_mirror. PServer calls are serialized
+        // on [lock], so a stop cannot start until this transact returns, and stop's pidof would
+        // then see no daemon, clear the heartbeat, and leave the process that appears a moment
+        // later hiding the pad after the user turned the mirror off. Stay inside this transact
+        // until pidof can see input_mirror (or the short wait expires). Delivery is still all
+        // PServer reports; the wait is what closes the race, not an exit code.
+        val script = launcher.absolutePath.shellQuote()
+        val launch = buildString {
+            append("sh $script </dev/null >/dev/null 2>&1 & ")
+            append("i=0; while ! pidof input_mirror >/dev/null 2>&1 && [ \$i -lt 20 ]; do ")
+            append("sleep 0.1; i=\$((i+1)); done; ")
+            append("pidof input_mirror >/dev/null 2>&1")
+        }
+        return transact(launch)
     }
 
     // True when the transact reached the service (delivery only — PServer exposes no exit code).

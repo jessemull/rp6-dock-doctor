@@ -1,8 +1,10 @@
 package com.odininputmirror.data.pack
 
 import com.odininputmirror.domain.pack.DevicePack
+import com.odininputmirror.domain.pack.EmulatorPack
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.HookActionCatalog
+import com.odininputmirror.domain.pack.SystemExtraPack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -34,6 +36,54 @@ class HookRunnerTest {
             dockHooks = listOf(HookAction("setprop", key = "secret", value = "1")),
         )
         runner.runDockTransition(device, emptyList(), emptySet(), emptySet(), false)
+        assertTrue(shell.commands.none { it.contains("setprop") })
+    }
+
+    @Test
+    fun forceStopOutsideTheEnabledSetDoesNotRun() {
+        val device = devicePack(
+            dockHooks = listOf(HookAction("forceStop", packageName = "com.other")),
+        )
+        runner.runDockTransition(device, emptyList(), setOf("com.retroarch"), emptySet(), false)
+        assertTrue(shell.commands.none { it.contains("force-stop") })
+    }
+
+    @Test
+    fun forceStopRunsForAnEnabledPackage() {
+        val device = devicePack(
+            dockHooks = listOf(HookAction("forceStop", packageName = "com.retroarch")),
+        )
+        runner.runDockTransition(device, emptyList(), setOf("com.retroarch"), emptySet(), false)
+        assertEquals(1, shell.commands.count { it.contains("force-stop") && it.contains("com.retroarch") })
+    }
+
+    @Test
+    fun emulatorForceStopIsSkippedWhenItsPackageIsNotEnabled() {
+        val emulator = EmulatorPack(
+            id = "ra",
+            displayName = "RetroArch",
+            packageName = "com.retroarch",
+            restartOnDock = true,
+            restartOnUndock = true,
+            dockHooks = listOf(HookAction("forceStop", packageName = "@package")),
+            undockHooks = listOf(HookAction("forceStop", packageName = "@package")),
+        )
+        runner.runDockTransition(devicePack(), listOf(emulator), emptySet(), emptySet(), false)
+        runner.runUndockTransition(devicePack(), listOf(emulator), emptySet(), emptySet(), false)
+        assertTrue(shell.commands.none { it.contains("force-stop") })
+    }
+
+    @Test
+    fun undockDoesNotRunSystemExtraUndockActions() {
+        val extra = SystemExtraPack(
+            id = "takeover",
+            label = "Takeover",
+            description = "test",
+            dockActions = emptyList(),
+            undockActions = listOf(HookAction("setprop", key = "allowed.key", value = "0")),
+        )
+        val device = devicePack(permitted = setOf("allowed.key")).copy(systemExtras = listOf(extra))
+        runner.runUndockTransition(device, emptyList(), emptySet(), setOf("takeover"), true)
         assertTrue(shell.commands.none { it.contains("setprop") })
     }
 
