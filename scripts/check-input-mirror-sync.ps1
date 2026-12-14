@@ -2,9 +2,8 @@
 #
 # The daemon is not built by Gradle. It is compiled out of band and its ELF is checked into the repo
 # as an app asset, which means the code a reviewer reads and the code that ships are only related by
-# convention — AGENTS.md and docs/TECHNICAL.md both have to ask for it in prose. This is the
-# mechanical half of that promise, and the closest thing to CI a project that needs a handheld to
-# test can have.
+# convention — docs/TECHNICAL.md asks for it in prose. This is the mechanical half of that
+# promise, and the closest thing to CI a project that needs a handheld to test can have.
 #
 # Two checks, because they fail differently:
 #   1. The binary matches its recorded hash. Catches a binary edited, truncated, or replaced.

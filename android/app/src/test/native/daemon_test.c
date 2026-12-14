@@ -2,7 +2,7 @@
  * Host tests for the mirror daemon's pure logic.
  *
  * Everything that needs a real handheld — grabs, node lifetimes, SELinux labels — belongs to the
- * on-device e2e suite (.claude/skills/mirror-e2e). What is here is the decision logic in between,
+ * on-device hardware checks. What is here is the decision logic in between,
  * which a desktop compiler can check in a second: the combos, what is released on the way into mouse
  * mode, when a reload may keep the mapping state, and which files a daemon may delete on exit.
  *

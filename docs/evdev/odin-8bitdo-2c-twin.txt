@@ -12,7 +12,7 @@
 # left stick fully right, right stick fully right. Every control arrived with the Odin pad's own
 # code (A=BTN_SOUTH, shown by getevent as BTN_GAMEPAD; X=BTN_NORTH; LT=ABS_BRAKE+BTN_TL2;
 # RT=ABS_GAS+BTN_TR2; right stick=ABS_Z/ABS_RZ). This pad's raw codes are standard already, so the
-# capture cannot tell a translating twin from a pass-through one; see "Open questions" in AGENTS.md.
+# capture cannot tell a translating twin from a pass-through one on its own.
 #
 [  251231.533594] EV_KEY       BTN_GAMEPAD          DOWN
 [  251231.533594] EV_SYN       SYN_REPORT           00000000

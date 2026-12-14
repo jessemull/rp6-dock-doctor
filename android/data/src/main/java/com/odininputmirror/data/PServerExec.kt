@@ -39,7 +39,7 @@ internal interface PServerTransactor {
  * PULSE only ever runs short, fire-and-forget commands (sysfs writes + `cat` reads). This app also
  * relies on the service being able to open /dev/input and /dev/uinput and to keep a backgrounded
  * daemon alive after the transact returns; both were confirmed on-device before the mirror was wired
- * to it, and the e2e suite in `.claude/skills/mirror-e2e/` keeps checking them.
+ * to it.
  */
 @SuppressLint("DiscouragedPrivateApi", "PrivateApi")
 internal class PServerExec : PServerTransactor {

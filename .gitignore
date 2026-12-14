@@ -53,19 +53,13 @@ Thumbs.db
 .vscode/
 
 # ==============================================================================
-# Agent tooling. Personal settings stay out, and so do the third-party skills
-# themselves — `skills-lock.json` is tracked instead, so a collaborator reproduces
-# the same tooling with `npx skills` rather than us vendoring (and re-licensing)
-# someone else's work. The project's own e2e suite IS tracked: it is test code for
-# this product, not reinstallable tooling. Written as .claude/* (not .claude/)
-# because git cannot re-include anything under an excluded directory.
+# Local agent / IDE tooling (not part of the product).
 # ==============================================================================
 .agents/
-.claude/*
-!.claude/skills/
-.claude/skills/*
-!.claude/skills/mirror-e2e/
-.claude/skills/mirror-e2e/build/
+.claude/
+.cursor/
+.review/
+skills-lock.json
 
 # ==============================================================================
 # Temporary files
