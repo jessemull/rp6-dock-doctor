@@ -1,6 +1,7 @@
 package com.odininputmirror.data
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -13,8 +14,9 @@ import android.os.SystemClock
 /**
  * Host-initiated reconnect for pads this app already knows.
  *
- * Allowlist only: MAC addresses learned from configured stableIds (`uniq/<mac>`) and from
- * externals we have actually seen. Never probes the rest of the bonded set.
+ * Allowlist only: MAC addresses learned from configured stableIds (`uniq/<mac>` — favourite,
+ * manual pick, pad priority). Never grows from every live pad and never probes the rest of the
+ * bonded set.
  *
  * A normal app cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`). Running that call through
  * PServer as root also fails on stock Retroid firmware: the `pservice` SELinux domain cannot see
@@ -31,6 +33,8 @@ class BondedGamepadReconnecter(
     private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private var lastAttemptElapsedMs = 0L
     private var bouncesThisBoot = 0
+    private var loggedConnectPermission = false
+    private var loggedPserverUnavailable = false
 
     @Volatile
     private var hidHost: BluetoothProfile? = null
@@ -38,14 +42,17 @@ class BondedGamepadReconnecter(
     @Volatile
     private var hidProxyRequested = false
 
+    init {
+        restoreBounceCounters(SystemClock.elapsedRealtime())
+    }
+
     /**
-     * Persist pad MACs from configured ids and from live externals that already have a BT uniq.
-     * Safe to call every tick; empty inputs are ignored.
+     * Persist pad MACs from configured ids only. Safe to call every tick; empty inputs are ignored.
      */
-    fun remember(configuredStableIds: Collection<String>, liveStableIds: Collection<String>) {
+    fun remember(configuredStableIds: Collection<String>) {
         val macs = LinkedHashSet(loadAllowlist())
         var changed = false
-        for (id in configuredStableIds.asSequence() + liveStableIds.asSequence()) {
+        for (id in configuredStableIds) {
             val mac = macFromStableId(id) ?: continue
             if (macs.add(mac)) {
                 changed = true
@@ -65,19 +72,23 @@ class BondedGamepadReconnecter(
      */
     fun reconnectIfNeeded(): Int {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastAttemptElapsedMs < MIN_INTERVAL_MS) {
-            return 0
-        }
-        if (bouncesThisBoot >= MAX_BOUNCES_PER_BOOT) {
+        restoreBounceCounters(now)
+        if (!BluetoothBouncePolicy.mayAttempt(now, lastAttemptElapsedMs, bouncesThisBoot)) {
             return 0
         }
 
         if (!hasConnectPermission()) {
-            AppLog.w(TAG, "BLUETOOTH_CONNECT not granted; cannot auto-connect pads")
+            if (!loggedConnectPermission) {
+                loggedConnectPermission = true
+                AppLog.w(TAG, "BLUETOOTH_CONNECT not granted; cannot auto-connect pads")
+            }
             return 0
         }
         if (!shell.isAvailable) {
-            AppLog.w(TAG, "PServer unavailable; cannot bounce Bluetooth for pads")
+            if (!loggedPserverUnavailable) {
+                loggedPserverUnavailable = true
+                AppLog.w(TAG, "PServer unavailable; cannot bounce Bluetooth for pads")
+            }
             return 0
         }
 
@@ -101,7 +112,7 @@ class BondedGamepadReconnecter(
         var disconnected = 0
         for (mac in allowlist) {
             val device = runCatching { adapter.getRemoteDevice(mac) }.getOrNull() ?: continue
-            if (device.bondState != BluetoothDevice.BOND_BONDED) continue
+            if (!isBonded(device)) continue
             val state = runCatching { host.getConnectionState(device) }.getOrNull()
                 ?: continue
             if (state == BluetoothProfile.STATE_DISCONNECTED) {
@@ -114,10 +125,11 @@ class BondedGamepadReconnecter(
 
         lastAttemptElapsedMs = now
         bouncesThisBoot++
+        persistBounceCounters()
         AppLog.i(
             TAG,
             "Bouncing Bluetooth ($disconnected allowlisted pad(s) disconnected; " +
-                "attempt $bouncesThisBoot/$MAX_BOUNCES_PER_BOOT)",
+                "attempt $bouncesThisBoot/${BluetoothBouncePolicy.MAX_BOUNCES_PER_BOOT})",
         )
         // One PServer transaction: disable, wait for pads that are already on to be pageable, enable.
         val ok = shell.exec(
@@ -128,6 +140,24 @@ class BondedGamepadReconnecter(
             return 0
         }
         return disconnected
+    }
+
+    private fun restoreBounceCounters(nowElapsedMs: Long) {
+        val storedLast = prefs.getLong(KEY_LAST_ATTEMPT_ELAPSED, 0L)
+        val storedBounces = prefs.getInt(KEY_BOUNCES_THIS_BOOT, 0)
+        val (last, bounces) = BluetoothBouncePolicy.resolveCounters(nowElapsedMs, storedLast, storedBounces)
+        if (last != lastAttemptElapsedMs || bounces != bouncesThisBoot) {
+            lastAttemptElapsedMs = last
+            bouncesThisBoot = bounces
+            persistBounceCounters()
+        }
+    }
+
+    private fun persistBounceCounters() {
+        prefs.edit()
+            .putLong(KEY_LAST_ATTEMPT_ELAPSED, lastAttemptElapsedMs)
+            .putInt(KEY_BOUNCES_THIS_BOOT, bouncesThisBoot)
+            .apply()
     }
 
     private fun ensureHidProxy(adapter: BluetoothAdapter) {
@@ -175,6 +205,12 @@ class BondedGamepadReconnecter(
             PackageManager.PERMISSION_GRANTED
     }
 
+    @SuppressLint("MissingPermission")
+    private fun isBonded(device: BluetoothDevice): Boolean {
+        if (!hasConnectPermission()) return false
+        return runCatching { device.bondState }.getOrNull() == BluetoothDevice.BOND_BONDED
+    }
+
     private fun adapterOrNull(): BluetoothAdapter? =
         appContext.getSystemService(BluetoothManager::class.java)?.adapter
 
@@ -182,8 +218,8 @@ class BondedGamepadReconnecter(
         private const val TAG = "BondedGamepadReconnect"
         private const val PREFS = "known_bt_pads"
         private const val KEY_ALLOWLIST = "allowlist_macs"
-        private const val MIN_INTERVAL_MS = 45_000L
-        private const val MAX_BOUNCES_PER_BOOT = 3
+        private const val KEY_LAST_ATTEMPT_ELAPSED = "last_bounce_elapsed"
+        private const val KEY_BOUNCES_THIS_BOOT = "bounces_this_boot"
         private const val PROFILE_HID_HOST = 4
 
         /** `uniq/e4:17:…` or a raw MAC → canonical `AA:BB:…` or null. */

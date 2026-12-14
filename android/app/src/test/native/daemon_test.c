@@ -429,12 +429,151 @@ static void control_parses_monitor_commands(void) {
     int fds[2];
     CHECK(pipe(fds) == 0);
     fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    enum control_command cmds[8];
     (void)!write(fds[1], "monitor on\n", 11);
-    CHECK(drain_control(fds[0]) == CONTROL_MONITOR_ON);
+    CHECK(drain_control(fds[0], cmds, 8) == 1);
+    CHECK(cmds[0] == CONTROL_MONITOR_ON);
     (void)!write(fds[1], "monitor off\n", 12);
-    CHECK(drain_control(fds[0]) == CONTROL_MONITOR_OFF);
+    CHECK(drain_control(fds[0], cmds, 8) == 1);
+    CHECK(cmds[0] == CONTROL_MONITOR_OFF);
     close(fds[0]);
     close(fds[1]);
+}
+
+static void control_drains_every_queued_line(void) {
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    enum control_command cmds[8];
+    (void)!write(fds[1], "reload\ncapture button\nmonitor on\n", 33);
+    CHECK(drain_control(fds[0], cmds, 8) == 3);
+    CHECK(cmds[0] == CONTROL_RELOAD);
+    CHECK(cmds[1] == CONTROL_CAPTURE_BUTTON);
+    CHECK(cmds[2] == CONTROL_MONITOR_ON);
+    close(fds[0]);
+    close(fds[1]);
+}
+
+static void config_refuses_an_oversized_file(void) {
+    char path[] = "/tmp/daemon_cfg_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    char chunk[1024];
+    memset(chunk, 'x', sizeof(chunk));
+    for (int i = 0; i < 9; i++) {
+        CHECK(write(fd, chunk, sizeof(chunk)) == (ssize_t)sizeof(chunk));
+    }
+    close(fd);
+    struct config current = {.generation = 1};
+    struct config out = current;
+    CHECK(parse_config(path, &current, &out) != 0);
+    unlink(path);
+}
+
+static void config_parses_a_valid_document(void) {
+    char path[] = "/tmp/daemon_cfg_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    const char *json =
+        "{\"generation\":7,\"home_as_back\":true,\"combo_hold_kill_app\":false,"
+        "\"virtual_mouse\":1,\"bindings\":[[0,304,0,0,305,0],[1,0,1,1,1,-1]]}";
+    CHECK(write(fd, json, strlen(json)) == (ssize_t)strlen(json));
+    close(fd);
+    struct config current = {0};
+    struct config out = {0};
+    CHECK(parse_config(path, &current, &out) == 0);
+    CHECK(out.generation == 7);
+    CHECK(out.home_as_back == 1);
+    CHECK(out.combo_hold_kill_app == 0);
+    CHECK(out.virtual_mouse == 1);
+    CHECK(out.binding_count == 2);
+    CHECK(out.bindings[0].source_code == 304 && out.bindings[0].target_code == 305);
+    CHECK(out.bindings[1].source_dir == 1 && out.bindings[1].target_dir == -1);
+    unlink(path);
+}
+
+static void a_key_to_key_mapping_releases_on_replace(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    struct binding b = {BIND_KEY, BTN_SOUTH, 0, BIND_KEY, BTN_EAST, 0};
+    mapping_load(&s.mapping, &b, 1);
+    s.key_down[BTN_EAST] = 1;
+
+    struct config next = {.generation = 2, .binding_count = 0};
+    apply_config(&s, &next);
+
+    struct input_event out[4];
+    int n = read_target(out, 4);
+    CHECK(n == 2);
+    CHECK(out[0].type == EV_KEY && out[0].code == BTN_EAST && out[0].value == 0);
+    CHECK(s.key_down[BTN_EAST] == 0);
+}
+
+static void capture_releases_mapping_holds(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    struct binding b = trigger_to_button();
+    mapping_load(&s.mapping, &b, 1);
+    s.mapping.pressed[0] = 1;
+    s.key_down[BTN_TR] = 1;
+
+    release_mapping_holds(&s);
+
+    struct input_event out[4];
+    int n = read_target(out, 4);
+    CHECK(n == 2);
+    CHECK(out[0].type == EV_KEY && out[0].code == BTN_TR && out[0].value == 0);
+    CHECK(s.key_down[BTN_TR] == 0);
+}
+
+static void hidden_state_round_trips_mode_fields(void) {
+    char path[] = "/tmp/daemon_hidden_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    close(fd);
+    unlink(path);
+
+    struct hidden_node nodes[1];
+    memset(nodes, 0, sizeof(nodes));
+    snprintf(nodes[0].path, sizeof(nodes[0].path), "/dev/input/event9");
+    nodes[0].rdev = makedev(13, 9);
+    nodes[0].twin_vendor = 0x18d1;
+    nodes[0].mode = 0660;
+    nodes[0].uid = 0;
+    nodes[0].gid = 1004;
+    snprintf(nodes[0].selinux, sizeof(nodes[0].selinux), "u:object_r:input_device:s0");
+    nodes[0].active = 1;
+    write_hidden_state(path, nodes, 1);
+
+    FILE *f = fopen(path, "r");
+    CHECK(f != NULL);
+    char line[320];
+    CHECK(fgets(line, sizeof(line), f) != NULL);
+    fclose(f);
+    CHECK(strstr(line, "/dev/input/event9") != NULL);
+    CHECK(strstr(line, "660") != NULL);
+    CHECK(strstr(line, "u:object_r:input_device:s0") != NULL);
+    unlink(path);
+}
+
+static void multi_pad_keeps_active_hidden_after_teardown_restore(void) {
+    // teardown_slot restores then keeps still-active records. Simulate by leaving an active
+    // slot hidden entry and collecting it after marking the slot inactive the same way.
+    struct multi_pad_state state;
+    multi_pad_init(&state, 0x18d1, 0);
+    state.configured_count = 1;
+    state.slots[0].slot = 2;
+    state.slots[0].active = 0;
+    state.slots[0].hide_count = 1;
+    snprintf(state.slots[0].hidden[0].path, sizeof(state.slots[0].hidden[0].path),
+             "/dev/input/event3");
+    state.slots[0].hidden[0].rdev = makedev(13, 3);
+    state.slots[0].hidden[0].active = 1;
+
+    struct hidden_node out[4];
+    CHECK(multi_pad_collect_hidden(&state, out, 4) == 1);
+    CHECK(out[0].active == 1);
+    CHECK(strcmp(out[0].path, "/dev/input/event3") == 0);
 }
 
 static int home(struct mirror_state *s, int value) {
@@ -523,6 +662,13 @@ int main(void) {
         {"monitor echoes forwarded events", monitor_echoes_forwarded_events},
         {"monitor expires and yields to capture", monitor_expires_and_yields_to_capture},
         {"control parses monitor commands", control_parses_monitor_commands},
+        {"control drains every queued line", control_drains_every_queued_line},
+        {"config refuses an oversized file", config_refuses_an_oversized_file},
+        {"config parses a valid document", config_parses_a_valid_document},
+        {"a key-to-key mapping releases on replace", a_key_to_key_mapping_releases_on_replace},
+        {"capture releases mapping holds", capture_releases_mapping_holds},
+        {"hidden state round-trips mode fields", hidden_state_round_trips_mode_fields},
+        {"multi_pad keeps active hidden after teardown", multi_pad_keeps_active_hidden_after_teardown_restore},
         {"a short home press sends back", a_short_home_press_sends_back},
         {"a long home hold sends nothing", a_long_home_hold_sends_nothing},
         {"home passes through when the setting is off", home_passes_through_when_the_setting_is_off},

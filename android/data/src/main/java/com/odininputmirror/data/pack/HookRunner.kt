@@ -1,5 +1,6 @@
 package com.odininputmirror.data.pack
 
+import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.pack.DevicePack
 import com.odininputmirror.domain.pack.EmulatorPack
 import com.odininputmirror.domain.pack.HookAction
@@ -35,7 +36,7 @@ internal class HookRunner(
                 .filter { it.id in enabledSystemExtraIds }
                 .forEach { extra ->
                     runCatchingLog("systemExtra dock ${extra.id}") {
-                        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra)
+                        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, device)
                         runActions(extra.dockActions, device, null)
                     }
                 }
@@ -47,6 +48,7 @@ internal class HookRunner(
             }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun runUndockTransition(
         device: DevicePack,
         emulators: List<EmulatorPack>,
@@ -60,25 +62,16 @@ internal class HookRunner(
             .forEach { pack ->
                 runActions(pack.undockHooks, device, pack)
             }
-        if (systemExtrasMaster) {
-            device.systemExtras
-                .filter { it.id in enabledSystemExtraIds }
-                .forEach { extra ->
-                    runCatchingLog("systemExtra undock ${extra.id}") {
-                        SystemExtrasRestoreStore.restore(privileged, extra)
-                        runActions(extra.undockActions, device, null)
-                    }
-                }
+        // Restore every applied extra regardless of current toggles (toggles only gate dock apply).
+        // Do not re-run fixed undockActions — those pack values would overwrite the baseline.
+        runCatchingLog("systemExtra undock restoreAll") {
+            SystemExtrasRestoreStore.restoreAll(privileged, device)
         }
         runActions(device.undockHooks, device, null)
     }
 
-    fun restoreAllSystemExtras(device: DevicePack, enabledSystemExtraIds: Set<String>) {
-        device.systemExtras
-            .filter { it.id in enabledSystemExtraIds }
-            .forEach { extra ->
-                SystemExtrasRestoreStore.restore(privileged, extra)
-            }
+    fun restoreAllSystemExtras(device: DevicePack) {
+        SystemExtrasRestoreStore.restoreAll(privileged, device)
     }
 
     private fun runActions(actions: List<HookAction>, device: DevicePack, emulator: EmulatorPack?) {
@@ -86,7 +79,9 @@ internal class HookRunner(
             runCatching {
                 runOne(action, device, emulator)
             }.onFailure { failure ->
-                HookEventLog.record("FAIL ${action.type}: ${failure.message}")
+                val msg = "FAIL ${action.type}: ${failure.message}"
+                HookEventLog.record(msg)
+                AppLog.w(TAG, msg, failure)
             }
         }
     }
@@ -156,11 +151,20 @@ internal class HookRunner(
     }
 
     private fun isPackageAllowed(pkg: String, emulator: EmulatorPack?): Boolean =
-        emulator != null || pkg in allowedPackages
+        when {
+            emulator != null -> pkg == emulator.packageName
+            else -> pkg in allowedPackages
+        }
+
+    private companion object {
+        const val TAG = "HookRunner"
+    }
 }
 
 private fun runCatchingLog(label: String, block: () -> Unit) {
     runCatching(block).onFailure {
-        HookEventLog.record("FAIL $label: ${it.message}")
+        val msg = "FAIL $label: ${it.message}"
+        HookEventLog.record(msg)
+        AppLog.w("HookRunner", msg, it)
     }
 }

@@ -4,7 +4,7 @@ import com.odininputmirror.domain.model.ExtraPadSlot
 
 internal fun encodeStartedExtraPads(pads: List<ExtraPadSlot>): String =
     pads.joinToString("\n") { pad ->
-        "${pad.slot}\t${pad.source}\t${pad.hideNodes.joinToString(",")}"
+        "${pad.slot}\t${pad.source}\t${pad.hideNodes.joinToString(",")}\t${pad.sourceStableId.orEmpty()}"
     }
 
 internal fun decodeStartedExtraPads(raw: String?): List<ExtraPadSlot> {
@@ -23,7 +23,8 @@ internal fun decodeStartedExtraPads(raw: String?): List<ExtraPadSlot> {
                 ?.split(',')
                 ?.filter { it.isNotBlank() }
                 .orEmpty()
-            ExtraPadSlot(slot = slot, source = source, hideNodes = hides)
+            val stableId = parts.getOrNull(3)?.takeIf { it.isNotBlank() }
+            ExtraPadSlot(slot = slot, source = source, sourceStableId = stableId, hideNodes = hides)
         }
         .toList()
 }

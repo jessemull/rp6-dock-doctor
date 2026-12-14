@@ -5,22 +5,35 @@ on:
     tags:
       - "v*"
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 45
     permissions:
-      contents: write
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        # actions/checkout@v4.2.2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        # actions/setup-java@v4.7.1
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        # android-actions/setup-android@v3.2.2
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
 
       - name: Verify native binary sync
         run: ./scripts/check-input-mirror-sync.sh
@@ -28,6 +41,10 @@ jobs:
       - name: Unit tests
         working-directory: android
         run: ./gradlew :domain:test :data:testDebugUnitTest :app:testDebugUnitTest --no-daemon
+
+      - name: Lint
+        working-directory: android
+        run: ./gradlew :data:lintDebug :app:lintDebug --no-daemon
 
       - name: Assemble release APK
         working-directory: android
@@ -37,25 +54,65 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "${STORE_FILE:-}" ]; then
-            echo "$STORE_FILE" | base64 -d > app/release.keystore
-            printf '%s\n' \
-              "storeFile=release.keystore" \
-              "storePassword=${STORE_PASSWORD}" \
-              "keyAlias=${KEY_ALIAS}" \
-              "keyPassword=${KEY_PASSWORD}" \
-              > keystore.properties
+          set -euo pipefail
+          if [ -z "${STORE_FILE:-}" ] || [ -z "${STORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "::error::Release signing secrets are required; refusing to build an unsigned APK."
+            exit 1
           fi
+          KEYSTORE_PATH="${RUNNER_TEMP}/dock-pad-swap-release.keystore"
+          echo "$STORE_FILE" | base64 -d > "$KEYSTORE_PATH"
+          printf '%s\n' \
+            "storeFile=${KEYSTORE_PATH}" \
+            "storePassword=${STORE_PASSWORD}" \
+            "keyAlias=${KEY_ALIAS}" \
+            "keyPassword=${KEY_PASSWORD}" \
+            > keystore.properties
           ./gradlew :app:assembleRelease --no-daemon
+          rm -f keystore.properties
+          shred -u "$KEYSTORE_PATH" 2>/dev/null || rm -f "$KEYSTORE_PATH"
+
+      - name: Checksum APK
+        id: checksum
+        run: |
+          set -euo pipefail
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          (cd "$(dirname "$APK")" && sha256sum "$(basename "$APK")" > SHA256SUMS)
+          cp "$(dirname "$APK")/SHA256SUMS" ./SHA256SUMS
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        # actions/upload-artifact@v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: dock-pad-swap-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          path: |
+            ${{ steps.checksum.outputs.apk }}
+            SHA256SUMS
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        # actions/checkout@v4.2.2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Download APK artifact
+        # actions/download-artifact@v4.2.1
+        uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e
+        with:
+          name: dock-pad-swap-apk
+          path: dist
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        # softprops/action-gh-release@v2.2.1
+        uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda
         with:
-          files: android/app/build/outputs/apk/release/*.apk
+          files: dist/*
           generate_release_notes: true

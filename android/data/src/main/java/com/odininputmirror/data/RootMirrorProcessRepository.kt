@@ -34,7 +34,7 @@ internal class RootMirrorProcessRepository(
 
         // Hand the daemon its config up front so a fresh start and a hot reload read the same
         // document. The command-line flags below stay as the fallback the daemon uses when the file
-        // is missing or unreadable — they are what the e2e harness drives it with.
+        // is missing or unreadable.
         //
         // The generation comes from the request, not from a fresh read of the settings: the flags
         // below were taken from the snapshot the decision was made on, and pairing them with a newer
@@ -86,35 +86,34 @@ internal class RootMirrorProcessRepository(
                 " ===",
         )
 
-        // Only skip the launch for a daemon already mirroring THESE nodes.
-        //
-        // The old guard skipped for any live input_mirror at all, which turned a reconnect into a
-        // dead mirror: the controller comes back as a different eventN, the supervisor asks for the
-        // new one, and the guard sees the previous daemon — still alive, holding a file descriptor to
-        // a node that no longer exists — and quietly does nothing. Nobody was wrong and nothing
-        // worked. Matching on the argument list makes "already running" mean what it should, and
-        // stops the stale one so its replacement can take the grab.
-        val command = buildString {
+        // Kill any input_mirror that is not already mirroring THESE nodes, wait for it to exit,
+        // then launch. The kill-and-wait runs synchronously (shell.exec) so a later stop cannot
+        // race a backgrounded guard; only the daemon itself is backgrounded via launchDaemon.
+        // Matching is on argv source/target exactly — a substring would treat event1 as event10.
+        val guard = buildString {
             append("for p in \$(pidof input_mirror 2>/dev/null); do ")
-            // The daemon's own argv, where $1 is the binary and $2/$3 are the source and target it
-            // opened. Compared exactly rather than by pattern: a substring match would call a daemon
-            // on /dev/input/event1 a match for a request for event10.
             append("set -- \$(tr '\\0' ' ' < /proc/\$p/cmdline 2>/dev/null); ")
             append("[ \"\$2\" = ${request.source.shellQuote()} ] && ")
-            append("[ \"\$3\" = ${request.target.shellQuote()} ] && exit 0; ")
+            append("[ \"\$3\" = ${request.target.shellQuote()} ] && echo KEEP && exit 0; ")
             append("kill -TERM \$p 2>/dev/null; ")
             append("done; ")
-            // Give a daemon we just signalled time to restore what it hid and drop its grab, or the
-            // replacement races it for the EVIOCGRAB and loses.
             append("i=0; while pidof input_mirror >/dev/null 2>&1 && [ \$i -lt 20 ]; do sleep 0.1; i=\$((i+1)); done; ")
-            // Clear the previous run's pid and heartbeat only now, on the path that really launches.
-            // Doing it in the app, before the guard above, also deleted the heartbeat of the daemon
-            // the guard decides to keep — and that daemon reads a missing heartbeat as its owner
-            // telling it to leave, so the "kept" mirror shut itself down five seconds later.
-            append("rm -f ${files.pidFile.absolutePath.shellQuote()} ${files.heartbeatFile.absolutePath.shellQuote()}; ")
-            append(launch)
+            append("echo CLEAR")
         }
-        if (!shell.launchDaemon(command)) {
+        val guardResult = shell.read(guard).trim()
+        if (guardResult == "KEEP") {
+            return
+        }
+        // Clear pid/heartbeat only on the path that really launches. Clearing before the guard
+        // would delete the heartbeat of a daemon we decide to keep, and that daemon treats a
+        // missing heartbeat as "owner told me to leave".
+        if (!shell.exec(
+                "rm -f ${files.pidFile.absolutePath.shellQuote()} ${files.heartbeatFile.absolutePath.shellQuote()}",
+            )
+        ) {
+            AppLog.w("RootMirrorProcess", "Could not clear previous pid/heartbeat before launch")
+        }
+        if (!shell.launchDaemon(launch)) {
             throw IllegalStateException("PServer could not deliver the mirror launch command")
         }
     }
@@ -273,8 +272,9 @@ internal class RootMirrorProcessRepository(
         if (!heartbeatFile.exists() || heartbeatFile.length() == 0L) {
             return false
         }
-
-        return nowMillis() - heartbeatFile.lastModified() <= HEARTBEAT_STALE_MS
+        val ageMs = nowMillis() - heartbeatFile.lastModified()
+        // A future mtime (clock skew / bad write) is not "fresh" — treat it as stale.
+        return ageMs in 0L..HEARTBEAT_STALE_MS
     }
 
     private fun readProcessState(pid: Int): String? {

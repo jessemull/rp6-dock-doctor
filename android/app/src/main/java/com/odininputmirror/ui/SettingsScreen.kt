@@ -249,7 +249,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
 
             Spacer(Modifier.height(20.dp))
             Text(
-                "Docking Enhancer ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                "Dock Pad Swap ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 color = Palette.textMuted,
                 fontSize = 12.sp,
             )
@@ -286,7 +286,7 @@ private fun shareReport(context: Context, uri: Uri) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_SUBJECT, "Docking Enhancer diagnostics")
+        putExtra(Intent.EXTRA_SUBJECT, "Dock Pad Swap diagnostics")
         // ClipData too, or the read grant does not reach the app picked in the chooser.
         clipData = ClipData.newRawUri("", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

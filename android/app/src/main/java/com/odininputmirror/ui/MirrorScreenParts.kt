@@ -56,7 +56,7 @@ internal fun Header(enabled: Boolean, docked: Boolean, loading: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Docking Enhancer", color = Palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Dock Pad Swap", color = Palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             if (loading) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Palette.accent, strokeWidth = 2.dp)
             }

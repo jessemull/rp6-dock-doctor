@@ -21,9 +21,14 @@ static const int GAMEPAD_KEYS[] = {
     BTN_TL, BTN_TR, BTN_TL2, BTN_TR2,
     BTN_SELECT, BTN_START, BTN_MODE,
     BTN_THUMBL, BTN_THUMBR,
+    BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT,
 };
 
-static const int KERNEL_AXES[] = { ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ };
+static const int KERNEL_AXES[] = {
+    ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ,
+    ABS_HAT0X, ABS_HAT0Y,
+    ABS_BRAKE, ABS_GAS,
+};
 
 static const unsigned short DOCK_PAD_VENDOR = 0x2323;
 // Slot 2 → product 0x0002, slot 3 → 0x0003, slot 4 → 0x0004 (0x0001 is the virtual mouse).
@@ -62,9 +67,19 @@ static int create_uinput_gamepad(int slot, int abs_min, int abs_max) {
         struct uinput_abs_setup abs_setup;
         memset(&abs_setup, 0, sizeof(abs_setup));
         abs_setup.code = KERNEL_AXES[i];
-        abs_setup.absinfo.minimum = abs_min;
-        abs_setup.absinfo.maximum = abs_max;
-        abs_setup.absinfo.value = (abs_min + abs_max) / 2;
+        if (KERNEL_AXES[i] == ABS_HAT0X || KERNEL_AXES[i] == ABS_HAT0Y) {
+            abs_setup.absinfo.minimum = -1;
+            abs_setup.absinfo.maximum = 1;
+            abs_setup.absinfo.value = 0;
+        } else if (KERNEL_AXES[i] == ABS_BRAKE || KERNEL_AXES[i] == ABS_GAS) {
+            abs_setup.absinfo.minimum = 0;
+            abs_setup.absinfo.maximum = 1023;
+            abs_setup.absinfo.value = 0;
+        } else {
+            abs_setup.absinfo.minimum = abs_min;
+            abs_setup.absinfo.maximum = abs_max;
+            abs_setup.absinfo.value = (abs_min + abs_max) / 2;
+        }
         if (ioctl(fd, UI_ABS_SETUP, &abs_setup) < 0) {
             fprintf(stderr, "extra slot %d: UI_ABS_SETUP failed: %s\n", slot, strerror(errno));
             close(fd);
@@ -114,18 +129,22 @@ static struct extra_pad_slot *slot_by_number(struct multi_pad_state *state, int 
 
 static void teardown_slot(struct extra_pad_slot *slot) {
     if (slot->source_fd >= 0) {
-        ioctl(slot->source_fd, EVIOCGRAB, 0);
+        if (ioctl(slot->source_fd, EVIOCGRAB, 0) < 0) {
+            fprintf(stderr, "extra slot %d: EVIOCGRAB release failed: %s\n", slot->slot, strerror(errno));
+        }
         close(slot->source_fd);
         slot->source_fd = -1;
     }
     if (slot->uinput_fd >= 0) {
-        ioctl(slot->uinput_fd, UI_DEV_DESTROY);
+        if (ioctl(slot->uinput_fd, UI_DEV_DESTROY) < 0) {
+            fprintf(stderr, "extra slot %d: UI_DEV_DESTROY failed: %s\n", slot->slot, strerror(errno));
+        }
         close(slot->uinput_fd);
         slot->uinput_fd = -1;
     }
+    // Restore what we can, but keep any still-active records so the combined hidden-state write
+    // (and a later --heal) can finish the job. Clearing them here stranded pads after a failed link.
     restore_hidden_nodes(slot->hidden, slot->hide_count);
-    memset(slot->hidden, 0, sizeof(slot->hidden));
-    slot->hide_count = 0;
     slot->active = 0;
 }
 

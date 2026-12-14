@@ -23,7 +23,8 @@ class DockPadHookOrchestrator(
         fun requestMirrorStop()
     }
 
-    private val loader = PackLoader(context)
+    private val appContext = context.applicationContext
+    private val loader = PackLoader(appContext)
     private val catalog = loader.loadActionCatalog()
     private val privileged = PrivilegedHookShell(shell)
     private val runner = HookRunner(
@@ -36,7 +37,11 @@ class DockPadHookOrchestrator(
             override fun requestMirrorStop() = callbacks.requestMirrorStop()
         },
     )
-    private val packageManager = context.applicationContext.packageManager
+    private val packageManager = appContext.packageManager
+
+    init {
+        SystemExtrasRestoreStore.attach(java.io.File(appContext.filesDir, "system_extras_baselines.json"))
+    }
 
     fun devicePack(): DevicePack? = loader.loadDevicePack()
 
@@ -74,7 +79,8 @@ class DockPadHookOrchestrator(
     fun onMasterDisabled(settings: MirrorSettings) {
         val device = devicePack() ?: return
         HookEventLog.record("master off — restore")
-        runner.restoreAllSystemExtras(device, settings.enabledSystemExtraIds.toSet())
+        // Restore every applied baseline regardless of current toggles, then drop the store.
+        runner.restoreAllSystemExtras(device)
         SystemExtrasRestoreStore.clearAll()
     }
 }

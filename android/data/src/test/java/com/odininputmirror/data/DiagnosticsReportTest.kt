@@ -12,13 +12,15 @@ class DiagnosticsReportTest {
     val temp = TemporaryFolder()
 
     @Test
-    fun masksMacAddressesButKeepsTheVendorPrefix() {
+    fun masksMacAddressesIrreversibly() {
         val masked = DiagnosticsReport.maskAddresses("U: Uniq=e4:17:d8:12:34:56\nP: Phys=AA:BB:CC:01:02:03")
 
         assertFalse(masked.contains("12:34:56"))
         assertFalse(masked.contains("01:02:03"))
-        assertTrue(masked.contains("Uniq=e4:17:d8:#"))
-        assertTrue(masked.contains("Phys=AA:BB:CC:#"))
+        assertFalse(masked.contains("e4:17:d8"))
+        assertFalse(masked.contains("AA:BB:CC"))
+        assertTrue(masked.contains("Uniq=#"))
+        assertTrue(masked.contains("Phys=#"))
     }
 
     @Test
@@ -26,8 +28,8 @@ class DiagnosticsReportTest {
         val masked = DiagnosticsReport.maskAddresses("e4:17:d8:12:34:56 E4:17:D8:12:34:56 e4:17:d8:12:34:57")
             .split(" ")
 
-        assertEquals(masked[0].substringAfter('#'), masked[1].substringAfter('#'))
-        assertTrue(masked[0].substringAfter('#') != masked[2].substringAfter('#'))
+        assertEquals(masked[0], masked[1])
+        assertTrue(masked[0] != masked[2])
     }
 
     @Test

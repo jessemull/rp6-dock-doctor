@@ -1,5 +1,6 @@
 #include "capture.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
@@ -23,11 +24,17 @@ static void capture_emit(const struct capture *c, const char *line) {
     }
     int fd = open(c->log_path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
     if (fd < 0) {
+        fprintf(stderr, "capture: cannot open %s: %s\n", c->log_path, strerror(errno));
         return;
     }
-    (void)!write(fd, line, strlen(line));
+    size_t len = strlen(line);
+    if (write(fd, line, len) != (ssize_t)len) {
+        fprintf(stderr, "capture: write %s: %s\n", c->log_path, strerror(errno));
+    }
     close(fd);
-    chmod(c->log_path, 0644);
+    if (chmod(c->log_path, 0644) != 0) {
+        fprintf(stderr, "capture: chmod %s: %s\n", c->log_path, strerror(errno));
+    }
 }
 
 void capture_begin(struct capture *c, enum capture_want want, long long now_ms) {

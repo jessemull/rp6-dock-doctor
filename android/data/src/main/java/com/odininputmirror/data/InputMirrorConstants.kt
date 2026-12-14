@@ -78,8 +78,9 @@ internal const val KEY_PROFILE_PREFIX = "profile_v1_"
 
 internal const val STARTING_GRACE_MS = 1500L
 internal const val HEARTBEAT_STALE_MS = 5000L
-// Line prefix the daemon uses to acknowledge the config it is actually running. Line 1 of the
-// heartbeat stays the timestamp the liveness check reads; everything after is "key value" pairs.
+// Line prefix the daemon uses to acknowledge the config it is actually running. Liveness uses the
+// heartbeat file's mtime (and non-emptiness), not line 1; the body still carries a timestamp then
+// "key value" pairs such as generation.
 internal const val GENERATION_PREFIX = "generation "
 // Commands the control fifo carries. It is a channel rather than a signal precisely so that the
 // mapping wizard's capture steps could join it without any new machinery.

@@ -36,9 +36,12 @@ object ModeController {
         PadMode.Pending, null -> false to false
     }
 
-    /** Swaps a persisted manual override between TV pad and handheld; used by the QS tile and toggle intent. */
-    fun toggledManualOverride(current: PadMode?): PadMode = when (current) {
-        PadMode.TvPad -> PadMode.Handheld
-        else -> PadMode.TvPad
+    /**
+     * Manual override after a toggle from the *effective* mode (tile / in-app), not the stored
+     * override. TV/Pending → force handheld; handheld → force TV pad.
+     */
+    fun toggledManualOverride(effectiveMode: PadMode): PadMode = when (effectiveMode) {
+        PadMode.TvPad, PadMode.Pending -> PadMode.Handheld
+        PadMode.Handheld -> PadMode.TvPad
     }
 }

@@ -62,7 +62,7 @@ internal fun UnsupportedDeviceDialog(serviceUnresponsive: Boolean) {
                         "responding. This can happen on some firmware versions."
                 } else {
                     "This app needs the built-in PServer service that ships on handhelds like the AYN " +
-                        "Odin 2 family. Your device doesn't have it, so the dock mirror can't run here."
+                        "Retroid Pocket 6 (stock PServerBinder). Your device doesn't have it, so the dock mirror can't run here."
                 },
                 color = Palette.textSecondary,
                 fontSize = 14.sp,

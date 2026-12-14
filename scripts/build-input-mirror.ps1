@@ -11,14 +11,29 @@ if ($Sources.Count -eq 0) {
 $AssetDir = Join-Path $Root "android/app/src/main/assets/input_mirror"
 $Output = Join-Path $AssetDir "input_mirror"
 
+# Recorded NDK that produced the committed arm64 binary (see docs/TECHNICAL.md).
+$ExpectedNdkRevision = "28.2.13676358"
+
 if (-not $env:ANDROID_NDK_HOME) {
-    $Candidate = Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\ndk" -Directory -ErrorAction SilentlyContinue |
-        Sort-Object { try { [version]$_.Name } catch { [version]"0.0" } } -Descending | Select-Object -First 1
-    if ($null -eq $Candidate) {
-        throw "ANDROID_NDK_HOME is not set and no NDK was found under $env:LOCALAPPDATA\Android\Sdk\ndk"
+    $NdkRoot = "$env:LOCALAPPDATA\Android\Sdk\ndk"
+    $Preferred = Join-Path $NdkRoot $ExpectedNdkRevision
+    if (Test-Path $Preferred) {
+        $env:ANDROID_NDK_HOME = $Preferred
+        Write-Host "Using NDK $ExpectedNdkRevision"
+    } else {
+        $Candidate = Get-ChildItem $NdkRoot -Directory -ErrorAction SilentlyContinue |
+            Sort-Object { try { [version]$_.Name } catch { [version]"0.0" } } -Descending | Select-Object -First 1
+        if ($null -eq $Candidate) {
+            throw "ANDROID_NDK_HOME is not set and no NDK was found under $NdkRoot"
+        }
+        $env:ANDROID_NDK_HOME = $Candidate.FullName
+        Write-Host "Using NDK $($Candidate.Name)"
     }
-    $env:ANDROID_NDK_HOME = $Candidate.FullName
-    Write-Host "Using NDK $($Candidate.Name)"
+}
+
+$NdkBasename = Split-Path $env:ANDROID_NDK_HOME -Leaf
+if ($NdkBasename -ne $ExpectedNdkRevision) {
+    Write-Warning "NDK is $NdkBasename; committed daemon was built with $ExpectedNdkRevision (r28c). Set ANDROID_NDK_HOME to that revision for a matching hash."
 }
 
 $Clang = Join-Path $env:ANDROID_NDK_HOME "toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android23-clang.cmd"

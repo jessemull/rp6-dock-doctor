@@ -78,10 +78,24 @@ void hide_node(const char *path, struct hidden_node *slot, unsigned short expect
         close(probe);
         return;
     }
-    close(probe);
-
     slot->rdev = st.st_rdev;
     slot->twin_vendor = expected_vendor;
+    slot->mode = st.st_mode & 0777;
+    slot->uid = st.st_uid;
+    slot->gid = st.st_gid;
+    slot->selinux[0] = '\0';
+    ssize_t label_len = fgetxattr(probe, "security.selinux", slot->selinux, sizeof(slot->selinux) - 1);
+    if (label_len > 0) {
+        slot->selinux[label_len] = '\0';
+        // Drop a trailing NUL the kernel sometimes includes in the attribute value length.
+        if (slot->selinux[label_len - 1] == '\0') {
+            /* already terminated */
+        }
+    } else {
+        slot->selinux[0] = '\0';
+    }
+    close(probe);
+
     if (unlink(path) == 0) {
         slot->active = 1;
     } else {
@@ -196,16 +210,28 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count) {
             continue;
         }
         unlink(tmp);
-        if (mknod(tmp, S_IFCHR | 0666, n->rdev) != 0) {
+        // Prefer the mode/owner/label recorded at hide time. Older state files leave these zeroed;
+        // fall back to 0660 root:input (typical for /dev/input/event*) rather than world-writable 0666.
+        mode_t mode = (n->mode != 0) ? (n->mode & 0777) : 0660;
+        uid_t uid = n->uid;  // 0 is a valid recorded root uid
+        gid_t gid = (n->mode != 0 || n->gid != 0) ? n->gid : 1004;  // input
+        if (n->mode == 0 && n->uid == 0 && n->gid == 0 && n->selinux[0] == '\0') {
+            uid = 0;
+            gid = 1004;
+        }
+        const char *label = (n->selinux[0] != '\0') ? n->selinux : ctx;
+        if (mknod(tmp, S_IFCHR | mode, n->rdev) != 0) {
             fprintf(stderr, "restore: mknod for %s failed: %s\n", n->path, strerror(errno));
             continue;
         }
-        if (chown(tmp, 0, 1004) != 0) {  // root:input
+        if (chown(tmp, uid, gid) != 0) {
             // Non-fatal: EventHub can still open a root-owned node; log and continue.
             fprintf(stderr, "restore: chown %s: %s\n", n->path, strerror(errno));
         }
-        chmod(tmp, 0666);
-        if (setxattr(tmp, "security.selinux", ctx, strlen(ctx) + 1, 0) != 0) {
+        if (chmod(tmp, mode) != 0) {
+            fprintf(stderr, "restore: chmod %s: %s\n", n->path, strerror(errno));
+        }
+        if (setxattr(tmp, "security.selinux", label, strlen(label) + 1, 0) != 0) {
             fprintf(stderr, "restore: setxattr %s: %s\n", n->path, strerror(errno));
         }
         if (link(tmp, n->path) != 0) {
@@ -224,23 +250,52 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count) {
 
 // Persist which nodes we have hidden (path, device number and twin vendor, one per line) so a crashed or KILL'd
 // session — which never runs restore_hidden_nodes — can be healed later. Rewritten each time the
-// hidden set changes; cleared on clean exit.
+// hidden set changes; cleared on clean exit. Written via a temp file + rename so a crash mid-write
+// cannot leave a truncated state file that strands a controller.
 void write_hidden_state(const char *path, const struct hidden_node *nodes, int count) {
     if (path == NULL) {
         return;
     }
-    FILE *f = fopen(path, "w");
+    char tmp[320];
+    int written = snprintf(tmp, sizeof(tmp), "%s.tmp.%d", path, (int)getpid());
+    if (written < 0 || (size_t)written >= sizeof(tmp)) {
+        fprintf(stderr, "hidden-state: path too long for atomic write: %s\n", path);
+        return;
+    }
+    FILE *f = fopen(tmp, "w");
     if (f == NULL) {
+        fprintf(stderr, "hidden-state: cannot write %s: %s\n", tmp, strerror(errno));
         return;
     }
     for (int i = 0; i < count; i++) {
         if (nodes[i].active) {
-            fprintf(f, "%s %u %u %x\n", nodes[i].path, major(nodes[i].rdev), minor(nodes[i].rdev),
-                    (unsigned int)nodes[i].twin_vendor);
+            // path maj min twin mode uid gid selinux — selinux may be "-" when unknown.
+            const char *label = nodes[i].selinux[0] != '\0' ? nodes[i].selinux : "-";
+            fprintf(f, "%s %u %u %x %o %u %u %s\n", nodes[i].path, major(nodes[i].rdev),
+                    minor(nodes[i].rdev), (unsigned int)nodes[i].twin_vendor,
+                    (unsigned int)(nodes[i].mode & 0777), (unsigned int)nodes[i].uid,
+                    (unsigned int)nodes[i].gid, label);
         }
     }
-    fclose(f);
-    chmod(path, 0644);
+    if (fflush(f) != 0) {
+        fprintf(stderr, "hidden-state: fflush %s: %s\n", tmp, strerror(errno));
+        fclose(f);
+        unlink(tmp);
+        return;
+    }
+    if (fclose(f) != 0) {
+        fprintf(stderr, "hidden-state: fclose %s: %s\n", tmp, strerror(errno));
+        unlink(tmp);
+        return;
+    }
+    if (rename(tmp, path) != 0) {
+        fprintf(stderr, "hidden-state: rename %s -> %s: %s\n", tmp, path, strerror(errno));
+        unlink(tmp);
+        return;
+    }
+    if (chmod(path, 0644) != 0) {
+        fprintf(stderr, "hidden-state: chmod %s: %s\n", path, strerror(errno));
+    }
 }
 
 // Only an evdev node is ever hidden, so only one may be recreated. The state file sits in the app's
@@ -276,21 +331,35 @@ void restore_from_state_file(const char *path) {
     if (f == NULL) {
         return;
     }
-    struct hidden_node nodes[MAX_HIDE_NODES];
+    struct hidden_node nodes[MAX_HIDDEN_STATE_NODES];
     memset(nodes, 0, sizeof(nodes));
     int count = 0;
     char line[320];
-    while (count < MAX_HIDE_NODES && fgets(line, sizeof(line), f) != NULL) {
+    while (count < MAX_HIDDEN_STATE_NODES && fgets(line, sizeof(line), f) != NULL) {
         char parsed[256];
         unsigned int maj = 0;
         unsigned int min = 0;
         unsigned int twin_vendor = 0;
-        // The fourth field is newer than the format; a line without it reads as "vendor unknown".
-        if (sscanf(line, "%255s %u %u %x", parsed, &maj, &min, &twin_vendor) >= 3 &&
-            is_restorable_input_node(parsed, maj)) {
+        unsigned int mode = 0;
+        unsigned int uid = 0;
+        unsigned int gid = 0;
+        char selinux[64];
+        selinux[0] = '\0';
+        // Newer lines carry mode/uid/gid/selinux; older lines (3–4 fields) keep restore fallbacks.
+        int fields = sscanf(line, "%255s %u %u %x %o %u %u %63s", parsed, &maj, &min, &twin_vendor,
+                            &mode, &uid, &gid, selinux);
+        if (fields >= 3 && is_restorable_input_node(parsed, maj)) {
             snprintf(nodes[count].path, sizeof(nodes[count].path), "%s", parsed);
             nodes[count].rdev = makedev(maj, min);
             nodes[count].twin_vendor = (unsigned short)twin_vendor;
+            if (fields >= 7) {
+                nodes[count].mode = (mode_t)mode;
+                nodes[count].uid = (uid_t)uid;
+                nodes[count].gid = (gid_t)gid;
+            }
+            if (fields >= 8 && selinux[0] != '\0' && strcmp(selinux, "-") != 0) {
+                snprintf(nodes[count].selinux, sizeof(nodes[count].selinux), "%s", selinux);
+            }
             nodes[count].active = 1;
             count++;
         }

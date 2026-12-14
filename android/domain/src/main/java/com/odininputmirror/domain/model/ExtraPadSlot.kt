@@ -5,5 +5,7 @@ data class ExtraPadSlot(
     val slot: Int,
     val source: String,
     val sourceGuid: String? = null,
+    /** Stable pad identity (uniq/MAC or USB serial). Preferred over [source] for reconnect matching. */
+    val sourceStableId: String? = null,
     val hideNodes: List<String> = emptyList(),
 )
