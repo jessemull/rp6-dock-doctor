@@ -94,7 +94,23 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     }
 
     if (wizardOpen) {
+        var returningUser by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            val graph = com.odininputmirror.data.InputMirrorGraph.of(
+                appContext,
+                forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
+            )
+            returningUser = withContext(Dispatchers.IO) {
+                graph.settingsRepository.getSettings().setupCompleted
+            }
+        }
         SetupWizardScreen(
+            returningUser = returningUser,
+            masterEnabled = state.masterEnabled,
+            autoMirrorEnabled = state.autoMirrorEnabled,
+            busy = state.busy,
+            onMasterChange = settingsViewModel::setMasterEnabled,
+            onAutoMirrorChange = viewModel::toggleAutoMirrorEnabled,
             onOpenPlayers = {
                 wizardOpen = false
                 railTab = RailTab.Controllers.name
