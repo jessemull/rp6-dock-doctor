@@ -35,4 +35,11 @@ object BluetoothBouncePolicy {
         if (nowElapsedMs - lastAttemptElapsedMs < minIntervalMs) return false
         return true
     }
+
+    /**
+     * Bounce only when every allowlisted pad we could read is HID-disconnected.
+     * One pad on and another off must not restart the adapter — that drops the live pad.
+     */
+    fun shouldBounce(connectedOrConnecting: Int, disconnected: Int): Boolean =
+        connectedOrConnecting == 0 && disconnected > 0
 }

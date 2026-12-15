@@ -12,10 +12,10 @@ data class Migrated(val profile: UserProfile?, val remaps: Remaps, val lost: Int
 /**
  * Carry a mapping saved by the old editor into the new model, once.
  *
- * A seeded mapping was only ever a copy of the database, which is now consulted live: dropped (null).
+ * A seeded mapping is dropped (`null`) — only non-seeded saved tables are migrated.
  * Otherwise the old table is read as what it most likely was. On a node that already speaks the
- * internal pad's layout nothing needed fixing, so each binding was a preference and becomes a remap.
- * Anywhere else it was a hardware fix and becomes a user profile over the node the daemon reads. A
+ * internal pad's layout each binding is treated as a preference and becomes a remap. Anywhere else
+ * it becomes a user profile over the node the daemon reads. A
  * stick survives only as both halves of one axis; anything else inexpressible is counted, not guessed.
  */
 fun migrateLegacy(

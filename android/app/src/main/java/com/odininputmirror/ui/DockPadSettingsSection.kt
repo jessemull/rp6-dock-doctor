@@ -35,7 +35,7 @@ internal fun DockPadSettingsSection(
             title = "Master enable",
             description = "When off, the supervisor stands down completely (stock behavior).",
             checked = state.masterEnabled,
-            enabled = !state.busy,
+            enabled = true,
             onCheckedChange = onMasterEnabled,
         )
         Spacer(Modifier.height(10.dp))
@@ -43,7 +43,7 @@ internal fun DockPadSettingsSection(
             title = "System extras",
             description = "RP6 props/settings from the device pack (restored on undock).",
             checked = state.systemExtrasEnabled,
-            enabled = !state.busy && state.masterEnabled,
+            enabled = state.masterEnabled,
             onCheckedChange = onSystemExtrasMaster,
         )
         state.systemExtras.forEach { extra ->
@@ -52,7 +52,7 @@ internal fun DockPadSettingsSection(
                 title = extra.label,
                 description = extra.description,
                 checked = extra.id in state.enabledSystemExtraIds,
-                enabled = !state.busy && state.masterEnabled && state.systemExtrasEnabled,
+                enabled = state.masterEnabled && state.systemExtrasEnabled,
                 onCheckedChange = { onToggleSystemExtra(extra.id, it) },
             )
         }
@@ -60,13 +60,13 @@ internal fun DockPadSettingsSection(
 
     Spacer(Modifier.height(16.dp))
     SettingsSection(title = "Debounce", description = "Delay after display events before hooks react.") {
-        DebounceStepperRow("Connect (ms)", state.connectDebounceMs, state.busy || !state.masterEnabled, 50L, onConnectDebounce)
+        DebounceStepperRow("Connect (ms)", state.connectDebounceMs, !state.masterEnabled, 50L, onConnectDebounce)
         Spacer(Modifier.height(8.dp))
-        DebounceStepperRow("Disconnect (ms)", state.disconnectDebounceMs, state.busy || !state.masterEnabled, 50L, onDisconnectDebounce)
+        DebounceStepperRow("Disconnect (ms)", state.disconnectDebounceMs, !state.masterEnabled, 50L, onDisconnectDebounce)
     }
 
     Spacer(Modifier.height(16.dp))
-    SettingsSection(title = "Pad priority", description = "Order for slot assignment (P1–P4).") {
+    SettingsSection(title = "Pad priority", description = "Order for slot assignment (P2–P4).") {
         if (state.padPriorityLabels.isEmpty()) {
             SettingsHint("Connect external pads while docked to build the list.")
         } else {
@@ -87,11 +87,11 @@ internal fun DockPadSettingsSection(
             title = "Rumble enabled",
             description = "While TV pad and mirror are running.",
             checked = state.rumbleEnabled,
-            enabled = !state.busy && state.masterEnabled,
+            enabled = state.masterEnabled,
             onCheckedChange = onRumbleEnabled,
         )
         Spacer(Modifier.height(8.dp))
-        StrengthStepperRow(state.rumbleStrength, !state.busy && state.masterEnabled && state.rumbleEnabled, onRumbleStrength)
+        StrengthStepperRow(state.rumbleStrength, state.masterEnabled && state.rumbleEnabled, onRumbleStrength)
         Spacer(Modifier.height(10.dp))
         SettingsButton("Test rumble on source", Palette.accentSoft, onTestRumble)
     }
@@ -107,7 +107,7 @@ internal fun DockPadSettingsSection(
                     title = emu.displayName,
                     description = emu.packageName,
                     checked = emu.packageName in state.hookPackageNames,
-                    enabled = !state.busy && state.masterEnabled,
+                    enabled = state.masterEnabled,
                     onCheckedChange = { onToggleEmulatorHook(emu.packageName, it) },
                 )
             }

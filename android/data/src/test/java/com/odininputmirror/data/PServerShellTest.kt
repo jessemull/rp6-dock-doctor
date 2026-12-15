@@ -12,9 +12,12 @@ class PServerShellTest {
     @get:Rule
     val temp = TemporaryFolder()
 
+    private fun testShell(pserver: PServerTransactor) =
+        PServerShell(filesDir = temp.root, pserver = pserver, readStagingDir = temp.root)
+
     @Test
     fun readReturnsThisCallsOwnOutput() {
-        val shell = PServerShell(temp.root, FakeTransactor { inner -> "OUT:$inner" })
+        val shell = testShell(FakeTransactor { inner -> "OUT:$inner" })
 
         assertEquals("OUT:hello", shell.read("hello"))
         assertEquals("OUT:world", shell.read("world"))
@@ -23,7 +26,7 @@ class PServerShellTest {
     @Test
     fun eachReadUsesAUniqueStagingFile() {
         val fake = FakeTransactor { "x" }
-        val shell = PServerShell(temp.root, fake)
+        val shell = testShell(fake)
 
         shell.read("a"); shell.read("b"); shell.read("c")
 
@@ -34,7 +37,7 @@ class PServerShellTest {
 
     @Test
     fun readReturnsEmptyWhenTransactFails() {
-        val shell = PServerShell(temp.root, FakeTransactor(succeed = false) { "unwritten" })
+        val shell = testShell(FakeTransactor(succeed = false) { "unwritten" })
 
         assertEquals("", shell.read("cmd"))
     }
@@ -44,7 +47,7 @@ class PServerShellTest {
         // The exact regression: with the old shared staging file a failed transact left the previous
         // call's content in place and read() returned it as if fresh. Unique files make it "" instead.
         val fake = FakeTransactor { "FIRST" }
-        val shell = PServerShell(temp.root, fake)
+        val shell = testShell(fake)
 
         assertEquals("FIRST", shell.read("cmd1"))
         fake.succeed = false
@@ -53,18 +56,18 @@ class PServerShellTest {
 
     @Test
     fun readDeletesItsStagingFile() {
-        val shell = PServerShell(temp.root, FakeTransactor { "data" })
+        val shell = testShell(FakeTransactor { "data" })
 
         shell.read("cmd")
 
-        val leftovers = temp.root.listFiles { f -> f.name.startsWith("pserver_read_") } ?: emptyArray()
+        val leftovers = temp.root.listFiles { f -> f.name.startsWith("dockpadswap_pserver_") } ?: emptyArray()
         assertTrue("staging files should be cleaned up, found ${leftovers.map { it.name }}", leftovers.isEmpty())
     }
 
     @Test
     fun launchDaemonBackgroundsTheScriptAndWaitsForTheProcess() {
         val fake = FakeTransactor { "" }
-        val shell = PServerShell(temp.root, fake)
+        val shell = testShell(fake)
 
         assertTrue(shell.launchDaemon("nice -n -20 /data/bin/input_mirror /dev/input/event9 /dev/input/event2"))
 

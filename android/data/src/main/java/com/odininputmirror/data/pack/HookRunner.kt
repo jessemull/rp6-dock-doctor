@@ -109,14 +109,20 @@ internal class HookRunner(
             "forceStop" -> {
                 val pkg = resolvePackage(action.packageName, emulator) ?: return
                 if (!isPackageAllowed(pkg, emulator)) return
-                privileged.forceStop(pkg)
-                HookEventLog.record("forceStop $pkg")
+                if (privileged.forceStop(pkg)) {
+                    HookEventLog.record("forceStop $pkg")
+                } else {
+                    HookEventLog.record("FAIL forceStop $pkg")
+                }
             }
             "launch" -> {
                 val pkg = resolvePackage(action.packageName, emulator) ?: return
                 if (!isPackageAllowed(pkg, emulator)) return
-                privileged.launch(pkg)
-                HookEventLog.record("launch $pkg")
+                if (privileged.launch(pkg)) {
+                    HookEventLog.record("launch $pkg")
+                } else {
+                    HookEventLog.record("FAIL launch $pkg")
+                }
             }
             "setprop" -> {
                 val key = action.key ?: return

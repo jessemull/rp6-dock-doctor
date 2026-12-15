@@ -595,6 +595,30 @@ static void capture_releases_mapping_holds(void) {
     CHECK(s.key_down[BTN_TR] == 0);
 }
 
+static int persist_always_fail(void *ctx) {
+    (void)ctx;
+    return 0;
+}
+
+static void write_hidden_state_reports_failure(void) {
+    CHECK(write_hidden_state(NULL, NULL, 0) != 0);
+}
+
+static void hide_node_skips_unlink_when_persist_fails(void) {
+    const char *path = "/dev/input/event199";
+    unlink(path);
+    if (mknod(path, S_IFCHR | 0660, makedev(13, 199)) != 0) {
+        fprintf(stderr, "  SKIP hide_node persist test (mknod %s): %s\n", path, strerror(errno));
+        return;
+    }
+    struct hidden_node slot;
+    dev_t own = makedev(13, 199);
+    hide_node(path, &slot, 0, own, 0, persist_always_fail, NULL);
+    CHECK(access(path, F_OK) == 0);
+    CHECK(slot.active == 0);
+    unlink(path);
+}
+
 static void hidden_state_round_trips_mode_fields(void) {
     char path[] = "/tmp/daemon_hidden_XXXXXX";
     int fd = mkstemp(path);
@@ -612,7 +636,7 @@ static void hidden_state_round_trips_mode_fields(void) {
     nodes[0].gid = 1004;
     snprintf(nodes[0].selinux, sizeof(nodes[0].selinux), "u:object_r:input_device:s0");
     nodes[0].active = 1;
-    write_hidden_state(path, nodes, 1);
+    CHECK(write_hidden_state(path, nodes, 1) == 0);
 
     FILE *f = fopen(path, "r");
     CHECK(f != NULL);
@@ -764,6 +788,8 @@ int main(void) {
         {"extra slot rejects a partial number", extra_slot_rejects_a_partial_number},
         {"a key-to-key mapping releases on replace", a_key_to_key_mapping_releases_on_replace},
         {"capture releases mapping holds", capture_releases_mapping_holds},
+        {"write_hidden_state reports failure", write_hidden_state_reports_failure},
+        {"hide_node skips unlink when persist fails", hide_node_skips_unlink_when_persist_fails},
         {"hidden state round-trips mode fields", hidden_state_round_trips_mode_fields},
         {"multi_pad keeps active hidden after teardown", multi_pad_keeps_active_hidden_after_teardown_restore},
         {"a short home press sends back", a_short_home_press_sends_back},

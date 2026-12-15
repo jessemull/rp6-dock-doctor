@@ -54,9 +54,9 @@ struct config {
 };
 
 /**
- * Read and parse the config, leaving `out` untouched unless the whole document is good. Values the
- * document omits fall back to `current`, so a partial config is a change to what it names and
- * nothing else. `generation` is mandatory: it is what makes a half-written or foreign file fail
+ * Read and parse the config, leaving `out` untouched unless the whole document is good. Omitted
+ * booleans fall back to `current`; an omitted or empty `bindings` array clears the table. `generation`
+ * is mandatory: it is what makes a half-written or foreign file fail
  * loudly here rather than be adopted as a set of defaults. Returns 0 on success.
  */
 int parse_config(const char *path, const struct config *current, struct config *out);

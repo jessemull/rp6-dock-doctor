@@ -92,4 +92,13 @@ class BluetoothBouncePolicyTest {
         assertNull(BondedGamepadReconnecter.macFromStableId(null))
         assertNull(BondedGamepadReconnecter.macFromStableId("  "))
     }
+
+    @Test
+    fun shouldBounceOnlyWhenEveryAllowlistedPadIsDisconnected() {
+        assertTrue(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, disconnected = 1))
+        assertTrue(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, disconnected = 2))
+        assertFalse(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 1, disconnected = 1))
+        assertFalse(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 2, disconnected = 0))
+        assertFalse(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, disconnected = 0))
+    }
 }

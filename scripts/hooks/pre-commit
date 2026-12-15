@@ -44,14 +44,31 @@ if [ -n "$binary_staged" ] && [ -n "$hash_staged" ] && [ -n "$sources_hash_stage
     # not the working tree, so a rebuild left unstaged cannot make this pass.
     actual=$(git show ":$binary" | sha256sum | cut -d' ' -f1)
     recorded=$(git show ":$hash_file" | tr -d '[:space:]')
-    if [ "$actual" = "$recorded" ]; then
-        exit 0
+    if [ "$actual" != "$recorded" ]; then
+        echo "pre-commit: the staged input_mirror does not match its staged hash." >&2
+        echo "  recorded $recorded" >&2
+        echo "  actual   $actual" >&2
+        echo "Rebuild with scripts/build-input-mirror.sh (or .ps1) and stage the binary and both hashes." >&2
+        exit 1
     fi
-    echo "pre-commit: the staged input_mirror does not match its staged hash." >&2
-    echo "  recorded $recorded" >&2
-    echo "  actual   $actual" >&2
-    echo "Rebuild with scripts/build-input-mirror.sh (or .ps1) and stage the binary and both hashes." >&2
-    exit 1
+    # Content-only digest of ALL indexed native sources (sorted per-file hashes, no paths),
+    # matching scripts/build-input-mirror.sh — not only the files touched in this commit.
+    actual_sources=$(
+        {
+            git ls-files 'android/app/src/main/native/*.c' 'android/app/src/main/native/*.h' | sort | while read -r f; do
+                git show ":$f" | sha256sum | cut -d' ' -f1
+            done
+        } | sha256sum | cut -d' ' -f1
+    )
+    recorded_sources=$(git show ":$sources_hash_file" | tr -d '[:space:]')
+    if [ "$actual_sources" != "$recorded_sources" ]; then
+        echo "pre-commit: staged native sources do not match the staged sources hash." >&2
+        echo "  recorded $recorded_sources" >&2
+        echo "  actual   $actual_sources" >&2
+        echo "Rebuild with scripts/build-input-mirror.sh (or .ps1) and stage the binary and both hashes." >&2
+        exit 1
+    fi
+    exit 0
 fi
 
 echo "pre-commit: native sources changed but the daemon binary was not rebuilt." >&2

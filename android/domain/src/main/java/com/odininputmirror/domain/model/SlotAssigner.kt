@@ -111,7 +111,4 @@ object SlotAssigner {
         ordered.addAll(remaining.sortedBy { it.controllerNumber })
         return ordered
     }
-
-    private fun ControllerDevice.isSamePhysicalControllerAs(other: ControllerDevice): Boolean =
-        controllerNumber > 0 && controllerNumber == other.controllerNumber
 }

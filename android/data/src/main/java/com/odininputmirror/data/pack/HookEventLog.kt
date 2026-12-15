@@ -5,7 +5,7 @@ import java.util.ArrayDeque
 import java.util.Date
 import java.util.Locale
 
-/** Ring buffer of recent hook executions for the status UI and diagnostics export. */
+/** Ring buffer of recent hook executions for the status UI (Settings hook log). */
 object HookEventLog {
     private const val MAX = 50
     private val lock = Any()

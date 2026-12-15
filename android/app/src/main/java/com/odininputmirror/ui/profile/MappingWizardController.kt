@@ -143,9 +143,6 @@ class MappingWizardController(
         if (!_state.value.single) move { it.back(_state.value.wizard) }
     }
 
-    /** Jump to one role, for "fix this profile". */
-    fun goTo(index: Int) = move { _state.value.wizard.copy(index = index.coerceIn(0, it.steps.size), notice = null) }
-
     /** Save what has been captured so far; roles never reached are forwarded as the pad reports. */
     fun finishLeavingRest() {
         val built = wizard ?: return

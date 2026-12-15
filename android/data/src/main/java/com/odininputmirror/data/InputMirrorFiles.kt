@@ -175,8 +175,8 @@ internal class InputMirrorFiles(
     }
 
     // Everything the daemon prints. It only ever writes to stderr on something worth knowing — a
-    // node it could not open or grab, a source that went away — and that used to go to /dev/null,
-    // which left a failed mirror on someone else's hardware with no explanation at all.
+    // node it could not open or grab, a source that went away. The app keeps that stream here so a
+    // failed mirror on someone else's hardware has an explanation.
     val daemonLogFile: File
         get() = File(filesDir, "input_mirror.log")
 

@@ -79,8 +79,9 @@ class DockPadHookOrchestrator(
     fun onMasterDisabled(settings: MirrorSettings) {
         val device = devicePack() ?: return
         HookEventLog.record("master off — restore")
-        // Restore every applied baseline regardless of current toggles, then drop the store.
+        // Restore every applied baseline regardless of current toggles. restoreAll already
+        // drops only extras that wrote successfully and keeps the rest for a later retry —
+        // do not clearAll() here or a failed write loses the only copy of the baseline.
         runner.restoreAllSystemExtras(device)
-        SystemExtrasRestoreStore.clearAll()
     }
 }

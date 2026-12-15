@@ -58,6 +58,16 @@ class HookRunnerTest {
     }
 
     @Test
+    fun forceStopFailureIsLogged() {
+        shell.succeedForceStop = false
+        val device = devicePack(
+            dockHooks = listOf(HookAction("forceStop", packageName = "com.retroarch")),
+        )
+        runner.runDockTransition(device, emptyList(), setOf("com.retroarch"), emptySet(), false)
+        assertTrue(HookEventLog.snapshot().any { it.contains("FAIL forceStop com.retroarch") })
+    }
+
+    @Test
     fun emulatorForceStopIsSkippedWhenItsPackageIsNotEnabled() {
         val emulator = EmulatorPack(
             id = "ra",
@@ -115,10 +125,11 @@ class HookRunnerTest {
 
 private class RecordingHookShell : com.odininputmirror.data.MirrorShell {
     val commands = mutableListOf<String>()
+    var succeedForceStop = true
     override val isAvailable: Boolean = true
     override fun exec(command: String): Boolean {
         commands.add(command)
-        return true
+        return if (command.contains("force-stop") && !succeedForceStop) false else true
     }
 
     override fun read(command: String): String = ""

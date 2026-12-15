@@ -19,6 +19,7 @@ import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.data.pack.installedEmulatorPacks
 import com.odininputmirror.domain.model.PadPriority
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,8 +49,36 @@ data class SettingsUiState(
  * Gathering blocks on privileged reads, so it runs on the IO dispatcher and the screen only ever sees
  * "working" and then a result.
  */
-class SettingsViewModel(private val appContext: Context) : ViewModel() {
-    private val graph = InputMirrorGraph.of(appContext, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV)
+class SettingsViewModel internal constructor(
+    private val appContext: Context,
+    private val graph: InputMirrorGraph?,
+    private val testHooks: TestHooks?,
+) : ViewModel() {
+    constructor(appContext: Context) : this(
+        appContext = appContext.applicationContext,
+        graph = InputMirrorGraph.of(appContext, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV),
+        testHooks = null,
+    )
+
+    internal constructor(
+        appContext: Context,
+        testHooks: TestHooks,
+    ) : this(appContext = appContext.applicationContext, graph = null, testHooks = testHooks)
+
+    internal data class TestHooks(
+        val settingsRepository: com.odininputmirror.domain.repository.MirrorSettingsRepository,
+        val buildReport: () -> String,
+        val clearLogs: () -> Unit,
+        val wakeSupervisor: () -> Unit,
+        val loadDockPad: suspend () -> DockPadSettingsUiState,
+        val diagnosticsCacheDir: File? = null,
+        val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    )
+
+    private val settingsRepo get() =
+        checkNotNull(testHooks?.settingsRepository ?: graph?.settingsRepository)
+
+    private val ioDispatcher get() = testHooks?.ioDispatcher ?: Dispatchers.IO
 
     // Dock-pad toggles read a list, change one entry, and write it back. Two of those at once both
     // read the same list and the slower write drops the other change.
@@ -65,58 +94,59 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
         }
     }
 
-    fun setMasterEnabled(enabled: Boolean) = persist { graph.settingsRepository.setMasterEnabled(enabled) }
+    fun setMasterEnabled(enabled: Boolean) = persist { settingsRepo.setMasterEnabled(enabled) }
 
-    fun setSystemExtrasEnabled(enabled: Boolean) = persist { graph.settingsRepository.setSystemExtrasEnabled(enabled) }
+    fun setSystemExtrasEnabled(enabled: Boolean) = persist { settingsRepo.setSystemExtrasEnabled(enabled) }
 
     fun toggleSystemExtra(id: String, enabled: Boolean) = persist {
-        val settings = graph.settingsRepository.getSettings()
+        val settings = settingsRepo.getSettings()
         val next = if (enabled) {
             (settings.enabledSystemExtraIds + id).distinct()
         } else {
             settings.enabledSystemExtraIds.filter { it != id }
         }
-        graph.settingsRepository.setEnabledSystemExtraIds(next)
+        settingsRepo.setEnabledSystemExtraIds(next)
     }
 
-    fun setConnectDebounceMs(ms: Long) = persist { graph.settingsRepository.setConnectDebounceMs(ms) }
+    fun setConnectDebounceMs(ms: Long) = persist { settingsRepo.setConnectDebounceMs(ms) }
 
-    fun setDisconnectDebounceMs(ms: Long) = persist { graph.settingsRepository.setDisconnectDebounceMs(ms) }
+    fun setDisconnectDebounceMs(ms: Long) = persist { settingsRepo.setDisconnectDebounceMs(ms) }
 
-    fun setRumbleEnabled(enabled: Boolean) = persist { graph.settingsRepository.setRumbleEnabled(enabled) }
+    fun setRumbleEnabled(enabled: Boolean) = persist { settingsRepo.setRumbleEnabled(enabled) }
 
-    fun setRumbleStrength(strength: Int) = persist { graph.settingsRepository.setRumbleStrength(strength) }
+    fun setRumbleStrength(strength: Int) = persist { settingsRepo.setRumbleStrength(strength) }
 
     fun toggleEmulatorHook(packageName: String, enabled: Boolean) = persist {
-        val settings = graph.settingsRepository.getSettings()
+        val settings = settingsRepo.getSettings()
         val next = if (enabled) {
             (settings.hookPackageNames + packageName).distinct()
         } else {
             settings.hookPackageNames.filter { it != packageName }
         }
-        graph.settingsRepository.setHookPackageNames(next)
+        settingsRepo.setHookPackageNames(next)
     }
 
     fun movePadPriority(id: String, delta: Int) = persist {
-        val settings = graph.settingsRepository.getSettings()
-        val devices = graph.getConnectedDevices()
+        val settings = settingsRepo.getSettings()
+        val devices = graph?.getConnectedDevices?.invoke() ?: emptyList()
         val connectedIds = devices.mapNotNull { if (!it.isInternal) it.stableId else null }
         val ids = PadPriority.mergeIds(settings.padPriorityIds, connectedIds)
         val moved = PadPriority.move(ids, id, delta) ?: return@persist
-        graph.settingsRepository.setPadPriorityIds(moved)
+        settingsRepo.setPadPriorityIds(moved)
     }
 
     fun testRumble() = run("Rumble test failed") {
-        val settings = graph.settingsRepository.getSettings()
-        val ok = graph.rumbleBridge.triggerTestRumble(strengthPercent = settings.rumbleStrength)
+        val settings = settingsRepo.getSettings()
+        val ok = graph?.rumbleBridge?.triggerTestRumble(strengthPercent = settings.rumbleStrength) ?: false
         wakeSupervisor()
         if (ok) "Sent test rumble command to the mirror fifo." else "Mirror is not running or fifo unavailable."
     }
 
     private fun persist(action: () -> Unit) {
+        if (_state.value.working) return
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(ioDispatcher) {
                     settingsWrite.withLock { action() }
                 }
                 wakeSupervisor()
@@ -141,7 +171,15 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
     }
 
     private suspend fun refreshDockPad() {
-        val dock = withContext(Dispatchers.IO) {
+        val dock = withContext(ioDispatcher) {
+            testHooks?.loadDockPad?.invoke() ?: loadDockPadFromGraph()
+        }
+        _state.update { it.copy(dockPad = dock.copy(busy = it.working)) }
+    }
+
+    private suspend fun loadDockPadFromGraph(): DockPadSettingsUiState {
+        val graph = checkNotNull(this.graph)
+        return withContext(ioDispatcher) {
             val settings = graph.settingsRepository.getSettings()
             val devicePack = graph.packLoader.loadDevicePack()
             val installed = installedEmulatorPacks(appContext.packageManager, graph.packLoader)
@@ -177,10 +215,14 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
                 busy = false,
             )
         }
-        _state.update { it.copy(dockPad = dock.copy(busy = it.working)) }
     }
 
     private fun wakeSupervisor() {
+        val custom = testHooks?.wakeSupervisor
+        if (custom != null) {
+            custom()
+            return
+        }
         val intent = android.content.Intent(appContext, InputMirrorSupervisorService::class.java)
         appContext.startForegroundService(intent)
         MirrorStateStore.wake()
@@ -202,7 +244,7 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
         "Report ready to share: ${file.name}"
     }
 
-    /** Save a report in Downloads/DockingEnhancer, where a file manager or a PC over USB finds it. */
+    /** Save a report in Downloads/DockPadSwap, where a file manager or a PC over USB finds it. */
     fun saveToDownloads() = run("Could not save the report") {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             throw IllegalStateException("Saving to Downloads needs Android 10 or newer; use Share instead")
@@ -233,7 +275,11 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
     }
 
     fun clearLogs() = run("Could not clear the logs") {
-        graph.clearLogs()
+        if (testHooks != null) {
+            testHooks.clearLogs()
+        } else {
+            checkNotNull(graph).clearLogs()
+        }
         cacheDir().listFiles()?.forEach { it.delete() }
         AppLog.i(TAG, "Logs cleared by the user")
         "Logs cleared. Reproduce the problem, then export again."
@@ -243,7 +289,7 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
         if (_state.value.working) return
         _state.update { it.copy(working = true, dockPad = it.dockPad.copy(busy = true)) }
         viewModelScope.launch {
-            val outcome = withContext(Dispatchers.IO) { runCatching { action() } }
+            val outcome = withContext(ioDispatcher) { runCatching { action() } }
             val cancelled = outcome.exceptionOrNull()
             if (cancelled is CancellationException) throw cancelled
             _state.update {
@@ -265,9 +311,11 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
         }
     }
 
-    private fun buildReport(): String = graph.buildDiagnosticsReport(
-        "App: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}, ${appContext.packageName}",
-    )
+    private fun buildReport(): String =
+        testHooks?.buildReport?.invoke()
+            ?: checkNotNull(graph).buildDiagnosticsReport(
+                "App: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}, ${appContext.packageName}",
+            )
 
     private fun writeReportToCache(): File {
         val dir = cacheDir()
@@ -278,16 +326,17 @@ class SettingsViewModel(private val appContext: Context) : ViewModel() {
         return file
     }
 
-    private fun cacheDir(): File = File(appContext.cacheDir, CACHE_FOLDER).apply { mkdirs() }
+    private fun cacheDir(): File =
+        (testHooks?.diagnosticsCacheDir ?: File(appContext.cacheDir, CACHE_FOLDER)).apply { mkdirs() }
 
     private fun reportFileName(): String =
-        "docking-enhancer-diagnostics-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
+        "dock-pad-swap-diagnostics-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
 
     companion object {
         private const val TAG = "Settings"
         // Must match res/xml/diagnostics_paths.xml.
         private const val CACHE_FOLDER = "diagnostics"
-        private const val DOWNLOAD_FOLDER = "DockingEnhancer"
+        private const val DOWNLOAD_FOLDER = "DockPadSwap"
 
         fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")

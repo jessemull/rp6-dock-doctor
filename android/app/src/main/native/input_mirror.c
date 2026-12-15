@@ -49,10 +49,10 @@ struct hide_persist_ctx {
     const struct multi_pad_state *extras;
 };
 
-static void write_combined_hidden_state(const char *path, const struct hidden_node *primary, int primary_count,
+static int write_combined_hidden_state(const char *path, const struct hidden_node *primary, int primary_count,
                                         const struct multi_pad_state *extras) {
     if (path == NULL) {
-        return;
+        return -1;
     }
     struct hidden_node all[MAX_HIDDEN_STATE_NODES];
     int total = primary_count;
@@ -63,13 +63,14 @@ static void write_combined_hidden_state(const char *path, const struct hidden_no
         memcpy(all, primary, (size_t)total * sizeof(all[0]));
     }
     total += multi_pad_collect_hidden(extras, all + total, MAX_HIDDEN_STATE_NODES - total);
-    write_hidden_state(path, all, total);
+    return write_hidden_state(path, all, total);
 }
 
 // hide_node calls this before unlink, so a kill in that window still has a heal record.
-static void persist_hidden_progress(void *ctx) {
+static int persist_hidden_progress(void *ctx) {
     struct hide_persist_ctx *progress = ctx;
-    write_combined_hidden_state(progress->path, progress->primary, progress->primary_count, progress->extras);
+    return write_combined_hidden_state(progress->path, progress->primary, progress->primary_count,
+                                       progress->extras) == 0;
 }
 
 // Virtual mouse mode (opt-in via --virtual-mouse). Select+R3 held this long toggles the mode; while

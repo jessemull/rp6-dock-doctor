@@ -7,8 +7,8 @@ package com.odininputmirror.data
  * The methods are shaped around what PServer can honor: it cannot report an exit code and returns
  * only the first line of stdout, so callers must not rely on either. Use [exec] when the result is
  * irrelevant, [read] (which stages full output through a file) when stdout is needed, and
- * [launchDaemon] to start the long-running mirror. Success/failure that used to be an exit code
- * must become a token in the command's stdout.
+ * [launchDaemon] to start the long-running mirror. PServer exposes no exit code — encode
+ * success/failure as a token in the command's stdout instead.
  */
 interface MirrorShell {
     /** True when this backend can actually run privileged commands on this device. */
@@ -27,6 +27,13 @@ interface MirrorShell {
 
     /** Run [command] as root and return its full stdout (multi-line safe on both backends). */
     fun read(command: String): String
+
+    /**
+     * Run [command] as root and return only what the backend's reply carries (PServer: first line
+     * of stdout). Prefer this for single-token results such as CLEAR/BUSY/KEEP when file staging
+     * for [read] is unavailable.
+     */
+    fun readFirstLine(command: String): String = read(command).lineSequence().firstOrNull().orEmpty()
 
     /**
      * Launch a long-running daemon. [command] is the FOREGROUND invocation (no trailing `&`); the

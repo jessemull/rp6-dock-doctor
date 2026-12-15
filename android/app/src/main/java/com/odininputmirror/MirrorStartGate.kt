@@ -4,10 +4,9 @@ package com.odininputmirror
  * When the supervisor may launch the mirror daemon.
  *
  * Every launch opens a throttle window ([restartThrottleMs]) so a flapping device cannot make the
- * supervisor spawn daemons back to back. That window used to apply to everything, including a
- * daemon that died the moment it started — which is exactly what happens when a pad connects: the
- * firmware republishes it under its own vendor id and deletes the original node, and a launch that
- * lands on the node about to vanish loses its source within milliseconds. The user then waited the
+ * supervisor spawn daemons back to back. The same window blocks an immediate retry when a pad
+ * reconnect republishes under a new vendor id and deletes the original node — a launch that lands
+ * on the node about to vanish loses its source within milliseconds and would otherwise wait the
  * whole window for a second attempt.
  *
  * So a daemon found dead inside the window earns a quick retry, up to [maxQuickRetries]. The budget

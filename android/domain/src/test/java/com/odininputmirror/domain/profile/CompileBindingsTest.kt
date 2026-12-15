@@ -5,7 +5,7 @@ import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.model.mappingSlots
-import com.odininputmirror.domain.model.odinFallbackTraits
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
