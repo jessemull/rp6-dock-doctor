@@ -44,6 +44,10 @@ script and starts it with `sh <script> </dev/null >/dev/null 2>&1 &` — the `&`
 returns, and so is a directly backgrounded binary. The daemon exits on `SIGHUP`, so either of those
 looks like a start that never stuck. The still-running `sh` is what keeps the child alive.
 
+`launchDaemon` keeps the PServer transaction open until `pidof input_mirror` succeeds or a short
+wait expires (20×100 ms, up to about 2 s). That closes the race where stop runs in the next
+transaction before the daemon process exists.
+
 ### The Odin 2 Mini
 
 The Mini publishes `PServerBinder` — the handle resolves and reports itself alive — but every
@@ -276,11 +280,14 @@ It builds with `-Werror` and the usual hardening for something that runs as root
 the artifact is committed rather than built by CI, a warning that nobody's local build surfaces would
 otherwise ship unnoticed — `-Werror` is what makes the build itself the thing that refuses.
 
-`scripts/build-input-mirror.ps1` records the binary's SHA-256 beside it.
-`scripts/check-input-mirror-sync.ps1` verifies the committed binary matches that hash and that no
-source is newer than it, and the tracked `pre-commit` hook (install once with
-`scripts/install-hooks.ps1`) refuses a commit that touches `native/*.c` without staging the rebuilt
-binary. That trio is as close to CI as a project needing a handheld to test can get.
+`scripts/build-input-mirror.ps1` records the binary's SHA-256 beside it
+(`input_mirror.sha256`) and a content-only digest of all `native/*.c` / `*.h`
+(`input_mirror.sources.sha256`, sorted per-file hashes with no paths so checkouts agree across OSes).
+`scripts/check-input-mirror-sync.ps1` verifies the committed binary matches `input_mirror.sha256` and
+that the native tree matches `input_mirror.sources.sha256` when present (otherwise it falls back to
+mtime-vs-binary). The tracked `pre-commit` hook (install once with `scripts/install-hooks.ps1`) refuses
+a commit that touches `native/*.c` without staging the rebuilt binary and refreshed hash files. That
+trio is as close to CI as a project needing a handheld to test can get.
 
 It targets `arm64-v8a` and drops the result into
 `android/app/src/main/assets/input_mirror/input_mirror`, which is tracked intentionally so users

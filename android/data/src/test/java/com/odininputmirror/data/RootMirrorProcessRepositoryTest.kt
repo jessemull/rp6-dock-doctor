@@ -46,6 +46,22 @@ class RootMirrorProcessRepositoryTest {
         )
     }
 
+    @Test
+    fun isRunningBinaryCurrentFalseWhenCurrencyCheckThrows() {
+        val dir = temp.newFolder("binary-check")
+        val installedFiles = InputMirrorFiles(dir) { ByteArrayInputStream(FAKE_BINARY) }
+        installedFiles.ensureBinaryInstalled()
+        val broken = RootMirrorProcessRepository(
+            mirrorSettingsRepository = settings,
+            files = InputMirrorFiles(dir) { error("asset unavailable") },
+            shell = shell,
+            nowMillis = { now },
+            monoNow = { now },
+            procRoot = procRoot,
+        )
+        assertFalse(broken.isRunningBinaryCurrent())
+    }
+
     // -- isRunning: heartbeat ---------------------------------------------------
 
     @Test
@@ -186,19 +202,11 @@ class RootMirrorProcessRepositoryTest {
         val binary = File(File(files.pidFile.parentFile, "bin"), "input_mirror")
         assertTrue(binary.exists())
 
+        // Kill-then-CLEAR/BUSY guard (no same-argv KEEP): relaunch is always required after CLEAR.
+        assertTrue(shell.executed.any { it.contains("pidof input_mirror") && it.contains("kill") })
         val guard = shell.reads.single()
-        // The guard bails out only for a daemon already on THESE nodes, and stops any other. Both
-        // halves matter: a reconnect gives the controller a new eventN, and skipping the launch
-        // because some older daemon is alive is what left the mirror reporting healthy while
-        // forwarding nothing.
-        assertTrue(guard.contains("[ \"\$2\" = '/dev/input/event9' ]"))
-        assertTrue(guard.contains("[ \"\$3\" = '/dev/input/event2' ]"))
-        assertTrue(guard.contains("kill -TERM \$p"))
-        assertTrue(guard.contains("kill -KILL \$pids"))
-        assertTrue(guard.contains("echo BUSY"))
-        val lastPidof = guard.lastIndexOf("pidof input_mirror")
-        val clearEcho = guard.lastIndexOf("echo CLEAR")
-        assertTrue(lastPidof in 0 until clearEcho)
+        assertTrue(guard.contains("echo BUSY") || guard.contains("BUSY"))
+        assertTrue(guard.contains("echo CLEAR") || guard.contains("CLEAR"))
 
         val command = shell.launchedDaemons.single()
         assertTrue(command.contains("'/dev/input/event9' '/dev/input/event2'"))
@@ -257,11 +265,11 @@ class RootMirrorProcessRepositoryTest {
     }
 
     /**
-     * The launch script keeps a daemon already mirroring these nodes. Its heartbeat must survive the
-     * start: the daemon reads a missing heartbeat as its owner telling it to leave.
+     * Start always kills any prior daemon and relaunches (no same-argv KEEP). Pid/heartbeat are
+     * cleared only after the guard proves CLEAR, then a new launch runs.
      */
     @Test
-    fun startLeavesTheHeartbeatForTheLaunchScriptToClear() {
+    fun startClearsPidHeartbeatAndRelaunchesWhenGuardSaysClear() {
         files.heartbeatFile.writeText("$now\n")
         files.pidFile.writeText("123\n")
 
@@ -274,11 +282,9 @@ class RootMirrorProcessRepositoryTest {
             )
         )
 
-        assertTrue(files.heartbeatFile.exists())
-        assertTrue(files.pidFile.exists())
         val guard = shell.reads.single()
-        assertTrue("keep-it guard missing: $guard", guard.contains("echo KEEP"))
-        assertTrue(guard.contains("exit 0"))
+        assertTrue("clear/busy guard missing: $guard", guard.contains("echo CLEAR") || guard.contains("echo BUSY"))
+        assertTrue(shell.executed.any { it.contains("pidof input_mirror") && it.contains("kill") })
         val clear = shell.executed.single {
             it.startsWith("rm -f ") && it.contains(files.pidFile.absolutePath)
         }
@@ -287,18 +293,20 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
-    fun startKeepsADaemonAlreadyOnTheseNodes() {
+    fun startDoesNotTreatKeepAsASuccessfulGuard() {
         shell.readResult = { "KEEP" }
         files.heartbeatFile.writeText("beat\n")
 
-        repository.start(
-            MirrorStartRequest(
-                source = "/dev/input/event9",
-                target = "/dev/input/event2",
-                homeAsBack = false,
-                comboHoldKillApp = false,
-            ),
-        )
+        assertThrows(IllegalStateException::class.java) {
+            repository.start(
+                MirrorStartRequest(
+                    source = "/dev/input/event9",
+                    target = "/dev/input/event2",
+                    homeAsBack = false,
+                    comboHoldKillApp = false,
+                ),
+            )
+        }
 
         assertTrue(shell.launchedDaemons.isEmpty())
         assertFalse(shell.executed.any { it.startsWith("rm -f") })
@@ -348,19 +356,21 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
-    fun startKeepsTheRunningDaemonWhenTheGuardSaysKeep() {
+    fun startRejectsKeepReplyTheSameAsBusy() {
         files.heartbeatFile.writeText("$now\n")
         files.pidFile.writeText("123\n")
         shell.readResult = { "KEEP\n" }
 
-        repository.start(
-            MirrorStartRequest(
-                source = "/dev/input/event9",
-                target = "/dev/input/event2",
-                homeAsBack = false,
-                comboHoldKillApp = false,
+        assertThrows(IllegalStateException::class.java) {
+            repository.start(
+                MirrorStartRequest(
+                    source = "/dev/input/event9",
+                    target = "/dev/input/event2",
+                    homeAsBack = false,
+                    comboHoldKillApp = false,
+                )
             )
-        )
+        }
 
         assertTrue(files.heartbeatFile.exists())
         assertTrue(files.pidFile.exists())

@@ -63,13 +63,50 @@ jobs:
         working-directory: android
         run: ./gradlew :data:lintDebug :app:lintDebug --no-daemon
 
+      # When infra/AWS OIDC is ready, set repository variable AWS_ROLE_ARN to the role from
+      # infra/release-keystore-role.yaml. Signing then reads JSON from Secrets Manager
+      # (rp6-dock-pad-swap-release-keystore: keystore_base64, store_password, key_alias, key_password)
+      # instead of the GitHub ANDROID_KEYSTORE_* secrets.
+      - name: Configure AWS credentials (OIDC)
+        if: ${{ vars.AWS_ROLE_ARN != '' }}
+        # aws-actions/configure-aws-credentials@v4.1.0
+        uses: aws-actions/configure-aws-credentials@ececac1a45f3b08a01d2dd070d28d111c5fe6722
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-west-2
+
+      - name: Load signing material from AWS Secrets Manager
+        if: ${{ vars.AWS_ROLE_ARN != '' }}
+        env:
+          KEYSTORE_SECRET_ID: ${{ vars.AWS_KEYSTORE_SECRET_ID || 'rp6-dock-pad-swap-release-keystore' }}
+        run: |
+          set -euo pipefail
+          json="$(aws secretsmanager get-secret-value --secret-id "$KEYSTORE_SECRET_ID" --query SecretString --output text)"
+          store_file="$(printf '%s' "$json" | jq -r '.keystore_base64 // empty')"
+          store_password="$(printf '%s' "$json" | jq -r '.store_password // empty')"
+          key_alias="$(printf '%s' "$json" | jq -r '.key_alias // empty')"
+          key_password="$(printf '%s' "$json" | jq -r '.key_password // empty')"
+          if [ -z "$store_file" ] || [ -z "$store_password" ] || [ -z "$key_alias" ] || [ -z "$key_password" ]; then
+            echo "::error::AWS keystore secret is missing one of keystore_base64, store_password, key_alias, key_password"
+            exit 1
+          fi
+          for v in "$store_password" "$key_password"; do echo "::add-mask::$v"; done
+          {
+            echo "STORE_FILE<<EOF"
+            echo "$store_file"
+            echo "EOF"
+            echo "STORE_PASSWORD=$store_password"
+            echo "KEY_ALIAS=$key_alias"
+            echo "KEY_PASSWORD=$key_password"
+          } >> "$GITHUB_ENV"
+
       - name: Assemble release APK
         working-directory: android
         env:
-          STORE_FILE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          STORE_FILE: ${{ env.STORE_FILE || secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ env.STORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ env.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ env.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           if [ -z "${STORE_FILE:-}" ] || [ -z "${STORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
@@ -77,6 +114,11 @@ jobs:
             exit 1
           fi
           KEYSTORE_PATH="${RUNNER_TEMP}/dock-pad-swap-release.keystore"
+          cleanup_signing() {
+            rm -f keystore.properties
+            shred -u "$KEYSTORE_PATH" 2>/dev/null || rm -f "$KEYSTORE_PATH"
+          }
+          trap cleanup_signing EXIT
           echo "$STORE_FILE" | base64 -d > "$KEYSTORE_PATH"
           printf '%s\n' \
             "storeFile=${KEYSTORE_PATH}" \
@@ -85,15 +127,14 @@ jobs:
             "keyPassword=${KEY_PASSWORD}" \
             > keystore.properties
           ./gradlew :app:assembleRelease --no-daemon
-          rm -f keystore.properties
-          shred -u "$KEYSTORE_PATH" 2>/dev/null || rm -f "$KEYSTORE_PATH"
 
       - name: Verify release certificate
         # Preferred long-term path: assume the role from infra/release-keystore-role.yaml and read
-        # the keystore from Secrets Manager. Until that is wired, GitHub secrets still sign the APK
-        # and this step rejects any other certificate. Required environment secret:
-        # ANDROID_CERT_SHA256 (colon-separated or bare hex). Also required:
-        # ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+        # the keystore from Secrets Manager. Until vars.AWS_ROLE_ARN is set, GitHub secrets still
+        # sign the APK and this step rejects any other certificate.
+        # Published release cert SHA-256 (compare to ANDROID_CERT_SHA256):
+        # A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14
+        # Required environment secret: ANDROID_CERT_SHA256 (colon-separated or bare hex).
         env:
           ANDROID_CERT_SHA256: ${{ secrets.ANDROID_CERT_SHA256 }}
         run: |
@@ -102,7 +143,16 @@ jobs:
             echo "::error::ANDROID_CERT_SHA256 is required; refusing to publish an APK whose signer was not checked."
             exit 1
           fi
-          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
+          APK=
+          for f in android/app/build/outputs/apk/release/*.apk; do
+            [ -f "$f" ] || continue
+            APK=$f
+            break
+          done
+          if [ -z "$APK" ]; then
+            echo "::error::No release APK under android/app/build/outputs/apk/release"
+            exit 1
+          fi
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
           APKSIGNER=$(find "$SDK/build-tools" -type f -name apksigner | sort | tail -n 1)
           if [ -z "$APKSIGNER" ]; then
@@ -124,7 +174,16 @@ jobs:
         id: checksum
         run: |
           set -euo pipefail
-          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
+          APK=
+          for f in android/app/build/outputs/apk/release/*.apk; do
+            [ -f "$f" ] || continue
+            APK=$f
+            break
+          done
+          if [ -z "$APK" ]; then
+            echo "::error::No release APK under android/app/build/outputs/apk/release"
+            exit 1
+          fi
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
           (cd "$(dirname "$APK")" && sha256sum "$(basename "$APK")" > SHA256SUMS)
           cp "$(dirname "$APK")/SHA256SUMS" ./SHA256SUMS

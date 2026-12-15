@@ -48,9 +48,6 @@ data class Binding(val source: ControlRef, val target: ControlRef)
 data class ControllerMapping(val bindings: List<Binding> = emptyList()) {
     val isEmpty: Boolean get() = bindings.isEmpty()
 
-    /** What the card reports: how many controls the user actually pinned down. */
-    val boundControlCount: Int get() = bindings.size
-
     /** True when some binding already reads this exact control, so a second one would fight it. */
     fun claims(source: ControlRef): Boolean = bindings.any { it.source == source }
 }

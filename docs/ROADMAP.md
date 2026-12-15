@@ -208,6 +208,15 @@ Device gate applies to slices that change assignment or dock start behavior.
 Process reminder: finish one more clean **repo-review** on `main` (and remediations) before
 cutting a UI branch; then use **pr-review** per UI PR.
 
+### Deferred hardening (post-remediation)
+
+- **Hidden-node heal after failed restore (repo-review F-2 / NAT-04).** Happy-path
+  restore + `setxattr` works on the RP6. If `chown`/`setxattr` ever fails while the
+  node is already back on disk, today’s code can clear `active` and drop it from the
+  heal set — worst case a pad stays invisible to EventHub until reboot. Low likelihood
+  on this device; keep as a native follow-up: leave failed restores in the heal set
+  (and/or force a bad-label heal on-device once to confirm). Do not block UI work on it.
+
 ---
 
 ## Related docs

@@ -6,7 +6,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.TargetTraits
-import com.odininputmirror.domain.model.odinFallbackTraits
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.profile.ControllerIdentity
 import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.profile.ProfileSource
@@ -63,10 +63,8 @@ class ControllerProfilesTest {
     private class FakeLegacy(var mapping: ControllerMapping = ControllerMapping(), var seeded: Boolean = false) : MappingRepository {
         var cleared = false
         override fun get(key: MappingKey) = mapping
-        override fun save(key: MappingKey, mapping: ControllerMapping) { this.mapping = mapping }
         override fun clear(key: MappingKey) { mapping = ControllerMapping(); seeded = false; cleared = true }
         override fun isSeeded(key: MappingKey) = seeded
-        override fun setSeeded(key: MappingKey, seeded: Boolean) { this.seeded = seeded }
     }
 
     private fun profiles(

@@ -1,5 +1,6 @@
 package com.odininputmirror.domain.model
 
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

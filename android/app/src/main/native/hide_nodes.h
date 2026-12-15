@@ -53,8 +53,8 @@ int count_active_hidden(const struct hidden_node *nodes, int count);
 //
 // When `persist` is non-NULL it is called after the node is recorded and before unlink, then again
 // if unlink fails and the record is cleared. That is the heal file: a kill between those two calls
-// still names the node.
-typedef void (*hide_persist_fn)(void *ctx);
+// still names the node. Returns non-zero when the heal file was written successfully.
+typedef int (*hide_persist_fn)(void *ctx);
 
 void hide_node(const char *path, struct hidden_node *slot, unsigned short expected_vendor, dev_t own_rdev,
                dev_t target_rdev, hide_persist_fn persist, void *persist_ctx);
@@ -63,7 +63,8 @@ void hide_node(const char *path, struct hidden_node *slot, unsigned short expect
 void restore_hidden_nodes(struct hidden_node *nodes, int count);
 
 // Persist which nodes are hidden so a crashed session can be healed later. Atomic (temp + rename).
-void write_hidden_state(const char *path, const struct hidden_node *nodes, int count);
+// Returns 0 on success, -1 on failure.
+int write_hidden_state(const char *path, const struct hidden_node *nodes, int count);
 
 // Restore nodes recorded by a previous session that never got to clean up, then drop the record.
 void restore_from_state_file(const char *path);

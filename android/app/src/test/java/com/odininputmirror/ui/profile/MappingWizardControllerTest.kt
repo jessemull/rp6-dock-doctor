@@ -235,7 +235,7 @@ class MappingWizardControllerTest {
         controller.openAndAwait()
         process.deliver(CaptureResult.Button(0x131))
         awaitUntil("the press never advanced the wizard") { controller.state.value.wizard.index == 1 }
-        controller.goTo(controller.state.value.steps.size - 1)
+        controller.skipToIndex(controller.state.value.steps.size - 1)
         awaitUntil("the last step never timed out into a save") { controller.state.value.saved }
         assertEquals("a:b1", profiles.saved?.mapping?.format())
     }
@@ -259,8 +259,8 @@ class MappingWizardControllerTest {
         controller.openAndAwait()
         val lt = controller.state.value.steps.indexOfFirst { it.role == GamepadRole.LEFTTRIGGER }
         assertTrue("LEFTTRIGGER step missing", lt >= 0)
-        controller.goTo(lt)
-        // goTo restarts listen(): wait for the fresh capture before delivering.
+        controller.skipToIndex(lt)
+        // skipToIndex restarts listen(): wait for the fresh capture before delivering.
         awaitUntil("capture never reopened on the trigger step") { process.isCapturing }
         process.deliverAll(CaptureResult.AxisButton(0x0a, 1), CaptureResult.Button(0x138))
         awaitUntil("the trigger never filled its step") { controller.state.value.wizard.index == lt + 1 }
@@ -343,6 +343,19 @@ class MappingWizardControllerTest {
     private fun MappingWizardController.openAndAwait() {
         open("Test pad", key, startFrom = null)
         awaitUntil("the wizard never opened") { state.value.open }
+    }
+
+    private fun MappingWizardController.skipToIndex(target: Int) {
+        check(target >= 0) { "target index must be non-negative" }
+        awaitUntil("never reached wizard index $target") {
+            if (state.value.wizard.index >= target) {
+                true
+            } else {
+                skip()
+                scheduler.runCurrent()
+                false
+            }
+        }
     }
 
     private fun awaitUntil(message: String, condition: () -> Boolean) {

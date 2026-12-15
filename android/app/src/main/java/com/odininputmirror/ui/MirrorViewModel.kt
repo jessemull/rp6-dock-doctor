@@ -406,12 +406,8 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 withContext(Dispatchers.IO) {
                     AppLog.i(TAG, "User: automatic mirror $nextValue")
                     graph.setAutoMirrorEnabled(nextValue)
-                    if (!nextValue) {
-                        // Best-effort: the setting is already persisted and the supervisor also
-                        // stops the mirror, so a stop hiccup (e.g. nothing was running) must not
-                        // revert the toggle or surface an error to the user.
-                        runCatching { graph.stopMirror() }
-                    }
+                    // Stop is owned by InputMirrorSupervisorService (AutoMirrorDisabled); persist
+                    // and wake only so we do not race the supervisor's start/heal path.
                 }
                 // Let the supervisor act and republish now rather than at the end of its idle sleep.
                 MirrorStateStore.wake()

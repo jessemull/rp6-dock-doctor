@@ -22,6 +22,9 @@ import kotlin.concurrent.withLock
 internal class PServerShell(
     private val filesDir: File,
     private val pserver: PServerTransactor,
+    // On-device reads stage under /data/local/tmp (app filesDir redirects have returned ENOENT
+    // after a successful transact). Tests inject [filesDir] so the JVM never needs that path.
+    private val readStagingDir: File = File("/data/local/tmp"),
 ) : MirrorShell {
     constructor(context: Context, pserver: PServerTransactor = PServerExec.shared) : this(
         filesDir = context.applicationContext.filesDir,
@@ -34,6 +37,13 @@ internal class PServerShell(
 
     override fun exec(command: String): Boolean = transact(command)
 
+    override fun readFirstLine(command: String): String = lock.withLock {
+        pserver.executeAsRoot(command)
+            .onFailure { AppLog.w(TAG, "PServer transact failed", it) }
+            .getOrNull()
+            .orEmpty()
+    }
+
     override fun read(command: String): String {
         // A UNIQUE staging file per call. read() runs concurrently with the supervisor's own poll
         // reads; a single shared file would let one call's output clobber another's in the window
@@ -41,14 +51,16 @@ internal class PServerShell(
         // from a prior call whenever a transact fails (the command never truncates the file). A
         // fresh name isolates each caller: on failure or empty output the file simply isn't there,
         // which reads back as "".
-        val out = File(filesDir, "pserver_read_${readSeq.incrementAndGet()}.out")
+        // Stage under /data/local/tmp: app filesDir redirects have failed on-device (transact OK,
+        // then ENOENT on readback), which made Controllers stay empty and blocked mirror start.
+        val out = File(readStagingDir, "dockpadswap_pserver_${readSeq.incrementAndGet()}.out")
         val outQ = out.absolutePath.shellQuote()
         return try {
             // Redirect the real output to a file (dodging the first-line-only reply) and make it
             // app-readable. The command runs in a subshell so the redirect captures ALL of its
             // output, not just its last simple command. No exit code is available; an empty file
             // means the command produced nothing. 644: the app only ever READS this file back.
-            if (!transact("($command) > $outQ 2>/dev/null; chmod 644 $outQ")) {
+            if (!transact("($command) > $outQ 2>/dev/null; chmod 666 $outQ")) {
                 ""
             } else {
                 runCatching { out.readText() }
@@ -56,6 +68,7 @@ internal class PServerShell(
                     .getOrDefault("")
             }
         } finally {
+            // chmod 666 above so the app uid can unlink even if root created the file.
             out.delete()
         }
     }
@@ -82,8 +95,8 @@ internal class PServerShell(
             launcher.setExecutable(true, false)
             staging.delete()
         }
-        // The transact returns when this shell exits, which used to be as soon as `sh script &`
-        // was accepted — before that script had exec'd input_mirror. PServer calls are serialized
+        // The transact returns when this shell exits, which can be before that script has exec'd
+        // input_mirror. PServer calls are serialized
         // on [lock], so a stop cannot start until this transact returns, and stop's pidof would
         // then see no daemon, clear the heartbeat, and leave the process that appears a moment
         // later hiding the pad after the user turned the mirror off. Stay inside this transact

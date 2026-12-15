@@ -1,0 +1,143 @@
+package com.odininputmirror.ui
+
+import android.content.Context
+import com.odininputmirror.domain.model.MirrorSettings
+import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class SettingsViewModelTest {
+    private val scheduler = TestCoroutineScheduler()
+    private val dispatcher = StandardTestDispatcher(scheduler)
+    private lateinit var context: Context
+    private lateinit var cacheDir: File
+    private lateinit var settings: FakeSettingsRepository
+
+    @Before
+    fun installMainDispatcher() {
+        Dispatchers.setMain(dispatcher)
+        context = RuntimeEnvironment.getApplication()
+        cacheDir = File(context.cacheDir, "settings-vm-test").apply { mkdirs() }
+        settings = FakeSettingsRepository()
+    }
+
+    @After
+    fun resetMainDispatcher() = Dispatchers.resetMain()
+
+    private fun viewModel(
+        report: String = "diag",
+        onClear: () -> Unit = {},
+    ): Pair<SettingsViewModel, AtomicInteger> {
+        val wakeCount = AtomicInteger(0)
+        val vm = SettingsViewModel(
+            appContext = context,
+            testHooks = SettingsViewModel.TestHooks(
+                settingsRepository = settings,
+                buildReport = { report },
+                clearLogs = onClear,
+                wakeSupervisor = { wakeCount.incrementAndGet() },
+                loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
+                diagnosticsCacheDir = cacheDir,
+                ioDispatcher = dispatcher,
+            ),
+        )
+        return vm to wakeCount
+    }
+
+    @Test
+    fun persistWritesSettingsAndWakesSupervisor() = runTest(dispatcher) {
+        val (vm, wakes) = viewModel()
+        advanceUntilIdle()
+
+        vm.setMasterEnabled(false)
+        advanceUntilIdle()
+
+        assertFalse(settings.state.masterEnabled)
+        assertEquals(1, wakes.get())
+        assertFalse(vm.state.value.dockPad.masterEnabled)
+    }
+
+    @Test
+    fun clearLogsRunsHookAndPublishesSuccess() = runTest(dispatcher) {
+        var cleared = false
+        val (vm, _) = viewModel(onClear = { cleared = true })
+        advanceUntilIdle()
+
+        vm.clearLogs()
+        advanceUntilIdle()
+
+        assertTrue(cleared)
+        assertEquals("Logs cleared. Reproduce the problem, then export again.", vm.state.value.result)
+        assertFalse(vm.state.value.resultIsError)
+    }
+
+    @Test
+    fun connectDebouncePersistUpdatesRepository() = runTest(dispatcher) {
+        val (vm, wakes) = viewModel()
+        advanceUntilIdle()
+
+        vm.setConnectDebounceMs(450L)
+        advanceUntilIdle()
+
+        assertEquals(450L, settings.state.connectDebounceMs)
+        assertEquals(1, wakes.get())
+    }
+
+    private class FakeSettingsRepository(
+        var state: MirrorSettings = MirrorSettings(),
+    ) : MirrorSettingsRepository {
+        override fun getSettings(): MirrorSettings = state
+
+        override fun setMasterEnabled(enabled: Boolean) {
+            state = state.copy(masterEnabled = enabled)
+        }
+
+        override fun setConnectDebounceMs(ms: Long) {
+            state = state.copy(connectDebounceMs = ms)
+        }
+
+        override fun bumpConfigGeneration() {
+            state = state.copy(configGeneration = state.configGeneration + 1)
+        }
+
+        override fun saveStarted(request: MirrorStartRequest, startedAt: Long) = Unit
+        override fun setExpectedRunning(expectedRunning: Boolean) = Unit
+        override fun setHomeAsBackEnabled(enabled: Boolean) = Unit
+        override fun setComboHoldKillAppEnabled(enabled: Boolean) = Unit
+        override fun setVirtualMouseEnabled(enabled: Boolean) = Unit
+        override fun setAutoMirrorEnabled(enabled: Boolean) = Unit
+        override fun setManualInternalController(guid: String?) = Unit
+        override fun setManualExternalController(guid: String?, name: String?, id: String?) = Unit
+        override fun setFavoriteExternalController(id: String?, name: String?) = Unit
+        override fun setDisconnectDebounceMs(ms: Long) = Unit
+        override fun setPadPriorityIds(ids: List<String>) = Unit
+        override fun setRumbleEnabled(enabled: Boolean) = Unit
+        override fun setRumbleStrength(strength: Int) = Unit
+        override fun setHookPackageNames(packages: List<String>) = Unit
+        override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
+        override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
+        override fun setManualModeOverride(mode: PadMode?) = Unit
+        override fun clearManualModeOverride() = Unit
+    }
+}

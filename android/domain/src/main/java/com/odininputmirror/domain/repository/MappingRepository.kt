@@ -14,8 +14,6 @@ interface MappingRepository {
     /** The mapping saved for this controller, or an empty one when it has never been captured. */
     fun get(key: MappingKey): ControllerMapping
 
-    fun save(key: MappingKey, mapping: ControllerMapping)
-
     /** Forget this controller's mapping, returning it to the daemon's defaults. */
     fun clear(key: MappingKey)
 
@@ -25,6 +23,4 @@ interface MappingRepository {
      * the "custom mapping" badge means the user made it and should only ever mean that.
      */
     fun isSeeded(key: MappingKey): Boolean = false
-
-    fun setSeeded(key: MappingKey, seeded: Boolean) {}
 }

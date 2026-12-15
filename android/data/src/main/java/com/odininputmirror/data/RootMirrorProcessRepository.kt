@@ -34,7 +34,7 @@ internal class RootMirrorProcessRepository(
             .onFailure {
                 AppLog.w("RootMirrorProcess", "Could not check whether the installed daemon matches this build", it)
             }
-            .getOrDefault(true)
+            .getOrDefault(false)
 
     // Skip heal until this monotonic instant after a delivery failure or a heal that left the
     // hidden-state file in place.
@@ -97,37 +97,24 @@ internal class RootMirrorProcessRepository(
                 " ===",
         )
 
-        // Kill any input_mirror that is not already mirroring THESE nodes, wait for it to exit,
-        // then launch. The kill-and-wait runs synchronously (shell.read) so a later stop cannot
-        // race a backgrounded guard; only the daemon itself is backgrounded via launchDaemon.
-        // Matching is on argv source/target exactly — a substring would treat event1 as event10.
-        //
-        // CLEAR is printed only after pidof is empty. A daemon that survives SIGTERM is SIGKILL'd
-        // (same escalation as stop). If it is still alive, or the read comes back empty because
-        // PServer never delivered it, do not delete the heartbeat and do not launch: deleting the
-        // heartbeat is the live daemon's signal to exit, and a second input_mirror would start
-        // while the first still holds nodes.
-        val guard = buildString {
-            append("for p in \$(pidof input_mirror 2>/dev/null); do ")
-            append("set -- \$(tr '\\0' ' ' < /proc/\$p/cmdline 2>/dev/null); ")
-            append("[ \"\$2\" = ${request.source.shellQuote()} ] && ")
-            append("[ \"\$3\" = ${request.target.shellQuote()} ] && echo KEEP && exit 0; ")
-            append("kill -TERM \$p 2>/dev/null; ")
-            append("done; ")
-            append("i=0; while pidof input_mirror >/dev/null 2>&1 && [ \$i -lt 20 ]; do sleep 0.1; i=\$((i+1)); done; ")
-            append("pids=\$(pidof input_mirror 2>/dev/null); ")
-            append("if [ -n \"\$pids\" ]; then ")
-            append("kill -KILL \$pids 2>/dev/null; ")
-            append("i=0; while pidof input_mirror >/dev/null 2>&1 && [ \$i -lt 5 ]; do sleep 0.1; i=\$((i+1)); done; ")
-            append("fi; ")
-            append("if pidof input_mirror >/dev/null 2>&1; then echo BUSY; exit 0; fi; ")
-            append("echo CLEAR")
-        }
-        val guardResult = shell.read(guard).trim()
-        if (guardResult == "KEEP") {
-            return
-        }
+        // Kill any prior input_mirror, then confirm it is gone via a short first-line binder reply.
+        // File-staged multi-line reads have failed on-device (ENOENT after a successful transact),
+        // and a long inlined KEEP/CLEAR script also returned an empty binder reply — so keep this
+        // path to short exec + one-token reply. Skipping the same-source KEEP optimization is
+        // safe: relaunching the same nodes is idempotent aside from a brief pad flicker.
+        shell.exec(
+            "pids=\$(pidof input_mirror 2>/dev/null); " +
+                "if [ -n \"\$pids\" ]; then kill -TERM \$pids 2>/dev/null; sleep 0.5; " +
+                "kill -KILL \$(pidof input_mirror 2>/dev/null) 2>/dev/null; sleep 0.2; fi",
+        )
+        val guardResult = shell.readFirstLine(
+            "pidof input_mirror >/dev/null 2>&1 && echo BUSY || echo CLEAR",
+        ).trim()
         if (guardResult != "CLEAR") {
+            AppLog.w(
+                "RootMirrorProcess",
+                "Start guard reply was \"$guardResult\" (want CLEAR); not launching",
+            )
             throw IllegalStateException(
                 "input_mirror is still running or the start guard failed; not launching another daemon",
             )
@@ -369,7 +356,8 @@ internal fun parseCaptureLine(line: String): CaptureResult? {
 // whatever the document names, so leaving the key out clears the mapping instead of keeping it.
 //
 // Every value here is a boolean or a number the app itself produced, so there is nothing to escape
-// and no reason to pull in a JSON library for four fields. The daemon reads it with a scanner of
+// and no reason to pull in a JSON library for five fields (generation, three booleans, bindings).
+// The daemon reads it with a scanner of
 // matching simplicity.
 private fun configJson(
     generation: Long,

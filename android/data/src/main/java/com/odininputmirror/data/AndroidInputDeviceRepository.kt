@@ -109,10 +109,16 @@ internal class AndroidInputDeviceRepository(
         return TargetTraits(keys = twin.keyBits, axes = twin.absBits)
     }
 
-    private fun readProcEntries(): List<ProcInputEntry> =
-        shell.read("cat /proc/bus/input/devices")
-            .split(Regex("\\n\\s*\\n"))
-            .mapNotNull { parseProcInputBlock(it) }
+    private fun readProcEntries(): List<ProcInputEntry> {
+        // Prefer PServer (same view the daemon uses). If the staging readback fails — observed
+        // on-device as empty/ENOENT while Controllers stayed "(none)" with pads clearly present —
+        // fall back to a direct app read; /proc/bus/input/devices is world-readable on RP6.
+        val viaShell = shell.read("cat /proc/bus/input/devices")
+        val raw = viaShell.ifBlank {
+            runCatching { File("/proc/bus/input/devices").readText() }.getOrDefault("")
+        }
+        return raw.split(Regex("\\n\\s*\\n")).mapNotNull { parseProcInputBlock(it) }
+    }
 
     override fun getConnectedControllers(): List<ControllerDevice> {
         val procEntries = readProcEntries()

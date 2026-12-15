@@ -88,9 +88,8 @@ fun ControllerDevice.matchesManualPick(guid: String?, name: String?): Boolean {
     return name.isNullOrBlank() || this.name.equals(name, ignoreCase = true)
 }
 
-private fun ControllerDevice.isSamePhysicalControllerAs(other: ControllerDevice): Boolean {
-    return controllerNumber > 0 && controllerNumber == other.controllerNumber
-}
+internal fun ControllerDevice.isSamePhysicalControllerAs(other: ControllerDevice): Boolean =
+    controllerNumber > 0 && controllerNumber == other.controllerNumber
 
 /**
  * Virtual pads this app creates via uinput (`multi_pad.c`: vendor `0x2323`, name `Dock Pad N`).

@@ -128,10 +128,15 @@ void hide_node(const char *path, struct hidden_node *slot, unsigned short expect
     // Record the node before unlink so a kill in between still has something for --heal to recreate.
     if (persist != NULL) {
         slot->active = 1;
-        persist(persist_ctx);
+        if (!persist(persist_ctx)) {
+            slot->active = 0;
+            return;
+        }
     }
     if (unlink(path) == 0) {
-        slot->active = 1;
+        if (persist == NULL) {
+            slot->active = 1;
+        }
     } else {
         fprintf(stderr, "hide: unlink %s failed: %s\n", path, strerror(errno));
         if (slot->active) {
@@ -295,20 +300,20 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count) {
 // session — which never runs restore_hidden_nodes — can be healed later. Rewritten each time the
 // hidden set changes; cleared on clean exit. Written via a temp file + rename so a crash mid-write
 // cannot leave a truncated state file that strands a controller.
-void write_hidden_state(const char *path, const struct hidden_node *nodes, int count) {
+int write_hidden_state(const char *path, const struct hidden_node *nodes, int count) {
     if (path == NULL) {
-        return;
+        return -1;
     }
     char tmp[320];
     int written = snprintf(tmp, sizeof(tmp), "%s.tmp.%d", path, (int)getpid());
     if (written < 0 || (size_t)written >= sizeof(tmp)) {
         fprintf(stderr, "hidden-state: path too long for atomic write: %s\n", path);
-        return;
+        return -1;
     }
     FILE *f = fopen(tmp, "w");
     if (f == NULL) {
         fprintf(stderr, "hidden-state: cannot write %s: %s\n", tmp, strerror(errno));
-        return;
+        return -1;
     }
     for (int i = 0; i < count; i++) {
         if (nodes[i].active) {
@@ -324,21 +329,22 @@ void write_hidden_state(const char *path, const struct hidden_node *nodes, int c
         fprintf(stderr, "hidden-state: fflush %s: %s\n", tmp, strerror(errno));
         fclose(f);
         unlink(tmp);
-        return;
+        return -1;
     }
     if (fclose(f) != 0) {
         fprintf(stderr, "hidden-state: fclose %s: %s\n", tmp, strerror(errno));
         unlink(tmp);
-        return;
+        return -1;
     }
     if (rename(tmp, path) != 0) {
         fprintf(stderr, "hidden-state: rename %s -> %s: %s\n", tmp, path, strerror(errno));
         unlink(tmp);
-        return;
+        return -1;
     }
     if (chmod(path, 0644) != 0) {
         fprintf(stderr, "hidden-state: chmod %s: %s\n", path, strerror(errno));
     }
+    return 0;
 }
 
 // Only an evdev node is ever hidden, so only one may be recreated. The state file sits in the app's

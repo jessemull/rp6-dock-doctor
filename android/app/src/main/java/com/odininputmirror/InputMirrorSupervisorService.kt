@@ -81,7 +81,9 @@ class InputMirrorSupervisorService : Service() {
         // Changes arrive for things that are not docking at all (brightness, refresh rate), so only
         // wake when the dock verdict itself flipped. It is read from DisplayManager alone, no PServer.
         override fun onDisplayChanged(displayId: Int) {
-            val docked = runCatching { graph.dockStateRepository.isDockActive() }.getOrNull()
+            val docked = runCatching { graph.dockStateRepository.isDockActive() }
+                .onFailure { AppLog.w(TAG, "Could not read dock state after display change", it) }
+                .getOrNull()
             if (docked == null || docked != lastDockSeen) {
                 lastDockSeen = docked
                 wakeAfterDisplaySettles(connecting = docked == true)
@@ -247,14 +249,14 @@ class InputMirrorSupervisorService : Service() {
         var sleepMs = SUPERVISOR_INTERVAL_MS
         // Grace is measured from boot (elapsedRealtime ≈ 0), not from this worker start, so a
         // START_STICKY restart minutes later does not re-impose the quiet period.
-        AppLog.i(TAG, "Supervisor started (boot grace ${BOOT_GRACE_MS}ms from boot)")
+        AppLog.i(TAG, "Supervisor started (boot grace ${SupervisorBootGrace.MS}ms from boot)")
 
         while (running) {
             try {
                 val now = SystemClock.elapsedRealtime()
                 val settings = graph.settingsRepository.getSettings()
                 val dockActive = graph.dockStateRepository.isDockActive()
-                val inBootGrace = now < BOOT_GRACE_MS
+                val inBootGrace = SupervisorBootGrace.inGracePeriod(now)
                 // Enumerate controllers only when the result is actually consumed: docked (the
                 // auto-mirror decision below reads the list) or the UI is on-screen (it renders the
                 // list for setup). Undocked with the UI hidden, this is the one privileged PServer
@@ -949,7 +951,6 @@ class InputMirrorSupervisorService : Service() {
         // After boot the BT stack and pads are still reconnecting. Do not Start/hide until
         // this grace expires — otherwise one pad comes up, we grab it, and the second never
         // finishes HID connect.
-        private const val BOOT_GRACE_MS = 20_000L
         private const val DEFAULT_CONNECT_DEBOUNCE_MS = 300L
         private const val DEFAULT_DISCONNECT_DEBOUNCE_MS = 750L
     }

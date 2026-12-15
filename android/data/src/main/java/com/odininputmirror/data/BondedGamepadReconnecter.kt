@@ -22,8 +22,8 @@ import android.os.SystemClock
  * PServer as root also fails on stock Retroid firmware: the `pservice` SELinux domain cannot see
  * the `bluetooth_manager` binder (`BluetoothAdapter` is null under root `app_process`). What *does*
  * work as root is `cmd bluetooth_manager disable/enable`, which restarts the host stack so bonded
- * pads that are already on (or that wake afterward) can attach again. Only used when at least one
- * allowlisted pad is fully HID-disconnected.
+ * pads that are already on (or that wake afterward) can attach again. Only used when every
+ * allowlisted pad is fully HID-disconnected — never when another allowlisted pad is still up.
  */
 class BondedGamepadReconnecter(
     context: Context,
@@ -63,9 +63,9 @@ class BondedGamepadReconnecter(
     }
 
     /**
-     * If any allowlisted pad is fully HID-disconnected, bounce the Bluetooth adapter so the host
-     * retries those bonds. No-op when the allowlist is empty or every allowlisted pad is already
-     * connected / connecting.
+     * If every allowlisted pad is fully HID-disconnected, bounce the Bluetooth adapter so the host
+     * retries those bonds. No-op when the allowlist is empty, when any allowlisted pad is already
+     * connected / connecting, or when we cannot read HID state.
      */
     fun reconnectIfNeeded(): Int {
         val now = SystemClock.elapsedRealtime()
@@ -106,6 +106,7 @@ class BondedGamepadReconnecter(
             return 0
         }
 
+        var connectedOrConnecting = 0
         var disconnected = 0
         for (mac in allowlist) {
             val device = runCatching { adapter.getRemoteDevice(mac) }
@@ -115,11 +116,14 @@ class BondedGamepadReconnecter(
             val state = runCatching { host.getConnectionState(device) }
                 .onFailure { AppLog.w(TAG, "Could not read HID connection state", it) }
                 .getOrNull() ?: continue
-            if (state == BluetoothProfile.STATE_DISCONNECTED) {
-                disconnected++
+            when (state) {
+                BluetoothProfile.STATE_CONNECTED,
+                BluetoothProfile.STATE_CONNECTING,
+                -> connectedOrConnecting++
+                BluetoothProfile.STATE_DISCONNECTED -> disconnected++
             }
         }
-        if (disconnected == 0) {
+        if (!BluetoothBouncePolicy.shouldBounce(connectedOrConnecting, disconnected)) {
             return 0
         }
 
@@ -128,7 +132,7 @@ class BondedGamepadReconnecter(
         persistBounceCounters()
         AppLog.i(
             TAG,
-            "Bouncing Bluetooth ($disconnected allowlisted pad(s) disconnected; " +
+            "Bouncing Bluetooth (all $disconnected allowlisted pad(s) disconnected; " +
                 "attempt $bouncesThisBoot/${BluetoothBouncePolicy.MAX_BOUNCES_PER_BOOT})",
         )
         // One PServer transaction: disable, wait for pads that are already on to be pageable, enable.
