@@ -48,7 +48,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -211,13 +214,23 @@ private fun ControllerSlotCard(
                 color = if (rowChromeFocused) Palette.focus else Palette.border,
                 shape = shape,
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            // Top is a hair tighter than bottom: title text still carries ascent
+            // metrics even with includeFontPadding off.
+            .padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 13.dp),
     ) {
         Text(
-            row.playerLabel,
+            text = row.playerLabel,
             color = if (enabled) Palette.textPrimary else Palette.textMuted,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.ExtraBold,
+            style = TextStyle(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = 16.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both,
+                ),
+            ),
         )
         Spacer(Modifier.height(6.dp))
         Row(
