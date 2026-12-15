@@ -414,6 +414,7 @@ class MappingWizardControllerTest {
         override fun setHookPackageNames(packages: List<String>) = Unit
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
         override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
+        override fun setSetupCompleted(completed: Boolean) = Unit
     }
 
     private class FakeProcess : MirrorProcessRepository {

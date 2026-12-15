@@ -23,7 +23,7 @@ It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after u
 
 ## Bluetooth reconnect (important)
 
-While docked with automatic mirror on, if **every** configured pad (favourite, manual pick, or priority list) is fully HID-disconnected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). If at least one configured pad is still connected, it does **not** bounce — leaving another allowlisted pad powered off must not drop the live one. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most a few bounces per boot. Turn off the master switch or automatic mirror to disable this.
+While docked with automatic mirror on, if **every** Controllers-assigned pad (and any legacy manual pick id) is fully HID-disconnected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). If at least one allowlisted pad is still connected, it does **not** bounce. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most a few bounces per boot. Turn off the master switch or automatic mirror to disable this.
 
 ## What runs as root (PServer)
 
@@ -44,8 +44,9 @@ Nothing else is sent as free-form shell from pack JSON.
 ## Install
 
 1. Download the APK from [Releases](../../releases).
-2. Install, open once, allow notifications, turn on automatic mirror.
-3. In Settings, optionally pin a **Favorite** external pad (locks P1), **manually pick** which pad mirrors when no favourite is set, order **P2–P4** in pad priority, and enable emulator restart hooks.
+2. Install, open once, allow notifications.
+3. Run **Set up controllers** (or complete the first-launch wizard): assign Player 1–4. After any slot is set, only listed pads are used.
+4. Dock + HDMI; assigned pads take their slots. Optionally enable emulator restart hooks under Settings.
 
 ## Development
 

@@ -53,7 +53,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.MainActivity
 import com.odininputmirror.ui.theme.Palette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 internal fun Context.findMainActivity(): MainActivity? {
     var current: Context? = this
@@ -84,8 +86,20 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     // is up, and so does the note to give the gear its focus back on the way out.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var controllersOpen by rememberSaveable { mutableStateOf(false) }
+    var wizardOpen by rememberSaveable { mutableStateOf(false) }
+    var wizardPromptChecked by rememberSaveable { mutableStateOf(false) }
     var focusGearOnReturn by remember { mutableStateOf(false) }
     val settingsFocus = remember { FocusRequester() }
+    val appContext = LocalContext.current.applicationContext
+
+    fun markSetupDone() {
+        val graph = com.odininputmirror.data.InputMirrorGraph.of(
+            appContext,
+            forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
+        )
+        graph.settingsRepository.setSetupCompleted(true)
+        wizardOpen = false
+    }
 
     if (controllersOpen) {
         val controllersViewModel: ControllersViewModel =
@@ -93,6 +107,10 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         ControllersScreen(
             viewModel = controllersViewModel,
             onClose = { controllersOpen = false },
+            onOpenSetup = {
+                controllersOpen = false
+                wizardOpen = true
+            },
         )
         return
     }
@@ -110,6 +128,15 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                 focusGearOnReturn = true
                 settingsOpen = false
             },
+        )
+        return
+    }
+
+    if (wizardOpen) {
+        SetupWizardScreen(
+            onOpenControllers = { controllersOpen = true },
+            onFinished = { markSetupDone() },
+            onSkip = { markSetupDone() },
         )
         return
     }
@@ -160,6 +187,20 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     // Bridge the Activity's analog-stick handler to this screen's scroll state so the right stick
     // free-scrolls the whole page (header included), independent of which control has focus.
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        if (wizardPromptChecked) return@LaunchedEffect
+        wizardPromptChecked = true
+        val graph = com.odininputmirror.data.InputMirrorGraph.of(
+            appContext,
+            forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
+        )
+        val settings = withContext(Dispatchers.IO) {
+            graph.settingsRepository.getSettings()
+        }
+        if (!settings.setupCompleted) {
+            wizardOpen = true
+        }
+    }
     DisposableEffect(context, scrollState) {
         val activity = context.findMainActivity()
         activity?.scrollConsumer = { delta -> scrollState.dispatchRawDelta(delta) }
@@ -280,10 +321,23 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                 .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 24.dp),
         ) {
-            Header(enabled = state.enabled, docked = state.docked, loading = state.loading)
+            Row(
+                modifier = Modifier.fillMaxWidth().onFocusChanged { headingFocused = it.hasFocus },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Header(
+                    enabled = state.enabled,
+                    docked = state.docked,
+                    loading = state.loading,
+                    modifier = Modifier.weight(1f),
+                )
+                SettingsGear(onClick = { settingsOpen = true }, focusRequester = settingsFocus)
+            }
 
+            Spacer(Modifier.height(20.dp))
+            SectionHeader("Status", "Mode, dock, and automatic mirror.")
+            Spacer(Modifier.height(10.dp))
             if (!state.loading && state.padMode != null) {
-                Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -294,7 +348,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                             color = Palette.textSecondary,
                             fontSize = 13.sp,
                         )
-                        state.slotSummary.take(2).forEach { line ->
+                        state.slotSummary.forEach { line ->
                             Text(line, color = Palette.textMuted, fontSize = 12.sp)
                         }
                     }
@@ -302,94 +356,49 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         SettingsButton("Toggle mode", Palette.surface, { viewModel.togglePadMode() })
                     }
                 }
+                Spacer(Modifier.height(12.dp))
             }
+            SettingRow(
+                title = "Automatic mirror",
+                description = "Start mirroring when docked and assigned pads are present.",
+                checked = state.autoMirrorEnabled,
+                enabled = !state.busy,
+                onCheckedChange = { viewModel.toggleAutoMirrorEnabled(it) },
+                modifier = Modifier.focusRequester(topFocus).onFocusChanged { cardsFocused = it.hasFocus },
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (state.loading) "Scanning controllers..."
+                else if (state.restartWaiting) "Waiting for automatic mirror start..."
+                else state.message,
+                color = Palette.textMuted,
+                fontSize = 12.sp,
+            )
 
-            Spacer(Modifier.height(24.dp))
-            // The gear sits at the right end of the section heading rather than among the status
-            // pills: it is a control, and here Up from the external card lands straight on it.
-            Row(
-                modifier = Modifier.fillMaxWidth().onFocusChanged { headingFocused = it.hasFocus },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Automatic Dock Mirror", color = Palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Controllers are selected automatically while dock mode is active.",
-                        color = Palette.textSecondary,
-                        fontSize = 14.sp,
-                    )
-                }
-                Spacer(Modifier.width(16.dp))
-                SettingsGear(onClick = { settingsOpen = true }, focusRequester = settingsFocus)
-            }
-
-            Spacer(Modifier.height(16.dp))
-            // Equal heights: the row takes the tallest card's intrinsic height and both fill it. The
-            // external card carries a mapping line and a button the local one does not, and without
-            // this it simply grows past its neighbour.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .onFocusChanged { cardsFocused = it.hasFocus },
-            ) {
-                DeviceCard(
-                    modifier = Modifier.weight(1f).fillMaxHeight().focusRequester(topFocus),
-                    title = "Local Controller",
-                    device = state.localDevice,
-                    hint = when {
-                        state.autoMirrorEnabled -> "Locked while mirror is on"
-                        state.hasKnownInternalProfile -> "Auto-detected · tap to change"
-                        else -> "Tap to select internal"
-                    },
-                    enabled = !state.autoMirrorEnabled,
-                    onClick = if (state.busy || state.autoMirrorEnabled) null else ({ pickerOpen = true }),
-                )
-                DeviceCard(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    title = "External Controller",
-                    device = state.externalDevice,
-                    hint = when {
-                        state.hasFavoriteExternal && state.externalDevice?.path.isNullOrEmpty() ->
-                            "Player 1 · waiting"
-                        state.hasFavoriteExternal -> "Player 1 from Controllers"
-                        state.manualExternalGuid == null -> "First connected · tap Controllers to lock"
-                        else -> "Selected manually · tap Controllers to lock"
-                    },
-                    enabled = true,
-                    // Controllers owns P1; when a slot is set the home picker must not bypass it.
-                    //
-                    // Gated inside the click, never by passing null: that makes the card unfocusable,
-                    // and flipping that while focus sits on a button INSIDE the card crashes Compose
-                    // with "ActiveParent must have a focusedChild".
-                    onClick = {
-                        if (!state.busy && !state.hasFavoriteExternal) externalPickerOpen = true
-                    },
-                    hasCustomMapping = state.hasCustomizations,
-                    hasSeededMapping = state.profileSource is ProfileSource.Database,
-                    profileStatus = listOfNotNull(
+            Spacer(Modifier.height(22.dp))
+            SectionHeader("Controllers", "Player 1–4 — only listed pads are used after setup.")
+            Spacer(Modifier.height(10.dp))
+            SettingsButton("Open Controllers", Palette.accentSoft, { controllersOpen = true })
+            Spacer(Modifier.height(8.dp))
+            SettingsButton("Set up controllers", Palette.surface, { wizardOpen = true })
+            if (state.externalDevice?.mappingKey != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    listOfNotNull(
                         state.profileSource?.let(::describeProfileSource),
                         if (state.migrationLost > 0) MIGRATION_LOST_NOTE else null,
-                    ).joinToString("\n").ifEmpty { null },
-                    // Only offered once the controller has an identity to save a profile against.
-                    onEditMapping = if (state.externalDevice?.mappingKey != null) {
-                        { viewModel.openControllerSetup() }
-                    } else {
-                        null
-                    },
-                    favorite = state.hasFavoriteExternal,
-                    // Opens Controllers (single assignment UI). Always available so P1 is never a
-                    // second parallel pin path on this card.
-                    onToggleFavorite = { controllersOpen = true },
+                    ).joinToString(" · "),
+                    color = Palette.textMuted,
+                    fontSize = 12.sp,
                 )
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(22.dp))
+            SectionHeader("Gestures", "Live options while mirroring.")
+            Spacer(Modifier.height(10.dp))
             SettingRow(
                 title = "Home as Back",
-                description = "External controller Home button acts as Back",
+                description = "External Home acts as Back",
                 checked = state.homeAsBack,
                 enabled = !state.busy,
                 onCheckedChange = { viewModel.toggleHomeAsBack(it) },
@@ -397,52 +406,52 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             Spacer(Modifier.height(12.dp))
             SettingRow(
                 title = "Select + Start closes app",
-                description = "Hold Select and Start for 3 seconds to close the current app",
+                description = "Hold Select and Start for 3 seconds",
                 checked = state.comboHoldKillApp,
                 enabled = !state.busy,
                 onCheckedChange = { viewModel.toggleComboHoldKillApp(it) },
             )
-
             Spacer(Modifier.height(12.dp))
             SettingRow(
                 title = "Virtual mouse",
-                description = "Turn the external controller into a mouse. Hold Select + right-stick (R3) to switch in or out. " +
-                    "Left stick moves the pointer, right stick scrolls, A left-clicks, B right-clicks, " +
-                    "R1 opens/closes the notification shade.",
+                description = "Select + R3 to toggle. Stick moves; A/B click; R1 shade.",
                 checked = state.virtualMouse,
                 enabled = !state.busy,
                 onCheckedChange = { viewModel.toggleVirtualMouse(it) },
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(22.dp))
+            SectionHeader("Dock", "Master switch and pack hooks live under Settings.")
+            Spacer(Modifier.height(10.dp))
             Text(
-                if (state.loading) "Scanning controllers..."
-                else if (state.restartWaiting) "Waiting for automatic mirror start..."
-                else state.message,
+                if (state.masterEnabled) "Master enable is on." else "Master enable is off — supervisor stands down.",
                 color = Palette.textSecondary,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
             )
-            if (!state.loading && !state.enabled && state.autoMirrorEnabled) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "The mirror starts automatically when the internal controller and an external controller are available.",
-                    color = Palette.textMuted,
-                    fontSize = 12.sp,
-                )
-            }
+            Spacer(Modifier.height(8.dp))
+            SettingsButton("Open Dock settings", Palette.surface, { settingsOpen = true })
 
-            Spacer(Modifier.height(20.dp))
-            PrimaryButton(
-                text = when {
-                    state.busy -> "Processing..."
-                    state.autoMirrorEnabled -> "Turn Off Automatic Mirror"
-                    else -> "Turn On Automatic Mirror"
+            Spacer(Modifier.height(22.dp))
+            SectionHeader("Advanced", "Mapping, diagnostics, notifications.")
+            Spacer(Modifier.height(10.dp))
+            if (state.externalDevice?.mappingKey != null) {
+                SettingsButton("Set up controls (mapping)", Palette.surface, { viewModel.openControllerSetup() })
+                Spacer(Modifier.height(8.dp))
+            }
+            SettingsButton(
+                if (state.autoMirrorEnabled) "Built-in pad picker (when mirror off)" else "Choose built-in pad",
+                Palette.surface,
+                {
+                    if (!state.busy && !state.autoMirrorEnabled) pickerOpen = true
                 },
-                stop = state.autoMirrorEnabled,
-                focusRequester = primaryFocus,
-                // The ViewModel ignores presses while busy, so the button can stay focusable
-                // (a disabled control would drop D-pad focus mid-toggle).
-                onClick = { viewModel.toggleAutoMirrorEnabled(!state.autoMirrorEnabled) },
+            )
+            Spacer(Modifier.height(8.dp))
+            SettingsButton("Notifications & diagnostics", Palette.surface, { settingsOpen = true })
+            // Keep primaryFocus in the tree for existing focus restore paths.
+            Spacer(
+                Modifier
+                    .height(1.dp)
+                    .focusRequester(primaryFocus),
             )
         }
     }

@@ -53,6 +53,7 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
                 ?.split('\n')
                 ?.filter { it.isNotBlank() }
                 .orEmpty(),
+            setupCompleted = prefs.getBoolean(KEY_SETUP_COMPLETED, false),
         )
     }
 
@@ -253,5 +254,9 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
 
     override fun setEnabledSystemExtraIds(ids: List<String>) {
         prefs.edit().putString(KEY_ENABLED_SYSTEM_EXTRA_IDS, ids.joinToString("\n")).apply()
+    }
+
+    override fun setSetupCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_SETUP_COMPLETED, completed).apply()
     }
 }

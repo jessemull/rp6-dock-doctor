@@ -60,4 +60,6 @@ data class MirrorSettings(
     val hookPackageNames: List<String> = emptyList(),
     val systemExtrasEnabled: Boolean = false,
     val enabledSystemExtraIds: List<String> = emptyList(),
+    /** First-run Controllers wizard finished or skipped. */
+    val setupCompleted: Boolean = false,
 )

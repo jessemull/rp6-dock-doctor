@@ -49,21 +49,44 @@ import com.odininputmirror.ui.theme.Palette
 // and the one button that starts or stops everything.
 
 @Composable
-internal fun Header(enabled: Boolean, docked: Boolean, loading: Boolean) {
+internal fun Header(
+    enabled: Boolean,
+    docked: Boolean,
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Dock Pad Swap", color = Palette.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Dock Pad Swap", color = Palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             if (loading) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Palette.accent, strokeWidth = 2.dp)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusPill(if (enabled) "ACTIVE" else "INACTIVE", enabled)
-            StatusPill(if (docked) "DOCKED" else "UNDOCKED", docked)
+        // Quiet chips — not panic ACTIVE/DOCKED pills.
+        Text(
+            buildString {
+                append(if (enabled) "Mirror on" else "Mirror off")
+                append(" · ")
+                append(if (docked) "Docked" else "Undocked")
+            },
+            color = Palette.textMuted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+internal fun SectionHeader(title: String, description: String? = null) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(title, color = Palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        if (description != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(description, color = Palette.textMuted, fontSize = 12.sp)
         }
     }
 }
@@ -340,12 +363,13 @@ internal fun SettingRow(
     checked: Boolean,
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 74.dp)
             .clip(shape)
