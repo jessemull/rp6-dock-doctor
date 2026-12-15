@@ -41,16 +41,16 @@ fun SetupWizardScreen(
     val titles = listOf(
         "Welcome",
         "Notifications",
-        "Automatic mirror",
-        "Your pads",
+        "Automatic Mirror",
+        "Your Pads",
         "Done",
     )
     val bodies = listOf(
         "Dock Doctor makes TV-pad play work when you dock — mode swap, mirroring, gestures, and optional extras — then gets out of the way.",
-        "Allow notifications so the foreground supervisor can keep mirroring while you play. You can change this later under More.",
+        "Allow notifications so the foreground supervisor can keep mirroring while you play. You can change this later under settings.",
         "Leave automatic mirror on. When an HDMI display connects, the app enters TV-pad mode and starts the mirror for assigned pads.",
-        "Connect the pads you actually use, then assign Controller 1–4. After any slot is set, unlisted pads are ignored.",
-        "Next time: dock, turn pads on, play. Re-open setup anytime from Dock → Setup.",
+        "Connect the pads you actually use, then assign controller 1–4. After any slot is set, unlisted pads are ignored.",
+        "Next time: dock, turn pads on, play. Re-open setup anytime from dock → setup.",
     )
 
     Column(
@@ -60,7 +60,7 @@ fun SetupWizardScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(20.dp),
     ) {
-        Text("Dock Doctor setup", color = Palette.textMuted, fontSize = 13.sp)
+        Text("Dock Doctor Setup", color = Palette.textMuted, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
         Text(titles[step], color = Palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
@@ -71,7 +71,7 @@ fun SetupWizardScreen(
             Spacer(Modifier.weight(1f))
             when (step) {
                 3 -> {
-                    SettingsButton("Assign controllers", Palette.accentSoft, onClick = onOpenPlayers)
+                    SettingsButton("Assign Controllers", Palette.accentSoft, onClick = onOpenPlayers)
                     SettingsButton("Next", Palette.surface, onClick = { step++ })
                 }
                 titles.lastIndex -> SettingsButton("Done", Palette.accentSoft, onClick = onFinished)

@@ -252,7 +252,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
 
     if (builtInPickerOpen) {
         ControllerPicker(
-            title = "Select internal controller",
+            title = "Select Internal Controller",
             emptyMessage = "No controllers detected. Connect the built-in controller and try again.",
             devices = state.devices.filter { device ->
                 val externalPath = state.externalDevice?.path

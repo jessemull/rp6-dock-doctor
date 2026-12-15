@@ -248,7 +248,7 @@ internal fun DeviceCard(
                 if (showMapping) {
                     // The only way into the controller setup, so the D-pad has to be able to land on it.
                     CardAction(
-                        text = "Set up controls",
+                        text = "Set Up Controls",
                         ink = Palette.custom,
                         fill = Palette.customSoft,
                         active = hasCustomMapping,

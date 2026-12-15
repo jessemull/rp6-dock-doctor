@@ -31,7 +31,7 @@ internal fun DockPadSettingsSection(
         description = "Master off stops mirroring and clears system overrides. Hooks run on TV pad enter/exit.",
     ) {
         SettingRow(
-            title = "Master enable",
+            title = "Master Enable",
             description = "When off, the supervisor stands down completely (stock behavior).",
             checked = state.masterEnabled,
             enabled = true,
@@ -39,7 +39,7 @@ internal fun DockPadSettingsSection(
         )
         Spacer(Modifier.height(10.dp))
         SettingRow(
-            title = "System extras",
+            title = "System Extras",
             description = "RP6 props/settings from the device pack (restored on undock).",
             checked = state.systemExtrasEnabled,
             enabled = state.masterEnabled,
@@ -76,7 +76,7 @@ internal fun DockPadSettingsSection(
     Spacer(Modifier.height(16.dp))
     SettingsSection(title = "Rumble", description = "Best-effort bridge; use test to verify fifo + daemon stub.") {
         SettingRow(
-            title = "Rumble enabled",
+            title = "Rumble Enabled",
             description = "While TV pad and mirror are running.",
             checked = state.rumbleEnabled,
             enabled = state.masterEnabled,
@@ -85,11 +85,11 @@ internal fun DockPadSettingsSection(
         Spacer(Modifier.height(8.dp))
         StrengthStepperRow(state.rumbleStrength, state.masterEnabled && state.rumbleEnabled, onRumbleStrength)
         Spacer(Modifier.height(10.dp))
-        SettingsButton("Test rumble on source", Palette.accentSoft, onTestRumble)
+        SettingsButton("Test Rumble On Source", Palette.accentSoft, onTestRumble)
     }
 
     Spacer(Modifier.height(16.dp))
-    SettingsSection(title = "Emulator hooks", description = "Force-stop on dock/undock when enabled.") {
+    SettingsSection(title = "Emulator Hooks", description = "Force-stop on dock/undock when enabled.") {
         if (state.installedEmulators.isEmpty()) {
             SettingsHint("No emulator packs match installed apps.")
         } else {
@@ -107,7 +107,7 @@ internal fun DockPadSettingsSection(
     }
 
     Spacer(Modifier.height(16.dp))
-    SettingsSection(title = "Live status", description = "PadMode, slots, and last hook events.") {
+    SettingsSection(title = "Live Status", description = "PadMode, slots, and last hook events.") {
         Text("Pad mode: ${state.padMode ?: "—"}", color = Palette.textSecondary, fontSize = 13.sp)
         state.slotSummary.forEach { SettingsHint(it) }
         state.hookEventLog.takeLast(8).forEach { SettingsHint(it) }

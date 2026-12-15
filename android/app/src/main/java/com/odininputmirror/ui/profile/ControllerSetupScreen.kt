@@ -223,10 +223,10 @@ fun ControllerSetupScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ProfileButton("Map all buttons", Palette.surface, actions.onMapAll)
+                    ProfileButton("Map All Buttons", Palette.surface, actions.onMapAll)
                     ProfileButton("Test", Palette.surface, { testing = true })
                     ProfileButton("Presets", Palette.surface, { panel = Panel.PRESETS })
-                    ProfileButton("Reset to default", Palette.dangerSoft, actions.onResetToDefault)
+                    ProfileButton("Reset to Defaults", Palette.dangerSoft, actions.onResetToDefault)
                 }
             }
         }
@@ -405,7 +405,7 @@ private fun MappingPanel(
     }
     val label = slots.firstOrNull { it.icon == step.icon }?.label ?: roleLabel(step.role)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { PanelTitle(if (wizard.single) "Map $label" else "Map all buttons") }
+        Box(Modifier.weight(1f)) { PanelTitle(if (wizard.single) "Map $label" else "Map All Buttons") }
         if (!wizard.single) {
             Text("${wizard.wizard.index + 1} / ${wizard.steps.size}", color = Palette.textMuted, fontSize = 13.sp)
         }
@@ -565,7 +565,7 @@ private fun PresetsPanel(actions: ControllerSetupActions, focus: FocusAnchor, on
     ButtonGrid(
         buttons = listOf(
             GridButton("Swap A/B, X/Y", Palette.screen) { actions.onPreset(Remaps.swapFaceButtons()); onDone() },
-            GridButton("D-pad as stick", Palette.screen) { actions.onPreset(Remaps.dpadAsLeftStick()); onDone() },
+            GridButton("D-Pad as Stick", Palette.screen) { actions.onPreset(Remaps.dpadAsLeftStick()); onDone() },
             GridButton("Back", Palette.screen, onDone),
         ),
         focus = focus,
