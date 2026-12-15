@@ -426,31 +426,20 @@ internal fun DockStatusCard(
                     softWrap = false,
                     modifier = Modifier.width(titleColWidth),
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Text(
+                    item.label,
+                    color = toneColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(toneSoft.copy(alpha = 0.55f))
                         .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(toneColor),
-                    )
-                    Text(
-                        item.label,
-                        color = toneColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeight = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
             }
         }
     }
