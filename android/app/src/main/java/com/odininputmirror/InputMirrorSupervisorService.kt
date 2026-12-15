@@ -302,11 +302,8 @@ class InputMirrorSupervisorService : Service() {
                 publishSnapshot(settings, dockActive, allDevices, mirrorRunning, currentPadMode)
                 logChanges(dockActive, allDevices, dockActive || MirrorStateStore.uiVisible)
 
+                // Keep manualModeOverride across undock so TV Pad Mode can be set ahead of time.
                 var activeSettings = settings
-                if (!dockActive && activeSettings.manualModeOverride != null) {
-                    graph.settingsRepository.clearManualModeOverride()
-                    activeSettings = graph.settingsRepository.getSettings()
-                }
 
                 val toggleMode = modeToggleRequested.getAndSet(false)
                 if (!activeSettings.masterEnabled) {
@@ -704,6 +701,7 @@ class InputMirrorSupervisorService : Service() {
                 favoriteExternalId = settings.favoriteExternalId,
                 favoriteExternalName = settings.favoriteExternalName,
                 padMode = padMode.name,
+                manualModeOverride = settings.manualModeOverride?.name,
                 slotSummary = buildSlotSummary(devices, settings),
                 hookEventLog = HookEventLog.snapshot(),
                 masterEnabled = settings.masterEnabled,
