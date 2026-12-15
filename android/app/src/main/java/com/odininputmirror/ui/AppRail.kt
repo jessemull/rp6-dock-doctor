@@ -45,7 +45,7 @@ enum class RailTab(val label: String) {
     Players("Players"),
     Extras("Extras"),
     Emulators("Emulators"),
-    More("More"),
+    Settings("Settings"),
 }
 
 @Composable

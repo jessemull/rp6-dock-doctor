@@ -236,7 +236,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         onConnectDebounce = settingsViewModel::setConnectDebounceMs,
                         onDisconnectDebounce = settingsViewModel::setDisconnectDebounceMs,
                     )
-                    RailTab.More -> MorePane(
+                    RailTab.Settings -> SettingsPane(
                         mirror = state,
                         settingsViewModel = settingsViewModel,
                         onOpenMapping = { viewModel.openControllerSetup() },

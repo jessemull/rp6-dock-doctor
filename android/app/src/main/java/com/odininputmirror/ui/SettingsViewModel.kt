@@ -273,7 +273,8 @@ class SettingsViewModel internal constructor(
 
     private fun run(failure: String, action: suspend () -> String) {
         if (_state.value.working) return
-        _state.update { it.copy(working = true, dockPad = it.dockPad.copy(busy = true)) }
+        // Do not flip dockPad.busy — that recomposes every settings-derived pane and flashes the UI.
+        _state.update { it.copy(working = true) }
         viewModelScope.launch {
             val outcome = withContext(ioDispatcher) { runCatching { action() } }
             val cancelled = outcome.exceptionOrNull()
@@ -281,7 +282,7 @@ class SettingsViewModel internal constructor(
             _state.update {
                 outcome.fold(
                     onSuccess = { text ->
-                        it.copy(working = false, result = text, resultIsError = false, dockPad = it.dockPad.copy(busy = false))
+                        it.copy(working = false, result = text, resultIsError = false)
                     },
                     onFailure = { error ->
                         AppLog.w(TAG, failure, error)
@@ -289,7 +290,6 @@ class SettingsViewModel internal constructor(
                             working = false,
                             result = "$failure: ${error.message ?: error}",
                             resultIsError = true,
-                            dockPad = it.dockPad.copy(busy = false),
                         )
                     },
                 )
