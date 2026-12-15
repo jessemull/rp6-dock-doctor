@@ -33,11 +33,13 @@ data class MirrorSettings(
     // actually adopted in its heartbeat, so comparing the two says whether a toggle has taken
     // effect — which is what lets a settings change reach the daemon without restarting it.
     val configGeneration: Long = 0L,
-    // The favourite external controller's [ControllerDevice.stableId]. While set, it is the only
-    // player-1 source: if it is away the mirror stops instead of taking another pad as P1. Other
-    // connected pads are still assigned to P2–P4 once this favourite is player 1. Null: no favourite.
+    // P1–P4 [ControllerDevice.stableId] values (exactly four; "" = empty). Source of truth for
+    // assignment and BT allowlist after Controllers setup. When any slot is set, only listed pads
+    // participate (hard allowlist).
+    val controllerSlotIds: List<String> = ControllerSlots.empty(),
+    // Derived / legacy: P1 id from controllerSlotIds[0] (or pre-migration favourite). Prefer slots.
     val favoriteExternalId: String? = null,
-    // Its name, so the card can still say which pad it is waiting for while that pad is away.
+    // Display name for P1 while that pad is away (Controllers / home waiting copy).
     val favoriteExternalName: String? = null,
     // The nodes the running mirror was told to hide. A mirror on the right pad but hiding the wrong
     // set (the firmware twinned or untwinned it meanwhile) still has to be restarted.
@@ -49,8 +51,8 @@ data class MirrorSettings(
     val disconnectDebounceMs: Long = 750L,
     // Manual TV/handheld choice while docked; cleared when the display disconnects.
     val manualModeOverride: PadMode? = null,
-    // Ordered [ControllerDevice.stableId] values. SlotAssigner uses them for P2–P4 after P1;
-    // empty means discovery order.
+    // Legacy soft-priority list (pre-Controllers). Still read for migration; assignment uses
+    // controllerSlotIds. Kept populated from slots 1–3 on write for older diagnostics strings.
     val padPriorityIds: List<String> = emptyList(),
     val rumbleEnabled: Boolean = true,
     val rumbleStrength: Int = 100,

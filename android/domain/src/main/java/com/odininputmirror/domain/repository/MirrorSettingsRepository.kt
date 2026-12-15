@@ -19,8 +19,14 @@ interface MirrorSettingsRepository {
      */
     fun setManualExternalController(guid: String?, name: String?, id: String? = null)
 
-    /** Saves the favourite external controller, or clears it when [id] is null or blank. */
+    /**
+     * Saves P1 as [id] into controller slots (or clears slot 0). Prefer [setControllerSlotIds].
+     * Kept so home pin / migration paths can update P1 without rewriting all four slots.
+     */
     fun setFavoriteExternalController(id: String?, name: String?)
+
+    /** Saves the four P1–P4 stable ids (normalized to length 4; blank = empty slot). */
+    fun setControllerSlotIds(ids: List<String>)
 
     /**
      * Advance the config generation without changing a setting.

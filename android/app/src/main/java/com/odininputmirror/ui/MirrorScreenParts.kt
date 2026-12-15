@@ -231,7 +231,7 @@ internal fun DeviceCard(
                 }
                 if (onToggleFavorite != null) {
                     CardAction(
-                        text = if (favorite) "★ Favorite" else "☆ Favorite",
+                        text = if (favorite) "Controllers · P1" else "Controllers",
                         ink = Palette.favorite,
                         fill = Palette.favoriteSoft,
                         active = favorite,

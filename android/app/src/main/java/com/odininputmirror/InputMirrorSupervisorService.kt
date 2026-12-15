@@ -23,6 +23,7 @@ import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.domain.mode.ModeController
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.MirrorStatus
@@ -273,14 +274,14 @@ class InputMirrorSupervisorService : Service() {
                             emptyList()
                         }
                 }
-                // Allowlist only configured pads (favourite / manual / priority) — never every live
-                // external. Reconnect only while docked and while mirroring is actually enabled.
-                val configuredPadIds = listOfNotNull(
-                    settings.favoriteExternalId,
-                    settings.manualExternalId,
-                ) + settings.padPriorityIds
-                // Always, including when the list is empty, so a removed favourite or priority
-                // entry is dropped from the bounce allowlist instead of living there forever.
+                // Allowlist only Controllers slots (and legacy manual id until splash picker goes
+                // away) — never every live external. Reconnect only while docked and mirroring.
+                val configuredPadIds = (
+                    settings.controllerSlotIds.filter { it.isNotBlank() } +
+                        listOfNotNull(settings.manualExternalId)
+                    ).distinct()
+                // Always, including when the list is empty, so a removed slot entry is dropped from
+                // the bounce allowlist instead of living there forever.
                 runCatching {
                     graph.bondedGamepadReconnecter.remember(configuredPadIds)
                 }.onFailure { AppLog.w(TAG, "remember bonded pads failed", it) }
@@ -781,12 +782,15 @@ class InputMirrorSupervisorService : Service() {
 
     private fun preferredPadPresent(devices: List<ControllerDevice>, settings: MirrorSettings): Boolean {
         val local = devices.firstOrNull { it.isInternal } ?: return false
+        val slotsConfigured = ControllerSlots.isConfigured(settings.controllerSlotIds)
+        val playerOneId = ControllerSlots.playerOneId(settings.controllerSlotIds)
+            ?: settings.favoriteExternalId
         return devices.selectExternalController(
             local,
-            settings.manualExternalGuid,
-            settings.manualExternalName,
-            settings.favoriteExternalId,
-            settings.manualExternalId,
+            manualGuid = if (slotsConfigured) null else settings.manualExternalGuid,
+            manualName = if (slotsConfigured) null else settings.manualExternalName,
+            favoriteId = playerOneId,
+            manualId = if (slotsConfigured) null else settings.manualExternalId,
         ) != null
     }
 
