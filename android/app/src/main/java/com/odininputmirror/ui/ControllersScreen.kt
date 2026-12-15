@@ -36,6 +36,7 @@ import com.odininputmirror.ui.theme.Palette
 fun ControllersScreen(
     viewModel: ControllersViewModel,
     onClose: () -> Unit,
+    onOpenSetup: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onClose)
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -68,6 +69,10 @@ fun ControllersScreen(
             color = Palette.textSecondary,
             fontSize = 13.sp,
         )
+        if (onOpenSetup != null) {
+            Spacer(Modifier.height(8.dp))
+            SettingsButton("Set up Controllers wizard", Palette.surface, onClick = onOpenSetup)
+        }
         if (state.error != null) {
             Spacer(Modifier.height(8.dp))
             Text(state.error!!, color = Palette.danger, fontSize = 13.sp)

@@ -1287,6 +1287,10 @@ private class FakeMirrorSettingsRepository(
     override fun setEnabledSystemExtraIds(ids: List<String>) {
         state = state.copy(enabledSystemExtraIds = ids)
     }
+
+    override fun setSetupCompleted(completed: Boolean) {
+        state = state.copy(setupCompleted = completed)
+    }
 }
 
 private class FakeDockStateRepository(
