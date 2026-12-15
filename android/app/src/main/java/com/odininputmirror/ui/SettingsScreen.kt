@@ -179,7 +179,7 @@ fun SettingsScreen(
                 title = "Notifications",
                 description = "The status notification says what the mirror is doing: waiting for the dock, " +
                     "active, or failed to start. The \"activated\" and \"deactivated\" messages are shown " +
-                    "either way; without this permission only the status notification is hidden.",
+                    "either way. Without this permission only the status notification is hidden.",
             ) {
                 StatusLine(
                     label = when (notifications) {
@@ -304,7 +304,7 @@ private fun openNotificationSettings(context: Context): String? {
         .recoverCatching { context.startActivity(appDetails) }
     return opened.exceptionOrNull()?.let { error ->
         AppLog.w(TAG, "Could not open notification settings", error)
-        "Could not open notification settings. Open the system Settings app and allow notifications for Dock Doctor."
+        "Could not open notification settings. Open the system settings app and allow notifications for dock doctor."
     }
 }
 

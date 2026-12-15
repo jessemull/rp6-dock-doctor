@@ -225,7 +225,7 @@ class SettingsViewModel internal constructor(
         val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.diagnostics", file)
         val opened = withContext(Dispatchers.Main) { onReady(uri) }
         if (!opened) {
-            error("Could not open the share sheet. Try Save to Downloads instead.")
+            error("Could not open the share sheet. Try save to downloads instead.")
         }
         "Report ready to share: ${file.name}"
     }
@@ -233,7 +233,7 @@ class SettingsViewModel internal constructor(
     /** Save a report in Downloads/DockPadSwap, where a file manager or a PC over USB finds it. */
     fun saveToDownloads() = run("Could not save the report") {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            throw IllegalStateException("Saving to Downloads needs Android 10 or newer; use Share instead")
+            throw IllegalStateException("Saving to downloads needs Android 10 or newer. Use share instead.")
         }
         val name = reportFileName()
         val text = buildReport()

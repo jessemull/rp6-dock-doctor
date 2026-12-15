@@ -67,14 +67,14 @@ internal fun DockPadSettingsSection(
     Spacer(Modifier.height(16.dp))
     SettingsSection(
         title = "Controllers",
-        description = "Controller 1–4 assignment. After any slot is set, only listed pads are used.",
+        description = "Assign controller 1–4. After any slot is set, only listed pads are used.",
     ) {
         SettingsButton("Open Controllers", Palette.accentSoft, onOpenControllers)
         state.slotSummary.forEach { SettingsHint(it) }
     }
 
     Spacer(Modifier.height(16.dp))
-    SettingsSection(title = "Rumble", description = "Best-effort bridge; use test to verify fifo + daemon stub.") {
+    SettingsSection(title = "Rumble", description = "Best-effort bridge. Use test to verify fifo + daemon stub.") {
         SettingRow(
             title = "Rumble Enabled",
             description = "While TV pad and mirror are running.",

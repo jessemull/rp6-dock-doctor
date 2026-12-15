@@ -252,7 +252,7 @@ private fun ControlList(
     }
     PanelNote(
         test.blocker ?: test.message
-            ?: "Pick a control to change it. Use Test to try the controller.",
+            ?: "Pick a control to change it. Use test to try the controller.",
     )
     Spacer(Modifier.height(12.dp))
     val anchor = if (test.slots.any { it.icon == selected }) selected else test.slots.first().icon
