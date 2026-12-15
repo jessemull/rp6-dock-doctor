@@ -67,7 +67,7 @@ internal fun DockPadSettingsSection(
     Spacer(Modifier.height(16.dp))
     SettingsSection(
         title = "Controllers",
-        description = "Player 1–4 assignment. After any slot is set, only listed pads are used.",
+        description = "Controller 1–4 assignment. After any slot is set, only listed pads are used.",
     ) {
         SettingsButton("Open Controllers", Palette.accentSoft, onOpenControllers)
         state.slotSummary.forEach { SettingsHint(it) }

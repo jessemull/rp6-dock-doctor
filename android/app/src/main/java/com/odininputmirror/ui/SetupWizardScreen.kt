@@ -49,8 +49,8 @@ fun SetupWizardScreen(
         "Dock Doctor makes TV-pad play work when you dock — mode swap, mirroring, gestures, and optional extras — then gets out of the way.",
         "Allow notifications so the foreground supervisor can keep mirroring while you play. You can change this later under More.",
         "Leave automatic mirror on. When an HDMI display connects, the app enters TV-pad mode and starts the mirror for assigned pads.",
-        "Connect the pads you actually use, then assign Player 1–4. After any slot is set, unlisted pads are ignored.",
-        "Next time: dock, turn pads on, play. Re-open setup anytime from Players.",
+        "Connect the pads you actually use, then assign Controller 1–4. After any slot is set, unlisted pads are ignored.",
+        "Next time: dock, turn pads on, play. Re-open setup anytime from Dock → Setup.",
     )
 
     Column(
@@ -71,7 +71,7 @@ fun SetupWizardScreen(
             Spacer(Modifier.weight(1f))
             when (step) {
                 3 -> {
-                    SettingsButton("Assign players", Palette.accentSoft, onClick = onOpenPlayers)
+                    SettingsButton("Assign controllers", Palette.accentSoft, onClick = onOpenPlayers)
                     SettingsButton("Next", Palette.surface, onClick = { step++ })
                 }
                 titles.lastIndex -> SettingsButton("Done", Palette.accentSoft, onClick = onFinished)

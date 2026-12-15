@@ -149,7 +149,7 @@ class ControllersViewModel(
                 }
                 ControllerSlotRow(
                     index = index,
-                    playerLabel = "Player ${index + 1}",
+                    playerLabel = "Controller ${index + 1}",
                     stableId = id,
                     displayName = name,
                     connected = id.isBlank() || device != null,

@@ -44,7 +44,7 @@ import com.odininputmirror.ui.theme.Palette
 enum class RailTab(val label: String) {
     Dock("Dock"),
     Gestures("Gestures"),
-    Players("Players"),
+    Controllers("Controllers"),
     Extras("Extras"),
     Emulators("Emulators"),
     Settings("Settings"),
