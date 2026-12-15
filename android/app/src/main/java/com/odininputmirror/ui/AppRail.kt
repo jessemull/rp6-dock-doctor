@@ -1,5 +1,6 @@
 package com.odininputmirror.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -27,18 +29,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.odininputmirror.BuildConfig
+import com.odininputmirror.R
 import com.odininputmirror.ui.theme.Palette
 
 enum class RailTab(val label: String) {
@@ -73,35 +82,50 @@ internal fun LeftRail(
             .focusGroup()
             .padding(vertical = 10.dp),
     ) {
-        // Brand — not a tab. Distinct weight / accent from destinations.
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {
-            Text(
-                "DOCK",
-                color = Palette.accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                // letterSpacing pads each glyph; nudge left so the D lines up with Doctor.
-                letterSpacing = 3.sp,
-                lineHeight = 12.sp,
-                modifier = Modifier.offset(x = (-1.5).dp),
-            )
-            Text(
-                "Doctor",
-                color = Palette.textPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-0.5).sp,
-                lineHeight = 24.sp,
-                modifier = Modifier.offset(y = (-1).dp),
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                color = Palette.textMuted,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 10.sp,
-            )
+        // Brand — not a tab. Icon sized to the wordmark column; no plate.
+        val density = LocalDensity.current
+        var wordmarkHeightPx by remember { mutableStateOf(0) }
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            if (wordmarkHeightPx > 0) {
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_mark),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    colorFilter = ColorFilter.tint(Palette.accent),
+                    modifier = Modifier
+                        .offset(y = with(density) { 1.toDp() })
+                        .height(with(density) { (wordmarkHeightPx - 8).coerceAtLeast(1).toDp() })
+                        // Mark is landscape (~5:4); lock height to DOCK+Doctor, derive width.
+                        .aspectRatio(1.2f, matchHeightConstraintsFirst = true),
+                )
+            }
+            Column(
+                modifier = Modifier.onSizeChanged { wordmarkHeightPx = it.height },
+            ) {
+                Text(
+                    "DOCK",
+                    color = Palette.accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    // letterSpacing pads each glyph; nudge left so the D lines up with Doctor.
+                    letterSpacing = 3.sp,
+                    lineHeight = 12.sp,
+                    modifier = Modifier.offset(x = (-1.5).dp),
+                )
+                Text(
+                    "Doctor",
+                    color = Palette.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.5).sp,
+                    lineHeight = 22.sp,
+                    modifier = Modifier.offset(y = (-1).dp),
+                )
+            }
         }
         Spacer(Modifier.height(4.dp))
         Box(
