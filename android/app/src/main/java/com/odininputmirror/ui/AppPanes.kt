@@ -83,6 +83,7 @@ internal fun DockPane(
     onMaster: (Boolean) -> Unit,
     onAutoMirror: (Boolean) -> Unit,
     onTvPadMode: (Boolean) -> Unit,
+    onOpenSetup: () -> Unit,
 ) {
     val preferTv = when (mirror.manualModeOverride) {
         "TvPad" -> true
@@ -127,6 +128,13 @@ internal fun DockPane(
     }
 
     PaneColumn {
+        SectionHeader("Setup", "First-run walkthrough for docking, notifications, and pads.")
+        ActionRow(
+            title = "Dock Doctor Setup",
+            description = "Re-open the guided setup anytime.",
+        ) {
+            RowAction("Setup", onClick = onOpenSetup, accent = true)
+        }
         SectionHeader("Dock Status", statusHint)
         DockStatusCard(items = listOf(displayItem, mirrorItem, padsItem))
         SectionHeader("Dock Options", "Core controls for docked play.")
@@ -557,7 +565,7 @@ internal fun SettingsPane(
             description = if (canMap) {
                 "Change button mapping for the assigned pad."
             } else {
-                "Please assign a pad first using the players menu."
+                "Please assign a pad first using the Controllers tab."
             },
         ) {
             RowAction("Set Up", onClick = onOpenMapping, enabled = canMap, accent = true)

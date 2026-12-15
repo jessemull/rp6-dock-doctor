@@ -1,9 +1,15 @@
 package com.odininputmirror.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,26 +17,47 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.ui.theme.Palette
 
 /**
- * P1–P4 assignment. Inline in the Players rail tab (or full-screen overlay).
+ * Controller 1–4 assignment. Inline in the Controllers rail tab (or full-screen overlay).
  *
  * DEVICE-CHECK: assign two pads, leave a third connected, confirm it is not mirrored;
  * reorder and confirm Dock Pad slots follow.
@@ -39,7 +66,6 @@ import com.odininputmirror.ui.theme.Palette
 fun ControllersScreen(
     viewModel: ControllersViewModel,
     onClose: (() -> Unit)? = null,
-    onOpenSetup: (() -> Unit)? = null,
     embedded: Boolean = false,
 ) {
     if (onClose != null) {
@@ -56,15 +82,25 @@ fun ControllersScreen(
         }
     }
 
+    val noControllersConnected = state.connectedExternals.isEmpty()
+    val headerHint = buildString {
+        append("Assign connected controllers to Controller 1–4 and use the arrows to reorder. ")
+        append("Controller 1 mirrors onto the built-in controller; 2–4 become Dock Controllers. ")
+        append("After any slot is set, other connected controllers are ignored.")
+        if (noControllersConnected) {
+            append(" Connect an external controller to assign one.")
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (embedded) Palette.screen else Palette.screen)
+            .background(Palette.screen)
             .then(
                 if (embedded) Modifier
                 else Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
             )
-            .padding(horizontal = if (embedded) 16.dp else 16.dp, vertical = if (embedded) 14.dp else 12.dp),
+            .padding(horizontal = 16.dp, vertical = if (embedded) 14.dp else 12.dp),
     ) {
         if (!embedded) {
             Row(
@@ -72,7 +108,7 @@ fun ControllersScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Players",
+                    "Controllers",
                     color = Palette.textPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
@@ -83,24 +119,15 @@ fun ControllersScreen(
                 }
             }
             Spacer(Modifier.height(8.dp))
-        } else {
-            SectionHeader("Players", "Player 1–4 assignment. Only listed pads are used after any slot is set.")
-            Spacer(Modifier.height(4.dp))
         }
-        Text(
-            "Player 1 mirrors onto the built-in pad. Players 2–4 become Dock Pads.",
-            color = Palette.textSecondary,
-            fontSize = 13.sp,
-        )
-        if (onOpenSetup != null) {
-            Spacer(Modifier.height(8.dp))
-            SettingsButton("Dock Doctor setup", Palette.surface, onClick = onOpenSetup)
-        }
+
+        SectionHeader("Controllers", headerHint)
+
         if (state.error != null) {
             Spacer(Modifier.height(8.dp))
             Text(state.error!!, color = Palette.danger, fontSize = 13.sp)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         Column(
             modifier = Modifier
@@ -110,100 +137,259 @@ fun ControllersScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             state.rows.forEach { row ->
-                ControllerSlotRowUi(
+                val choices = choicesForSlot(row.index, state.rows, state.connectedExternals)
+                ControllerSlotCard(
                     row = row,
+                    choices = choices,
                     enabled = !state.busy,
-                    onSetOrChange = { viewModel.openPicker(row.index) },
-                    onClear = { viewModel.clear(row.index) },
+                    selectEnabled = !state.busy && (row.stableId.isNotBlank() || choices.isNotEmpty()),
+                    onSelectDevice = { device ->
+                        if (device == null) viewModel.clear(row.index)
+                        else viewModel.assign(row.index, device)
+                    },
                     onMoveUp = { viewModel.move(row.index, -1) },
                     onMoveDown = { viewModel.move(row.index, 1) },
                 )
             }
-            QuietStatus("After any slot is set, unlisted connected pads are ignored.")
         }
     }
+}
 
-    val picking = state.pickingSlot
-    if (picking != null) {
-        ControllerPickerDialog(
-            title = "Player ${picking + 1}",
-            devices = state.connectedExternals,
-            onPick = { viewModel.assign(picking, it) },
-            onClose = { viewModel.dismissPicker() },
-        )
+private fun choicesForSlot(
+    slotIndex: Int,
+    rows: List<ControllerSlotRow>,
+    connected: List<ControllerDevice>,
+): List<ControllerDevice> {
+    val usedElsewhere = rows
+        .filter { it.index != slotIndex && it.stableId.isNotBlank() }
+        .map { it.stableId }
+        .toSet()
+    return connected.filter { device ->
+        val id = device.stableId ?: return@filter false
+        id !in usedElsewhere
     }
 }
 
 @Composable
-private fun ControllerSlotRowUi(
+private fun ControllerSlotCard(
     row: ControllerSlotRow,
+    choices: List<ControllerDevice>,
     enabled: Boolean,
-    onSetOrChange: () -> Unit,
-    onClear: () -> Unit,
+    selectEnabled: Boolean,
+    onSelectDevice: (ControllerDevice?) -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
 ) {
     val empty = row.stableId.isBlank()
+    val shape = RoundedCornerShape(14.dp)
+    val selectInteraction = remember { MutableInteractionSource() }
+    val selectFocused by selectInteraction.collectIsFocusedAsState()
+    val upInteraction = remember { MutableInteractionSource() }
+    val downInteraction = remember { MutableInteractionSource() }
+    val upFocused by upInteraction.collectIsFocusedAsState()
+    val downFocused by downInteraction.collectIsFocusedAsState()
+    val rowChromeFocused = selectFocused || upFocused || downFocused
+    var menuOpen by remember { mutableStateOf(false) }
+    var selectWidthPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+
+    val valueLabel = when {
+        empty && !selectEnabled -> "Connect another controller first..."
+        empty -> null
+        !row.connected -> "${row.displayName} (away)"
+        else -> row.displayName
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Palette.surface)
-            .padding(12.dp),
-    ) {
-        Text(row.playerLabel, color = Palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = when {
-                empty -> "Empty — set a connected pad"
-                !row.connected -> "${row.displayName} (away)"
-                else -> row.displayName
-            },
-            color = if (empty) Palette.textMuted else Palette.textSecondary,
-            fontSize = 13.sp,
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsButton(
-                if (empty) "Set Player ${row.index + 1}" else "Change",
-                Palette.accentSoft,
-                onSetOrChange,
+            .heightIn(min = 74.dp)
+            .clip(shape)
+            .background(if (rowChromeFocused) Palette.focusBg else Palette.surface)
+            .border(
+                width = if (rowChromeFocused) 2.dp else 1.dp,
+                color = if (rowChromeFocused) Palette.focus else Palette.border,
+                shape = shape,
             )
-            if (!empty) {
-                SettingsButton("Clear", Palette.surface, onClear)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text(
+            row.playerLabel,
+            color = if (enabled) Palette.textPrimary else Palette.textMuted,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .onSizeChanged { selectWidthPx = it.width }
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Palette.surfaceRaised)
+                        .border(1.dp, Palette.borderStrong, RoundedCornerShape(8.dp))
+                        .clickable(
+                            enabled = selectEnabled,
+                            indication = null,
+                            interactionSource = selectInteraction,
+                        ) { menuOpen = true }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = valueLabel ?: "Choose a controller...",
+                        color = when {
+                            !selectEnabled -> Palette.textMuted
+                            valueLabel == null -> Palette.textMuted
+                            else -> Palette.textPrimary
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.ArrowDropDown,
+                        contentDescription = null,
+                        tint = if (selectEnabled) Palette.textSecondary else Palette.textMuted,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen && selectEnabled,
+                    onDismissRequest = { menuOpen = false },
+                    modifier = Modifier
+                        .then(
+                            if (selectWidthPx > 0) {
+                                Modifier.width(with(density) { selectWidthPx.toDp() })
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .background(Palette.surfaceRaised, RoundedCornerShape(8.dp))
+                        .border(1.dp, Palette.borderStrong, RoundedCornerShape(8.dp)),
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text("None", color = Palette.textSecondary, fontSize = 13.sp)
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onSelectDevice(null)
+                        },
+                        enabled = enabled && !empty,
+                    )
+                    choices.forEach { device ->
+                        val selected = device.stableId == row.stableId
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    device.name,
+                                    color = if (selected) Palette.accent else Palette.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                if (!selected) onSelectDevice(device)
+                            },
+                            enabled = enabled,
+                        )
+                    }
+                }
             }
-            if (row.canMoveUp) SettingsButton("Up", Palette.surface, onMoveUp)
-            if (row.canMoveDown) SettingsButton("Down", Palette.surface, onMoveDown)
+            ReorderArrow(
+                up = true,
+                enabled = enabled && row.canMoveUp,
+                interaction = upInteraction,
+                onClick = onMoveUp,
+            )
+            ReorderArrow(
+                up = false,
+                enabled = enabled && row.canMoveDown,
+                interaction = downInteraction,
+                onClick = onMoveDown,
+            )
         }
     }
 }
 
+/**
+ * Same raised chrome as the select (44dp, 8dp radius, border) so the row
+ * reads as three aligned fields — select grows, arrows stay square.
+ */
 @Composable
-private fun ControllerPickerDialog(
-    title: String,
-    devices: List<com.odininputmirror.domain.model.ControllerDevice>,
-    onPick: (com.odininputmirror.domain.model.ControllerDevice) -> Unit,
-    onClose: () -> Unit,
+private fun ReorderArrow(
+    up: Boolean,
+    enabled: Boolean,
+    interaction: MutableInteractionSource,
+    onClick: () -> Unit,
 ) {
-    BackHandler(onBack = onClose)
-    Column(
+    val focused by interaction.collectIsFocusedAsState()
+    val color = when {
+        !enabled -> Palette.textMuted.copy(alpha = 0.35f)
+        focused -> Palette.focus
+        else -> Palette.textPrimary
+    }
+    val shape = RoundedCornerShape(8.dp)
+    Box(
         modifier = Modifier
-            .fillMaxSize()
-            .background(Palette.screen.copy(alpha = 0.96f))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(16.dp),
+            .size(44.dp)
+            .clip(shape)
+            .background(Palette.surfaceRaised)
+            .border(1.dp, Palette.borderStrong, shape)
+            .focusProperties { canFocus = enabled }
+            .clickable(
+                enabled = enabled,
+                indication = null,
+                interactionSource = interaction,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Set $title", color = Palette.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            SettingsButton("Cancel", Palette.surface, onClose)
-        }
-        Spacer(Modifier.height(12.dp))
-        if (devices.isEmpty()) {
-            Text("No external pads connected.", color = Palette.textMuted, fontSize = 13.sp)
-        } else {
-            devices.forEach { device ->
-                Spacer(Modifier.height(8.dp))
-                SettingsButton(device.name, Palette.surfaceRaised, { onPick(device) })
+        FilledBlockArrow(up = up, color = color, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun FilledBlockArrow(
+    up: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        // Fill nearly edge-to-edge so the hit box doesn't look padded around the glyph.
+        val path = Path().apply {
+            if (up) {
+                moveTo(w * 0.50f, h * 0.02f)
+                lineTo(w * 0.98f, h * 0.44f)
+                lineTo(w * 0.66f, h * 0.44f)
+                lineTo(w * 0.66f, h * 0.98f)
+                lineTo(w * 0.34f, h * 0.98f)
+                lineTo(w * 0.34f, h * 0.44f)
+                lineTo(w * 0.02f, h * 0.44f)
+                close()
+            } else {
+                moveTo(w * 0.50f, h * 0.98f)
+                lineTo(w * 0.98f, h * 0.56f)
+                lineTo(w * 0.66f, h * 0.56f)
+                lineTo(w * 0.66f, h * 0.02f)
+                lineTo(w * 0.34f, h * 0.02f)
+                lineTo(w * 0.34f, h * 0.56f)
+                lineTo(w * 0.02f, h * 0.56f)
+                close()
             }
         }
+        drawPath(path, color = color)
     }
 }

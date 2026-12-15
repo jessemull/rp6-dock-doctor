@@ -50,7 +50,7 @@ internal fun Context.findMainActivity(): MainActivity? {
 /**
  * Dock Doctor shell: left rail + right pane. No splash, no gear → second Settings.
  *
- * DEVICE-CHECK: Dock tab top controls; Players assign/reorder/clear; wizard skip/complete; mirror.
+ * DEVICE-CHECK: Dock tab top controls; Controllers assign/reorder/clear; wizard skip/complete; mirror.
  * Checklist: .cursor/review/criteria/device.md (DEV-01 through DEV-09).
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -62,7 +62,10 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val remapState by viewModel.remapEditor.state.collectAsStateWithLifecycle()
 
     var railTab by rememberSaveable { mutableStateOf(RailTab.Dock.name) }
-    val selectedTab = RailTab.entries.find { it.name == railTab } ?: RailTab.Dock
+    val selectedTab = when (railTab) {
+        "Players" -> RailTab.Controllers // renamed tab; old saveable key
+        else -> RailTab.entries.find { it.name == railTab } ?: RailTab.Dock
+    }
 
     var wizardOpen by rememberSaveable { mutableStateOf(false) }
     var wizardPromptChecked by rememberSaveable { mutableStateOf(false) }
@@ -94,7 +97,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         SetupWizardScreen(
             onOpenPlayers = {
                 wizardOpen = false
-                railTab = RailTab.Players.name
+                railTab = RailTab.Controllers.name
             },
             onFinished = { markSetupDone() },
             onSkip = { markSetupDone() },
@@ -211,6 +214,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         onMaster = settingsViewModel::setMasterEnabled,
                         onAutoMirror = viewModel::toggleAutoMirrorEnabled,
                         onTvPadMode = viewModel::setTvPadMode,
+                        onOpenSetup = { wizardOpen = true },
                     )
                     RailTab.Gestures -> GesturesPane(
                         mirror = state,
@@ -218,9 +222,8 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         onComboKill = viewModel::toggleComboHoldKillApp,
                         onVirtualMouse = viewModel::toggleVirtualMouse,
                     )
-                    RailTab.Players -> ControllersScreen(
+                    RailTab.Controllers -> ControllersScreen(
                         viewModel = controllersViewModel,
-                        onOpenSetup = { wizardOpen = true },
                         embedded = true,
                     )
                     RailTab.Extras -> ExtrasPane(
