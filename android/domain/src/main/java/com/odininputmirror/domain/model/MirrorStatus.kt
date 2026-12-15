@@ -19,6 +19,8 @@ data class MirrorStatus(
     val favoriteExternalId: String? = null,
     val favoriteExternalName: String? = null,
     val padMode: String? = null,
+    /** Stored TV/Handheld preference; survives undock so the Dock toggle can be set ahead of time. */
+    val manualModeOverride: String? = null,
     val slotSummary: List<String> = emptyList(),
     val hookEventLog: List<String> = emptyList(),
     val masterEnabled: Boolean = true,
@@ -35,6 +37,7 @@ fun MirrorStatus.retainingPresentation(published: MirrorStatus?): MirrorStatus {
     if (published?.padMode == null) return this
     return copy(
         padMode = published.padMode,
+        manualModeOverride = published.manualModeOverride,
         slotSummary = published.slotSummary,
         hookEventLog = published.hookEventLog,
     )

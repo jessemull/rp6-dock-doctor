@@ -362,6 +362,79 @@ internal fun MappingBadge(text: String, ink: Color, fill: Color, modifier: Modif
     }
 }
 
+/** Compact health tone for Dock status rows (dot + label; never color alone). */
+internal enum class StatusTone { Good, Wait, Off, Bad }
+
+internal data class StatusItem(
+    val title: String,
+    val label: String,
+    val tone: StatusTone,
+)
+
+@Composable
+internal fun DockStatusCard(
+    items: List<StatusItem>,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Palette.surface)
+            .border(1.dp, Palette.border, shape)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items.forEach { item ->
+            val (toneColor, toneSoft) = when (item.tone) {
+                StatusTone.Good -> Palette.statusGood to Palette.statusGoodSoft
+                StatusTone.Wait -> Palette.statusWait to Palette.statusWaitSoft
+                StatusTone.Bad -> Palette.statusBad to Palette.statusBadSoft
+                StatusTone.Off -> Palette.statusOff to Palette.statusOffSoft
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(toneColor),
+                    )
+                    Text(
+                        item.title,
+                        color = Palette.textSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Text(
+                    item.label,
+                    color = toneColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(toneSoft.copy(alpha = 0.55f))
+                        .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun SettingRow(
     title: String,

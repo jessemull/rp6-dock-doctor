@@ -210,7 +210,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         dockPad = settingsState.dockPad,
                         onMaster = settingsViewModel::setMasterEnabled,
                         onAutoMirror = viewModel::toggleAutoMirrorEnabled,
-                        onToggleMode = viewModel::togglePadMode,
+                        onTvPadMode = viewModel::setTvPadMode,
                     )
                     RailTab.Gestures -> GesturesPane(
                         mirror = state,

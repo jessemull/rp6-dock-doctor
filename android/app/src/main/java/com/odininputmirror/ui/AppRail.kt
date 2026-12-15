@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.odininputmirror.BuildConfig
 import com.odininputmirror.ui.theme.Palette
 
 enum class RailTab(val label: String) {
@@ -69,16 +71,19 @@ internal fun LeftRail(
             .fillMaxHeight()
             .background(Palette.surface)
             .focusGroup()
-            .padding(vertical = 14.dp),
+            .padding(vertical = 10.dp),
     ) {
         // Brand — not a tab. Distinct weight / accent from destinations.
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {
             Text(
                 "DOCK",
                 color = Palette.accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
+                // letterSpacing pads each glyph; nudge left so the D lines up with Doctor.
                 letterSpacing = 3.sp,
+                lineHeight = 12.sp,
+                modifier = Modifier.offset(x = (-1.5).dp),
             )
             Text(
                 "Doctor",
@@ -86,9 +91,19 @@ internal fun LeftRail(
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-0.5).sp,
+                lineHeight = 24.sp,
+                modifier = Modifier.offset(y = (-1).dp),
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                color = Palette.textMuted,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 10.sp,
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
         Box(
             modifier = Modifier
                 .padding(horizontal = 14.dp)
@@ -96,7 +111,7 @@ internal fun LeftRail(
                 .height(1.dp)
                 .background(Palette.border),
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
 
         RailTab.entries.forEach { tab ->
             val active = tab == selected
@@ -145,7 +160,7 @@ internal fun LeftRail(
                     },
                     fontSize = 15.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 14.dp),
+                    modifier = Modifier.padding(start = 12.dp, top = 11.dp, bottom = 11.dp),
                 )
             }
         }

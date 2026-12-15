@@ -65,6 +65,7 @@ data class MirrorUiState(
     val serviceUnresponsive: Boolean = false,
     val virtualMouse: Boolean = false,
     val padMode: String? = null,
+    val manualModeOverride: String? = null,
     val slotSummary: List<String> = emptyList(),
     val hookEventLog: List<String> = emptyList(),
     val masterEnabled: Boolean = true,
@@ -304,6 +305,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 // lines the supervisor already published; wiping them sticks until some other field
                 // changes, because an equal snapshot does not emit again.
                 padMode = status.padMode ?: it.padMode,
+                manualModeOverride = status.manualModeOverride ?: it.manualModeOverride,
                 slotSummary = if (status.padMode == null) it.slotSummary else status.slotSummary,
                 hookEventLog = if (status.padMode == null) it.hookEventLog else status.hookEventLog,
                 masterEnabled = status.masterEnabled,
@@ -372,23 +374,29 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
         }
     }
 
-    /** Flip the manual TV-pad / handheld override while docked (same path as the QS tile). */
-    fun togglePadMode() {
+    /** Prefer TV pad layout when docked (persists across undock). */
+    fun setTvPadMode(wantTv: Boolean) {
         if (_state.value.busy) return
-        _state.update { it.copy(busy = true) }
+        _state.update {
+            it.copy(
+                busy = true,
+                manualModeOverride = if (wantTv) "TvPad" else "Handheld",
+            )
+        }
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    AppLog.i(TAG, "User: toggle pad mode")
+                    AppLog.i(TAG, "User: set TV pad mode $wantTv")
+                    val action = if (wantTv) {
+                        com.odininputmirror.InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD
+                    } else {
+                        com.odininputmirror.InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD
+                    }
                     appContext.startForegroundService(
-                        com.odininputmirror.InputMirrorSupervisorIntents.supervisorIntent(
-                            appContext,
-                            com.odininputmirror.InputMirrorSupervisorIntents.ACTION_TOGGLE_MODE,
-                        ),
+                        com.odininputmirror.InputMirrorSupervisorIntents.supervisorIntent(appContext, action),
                     )
                 }
                 MirrorStateStore.wake()
-                _state.update { it.copy(message = "Toggled TV pad / handheld mode.") }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 _state.update { it.copy(message = error.message ?: error.toString()) }

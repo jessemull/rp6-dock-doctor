@@ -12,10 +12,10 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +41,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -59,12 +64,12 @@ import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.odininputmirror.BuildConfig
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.ui.theme.Palette
@@ -77,56 +82,76 @@ internal fun DockPane(
     dockPad: DockPadSettingsUiState,
     onMaster: (Boolean) -> Unit,
     onAutoMirror: (Boolean) -> Unit,
-    onToggleMode: () -> Unit,
+    onTvPadMode: (Boolean) -> Unit,
 ) {
+    val preferTv = when (mirror.manualModeOverride) {
+        "TvPad" -> true
+        "Handheld" -> false
+        else -> when (mirror.padMode) {
+            "TvPad", "Pending" -> true
+            "Handheld" -> false
+            else -> mirror.docked
+        }
+    }
+
+    val displayItem = if (mirror.docked) {
+        StatusItem("Display", "Docked", StatusTone.Good)
+    } else {
+        StatusItem("Display", "Undocked", StatusTone.Off)
+    }
+    val mirrorItem = when {
+        !dockPad.masterEnabled -> StatusItem("Mirror", "Off", StatusTone.Off)
+        mirror.enabled -> StatusItem("Mirror", "On", StatusTone.Good)
+        mirror.restartWaiting -> StatusItem("Mirror", "Starting…", StatusTone.Wait)
+        !mirror.autoMirrorEnabled -> StatusItem("Mirror", "Off", StatusTone.Off)
+        mirror.loading -> StatusItem("Mirror", "Scanning…", StatusTone.Wait)
+        else -> StatusItem("Mirror", "Standby", StatusTone.Wait)
+    }
+    val padsItem = when {
+        mirror.enabled -> StatusItem("Pads", "Ready", StatusTone.Good)
+        mirror.localDevice == null -> StatusItem("Pads", "Need Built-In", StatusTone.Wait)
+        mirror.externalDevice == null -> StatusItem("Pads", "Need External", StatusTone.Wait)
+        mirror.restartWaiting -> StatusItem("Pads", "Starting…", StatusTone.Wait)
+        else -> StatusItem("Pads", "Ready", StatusTone.Good)
+    }
+    val statusHint = when {
+        mirror.loading -> "Scanning for controllers…"
+        !dockPad.masterEnabled -> "Turn on Enable Dock Doctor to run."
+        mirror.enabled -> null
+        mirror.restartWaiting -> "Mirror will start automatically."
+        mirror.localDevice == null -> "Connect or wake the built-in pad."
+        mirror.externalDevice == null -> "Assign or connect an external pad."
+        !mirror.autoMirrorEnabled -> "Turn on Automatic Mirror to start when docked."
+        !mirror.docked -> "Dock to an external display when you are ready."
+        else -> null
+    }
+
     PaneColumn {
-        SectionHeader("Dock", "Always-needed controls for docked play.")
-        QuietStatus(
-            buildString {
-                append(if (mirror.docked) "Docked" else "Undocked")
-                append(" · ")
-                append(if (mirror.enabled) "Mirror on" else "Mirror off")
-                mirror.padMode?.let { append(" · Mode: $it") }
-                if (!dockPad.masterEnabled) append(" · master off")
-            },
-        )
+        SectionHeader("Dock Status", statusHint)
+        DockStatusCard(items = listOf(displayItem, mirrorItem, padsItem))
+        SectionHeader("Dock Options", "Core controls for docked play.")
         SettingRow(
-            title = "Master enable",
-            description = "Off stands the supervisor down completely.",
+            title = "Enable Dock Doctor",
+            description = "Toggle dock doctor on and off.",
             checked = dockPad.masterEnabled,
             enabled = !mirror.busy,
             onCheckedChange = onMaster,
         )
         SettingRow(
-            title = "Automatic mirror",
-            description = "Start mirroring when docked and assigned pads are present.",
+            title = "Automatic Mirror",
+            description = "Start mirroring when docked and pads are ready.",
             checked = mirror.autoMirrorEnabled,
             enabled = !mirror.busy && dockPad.masterEnabled,
             onCheckedChange = onAutoMirror,
         )
-        SectionHeader("Mode", "TV pad while docked; Handheld undocked.")
-        val isTv = when (mirror.padMode) {
-            "TvPad", "Pending" -> true
-            "Handheld" -> false
-            else -> mirror.docked
-        }
-        SegmentedTwo(
-            leftLabel = "TV pad",
-            rightLabel = "Handheld",
-            leftSelected = isTv,
-            enabled = mirror.docked && dockPad.masterEnabled && !mirror.busy,
-            onLeft = { if (!isTv) onToggleMode() },
-            onRight = { if (isTv) onToggleMode() },
-        )
-        if (!mirror.docked) {
-            QuietStatus("Mode switch is available when an external display is connected.")
-        }
-        Text(
-            if (mirror.loading) "Scanning controllers…"
-            else if (mirror.restartWaiting) "Waiting for automatic mirror start…"
-            else mirror.message.ifBlank { "Ready." },
-            color = Palette.textMuted,
-            fontSize = 12.sp,
+        SettingRow(
+            title = "TV Pad Mode",
+            description = "On uses the TV layout when docked; off keeps handheld.",
+            checked = preferTv,
+            enabled = dockPad.masterEnabled && !mirror.busy,
+            onCheckedChange = { wantTv ->
+                if (wantTv != preferTv) onTvPadMode(wantTv)
+            },
         )
     }
 }
@@ -235,64 +260,90 @@ internal fun EmulatorsPane(
             }
         }
         SectionHeader("Timing", "Wait after the display connects or disconnects before restarting emulators.")
-        DebounceField("On Connect", dockPad.connectDebounceMs, !dockPad.masterEnabled || busy, onConnectDebounce)
-        DebounceField("On Disconnect", dockPad.disconnectDebounceMs, !dockPad.masterEnabled || busy, onDisconnectDebounce)
+        NumberValueRow(
+            title = "On Connect (ms)",
+            description = "Delay after the display connects.",
+            value = dockPad.connectDebounceMs,
+            disabled = !dockPad.masterEnabled || busy,
+            onChange = onConnectDebounce,
+        )
+        NumberValueRow(
+            title = "On Disconnect (ms)",
+            description = "Delay after the display disconnects.",
+            value = dockPad.disconnectDebounceMs,
+            disabled = !dockPad.masterEnabled || busy,
+            onChange = onDisconnectDebounce,
+        )
     }
 }
 
 /**
- * Number debounce editor.
- *
- * Logs proved Compose BasicTextField/TextFieldValue receive every Retroid DummyIme key event and
- * update state (6→''→44444) but the Compose field does not paint until Done. Platform EditText
- * owns the buffer and draws itself — bypass Compose text layout for this IME.
+ * ActionRow-aligned number field: title (+ unit in parens) left, naked EditText right.
+ * Platform EditText for Retroid DummyIme. D-pad focuses the card; Select/Enter opens the field + IME.
+ * EditText stays non-focusable for D-pad until activated so Left/Right never walk the caret.
  */
 @Composable
-private fun DebounceField(
+private fun NumberValueRow(
     title: String,
-    valueMs: Long,
+    description: String,
+    value: Long,
     disabled: Boolean,
     onChange: (Long) -> Unit,
+    maxDigits: Int = 6,
+    maxValue: Long? = null,
 ) {
-    var localText by remember { mutableStateOf(valueMs.toString()) }
+    var localText by remember { mutableStateOf(value.toString()) }
     var fieldFocused by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val density = LocalDensity.current
     val editRef = remember { mutableStateOf<EditText?>(null) }
-    // AndroidView factory runs once — listeners must read latest props via refs, not closures.
-    val valueMsRef = rememberUpdatedState(valueMs)
+    val valueRef = rememberUpdatedState(value)
     val onChangeRef = rememberUpdatedState(onChange)
     val committing = remember { mutableStateOf(false) }
+    val rowInteraction = remember { MutableInteractionSource() }
+    val rowFocused by rowInteraction.collectIsFocusedAsState()
 
     fun hideIme(edit: EditText) {
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(edit.windowToken, 0)
-        Log.i("DebounceField", "$title hideIme")
+    }
+
+    fun openEditor() {
+        if (disabled) return
+        val edit = editRef.value ?: return
+        edit.isFocusable = true
+        edit.isFocusableInTouchMode = true
+        edit.requestFocus()
+        edit.setSelection(edit.text?.length ?: 0)
+        edit.post {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
+        }
+        Log.i("NumberValueRow", "$title openEditor")
     }
 
     fun commitFrom(raw: String, reason: String): Boolean {
-        val current = valueMsRef.value
-        val parsed = raw.toLongOrNull()
-        Log.i("DebounceField", "$title commit($reason) raw='$raw' parsed=$parsed valueMs=$current committing=${committing.value}")
-        AppLog.i("DebounceField", "$title commit($reason) raw='$raw' parsed=$parsed valueMs=$current")
+        val current = valueRef.value
+        var parsed = raw.toLongOrNull()
+        Log.i("NumberValueRow", "$title commit($reason) raw='$raw' parsed=$parsed value=$current")
         if (parsed == null) {
-            val fallback = current.toString()
-            localText = fallback
-            editRef.value?.let { e ->
-                if (e.text.toString() != fallback) e.setText(fallback)
-            }
+            localText = current.toString()
+            editRef.value?.let { e -> if (e.text.toString() != localText) e.setText(localText) }
             return false
         }
-        if (parsed == current) return false
+        if (maxValue != null) parsed = parsed.coerceIn(0L, maxValue)
+        if (parsed == current) {
+            localText = parsed.toString()
+            return false
+        }
         localText = parsed.toString()
         onChangeRef.value(parsed)
         return true
     }
 
-    LaunchedEffect(valueMs) {
-        if (!fieldFocused && localText.toLongOrNull() != valueMs) {
-            Log.i("DebounceField", "$title syncFromStore valueMs=$valueMs localWas=$localText")
-            localText = valueMs.toString()
+    LaunchedEffect(value) {
+        if (!fieldFocused && localText.toLongOrNull() != value) {
+            localText = value.toString()
             editRef.value?.let { edit ->
                 if (edit.text.toString() != localText) {
                     edit.setText(localText)
@@ -305,171 +356,156 @@ private fun DebounceField(
     DisposableEffect(Unit) {
         onDispose {
             context.findMainActivity()?.let { activity ->
-                if (activity.suppressFocusAnchor) {
-                    activity.suppressFocusAnchor = false
-                }
+                if (activity.suppressFocusAnchor) activity.suppressFocusAnchor = false
             }
         }
     }
 
-    fun stepBy(delta: Long) {
-        if (disabled) return
-        val base = localText.toLongOrNull() ?: valueMs
-        val next = (base + delta).coerceAtLeast(0L)
-        localText = next.toString()
-        editRef.value?.setText(localText)
-        onChange(next)
-    }
-
-    val shape = RoundedCornerShape(8.dp)
-    val minusInteraction = remember { MutableInteractionSource() }
-    val plusInteraction = remember { MutableInteractionSource() }
-    val minusFocused by minusInteraction.collectIsFocusedAsState()
-    val plusFocused by plusInteraction.collectIsFocusedAsState()
-    val rowChromeFocused = minusFocused || plusFocused
-    val digitColor = if (disabled || valueMs <= 0L) Palette.textMuted else Palette.textPrimary
-    // − and + stay D-pad focusable (Left can return to the rail). EditText is touch-only so
-    // Left/Right never land in caret-through-digits mode.
+    val shape = RoundedCornerShape(14.dp)
+    val borderColor = if (fieldFocused) Palette.accent else Palette.borderStrong
+    val padH = with(density) { 8.dp.roundToPx() }
+    val padV = with(density) { 6.dp.roundToPx() }
+    val radius = with(density) { 6.dp.toPx() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 74.dp)
             .clip(shape)
-            .background(if (rowChromeFocused) Palette.focusBg else Palette.surface)
+            .background(if (rowFocused || fieldFocused) Palette.focusBg else Palette.surface)
             .border(
-                width = if (rowChromeFocused) 2.dp else 1.dp,
-                color = if (rowChromeFocused) Palette.focus else Palette.border,
+                width = if (rowFocused || fieldFocused) 2.dp else 1.dp,
+                color = if (rowFocused || fieldFocused) Palette.focus else Palette.border,
                 shape = shape,
             )
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .focusable(enabled = !disabled, interactionSource = rowInteraction)
+            .onKeyEvent { event ->
+                if (disabled || event.type != KeyEventType.KeyUp) return@onKeyEvent false
+                when (event.key) {
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        openEditor()
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(title, color = Palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
-                "−",
-                color = digitColor,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clickable(
-                        enabled = !disabled && (localText.toLongOrNull() ?: valueMs) > 0L,
-                        indication = null,
-                        interactionSource = minusInteraction,
-                    ) { stepBy(-50L) },
+                title,
+                color = if (disabled) Palette.textMuted else Palette.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
             )
-            val borderColor = if (fieldFocused) Palette.accent else Palette.borderStrong
-            val padH = with(density) { 8.dp.roundToPx() }
-            val padV = with(density) { 6.dp.roundToPx() }
-            val radius = with(density) { 6.dp.toPx() }
-            AndroidView(
-                factory = { ctx ->
-                    EditText(ctx).apply {
-                        setText(localText)
-                        setSelection(localText.length)
-                        inputType = InputType.TYPE_CLASS_NUMBER
-                        imeOptions = EditorInfo.IME_ACTION_DONE
-                        isSingleLine = true
-                        filters = arrayOf(InputFilter.LengthFilter(6))
-                        gravity = Gravity.CENTER
-                        setTextColor(Palette.textPrimary.toArgb())
-                        setHintTextColor(Palette.textMuted.toArgb())
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                        typeface = Typeface.DEFAULT_BOLD
-                        // Touch can edit; D-pad must not focus this or Left/Right walks the caret.
-                        isFocusable = false
-                        isFocusableInTouchMode = true
-                        background = GradientDrawable().apply {
-                            setShape(GradientDrawable.RECTANGLE)
-                            cornerRadius = radius
-                            setColor(Palette.surfaceRaised.toArgb())
-                            setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
-                        }
-                        setPadding(padH, padV, padH, padV)
-                        isEnabled = !disabled
-                        setOnTouchListener { v, _ ->
+            Spacer(Modifier.height(2.dp))
+            Text(
+                description,
+                color = if (disabled) Palette.textMuted else Palette.textSecondary,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+            )
+        }
+        AndroidView(
+            factory = { ctx ->
+                EditText(ctx).apply {
+                    setText(localText)
+                    setSelection(localText.length)
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    imeOptions = EditorInfo.IME_ACTION_DONE
+                    isSingleLine = true
+                    filters = arrayOf(InputFilter.LengthFilter(maxDigits))
+                    gravity = Gravity.CENTER
+                    setTextColor(Palette.textPrimary.toArgb())
+                    setHintTextColor(Palette.textMuted.toArgb())
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    // D-pad must not land here; Select/touch temporarily enables focus via openEditor().
+                    isFocusable = false
+                    isFocusableInTouchMode = true
+                    background = GradientDrawable().apply {
+                        setShape(GradientDrawable.RECTANGLE)
+                        cornerRadius = radius
+                        setColor(Palette.surfaceRaised.toArgb())
+                        setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
+                    }
+                    setPadding(padH, padV, padH, padV)
+                    isEnabled = !disabled
+                    setOnTouchListener { v, _ ->
+                        if (!disabled) {
+                            (v as EditText).isFocusable = true
                             v.isFocusableInTouchMode = true
                             v.requestFocus()
-                            false
-                        }
-                        addTextChangedListener(object : TextWatcher {
-                            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                            override fun afterTextChanged(s: Editable?) {
-                                val t = s?.toString().orEmpty()
-                                val digits = t.filter { it.isDigit() }.take(6)
-                                if (digits != t) {
-                                    s?.replace(0, s.length, digits)
-                                    return
-                                }
-                                Log.i("DebounceField", "$title editAfterTextChanged text='$t' focused=$isFocused")
-                                localText = t
+                            v.post {
+                                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                imm?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
                             }
-                        })
-                        setOnFocusChangeListener { _, hasFocus ->
-                            fieldFocused = hasFocus
-                            context.findMainActivity()?.suppressFocusAnchor = hasFocus
-                            Log.i("DebounceField", "$title editFocus hasFocus=$hasFocus text='${text}'")
-                            if (hasFocus) {
-                                committing.value = false
-                            } else if (!committing.value) {
+                        }
+                        false
+                    }
+                    addTextChangedListener(object : TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                        override fun afterTextChanged(s: Editable?) {
+                            val t = s?.toString().orEmpty()
+                            val digits = t.filter { it.isDigit() }.take(maxDigits)
+                            if (digits != t) {
+                                s?.replace(0, s.length, digits)
+                                return
+                            }
+                            localText = t
+                        }
+                    })
+                    setOnFocusChangeListener { _, hasFocus ->
+                        fieldFocused = hasFocus
+                        context.findMainActivity()?.suppressFocusAnchor = hasFocus
+                        if (hasFocus) {
+                            committing.value = false
+                        } else {
+                            isFocusable = false
+                            if (!committing.value) {
                                 commitFrom(text.toString(), "focusLost")
                             } else {
-                                Log.i("DebounceField", "$title focusLost skipped (already committed via Done)")
                                 committing.value = false
                             }
                         }
-                        setOnEditorActionListener { v, actionId, _ ->
-                            if (actionId != EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
-                            if (committing.value || !v.isFocused) {
-                                Log.i(
-                                    "DebounceField",
-                                    "$title editIME_DONE ignored committing=${committing.value} focused=${v.isFocused}",
-                                )
-                                hideIme(this)
-                                return@setOnEditorActionListener true
-                            }
-                            Log.i("DebounceField", "$title editIME_DONE text='${text}'")
-                            committing.value = true
-                            commitFrom(text.toString(), "imeDone")
-                            hideIme(this)
-                            clearFocus()
-                            true
-                        }
-                        editRef.value = this
-                        Log.i("DebounceField", "$title editFactory created text='$localText'")
                     }
-                },
-                update = { edit ->
-                    edit.isEnabled = !disabled
+                    setOnEditorActionListener { v, actionId, _ ->
+                        if (actionId != EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
+                        if (committing.value || !v.isFocused) {
+                            hideIme(this)
+                            return@setOnEditorActionListener true
+                        }
+                        committing.value = true
+                        commitFrom(text.toString(), "imeDone")
+                        hideIme(this)
+                        clearFocus()
+                        true
+                    }
+                    editRef.value = this
+                }
+            },
+            update = { edit ->
+                edit.isEnabled = !disabled
+                // Never strip focusability while the field is active — that kills IME mid-type.
+                if (!edit.isFocused) {
                     edit.isFocusable = false
                     edit.isFocusableInTouchMode = true
-                    val bg = edit.background
-                    if (bg is GradientDrawable) {
-                        bg.setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
-                    }
-                    if (!edit.isFocused && edit.text.toString() != localText) {
-                        edit.setText(localText)
-                        edit.setSelection(localText.length)
-                    }
-                },
-                modifier = Modifier
-                    .width(72.dp)
-                    .focusProperties { canFocus = false },
-            )
-            Text(
-                "+",
-                color = if (disabled) Palette.textMuted else Palette.textPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clickable(
-                        enabled = !disabled,
-                        indication = null,
-                        interactionSource = plusInteraction,
-                    ) { stepBy(50L) },
-            )
-            Text("ms", color = Palette.textMuted, fontSize = 13.sp)
-        }
+                }
+                val bg = edit.background
+                if (bg is GradientDrawable) {
+                    bg.setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
+                }
+                if (!edit.isFocused && edit.text.toString() != localText) {
+                    edit.setText(localText)
+                    edit.setSelection(localText.length)
+                }
+            },
+            modifier = Modifier
+                .width(72.dp)
+                .focusProperties { canFocus = false },
+        )
     }
 }
 
@@ -499,6 +535,11 @@ internal fun SettingsPane(
     }
 
     var helpAction by remember { mutableStateOf<String?>(null) }
+    // Toast once per result — same pattern as MainActivity / supervisor; no notification permission.
+    LaunchedEffect(state.result) {
+        val result = state.result ?: return@LaunchedEffect
+        Toast.makeText(context, result, Toast.LENGTH_SHORT).show()
+    }
     LaunchedEffect(state.working) {
         if (!state.working) helpAction = null
     }
@@ -540,13 +581,14 @@ internal fun SettingsPane(
             enabled = dockPad.masterEnabled,
             onCheckedChange = settingsViewModel::setRumbleEnabled,
         )
-        StrengthStepperRow(
-            title = "Strength",
-            description = "How hard the pulse is (0–100).",
-            value = dockPad.rumbleStrength,
-            suffix = "%",
-            enabled = dockPad.masterEnabled,
-            onChange = settingsViewModel::setRumbleStrength,
+        NumberValueRow(
+            title = "Strength (%)",
+            description = "How hard the pulse is.",
+            value = dockPad.rumbleStrength.toLong(),
+            disabled = !dockPad.masterEnabled,
+            onChange = { settingsViewModel.setRumbleStrength(it.toInt().coerceIn(0, 100)) },
+            maxDigits = 3,
+            maxValue = 100L,
         )
         ActionRow(
             title = "Test Rumble",
@@ -621,108 +663,6 @@ internal fun SettingsPane(
                 enabled = !state.working,
                 loading = state.working && helpAction == "clear",
             )
-        }
-        // Fixed slot so success/error text never shifts the cards above.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            state.result?.let { result ->
-                Text(
-                    result,
-                    color = if (state.resultIsError) Palette.danger else Palette.textSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Dock Doctor ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-            color = Palette.textMuted,
-            fontSize = 12.sp,
-        )
-    }
-}
-
-/** Same − boxed value + chrome as Timing debounce; −/+ are D-pad targets, value box is not. */
-@Composable
-private fun StrengthStepperRow(
-    title: String,
-    description: String,
-    value: Int,
-    suffix: String,
-    enabled: Boolean,
-    onChange: (Int) -> Unit,
-) {
-    val shape = RoundedCornerShape(8.dp)
-    val minusInteraction = remember { MutableInteractionSource() }
-    val plusInteraction = remember { MutableInteractionSource() }
-    val minusFocused by minusInteraction.collectIsFocusedAsState()
-    val plusFocused by plusInteraction.collectIsFocusedAsState()
-    val rowChromeFocused = minusFocused || plusFocused
-    val digitColor = if (!enabled) Palette.textMuted else Palette.textPrimary
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (rowChromeFocused) Palette.focusBg else Palette.surface)
-            .border(
-                width = if (rowChromeFocused) 2.dp else 1.dp,
-                color = if (rowChromeFocused) Palette.focus else Palette.border,
-                shape = shape,
-            )
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = Palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(2.dp))
-            Text(description, color = Palette.textSecondary, fontSize = 12.sp, lineHeight = 15.sp)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                "−",
-                color = if (!enabled || value <= 0) Palette.textMuted else Palette.textPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable(
-                    enabled = enabled && value > 0,
-                    indication = null,
-                    interactionSource = minusInteraction,
-                ) { onChange((value - 10).coerceIn(0, 100)) },
-            )
-            Box(
-                modifier = Modifier
-                    .width(56.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Palette.surfaceRaised)
-                    .border(1.dp, Palette.borderStrong, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "$value",
-                    color = digitColor,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-            Text(
-                "+",
-                color = if (!enabled || value >= 100) Palette.textMuted else Palette.textPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable(
-                    enabled = enabled && value < 100,
-                    indication = null,
-                    interactionSource = plusInteraction,
-                ) { onChange((value + 10).coerceIn(0, 100)) },
-            )
-            Text(suffix, color = Palette.textMuted, fontSize = 13.sp)
         }
     }
 }
