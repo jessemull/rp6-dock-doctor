@@ -29,7 +29,7 @@ internal class DiagnosticsReport(
 ) {
     fun build(appSummary: String): String {
         val report = buildString {
-            line("Dock Pad Swap diagnostics")
+            line("Dock Doctor diagnostics")
             line("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
             line(appSummary)
             section("Device") { deviceInfo() }

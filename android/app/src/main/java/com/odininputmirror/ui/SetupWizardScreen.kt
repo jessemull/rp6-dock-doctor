@@ -25,12 +25,11 @@ import androidx.compose.ui.unit.sp
 import com.odininputmirror.ui.theme.Palette
 
 /**
- * Skippable first-run / re-openable Controllers setup walkthrough.
- * Assign step can open the Controllers screen via [onOpenControllers].
+ * Skippable first-run / re-openable Dock Doctor setup. Dock story first, then players.
  */
 @Composable
 fun SetupWizardScreen(
-    onOpenControllers: () -> Unit,
+    onOpenPlayers: () -> Unit,
     onFinished: () -> Unit,
     onSkip: () -> Unit,
 ) {
@@ -47,11 +46,11 @@ fun SetupWizardScreen(
         "Done",
     )
     val bodies = listOf(
-        "Dock Pad Swap mirrors Bluetooth/USB pads onto the RP6 built-in controller when you dock — including local multiplayer as Dock Pads 2–4.",
-        "Allow notifications so the foreground supervisor can keep mirroring while you play. You can change this later in Settings.",
+        "Dock Doctor makes TV-pad play work when you dock — mode swap, mirroring, gestures, and optional extras — then gets out of the way.",
+        "Allow notifications so the foreground supervisor can keep mirroring while you play. You can change this later under More.",
         "Leave automatic mirror on. When an HDMI display connects, the app enters TV-pad mode and starts the mirror for assigned pads.",
         "Connect the pads you actually use, then assign Player 1–4. After any slot is set, unlisted pads are ignored.",
-        "Next time: dock, turn pads on, play. Re-open Set up controllers anytime from Controllers.",
+        "Next time: dock, turn pads on, play. Re-open setup anytime from Players.",
     )
 
     Column(
@@ -61,7 +60,7 @@ fun SetupWizardScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(20.dp),
     ) {
-        Text("Set up controllers", color = Palette.textMuted, fontSize = 13.sp)
+        Text("Dock Doctor setup", color = Palette.textMuted, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
         Text(titles[step], color = Palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
@@ -72,7 +71,7 @@ fun SetupWizardScreen(
             Spacer(Modifier.weight(1f))
             when (step) {
                 3 -> {
-                    SettingsButton("Assign", Palette.accentSoft, onClick = onOpenControllers)
+                    SettingsButton("Assign players", Palette.accentSoft, onClick = onOpenPlayers)
                     SettingsButton("Next", Palette.surface, onClick = { step++ })
                 }
                 titles.lastIndex -> SettingsButton("Done", Palette.accentSoft, onClick = onFinished)

@@ -2,6 +2,7 @@
   "id": "retroarch",
   "displayName": "RetroArch",
   "packageName": "com.retroarch",
+  "platforms": "Multi-system",
   "restartOnDock": true,
   "restartOnUndock": true,
   "dockHooks": [

@@ -27,7 +27,7 @@ internal fun DockPadSettingsSection(
     onOpenControllers: () -> Unit,
 ) {
     SettingsSection(
-        title = "Dock Pad Swap",
+        title = "Dock Doctor",
         description = "Master off stops mirroring and clears system overrides. Hooks run on TV pad enter/exit.",
     ) {
         SettingRow(
@@ -131,7 +131,11 @@ data class DockPadSettingsUiState(
     val busy: Boolean = false,
 )
 
-data class EmulatorHookRow(val displayName: String, val packageName: String)
+data class EmulatorHookRow(
+    val displayName: String,
+    val packageName: String,
+    val platforms: String,
+)
 
 @Composable
 private fun SettingsHint(text: String) {

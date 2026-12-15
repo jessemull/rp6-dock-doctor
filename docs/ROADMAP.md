@@ -1,8 +1,8 @@
 # Roadmap
 
-Product direction for Dock Pad Swap after the fork hardening pass. This is planning,
-not a commitment to ship dates. Behavior and UI described here are the **target**; today’s
-code still follows the upstream Docking Enhancer shell plus grafted Dock Pad Swap Settings.
+Product direction for Dock Doctor after the fork hardening pass. This is planning,
+not a commitment to ship dates. UI chrome target is the left-rail shell in
+[UI-REDO.md](UI-REDO.md); domain behavior stays `controllerSlotIds` + allowlist.
 
 Audience: tech-savvy handheld gamers (not only developers). Power-user detail stays in
 [TECHNICAL.md](TECHNICAL.md).
@@ -26,20 +26,18 @@ Audience: tech-savvy handheld gamers (not only developers). Power-user detail st
 
 ## What you see today (provenance)
 
-Use this when deciding what to keep vs rewrite. Package remains `com.odininputmirror`; theme is
-still `DockingEnhancerTheme`.
+Package remains `com.odininputmirror` / `applicationId` `com.jessemull.dockpadswap`; theme is
+still `DockingEnhancerTheme` (OLED + cyan). Display name: **Dock Doctor**.
 
 | Surface | Whose | Notes |
 |---------|--------|------|
-| Home splash | Mostly **upstream** | Dual Local/External cards, three gesture toggles, giant primary button, ACTIVE/DOCKED pills, gear |
-| Home grafts | **Ours** | Mode line, slot summary lines, Toggle mode; title string “Dock Pad Swap” |
-| Gear → Settings | **Upstream** shell | Full screen (not a menu). Upstream sections: Notifications, Diagnostics |
-| Settings middle block | **Ours** | `DockPadSettingsSection`: master, extras, debounce, pad priority, rumble, emulator hooks, live status |
-| Controller setup (map/remap/test) | **Upstream** | Opened from “Set up controls” *inside* the External card |
+| Left rail + right panes | **Ours** (UI redo) | Dock → Gestures → Players → Extras → More; no splash / gear |
+| Players P1–P4 | **Ours** | Set / Change / Clear / Up / Down; device picker overlay |
+| Mapping / remap / test | **Upstream** | Opened from More → Set up controls |
 | QS tile | **Ours** | TV pad / Handheld |
+| Wizard | **Ours** | Dock-first setup; skippable from Players |
 
-Upstream’s job was “pick Local + External and mirror.” Ours is “configure dock + players once,
-then forget it.” The splash is still optimized for their job, which is why it feels wrong.
+See [UI-REDO.md](UI-REDO.md) for locked IA.
 
 ---
 

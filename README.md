@@ -1,11 +1,11 @@
-# Dock Pad Swap
+# Dock Doctor
 
 **Dock your Retroid Pocket 6, pick up Bluetooth pads, and play — including local multiplayer — without remapping every emulator.**
 
 Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL-2.0), extended for RP6 with:
 
 - Auto swap when an external display connects / disconnects
-- Manual TV-pad / Handheld toggle (notification, Quick Settings tile, and Settings)
+- Manual TV-pad / Handheld toggle (notification, Quick Settings tile, and Dock tab)
 - Players 1–4 (P1 mirrored onto the built-in pad; P2–P4 as stable virtual pads)
 - Rumble on the daemon control fifo is a stub (parsed and logged; no `EV_FF` upload). The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
 - Allowlisted emulator restart hooks and optional Retroid system extras
@@ -45,7 +45,7 @@ Nothing else is sent as free-form shell from pack JSON.
 
 1. Download the APK from [Releases](../../releases).
 2. Install, open once, allow notifications.
-3. Run **Set up controllers** (or complete the first-launch wizard): assign Player 1–4. After any slot is set, only listed pads are used.
+3. Run **Dock Doctor setup** from Players (or complete the first-launch wizard): assign Player 1–4. After any slot is set, only listed pads are used.
 4. Dock + HDMI; assigned pads take their slots. Optionally enable emulator restart hooks under Settings.
 
 ## Development

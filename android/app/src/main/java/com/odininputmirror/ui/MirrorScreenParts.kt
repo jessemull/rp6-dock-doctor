@@ -23,8 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +59,7 @@ internal fun Header(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Dock Pad Swap", color = Palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Dock Doctor", color = Palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             if (loading) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Palette.accent, strokeWidth = 2.dp)
             }
@@ -389,17 +387,7 @@ internal fun SettingRow(
             Spacer(Modifier.height(4.dp))
             Text(description, color = Palette.textSecondary, fontSize = 12.sp)
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFFD7F1FF),
-                checkedTrackColor = Color(0xFF1585C3),
-                uncheckedThumbColor = Color(0xFF7E8494),
-                uncheckedTrackColor = Color(0xFF2B2D38),
-            ),
-        )
+        FixedToggle(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
     }
 }
 

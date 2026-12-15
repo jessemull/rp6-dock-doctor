@@ -36,6 +36,10 @@ class MainActivity : ComponentActivity() {
     // which is why focus never landed on launch until a button press handed it out by default.
     var onWindowFocused: (() -> Unit)? = null
 
+    // True while a text field holds focus / soft keyboard — window-focus re-anchor must not steal it.
+    @Volatile
+    var suppressFocusAnchor: Boolean = false
+
     private val handler = Handler(Looper.getMainLooper())
 
     private var stickY = 0f
@@ -110,6 +114,9 @@ class MainActivity : ComponentActivity() {
     //    every control except the primary button (when focus navigation has nowhere to go).
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
+            // While a text field owns focus / IME, do not inject D-pad focus walks or free-scroll —
+            // those steal the caret and dismiss editing on Retroid. Scroll still works via touch.
+            if (suppressFocusAnchor) return true
             handleStickScroll(event.getAxisValue(MotionEvent.AXIS_RZ))
             handleFocusNav(event)
             return true
@@ -173,7 +180,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) onWindowFocused?.invoke()
+        android.util.Log.i(
+            "DebounceField",
+            "windowFocus hasFocus=$hasFocus suppressFocusAnchor=$suppressFocusAnchor willAnchor=${hasFocus && !suppressFocusAnchor}",
+        )
+        if (hasFocus && !suppressFocusAnchor) onWindowFocused?.invoke()
     }
 
     // Tell the supervisor whether the device list is being watched. Visible (started) → it keeps
