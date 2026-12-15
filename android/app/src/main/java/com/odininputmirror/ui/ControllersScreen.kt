@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.onSizeChanged
@@ -58,6 +60,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.ui.theme.Palette
+
+/** Where D-pad focus should land after a reorder recomposes the slot list. */
+private enum class SlotFocusTarget { Select, Up, Down }
+
+private data class PendingSlotFocus(val index: Int, val target: SlotFocusTarget)
 
 /**
  * Controller 1–4 assignment. Inline in the Controllers rail tab (or full-screen overlay).
@@ -77,6 +84,9 @@ fun ControllersScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
     val context = LocalContext.current
+    // After move(), busy briefly disables nothing for focus — but the focused node still
+    // recomposes; restore onto the destination slot's same control so focus stays in-pane.
+    var pendingFocus by remember { mutableStateOf<PendingSlotFocus?>(null) }
     DisposableEffect(scroll) {
         val activity = context.findMainActivity()
         activity?.scrollConsumer = { delta -> scroll.dispatchRawDelta(delta) }
@@ -141,17 +151,33 @@ fun ControllersScreen(
         ) {
             state.rows.forEach { row ->
                 val choices = choicesForSlot(row.index, state.rows, state.connectedExternals)
+                // Keep selects focusable even when empty/busy — disabling under focus drops to rail.
+                val canOpenSelect = row.stableId.isNotBlank() || choices.isNotEmpty()
                 ControllerSlotCard(
                     row = row,
                     choices = choices,
-                    enabled = !state.busy,
-                    selectEnabled = !state.busy && (row.stableId.isNotBlank() || choices.isNotEmpty()),
+                    busy = state.busy,
+                    canOpenSelect = canOpenSelect,
+                    pendingFocus = pendingFocus,
+                    onPendingFocusConsumed = { pendingFocus = null },
                     onSelectDevice = { device ->
-                        if (device == null) viewModel.clear(row.index)
-                        else viewModel.assign(row.index, device)
+                        if (!state.busy) {
+                            if (device == null) viewModel.clear(row.index)
+                            else viewModel.assign(row.index, device)
+                        }
                     },
-                    onMoveUp = { viewModel.move(row.index, -1) },
-                    onMoveDown = { viewModel.move(row.index, 1) },
+                    onMoveUp = {
+                        if (!state.busy && row.canMoveUp) {
+                            pendingFocus = PendingSlotFocus(row.index - 1, SlotFocusTarget.Up)
+                            viewModel.move(row.index, -1)
+                        }
+                    },
+                    onMoveDown = {
+                        if (!state.busy && row.canMoveDown) {
+                            pendingFocus = PendingSlotFocus(row.index + 1, SlotFocusTarget.Down)
+                            viewModel.move(row.index, 1)
+                        }
+                    },
                 )
             }
         }
@@ -177,8 +203,10 @@ private fun choicesForSlot(
 private fun ControllerSlotCard(
     row: ControllerSlotRow,
     choices: List<ControllerDevice>,
-    enabled: Boolean,
-    selectEnabled: Boolean,
+    busy: Boolean,
+    canOpenSelect: Boolean,
+    pendingFocus: PendingSlotFocus?,
+    onPendingFocusConsumed: () -> Unit,
     onSelectDevice: (ControllerDevice?) -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
@@ -192,12 +220,29 @@ private fun ControllerSlotCard(
     val upFocused by upInteraction.collectIsFocusedAsState()
     val downFocused by downInteraction.collectIsFocusedAsState()
     val rowChromeFocused = selectFocused || upFocused || downFocused
+    val selectFocus = remember { FocusRequester() }
+    val upFocus = remember { FocusRequester() }
+    val downFocus = remember { FocusRequester() }
     var menuOpen by remember { mutableStateOf(false) }
     var selectWidthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
 
+    LaunchedEffect(pendingFocus, busy) {
+        if (busy) return@LaunchedEffect
+        val target = pendingFocus ?: return@LaunchedEffect
+        if (target.index != row.index) return@LaunchedEffect
+        val ok = runCatching {
+            when (target.target) {
+                SlotFocusTarget.Select -> selectFocus.requestFocus()
+                SlotFocusTarget.Up -> upFocus.requestFocus()
+                SlotFocusTarget.Down -> downFocus.requestFocus()
+            }
+        }.isSuccess
+        if (ok) onPendingFocusConsumed()
+    }
+
     val valueLabel = when {
-        empty && !selectEnabled -> "Connect another controller first..."
+        empty && !canOpenSelect -> "Connect another controller first..."
         empty -> null
         !row.connected -> "${row.displayName} (away)"
         else -> row.displayName
@@ -220,7 +265,7 @@ private fun ControllerSlotCard(
     ) {
         Text(
             text = row.playerLabel,
-            color = if (enabled) Palette.textPrimary else Palette.textMuted,
+            color = Palette.textPrimary,
             style = TextStyle(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -239,26 +284,34 @@ private fun ControllerSlotCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(modifier = Modifier.weight(1f)) {
+                val selectShape = RoundedCornerShape(8.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
                         .onSizeChanged { selectWidthPx = it.width }
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Palette.surfaceRaised)
-                        .border(1.dp, Palette.borderStrong, RoundedCornerShape(8.dp))
+                        .focusRequester(selectFocus)
+                        .clip(selectShape)
+                        .background(if (selectFocused) Palette.focusBg else Palette.surfaceRaised)
+                        .border(
+                            width = if (selectFocused) 2.dp else 1.dp,
+                            color = if (selectFocused) Palette.focus else Palette.borderStrong,
+                            shape = selectShape,
+                        )
+                        // Always focusable (SettingRow pattern). Gate open in onClick.
                         .clickable(
-                            enabled = selectEnabled,
                             indication = null,
                             interactionSource = selectInteraction,
-                        ) { menuOpen = true }
+                        ) {
+                            if (!busy && canOpenSelect) menuOpen = true
+                        }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = valueLabel ?: "Choose a controller...",
                         color = when {
-                            !selectEnabled -> Palette.textMuted
+                            !canOpenSelect -> Palette.textMuted
                             valueLabel == null -> Palette.textMuted
                             else -> Palette.textPrimary
                         },
@@ -271,12 +324,16 @@ private fun ControllerSlotCard(
                     Icon(
                         imageVector = Icons.Filled.ArrowDropDown,
                         contentDescription = null,
-                        tint = if (selectEnabled) Palette.textSecondary else Palette.textMuted,
+                        tint = if (canOpenSelect) {
+                            if (selectFocused) Palette.focus else Palette.textSecondary
+                        } else {
+                            Palette.textMuted
+                        },
                         modifier = Modifier.size(28.dp),
                     )
                 }
                 DropdownMenu(
-                    expanded = menuOpen && selectEnabled,
+                    expanded = menuOpen && canOpenSelect && !busy,
                     onDismissRequest = { menuOpen = false },
                     modifier = Modifier
                         .then(
@@ -297,7 +354,7 @@ private fun ControllerSlotCard(
                             menuOpen = false
                             onSelectDevice(null)
                         },
-                        enabled = enabled && !empty,
+                        enabled = !busy && !empty,
                     )
                     choices.forEach { device ->
                         val selected = device.stableId == row.stableId
@@ -314,20 +371,22 @@ private fun ControllerSlotCard(
                                 menuOpen = false
                                 if (!selected) onSelectDevice(device)
                             },
-                            enabled = enabled,
+                            enabled = !busy,
                         )
                     }
                 }
             }
             ReorderArrow(
                 up = true,
-                enabled = enabled && row.canMoveUp,
+                active = row.canMoveUp && !busy,
+                focusRequester = upFocus,
                 interaction = upInteraction,
                 onClick = onMoveUp,
             )
             ReorderArrow(
                 up = false,
-                enabled = enabled && row.canMoveDown,
+                active = row.canMoveDown && !busy,
+                focusRequester = downFocus,
                 interaction = downInteraction,
                 onClick = onMoveDown,
             )
@@ -338,17 +397,19 @@ private fun ControllerSlotCard(
 /**
  * Same raised chrome as the select (44dp, 8dp radius, border) so the row
  * reads as three aligned fields — select grows, arrows stay square.
+ * Always focusable: dim when inactive, but never drop D-pad focus to the rail.
  */
 @Composable
 private fun ReorderArrow(
     up: Boolean,
-    enabled: Boolean,
+    active: Boolean,
+    focusRequester: FocusRequester,
     interaction: MutableInteractionSource,
     onClick: () -> Unit,
 ) {
     val focused by interaction.collectIsFocusedAsState()
     val color = when {
-        !enabled -> Palette.textMuted.copy(alpha = 0.35f)
+        !active -> Palette.textMuted.copy(alpha = 0.35f)
         focused -> Palette.focus
         else -> Palette.textPrimary
     }
@@ -356,12 +417,15 @@ private fun ReorderArrow(
     Box(
         modifier = Modifier
             .size(44.dp)
+            .focusRequester(focusRequester)
             .clip(shape)
-            .background(Palette.surfaceRaised)
-            .border(1.dp, Palette.borderStrong, shape)
-            .focusProperties { canFocus = enabled }
+            .background(if (focused) Palette.focusBg else Palette.surfaceRaised)
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) Palette.focus else Palette.borderStrong,
+                shape = shape,
+            )
             .clickable(
-                enabled = enabled,
                 indication = null,
                 interactionSource = interaction,
                 onClick = onClick,
