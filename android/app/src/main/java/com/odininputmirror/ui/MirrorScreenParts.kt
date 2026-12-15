@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -83,8 +85,14 @@ internal fun SectionHeader(title: String, description: String? = null) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(title, color = Palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         if (description != null) {
-            Spacer(Modifier.height(4.dp))
-            Text(description, color = Palette.textMuted, fontSize = 12.sp)
+            Spacer(Modifier.height(2.dp))
+            // Default Compose lineHeight is ~1.5× and looks like two unrelated lines when copy wraps.
+            Text(
+                description,
+                color = Palette.textMuted,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+            )
         }
     }
 }
@@ -366,6 +374,7 @@ internal fun SettingRow(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(14.dp)
+    // Always focusable so D-pad can walk greyed rows (e.g. Extras children when master is off).
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -377,17 +386,119 @@ internal fun SettingRow(
                 color = if (focused) Palette.focus else Palette.border,
                 shape = shape,
             )
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled) { onCheckedChange(!checked) }
+            .clickable(interactionSource = interaction, indication = null) {
+                if (enabled) onCheckedChange(!checked)
+            }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
-            Text(title, color = Palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.height(4.dp))
-            Text(description, color = Palette.textSecondary, fontSize = 12.sp)
+            Text(
+                title,
+                color = if (enabled) Palette.textPrimary else Palette.textMuted,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                description,
+                color = if (enabled) Palette.textSecondary else Palette.textMuted,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+            )
         }
         FixedToggle(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+    }
+}
+
+/** Same card chrome as [SettingRow], but trailing actions instead of a toggle. */
+@Composable
+internal fun ActionRow(
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 74.dp)
+            .clip(shape)
+            .background(Palette.surface)
+            .border(1.dp, Palette.border, shape)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = Palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(2.dp))
+            Text(description, color = Palette.textSecondary, fontSize = 12.sp, lineHeight = 15.sp)
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = trailing,
+        )
+    }
+}
+
+/** Compact trailing control for [ActionRow] (matches toggle-card density). */
+@Composable
+internal fun RowAction(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    accent: Boolean = false,
+    loading: Boolean = false,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(10.dp)
+    val canClick = enabled && !loading
+    val bg = when {
+        !canClick && !loading -> Palette.surfaceRaised
+        danger -> Palette.dangerSoft
+        accent -> Palette.accentSoft
+        else -> Palette.surfaceRaised
+    }
+    Box(
+        modifier = Modifier
+            .widthIn(min = 72.dp)
+            .heightIn(min = 40.dp)
+            .clip(shape)
+            .background(if (focused) Palette.focusBg else bg)
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) Palette.focus else Palette.border,
+                shape = shape,
+            )
+            .clickable(interactionSource = interaction, indication = null, enabled = canClick) { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Keep label in composition (invisible) so width stays stable while the spinner shows.
+        Text(
+            label,
+            color = when {
+                loading -> Color.Transparent
+                !enabled -> Palette.textMuted
+                danger -> Palette.danger
+                else -> Palette.textPrimary
+            },
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                color = Palette.accent,
+                strokeWidth = 2.dp,
+            )
+        }
     }
 }
 

@@ -9,12 +9,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +21,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -182,11 +182,12 @@ internal fun ExtrasPane(
         )
         dockPad.systemExtras.forEach { extra ->
             val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
+            // Prefer which extras are selected anytime; Enable Extras only gates applying them.
             SettingRow(
                 title = title,
                 description = description,
                 checked = extra.id in dockPad.enabledSystemExtraIds,
-                enabled = dockPad.masterEnabled && dockPad.systemExtrasEnabled && !busy,
+                enabled = dockPad.masterEnabled && !busy,
                 onCheckedChange = { onToggleSystemExtra(extra.id, it) },
             )
         }
@@ -311,14 +312,34 @@ private fun DebounceField(
         }
     }
 
+    fun stepBy(delta: Long) {
+        if (disabled) return
+        val base = localText.toLongOrNull() ?: valueMs
+        val next = (base + delta).coerceAtLeast(0L)
+        localText = next.toString()
+        editRef.value?.setText(localText)
+        onChange(next)
+    }
+
     val shape = RoundedCornerShape(8.dp)
+    val minusInteraction = remember { MutableInteractionSource() }
+    val plusInteraction = remember { MutableInteractionSource() }
+    val minusFocused by minusInteraction.collectIsFocusedAsState()
+    val plusFocused by plusInteraction.collectIsFocusedAsState()
+    val rowChromeFocused = minusFocused || plusFocused
     val digitColor = if (disabled || valueMs <= 0L) Palette.textMuted else Palette.textPrimary
+    // − and + stay D-pad focusable (Left can return to the rail). EditText is touch-only so
+    // Left/Right never land in caret-through-digits mode.
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Palette.surface)
-            .border(1.dp, Palette.border, shape)
+            .background(if (rowChromeFocused) Palette.focusBg else Palette.surface)
+            .border(
+                width = if (rowChromeFocused) 2.dp else 1.dp,
+                color = if (rowChromeFocused) Palette.focus else Palette.border,
+                shape = shape,
+            )
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -331,15 +352,10 @@ private fun DebounceField(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .clickable(
-                        enabled = !disabled && valueMs > 0L,
+                        enabled = !disabled && (localText.toLongOrNull() ?: valueMs) > 0L,
                         indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                    ) {
-                        val next = (valueMs - 50L).coerceAtLeast(0L)
-                        localText = next.toString()
-                        editRef.value?.setText(localText)
-                        onChange(next)
-                    },
+                        interactionSource = minusInteraction,
+                    ) { stepBy(-50L) },
             )
             val borderColor = if (fieldFocused) Palette.accent else Palette.borderStrong
             val padH = with(density) { 8.dp.roundToPx() }
@@ -359,6 +375,9 @@ private fun DebounceField(
                         setHintTextColor(Palette.textMuted.toArgb())
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                         typeface = Typeface.DEFAULT_BOLD
+                        // Touch can edit; D-pad must not focus this or Left/Right walks the caret.
+                        isFocusable = false
+                        isFocusableInTouchMode = true
                         background = GradientDrawable().apply {
                             setShape(GradientDrawable.RECTANGLE)
                             cornerRadius = radius
@@ -367,6 +386,11 @@ private fun DebounceField(
                         }
                         setPadding(padH, padV, padH, padV)
                         isEnabled = !disabled
+                        setOnTouchListener { v, _ ->
+                            v.isFocusableInTouchMode = true
+                            v.requestFocus()
+                            false
+                        }
                         addTextChangedListener(object : TextWatcher {
                             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -388,7 +412,6 @@ private fun DebounceField(
                             if (hasFocus) {
                                 committing.value = false
                             } else if (!committing.value) {
-                                // Commit on tap-away only; Done path sets committing to avoid double persist.
                                 commitFrom(text.toString(), "focusLost")
                             } else {
                                 Log.i("DebounceField", "$title focusLost skipped (already committed via Done)")
@@ -397,7 +420,6 @@ private fun DebounceField(
                         }
                         setOnEditorActionListener { v, actionId, _ ->
                             if (actionId != EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
-                            // DummyIme keeps sending Done after dismiss — ignore repeats.
                             if (committing.value || !v.isFocused) {
                                 Log.i(
                                     "DebounceField",
@@ -419,6 +441,8 @@ private fun DebounceField(
                 },
                 update = { edit ->
                     edit.isEnabled = !disabled
+                    edit.isFocusable = false
+                    edit.isFocusableInTouchMode = true
                     val bg = edit.background
                     if (bg is GradientDrawable) {
                         bg.setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
@@ -428,7 +452,9 @@ private fun DebounceField(
                         edit.setSelection(localText.length)
                     }
                 },
-                modifier = Modifier.width(72.dp),
+                modifier = Modifier
+                    .width(72.dp)
+                    .focusProperties { canFocus = false },
             )
             Text(
                 "+",
@@ -439,13 +465,8 @@ private fun DebounceField(
                     .clickable(
                         enabled = !disabled,
                         indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                    ) {
-                        val next = valueMs + 50L
-                        localText = next.toString()
-                        editRef.value?.setText(localText)
-                        onChange(next)
-                    },
+                        interactionSource = plusInteraction,
+                    ) { stepBy(50L) },
             )
             Text("ms", color = Palette.textMuted, fontSize = 13.sp)
         }
@@ -453,7 +474,7 @@ private fun DebounceField(
 }
 
 @Composable
-internal fun MorePane(
+internal fun SettingsPane(
     mirror: MirrorUiState,
     settingsViewModel: SettingsViewModel,
     onOpenMapping: () -> Unit,
@@ -463,7 +484,7 @@ internal fun MorePane(
     val dockPad = state.dockPad
     val context = LocalContext.current
 
-    var notifications by remember { mutableStateOf<MoreNotificationState?>(null) }
+    var notifications by remember { mutableStateOf<SettingsNotificationState?>(null) }
     var notificationRead by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -474,89 +495,148 @@ internal fun MorePane(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(notificationRead) {
-        notifications = withContext(Dispatchers.IO) { readMoreNotificationState(context) }
+        notifications = withContext(Dispatchers.IO) { readSettingsNotificationState(context) }
     }
-    var askedThisVisit by remember { mutableStateOf(false) }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        askedThisVisit = true
-        notificationRead++
+
+    var helpAction by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.working) {
+        if (!state.working) helpAction = null
     }
+
+    val canMap = mirror.externalDevice?.mappingKey != null
+    val canPickBuiltIn = !mirror.busy && !mirror.autoMirrorEnabled
+    val rumblePrefOn = dockPad.rumbleEnabled
+    val canTestRumble = dockPad.masterEnabled && rumblePrefOn && mirror.enabled
+    val notifAllowed = notifications == SettingsNotificationState.Allowed
 
     PaneColumn {
-        SectionHeader("Mapping", "Remap and test the active external pad.")
-        if (mirror.externalDevice?.mappingKey != null) {
-            SettingsButton("Set up controls", Palette.accentSoft, onOpenMapping)
-        } else {
-            QuietStatus("Connect and assign an external pad to map controls.")
+        SectionHeader("Controls", "Mapping and built-in pad detection.")
+        ActionRow(
+            title = "Map Controls",
+            description = if (canMap) {
+                "Change button mapping for the assigned pad."
+            } else {
+                "Please assign a pad first using the players menu."
+            },
+        ) {
+            RowAction("Set Up", onClick = onOpenMapping, enabled = canMap, accent = true)
+        }
+        ActionRow(
+            title = "Built-In Pad",
+            description = if (mirror.autoMirrorEnabled) {
+                "Turn off automatic mirror on the Dock tab first."
+            } else {
+                "Choose this handheld's default controller if the wrong one was detected."
+            },
+        ) {
+            RowAction("Choose", onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
         }
 
-        SectionHeader("Rumble", "Best-effort bridge while TV pad and mirror run.")
+        SectionHeader("Rumble", "Vibration while mirroring to the TV pad.")
         SettingRow(
-            title = "Rumble enabled",
-            description = "While TV pad and mirror are running.",
+            title = "Forward Rumble",
+            description = "Send vibration to the external pad while mirroring.",
             checked = dockPad.rumbleEnabled,
             enabled = dockPad.masterEnabled,
             onCheckedChange = settingsViewModel::setRumbleEnabled,
         )
-        StrengthRow(dockPad.rumbleStrength, dockPad.masterEnabled && dockPad.rumbleEnabled, settingsViewModel::setRumbleStrength)
-        SettingsButton("Test rumble on source", Palette.accentSoft, { settingsViewModel.testRumble() })
-
-        SectionHeader("Built-in pad", "Override automatic built-in detection when mirror is off.")
-        SettingsButton(
-            if (mirror.autoMirrorEnabled) "Built-in pad picker (when mirror off)" else "Choose built-in pad",
-            Palette.surface,
-            {
-                if (!mirror.busy && !mirror.autoMirrorEnabled) onOpenBuiltInPicker()
-            },
+        StrengthStepperRow(
+            title = "Strength",
+            description = "How hard the pulse is (0–100).",
+            value = dockPad.rumbleStrength,
+            suffix = "%",
+            enabled = dockPad.masterEnabled,
+            onChange = settingsViewModel::setRumbleStrength,
         )
-
-        SectionHeader("Notifications", "Status notification while the supervisor runs.")
-        QuietStatus(
-            when (notifications) {
-                null -> "Checking…"
-                MoreNotificationState.Allowed -> "Allowed"
-                MoreNotificationState.NotGranted -> "Not allowed"
-                MoreNotificationState.TurnedOff -> "Turned off in system settings"
+        ActionRow(
+            title = "Test Rumble",
+            description = if (canTestRumble) {
+                "Send a short pulse to the source pad."
+            } else if (!rumblePrefOn) {
+                "Turn on forward rumble first."
+            } else if (!mirror.enabled) {
+                "Works while mirroring is running."
+            } else {
+                "Turn on master enable first."
             },
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (notifications == MoreNotificationState.NotGranted) {
-                SettingsButton("Allow notifications", Palette.accentSoft, {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                })
-            }
-            SettingsButton("Notification settings", Palette.surface, {
-                openMoreNotificationSettings(context)?.let(settingsViewModel::noteFailure)
-            })
-        }
-        if (notifications == MoreNotificationState.NotGranted && askedThisVisit) {
-            QuietStatus("Android stops asking after a refusal. Use Notification settings if needed.")
-        }
-
-        SectionHeader("Diagnostics", "Share a report for troubleshooting.")
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            SettingsButton("Share report", Palette.accentSoft, {
-                settingsViewModel.prepareShare { uri -> shareMoreReport(context, uri) }
-            })
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                SettingsButton("Save to Downloads", Palette.surface, { settingsViewModel.saveToDownloads() })
-            }
-            SettingsButton("Clear logs", Palette.dangerSoft, { settingsViewModel.clearLogs() })
-            if (state.working) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Palette.accent, strokeWidth = 2.dp)
+            RowAction("Test", onClick = { settingsViewModel.testRumble() }, enabled = canTestRumble, accent = true)
+        }
+
+        SectionHeader("Notifications", "Keeps the supervisor alive in the background.")
+        SettingRow(
+            title = "Status Notification",
+            description = "Opens system settings to allow or change it.",
+            checked = notifAllowed,
+            enabled = notifications != null,
+            onCheckedChange = {
+                // Reflects system state only — never auto-prompt on resume; user tap opens settings.
+                openSettingsNotificationSettings(context)?.let(settingsViewModel::noteFailure)
+            },
+        )
+
+        SectionHeader("Help", "Export logs if something breaks.")
+        ActionRow(
+            title = "Share Diagnostics",
+            description = "Package a report to attach when you ask for help.",
+        ) {
+            RowAction(
+                "Share",
+                onClick = {
+                    helpAction = "share"
+                    settingsViewModel.prepareShare { uri -> shareSettingsReport(context, uri) }
+                },
+                accent = true,
+                enabled = !state.working,
+                loading = state.working && helpAction == "share",
+            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ActionRow(
+                title = "Save Diagnostics",
+                description = "Save the report under Downloads.",
+            ) {
+                RowAction(
+                    "Save",
+                    onClick = {
+                        helpAction = "save"
+                        settingsViewModel.saveToDownloads()
+                    },
+                    enabled = !state.working,
+                    loading = state.working && helpAction == "save",
+                )
             }
         }
-        state.result?.let { result ->
-            Text(
-                result,
-                color = if (state.resultIsError) Palette.danger else Palette.textSecondary,
-                fontSize = 13.sp,
+        ActionRow(
+            title = "Clear Logs",
+            description = "Empty the log before reproducing a bug.",
+        ) {
+            RowAction(
+                "Clear",
+                onClick = {
+                    helpAction = "clear"
+                    settingsViewModel.clearLogs()
+                },
+                danger = true,
+                enabled = !state.working,
+                loading = state.working && helpAction == "clear",
             )
+        }
+        // Fixed slot so success/error text never shifts the cards above.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 36.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            state.result?.let { result ->
+                Text(
+                    result,
+                    color = if (state.resultIsError) Palette.danger else Palette.textSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                )
+            }
         }
 
         Spacer(Modifier.height(8.dp))
@@ -568,44 +648,113 @@ internal fun MorePane(
     }
 }
 
+/** Same − boxed value + chrome as Timing debounce; −/+ are D-pad targets, value box is not. */
 @Composable
-private fun StrengthRow(strength: Int, enabled: Boolean, onChange: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Strength %", color = Palette.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        SettingsButton("-", Palette.surface, { if (enabled) onChange((strength - 10).coerceIn(0, 100)) })
-        Text("$strength", color = Palette.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
-        SettingsButton("+", Palette.surface, { if (enabled) onChange((strength + 10).coerceIn(0, 100)) })
+private fun StrengthStepperRow(
+    title: String,
+    description: String,
+    value: Int,
+    suffix: String,
+    enabled: Boolean,
+    onChange: (Int) -> Unit,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val minusInteraction = remember { MutableInteractionSource() }
+    val plusInteraction = remember { MutableInteractionSource() }
+    val minusFocused by minusInteraction.collectIsFocusedAsState()
+    val plusFocused by plusInteraction.collectIsFocusedAsState()
+    val rowChromeFocused = minusFocused || plusFocused
+    val digitColor = if (!enabled) Palette.textMuted else Palette.textPrimary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (rowChromeFocused) Palette.focusBg else Palette.surface)
+            .border(
+                width = if (rowChromeFocused) 2.dp else 1.dp,
+                color = if (rowChromeFocused) Palette.focus else Palette.border,
+                shape = shape,
+            )
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = Palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(2.dp))
+            Text(description, color = Palette.textSecondary, fontSize = 12.sp, lineHeight = 15.sp)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "−",
+                color = if (!enabled || value <= 0) Palette.textMuted else Palette.textPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable(
+                    enabled = enabled && value > 0,
+                    indication = null,
+                    interactionSource = minusInteraction,
+                ) { onChange((value - 10).coerceIn(0, 100)) },
+            )
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Palette.surfaceRaised)
+                    .border(1.dp, Palette.borderStrong, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "$value",
+                    color = digitColor,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Text(
+                "+",
+                color = if (!enabled || value >= 100) Palette.textMuted else Palette.textPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable(
+                    enabled = enabled && value < 100,
+                    indication = null,
+                    interactionSource = plusInteraction,
+                ) { onChange((value + 10).coerceIn(0, 100)) },
+            )
+            Text(suffix, color = Palette.textMuted, fontSize = 13.sp)
+        }
     }
 }
 
-private enum class MoreNotificationState { Allowed, NotGranted, TurnedOff }
+private enum class SettingsNotificationState { Allowed, NotGranted, TurnedOff }
 
-private fun readMoreNotificationState(context: Context): MoreNotificationState {
+private fun readSettingsNotificationState(context: Context): SettingsNotificationState {
     val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    if (!granted) return MoreNotificationState.NotGranted
-    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return MoreNotificationState.TurnedOff
+    if (!granted) return SettingsNotificationState.NotGranted
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return SettingsNotificationState.TurnedOff
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val channel = context.getSystemService(NotificationManager::class.java)
             ?.getNotificationChannel(InputMirrorSupervisorService.NOTIFICATION_CHANNEL_ID)
-        if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return MoreNotificationState.TurnedOff
+        if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return SettingsNotificationState.TurnedOff
     }
-    return MoreNotificationState.Allowed
+    return SettingsNotificationState.Allowed
 }
 
-private fun openMoreNotificationSettings(context: Context): String? {
+private fun openSettingsNotificationSettings(context: Context): String? {
     val appNotifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
     val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
     val opened = runCatching { context.startActivity(appNotifications) }
         .recoverCatching { context.startActivity(appDetails) }
     return opened.exceptionOrNull()?.let { error ->
-        AppLog.w("MorePane", "Could not open notification settings", error)
+        AppLog.w("SettingsPane", "Could not open notification settings", error)
         "Could not open notification settings. Open the system Settings app and allow notifications for Dock Doctor."
     }
 }
 
-private fun shareMoreReport(context: Context, uri: Uri): Boolean {
+private fun shareSettingsReport(context: Context, uri: Uri): Boolean {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_STREAM, uri)
@@ -614,6 +763,6 @@ private fun shareMoreReport(context: Context, uri: Uri): Boolean {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     return runCatching { context.startActivity(Intent.createChooser(send, "Share diagnostics")) }
-        .onFailure { AppLog.w("MorePane", "Could not open the share sheet", it) }
+        .onFailure { AppLog.w("SettingsPane", "Could not open the share sheet", it) }
         .isSuccess
 }
