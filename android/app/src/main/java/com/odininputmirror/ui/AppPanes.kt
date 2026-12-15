@@ -140,7 +140,7 @@ internal fun DockPane(
         SectionHeader("Dock Options", "Core controls for docked play.")
         SettingRow(
             title = "Enable Dock Doctor",
-            description = "Toggle dock doctor on and off.",
+            description = "Toggle Dock Doctor on and off.",
             checked = dockPad.masterEnabled,
             enabled = !mirror.busy,
             onCheckedChange = onMaster,
@@ -172,7 +172,7 @@ internal fun GesturesPane(
     onVirtualMouse: (Boolean) -> Unit,
 ) {
     PaneColumn {
-        SectionHeader("Gestures", "Shortcuts on the mirrored pad while Dock Doctor is running.")
+        SectionHeader("Gestures", "Shortcuts on the mirrored pad while mirroring is running.")
         SettingRow(
             title = "Home As Back",
             description = "External home is used as a back button.",
@@ -565,7 +565,7 @@ internal fun SettingsPane(
             description = if (canMap) {
                 "Change button mapping for the assigned pad."
             } else {
-                "Please assign a pad first using the Controllers tab."
+                "Please assign a pad first using the controllers tab."
             },
         ) {
             RowAction("Set Up", onClick = onOpenMapping, enabled = canMap, accent = true)
@@ -573,7 +573,7 @@ internal fun SettingsPane(
         ActionRow(
             title = "Built-In Pad",
             description = if (mirror.autoMirrorEnabled) {
-                "Turn off automatic mirror on the Dock tab first."
+                "Turn off automatic mirror on the dock tab first."
             } else {
                 "Choose this handheld's default controller if the wrong one was detected."
             },
@@ -710,7 +710,7 @@ private fun shareSettingsReport(context: Context, uri: Uri): Boolean {
         clipData = ClipData.newRawUri("", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    return runCatching { context.startActivity(Intent.createChooser(send, "Share diagnostics")) }
+    return runCatching { context.startActivity(Intent.createChooser(send, "Share Diagnostics")) }
         .onFailure { AppLog.w("SettingsPane", "Could not open the share sheet", it) }
         .isSuccess
 }

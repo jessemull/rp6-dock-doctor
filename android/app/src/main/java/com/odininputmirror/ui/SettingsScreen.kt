@@ -202,7 +202,7 @@ fun SettingsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (notifications == NotificationState.NotGranted) {
                         SettingsButton(
-                            "Allow notifications",
+                            "Allow Notifications",
                             Palette.accentSoft,
                             onClick = {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -211,12 +211,12 @@ fun SettingsScreen(
                             },
                             modifier = Modifier.focusRequester(firstFocus),
                         )
-                        SettingsButton("Notification settings", Palette.surface, {
+                        SettingsButton("Notification Settings", Palette.surface, {
                             openNotificationSettings(context)?.let(viewModel::noteFailure)
                         })
                     } else {
                         SettingsButton(
-                            "Notification settings",
+                            "Notification Settings",
                             if (notifications == NotificationState.Allowed) Palette.surface else Palette.accentSoft,
                             onClick = { openNotificationSettings(context)?.let(viewModel::noteFailure) },
                             modifier = Modifier.focusRequester(firstFocus),
@@ -247,13 +247,13 @@ fun SettingsScreen(
                     "the app's recent history. Attach it to a GitHub issue. Bluetooth addresses are masked.",
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SettingsButton("Share report", Palette.accentSoft, {
+                    SettingsButton("Share Report", Palette.accentSoft, {
                         viewModel.prepareShare { uri -> shareReport(context, uri) }
                     })
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         SettingsButton("Save to Downloads", Palette.surface, { viewModel.saveToDownloads() })
                     }
-                    SettingsButton("Clear logs", Palette.dangerSoft, { viewModel.clearLogs() })
+                    SettingsButton("Clear Logs", Palette.dangerSoft, { viewModel.clearLogs() })
                     if (state.working) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Palette.accent, strokeWidth = 2.dp)
                     }
@@ -318,7 +318,7 @@ private fun shareReport(context: Context, uri: Uri): Boolean {
         clipData = ClipData.newRawUri("", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    return runCatching { context.startActivity(Intent.createChooser(send, "Share diagnostics")) }
+    return runCatching { context.startActivity(Intent.createChooser(send, "Share Diagnostics")) }
         .onFailure { AppLog.w(TAG, "Could not open the share sheet", it) }
         .isSuccess
 }
