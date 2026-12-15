@@ -117,12 +117,12 @@ internal fun DockPane(
     }
     val statusHint = when {
         mirror.loading -> "Scanning for controllers…"
-        !dockPad.masterEnabled -> "Turn on Enable Dock Doctor to run."
+        !dockPad.masterEnabled -> "Turn on enable dock doctor to run."
         mirror.enabled -> null
         mirror.restartWaiting -> "Mirror will start automatically."
         mirror.localDevice == null -> "Connect or wake the built-in pad."
         mirror.externalDevice == null -> "Assign or connect an external pad."
-        !mirror.autoMirrorEnabled -> "Turn on Automatic Mirror to start when docked."
+        !mirror.autoMirrorEnabled -> "Turn on automatic mirror to start when docked."
         !mirror.docked -> "Dock to an external display when you are ready."
         else -> null
     }
@@ -154,7 +154,7 @@ internal fun DockPane(
         )
         SettingRow(
             title = "TV Pad Mode",
-            description = "On uses the TV layout when docked; off keeps handheld.",
+            description = "On uses the TV layout when docked. Off keeps handheld.",
             checked = preferTv,
             enabled = dockPad.masterEnabled && !mirror.busy,
             onCheckedChange = { wantTv ->
@@ -205,7 +205,7 @@ internal fun ExtrasPane(
     onToggleSystemExtra: (String, Boolean) -> Unit,
 ) {
     PaneColumn {
-        SectionHeader("Extras", "Changes while docked; restored when you undock.")
+        SectionHeader("Extras", "Changes while docked, restored when you undock.")
         SettingRow(
             title = "Enable Extras",
             description = "Off ignores every option below.",
@@ -252,7 +252,7 @@ internal fun EmulatorsPane(
     PaneColumn {
         SectionHeader(
             "Emulators",
-            "Restart chosen emulators when you dock or undock so they pick up the new pad layout. On force-stops the app; off leaves it alone.",
+            "Restart chosen emulators when you dock or undock so they pick up the new pad layout. On force-stops the app. Off leaves it alone.",
         )
         if (dockPad.installedEmulators.isEmpty()) {
             QuietStatus("No known emulators installed.")
@@ -644,7 +644,7 @@ internal fun SettingsPane(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ActionRow(
                 title = "Save Diagnostics",
-                description = "Save the report under Downloads.",
+                description = "Save the report under downloads.",
             ) {
                 RowAction(
                     "Save",
@@ -698,7 +698,7 @@ private fun openSettingsNotificationSettings(context: Context): String? {
         .recoverCatching { context.startActivity(appDetails) }
     return opened.exceptionOrNull()?.let { error ->
         AppLog.w("SettingsPane", "Could not open notification settings", error)
-        "Could not open notification settings. Open the system Settings app and allow notifications for Dock Doctor."
+        "Could not open notification settings. Open the system settings app and allow notifications for dock doctor."
     }
 }
 

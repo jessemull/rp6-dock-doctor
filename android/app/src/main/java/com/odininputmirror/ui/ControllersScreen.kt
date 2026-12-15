@@ -98,7 +98,7 @@ fun ControllersScreen(
     val noControllersConnected = state.connectedExternals.isEmpty()
     val headerHint = buildString {
         append("Assign connected controllers to controller 1–4 and use the arrows to reorder. ")
-        append("Controller 1 mirrors onto the built-in controller; 2–4 become dock controllers. ")
+        append("The first slot mirrors onto the built-in controller. Slots 2–4 become dock controllers. ")
         append("After any slot is set, other connected controllers are ignored.")
         if (noControllersConnected) {
             append(" Connect an external controller to assign one.")
