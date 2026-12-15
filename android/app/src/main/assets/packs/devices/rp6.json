@@ -116,14 +116,14 @@
   "dockHooks": [
     {
       "type": "notify",
-      "title": "Dock Pad Swap",
+      "title": "Dock Doctor",
       "text": "TV pad mode — mirroring external controllers to the handheld."
     }
   ],
   "undockHooks": [
     {
       "type": "notify",
-      "title": "Dock Pad Swap",
+      "title": "Dock Doctor",
       "text": "Handheld mode — built-in controls restored."
     }
   ]

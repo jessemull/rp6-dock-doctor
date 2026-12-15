@@ -270,7 +270,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(20.dp))
             Text(
-                "Dock Pad Swap ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                "Dock Doctor ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 color = Palette.textMuted,
                 fontSize = 12.sp,
             )
@@ -304,7 +304,7 @@ private fun openNotificationSettings(context: Context): String? {
         .recoverCatching { context.startActivity(appDetails) }
     return opened.exceptionOrNull()?.let { error ->
         AppLog.w(TAG, "Could not open notification settings", error)
-        "Could not open notification settings. Open the system Settings app and allow notifications for Dock Pad Swap."
+        "Could not open notification settings. Open the system Settings app and allow notifications for Dock Doctor."
     }
 }
 
@@ -313,7 +313,7 @@ private fun shareReport(context: Context, uri: Uri): Boolean {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_SUBJECT, "Dock Pad Swap diagnostics")
+        putExtra(Intent.EXTRA_SUBJECT, "Dock Doctor diagnostics")
         // ClipData too, or the read grant does not reach the app picked in the chooser.
         clipData = ClipData.newRawUri("", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

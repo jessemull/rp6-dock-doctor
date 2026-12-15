@@ -107,9 +107,15 @@ class SettingsViewModel internal constructor(
         settingsRepo.setEnabledSystemExtraIds(next)
     }
 
-    fun setConnectDebounceMs(ms: Long) = persist { settingsRepo.setConnectDebounceMs(ms) }
+    fun setConnectDebounceMs(ms: Long) {
+        AppLog.i(TAG, "setConnectDebounceMs($ms)")
+        persist { settingsRepo.setConnectDebounceMs(ms) }
+    }
 
-    fun setDisconnectDebounceMs(ms: Long) = persist { settingsRepo.setDisconnectDebounceMs(ms) }
+    fun setDisconnectDebounceMs(ms: Long) {
+        AppLog.i(TAG, "setDisconnectDebounceMs($ms)")
+        persist { settingsRepo.setDisconnectDebounceMs(ms) }
+    }
 
     fun setRumbleEnabled(enabled: Boolean) = persist { settingsRepo.setRumbleEnabled(enabled) }
 
@@ -186,7 +192,9 @@ class SettingsViewModel internal constructor(
                 rumbleEnabled = settings.rumbleEnabled,
                 rumbleStrength = settings.rumbleStrength,
                 hookPackageNames = settings.hookPackageNames.toSet(),
-                installedEmulators = installed.map { EmulatorHookRow(it.displayName, it.packageName) },
+                installedEmulators = installed.map {
+                    EmulatorHookRow(it.displayName, it.packageName, it.platforms)
+                },
                 padMode = status?.padMode,
                 slotSummary = status?.slotSummary ?: buildSlotSummary(devices, settings),
                 hookEventLog = status?.hookEventLog.orEmpty(),

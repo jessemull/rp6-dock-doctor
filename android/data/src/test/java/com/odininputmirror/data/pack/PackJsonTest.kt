@@ -33,6 +33,7 @@ class PackJsonTest {
         }
         assertEquals(names.toSet(), packs.map { it.id }.toSet())
         assertTrue(packs.all { it.packageName.isNotBlank() })
+        assertTrue(packs.all { it.platforms.isNotBlank() })
         assertTrue(packs.all { it.restartOnDock })
         assertTrue(packs.all { it.restartOnUndock })
         assertTrue(packs.all { it.dockHooks.any { hook -> hook.type == "forceStop" } })
@@ -41,6 +42,8 @@ class PackJsonTest {
             "com.retroarch.aarch64",
             packs.single { it.id == "retroarch-aarch64" }.packageName,
         )
+        assertEquals("PlayStation", packs.single { it.id == "duckstation" }.platforms)
+        assertEquals("GameCube / Wii", packs.single { it.id == "dolphin" }.platforms)
     }
 
     @Test
