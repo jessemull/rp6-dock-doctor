@@ -8,6 +8,7 @@ import android.service.quicksettings.TileService
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.selectExternalController
 import com.odininputmirror.domain.mode.ModeController
 import com.odininputmirror.domain.model.PadMode
@@ -102,13 +103,16 @@ class DockPadSwapTileService : TileService() {
                 )
         }
         val local = devices.firstOrNull { it.isInternal }
+        val slotsConfigured = ControllerSlots.isConfigured(settings.controllerSlotIds)
+        val playerOneId = ControllerSlots.playerOneId(settings.controllerSlotIds)
+            ?: settings.favoriteExternalId
         val padPresent = local != null &&
             devices.selectExternalController(
                 local,
-                settings.manualExternalGuid,
-                settings.manualExternalName,
-                settings.favoriteExternalId,
-                settings.manualExternalId,
+                manualGuid = if (slotsConfigured) null else settings.manualExternalGuid,
+                manualName = if (slotsConfigured) null else settings.manualExternalName,
+                favoriteId = playerOneId,
+                manualId = if (slotsConfigured) null else settings.manualExternalId,
             ) != null
         val (forceTv, forceHandheld) = ModeController.manualForceFlags(settings.manualModeOverride)
         val mode = ModeController.desiredMode(

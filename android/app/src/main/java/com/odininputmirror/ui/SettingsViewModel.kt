@@ -17,7 +17,6 @@ import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.data.pack.installedEmulatorPacks
-import com.odininputmirror.domain.model.PadPriority
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -126,15 +125,6 @@ class SettingsViewModel internal constructor(
         settingsRepo.setHookPackageNames(next)
     }
 
-    fun movePadPriority(id: String, delta: Int) = persist {
-        val settings = settingsRepo.getSettings()
-        val devices = graph?.getConnectedDevices?.invoke() ?: emptyList()
-        val connectedIds = devices.mapNotNull { if (!it.isInternal) it.stableId else null }
-        val ids = PadPriority.mergeIds(settings.padPriorityIds, connectedIds)
-        val moved = PadPriority.move(ids, id, delta) ?: return@persist
-        settingsRepo.setPadPriorityIds(moved)
-    }
-
     fun testRumble() = run("Rumble test failed") {
         val settings = settingsRepo.getSettings()
         val ok = graph?.rumbleBridge?.triggerTestRumble(strengthPercent = settings.rumbleStrength) ?: false
@@ -186,17 +176,6 @@ class SettingsViewModel internal constructor(
             val snapshot = MirrorStateStore.snapshot.value
             val devices = snapshot?.devices ?: emptyList()
             val status = snapshot?.status
-            val connectedIds = devices.mapNotNull { if (!it.isInternal) it.stableId else null }
-            val priorityIds = PadPriority.mergeIds(settings.padPriorityIds, connectedIds)
-            val labels = priorityIds.mapIndexed { index, stableId ->
-                val name = devices.firstOrNull { it.stableId == stableId }?.name ?: stableId
-                PadPriorityRow(
-                    id = stableId,
-                    label = name,
-                    canMoveUp = index > 0,
-                    canMoveDown = index < priorityIds.lastIndex,
-                )
-            }
             DockPadSettingsUiState(
                 masterEnabled = settings.masterEnabled,
                 systemExtrasEnabled = settings.systemExtrasEnabled,
@@ -208,7 +187,6 @@ class SettingsViewModel internal constructor(
                 rumbleStrength = settings.rumbleStrength,
                 hookPackageNames = settings.hookPackageNames.toSet(),
                 installedEmulators = installed.map { EmulatorHookRow(it.displayName, it.packageName) },
-                padPriorityLabels = labels,
                 padMode = status?.padMode,
                 slotSummary = status?.slotSummary ?: buildSlotSummary(devices, settings),
                 hookEventLog = status?.hookEventLog.orEmpty(),

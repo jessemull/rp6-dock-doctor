@@ -83,14 +83,29 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     // Above the early returns: it has to survive the main screen leaving composition while Settings
     // is up, and so does the note to give the gear its focus back on the way out.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var controllersOpen by rememberSaveable { mutableStateOf(false) }
     var focusGearOnReturn by remember { mutableStateOf(false) }
     val settingsFocus = remember { FocusRequester() }
+
+    if (controllersOpen) {
+        val controllersViewModel: ControllersViewModel =
+            viewModel(factory = ControllersViewModel.factory(LocalContext.current))
+        ControllersScreen(
+            viewModel = controllersViewModel,
+            onClose = { controllersOpen = false },
+        )
+        return
+    }
 
     if (settingsOpen) {
         val settingsViewModel: SettingsViewModel =
             viewModel(factory = SettingsViewModel.factory(LocalContext.current))
         SettingsScreen(
             viewModel = settingsViewModel,
+            onOpenControllers = {
+                settingsOpen = false
+                controllersOpen = true
+            },
             onClose = {
                 focusGearOnReturn = true
                 settingsOpen = false
@@ -207,8 +222,8 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     // the first frame while the focus goes nowhere, the loop congratulates itself and exits, and the
     // pad is left with nothing to navigate from.
     val editorOpen = wizardState.open || remapState.open || testState.open
-    LaunchedEffect(editorOpen, settingsOpen) {
-        if (editorOpen || settingsOpen) return@LaunchedEffect
+    LaunchedEffect(editorOpen, settingsOpen, controllersOpen) {
+        if (editorOpen || settingsOpen || controllersOpen) return@LaunchedEffect
         // Let go of the focus before asking for it. Leaving the editor destroys the node that held it,
         // and Compose is then left pointing at something that no longer exists — in that state a fresh
         // requestFocus() is refused outright, which is why the retry loop alone was not enough.
@@ -338,18 +353,17 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                     device = state.externalDevice,
                     hint = when {
                         state.hasFavoriteExternal && state.externalDevice?.path.isNullOrEmpty() ->
-                            "Favorite · waiting for it"
-                        state.hasFavoriteExternal -> "Favorite · unpin to change"
-                        state.manualExternalGuid == null -> "First connected · tap to change"
-                        else -> "Selected manually · tap to change"
+                            "Player 1 · waiting"
+                        state.hasFavoriteExternal -> "Player 1 from Controllers"
+                        state.manualExternalGuid == null -> "First connected · tap Controllers to lock"
+                        else -> "Selected manually · tap Controllers to lock"
                     },
                     enabled = true,
-                    // A favourite locks the source: the picker would only offer a way around it.
-                    // Unpinning is the one way to change pads, so the lock is never a surprise.
+                    // Controllers owns P1; when a slot is set the home picker must not bypass it.
                     //
                     // Gated inside the click, never by passing null: that makes the card unfocusable,
-                    // and flipping that while focus sits on a button INSIDE the card (pinning does
-                    // exactly that) crashes Compose with "ActiveParent must have a focusedChild".
+                    // and flipping that while focus sits on a button INSIDE the card crashes Compose
+                    // with "ActiveParent must have a focusedChild".
                     onClick = {
                         if (!state.busy && !state.hasFavoriteExternal) externalPickerOpen = true
                     },
@@ -366,15 +380,9 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         null
                     },
                     favorite = state.hasFavoriteExternal,
-                    // Unpinning is always offered; pinning only a pad that is here and identifiable.
-                    onToggleFavorite = if (
-                        state.hasFavoriteExternal ||
-                        (state.externalDevice?.stableId != null && state.externalDevice?.path?.isNotEmpty() == true)
-                    ) {
-                        { viewModel.toggleFavoriteExternal() }
-                    } else {
-                        null
-                    },
+                    // Opens Controllers (single assignment UI). Always available so P1 is never a
+                    // second parallel pin path on this card.
+                    onToggleFavorite = { controllersOpen = true },
                 )
             }
 

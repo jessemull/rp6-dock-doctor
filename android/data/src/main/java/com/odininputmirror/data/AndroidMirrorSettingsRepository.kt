@@ -1,6 +1,7 @@
 package com.odininputmirror.data
 
 import android.content.Context
+import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
@@ -10,6 +11,8 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     override fun getSettings(): MirrorSettings {
+        val controllerSlotIds = readOrMigrateControllerSlots()
+        val playerOneId = ControllerSlots.playerOneId(controllerSlotIds)
         return MirrorSettings(
             source = prefs.getString(KEY_SOURCE, null),
             target = prefs.getString(KEY_TARGET, null),
@@ -25,7 +28,8 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
             manualExternalGuid = prefs.getString(KEY_MANUAL_EXTERNAL_GUID, null),
             manualExternalName = prefs.getString(KEY_MANUAL_EXTERNAL_NAME, null),
             manualExternalId = prefs.getString(KEY_MANUAL_EXTERNAL_ID, null),
-            favoriteExternalId = prefs.getString(KEY_FAVORITE_EXTERNAL_ID, null),
+            controllerSlotIds = controllerSlotIds,
+            favoriteExternalId = playerOneId,
             favoriteExternalName = prefs.getString(KEY_FAVORITE_EXTERNAL_NAME, null),
             startedHideNodes = prefs.getString(KEY_STARTED_HIDE_NODES, null)
                 ?.split('\n')
@@ -37,10 +41,7 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
             connectDebounceMs = prefs.getLong(KEY_CONNECT_DEBOUNCE_MS, 300L),
             disconnectDebounceMs = prefs.getLong(KEY_DISCONNECT_DEBOUNCE_MS, 750L),
             manualModeOverride = PadMode.fromStorage(prefs.getString(KEY_MANUAL_MODE_OVERRIDE, null)),
-            padPriorityIds = prefs.getString(KEY_PAD_PRIORITY_IDS, null)
-                ?.split('\n')
-                ?.filter { it.isNotBlank() }
-                .orEmpty(),
+            padPriorityIds = ControllerSlots.extraIds(controllerSlotIds).filter { it.isNotBlank() },
             rumbleEnabled = prefs.getBoolean(KEY_RUMBLE_ENABLED, true),
             rumbleStrength = prefs.getInt(KEY_RUMBLE_STRENGTH, 100).coerceIn(0, 100),
             hookPackageNames = prefs.getString(KEY_HOOK_PACKAGE_NAMES, null)
@@ -53,6 +54,22 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
                 ?.filter { it.isNotBlank() }
                 .orEmpty(),
         )
+    }
+
+    private fun readOrMigrateControllerSlots(): List<String> {
+        if (prefs.contains(KEY_CONTROLLER_SLOT_IDS)) {
+            return ControllerSlots.decode(prefs.getString(KEY_CONTROLLER_SLOT_IDS, null))
+        }
+        val favorite = prefs.getString(KEY_FAVORITE_EXTERNAL_ID, null)
+        val priority = prefs.getString(KEY_PAD_PRIORITY_IDS, null)
+            ?.split('\n')
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+        val migrated = ControllerSlots.migrateFromLegacy(favorite, priority)
+        prefs.edit()
+            .putString(KEY_CONTROLLER_SLOT_IDS, ControllerSlots.encode(migrated))
+            .apply()
+        return migrated
     }
 
     // Records which mirror was started. The live options are deliberately NOT written back here:
@@ -133,14 +150,42 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
     }
 
     override fun setFavoriteExternalController(id: String?, name: String?) {
+        val slots = ControllerSlots.setSlot(readOrMigrateControllerSlots(), 0, id)
+            ?: return
         prefs.edit().apply {
+            putString(KEY_CONTROLLER_SLOT_IDS, ControllerSlots.encode(slots))
             if (id.isNullOrBlank()) {
                 remove(KEY_FAVORITE_EXTERNAL_ID)
                 remove(KEY_FAVORITE_EXTERNAL_NAME)
             } else {
                 putString(KEY_FAVORITE_EXTERNAL_ID, id)
-                if (name.isNullOrBlank()) remove(KEY_FAVORITE_EXTERNAL_NAME) else putString(KEY_FAVORITE_EXTERNAL_NAME, name)
+                if (name.isNullOrBlank()) {
+                    remove(KEY_FAVORITE_EXTERNAL_NAME)
+                } else {
+                    putString(KEY_FAVORITE_EXTERNAL_NAME, name)
+                }
             }
+            putString(
+                KEY_PAD_PRIORITY_IDS,
+                ControllerSlots.extraIds(slots).filter { it.isNotBlank() }.joinToString("\n"),
+            )
+        }.apply()
+    }
+
+    override fun setControllerSlotIds(ids: List<String>) {
+        val slots = ControllerSlots.normalize(ids)
+        val playerOne = ControllerSlots.playerOneId(slots)
+        prefs.edit().apply {
+            putString(KEY_CONTROLLER_SLOT_IDS, ControllerSlots.encode(slots))
+            if (playerOne == null) {
+                remove(KEY_FAVORITE_EXTERNAL_ID)
+            } else {
+                putString(KEY_FAVORITE_EXTERNAL_ID, playerOne)
+            }
+            putString(
+                KEY_PAD_PRIORITY_IDS,
+                ControllerSlots.extraIds(slots).filter { it.isNotBlank() }.joinToString("\n"),
+            )
         }.apply()
     }
 
@@ -181,7 +226,13 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
     }
 
     override fun setPadPriorityIds(ids: List<String>) {
-        prefs.edit().putString(KEY_PAD_PRIORITY_IDS, ids.joinToString("\n")).apply()
+        // Legacy API: write extras into slots 1–3; keep current P1.
+        val current = readOrMigrateControllerSlots().toMutableList()
+        val extras = ids.map { it.trim() }.filter { it.isNotBlank() }.take(3)
+        for (i in 1 until ControllerSlots.COUNT) {
+            current[i] = extras.getOrElse(i - 1) { "" }
+        }
+        setControllerSlotIds(current)
     }
 
     override fun setRumbleEnabled(enabled: Boolean) {

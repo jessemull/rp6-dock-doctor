@@ -620,7 +620,28 @@ private class FakeSettingsRepository(
     }
 
     override fun setFavoriteExternalController(id: String?, name: String?) {
-        state = state.copy(favoriteExternalId = id, favoriteExternalName = name)
+        val slots = com.odininputmirror.domain.model.ControllerSlots.setSlot(
+            state.controllerSlotIds,
+            0,
+            id,
+        ) ?: return
+        state = state.copy(
+            controllerSlotIds = slots,
+            favoriteExternalId = id,
+            favoriteExternalName = name,
+            padPriorityIds = com.odininputmirror.domain.model.ControllerSlots.extraIds(slots)
+                .filter { it.isNotBlank() },
+        )
+    }
+
+    override fun setControllerSlotIds(ids: List<String>) {
+        val slots = com.odininputmirror.domain.model.ControllerSlots.normalize(ids)
+        state = state.copy(
+            controllerSlotIds = slots,
+            favoriteExternalId = com.odininputmirror.domain.model.ControllerSlots.playerOneId(slots),
+            padPriorityIds = com.odininputmirror.domain.model.ControllerSlots.extraIds(slots)
+                .filter { it.isNotBlank() },
+        )
     }
 
     override fun setMasterEnabled(enabled: Boolean) {
@@ -644,7 +665,14 @@ private class FakeSettingsRepository(
     }
 
     override fun setPadPriorityIds(ids: List<String>) {
-        state = state.copy(padPriorityIds = ids)
+        val current = state.controllerSlotIds.toMutableList()
+            .ifEmpty { com.odininputmirror.domain.model.ControllerSlots.empty().toMutableList() }
+        while (current.size < 4) current.add("")
+        val extras = ids.map { it.trim() }.filter { it.isNotBlank() }.take(3)
+        for (i in 1 until 4) {
+            current[i] = extras.getOrElse(i - 1) { "" }
+        }
+        setControllerSlotIds(current)
     }
 
     override fun setRumbleEnabled(enabled: Boolean) {

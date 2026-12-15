@@ -85,7 +85,11 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onClose: () -> Unit,
+    onOpenControllers: () -> Unit = {},
+) {
     BackHandler(onBack = onClose)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -232,8 +236,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onClose: () -> Unit) {
                 onToggleSystemExtra = viewModel::toggleSystemExtra,
                 onToggleEmulatorHook = viewModel::toggleEmulatorHook,
                 onTestRumble = { viewModel.testRumble() },
-                onMovePadPriorityUp = { viewModel.movePadPriority(it, -1) },
-                onMovePadPriorityDown = { viewModel.movePadPriority(it, 1) },
+                onOpenControllers = onOpenControllers,
             )
 
             Spacer(Modifier.height(16.dp))

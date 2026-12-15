@@ -130,6 +130,7 @@ class SettingsViewModelTest {
         override fun setManualInternalController(guid: String?) = Unit
         override fun setManualExternalController(guid: String?, name: String?, id: String?) = Unit
         override fun setFavoriteExternalController(id: String?, name: String?) = Unit
+        override fun setControllerSlotIds(ids: List<String>) = Unit
         override fun setDisconnectDebounceMs(ms: Long) = Unit
         override fun setPadPriorityIds(ids: List<String>) = Unit
         override fun setRumbleEnabled(enabled: Boolean) = Unit

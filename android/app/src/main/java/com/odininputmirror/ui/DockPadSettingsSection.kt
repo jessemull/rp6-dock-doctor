@@ -24,8 +24,7 @@ internal fun DockPadSettingsSection(
     onToggleSystemExtra: (String, Boolean) -> Unit,
     onToggleEmulatorHook: (String, Boolean) -> Unit,
     onTestRumble: () -> Unit,
-    onMovePadPriorityUp: (String) -> Unit,
-    onMovePadPriorityDown: (String) -> Unit,
+    onOpenControllers: () -> Unit,
 ) {
     SettingsSection(
         title = "Dock Pad Swap",
@@ -66,19 +65,12 @@ internal fun DockPadSettingsSection(
     }
 
     Spacer(Modifier.height(16.dp))
-    SettingsSection(title = "Pad priority", description = "Order for slot assignment (P2–P4).") {
-        if (state.padPriorityLabels.isEmpty()) {
-            SettingsHint("Connect external pads while docked to build the list.")
-        } else {
-            state.padPriorityLabels.forEach { entry ->
-                Spacer(Modifier.height(6.dp))
-                Row(modifier = Modifier.padding(vertical = 4.dp)) {
-                    Text(entry.label, color = Palette.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    if (entry.canMoveUp) SettingsButton("Up", Palette.surface, { onMovePadPriorityUp(entry.id) })
-                    if (entry.canMoveDown) SettingsButton("Down", Palette.surface, { onMovePadPriorityDown(entry.id) })
-                }
-            }
-        }
+    SettingsSection(
+        title = "Controllers",
+        description = "Player 1–4 assignment. After any slot is set, only listed pads are used.",
+    ) {
+        SettingsButton("Open Controllers", Palette.accentSoft, onOpenControllers)
+        state.slotSummary.forEach { SettingsHint(it) }
     }
 
     Spacer(Modifier.height(16.dp))
@@ -133,7 +125,6 @@ data class DockPadSettingsUiState(
     val rumbleStrength: Int = 100,
     val hookPackageNames: Set<String> = emptySet(),
     val installedEmulators: List<EmulatorHookRow> = emptyList(),
-    val padPriorityLabels: List<PadPriorityRow> = emptyList(),
     val padMode: String? = null,
     val slotSummary: List<String> = emptyList(),
     val hookEventLog: List<String> = emptyList(),
@@ -141,7 +132,6 @@ data class DockPadSettingsUiState(
 )
 
 data class EmulatorHookRow(val displayName: String, val packageName: String)
-data class PadPriorityRow(val id: String, val label: String, val canMoveUp: Boolean, val canMoveDown: Boolean)
 
 @Composable
 private fun SettingsHint(text: String) {

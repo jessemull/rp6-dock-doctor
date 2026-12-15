@@ -1,6 +1,7 @@
 package com.odininputmirror.domain.usecase
 
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
@@ -27,16 +28,23 @@ class ResolveAutoMirrorDecisionUseCase {
 
         val local = devices.firstOrNull { it.isInternal }
             ?: return AutoMirrorDecision.WaitingForInternalController
+        val slotsConfigured = ControllerSlots.isConfigured(settings.controllerSlotIds)
+        val playerOneId = ControllerSlots.playerOneId(settings.controllerSlotIds)
+            ?: settings.favoriteExternalId
+        // Controllers slots own P1 when configured; otherwise keep manual/favorite discovery.
         val external = devices.selectExternalController(
             local,
-            settings.manualExternalGuid,
-            settings.manualExternalName,
-            settings.favoriteExternalId,
-            settings.manualExternalId,
+            manualGuid = if (slotsConfigured) null else settings.manualExternalGuid,
+            manualName = if (slotsConfigured) null else settings.manualExternalName,
+            favoriteId = playerOneId,
+            manualId = if (slotsConfigured) null else settings.manualExternalId,
         )
             ?: return if (
                 mirrorRunning &&
-                (!settings.manualExternalGuid.isNullOrBlank() || !settings.favoriteExternalId.isNullOrBlank())
+                (
+                    !playerOneId.isNullOrBlank() ||
+                        (!slotsConfigured && !settings.manualExternalGuid.isNullOrBlank())
+                    )
             ) {
                 // The picked pad is absent, so whatever the daemon is reading is not it: a pad being
                 // mirrored is hidden but re-materialised from /proc, and stays listed until it really
@@ -53,7 +61,7 @@ class ResolveAutoMirrorDecisionUseCase {
             devices = devices,
             local = local,
             playerOne = external,
-            padPriorityIds = settings.padPriorityIds,
+            controllerSlotIds = settings.controllerSlotIds,
             previousExtras = settings.startedExtraPads,
         )
 
