@@ -160,22 +160,20 @@ fun ControllersScreen(
                 .verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (showHeader) {
-                ActionRow(
-                    title = "Connect Controllers",
-                    description = "Pair or power them on in system Bluetooth first. " +
-                        "They show up in the menus below when online.",
-                ) {
-                    RowAction(
-                        label = "Bluetooth",
-                        accent = true,
-                        onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-                            }
-                        },
-                    )
-                }
+            ActionRow(
+                title = "Connect Controllers",
+                description = "Pair or power them on in system Bluetooth first. " +
+                    "They show up in the menus below when online.",
+            ) {
+                RowAction(
+                    label = "Bluetooth",
+                    accent = true,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                        }
+                    },
+                )
             }
             state.rows.forEach { row ->
                 androidx.compose.runtime.key(row.index) {

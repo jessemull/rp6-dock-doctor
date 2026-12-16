@@ -404,8 +404,8 @@ private fun AutomaticMirrorStep(
 @Composable
 private fun ControllersStepIntro() {
     Text(
-        "Assign connected controllers to slots 1–4. Slot 1 mirrors onto the built-in controller; " +
-            "2–4 become dock controllers. Unlisted controllers are ignored after any slot is set.",
+        "Assign connected controllers to controller 1–4. " +
+            "Controller 1 mirrors onto the built-in pad; 2–4 become dock controllers.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
         lineHeight = 21.sp,
