@@ -14,7 +14,53 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  daemon-sync:
+    name: Daemon sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        # actions/checkout@v4.2.2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Verify native binary sync
+        run: ./scripts/check-input-mirror-sync.sh
+
+  native-tests:
+    name: Native tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        # actions/checkout@v4.2.2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Native daemon tests
+        # Same image digest as the review native-test gate (.cursor/review/scripts/review-lib.js).
+        run: docker run --rm -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
+
+  secrets:
+    name: Secrets scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        # actions/checkout@v4.2.2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Secrets scan
+        # Same image digest as release.yml.
+        run: docker run --rm -v "$PWD":/repo:ro -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner
+
+  unit-tests:
+    name: Unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -23,7 +69,6 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       - name: Set up JDK 17
         # actions/setup-java@v4.7.1
@@ -39,20 +84,34 @@ jobs:
           # v3 defaults to the removed `tools` package; sdkmanager then fails the job.
           packages: platform-tools
 
-      - name: Verify native binary sync
-        run: ./scripts/check-input-mirror-sync.sh
-
-      - name: Native daemon tests
-        # Same image digest as the review native-test gate (.cursor/review/scripts/review-lib.js).
-        run: docker run --rm -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
-
-      - name: Secrets scan
-        # Same image digest as release.yml.
-        run: docker run --rm -v "$PWD":/repo:ro -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner
-
       - name: Unit tests
         working-directory: android
         run: ./gradlew test --no-daemon
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        # actions/checkout@v4.2.2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        # actions/setup-java@v4.7.1
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        # android-actions/setup-android@v3.2.2
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          # v3 defaults to the removed `tools` package; sdkmanager then fails the job.
+          packages: platform-tools
 
       - name: Lint
         working-directory: android
