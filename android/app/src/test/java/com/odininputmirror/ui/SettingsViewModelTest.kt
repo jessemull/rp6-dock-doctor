@@ -140,6 +140,5 @@ class SettingsViewModelTest {
         override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
         override fun setSetupCompleted(completed: Boolean) = Unit
         override fun setManualModeOverride(mode: PadMode?) = Unit
-        override fun clearManualModeOverride() = Unit
     }
 }

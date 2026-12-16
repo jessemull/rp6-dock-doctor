@@ -213,25 +213,6 @@ internal fun SegmentedTwo(
     }
 }
 
-@Composable
-internal fun ActionRow(title: String, description: String, actionLabel: String, onAction: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Palette.surface)
-            .border(1.dp, Palette.border)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = Palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text(description, color = Palette.textSecondary, fontSize = 12.sp)
-        }
-        SettingsButton(actionLabel, Palette.accentSoft, onAction)
-    }
-}
-
 /** Fixed-geometry toggle: same size on/off; color only. */
 @Composable
 internal fun FixedToggle(

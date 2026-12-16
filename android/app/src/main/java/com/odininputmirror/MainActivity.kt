@@ -11,6 +11,7 @@ import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Window
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -83,11 +84,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Bluetooth only at startup. Do NOT auto-request POST_NOTIFICATIONS here: turning notifications
-    // off in system settings revokes the runtime grant, and a later Activity recreate would pop the
-    // system "Allow … notifications?" dialog again — including when returning from the wizard or
-    // Settings toggle. Notifications are opted into via Setup / Settings (settings screen or Allow).
-    // A Bluetooth denial is said out loud; notification state is already visible in those UIs.
     private val requestStartupPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
             if (granted[Manifest.permission.BLUETOOTH_CONNECT] == false) {
@@ -106,6 +102,7 @@ class MainActivity : ComponentActivity() {
                 MirrorScreen(viewModel = vm)
             }
         }
+        installActivationKeyGuard()
     }
 
     override fun onStart() {
@@ -122,33 +119,46 @@ class MainActivity : ComponentActivity() {
         MirrorStateStore.setUiVisible(false)
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_UP &&
-            SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed &&
-            isActivationKey(event.keyCode)
-        ) {
-            return true
+    // ComponentActivity.dispatchKeyEvent is RestrictedApi for this module, so the disconnect
+    // guard sits on the window callback instead of an activity override.
+    private fun installActivationKeyGuard() {
+        val current = window.callback ?: return
+        if (current is ActivationKeyGuard) return
+        window.callback = ActivationKeyGuard(current)
+    }
+
+    private inner class ActivationKeyGuard(
+        private val delegate: Window.Callback,
+    ) : Window.Callback by delegate {
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.action == KeyEvent.ACTION_UP &&
+                SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed &&
+                isActivationKey(event.keyCode)
+            ) {
+                return true
+            }
+            return delegate.dispatchKeyEvent(event)
         }
-        return super.dispatchKeyEvent(event)
     }
 
     private fun requestStartupPermissionsIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
-            return
+        val needed = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.BLUETOOTH_CONNECT
         }
-        requestStartupPermissions.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (needed.isNotEmpty()) {
+            requestStartupPermissions.launch(needed.toTypedArray())
+        }
     }
 
-    // Make the app fully gamepad-drivable, the way a handheld user expects:
-    //  - The LEFT analog stick moves focus between the interactive controls (push it in any of the
-    //    four directions to walk through the cards, switches, and button). Compose auto-scrolls the
-    //    focused control into view, so focus navigation also handles most of the scrolling.
-    //  - The D-pad (reported as hat axes by most controllers) does the same thing, so either input
-    //    works. Both are translated into D-pad key events that Compose's focus system understands.
-    //  - The RIGHT analog stick free-scrolls the page. This keeps non-focusable areas — the header
-    //    and status text — reachable, and keeps the page scrollable even while the mirror locks
-    //    every control except the primary button (when focus navigation has nowhere to go).
+    // Left stick and D-pad move Compose focus. Right stick free-scrolls the pane.
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
             // While a text field owns focus / IME, do not inject D-pad focus walks or free-scroll —
@@ -207,9 +217,8 @@ class MainActivity : ComponentActivity() {
         injectKey(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
     }
 
-    // androidx.core.app.ComponentActivity.dispatchKeyEvent is @RestrictTo, so calling it from here
-    // fails lint. This is the public half of Activity's own dispatch: the window first, then the
-    // activity callback, after counting the tap as user interaction.
+    // Window dispatch first, then this activity as the key target. Counting the tap as user
+    // interaction keeps idle timers in step with a real press.
     private fun injectKey(event: KeyEvent) {
         onUserInteraction()
         val win = window
@@ -219,10 +228,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        android.util.Log.i(
-            "DebounceField",
-            "windowFocus hasFocus=$hasFocus suppressFocusAnchor=$suppressFocusAnchor willAnchor=${hasFocus && !suppressFocusAnchor}",
-        )
         if (hasFocus && !suppressFocusAnchor) onWindowFocused?.invoke()
     }
 

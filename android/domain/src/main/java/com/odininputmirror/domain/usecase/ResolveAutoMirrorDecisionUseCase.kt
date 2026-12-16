@@ -6,7 +6,7 @@ import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.SlotAssigner
-import com.odininputmirror.domain.model.selectExternalController
+import com.odininputmirror.domain.model.selectPlayerOne
 
 class ResolveAutoMirrorDecisionUseCase {
     operator fun invoke(
@@ -30,28 +30,27 @@ class ResolveAutoMirrorDecisionUseCase {
             ?: return AutoMirrorDecision.WaitingForInternalController
         val slotsConfigured = ControllerSlots.isConfigured(settings.controllerSlotIds)
         val playerOneId = ControllerSlots.playerOneId(settings.controllerSlotIds)
-            ?: settings.favoriteExternalId
-        // Controllers slots own P1 when configured; otherwise keep manual/favorite discovery.
-        val external = devices.selectExternalController(
+        val external = devices.selectPlayerOne(
             local,
-            manualGuid = if (slotsConfigured) null else settings.manualExternalGuid,
-            manualName = if (slotsConfigured) null else settings.manualExternalName,
-            favoriteId = playerOneId,
-            manualId = if (slotsConfigured) null else settings.manualExternalId,
+            controllerSlotIds = settings.controllerSlotIds,
+            manualGuid = settings.manualExternalGuid,
+            manualName = settings.manualExternalName,
+            favoriteId = settings.favoriteExternalId,
+            manualId = settings.manualExternalId,
         )
             ?: return if (
                 mirrorRunning &&
                 (
                     !playerOneId.isNullOrBlank() ||
+                        slotsConfigured ||
                         (!slotsConfigured && !settings.manualExternalGuid.isNullOrBlank())
                     )
             ) {
-                // The picked pad is absent, so whatever the daemon is reading is not it: a pad being
-                // mirrored is hidden but re-materialised from /proc, and stays listed until it really
-                // disconnects. Waiting with it still running would keep mirroring the device the
-                // user just picked away from, e.g. the RP5's virtual mouse. Automatic mode keeps
-                // plain waiting: there the old source vanishing already ends the mirror, and a
-                // stop here would turn every gap in enumeration into a restart.
+                // The assigned or picked pad is absent, or every connected pad is reserved for
+                // Controllers 2–4, so whatever the daemon is reading is not Player 1. Waiting with
+                // it still running would keep mirroring the device the user assigned elsewhere.
+                // Automatic discovery keeps plain waiting: there the old source vanishing already
+                // ends the mirror, and a stop here would turn every gap in enumeration into a restart.
                 AutoMirrorDecision.StopForSourceChange
             } else {
                 AutoMirrorDecision.WaitingForExternalController

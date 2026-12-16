@@ -1,14 +1,12 @@
 package com.odininputmirror.ui
 
 import android.Manifest
-import android.app.NotificationManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,35 +60,25 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.R
 import com.odininputmirror.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * Skippable first-run / re-openable Dock Doctor setup. Dock story first, then players.
- * Reuses real settings actions (notifications, master, automatic mirror) instead of a
- * parallel settings system.
- */
+/** Skippable first-run setup. Reuses the same notification and automatic-mirror settings as the rail. */
 @Composable
 fun SetupWizardScreen(
     returningUser: Boolean,
-    masterEnabled: Boolean,
     autoMirrorEnabled: Boolean,
     busy: Boolean,
-    onMasterChange: (Boolean) -> Unit,
     onAutoMirrorChange: (Boolean) -> Unit,
     controllersViewModel: ControllersViewModel,
     onFinished: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    // Saveable: returning from system notification settings can recreate the Activity; plain
-    // remember would drop you back on Welcome while wizardOpen itself survives.
     var step by rememberSaveable { mutableIntStateOf(0) }
     var confirmLeave by remember { mutableStateOf(false) }
     val leaveLabel = if (returningUser) "Cancel" else "Skip"
@@ -107,12 +95,14 @@ fun SetupWizardScreen(
     )
     val stepCount = titles.size
     val controllersStep = stepCount - 1
-    // Drop a saveable index that still pointed at the old Done page after that step was removed.
     if (step >= stepCount) step = controllersStep
 
     val context = LocalContext.current
-    var notifState by remember { mutableStateOf<WizardNotifState?>(null) }
+    var notifState by remember { mutableStateOf<AppNotificationState?>(null) }
     var notifRead by remember { mutableIntStateOf(0) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { notifRead++ }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -122,7 +112,7 @@ fun SetupWizardScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(notifRead) {
-        notifState = withContext(Dispatchers.IO) { readWizardNotifState(context) }
+        notifState = withContext(Dispatchers.IO) { readAppNotificationState(context) }
     }
 
     val scroll = rememberScrollState()
@@ -141,11 +131,7 @@ fun SetupWizardScreen(
             stepCount = stepCount,
             notifState = notifState,
         )
-        Spacer(
-            Modifier.height(
-                with(LocalDensity.current) { (10.dp.toPx() - 2f + 1f).coerceAtLeast(0f).toDp() },
-            ),
-        )
+        Spacer(Modifier.height(10.dp))
 
         if (step == controllersStep) {
             ControllersStepIntro()
@@ -170,13 +156,20 @@ fun SetupWizardScreen(
                     0 -> WelcomeStep()
                     1 -> NotificationsStep(
                         state = notifState,
-                        onOpenSettings = { openWizardNotifSettings(context) },
+                        onEnable = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                PackageManager.PERMISSION_GRANTED
+                            ) {
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                openAppNotificationSettings(context, "SetupWizard")
+                            }
+                        },
                     )
                     else -> AutomaticMirrorStep(
-                        masterEnabled = masterEnabled,
                         autoMirrorEnabled = autoMirrorEnabled,
                         busy = busy,
-                        onMasterChange = onMasterChange,
                         onAutoMirrorChange = onAutoMirrorChange,
                     )
                 }
@@ -260,7 +253,7 @@ private fun WizardStepHeader(
     title: String,
     step: Int,
     stepCount: Int,
-    notifState: WizardNotifState?,
+    notifState: AppNotificationState?,
 ) {
     val density = LocalDensity.current
     var titleBlockHeightPx by remember { mutableIntStateOf(0) }
@@ -398,8 +391,8 @@ private fun WelcomeStep() {
 
 @Composable
 private fun NotificationsStep(
-    state: WizardNotifState?,
-    onOpenSettings: () -> Unit,
+    state: AppNotificationState?,
+    onEnable: () -> Unit,
 ) {
     Text(
         "Dock Doctor uses a status notification to tell you when the mirror is waiting, active, or failed.",
@@ -408,12 +401,12 @@ private fun NotificationsStep(
         lineHeight = 21.sp,
     )
     Spacer(Modifier.height(16.dp))
-    val buttonLabel = if (state == WizardNotifState.Allowed) {
+    val buttonLabel = if (state == AppNotificationState.Allowed) {
         "Disable Notifications"
     } else {
         "Enable Notifications"
     }
-    SettingsButton(buttonLabel, Palette.accentSoft, onOpenSettings)
+    SettingsButton(buttonLabel, Palette.accentSoft, onEnable)
     Spacer(Modifier.height(12.dp))
     Text(
         "Or tap Next to continue without them.",
@@ -424,16 +417,10 @@ private fun NotificationsStep(
 
 @Composable
 private fun AutomaticMirrorStep(
-    masterEnabled: Boolean,
     autoMirrorEnabled: Boolean,
     busy: Boolean,
-    onMasterChange: (Boolean) -> Unit,
     onAutoMirrorChange: (Boolean) -> Unit,
 ) {
-    // No master toggle on this step — turn Dock Doctor on so Automatic Mirror is usable.
-    LaunchedEffect(masterEnabled) {
-        if (!masterEnabled) onMasterChange(true)
-    }
     Text(
         "When an HDMI display connects, Dock Doctor can enter TV-controller mode and start mirroring assigned controllers. Leave this on unless you want to drive everything by hand.",
         color = Palette.textSecondary,
@@ -522,14 +509,14 @@ private fun dockToSetupLine(before: String, after: String) = buildAnnotatedStrin
 
 @Composable
 private fun WizardNotifBadge(
-    state: WizardNotifState?,
+    state: AppNotificationState?,
     modifier: Modifier = Modifier,
 ) {
     val (label, tone) = when (state) {
         null -> "Checking…" to StatusTone.Off
-        WizardNotifState.Allowed -> "Allowed" to StatusTone.Good
-        WizardNotifState.NotGranted -> "Not Allowed" to StatusTone.Wait
-        WizardNotifState.TurnedOff -> "Turned Off" to StatusTone.Wait
+        AppNotificationState.Allowed -> "Allowed" to StatusTone.Good
+        AppNotificationState.NotGranted -> "Not Allowed" to StatusTone.Wait
+        AppNotificationState.TurnedOff -> "Turned Off" to StatusTone.Wait
     }
     val (toneColor, toneSoft) = when (tone) {
         StatusTone.Good -> Palette.statusGood to Palette.statusGoodSoft
@@ -552,28 +539,3 @@ private fun WizardNotifBadge(
     )
 }
 
-private enum class WizardNotifState { Allowed, NotGranted, TurnedOff }
-
-private fun readWizardNotifState(context: Context): WizardNotifState {
-    val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    if (!granted) return WizardNotifState.NotGranted
-    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return WizardNotifState.TurnedOff
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val channel = context.getSystemService(NotificationManager::class.java)
-            ?.getNotificationChannel(InputMirrorSupervisorService.NOTIFICATION_CHANNEL_ID)
-        if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return WizardNotifState.TurnedOff
-    }
-    return WizardNotifState.Allowed
-}
-
-private fun openWizardNotifSettings(context: Context) {
-    val appNotifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-    val appDetails = Intent(
-        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        Uri.fromParts("package", context.packageName, null),
-    )
-    runCatching { context.startActivity(appNotifications) }
-        .recoverCatching { context.startActivity(appDetails) }
-}

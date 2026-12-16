@@ -1,5 +1,7 @@
 package com.odininputmirror.domain.model
 
+
+
 data class MirrorStatus(
     val running: Boolean,
     val expectedRunning: Boolean,
@@ -18,6 +20,7 @@ data class MirrorStatus(
     val manualExternalId: String? = null,
     val favoriteExternalId: String? = null,
     val favoriteExternalName: String? = null,
+    val controllerSlotIds: List<String> = ControllerSlots.empty(),
     val padMode: String? = null,
     /** Stored TV/Handheld preference; survives undock so the Dock toggle can be set ahead of time. */
     val manualModeOverride: String? = null,

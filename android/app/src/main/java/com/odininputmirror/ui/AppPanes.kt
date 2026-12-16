@@ -1,14 +1,26 @@
 package com.odininputmirror.ui
 
 import android.Manifest
-import android.app.NotificationManager
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
+import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,25 +64,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.text.Editable
-import android.text.InputFilter
-import android.text.InputType
-import android.text.TextWatcher
-import android.util.Log
-import android.util.TypedValue
-import android.view.Gravity
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
-import android.widget.Toast
-import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
@@ -227,7 +224,6 @@ internal fun ExtrasPane(
     }
 }
 
-/** Title Case titles + locked plain descriptions (periods). */
 private fun extrasCopy(id: String, fallbackLabel: String, fallbackDescription: String): Pair<String, String> =
     when (id) {
         "gamepad_takeover" ->
@@ -327,13 +323,13 @@ private fun NumberValueRow(
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
         }
-        Log.i("NumberValueRow", "$title openEditor")
+        AppLog.i("AppPanes", "$title openEditor")
     }
 
     fun commitFrom(raw: String, reason: String): Boolean {
         val current = valueRef.value
         var parsed = raw.toLongOrNull()
-        Log.i("NumberValueRow", "$title commit($reason) raw='$raw' parsed=$parsed value=$current")
+        AppLog.i("AppPanes", "$title commit($reason) raw='$raw' parsed=$parsed value=$current")
         if (parsed == null) {
             localText = current.toString()
             editRef.value?.let { e -> if (e.text.toString() != localText) e.setText(localText) }
@@ -528,8 +524,11 @@ internal fun SettingsPane(
     val dockPad = state.dockPad
     val context = LocalContext.current
 
-    var notifications by remember { mutableStateOf<SettingsNotificationState?>(null) }
+    var notifications by remember { mutableStateOf<AppNotificationState?>(null) }
     var notificationRead by remember { mutableIntStateOf(0) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { notificationRead++ }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -539,7 +538,7 @@ internal fun SettingsPane(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(notificationRead) {
-        notifications = withContext(Dispatchers.IO) { readSettingsNotificationState(context) }
+        notifications = withContext(Dispatchers.IO) { readAppNotificationState(context) }
     }
 
     var helpAction by remember { mutableStateOf<String?>(null) }
@@ -556,7 +555,7 @@ internal fun SettingsPane(
     val canPickBuiltIn = !mirror.busy && !mirror.autoMirrorEnabled
     val rumblePrefOn = dockPad.rumbleEnabled
     val canTestRumble = dockPad.masterEnabled && rumblePrefOn && mirror.enabled
-    val notifAllowed = notifications == SettingsNotificationState.Allowed
+    val notifAllowed = notifications == AppNotificationState.Allowed
 
     PaneColumn {
         SectionHeader("Controls", "Mapping and built-in controller detection.")
@@ -616,12 +615,22 @@ internal fun SettingsPane(
         SectionHeader("Notifications", "Keeps the supervisor alive in the background.")
         SettingRow(
             title = "Status Notification",
-            description = "Opens system settings to allow or change it.",
+            description = "Allow the status notification, or change it in system settings.",
             checked = notifAllowed,
             enabled = notifications != null,
             onCheckedChange = {
-                // Reflects system state only — never auto-prompt on resume; user tap opens settings.
-                openSettingsNotificationSettings(context)?.let(settingsViewModel::noteFailure)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    openAppNotificationSettings(context, "SettingsPane")?.let {
+                        settingsViewModel.noteFailure(
+                            "Could not open notification settings. Open the system settings app and allow notifications for dock doctor.",
+                        )
+                    }
+                }
             },
         )
 
@@ -672,33 +681,6 @@ internal fun SettingsPane(
                 loading = state.working && helpAction == "clear",
             )
         }
-    }
-}
-
-private enum class SettingsNotificationState { Allowed, NotGranted, TurnedOff }
-
-private fun readSettingsNotificationState(context: Context): SettingsNotificationState {
-    val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    if (!granted) return SettingsNotificationState.NotGranted
-    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return SettingsNotificationState.TurnedOff
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val channel = context.getSystemService(NotificationManager::class.java)
-            ?.getNotificationChannel(InputMirrorSupervisorService.NOTIFICATION_CHANNEL_ID)
-        if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return SettingsNotificationState.TurnedOff
-    }
-    return SettingsNotificationState.Allowed
-}
-
-private fun openSettingsNotificationSettings(context: Context): String? {
-    val appNotifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-    val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-    val opened = runCatching { context.startActivity(appNotifications) }
-        .recoverCatching { context.startActivity(appDetails) }
-    return opened.exceptionOrNull()?.let { error ->
-        AppLog.w("SettingsPane", "Could not open notification settings", error)
-        "Could not open notification settings. Open the system settings app and allow notifications for dock doctor."
     }
 }
 

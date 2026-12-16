@@ -7,11 +7,18 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 
-class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsRepository {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+class AndroidMirrorSettingsRepository internal constructor(
+    private val prefs: android.content.SharedPreferences,
+) : MirrorSettingsRepository {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE),
+    )
 
     override fun getSettings(): MirrorSettings {
         val controllerSlotIds = readOrMigrateControllerSlots()
+        if (ControllerSlots.isConfigured(controllerSlotIds)) {
+            clearLeftoverManualPick()
+        }
         val playerOneId = ControllerSlots.playerOneId(controllerSlotIds)
         return MirrorSettings(
             source = prefs.getString(KEY_SOURCE, null),
@@ -193,6 +200,20 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
         writeControllerSlots(slots, slotNames)
     }
 
+    private fun clearLeftoverManualPick() {
+        if (!prefs.contains(KEY_MANUAL_EXTERNAL_GUID) &&
+            !prefs.contains(KEY_MANUAL_EXTERNAL_NAME) &&
+            !prefs.contains(KEY_MANUAL_EXTERNAL_ID)
+        ) {
+            return
+        }
+        prefs.edit()
+            .remove(KEY_MANUAL_EXTERNAL_GUID)
+            .remove(KEY_MANUAL_EXTERNAL_NAME)
+            .remove(KEY_MANUAL_EXTERNAL_ID)
+            .apply()
+    }
+
     private fun writeControllerSlots(slots: List<String>, names: List<String>) {
         val playerOne = ControllerSlots.playerOneId(slots)
         val playerOneName = names.getOrNull(0)?.takeIf { playerOne != null && it.isNotBlank() }
@@ -214,6 +235,11 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
                 KEY_PAD_PRIORITY_IDS,
                 ControllerSlots.extraIds(slots).filter { it.isNotBlank() }.joinToString("\n"),
             )
+            if (ControllerSlots.isConfigured(slots)) {
+                remove(KEY_MANUAL_EXTERNAL_GUID)
+                remove(KEY_MANUAL_EXTERNAL_NAME)
+                remove(KEY_MANUAL_EXTERNAL_ID)
+            }
         }.apply()
     }
 
@@ -239,10 +265,6 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
                 putString(KEY_MANUAL_MODE_OVERRIDE, mode.name)
             }
         }.apply()
-    }
-
-    override fun clearManualModeOverride() {
-        prefs.edit().remove(KEY_MANUAL_MODE_OVERRIDE).apply()
     }
 
     override fun setConnectDebounceMs(ms: Long) {

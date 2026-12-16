@@ -13,6 +13,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.isOwnVirtualDockPad
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +48,7 @@ class ControllersViewModel(
     private val graph: InputMirrorGraph,
 ) : ViewModel() {
     private val write = Mutex()
+    private val persistInFlight = AtomicBoolean(false)
     private val _state = MutableStateFlow(ControllersUiState())
     val state: StateFlow<ControllersUiState> = _state.asStateFlow()
 
@@ -106,9 +108,9 @@ class ControllersViewModel(
     }
 
     private fun persist(action: () -> Unit) {
-        if (_state.value.busy) return
+        if (!persistInFlight.compareAndSet(false, true)) return
+        _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            _state.update { it.copy(busy = true, error = null) }
             try {
                 withContext(Dispatchers.IO) {
                     write.withLock { action() }
@@ -121,70 +123,77 @@ class ControllersViewModel(
                 AppLog.w(TAG, "Could not save controller slots", error)
                 _state.update {
                     it.copy(
-                        busy = false,
-                        error = "Could not save. ${error.message ?: error}",
+                        error = "Could not save. Try again, or reopen Controllers. ${error.message ?: error}",
                     )
                 }
+            } finally {
+                persistInFlight.set(false)
+                _state.update { it.copy(busy = false) }
             }
         }
     }
 
     private suspend fun refresh() {
         val snapshot = withContext(Dispatchers.IO) {
-            val settings = graph.settingsRepository.getSettings()
-            val devices = MirrorStateStore.snapshot.value?.devices
-                ?: runCatching { graph.getConnectedDevices() }.getOrDefault(emptyList())
-            val slots = ControllerSlots.normalize(settings.controllerSlotIds)
-            val names = ControllerSlots.normalize(settings.controllerSlotNames)
-            val externals = devices.filter {
-                !it.isInternal && !it.stableId.isNullOrBlank() && !it.isOwnVirtualDockPad()
-            }
-            var namesToBackfill: List<String>? = null
-            val rows = slots.mapIndexed { index, id ->
-                val device = externals.firstOrNull { it.isFavorite(id) }
-                val cached = names[index]
-                if (device != null && device.name.isNotBlank() && cached != device.name) {
-                    val next = (namesToBackfill ?: names).toMutableList()
-                    next[index] = device.name
-                    namesToBackfill = next
+            write.withLock {
+                val settings = graph.settingsRepository.getSettings()
+                var listingError: String? = null
+                val devices = MirrorStateStore.snapshot.value?.devices
+                    ?: runCatching { graph.getConnectedDevices() }
+                        .onFailure { AppLog.w(TAG, "Could not list controllers", it) }
+                        .getOrElse {
+                            listingError = "Could not list controllers. Reopen Controllers to retry."
+                            emptyList()
+                        }
+                val slots = ControllerSlots.normalize(settings.controllerSlotIds)
+                val names = ControllerSlots.normalize(settings.controllerSlotNames)
+                val externals = devices.filter {
+                    !it.isInternal && !it.stableId.isNullOrBlank() && !it.isOwnVirtualDockPad()
                 }
-                val label = namesToBackfill?.getOrNull(index) ?: cached
-                val name = when {
-                    device != null -> device.name
-                    id.isBlank() -> "Empty"
-                    label.isNotBlank() -> label
-                    index == 0 && !settings.favoriteExternalName.isNullOrBlank() ->
-                        settings.favoriteExternalName!!
-                    else -> id
+                var namesToBackfill: List<String>? = null
+                val rows = slots.mapIndexed { index, id ->
+                    val device = externals.firstOrNull { it.isFavorite(id) }
+                    val cached = names[index]
+                    if (device != null && device.name.isNotBlank() && cached != device.name) {
+                        val next = (namesToBackfill ?: names).toMutableList()
+                        next[index] = device.name
+                        namesToBackfill = next
+                    }
+                    val label = namesToBackfill?.getOrNull(index) ?: cached
+                    val name = when {
+                        device != null -> device.name
+                        id.isBlank() -> "Empty"
+                        label.isNotBlank() -> label
+                        index == 0 && !settings.favoriteExternalName.isNullOrBlank() ->
+                            settings.favoriteExternalName!!
+                        else -> id
+                    }
+                    ControllerSlotRow(
+                        index = index,
+                        playerLabel = "Controller ${index + 1}",
+                        stableId = id,
+                        displayName = name,
+                        connected = id.isBlank() || device != null,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < ControllerSlots.COUNT - 1,
+                    )
                 }
-                ControllerSlotRow(
-                    index = index,
-                    playerLabel = "Controller ${index + 1}",
-                    stableId = id,
-                    displayName = name,
-                    connected = id.isBlank() || device != null,
-                    canMoveUp = index > 0,
-                    canMoveDown = index < ControllerSlots.COUNT - 1,
+                if (namesToBackfill != null) {
+                    val latest = graph.settingsRepository.getSettings()
+                    if (ControllerSlots.normalize(latest.controllerSlotIds) == slots) {
+                        graph.settingsRepository.setControllerSlotIds(slots, namesToBackfill)
+                    }
+                }
+                ControllersUiState(
+                    rows = rows,
+                    connectedExternals = externals,
+                    pickingSlot = _state.value.pickingSlot,
+                    busy = persistInFlight.get(),
+                    error = listingError ?: _state.value.error,
                 )
             }
-            ControllersUiState(
-                rows = rows,
-                connectedExternals = externals,
-                pickingSlot = _state.value.pickingSlot,
-                busy = false,
-                error = _state.value.error,
-            ) to namesToBackfill?.let { slots to it }
         }
-        _state.value = snapshot.first
-        // Persist names off the snapshot collector path — never wake the supervisor for a label.
-        val backfill = snapshot.second
-        if (backfill != null) {
-            withContext(Dispatchers.IO) {
-                write.withLock {
-                    graph.settingsRepository.setControllerSlotIds(backfill.first, backfill.second)
-                }
-            }
-        }
+        _state.value = snapshot
     }
 
     private fun wakeSupervisor() {

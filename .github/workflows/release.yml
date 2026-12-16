@@ -20,9 +20,8 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      # Used by actions/attest-build-provenance. The preferred long-term signing path is the AWS
-      # OIDC role in infra/release-keystore-role.yaml, which also needs id-token: write. Signing
-      # today still reads the GitHub keystore secrets and checks ANDROID_CERT_SHA256.
+      # Used by actions/attest-build-provenance and the AWS OIDC role in
+      # infra/release-keystore-role.yaml.
       id-token: write
       attestations: write
     steps:
@@ -63,12 +62,16 @@ jobs:
         working-directory: android
         run: ./gradlew :data:lintDebug :app:lintDebug --no-daemon
 
-      # When infra/AWS OIDC is ready, set repository variable AWS_ROLE_ARN to the role from
-      # infra/release-keystore-role.yaml. Signing then reads JSON from Secrets Manager
-      # (rp6-dock-pad-swap-release-keystore: keystore_base64, store_password, key_alias, key_password)
-      # instead of the GitHub ANDROID_KEYSTORE_* secrets.
+      - name: Require AWS OIDC role
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+        run: |
+          if [ -z "${AWS_ROLE_ARN}" ]; then
+            echo "::error::vars.AWS_ROLE_ARN must be set so release signing reads the keystore through the AWS OIDC role."
+            exit 1
+          fi
+
       - name: Configure AWS credentials (OIDC)
-        if: ${{ vars.AWS_ROLE_ARN != '' }}
         # aws-actions/configure-aws-credentials@v4.1.0
         uses: aws-actions/configure-aws-credentials@ececac1a45f3b08a01d2dd070d28d111c5fe6722
         with:
@@ -76,7 +79,6 @@ jobs:
           aws-region: us-west-2
 
       - name: Load signing material from AWS Secrets Manager
-        if: ${{ vars.AWS_ROLE_ARN != '' }}
         env:
           KEYSTORE_SECRET_ID: ${{ vars.AWS_KEYSTORE_SECRET_ID || 'rp6-dock-pad-swap-release-keystore' }}
         run: |
@@ -103,10 +105,10 @@ jobs:
       - name: Assemble release APK
         working-directory: android
         env:
-          STORE_FILE: ${{ env.STORE_FILE || secrets.ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ env.STORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ env.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ env.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
+          STORE_FILE: ${{ env.STORE_FILE }}
+          STORE_PASSWORD: ${{ env.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ env.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ env.KEY_PASSWORD }}
         run: |
           set -euo pipefail
           if [ -z "${STORE_FILE:-}" ] || [ -z "${STORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
@@ -129,9 +131,8 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon
 
       - name: Verify release certificate
-        # Preferred long-term path: assume the role from infra/release-keystore-role.yaml and read
-        # the keystore from Secrets Manager. Until vars.AWS_ROLE_ARN is set, GitHub secrets still
-        # sign the APK and this step rejects any other certificate.
+        # Signing assumes the role from infra/release-keystore-role.yaml and reads the keystore
+        # from Secrets Manager. This step rejects any other certificate.
         # Published release cert SHA-256 (compare to ANDROID_CERT_SHA256):
         # A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14
         # Required environment secret: ANDROID_CERT_SHA256 (colon-separated or bare hex).
@@ -227,8 +228,8 @@ jobs:
           path: dist
 
       - name: Create GitHub Release
-        # softprops/action-gh-release@v2.2.1
-        uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda
-        with:
-          files: dist/*
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" dist/* --generate-notes --title "${GITHUB_REF_NAME}"

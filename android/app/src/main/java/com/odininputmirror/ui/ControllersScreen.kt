@@ -69,12 +69,7 @@ private enum class SlotFocusTarget { Select, Up, Down }
 
 private data class PendingSlotFocus(val index: Int, val target: SlotFocusTarget)
 
-/**
- * Controller 1–4 assignment. Inline in the Controllers rail tab (or full-screen overlay).
- *
- * DEVICE-CHECK: assign two pads, leave a third connected, confirm it is not mirrored;
- * reorder and confirm Dock Pad slots follow.
- */
+/** Controller 1–4 assignment. Inline in the Controllers rail tab. */
 @Composable
 fun ControllersScreen(
     viewModel: ControllersViewModel,
@@ -171,6 +166,12 @@ fun ControllersScreen(
                     onClick = {
                         runCatching {
                             context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                        }.onFailure {
+                            com.odininputmirror.data.AppLog.w(
+                                "ControllersScreen",
+                                "Could not open Bluetooth settings",
+                                it,
+                            )
                         }
                     },
                 )

@@ -816,6 +816,50 @@ class MirrorUseCaseTest {
     // -- favourite ---------------------------------------------------------------
 
     @Test
+    fun emptyPlayerOneAutoPicksAPadNotReservedForControllerTwo() {
+        val unlisted = externalController(path = "/dev/input/event9", stableId = "uniq/aa")
+        val extra = externalController(path = "/dev/input/event11", controllerNumber = 3, stableId = "uniq/bb")
+
+        val decision = ResolveAutoMirrorDecisionUseCase()(
+            dockActive = true,
+            devices = listOf(localController(), unlisted, extra),
+            settings = MirrorSettings(controllerSlotIds = listOf("", "uniq/bb", "", "")),
+            mirrorRunning = false,
+        )
+
+        assertEquals(
+            AutoMirrorDecision.Start(
+                mirrorRequest(
+                    source = "/dev/input/event9",
+                    extraPads = listOf(
+                        ExtraPadSlot(
+                            slot = 2,
+                            source = "/dev/input/event11",
+                            sourceGuid = "external-guid",
+                            sourceStableId = "uniq/bb",
+                        ),
+                    ),
+                ),
+            ),
+            decision,
+        )
+    }
+
+    @Test
+    fun assignedPlayerOneDoesNotFallBackToAnotherPad() {
+        val other = externalController(path = "/dev/input/event9", stableId = "uniq/aa")
+
+        val decision = ResolveAutoMirrorDecisionUseCase()(
+            dockActive = true,
+            devices = listOf(localController(), other),
+            settings = MirrorSettings(controllerSlotIds = listOf("uniq/missing", "", "", "")),
+            mirrorRunning = false,
+        )
+
+        assertEquals(AutoMirrorDecision.WaitingForExternalController, decision)
+    }
+
+    @Test
     fun favoriteIsMirroredOverTheFirstConnectedPadOfTheSameModel() {
         val first = externalController(path = "/dev/input/event9", stableId = "pad/uniq/aa")
         val favorite = externalController(path = "/dev/input/event11", controllerNumber = 3, stableId = "pad/uniq/bb")
@@ -882,7 +926,27 @@ class MirrorUseCaseTest {
         val decision = ResolveAutoMirrorDecisionUseCase()(
             dockActive = true,
             devices = listOf(localController(), externalController(stableId = "other")),
-            settings = restartableSettings().copy(favoriteExternalId = "favorite"),
+            settings = restartableSettings().copy(
+                controllerSlotIds = listOf("favorite", "", "", ""),
+                favoriteExternalId = "favorite",
+            ),
+            mirrorRunning = true,
+        )
+
+        assertEquals(AutoMirrorDecision.StopForSourceChange, decision)
+    }
+
+    @Test
+    fun aRunningMirrorStopsWhenTheOnlyPadIsReservedForControllerTwo() {
+        val reserved = externalController(path = "/dev/input/event9", stableId = "uniq/bb")
+
+        val decision = ResolveAutoMirrorDecisionUseCase()(
+            dockActive = true,
+            devices = listOf(localController(), reserved),
+            settings = restartableSettings().copy(
+                controllerSlotIds = listOf("", "uniq/bb", "", ""),
+                source = "/dev/input/event9",
+            ),
             mirrorRunning = true,
         )
 
@@ -1253,10 +1317,6 @@ private class FakeMirrorSettingsRepository(
 
     override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) {
         state = state.copy(manualModeOverride = mode)
-    }
-
-    override fun clearManualModeOverride() {
-        state = state.copy(manualModeOverride = null)
     }
 
     override fun setConnectDebounceMs(ms: Long) {
