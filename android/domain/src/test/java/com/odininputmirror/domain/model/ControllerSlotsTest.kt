@@ -41,6 +41,13 @@ class ControllerSlotsTest {
     }
 
     @Test
+    fun decodeBlankAndShortStrings() {
+        assertEquals(listOf("", "", "", ""), ControllerSlots.decode(""))
+        assertEquals(listOf("a", "", "", ""), ControllerSlots.decode("a"))
+        assertEquals(ControllerSlots.empty(), ControllerSlots.decode(null))
+    }
+
+    @Test
     fun encodeDecodeRoundTrip() {
         val slots = listOf("p1", "", "p3", "p4")
         assertEquals(slots, ControllerSlots.decode(ControllerSlots.encode(slots)))

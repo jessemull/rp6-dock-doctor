@@ -14,9 +14,9 @@ import android.os.SystemClock
 /**
  * Host-initiated reconnect for pads this app already knows.
  *
- * Allowlist only: MAC addresses learned from configured stableIds (`uniq/<mac>` — favourite,
- * manual pick, pad priority). Never grows from every live pad and never probes the rest of the
- * bonded set.
+ * Allowlist only: MAC addresses learned from Controllers slot stableIds (`uniq/<mac>`), or the
+ * leftover manual pick while every slot is empty. Never grows from every live pad and never
+ * probes the rest of the bonded set.
  *
  * A normal app cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`). Running that call through
  * PServer as root also fails on stock Retroid firmware: the `pservice` SELinux domain cannot see
@@ -47,7 +47,7 @@ class BondedGamepadReconnecter(
     }
 
     /**
-     * Replace the allowlist with MACs from the current favourite, manual pick, and priority ids.
+     * Replace the allowlist with MACs from the current Controllers slots.
      *
      * Safe to call every tick. An empty collection clears the list: a pad the user no longer has
      * configured must not keep triggering a Bluetooth bounce.
@@ -219,6 +219,15 @@ class BondedGamepadReconnecter(
 
     private fun adapterOrNull(): BluetoothAdapter? =
         appContext.getSystemService(BluetoothManager::class.java)?.adapter
+
+    fun close() {
+        val adapter = adapterOrNull() ?: return
+        val proxy = hidHost ?: return
+        runCatching { adapter.closeProfileProxy(PROFILE_HID_HOST, proxy) }
+            .onFailure { AppLog.w(TAG, "Could not close HID Host profile", it) }
+        hidHost = null
+        hidProxyRequested = false
+    }
 
     companion object {
         private const val TAG = "BondedGamepadReconnect"

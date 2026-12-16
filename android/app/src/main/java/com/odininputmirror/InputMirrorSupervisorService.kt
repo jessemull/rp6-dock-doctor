@@ -28,18 +28,11 @@ import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.PadMode
-import com.odininputmirror.domain.model.selectExternalController
+import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.usecase.AutoMirrorDecision
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Keeps the dock mirror running: dock and pad changes, the master switch, and live settings.
- *
- * DEVICE-CHECK: .cursor/review/criteria/device.md (DEV-01 through DEV-09). On a handheld, confirm
- * boot starts the supervisor, the master switch off and an undock both stop the mirror, a failed
- * controller listing while undocked still stops it, and a settings push the daemon rejects does not
- * leave the notification saying the mirror is active. Not hosted by a JVM test.
- */
+/** Keeps the dock mirror running: dock and pad changes, the master switch, and live settings. */
 class InputMirrorSupervisorService : Service() {
     @Volatile
     private var running = false
@@ -193,6 +186,9 @@ class InputMirrorSupervisorService : Service() {
         running = false
         worker?.interrupt()
         worker = null
+        if (::graph.isInitialized) {
+            runCatching { graph.bondedGamepadReconnecter.close() }
+        }
         super.onDestroy()
     }
 
@@ -274,12 +270,11 @@ class InputMirrorSupervisorService : Service() {
                             emptyList()
                         }
                 }
-                // Allowlist only Controllers slots (and legacy manual id until splash picker goes
-                // away) — never every live external. Reconnect only while docked and mirroring.
-                val configuredPadIds = (
-                    settings.controllerSlotIds.filter { it.isNotBlank() } +
-                        listOfNotNull(settings.manualExternalId)
-                    ).distinct()
+                val configuredPadIds = if (ControllerSlots.isConfigured(settings.controllerSlotIds)) {
+                    settings.controllerSlotIds.filter { it.isNotBlank() }
+                } else {
+                    listOfNotNull(settings.manualExternalId)
+                }
                 // Always, including when the list is empty, so a removed slot entry is dropped from
                 // the bounce allowlist instead of living there forever.
                 runCatching {
@@ -700,6 +695,7 @@ class InputMirrorSupervisorService : Service() {
                 manualExternalId = settings.manualExternalId,
                 favoriteExternalId = settings.favoriteExternalId,
                 favoriteExternalName = settings.favoriteExternalName,
+                controllerSlotIds = settings.controllerSlotIds,
                 padMode = padMode.name,
                 manualModeOverride = settings.manualModeOverride?.name,
                 slotSummary = buildSlotSummary(devices, settings),
@@ -780,15 +776,13 @@ class InputMirrorSupervisorService : Service() {
 
     private fun preferredPadPresent(devices: List<ControllerDevice>, settings: MirrorSettings): Boolean {
         val local = devices.firstOrNull { it.isInternal } ?: return false
-        val slotsConfigured = ControllerSlots.isConfigured(settings.controllerSlotIds)
-        val playerOneId = ControllerSlots.playerOneId(settings.controllerSlotIds)
-            ?: settings.favoriteExternalId
-        return devices.selectExternalController(
+        return devices.selectPlayerOne(
             local,
-            manualGuid = if (slotsConfigured) null else settings.manualExternalGuid,
-            manualName = if (slotsConfigured) null else settings.manualExternalName,
-            favoriteId = playerOneId,
-            manualId = if (slotsConfigured) null else settings.manualExternalId,
+            controllerSlotIds = settings.controllerSlotIds,
+            manualGuid = settings.manualExternalGuid,
+            manualName = settings.manualExternalName,
+            favoriteId = settings.favoriteExternalId,
+            manualId = settings.manualExternalId,
         ) != null
     }
 

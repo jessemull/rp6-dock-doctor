@@ -4,7 +4,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.SlotAssigner
-import com.odininputmirror.domain.model.selectExternalController
+import com.odininputmirror.domain.model.selectPlayerOne
 
 /** Slot labels derived from [SlotAssigner] so UI and the daemon agree on P1–P4. */
 fun buildSlotSummary(
@@ -15,15 +15,13 @@ fun buildSlotSummary(
     if (local == null) {
         return listOf("P1: waiting for built-in controller") + (2..4).map { "P$it: —" }
     }
-    val slotsConfigured = ControllerSlots.isConfigured(settings.controllerSlotIds)
-    val playerOneId = ControllerSlots.playerOneId(settings.controllerSlotIds)
-        ?: settings.favoriteExternalId
-    val playerOne = devices.selectExternalController(
+    val playerOne = devices.selectPlayerOne(
         local,
-        manualGuid = if (slotsConfigured) null else settings.manualExternalGuid,
-        manualName = if (slotsConfigured) null else settings.manualExternalName,
-        favoriteId = playerOneId,
-        manualId = if (slotsConfigured) null else settings.manualExternalId,
+        controllerSlotIds = settings.controllerSlotIds,
+        manualGuid = settings.manualExternalGuid,
+        manualName = settings.manualExternalName,
+        favoriteId = settings.favoriteExternalId,
+        manualId = settings.manualExternalId,
     )
     if (playerOne == null) {
         val waiting = settings.favoriteExternalName?.let { "P1: waiting for $it" } ?: "P1: waiting for controller"

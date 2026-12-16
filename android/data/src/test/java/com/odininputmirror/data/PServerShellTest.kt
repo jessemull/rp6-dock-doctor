@@ -65,6 +65,29 @@ class PServerShellTest {
     }
 
     @Test
+    fun readStagesOutputOwnedByTheAppAndNotWorldWritable() {
+        val fake = FakeTransactor { "data" }
+        val shell = testShell(fake)
+
+        shell.read("cmd")
+
+        val command = fake.commands.single()
+        assertTrue(command.contains("chown "))
+        assertTrue(command.contains("chmod 600 "))
+        assertFalse(command.contains("chmod 666"))
+        assertFalse(command.contains("chmod 644"))
+    }
+
+    @Test
+    fun constructingTheShellRemovesALeftoverStagingFile() {
+        File(temp.root, "dockpadswap_pserver_99.out").writeText("stale")
+
+        testShell(FakeTransactor { "data" })
+
+        assertFalse(File(temp.root, "dockpadswap_pserver_99.out").exists())
+    }
+
+    @Test
     fun launchDaemonBackgroundsTheScriptAndWaitsForTheProcess() {
         val fake = FakeTransactor { "" }
         val shell = testShell(fake)

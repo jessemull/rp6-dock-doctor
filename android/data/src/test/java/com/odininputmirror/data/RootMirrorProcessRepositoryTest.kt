@@ -662,10 +662,6 @@ private class FakeSettingsRepository(
         state = state.copy(manualModeOverride = mode)
     }
 
-    override fun clearManualModeOverride() {
-        state = state.copy(manualModeOverride = null)
-    }
-
     override fun setConnectDebounceMs(ms: Long) {
         state = state.copy(connectDebounceMs = ms)
     }

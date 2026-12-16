@@ -21,7 +21,6 @@ interface MirrorSettingsRepository {
 
     /**
      * Saves P1 as [id] into controller slots (or clears slot 0). Prefer [setControllerSlotIds].
-     * Kept so home pin / migration paths can update P1 without rewriting all four slots.
      */
     fun setFavoriteExternalController(id: String?, name: String?)
 
@@ -42,10 +41,11 @@ interface MirrorSettingsRepository {
 
     fun setMasterEnabled(enabled: Boolean)
 
+    /**
+     * Saves a TV-pad or handheld override, or clears it when [mode] is null.
+     * The override survives undock so the next dock can start in that mode.
+     */
     fun setManualModeOverride(mode: PadMode?)
-
-    /** Drops a dock-only manual mode pick when the external display goes away. */
-    fun clearManualModeOverride()
 
     fun setConnectDebounceMs(ms: Long)
     fun setDisconnectDebounceMs(ms: Long)

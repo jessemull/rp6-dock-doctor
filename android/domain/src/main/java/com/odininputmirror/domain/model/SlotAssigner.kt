@@ -5,9 +5,11 @@ package com.odininputmirror.domain.model
  * pad); P2–P4 become virtual "Dock Pad N" devices.
  *
  * When [controllerSlotIds] has any non-empty entry, extras are a **hard allowlist**: only slots 1–3
- * (players 2–4) in list order, and only when that pad is connected. Unlisted pads are ignored.
+ * (players 2–4) in list order, and only when that pad is connected. Unlisted pads are ignored as
+ * extras. Player 1 is chosen separately: an assigned Controller 1 is required, or an empty
+ * Controller 1 auto-picks a pad that is not reserved for those extras.
  *
- * When every slot is empty (pre-setup), extras use discovery order with sticky [previousExtras] so a
+ * When every slot is empty, extras use discovery order with sticky [previousExtras] so a
  * mid-session disconnect does not renumber remaining pads.
  */
 object SlotAssigner {

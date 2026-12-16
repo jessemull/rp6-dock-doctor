@@ -24,7 +24,8 @@ import com.odininputmirror.ui.profile.RemapController
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.retainingPresentation
-import com.odininputmirror.domain.model.selectExternalController
+import com.odininputmirror.domain.model.ControllerSlots
+import com.odininputmirror.domain.model.selectPlayerOne
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,8 +77,6 @@ data class MirrorUiState(
     val hasKnownInternalProfile: Boolean
         get() = devices.any { it.isKnownInternal }
 
-    val hasFavoriteExternal: Boolean
-        get() = favoriteExternalId != null
 }
 
 class MirrorViewModel(private val appContext: Context) : ViewModel() {
@@ -456,86 +455,6 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
         }
     }
 
-    // Persist only. Unlike the internal pick this is allowed while the mirror runs — a wrong source
-    // is exactly when the user needs it — and the supervisor restarts onto the new source on its own.
-    // Takes the device, not just its guid: the name is saved alongside so a pad can be told apart from
-    // a firmware device sharing its vendor:product. Null goes back to automatic.
-    //
-    // Refused while a favourite is set: the favourite is a lock, and the only way to another pad is
-    // to unpin it first. The card does not open the picker then either; this guards the rest.
-    fun selectExternalController(device: ControllerDevice?) {
-        val current = _state.value
-        if (current.busy || current.favoriteExternalId != null) return
-        val guid = device?.guid?.takeIf { it.isNotBlank() }
-        val name = device?.name?.takeIf { guid != null }
-        val id = device?.stableId?.takeIf { guid != null && it.isNotBlank() }
-        _state.update { it.copy(busy = true) }
-        viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    AppLog.i(TAG, "User: external controller ${name ?: "automatic"} ${guid.orEmpty()} ${id.orEmpty()}".trimEnd())
-                    graph.setManualExternalController(guid, name, id)
-                }
-                MirrorStateStore.wake()
-                _state.update { it.copy(manualExternalGuid = guid, manualExternalName = name, manualExternalId = id) }
-                refresh()
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                _state.update { it.copy(message = error.message ?: error.toString()) }
-            } finally {
-                _state.update { it.copy(busy = false) }
-            }
-        }
-    }
-
-    /**
-     * Pin the external controller on the card as the favourite, or let go of the favourite.
-     *
-     * Persist only, like the pick: the supervisor restarts onto the favourite, or stops a mirror of
-     * any other pad, on its own. Pinning needs a controller that is actually here — the placeholder
-     * shown while a favourite is away has no path, and is only ever unpinned.
-     */
-    fun toggleFavoriteExternal() {
-        val current = _state.value
-        if (current.busy) return
-        val pin = current.favoriteExternalId == null
-        val device = current.externalDevice
-        val id = if (pin) device?.stableId?.takeIf { device.path.isNotEmpty() } ?: return else null
-        val name = if (pin) device?.name else null
-        _state.update {
-            it.copy(
-                busy = true,
-                favoriteExternalId = id,
-                favoriteExternalName = name,
-                // Unpinning returns to "first connected". A manual pick left over from before the pin
-                // would otherwise quietly take over, and the user would not know why.
-                manualExternalGuid = if (pin) it.manualExternalGuid else null,
-                manualExternalName = if (pin) it.manualExternalName else null,
-                manualExternalId = if (pin) it.manualExternalId else null,
-            )
-        }
-        viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    AppLog.i(TAG, if (pin) "User: pinned favorite $name ($id)" else "User: unpinned favorite")
-                    if (!pin) {
-                        graph.setManualExternalController(null, null)
-                    }
-                    graph.setFavoriteExternalController(id, name)
-                }
-                MirrorStateStore.wake()
-                refresh()
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                _state.update {
-                    it.restoreFavoriteAfterFailedUnpin(current, error.message ?: error.toString())
-                }
-            } finally {
-                _state.update { it.copy(busy = false) }
-            }
-        }
-    }
-
     fun toggleVirtualMouse(nextValue: Boolean) {
         val current = _state.value
         if (current.busy) return
@@ -567,16 +486,23 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
         status.running -> "Dock mirror active."
         !status.autoMirrorEnabled -> "Automatic dock mirror is disabled."
         devices.none { it.isInternal } -> "Waiting for the built-in controller."
-        devices.selectExternalController(
+        devices.selectPlayerOne(
             devices.firstOrNull { it.isInternal },
+            status.controllerSlotIds,
             status.manualExternalGuid,
             status.manualExternalName,
             status.favoriteExternalId,
             status.manualExternalId,
         ) == null ->
-            if (status.favoriteExternalId != null) "Waiting for your favorite controller."
-            else if (status.manualExternalGuid != null) "Waiting for the selected external controller."
-            else "Waiting for an external controller."
+            if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
+                "Waiting for controller 1."
+            } else if (status.manualExternalGuid != null &&
+                !ControllerSlots.isConfigured(status.controllerSlotIds)
+            ) {
+                "Waiting for the selected external controller."
+            } else {
+                "Waiting for an external controller."
+            }
         status.expectedRunning -> "Controller detected. Mirror will start automatically."
         else -> "Automatic dock mirror is ready."
     }
@@ -594,7 +520,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
 /**
  * Which pads the mirror screen should name for [status].
  *
- * The live external pick is [selectExternalController]. When that returns nothing, a saved source is
+ * The live external pick is [selectPlayerOne]. When that returns nothing, a saved source is
  * matched on stable id, then guid. The event path is not an identity: the kernel reuses it, and a
  * pad that now owns the old number must not be labeled as the saved controller. The built-in target
  * may still match on path, because older saves have no guid.
@@ -604,8 +530,9 @@ internal fun displayedControllers(
     available: List<ControllerDevice>,
 ): Pair<ControllerDevice?, ControllerDevice?> {
     val autoLocal = available.firstOrNull { it.isInternal }
-    val autoExternal = available.selectExternalController(
+    val autoExternal = available.selectPlayerOne(
         autoLocal,
+        status.controllerSlotIds,
         status.manualExternalGuid,
         status.manualExternalName,
         status.favoriteExternalId,
@@ -623,17 +550,17 @@ internal fun displayedControllers(
             matchPath = true,
         )
     val externalDevice = autoExternal
-        ?: if (status.favoriteExternalId != null) {
-            // The favourite is away. Still name it, so the card says what it is waiting for and
-            // keeps the button that lets go of it.
+        ?: if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
             ControllerDevice(
-                name = status.favoriteExternalName ?: "Favorite controller",
+                name = status.favoriteExternalName ?: "Controller 1",
                 path = "",
                 guid = "",
                 controllerNumber = 0,
-                stableId = status.favoriteExternalId,
+                stableId = ControllerSlots.playerOneId(status.controllerSlotIds),
             )
-        } else if (savedExternalIsLocal || status.manualExternalGuid != null) {
+        } else if (savedExternalIsLocal ||
+            (status.manualExternalGuid != null && !ControllerSlots.isConfigured(status.controllerSlotIds))
+        ) {
             // With a manual pick that is absent, the last-mirrored identity may be the very
             // device the user picked away from; showing it would claim it is still the source.
             null
@@ -649,19 +576,6 @@ internal fun displayedControllers(
         }
     return localDevice to externalDevice
 }
-
-/** Put the pre-unpin favorite and manual pick back, including the stable id. */
-internal fun MirrorUiState.restoreFavoriteAfterFailedUnpin(
-    previous: MirrorUiState,
-    message: String,
-): MirrorUiState = copy(
-    favoriteExternalId = previous.favoriteExternalId,
-    favoriteExternalName = previous.favoriteExternalName,
-    manualExternalGuid = previous.manualExternalGuid,
-    manualExternalName = previous.manualExternalName,
-    manualExternalId = previous.manualExternalId,
-    message = message,
-)
 
 private fun savedIdentityMatches(path: String?, guid: String?, device: ControllerDevice): Boolean =
     (guid != null && device.guid == guid) || (path != null && device.path == path)

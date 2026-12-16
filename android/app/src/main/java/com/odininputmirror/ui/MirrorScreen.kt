@@ -34,8 +34,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.MainActivity
 import com.odininputmirror.ui.theme.Palette
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal fun Context.findMainActivity(): MainActivity? {
@@ -47,12 +49,7 @@ internal fun Context.findMainActivity(): MainActivity? {
     return null
 }
 
-/**
- * Dock Doctor shell: left rail + right pane. No splash, no gear → second Settings.
- *
- * DEVICE-CHECK: Dock tab top controls; Controllers assign/reorder/clear; wizard skip/complete; mirror.
- * Checklist: .cursor/review/criteria/device.md (DEV-01 through DEV-09).
- */
+/** Dock Doctor shell: left rail + right pane. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun MirrorScreen(viewModel: MirrorViewModel) {
@@ -83,14 +80,17 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
 
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory(LocalContext.current))
+    val setupScope = rememberCoroutineScope()
 
     fun markSetupDone() {
-        val graph = com.odininputmirror.data.InputMirrorGraph.of(
-            appContext,
-            forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
-        )
-        graph.settingsRepository.setSetupCompleted(true)
         wizardOpen = false
+        setupScope.launch(Dispatchers.IO) {
+            val graph = com.odininputmirror.data.InputMirrorGraph.of(
+                appContext,
+                forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
+            )
+            graph.settingsRepository.setSetupCompleted(true)
+        }
     }
 
     if (wizardOpen) {
@@ -106,10 +106,8 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         }
         SetupWizardScreen(
             returningUser = returningUser,
-            masterEnabled = state.masterEnabled,
             autoMirrorEnabled = state.autoMirrorEnabled,
             busy = state.busy,
-            onMasterChange = settingsViewModel::setMasterEnabled,
             onAutoMirrorChange = viewModel::toggleAutoMirrorEnabled,
             controllersViewModel = controllersViewModel,
             onFinished = { markSetupDone() },

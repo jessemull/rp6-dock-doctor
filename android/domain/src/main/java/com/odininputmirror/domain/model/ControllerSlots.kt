@@ -2,7 +2,9 @@ package com.odininputmirror.domain.model
 
 /**
  * Four player slots (P1–P4) as ordered [ControllerDevice.stableId] values.
- * Empty string = empty slot. After any slot is set, assignment is a hard allowlist.
+ * Empty string = empty slot. Assigned Controllers 2–4 are a hard allowlist. An empty
+ * Controller 1 auto-picks the first connected pad that is not reserved for those extras.
+ * Clearing every slot returns to pre-setup discovery.
  */
 object ControllerSlots {
     const val COUNT = 4

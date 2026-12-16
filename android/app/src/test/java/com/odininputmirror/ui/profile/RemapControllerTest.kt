@@ -202,7 +202,6 @@ class RemapControllerTest {
         override fun bumpConfigGeneration() { bumps++ }
         override fun setMasterEnabled(enabled: Boolean) = Unit
         override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) = Unit
-        override fun clearManualModeOverride() = Unit
         override fun setConnectDebounceMs(ms: Long) = Unit
         override fun setDisconnectDebounceMs(ms: Long) = Unit
         override fun setPadPriorityIds(ids: List<String>) = Unit

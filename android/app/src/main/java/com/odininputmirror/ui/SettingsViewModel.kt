@@ -17,6 +17,7 @@ import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.data.pack.installedEmulatorPacks
+import com.odininputmirror.domain.pack.SystemExtraPack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,29 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+data class DockPadSettingsUiState(
+    val masterEnabled: Boolean = true,
+    val systemExtrasEnabled: Boolean = false,
+    val enabledSystemExtraIds: Set<String> = emptySet(),
+    val systemExtras: List<SystemExtraPack> = emptyList(),
+    val connectDebounceMs: Long = 300L,
+    val disconnectDebounceMs: Long = 750L,
+    val rumbleEnabled: Boolean = true,
+    val rumbleStrength: Int = 100,
+    val hookPackageNames: Set<String> = emptySet(),
+    val installedEmulators: List<EmulatorHookRow> = emptyList(),
+    val padMode: String? = null,
+    val slotSummary: List<String> = emptyList(),
+    val hookEventLog: List<String> = emptyList(),
+    val busy: Boolean = false,
+)
+
+data class EmulatorHookRow(
+    val displayName: String,
+    val packageName: String,
+    val platforms: String,
+)
 
 data class SettingsUiState(
     // A report is being gathered. It takes a few privileged reads, so a second press waits.
