@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -276,11 +275,10 @@ private fun WizardStepHeader(
             Image(
                 painter = painterResource(R.drawable.ic_launcher_mark),
                 contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                colorFilter = ColorFilter.tint(Palette.accent),
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .height(markHeight)
-                    .aspectRatio(1.2f, matchHeightConstraintsFirst = true),
+                    .aspectRatio(512f / 478f, matchHeightConstraintsFirst = true),
             )
         }
         Column(
