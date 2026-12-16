@@ -19,8 +19,12 @@ interface MirrorSettingsRepository {
      */
     fun setManualExternalController(guid: String?, name: String?, id: String? = null)
 
-    /** Saves the favourite external controller, or clears it when [id] is null or blank. */
-    fun setFavoriteExternalController(id: String?, name: String?)
+    /**
+     * Saves the four P1–P4 stable ids (normalized to length 4; blank = empty slot).
+     * When [names] is non-null it is stored in parallel (same length rules); when null, existing
+     * names are realigned to the new ids (kept when the id moves or stays, cleared when vacant).
+     */
+    fun setControllerSlotIds(ids: List<String>, names: List<String>? = null)
 
     /**
      * Advance the config generation without changing a setting.
@@ -32,17 +36,19 @@ interface MirrorSettingsRepository {
 
     fun setMasterEnabled(enabled: Boolean)
 
+    /**
+     * Saves a TV-pad or handheld override, or clears it when [mode] is null.
+     * The override survives undock so the next dock can start in that mode.
+     */
     fun setManualModeOverride(mode: PadMode?)
-
-    /** Drops a dock-only manual mode pick when the external display goes away. */
-    fun clearManualModeOverride()
 
     fun setConnectDebounceMs(ms: Long)
     fun setDisconnectDebounceMs(ms: Long)
-    fun setPadPriorityIds(ids: List<String>)
     fun setRumbleEnabled(enabled: Boolean)
     fun setRumbleStrength(strength: Int)
     fun setHookPackageNames(packages: List<String>)
     fun setSystemExtrasEnabled(enabled: Boolean)
     fun setEnabledSystemExtraIds(ids: List<String>)
+
+    fun setSetupCompleted(completed: Boolean)
 }

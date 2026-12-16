@@ -7,9 +7,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Window
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,11 +24,6 @@ import com.odininputmirror.ui.MirrorViewModel
 import com.odininputmirror.ui.theme.DockingEnhancerTheme
 import kotlin.math.abs
 
-/**
- * DEVICE-CHECK: .cursor/review/criteria/device.md (DEV-01). Launch the app, deny Bluetooth connect,
- * and confirm a message tells you to grant it so controllers can reconnect after a reboot.
- * Not hosted by a JVM test.
- */
 class MainActivity : ComponentActivity() {
     // The Compose screen registers how to scroll itself; the right stick feeds it pixel deltas.
     var scrollConsumer: ((Float) -> Unit)? = null
@@ -35,6 +32,10 @@ class MainActivity : ComponentActivity() {
     // focus because FocusRequester.requestFocus() silently no-ops while the window is unfocused —
     // which is why focus never landed on launch until a button press handed it out by default.
     var onWindowFocused: (() -> Unit)? = null
+
+    // True while a text field holds focus / soft keyboard — window-focus re-anchor must not steal it.
+    @Volatile
+    var suppressFocusAnchor: Boolean = false
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -58,10 +59,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Asked for once, never insisted on. Denials cost the status notification and/or pad
-    // auto-connect after reboot — the rest of the app still runs — so there is no prompt to
-    // re-raise and no reason to block the UI on the answer. A Bluetooth denial is said out loud:
-    // notification denial is already visible on the settings screen, and this one is not.
+    /**
+     * After a pad disconnects, Android often delivers a stale button KeyUp (and axis noise) onto
+     * whatever focus landed on next — commonly the Dock rail item — which Compose treats as a click
+     * and switches tabs. Ignore activation keys briefly; also clear stick/hat navigation state.
+     */
+    @Volatile
+    private var ignoreActivationUntilElapsed = 0L
+
+    private val inputDeviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = Unit
+        override fun onInputDeviceChanged(deviceId: Int) = Unit
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            ignoreActivationUntilElapsed = SystemClock.elapsedRealtime() + INPUT_REMOVE_GUARD_MS
+            handler.removeCallbacks(hatRepeat)
+            handler.removeCallbacks(scrollRunnable)
+            hatDirection = 0
+            stickY = 0f
+        }
+    }
+
     private val requestStartupPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
             if (granted[Manifest.permission.BLUETOOTH_CONNECT] == false) {
@@ -80,36 +97,70 @@ class MainActivity : ComponentActivity() {
                 MirrorScreen(viewModel = vm)
             }
         }
+        installActivationKeyGuard()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        MirrorStateStore.setUiVisible(true)
+        val inputManager = getSystemService(INPUT_SERVICE) as InputManager
+        inputManager.registerInputDeviceListener(inputDeviceListener, handler)
+    }
+
+    override fun onStop() {
+        val inputManager = getSystemService(INPUT_SERVICE) as InputManager
+        inputManager.unregisterInputDeviceListener(inputDeviceListener)
+        super.onStop()
+        MirrorStateStore.setUiVisible(false)
+    }
+
+    // ComponentActivity.dispatchKeyEvent is RestrictedApi for this module, so the disconnect
+    // guard sits on the window callback instead of an activity override.
+    private fun installActivationKeyGuard() {
+        val current = window.callback ?: return
+        if (current is ActivationKeyGuard) return
+        window.callback = ActivationKeyGuard(current)
+    }
+
+    private inner class ActivationKeyGuard(
+        private val delegate: Window.Callback,
+    ) : Window.Callback by delegate {
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.action == KeyEvent.ACTION_UP &&
+                SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed &&
+                isActivationKey(event.keyCode)
+            ) {
+                return true
+            }
+            return delegate.dispatchKeyEvent(event)
+        }
     }
 
     private fun requestStartupPermissionsIfNeeded() {
         val needed = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            needed += Manifest.permission.POST_NOTIFICATIONS
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
         ) {
             needed += Manifest.permission.BLUETOOTH_CONNECT
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.POST_NOTIFICATIONS
         }
         if (needed.isNotEmpty()) {
             requestStartupPermissions.launch(needed.toTypedArray())
         }
     }
 
-    // Make the app fully gamepad-drivable, the way a handheld user expects:
-    //  - The LEFT analog stick moves focus between the interactive controls (push it in any of the
-    //    four directions to walk through the cards, switches, and button). Compose auto-scrolls the
-    //    focused control into view, so focus navigation also handles most of the scrolling.
-    //  - The D-pad (reported as hat axes by most controllers) does the same thing, so either input
-    //    works. Both are translated into D-pad key events that Compose's focus system understands.
-    //  - The RIGHT analog stick free-scrolls the page. This keeps non-focusable areas — the header
-    //    and status text — reachable, and keeps the page scrollable even while the mirror locks
-    //    every control except the primary button (when focus navigation has nowhere to go).
+    // Left stick and D-pad move Compose focus. Right stick free-scrolls the pane.
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
+            // While a text field owns focus / IME, do not inject D-pad focus walks or free-scroll —
+            // those steal the caret and dismiss editing on Retroid. Scroll still works via touch.
+            if (suppressFocusAnchor) return true
+            // Drop stick/hat noise right after a pad disappears (same window as activation guard).
+            if (SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed) return true
             handleStickScroll(event.getAxisValue(MotionEvent.AXIS_RZ))
             handleFocusNav(event)
             return true
@@ -161,9 +212,8 @@ class MainActivity : ComponentActivity() {
         injectKey(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
     }
 
-    // androidx.core.app.ComponentActivity.dispatchKeyEvent is @RestrictTo, so calling it from here
-    // fails lint. This is the public half of Activity's own dispatch: the window first, then the
-    // activity callback, after counting the tap as user interaction.
+    // Window dispatch first, then this activity as the key target. Counting the tap as user
+    // interaction keeps idle timers in step with a real press.
     private fun injectKey(event: KeyEvent) {
         onUserInteraction()
         val win = window
@@ -173,22 +223,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) onWindowFocused?.invoke()
+        if (hasFocus && !suppressFocusAnchor) onWindowFocused?.invoke()
     }
 
-    // Tell the supervisor whether the device list is being watched. Visible (started) → it keeps
-    // enumerating controllers so the UI stays live; hidden (stopped) → undocked, it can skip that
-    // privileged PServer call. onStart/onStop (not onResume/onPause) so a transient dialog or the
-    // recents overlay doesn't blank the list.
-    override fun onStart() {
-        super.onStart()
-        MirrorStateStore.setUiVisible(true)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        MirrorStateStore.setUiVisible(false)
-    }
 
     override fun onPause() {
         super.onPause()
@@ -208,5 +245,16 @@ class MainActivity : ComponentActivity() {
         private const val SCROLL_FRAME_MS = 16L
         private const val HAT_INITIAL_MS = 350L
         private const val HAT_REPEAT_MS = 140L
+        private const val INPUT_REMOVE_GUARD_MS = 400L
+
+        private fun isActivationKey(keyCode: Int): Boolean = when (keyCode) {
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_BUTTON_B,
+            KeyEvent.KEYCODE_SPACE,
+            -> true
+            else -> false
+        }
     }
 }

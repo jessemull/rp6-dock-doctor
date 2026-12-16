@@ -47,6 +47,9 @@ interface MirrorShell {
      * the daemon then stayed alive is tracked separately via its pid/heartbeat files).
      */
     fun launchDaemon(command: String): Boolean
+
+    /** Remove leftover PServer read-staging files. No-op on backends that do not stage. */
+    fun sweepReadStaging() {}
 }
 
 /**

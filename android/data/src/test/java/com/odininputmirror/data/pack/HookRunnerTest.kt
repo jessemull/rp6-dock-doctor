@@ -73,6 +73,7 @@ class HookRunnerTest {
             id = "ra",
             displayName = "RetroArch",
             packageName = "com.retroarch",
+            platforms = "Multi-system",
             restartOnDock = true,
             restartOnUndock = true,
             dockHooks = listOf(HookAction("forceStop", packageName = "@package")),

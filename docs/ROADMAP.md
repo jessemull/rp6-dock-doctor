@@ -1,8 +1,9 @@
 # Roadmap
 
-Product direction for Dock Pad Swap after the fork hardening pass. This is planning,
-not a commitment to ship dates. Behavior and UI described here are the **target**; today’s
-code still follows the upstream Docking Enhancer shell plus grafted Dock Pad Swap Settings.
+Product direction for Dock Doctor after the fork hardening pass. This is planning,
+not a commitment to ship dates. UI chrome is the left-rail shell. Domain behavior
+stays `controllerSlotIds`. Assigned Controllers 2–4 are a hard allowlist. An empty
+Controller 1 auto-picks a connected pad that is not reserved for those extras.
 
 Audience: tech-savvy handheld gamers (not only developers). Power-user detail stays in
 [TECHNICAL.md](TECHNICAL.md).
@@ -12,8 +13,9 @@ Audience: tech-savvy handheld gamers (not only developers). Power-user detail st
 ## Goals
 
 1. **One clear mental model** — which physical pad is Player 1–4, set once, reused on dock.
-2. **Allowlisted pads** — after setup, only assigned controllers participate; a drawer full of
-   extras does not get grabbed by accident.
+2. **Allowlisted pads** — after setup, assigned Controllers 2–4 stay a hard allowlist. An empty
+   Controller 1 auto-picks a connected pad that is not reserved for those extras. Clearing every
+   slot returns to discovery of any connected pad.
 3. **In-app walkthrough + short README** — wizard for setup; README for install and the
    “what did I configure?” reminder.
 4. **UI we own** — hard fork under GPL-2.0; Compose UI can be fully replaced (layout, theme,
@@ -26,47 +28,26 @@ Audience: tech-savvy handheld gamers (not only developers). Power-user detail st
 
 ## What you see today (provenance)
 
-Use this when deciding what to keep vs rewrite. Package remains `com.odininputmirror`; theme is
-still `DockingEnhancerTheme`.
+Package remains `com.odininputmirror` / `applicationId` `com.jessemull.dockpadswap`; theme is
+still `DockingEnhancerTheme` (OLED + cyan). Display name: **Dock Doctor**.
 
 | Surface | Whose | Notes |
 |---------|--------|------|
-| Home splash | Mostly **upstream** | Dual Local/External cards, three gesture toggles, giant primary button, ACTIVE/DOCKED pills, gear |
-| Home grafts | **Ours** | Mode line, slot summary lines, Toggle mode; title string “Dock Pad Swap” |
-| Gear → Settings | **Upstream** shell | Full screen (not a menu). Upstream sections: Notifications, Diagnostics |
-| Settings middle block | **Ours** | `DockPadSettingsSection`: master, extras, debounce, pad priority, rumble, emulator hooks, live status |
-| Controller setup (map/remap/test) | **Upstream** | Opened from “Set up controls” *inside* the External card |
+| Left rail + right panes | **Ours** (UI redo) | Dock → Gestures → Controllers → Extras → Emulators → Settings; no splash / gear |
+| Controllers 1–4 | **Ours** | Inline selects, None / Away, Up / Down reorder |
+| Mapping / remap / test | **Upstream** | Opened from Settings → Map Controls |
 | QS tile | **Ours** | TV pad / Handheld |
-
-Upstream’s job was “pick Local + External and mirror.” Ours is “configure dock + players once,
-then forget it.” The splash is still optimized for their job, which is why it feels wrong.
+| Wizard | **Ours** | Dock-first setup; skippable from Dock |
 
 ---
 
-## Current gaps (why this exists)
+## Current product
 
-### Product / assignment
-
-- P1 is locked on the **home** screen (Favorite / manual pick); P2–P4 order lives under
-  Settings → Pad priority. The Settings copy says “P1–P4” but priority is P2–P4 only.
-- With no Favorite/manual pick, mirroring can take **any** eligible connected external as P1
-  and fill Dock Pad 2–4 from other connected pads.
-- README install steps omit Favorite, manual pick, and how player assignment works.
-- Mapping / remap / test is useful advanced tooling but dominates first-run attention.
-
-### UI / UX (known anti-patterns)
-
-- Giant Local/External cards burn the first fold on picker chrome, not on “is this configured?”
-- Home is a second, conflicting “dashboard” while the real config already lives behind the gear —
-  two shapes for one settings app.
-- Nested actions on cards (card tap vs Favorite vs Set up controls) — buttons inside buttons.
-- Parallel assignment UIs (Favorite vs priority vs future slots) confuse the journey.
-- Controls appear/disappear with dock/state without clear empty states.
-- Loud ACTIVE/DOCKED pills and a giant red/blue “Turn On/Off Automatic Mirror” CTA treat a
-  preference like a launch button; auto-mirror should be a normal toggle + quiet status.
-- Three splash toggles (Home as Back, Select+Start kill, Virtual mouse) are **upstream** and
-  belong under Gestures — good features, wrong elevation.
-- Visual language reads as generic Material + emoji gamepad, not a handheld gaming companion.
+- Controllers 1–4 live on the Controllers tab. Assigned Controllers 2–4 are a hard allowlist.
+- An empty Controller 1 auto-picks the first connected pad that is not reserved for Controllers 2–4.
+- Clearing every slot returns to discovery of any connected pad.
+- Mapping / remap / test opens from Settings. Gestures live on the Gestures tab.
+- Dock status is a quiet pill card. Automatic Mirror is a normal toggle.
 
 ---
 
@@ -106,28 +87,23 @@ One list with four slots:
 - Empty slots allowed.
 - Reorder (drag or Up/Down) — Steam “Reorder Controllers” mental model.
 - Live feedback when the user presses a button on a pad (identify identical controllers).
-- After setup completes, **only assigned pads** are used for mirroring / extras. Unlisted
-  connected pads are ignored for assignment (Bluetooth reconnect allowlist stays aligned with
-  this list).
+- After any slot is assigned, Controllers 2–4 use only the pads in those slots. An empty
+  Controller 1 auto-picks a connected pad that is not reserved for extras. Clearing every slot
+  returns to discovery. The Bluetooth reconnect allowlist stays aligned with the assigned slots.
 
 Fold today’s Favorite + pad-priority lists into this single model. Do not keep three parallel
 ways to assign players.
 
 ### First-run wizard (skippable, re-openable)
 
-Reopen from Controllers / Settings → **Set up controllers**. Reuse the Controllers screen body;
+Reopen from Dock → **Dock Doctor setup**. Reuse the Controllers screen body;
 do not invent a second settings system. The wizard is part of the UI redesign, not a layer of
 copy on the old splash.
 
 1. **Welcome** — one sentence on what the app does; RP6 + dock + Bluetooth/USB pads.
-2. **Permissions** — notifications (required for the foreground service).
-3. **Turn on** — master enable + automatic mirror; explain dock → TV-pad mode.
-4. **Your pads** — connect the pads you actually use; list live devices. Optional: press A
-   (or similar) on the pad intended as Player 1 to disambiguate.
-5. **Assign players** — the Controllers slot list (step above).
-6. **Quick test** — press face buttons on each assigned pad; confirm seen.
-7. **Optional** — emulator restart hooks / system extras (off / skip by default).
-8. **Done** — “Next time: dock, turn pads on, play.” Point back to this wizard anytime.
+2. **Notifications** — Android’s Allow popup, or continue without them.
+3. **Automatic Mirror** — explain dock → TV-pad mode; Next can leave the current setting.
+4. **Controllers** — assign connected pads to slots 1–4. Done ends the wizard here.
 
 Optional later: press-to-claim (Control Switch–style L+R lock) as a couch shortcut, not as the
 only assignment path.
@@ -135,7 +111,7 @@ only assignment path.
 ### README (short)
 
 1. Install APK, open once, allow notifications.
-2. Run **Set up controllers** (or complete the first-launch wizard).
+2. Run **Dock Doctor setup** from Dock (or complete the first-launch wizard).
 3. Dock + HDMI; assigned pads take their slots.
 4. Note: Bluetooth reconnect may briefly drop all Bluetooth devices (already documented).
 5. Link to TECHNICAL for internals.

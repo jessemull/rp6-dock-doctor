@@ -49,6 +49,8 @@ data class EmulatorPack(
     val id: String,
     val displayName: String,
     val packageName: String,
+    /** Systems this app emulates, shown under the name (e.g. "PlayStation"). */
+    val platforms: String,
     val restartOnDock: Boolean,
     val restartOnUndock: Boolean,
     val dockHooks: List<HookAction>,

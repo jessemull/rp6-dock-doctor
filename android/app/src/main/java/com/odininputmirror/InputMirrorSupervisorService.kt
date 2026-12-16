@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
+import com.odininputmirror.data.AndroidMirrorSettingsRepository
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BondedGamepadReconnecter
 import com.odininputmirror.data.InputMirrorGraph
@@ -23,22 +24,17 @@ import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.domain.mode.ModeController
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.MirrorSettings
+import com.odininputmirror.domain.model.bounceAllowlistIds
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.PadMode
-import com.odininputmirror.domain.model.selectExternalController
+import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.usecase.AutoMirrorDecision
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Keeps the dock mirror running: dock and pad changes, the master switch, and live settings.
- *
- * DEVICE-CHECK: .cursor/review/criteria/device.md (DEV-01 through DEV-09). On a handheld, confirm
- * boot starts the supervisor, the master switch off and an undock both stop the mirror, a failed
- * controller listing while undocked still stops it, and a settings push the daemon rejects does not
- * leave the notification saying the mirror is active. Not hosted by a JVM test.
- */
+/** Keeps the dock mirror running: dock and pad changes, the master switch, and live settings. */
 class InputMirrorSupervisorService : Service() {
     @Volatile
     private var running = false
@@ -150,14 +146,18 @@ class InputMirrorSupervisorService : Service() {
      * sleep can debounce longer than a cable drop during plug-in.
      */
     private fun wakeAfterDisplaySettles(connecting: Boolean) {
-        val settings = runCatching { graph.settingsRepository.getSettings() }.getOrNull()
-        val delayMs = if (connecting) {
-            settings?.connectDebounceMs ?: DEFAULT_CONNECT_DEBOUNCE_MS
-        } else {
-            settings?.disconnectDebounceMs ?: DEFAULT_DISCONNECT_DEBOUNCE_MS
-        }
-        eventHandler.removeCallbacks(displayWakeRunnable)
-        eventHandler.postDelayed(displayWakeRunnable, delayMs)
+        Thread({
+            val settings = runCatching { graph.settingsRepository.getSettings() }.getOrNull()
+            val delayMs = if (connecting) {
+                settings?.connectDebounceMs ?: DEFAULT_CONNECT_DEBOUNCE_MS
+            } else {
+                settings?.disconnectDebounceMs ?: DEFAULT_DISCONNECT_DEBOUNCE_MS
+            }
+            eventHandler.post {
+                eventHandler.removeCallbacks(displayWakeRunnable)
+                eventHandler.postDelayed(displayWakeRunnable, delayMs)
+            }
+        }, "display-settle-settings").start()
     }
 
     /**
@@ -190,8 +190,13 @@ class InputMirrorSupervisorService : Service() {
     override fun onDestroy() {
         unregisterSystemListeners()
         running = false
-        worker?.interrupt()
+        val toJoin = worker
+        toJoin?.interrupt()
         worker = null
+        runCatching { toJoin?.join(1_500) }
+        if (::graph.isInitialized) {
+            runCatching { graph.bondedGamepadReconnecter.close() }
+        }
         super.onDestroy()
     }
 
@@ -213,6 +218,8 @@ class InputMirrorSupervisorService : Service() {
         // Without the PServerBinder service there is nothing to drive. Established HERE, on the
         // worker, because the probe blocks on a binder transact — the startup paths used to ask on
         // the main thread before starting us at all.
+        (graph.settingsRepository as? AndroidMirrorSettingsRepository)?.persistMigrations()
+
         if (!graph.isSupportedDevice) {
             // Stand down completely rather than idling. A stopped worker behind a live foreground
             // service would pin an ongoing notification the user cannot swipe away, saying only that
@@ -273,14 +280,12 @@ class InputMirrorSupervisorService : Service() {
                             emptyList()
                         }
                 }
-                // Allowlist only configured pads (favourite / manual / priority) — never every live
-                // external. Reconnect only while docked and while mirroring is actually enabled.
-                val configuredPadIds = listOfNotNull(
-                    settings.favoriteExternalId,
+                val configuredPadIds = bounceAllowlistIds(
+                    settings.controllerSlotIds,
                     settings.manualExternalId,
-                ) + settings.padPriorityIds
-                // Always, including when the list is empty, so a removed favourite or priority
-                // entry is dropped from the bounce allowlist instead of living there forever.
+                )
+                // Always, including when the list is empty, so a removed slot entry is dropped from
+                // the bounce allowlist instead of living there forever.
                 runCatching {
                     graph.bondedGamepadReconnecter.remember(configuredPadIds)
                 }.onFailure { AppLog.w(TAG, "remember bonded pads failed", it) }
@@ -301,11 +306,8 @@ class InputMirrorSupervisorService : Service() {
                 publishSnapshot(settings, dockActive, allDevices, mirrorRunning, currentPadMode)
                 logChanges(dockActive, allDevices, dockActive || MirrorStateStore.uiVisible)
 
+                // Keep manualModeOverride across undock so TV Pad Mode can be set ahead of time.
                 var activeSettings = settings
-                if (!dockActive && activeSettings.manualModeOverride != null) {
-                    graph.settingsRepository.clearManualModeOverride()
-                    activeSettings = graph.settingsRepository.getSettings()
-                }
 
                 val toggleMode = modeToggleRequested.getAndSet(false)
                 if (!activeSettings.masterEnabled) {
@@ -454,7 +456,8 @@ class InputMirrorSupervisorService : Service() {
                 logDecision(
                     when (decision) {
                         // Only these carry anything; the rest are objects whose toString is a hash.
-                        is AutoMirrorDecision.Start, is AutoMirrorDecision.Restart -> decision.toString()
+                        is AutoMirrorDecision.Start, is AutoMirrorDecision.Restart ->
+                            maskDecisionForLog(decision.toString())
                         else -> decision.javaClass.simpleName
                     },
                 )
@@ -631,7 +634,7 @@ class InputMirrorSupervisorService : Service() {
         }
         if (!enumerated) return
         val summary = if (devices.isEmpty()) {
-            "  (none)"
+            "  (None)"
         } else {
             devices.joinToString("\n") { device ->
                 "  ${if (device.isInternal) "internal" else "external"} \"${device.name}\" ${device.path} " +
@@ -659,6 +662,9 @@ class InputMirrorSupervisorService : Service() {
         if (raw.length <= 4) return "uniq/****"
         return "uniq/…${raw.takeLast(4)}"
     }
+
+    private fun maskDecisionForLog(decision: String): String =
+        Regex("uniq/[^,\\s)\\]]+").replace(decision) { match -> maskStableIdForLog(match.value) }
 
     private fun logDecision(decision: String) {
         if (decision != loggedDecision) {
@@ -702,7 +708,9 @@ class InputMirrorSupervisorService : Service() {
                 manualExternalId = settings.manualExternalId,
                 favoriteExternalId = settings.favoriteExternalId,
                 favoriteExternalName = settings.favoriteExternalName,
+                controllerSlotIds = settings.controllerSlotIds,
                 padMode = padMode.name,
+                manualModeOverride = settings.manualModeOverride?.name,
                 slotSummary = buildSlotSummary(devices, settings),
                 hookEventLog = HookEventLog.snapshot(),
                 masterEnabled = settings.masterEnabled,
@@ -766,27 +774,34 @@ class InputMirrorSupervisorService : Service() {
         if (!::graph.isInitialized) {
             return
         }
-        when (intent?.action) {
-            InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD ->
-                graph.settingsRepository.setManualModeOverride(PadMode.TvPad)
-            InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD ->
-                graph.settingsRepository.setManualModeOverride(PadMode.Handheld)
-            InputMirrorSupervisorIntents.ACTION_TOGGLE_MODE -> modeToggleRequested.set(true)
-            else -> return
-        }
-        if (running) {
-            notificationManager.notify(NOTIFICATION_ID, buildNotification(supervisorState))
-        }
+        val action = intent?.action
+        Thread({
+            when (action) {
+                InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD ->
+                    graph.settingsRepository.setManualModeOverride(PadMode.TvPad)
+                InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD ->
+                    graph.settingsRepository.setManualModeOverride(PadMode.Handheld)
+                InputMirrorSupervisorIntents.ACTION_TOGGLE_MODE -> modeToggleRequested.set(true)
+                else -> return@Thread
+            }
+            if (running) {
+                eventHandler.post {
+                    notificationManager.notify(NOTIFICATION_ID, buildNotification(supervisorState))
+                }
+            }
+            MirrorStateStore.wake()
+        }, "supervisor-intent").start()
     }
 
     private fun preferredPadPresent(devices: List<ControllerDevice>, settings: MirrorSettings): Boolean {
         val local = devices.firstOrNull { it.isInternal } ?: return false
-        return devices.selectExternalController(
+        return devices.selectPlayerOne(
             local,
-            settings.manualExternalGuid,
-            settings.manualExternalName,
-            settings.favoriteExternalId,
-            settings.manualExternalId,
+            controllerSlotIds = settings.controllerSlotIds,
+            manualGuid = settings.manualExternalGuid,
+            manualName = settings.manualExternalName,
+            favoriteId = settings.favoriteExternalId,
+            manualId = settings.manualExternalId,
         ) != null
     }
 
@@ -870,7 +885,7 @@ class InputMirrorSupervisorService : Service() {
         val pendingIntent = PendingIntent.getActivity(this, 0, launchIntent, pendingIntentFlags)
 
         val contentText = when {
-            // A stale Pending mode must not hide "Automatic mirror disabled" after the master switch
+            // A stale Pending mode must not hide "Dock Doctor is off" after the master switch
             // is turned off while the supervisor was still waiting for a pad.
             state == SupervisorState.Disabled -> state.notificationText
             currentPadMode == PadMode.Pending -> getString(R.string.no_pad_while_docked)
@@ -914,16 +929,16 @@ class InputMirrorSupervisorService : Service() {
 
     private enum class SupervisorState(val notificationText: String) {
         WaitingForDock("Waiting for external display"),
-        Disabled("Automatic mirror disabled"),
+        Disabled("Dock Doctor is off"),
         // Device-neutral wording: support is gated on the PServerBinder service existing, not on a
         // model list, so naming one handheld here would be wrong on any other that qualifies.
         WaitingForInternalController("Waiting for built-in controller"),
         WaitingForExternalController("Waiting for external controller"),
-        HandheldDocked("Using built-in pad while docked"),
+        HandheldDocked("Using built-in controller while docked"),
         Starting("Starting dock mirror"),
         Active("Dock mirror active"),
         Restarting("Restarting dock mirror"),
-        MirrorStartFailed("Could not start the mirror — reconnect the pad or open the app and share diagnostics"),
+        MirrorStartFailed("Could not start the mirror — reconnect the controller or open the app and share diagnostics"),
         Error("Mirror supervisor error — open the app and share diagnostics"),
     }
 
