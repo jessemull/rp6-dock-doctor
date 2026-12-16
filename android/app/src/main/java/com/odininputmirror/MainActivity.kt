@@ -24,11 +24,6 @@ import com.odininputmirror.ui.MirrorViewModel
 import com.odininputmirror.ui.theme.DockingEnhancerTheme
 import kotlin.math.abs
 
-/**
- * DEVICE-CHECK: .cursor/review/criteria/device.md (DEV-01). Launch the app, deny Bluetooth connect,
- * and confirm a message tells you to grant it so controllers can reconnect after a reboot.
- * Not hosted by a JVM test.
- */
 class MainActivity : ComponentActivity() {
     // The Compose screen registers how to scroll itself; the right stick feeds it pixel deltas.
     var scrollConsumer: ((Float) -> Unit)? = null

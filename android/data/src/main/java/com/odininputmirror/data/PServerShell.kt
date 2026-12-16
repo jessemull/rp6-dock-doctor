@@ -32,16 +32,6 @@ internal class PServerShell(
         pserver = pserver,
     )
 
-    init {
-        // A process kill mid-read leaves the staging file. Sweep leftovers owned by a previous run
-        // before this process starts its own unique names.
-        readStagingDir.listFiles { file ->
-            file.name.startsWith(STAGING_PREFIX) && file.name.endsWith(STAGING_SUFFIX)
-        }?.forEach { leftover ->
-            leftover.delete()
-        }
-    }
-
     override val isAvailable: Boolean get() = pserver.isAvailable
 
     override val isRegisteredButUnresponsive: Boolean get() = pserver.isRegisteredButUnresponsive
@@ -70,7 +60,8 @@ internal class PServerShell(
             // Redirect the real output to a file (dodging the first-line-only reply) and make it
             // app-readable. The command runs in a subshell so the redirect captures ALL of its
             // output, not just its last simple command. No exit code is available; an empty file
-            // means the command produced nothing. The app uid owns the file so it can read and unlink it.
+            // means the command produced nothing. The app uid owns the file so it can read it.
+            // /data/local/tmp is not writable by the app, so unlink has to run as root.
             if (!transact("($command) > $outQ 2>/dev/null; chown $appUid $outQ; chmod 600 $outQ")) {
                 ""
             } else {
@@ -79,7 +70,22 @@ internal class PServerShell(
                     .getOrDefault("")
             }
         } finally {
+            transact("rm -f $outQ")
             out.delete()
+        }
+    }
+
+    /**
+     * Remove leftover staging files from a previous process. The app cannot list or unlink
+     * `/data/local/tmp`, so the sweep runs as root. Call from a background thread.
+     */
+    override fun sweepReadStaging() {
+        val dirQ = readStagingDir.absolutePath.shellQuote()
+        transact("rm -f $dirQ/$STAGING_PREFIX*$STAGING_SUFFIX")
+        readStagingDir.listFiles { file ->
+            file.name.startsWith(STAGING_PREFIX) && file.name.endsWith(STAGING_SUFFIX)
+        }?.forEach { leftover ->
+            leftover.delete()
         }
     }
 

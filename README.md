@@ -23,7 +23,7 @@ It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after u
 
 ## Bluetooth reconnect (important)
 
-While docked with automatic mirror on, if **every** Controllers-assigned pad is fully HID-disconnected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). If at least one allowlisted pad is still connected, it does **not** bounce. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most a few bounces per boot. Turn off the master switch or automatic mirror to disable this.
+While docked with automatic mirror on, if **every** Controllers-assigned pad is fully HID-disconnected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). If at least one allowlisted pad is still connected, it does **not** bounce. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most a few bounces per boot. Turn off the master switch or automatic mirror to disable this.
 
 ## What runs as root (PServer)
 

@@ -4,6 +4,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.SlotAssigner
+import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.model.selectPlayerOne
 
 /** Slot labels derived from [SlotAssigner] so UI and the daemon agree on P1–P4. */
@@ -42,7 +43,8 @@ fun buildSlotSummary(
     (2..4).forEach { slot ->
         val pad = bySlot[slot]
         val name = pad?.let { extra ->
-            devices.firstOrNull { it.path == extra.source || it.stableId == extra.sourceStableId }?.name
+            devices.firstOrNull { sameStableId(it.stableId, extra.sourceStableId) }?.name
+                ?: devices.firstOrNull { it.path == extra.source }?.name
                 ?: extra.source
         }
         lines += if (name != null) "P$slot: $name" else "P$slot: (Empty)"

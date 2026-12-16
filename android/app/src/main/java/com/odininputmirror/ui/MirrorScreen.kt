@@ -60,12 +60,14 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
 
     var railTab by rememberSaveable { mutableStateOf(RailTab.Dock.name) }
     val selectedTab = when (railTab) {
-        "Players" -> RailTab.Controllers // renamed tab; old saveable key
+        "Players" -> RailTab.Controllers
         else -> RailTab.entries.find { it.name == railTab } ?: RailTab.Dock
     }
 
     var wizardOpen by rememberSaveable { mutableStateOf(false) }
     var wizardPromptChecked by rememberSaveable { mutableStateOf(false) }
+    var setupCompleted by remember { mutableStateOf<Boolean?>(null) }
+    var setupSaveError by remember { mutableStateOf<String?>(null) }
     var builtInPickerOpen by remember { mutableStateOf(false) }
     var screenHasFocus by remember { mutableStateOf(false) }
     val tabFocus = remember {
@@ -83,29 +85,51 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val setupScope = rememberCoroutineScope()
 
     fun markSetupDone() {
-        wizardOpen = false
         setupScope.launch(Dispatchers.IO) {
             val graph = com.odininputmirror.data.InputMirrorGraph.of(
                 appContext,
                 forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
             )
-            graph.settingsRepository.setSetupCompleted(true)
+            val saved = runCatching { graph.settingsRepository.setSetupCompleted(true) }
+            withContext(Dispatchers.Main) {
+                saved.onSuccess {
+                    setupSaveError = null
+                    setupCompleted = true
+                    wizardOpen = false
+                }.onFailure { error ->
+                    com.odininputmirror.data.AppLog.w("MirrorScreen", "Could not save setup completion", error)
+                    setupSaveError = "Could not save setup. Try Done again."
+                }
+            }
         }
     }
 
-    if (wizardOpen) {
-        var returningUser by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            val graph = com.odininputmirror.data.InputMirrorGraph.of(
-                appContext,
-                forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
-            )
-            returningUser = withContext(Dispatchers.IO) {
-                graph.settingsRepository.getSettings().setupCompleted
-            }
+    LaunchedEffect(Unit) {
+        if (setupCompleted != null) return@LaunchedEffect
+        val graph = com.odininputmirror.data.InputMirrorGraph.of(
+            appContext,
+            forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
+        )
+        val completed = withContext(Dispatchers.IO) {
+            graph.settingsRepository.getSettings().setupCompleted
         }
+        setupCompleted = completed
+        if (!wizardPromptChecked) {
+            wizardPromptChecked = true
+            if (!completed) wizardOpen = true
+        }
+    }
+
+    if (setupCompleted == null) {
+        if (state.unsupported) {
+            UnsupportedDeviceDialog(serviceUnresponsive = state.serviceUnresponsive)
+        }
+        return
+    }
+
+    if (wizardOpen) {
         SetupWizardScreen(
-            returningUser = returningUser,
+            returningUser = setupCompleted == true,
             autoMirrorEnabled = state.autoMirrorEnabled,
             busy = state.busy,
             onAutoMirrorChange = viewModel::toggleAutoMirrorEnabled,
@@ -113,6 +137,12 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             onFinished = { markSetupDone() },
             onSkip = { markSetupDone() },
         )
+        if (setupSaveError != null) {
+            androidx.compose.material3.Text(setupSaveError!!)
+        }
+        if (state.unsupported) {
+            UnsupportedDeviceDialog(serviceUnresponsive = state.serviceUnresponsive)
+        }
         return
     }
 
@@ -146,21 +176,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             },
         )
         return
-    }
-
-    LaunchedEffect(Unit) {
-        if (wizardPromptChecked) return@LaunchedEffect
-        wizardPromptChecked = true
-        val graph = com.odininputmirror.data.InputMirrorGraph.of(
-            appContext,
-            forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
-        )
-        val settings = withContext(Dispatchers.IO) {
-            graph.settingsRepository.getSettings()
-        }
-        if (!settings.setupCompleted) {
-            wizardOpen = true
-        }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current

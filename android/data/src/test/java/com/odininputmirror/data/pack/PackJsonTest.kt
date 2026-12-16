@@ -47,6 +47,30 @@ class PackJsonTest {
     }
 
     @Test
+    fun blankOrMissingPlatformsDefaultToMultiSystem() {
+        val missing = parseEmulatorPack(
+            JSONObject(
+                """{"id":"x","displayName":"X","packageName":"com.example.x"}""",
+            ),
+        )
+        val blank = parseEmulatorPack(
+            JSONObject(
+                """{"id":"y","displayName":"Y","packageName":"com.example.y","platforms":"  "}""",
+            ),
+        )
+        assertEquals("Multi-system", missing.platforms)
+        assertEquals("Multi-system", blank.platforms)
+    }
+
+    @Test
+    fun malformedEmulatorPackIsRejected() {
+        val thrown = runCatching {
+            parseEmulatorPack(JSONObject("""{"id":"broken"}"""))
+        }.exceptionOrNull()
+        assertTrue(thrown != null)
+    }
+
+    @Test
     fun actionCatalogAllowlistIsNonEmpty() {
         val root = JSONObject(shippedPackText("packs/hooks/actions.json"))
         val allowed = root.getJSONArray("allowedActionTypes")

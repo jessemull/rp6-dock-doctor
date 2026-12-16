@@ -20,11 +20,6 @@ interface MirrorSettingsRepository {
     fun setManualExternalController(guid: String?, name: String?, id: String? = null)
 
     /**
-     * Saves P1 as [id] into controller slots (or clears slot 0). Prefer [setControllerSlotIds].
-     */
-    fun setFavoriteExternalController(id: String?, name: String?)
-
-    /**
      * Saves the four P1–P4 stable ids (normalized to length 4; blank = empty slot).
      * When [names] is non-null it is stored in parallel (same length rules); when null, existing
      * names are realigned to the new ids (kept when the id moves or stays, cleared when vacant).
@@ -49,7 +44,6 @@ interface MirrorSettingsRepository {
 
     fun setConnectDebounceMs(ms: Long)
     fun setDisconnectDebounceMs(ms: Long)
-    fun setPadPriorityIds(ids: List<String>)
     fun setRumbleEnabled(enabled: Boolean)
     fun setRumbleStrength(strength: Int)
     fun setHookPackageNames(packages: List<String>)
