@@ -263,7 +263,7 @@ private fun ControllerSlotCard(
     val away = !empty && !row.connected
     val showPresence = !empty
     val valueLabel = when {
-        empty && !canOpenSelect -> "Connect a controller to your android device first..."
+        empty && !canOpenSelect -> "Connect a controller to your device first..."
         empty -> null
         else -> row.displayName
     }
