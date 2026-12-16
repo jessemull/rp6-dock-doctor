@@ -29,6 +29,7 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
             manualExternalName = prefs.getString(KEY_MANUAL_EXTERNAL_NAME, null),
             manualExternalId = prefs.getString(KEY_MANUAL_EXTERNAL_ID, null),
             controllerSlotIds = controllerSlotIds,
+            controllerSlotNames = readControllerSlotNames(controllerSlotIds),
             favoriteExternalId = playerOneId,
             favoriteExternalName = prefs.getString(KEY_FAVORITE_EXTERNAL_NAME, null),
             startedHideNodes = prefs.getString(KEY_STARTED_HIDE_NODES, null)
@@ -71,6 +72,21 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
             .putString(KEY_CONTROLLER_SLOT_IDS, ControllerSlots.encode(migrated))
             .apply()
         return migrated
+    }
+
+    /** Names parallel to slots; seed P1 from favoriteExternalName when the names key is missing. */
+    private fun readControllerSlotNames(ids: List<String>): List<String> {
+        if (prefs.contains(KEY_CONTROLLER_SLOT_NAMES)) {
+            return ControllerSlots.decode(prefs.getString(KEY_CONTROLLER_SLOT_NAMES, null))
+        }
+        val seeded = ControllerSlots.empty().toMutableList()
+        if (ids.getOrNull(0).orEmpty().isNotBlank()) {
+            seeded[0] = prefs.getString(KEY_FAVORITE_EXTERNAL_NAME, null).orEmpty()
+        }
+        prefs.edit()
+            .putString(KEY_CONTROLLER_SLOT_NAMES, ControllerSlots.encode(seeded))
+            .apply()
+        return seeded
     }
 
     // Records which mirror was started. The live options are deliberately NOT written back here:
@@ -151,37 +167,48 @@ class AndroidMirrorSettingsRepository(context: Context) : MirrorSettingsReposito
     }
 
     override fun setFavoriteExternalController(id: String?, name: String?) {
-        val slots = ControllerSlots.setSlot(readOrMigrateControllerSlots(), 0, id)
-            ?: return
+        val currentIds = readOrMigrateControllerSlots()
+        val currentNames = readControllerSlotNames(currentIds)
+        val (slots, slotNames) = ControllerSlots.setSlotName(
+            currentIds,
+            currentNames,
+            0,
+            id,
+            name,
+        ) ?: return
+        writeControllerSlots(slots, slotNames)
+    }
+
+    override fun setControllerSlotIds(ids: List<String>, names: List<String>?) {
+        val slots = ControllerSlots.normalize(ids)
+        val currentIds = readOrMigrateControllerSlots()
+        val currentNames = readControllerSlotNames(currentIds)
+        val slotNames = if (names != null) {
+            ControllerSlots.normalize(names).mapIndexed { index, label ->
+                if (slots[index].isBlank()) "" else label
+            }
+        } else {
+            ControllerSlots.alignNames(currentIds, currentNames, slots)
+        }
+        writeControllerSlots(slots, slotNames)
+    }
+
+    private fun writeControllerSlots(slots: List<String>, names: List<String>) {
+        val playerOne = ControllerSlots.playerOneId(slots)
+        val playerOneName = names.getOrNull(0)?.takeIf { playerOne != null && it.isNotBlank() }
         prefs.edit().apply {
             putString(KEY_CONTROLLER_SLOT_IDS, ControllerSlots.encode(slots))
-            if (id.isNullOrBlank()) {
+            putString(KEY_CONTROLLER_SLOT_NAMES, ControllerSlots.encode(names))
+            if (playerOne == null) {
                 remove(KEY_FAVORITE_EXTERNAL_ID)
                 remove(KEY_FAVORITE_EXTERNAL_NAME)
             } else {
-                putString(KEY_FAVORITE_EXTERNAL_ID, id)
-                if (name.isNullOrBlank()) {
+                putString(KEY_FAVORITE_EXTERNAL_ID, playerOne)
+                if (playerOneName == null) {
                     remove(KEY_FAVORITE_EXTERNAL_NAME)
                 } else {
-                    putString(KEY_FAVORITE_EXTERNAL_NAME, name)
+                    putString(KEY_FAVORITE_EXTERNAL_NAME, playerOneName)
                 }
-            }
-            putString(
-                KEY_PAD_PRIORITY_IDS,
-                ControllerSlots.extraIds(slots).filter { it.isNotBlank() }.joinToString("\n"),
-            )
-        }.apply()
-    }
-
-    override fun setControllerSlotIds(ids: List<String>) {
-        val slots = ControllerSlots.normalize(ids)
-        val playerOne = ControllerSlots.playerOneId(slots)
-        prefs.edit().apply {
-            putString(KEY_CONTROLLER_SLOT_IDS, ControllerSlots.encode(slots))
-            if (playerOne == null) {
-                remove(KEY_FAVORITE_EXTERNAL_ID)
-            } else {
-                putString(KEY_FAVORITE_EXTERNAL_ID, playerOne)
             }
             putString(
                 KEY_PAD_PRIORITY_IDS,

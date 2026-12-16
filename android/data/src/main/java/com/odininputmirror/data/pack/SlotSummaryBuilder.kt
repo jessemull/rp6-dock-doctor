@@ -13,7 +13,7 @@ fun buildSlotSummary(
 ): List<String> {
     val local = devices.firstOrNull { it.isInternal }
     if (local == null) {
-        return listOf("P1: waiting for built-in pad") + (2..4).map { "P$it: —" }
+        return listOf("P1: waiting for built-in controller") + (2..4).map { "P$it: —" }
     }
     val slotsConfigured = ControllerSlots.isConfigured(settings.controllerSlotIds)
     val playerOneId = ControllerSlots.playerOneId(settings.controllerSlotIds)
@@ -26,10 +26,10 @@ fun buildSlotSummary(
         manualId = if (slotsConfigured) null else settings.manualExternalId,
     )
     if (playerOne == null) {
-        val waiting = settings.favoriteExternalName?.let { "P1: waiting for $it" } ?: "P1: waiting for pad"
+        val waiting = settings.favoriteExternalName?.let { "P1: waiting for $it" } ?: "P1: waiting for controller"
         return listOf(waiting) + (2..4).map { slot ->
             val id = ControllerSlots.normalize(settings.controllerSlotIds).getOrNull(slot - 1)
-            if (!id.isNullOrBlank()) "P$slot: (away)" else "P$slot: —"
+            if (!id.isNullOrBlank()) "P$slot: (Away)" else "P$slot: —"
         }
     }
     val assignment = SlotAssigner.assign(
@@ -47,7 +47,7 @@ fun buildSlotSummary(
             devices.firstOrNull { it.path == extra.source || it.stableId == extra.sourceStableId }?.name
                 ?: extra.source
         }
-        lines += if (name != null) "P$slot: $name" else "P$slot: (empty)"
+        lines += if (name != null) "P$slot: $name" else "P$slot: (Empty)"
     }
     return lines
 }

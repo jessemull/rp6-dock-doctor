@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -62,6 +63,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * After a pad disconnects, Android often delivers a stale button KeyUp (and axis noise) onto
+     * whatever focus landed on next — commonly the Dock rail item — which Compose treats as a click
+     * and switches tabs. Ignore activation keys briefly; also clear stick/hat navigation state.
+     */
+    @Volatile
+    private var ignoreActivationUntilElapsed = 0L
+
+    private val inputDeviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = Unit
+        override fun onInputDeviceChanged(deviceId: Int) = Unit
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            ignoreActivationUntilElapsed = SystemClock.elapsedRealtime() + INPUT_REMOVE_GUARD_MS
+            handler.removeCallbacks(hatRepeat)
+            handler.removeCallbacks(scrollRunnable)
+            hatDirection = 0
+            stickY = 0f
+        }
+    }
+
     // Bluetooth only at startup. Do NOT auto-request POST_NOTIFICATIONS here: turning notifications
     // off in system settings revokes the runtime grant, and a later Activity recreate would pop the
     // system "Allow … notifications?" dialog again — including when returning from the wizard or
@@ -87,6 +108,30 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        MirrorStateStore.setUiVisible(true)
+        val inputManager = getSystemService(INPUT_SERVICE) as InputManager
+        inputManager.registerInputDeviceListener(inputDeviceListener, handler)
+    }
+
+    override fun onStop() {
+        val inputManager = getSystemService(INPUT_SERVICE) as InputManager
+        inputManager.unregisterInputDeviceListener(inputDeviceListener)
+        super.onStop()
+        MirrorStateStore.setUiVisible(false)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP &&
+            SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed &&
+            isActivationKey(event.keyCode)
+        ) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     private fun requestStartupPermissionsIfNeeded() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
@@ -109,6 +154,8 @@ class MainActivity : ComponentActivity() {
             // While a text field owns focus / IME, do not inject D-pad focus walks or free-scroll —
             // those steal the caret and dismiss editing on Retroid. Scroll still works via touch.
             if (suppressFocusAnchor) return true
+            // Drop stick/hat noise right after a pad disappears (same window as activation guard).
+            if (SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed) return true
             handleStickScroll(event.getAxisValue(MotionEvent.AXIS_RZ))
             handleFocusNav(event)
             return true
@@ -179,19 +226,6 @@ class MainActivity : ComponentActivity() {
         if (hasFocus && !suppressFocusAnchor) onWindowFocused?.invoke()
     }
 
-    // Tell the supervisor whether the device list is being watched. Visible (started) → it keeps
-    // enumerating controllers so the UI stays live; hidden (stopped) → undocked, it can skip that
-    // privileged PServer call. onStart/onStop (not onResume/onPause) so a transient dialog or the
-    // recents overlay doesn't blank the list.
-    override fun onStart() {
-        super.onStart()
-        MirrorStateStore.setUiVisible(true)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        MirrorStateStore.setUiVisible(false)
-    }
 
     override fun onPause() {
         super.onPause()
@@ -211,5 +245,16 @@ class MainActivity : ComponentActivity() {
         private const val SCROLL_FRAME_MS = 16L
         private const val HAT_INITIAL_MS = 350L
         private const val HAT_REPEAT_MS = 140L
+        private const val INPUT_REMOVE_GUARD_MS = 400L
+
+        private fun isActivationKey(keyCode: Int): Boolean = when (keyCode) {
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_BUTTON_B,
+            KeyEvent.KEYCODE_SPACE,
+            -> true
+            else -> false
+        }
     }
 }

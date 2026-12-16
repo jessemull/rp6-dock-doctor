@@ -109,26 +109,26 @@ internal fun DockPane(
         else -> StatusItem("Mirror", "Standby", StatusTone.Wait)
     }
     val padsItem = when {
-        mirror.enabled -> StatusItem("Pads", "Ready", StatusTone.Good)
-        mirror.localDevice == null -> StatusItem("Pads", "Need Built-In", StatusTone.Wait)
-        mirror.externalDevice == null -> StatusItem("Pads", "Need External", StatusTone.Wait)
-        mirror.restartWaiting -> StatusItem("Pads", "Starting…", StatusTone.Wait)
-        else -> StatusItem("Pads", "Ready", StatusTone.Good)
+        mirror.enabled -> StatusItem("Controllers", "Ready", StatusTone.Good)
+        mirror.localDevice == null -> StatusItem("Controllers", "Need Built-In", StatusTone.Wait)
+        mirror.externalDevice == null -> StatusItem("Controllers", "Need External", StatusTone.Wait)
+        mirror.restartWaiting -> StatusItem("Controllers", "Starting…", StatusTone.Wait)
+        else -> StatusItem("Controllers", "Ready", StatusTone.Good)
     }
     val statusHint = when {
         mirror.loading -> "Scanning for controllers…"
         !dockPad.masterEnabled -> "Turn on enable dock doctor to run."
         mirror.enabled -> null
         mirror.restartWaiting -> "Mirror will start automatically."
-        mirror.localDevice == null -> "Connect or wake the built-in pad."
-        mirror.externalDevice == null -> "Assign or connect an external pad."
+        mirror.localDevice == null -> "Connect or wake the built-in controller."
+        mirror.externalDevice == null -> "Assign or connect an external controller."
         !mirror.autoMirrorEnabled -> "Turn on automatic mirror to start when docked."
         !mirror.docked -> "Dock to an external display when you are ready."
         else -> null
     }
 
     PaneColumn {
-        SectionHeader("Setup", "First-run walkthrough for docking, notifications, and pads.")
+        SectionHeader("Setup", "First-run walkthrough for docking, notifications, and controllers.")
         ActionRow(
             title = "Dock Doctor Setup",
             description = "Re-open the guided setup anytime.",
@@ -147,13 +147,13 @@ internal fun DockPane(
         )
         SettingRow(
             title = "Automatic Mirror",
-            description = "Start mirroring when docked and pads are ready.",
+            description = "Start mirroring when docked and controllers are ready.",
             checked = mirror.autoMirrorEnabled,
             enabled = !mirror.busy && dockPad.masterEnabled,
             onCheckedChange = onAutoMirror,
         )
         SettingRow(
-            title = "TV Pad Mode",
+            title = "TV Controller Mode",
             description = "On uses the TV layout when docked. Off keeps handheld.",
             checked = preferTv,
             enabled = dockPad.masterEnabled && !mirror.busy,
@@ -172,7 +172,7 @@ internal fun GesturesPane(
     onVirtualMouse: (Boolean) -> Unit,
 ) {
     PaneColumn {
-        SectionHeader("Gestures", "Shortcuts on the mirrored pad while mirroring is running.")
+        SectionHeader("Gestures", "Shortcuts on the mirrored controller while mirroring is running.")
         SettingRow(
             title = "Home As Back",
             description = "External home is used as a back button.",
@@ -231,7 +231,7 @@ internal fun ExtrasPane(
 private fun extrasCopy(id: String, fallbackLabel: String, fallbackDescription: String): Pair<String, String> =
     when (id) {
         "gamepad_takeover" ->
-            "Gamepad Takeover" to "Use external pads on TV instead of the built-in controls."
+            "Gamepad Takeover" to "Use external controllers on TV instead of the built-in controls."
         "tv_landscape" ->
             "Landscape Mode" to "Enabled when docked, restored when undocked."
         "handheld_screen_dim" ->
@@ -252,7 +252,7 @@ internal fun EmulatorsPane(
     PaneColumn {
         SectionHeader(
             "Emulators",
-            "Restart chosen emulators when you dock or undock so they pick up the new pad layout. On force-stops the app. Off leaves it alone.",
+            "Restart chosen emulators when you dock or undock so they pick up the new controller layout. On force-stops the app. Off leaves it alone.",
         )
         if (dockPad.installedEmulators.isEmpty()) {
             QuietStatus("No known emulators installed.")
@@ -559,19 +559,19 @@ internal fun SettingsPane(
     val notifAllowed = notifications == SettingsNotificationState.Allowed
 
     PaneColumn {
-        SectionHeader("Controls", "Mapping and built-in pad detection.")
+        SectionHeader("Controls", "Mapping and built-in controller detection.")
         ActionRow(
             title = "Map Controls",
             description = if (canMap) {
-                "Change button mapping for the assigned pad."
+                "Change button mapping for the assigned controller."
             } else {
-                "Please assign a pad first using the controllers tab."
+                "Please assign a controller first using the Controllers tab."
             },
         ) {
             RowAction("Set Up", onClick = onOpenMapping, enabled = canMap, accent = true)
         }
         ActionRow(
-            title = "Built-In Pad",
+            title = "Built-In Controller",
             description = if (mirror.autoMirrorEnabled) {
                 "Turn off automatic mirror on the dock tab first."
             } else {
@@ -581,10 +581,10 @@ internal fun SettingsPane(
             RowAction("Choose", onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
         }
 
-        SectionHeader("Rumble", "Vibration while mirroring to the TV pad.")
+        SectionHeader("Rumble", "Vibration while mirroring to the TV controller.")
         SettingRow(
             title = "Forward Rumble",
-            description = "Send vibration to the external pad while mirroring.",
+            description = "Send vibration to the external controller while mirroring.",
             checked = dockPad.rumbleEnabled,
             enabled = dockPad.masterEnabled,
             onCheckedChange = settingsViewModel::setRumbleEnabled,
@@ -601,7 +601,7 @@ internal fun SettingsPane(
         ActionRow(
             title = "Test Rumble",
             description = if (canTestRumble) {
-                "Send a short pulse to the source pad."
+                "Send a short pulse to the source controller."
             } else if (!rumblePrefOn) {
                 "Turn on forward rumble first."
             } else if (!mirror.enabled) {

@@ -47,4 +47,29 @@ class ControllerSlotsTest {
         assertTrue(ControllerSlots.isConfigured(slots))
         assertEquals("p1", ControllerSlots.playerOneId(slots))
     }
+
+    @Test
+    fun setSlotNameStoresLabelAndClearsVacated() {
+        val (ids, names) = ControllerSlots.setSlotName(
+            listOf("a", "b", "", ""),
+            listOf("Alpha", "Bravo", "", ""),
+            2,
+            "a",
+            "Alpha",
+        )!!
+        assertEquals(listOf("", "b", "a", ""), ids)
+        assertEquals(listOf("", "Bravo", "Alpha", ""), names)
+    }
+
+    @Test
+    fun alignNamesFollowsMovedIds() {
+        assertEquals(
+            listOf("Bravo", "Alpha", "", ""),
+            ControllerSlots.alignNames(
+                oldIds = listOf("a", "b", "", ""),
+                oldNames = listOf("Alpha", "Bravo", "", ""),
+                newIds = listOf("b", "a", "", ""),
+            ),
+        )
+    }
 }

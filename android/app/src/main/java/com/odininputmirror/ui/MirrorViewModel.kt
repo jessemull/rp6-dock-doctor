@@ -182,7 +182,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
         mappingWizard.close()
         remapEditor.reload()
         controllerTest.resume()
-        controllerTest.say(if (changed) "Saved. Try it: the pad lights up with the new mapping." else "Nothing was pressed, so nothing changed.")
+        controllerTest.say(if (changed) "Saved. Try it: the controller lights up with the new mapping." else "Nothing was pressed, so nothing changed.")
     }
 
     /**

@@ -111,10 +111,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             busy = state.busy,
             onMasterChange = settingsViewModel::setMasterEnabled,
             onAutoMirrorChange = viewModel::toggleAutoMirrorEnabled,
-            onOpenPlayers = {
-                wizardOpen = false
-                railTab = RailTab.Controllers.name
-            },
+            controllersViewModel = controllersViewModel,
             onFinished = { markSetupDone() },
             onSkip = { markSetupDone() },
         )
@@ -190,7 +187,14 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     // (suppressFocusAnchor) so IME open/close does not yank focus back to the rail.
     DisposableEffect(context, anchorFocus) {
         val activity = context.findMainActivity()
-        activity?.onWindowFocused = { anchorFocus() }
+        // Only seed the rail when the pane has no focus. Re-anchoring on every window-focus flicker
+        // (common when a Bluetooth pad disconnects) yanks focus out of Controllers onto the rail,
+        // where a stale button KeyUp can activate Dock.
+        activity?.onWindowFocused = {
+            if (!screenHasFocus) {
+                anchorFocus()
+            }
+        }
         onDispose { activity?.onWindowFocused = null }
     }
     val editorOpen = wizardState.open || remapState.open || testState.open

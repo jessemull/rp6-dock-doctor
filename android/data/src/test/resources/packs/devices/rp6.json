@@ -117,7 +117,7 @@
     {
       "type": "notify",
       "title": "Dock Doctor",
-      "text": "TV pad mode — mirroring external controllers to the handheld."
+      "text": "TV controller mode — mirroring external controllers to the handheld."
     }
   ],
   "undockHooks": [
