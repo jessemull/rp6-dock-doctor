@@ -9,8 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +88,9 @@ fun SetupWizardScreen(
     onFinished: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    var step by remember { mutableIntStateOf(0) }
+    // Saveable: returning from system notification settings can recreate the Activity; plain
+    // remember would drop you back on Welcome while wizardOpen itself survives.
+    var step by rememberSaveable { mutableIntStateOf(0) }
     BackHandler {
         if (step > 0) step-- else onSkip()
     }
@@ -106,7 +107,6 @@ fun SetupWizardScreen(
     val context = LocalContext.current
     var notifState by remember { mutableStateOf<WizardNotifState?>(null) }
     var notifRead by remember { mutableIntStateOf(0) }
-    var askedNotif by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -117,12 +117,6 @@ fun SetupWizardScreen(
     }
     LaunchedEffect(notifRead) {
         notifState = withContext(Dispatchers.IO) { readWizardNotifState(context) }
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) {
-        askedNotif = true
-        notifRead++
     }
 
     val scroll = rememberScrollState()
@@ -166,20 +160,31 @@ fun SetupWizardScreen(
                 .fillMaxWidth()
                 .verticalScroll(scroll),
         ) {
-            Text(
-                titles[step],
-                color = Palette.textPrimary,
-                style = TextStyle(
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 26.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both,
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    titles[step],
+                    color = Palette.textPrimary,
+                    style = TextStyle(
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 26.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both,
+                        ),
                     ),
-                ),
-            )
+                )
+                if (step == 1) {
+                    WizardNotifBadge(
+                        state = notifState,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                    )
+                }
+            }
             Text(
                 "Step ${step + 1} of $stepCount",
                 color = Palette.textMuted,
@@ -193,26 +198,20 @@ fun SetupWizardScreen(
                         trim = LineHeightStyle.Trim.Both,
                     ),
                 ),
-                modifier = Modifier.offset(y = (-2).dp),
+                modifier = Modifier.offset(
+                    y = with(LocalDensity.current) { (-2).dp + 1.toDp() },
+                ),
             )
             Spacer(
                 Modifier.height(
-                    with(LocalDensity.current) { (10.dp.toPx() - 2f).coerceAtLeast(0f).toDp() },
+                    with(LocalDensity.current) { (10.dp.toPx() - 2f + 1f).coerceAtLeast(0f).toDp() },
                 ),
             )
 
             when (step) {
-                0 -> WelcomeStep(returningUser = returningUser)
+                0 -> WelcomeStep()
                 1 -> NotificationsStep(
                     state = notifState,
-                    askedThisVisit = askedNotif,
-                    onAllow = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            notifRead++
-                        }
-                    },
                     onOpenSettings = { openWizardNotifSettings(context) },
                 )
                 2 -> AutomaticMirrorStep(
@@ -279,13 +278,11 @@ private fun WizardProgressDots(step: Int, total: Int, modifier: Modifier = Modif
 }
 
 @Composable
-private fun WelcomeStep(returningUser: Boolean) {
+private fun WelcomeStep() {
     Text(
-        if (returningUser) {
-            "Quick pass through the dock essentials. Change only what you need."
-        } else {
-            "TV-pad play when you dock. Mode swap, mirroring, and your pads, then it stays out of the way."
-        },
+        "Dock a display and keep playing like a console. Dock Doctor handles mode swap, " +
+            "mirroring, gestures, and optional dock extras. Assign your controllers once and " +
+            "auto-connect on dock.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
         lineHeight = 21.sp,
@@ -315,60 +312,24 @@ private fun WelcomeStep(returningUser: Boolean) {
 @Composable
 private fun NotificationsStep(
     state: WizardNotifState?,
-    askedThisVisit: Boolean,
-    onAllow: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Text(
-        "Dock Doctor posts a quiet status notification while the mirror supervisor runs. Without it, only that status line is hidden. Dock and undock still work.",
+        "Dock Doctor uses a status notification to tell you when the mirror is waiting, active, or failed.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
         lineHeight = 21.sp,
     )
     Spacer(Modifier.height(16.dp))
-    WizardCard {
-        Text("Status", color = Palette.textMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            when (state) {
-                null -> "Checking…"
-                WizardNotifState.Allowed -> "Allowed"
-                WizardNotifState.NotGranted -> "Not allowed yet"
-                WizardNotifState.TurnedOff -> "Turned off in system settings"
-            },
-            color = when (state) {
-                WizardNotifState.Allowed -> Palette.statusGood
-                WizardNotifState.TurnedOff -> Palette.statusWait
-                WizardNotifState.NotGranted -> Palette.statusWait
-                null -> Palette.textMuted
-            },
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (state == WizardNotifState.NotGranted || state == null) {
-                SettingsButton("Allow Notifications", Palette.accentSoft, onAllow)
-            }
-            SettingsButton(
-                "Notification Settings",
-                if (state == WizardNotifState.Allowed) Palette.surface else Palette.accentSoft,
-                onOpenSettings,
-            )
-        }
-        if (state == WizardNotifState.NotGranted && askedThisVisit) {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "Android may stop prompting after a refusal. Use Notification Settings if nothing appeared.",
-                color = Palette.textMuted,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-            )
-        }
+    val buttonLabel = if (state == WizardNotifState.Allowed) {
+        "Disable Notifications"
+    } else {
+        "Enable Notifications"
     }
+    SettingsButton(buttonLabel, Palette.accentSoft, onOpenSettings)
     Spacer(Modifier.height(12.dp))
     Text(
-        "You can change this later under Settings.",
+        "Or tap Next to continue without them.",
         color = Palette.textMuted,
         fontSize = 13.sp,
     )
@@ -512,6 +473,38 @@ private fun dockToSetupLine(before: String, after: String) = buildAnnotatedStrin
         append("→")
     }
     append(after)
+}
+
+@Composable
+private fun WizardNotifBadge(
+    state: WizardNotifState?,
+    modifier: Modifier = Modifier,
+) {
+    val (label, tone) = when (state) {
+        null -> "Checking…" to StatusTone.Off
+        WizardNotifState.Allowed -> "Allowed" to StatusTone.Good
+        WizardNotifState.NotGranted -> "Not Allowed" to StatusTone.Wait
+        WizardNotifState.TurnedOff -> "Turned Off" to StatusTone.Wait
+    }
+    val (toneColor, toneSoft) = when (tone) {
+        StatusTone.Good -> Palette.statusGood to Palette.statusGoodSoft
+        StatusTone.Wait -> Palette.statusWait to Palette.statusWaitSoft
+        StatusTone.Bad -> Palette.statusBad to Palette.statusBadSoft
+        StatusTone.Off -> Palette.statusOff to Palette.statusOffSoft
+    }
+    Text(
+        label,
+        color = toneColor,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 11.sp,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(toneSoft.copy(alpha = 0.55f))
+            .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }
 
 private enum class WizardNotifState { Allowed, NotGranted, TurnedOff }

@@ -62,10 +62,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Asked for once, never insisted on. Denials cost the status notification and/or pad
-    // auto-connect after reboot — the rest of the app still runs — so there is no prompt to
-    // re-raise and no reason to block the UI on the answer. A Bluetooth denial is said out loud:
-    // notification denial is already visible on the settings screen, and this one is not.
+    // Bluetooth only at startup. Do NOT auto-request POST_NOTIFICATIONS here: turning notifications
+    // off in system settings revokes the runtime grant, and a later Activity recreate would pop the
+    // system "Allow … notifications?" dialog again — including when returning from the wizard or
+    // Settings toggle. Notifications are opted into via Setup / Settings (settings screen or Allow).
+    // A Bluetooth denial is said out loud; notification state is already visible in those UIs.
     private val requestStartupPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
             if (granted[Manifest.permission.BLUETOOTH_CONNECT] == false) {
@@ -87,20 +88,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestStartupPermissionsIfNeeded() {
-        val needed = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            needed += Manifest.permission.POST_NOTIFICATIONS
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
+            return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
-        ) {
-            needed += Manifest.permission.BLUETOOTH_CONNECT
-        }
-        if (needed.isNotEmpty()) {
-            requestStartupPermissions.launch(needed.toTypedArray())
-        }
+        requestStartupPermissions.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
     }
 
     // Make the app fully gamepad-drivable, the way a handheld user expects:
