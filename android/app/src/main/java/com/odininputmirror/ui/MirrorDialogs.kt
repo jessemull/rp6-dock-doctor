@@ -51,7 +51,7 @@ internal fun UnsupportedDeviceDialog(serviceUnresponsive: Boolean) {
                 .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
                 .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
-            Text("Unsupported device", color = Palette.danger, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Unsupported Device", color = Palette.danger, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(12.dp))
             Text(
                 if (serviceUnresponsive) {
@@ -106,7 +106,7 @@ internal fun ControllerPicker(
                     .heightIn(max = 280.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                PickerOption(name = "Automatic (detect)", selected = selectedGuid == null) { onSelect(null) }
+                PickerOption(name = "Automatic (Detect)", selected = selectedGuid == null) { onSelect(null) }
                 if (devices.isEmpty()) {
                     Text(
                         emptyMessage,

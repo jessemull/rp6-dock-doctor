@@ -17,7 +17,6 @@ import com.odininputmirror.domain.usecase.GetMirrorStatusUseCase
 import com.odininputmirror.domain.usecase.ResolveAutoMirrorDecisionUseCase
 import com.odininputmirror.domain.usecase.SetAutoMirrorEnabledUseCase
 import com.odininputmirror.domain.usecase.SetComboHoldKillAppEnabledUseCase
-import com.odininputmirror.domain.usecase.SetFavoriteExternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetHomeAsBackEnabledUseCase
 import com.odininputmirror.domain.usecase.SetManualExternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetManualInternalControllerUseCase
@@ -34,7 +33,9 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
     // The mirror runs entirely through the stock firmware's PServerBinder service (no root). On a
     // device that doesn't ship it, [isSupportedDevice] is false and the app surfaces that instead
     // of running.
-    private val shell: MirrorShell = PServerShell(appContext)
+    private val shell: MirrorShell = PServerShell(appContext).also { pserverShell ->
+        Thread({ pserverShell.sweepReadStaging() }, "pserver-staging-sweep").start()
+    }
 
     /** True when this device ships the PServerBinder service the mirror needs. */
     val isSupportedDevice: Boolean get() = shell.isAvailable
@@ -129,7 +130,6 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
     val setAutoMirrorEnabled = SetAutoMirrorEnabledUseCase(settingsRepository)
     val setManualInternalController = SetManualInternalControllerUseCase(settingsRepository)
     val setManualExternalController = SetManualExternalControllerUseCase(settingsRepository)
-    val setFavoriteExternalController = SetFavoriteExternalControllerUseCase(settingsRepository)
     val resolveAutoMirrorDecision = ResolveAutoMirrorDecisionUseCase()
 
     val packLoader = PackLoader(appContext)

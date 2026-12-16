@@ -6,13 +6,7 @@ import android.content.Intent
 import android.os.Build
 import com.odininputmirror.data.AppLog
 
-/**
- * Starts the supervisor after boot. The supervisor itself decides whether a dock is present.
- *
- * DEVICE-CHECK: .cursor/review/criteria/device.md (DEV-05). Reboot with a pad on and confirm the
- * supervisor is running without opening the app. A start failure is in the diagnostics log.
- * Not hosted by a JVM test.
- */
+/** Starts the supervisor after boot. The supervisor itself decides whether a dock is present. */
 class InputMirrorBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) {

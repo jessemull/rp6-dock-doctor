@@ -12,8 +12,8 @@ import kotlin.concurrent.withLock
  * Two properties of the service shape this implementation (both validated on-device):
  *  - It cannot service overlapping transacts, so every call is serialized behind [lock].
  *  - It returns only the FIRST line of a command's stdout and no exit code. [exec] therefore
- *    discards the reply, and [read] stages the command's full output through a world-readable
- *    file that the app reads back.
+ *    discards the reply, and [read] stages the command's full output through an app-owned
+ *    file that only this process can read.
  *
  * Daemon launches go through [launchDaemon], never through [exec] with a trailing `&`: a directly
  * backgrounded child is SIGHUP'd when the transact returns, and so is a `setsid` session leader.
@@ -25,6 +25,7 @@ internal class PServerShell(
     // On-device reads stage under /data/local/tmp (app filesDir redirects have returned ENOENT
     // after a successful transact). Tests inject [filesDir] so the JVM never needs that path.
     private val readStagingDir: File = File("/data/local/tmp"),
+    private val appUid: Int = android.os.Process.myUid(),
 ) : MirrorShell {
     constructor(context: Context, pserver: PServerTransactor = PServerExec.shared) : this(
         filesDir = context.applicationContext.filesDir,
@@ -53,14 +54,15 @@ internal class PServerShell(
         // which reads back as "".
         // Stage under /data/local/tmp: app filesDir redirects have failed on-device (transact OK,
         // then ENOENT on readback), which made Controllers stay empty and blocked mirror start.
-        val out = File(readStagingDir, "dockpadswap_pserver_${readSeq.incrementAndGet()}.out")
+        val out = File(readStagingDir, "$STAGING_PREFIX${readSeq.incrementAndGet()}$STAGING_SUFFIX")
         val outQ = out.absolutePath.shellQuote()
         return try {
             // Redirect the real output to a file (dodging the first-line-only reply) and make it
             // app-readable. The command runs in a subshell so the redirect captures ALL of its
             // output, not just its last simple command. No exit code is available; an empty file
-            // means the command produced nothing. 644: the app only ever READS this file back.
-            if (!transact("($command) > $outQ 2>/dev/null; chmod 666 $outQ")) {
+            // means the command produced nothing. The app uid owns the file so it can read it.
+            // /data/local/tmp is not writable by the app, so unlink has to run as root.
+            if (!transact("($command) > $outQ 2>/dev/null; chown $appUid $outQ; chmod 600 $outQ")) {
                 ""
             } else {
                 runCatching { out.readText() }
@@ -68,8 +70,22 @@ internal class PServerShell(
                     .getOrDefault("")
             }
         } finally {
-            // chmod 666 above so the app uid can unlink even if root created the file.
+            transact("rm -f $outQ")
             out.delete()
+        }
+    }
+
+    /**
+     * Remove leftover staging files from a previous process. The app cannot list or unlink
+     * `/data/local/tmp`, so the sweep runs as root. Call from a background thread.
+     */
+    override fun sweepReadStaging() {
+        val dirQ = readStagingDir.absolutePath.shellQuote()
+        transact("rm -f $dirQ/$STAGING_PREFIX*$STAGING_SUFFIX")
+        readStagingDir.listFiles { file ->
+            file.name.startsWith(STAGING_PREFIX) && file.name.endsWith(STAGING_SUFFIX)
+        }?.forEach { leftover ->
+            leftover.delete()
         }
     }
 
@@ -122,6 +138,8 @@ internal class PServerShell(
     private companion object {
         const val TAG = "PServerShell"
         const val DAEMON_SCRIPT = "pserver_daemon.sh"
+        const val STAGING_PREFIX = "dockpadswap_pserver_"
+        const val STAGING_SUFFIX = ".out"
         // PServerBinder cannot handle concurrent transacts; serialize all callers process-wide.
         val lock = ReentrantLock()
         // Monotonic suffix for per-call read staging files (unique within the process).

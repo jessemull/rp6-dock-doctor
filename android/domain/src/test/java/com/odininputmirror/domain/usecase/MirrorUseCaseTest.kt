@@ -816,6 +816,50 @@ class MirrorUseCaseTest {
     // -- favourite ---------------------------------------------------------------
 
     @Test
+    fun emptyPlayerOneAutoPicksAPadNotReservedForControllerTwo() {
+        val unlisted = externalController(path = "/dev/input/event9", stableId = "uniq/aa")
+        val extra = externalController(path = "/dev/input/event11", controllerNumber = 3, stableId = "uniq/bb")
+
+        val decision = ResolveAutoMirrorDecisionUseCase()(
+            dockActive = true,
+            devices = listOf(localController(), unlisted, extra),
+            settings = MirrorSettings(controllerSlotIds = listOf("", "uniq/bb", "", "")),
+            mirrorRunning = false,
+        )
+
+        assertEquals(
+            AutoMirrorDecision.Start(
+                mirrorRequest(
+                    source = "/dev/input/event9",
+                    extraPads = listOf(
+                        ExtraPadSlot(
+                            slot = 2,
+                            source = "/dev/input/event11",
+                            sourceGuid = "external-guid",
+                            sourceStableId = "uniq/bb",
+                        ),
+                    ),
+                ),
+            ),
+            decision,
+        )
+    }
+
+    @Test
+    fun assignedPlayerOneDoesNotFallBackToAnotherPad() {
+        val other = externalController(path = "/dev/input/event9", stableId = "uniq/aa")
+
+        val decision = ResolveAutoMirrorDecisionUseCase()(
+            dockActive = true,
+            devices = listOf(localController(), other),
+            settings = MirrorSettings(controllerSlotIds = listOf("uniq/missing", "", "", "")),
+            mirrorRunning = false,
+        )
+
+        assertEquals(AutoMirrorDecision.WaitingForExternalController, decision)
+    }
+
+    @Test
     fun favoriteIsMirroredOverTheFirstConnectedPadOfTheSameModel() {
         val first = externalController(path = "/dev/input/event9", stableId = "pad/uniq/aa")
         val favorite = externalController(path = "/dev/input/event11", controllerNumber = 3, stableId = "pad/uniq/bb")
@@ -882,7 +926,27 @@ class MirrorUseCaseTest {
         val decision = ResolveAutoMirrorDecisionUseCase()(
             dockActive = true,
             devices = listOf(localController(), externalController(stableId = "other")),
-            settings = restartableSettings().copy(favoriteExternalId = "favorite"),
+            settings = restartableSettings().copy(
+                controllerSlotIds = listOf("favorite", "", "", ""),
+                favoriteExternalId = "favorite",
+            ),
+            mirrorRunning = true,
+        )
+
+        assertEquals(AutoMirrorDecision.StopForSourceChange, decision)
+    }
+
+    @Test
+    fun aRunningMirrorStopsWhenTheOnlyPadIsReservedForControllerTwo() {
+        val reserved = externalController(path = "/dev/input/event9", stableId = "uniq/bb")
+
+        val decision = ResolveAutoMirrorDecisionUseCase()(
+            dockActive = true,
+            devices = listOf(localController(), reserved),
+            settings = restartableSettings().copy(
+                controllerSlotIds = listOf("", "uniq/bb", "", ""),
+                source = "/dev/input/event9",
+            ),
             mirrorRunning = true,
         )
 
@@ -1212,8 +1276,43 @@ private class FakeMirrorSettingsRepository(
         state = state.copy(manualExternalGuid = guid, manualExternalName = name, manualExternalId = id)
     }
 
-    override fun setFavoriteExternalController(id: String?, name: String?) {
-        state = state.copy(favoriteExternalId = id, favoriteExternalName = name)
+    override fun setControllerSlotIds(ids: List<String>, names: List<String>?) {
+        val slots = com.odininputmirror.domain.model.ControllerSlots.normalize(ids)
+        val slotNames = if (names != null) {
+            com.odininputmirror.domain.model.ControllerSlots.normalize(names).mapIndexed { index, label ->
+                if (slots[index].isBlank()) "" else label
+            }
+        } else {
+            com.odininputmirror.domain.model.ControllerSlots.alignNames(
+                state.controllerSlotIds,
+                state.controllerSlotNames,
+                slots,
+            )
+        }
+        val playerOne = com.odininputmirror.domain.model.ControllerSlots.playerOneId(slots)
+        state = state.copy(
+            controllerSlotIds = slots,
+            controllerSlotNames = slotNames,
+            favoriteExternalId = playerOne,
+            favoriteExternalName = slotNames.getOrNull(0)?.takeIf { playerOne != null && it.isNotBlank() },
+            padPriorityIds = com.odininputmirror.domain.model.ControllerSlots.extraIds(slots)
+                .filter { it.isNotBlank() },
+            manualExternalGuid = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
+                null
+            } else {
+                state.manualExternalGuid
+            },
+            manualExternalName = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
+                null
+            } else {
+                state.manualExternalName
+            },
+            manualExternalId = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
+                null
+            } else {
+                state.manualExternalId
+            },
+        )
     }
 
     override fun setMasterEnabled(enabled: Boolean) {
@@ -1224,20 +1323,12 @@ private class FakeMirrorSettingsRepository(
         state = state.copy(manualModeOverride = mode)
     }
 
-    override fun clearManualModeOverride() {
-        state = state.copy(manualModeOverride = null)
-    }
-
     override fun setConnectDebounceMs(ms: Long) {
         state = state.copy(connectDebounceMs = ms)
     }
 
     override fun setDisconnectDebounceMs(ms: Long) {
         state = state.copy(disconnectDebounceMs = ms)
-    }
-
-    override fun setPadPriorityIds(ids: List<String>) {
-        state = state.copy(padPriorityIds = ids)
     }
 
     override fun setRumbleEnabled(enabled: Boolean) {
@@ -1258,6 +1349,10 @@ private class FakeMirrorSettingsRepository(
 
     override fun setEnabledSystemExtraIds(ids: List<String>) {
         state = state.copy(enabledSystemExtraIds = ids)
+    }
+
+    override fun setSetupCompleted(completed: Boolean) {
+        state = state.copy(setupCompleted = completed)
     }
 }
 

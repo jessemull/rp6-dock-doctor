@@ -1,11 +1,11 @@
-# Dock Pad Swap
+# Dock Doctor
 
 **Dock your Retroid Pocket 6, pick up Bluetooth pads, and play — including local multiplayer — without remapping every emulator.**
 
 Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL-2.0), extended for RP6 with:
 
 - Auto swap when an external display connects / disconnects
-- Manual TV-pad / Handheld toggle (notification, Quick Settings tile, and Settings)
+- Manual TV-pad / Handheld toggle (notification, Quick Settings tile, and Dock tab)
 - Players 1–4 (P1 mirrored onto the built-in pad; P2–P4 as stable virtual pads)
 - Rumble on the daemon control fifo is a stub (parsed and logged; no `EV_FF` upload). The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
 - Allowlisted emulator restart hooks and optional Retroid system extras
@@ -23,7 +23,7 @@ It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after u
 
 ## Bluetooth reconnect (important)
 
-While docked with automatic mirror on, if **every** configured pad (favourite, manual pick, or priority list) is fully HID-disconnected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). If at least one configured pad is still connected, it does **not** bounce — leaving another allowlisted pad powered off must not drop the live one. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most a few bounces per boot. Turn off the master switch or automatic mirror to disable this.
+While docked with automatic mirror on, if **every** Controllers-assigned pad is fully HID-disconnected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). If at least one allowlisted pad is still connected, it does **not** bounce. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most a few bounces per boot. Turn off the master switch or automatic mirror to disable this.
 
 ## What runs as root (PServer)
 
@@ -44,8 +44,9 @@ Nothing else is sent as free-form shell from pack JSON.
 ## Install
 
 1. Download the APK from [Releases](../../releases).
-2. Install, open once, allow notifications, turn on automatic mirror.
-3. In Settings, optionally pin a **Favorite** external pad (locks P1), **manually pick** which pad mirrors when no favourite is set, order **P2–P4** in pad priority, and enable emulator restart hooks.
+2. Install, open once, allow notifications.
+3. Run **Dock Doctor setup** from Dock (or complete the first-launch wizard): assign Controller 1–4. Assigned Controllers 2–4 are the only extras used. If Controller 1 is empty, the first connected pad that is not reserved for Controllers 2–4 becomes Player 1. Clearing every slot returns to using any connected pad.
+4. Dock + HDMI; assigned pads take their slots. Optionally enable emulator restart hooks on the Emulators tab.
 
 ## Development
 
@@ -65,7 +66,7 @@ adb shell am start -n com.jessemull.dockpadswap/com.odininputmirror.MainActivity
 
 Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](docs/TECHNICAL.md). Product roadmap (setup wizard / UI): [docs/ROADMAP.md](docs/ROADMAP.md).
 
-Release: push a `v*` tag. GitHub Actions signs the APK from environment secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` (or from AWS Secrets Manager when repository variable `AWS_ROLE_ARN` is set — see [infra/README.md](infra/README.md)), then checks the signer against `ANDROID_CERT_SHA256` (colon-separated or bare hex). Published cert SHA-256: `A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14`. Pull requests run [.github/workflows/ci.yml](.github/workflows/ci.yml). Dependabot is enabled on the repository for dependency updates.
+Release: push a `v*` tag. GitHub Actions assumes the AWS OIDC role in repository variable `AWS_ROLE_ARN`, reads the keystore from Secrets Manager (see [infra/README.md](infra/README.md)), then checks the signer against `ANDROID_CERT_SHA256` (colon-separated or bare hex). Published cert SHA-256: `A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14`. Pull requests run [.github/workflows/ci.yml](.github/workflows/ci.yml). Dependabot is enabled on the repository for dependency updates.
 
 ## License
 

@@ -33,11 +33,18 @@ data class MirrorSettings(
     // actually adopted in its heartbeat, so comparing the two says whether a toggle has taken
     // effect — which is what lets a settings change reach the daemon without restarting it.
     val configGeneration: Long = 0L,
-    // The favourite external controller's [ControllerDevice.stableId]. While set, it is the only
-    // player-1 source: if it is away the mirror stops instead of taking another pad as P1. Other
-    // connected pads are still assigned to P2–P4 once this favourite is player 1. Null: no favourite.
+    // P1–P4 [ControllerDevice.stableId] values (exactly four; "" = empty). Source of truth for
+    // assignment and BT allowlist after Controllers setup. Assigned Controllers 2–4 stay a hard
+    // allowlist. An empty Controller 1 auto-picks a connected pad that is not reserved for those
+    // extras. Clearing every slot returns to discovery.
+    val controllerSlotIds: List<String> = ControllerSlots.empty(),
+    // Friendly names parallel to [controllerSlotIds] so an assigned pad still shows its label while
+    // away (offline). Blank when the slot is empty or the name was never recorded.
+    val controllerSlotNames: List<String> = ControllerSlots.empty(),
+    // Derived / legacy: P1 id from controllerSlotIds[0] (or pre-migration favourite). Prefer slots.
     val favoriteExternalId: String? = null,
-    // Its name, so the card can still say which pad it is waiting for while that pad is away.
+    // Display name for P1 while that pad is away (Controllers / home waiting copy).
+    // Kept in sync with controllerSlotNames[0] when slots are written.
     val favoriteExternalName: String? = null,
     // The nodes the running mirror was told to hide. A mirror on the right pad but hiding the wrong
     // set (the firmware twinned or untwinned it meanwhile) still has to be restarted.
@@ -47,10 +54,10 @@ data class MirrorSettings(
     // How long to wait after the last display event before acting (see InputMirrorSupervisorService).
     val connectDebounceMs: Long = 300L,
     val disconnectDebounceMs: Long = 750L,
-    // Manual TV/handheld choice while docked; cleared when the display disconnects.
+    // Manual TV/handheld choice. Survives undock so the Dock toggle can be set ahead of time.
     val manualModeOverride: PadMode? = null,
-    // Ordered [ControllerDevice.stableId] values. SlotAssigner uses them for P2–P4 after P1;
-    // empty means discovery order.
+    // Legacy soft-priority list (pre-Controllers). Still read for migration; assignment uses
+    // controllerSlotIds. Kept populated from slots 1–3 on write for older diagnostics strings.
     val padPriorityIds: List<String> = emptyList(),
     val rumbleEnabled: Boolean = true,
     val rumbleStrength: Int = 100,
@@ -58,4 +65,6 @@ data class MirrorSettings(
     val hookPackageNames: List<String> = emptyList(),
     val systemExtrasEnabled: Boolean = false,
     val enabledSystemExtraIds: List<String> = emptyList(),
+    /** First-run Controllers wizard finished or skipped. */
+    val setupCompleted: Boolean = false,
 )

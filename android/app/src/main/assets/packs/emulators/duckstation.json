@@ -2,6 +2,7 @@
   "id": "duckstation",
   "displayName": "DuckStation",
   "packageName": "com.github.stenzek.duckstation",
+  "platforms": "PlayStation",
   "restartOnDock": true,
   "restartOnUndock": true,
   "dockHooks": [

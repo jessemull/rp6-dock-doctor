@@ -1,0 +1,561 @@
+package com.odininputmirror.ui
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.isFavorite
+import com.odininputmirror.ui.theme.Palette
+
+/** Where D-pad focus should land after a reorder recomposes the slot list. */
+private enum class SlotFocusTarget { Select, Up, Down }
+
+private data class PendingSlotFocus(val index: Int, val target: SlotFocusTarget)
+
+/** Controller 1–4 assignment. Inline in the Controllers rail tab. */
+@Composable
+fun ControllersScreen(
+    viewModel: ControllersViewModel,
+    onClose: (() -> Unit)? = null,
+    embedded: Boolean = false,
+    /** When false, skip the Controllers section header (wizard already explains the step). */
+    showHeader: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    if (onClose != null) {
+        BackHandler(onBack = onClose)
+    }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val scroll = rememberScrollState()
+    val context = LocalContext.current
+    var pendingFocus by remember { mutableStateOf<PendingSlotFocus?>(null) }
+    DisposableEffect(scroll) {
+        val activity = context.findMainActivity()
+        activity?.scrollConsumer = { delta -> scroll.dispatchRawDelta(delta) }
+        onDispose {
+            if (activity?.scrollConsumer != null) activity.scrollConsumer = null
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .then(if (embedded) Modifier else Modifier.background(Palette.screen))
+            .then(
+                if (embedded) Modifier
+                else Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            )
+            .padding(
+                horizontal = if (showHeader) 16.dp else 0.dp,
+                vertical = when {
+                    !showHeader -> 0.dp
+                    embedded -> 14.dp
+                    else -> 12.dp
+                },
+            ),
+    ) {
+        if (!embedded) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Controllers",
+                    color = Palette.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onClose != null) {
+                    SettingsButton("Back", Palette.surface, onClose)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        if (showHeader) {
+            SectionHeader(
+                "Controllers",
+                "Assign connected controllers to controller 1–4. " +
+                    "Controller 1 mirrors onto the built-in pad; 2–4 become dock controllers.",
+            )
+        }
+
+        if (state.error != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(state.error!!, color = Palette.danger, fontSize = 13.sp)
+        }
+        if (showHeader) {
+            Spacer(Modifier.height(10.dp))
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = true)
+                .focusGroup()
+                .verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ActionRow(
+                title = "Connect Controllers",
+                description = "Pair or power them on in system Bluetooth first. " +
+                    "They show up in the menus below when online.",
+            ) {
+                RowAction(
+                    label = "Bluetooth",
+                    accent = true,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                        }.onFailure {
+                            com.odininputmirror.data.AppLog.w(
+                                CONTROLLERS_SCREEN_TAG,
+                                "Could not open Bluetooth settings",
+                                it,
+                            )
+                        }
+                    },
+                )
+            }
+            state.rows.forEach { row ->
+                androidx.compose.runtime.key(row.index) {
+                    val choices = choicesForSlot(row.index, state.rows, state.connectedExternals)
+                    // Keep selects focusable even when empty/busy — disabling under focus drops to rail.
+                    val canOpenSelect = row.stableId.isNotBlank() || choices.isNotEmpty()
+                    ControllerSlotCard(
+                        row = row,
+                        choices = choices,
+                        busy = state.busy,
+                        canOpenSelect = canOpenSelect,
+                        pendingFocus = pendingFocus,
+                        onPendingFocusConsumed = { pendingFocus = null },
+                        onSelectDevice = { device ->
+                            if (!state.busy) {
+                                if (device == null) viewModel.clear(row.index)
+                                else viewModel.assign(row.index, device)
+                            }
+                        },
+                        onMoveUp = {
+                            if (!state.busy && row.canMoveUp) {
+                                pendingFocus = PendingSlotFocus(row.index - 1, SlotFocusTarget.Up)
+                                viewModel.move(row.index, -1)
+                            }
+                        },
+                        onMoveDown = {
+                            if (!state.busy && row.canMoveDown) {
+                                pendingFocus = PendingSlotFocus(row.index + 1, SlotFocusTarget.Down)
+                                viewModel.move(row.index, 1)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun choicesForSlot(
+    slotIndex: Int,
+    rows: List<ControllerSlotRow>,
+    connected: List<ControllerDevice>,
+): List<ControllerDevice> {
+    val usedElsewhere = rows
+        .filter { it.index != slotIndex && it.stableId.isNotBlank() }
+        .map { it.stableId }
+        .toSet()
+    return connected.filter { device ->
+        usedElsewhere.none { device.isFavorite(it) }
+    }
+}
+
+@Composable
+private fun ControllerSlotCard(
+    row: ControllerSlotRow,
+    choices: List<ControllerDevice>,
+    busy: Boolean,
+    canOpenSelect: Boolean,
+    pendingFocus: PendingSlotFocus?,
+    onPendingFocusConsumed: () -> Unit,
+    onSelectDevice: (ControllerDevice?) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+) {
+    val empty = row.stableId.isBlank()
+    val shape = RoundedCornerShape(14.dp)
+    val selectInteraction = remember { MutableInteractionSource() }
+    val selectFocused by selectInteraction.collectIsFocusedAsState()
+    val upInteraction = remember { MutableInteractionSource() }
+    val downInteraction = remember { MutableInteractionSource() }
+    val upFocused by upInteraction.collectIsFocusedAsState()
+    val downFocused by downInteraction.collectIsFocusedAsState()
+    val rowChromeFocused = selectFocused || upFocused || downFocused
+    val selectFocus = remember { FocusRequester() }
+    val upFocus = remember { FocusRequester() }
+    val downFocus = remember { FocusRequester() }
+    var menuOpen by remember { mutableStateOf(false) }
+    var selectWidthPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+
+    LaunchedEffect(pendingFocus, busy) {
+        if (busy) return@LaunchedEffect
+        val target = pendingFocus ?: return@LaunchedEffect
+        if (target.index != row.index) return@LaunchedEffect
+        val ok = runCatching {
+            when (target.target) {
+                SlotFocusTarget.Select -> selectFocus.requestFocus()
+                SlotFocusTarget.Up -> upFocus.requestFocus()
+                SlotFocusTarget.Down -> downFocus.requestFocus()
+            }
+        }.isSuccess
+        if (ok) onPendingFocusConsumed()
+    }
+
+    // Empty = no assignment. Assigned + present = connected (green). Assigned + missing =
+    // away (amber): the slot still remembers that pad until the user clears it.
+    val away = !empty && !row.connected
+    val showPresence = !empty
+    val valueLabel = when {
+        empty && !canOpenSelect -> "Connect a controller to your device first..."
+        empty -> null
+        else -> row.displayName
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 74.dp)
+            .clip(shape)
+            .background(if (rowChromeFocused) Palette.focusBg else Palette.surface)
+            .border(
+                width = if (rowChromeFocused) 2.dp else 1.dp,
+                color = if (rowChromeFocused) Palette.focus else Palette.border,
+                shape = shape,
+            )
+            // Top is a hair tighter than bottom: title text still carries ascent
+            // metrics even with includeFontPadding off.
+            .padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 13.dp),
+    ) {
+        Text(
+            text = row.playerLabel,
+            color = Palette.textPrimary,
+            style = TextStyle(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = 16.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both,
+                ),
+            ),
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                val selectShape = RoundedCornerShape(8.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .onSizeChanged { selectWidthPx = it.width }
+                        .focusRequester(selectFocus)
+                        .clip(selectShape)
+                        .background(if (selectFocused) Palette.focusBg else Palette.surfaceRaised)
+                        .border(
+                            width = if (selectFocused) 2.dp else 1.dp,
+                            color = if (selectFocused) Palette.focus else Palette.borderStrong,
+                            shape = selectShape,
+                        )
+                        // Always focusable (SettingRow pattern). Gate open in onClick.
+                        .clickable(
+                            indication = null,
+                            interactionSource = selectInteraction,
+                        ) {
+                            if (!busy && canOpenSelect) menuOpen = true
+                        }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (showPresence) {
+                        PresenceIndicator(
+                            away = away,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
+                    Text(
+                        text = valueLabel ?: "Choose a controller...",
+                        color = when {
+                            !canOpenSelect -> Palette.textMuted
+                            valueLabel == null -> Palette.textMuted
+                            else -> Palette.textPrimary
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.ArrowDropDown,
+                        contentDescription = null,
+                        tint = if (canOpenSelect) {
+                            if (selectFocused) Palette.focus else Palette.textSecondary
+                        } else {
+                            Palette.textMuted
+                        },
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen && canOpenSelect && !busy,
+                    onDismissRequest = { menuOpen = false },
+                    modifier = Modifier
+                        .then(
+                            if (selectWidthPx > 0) {
+                                Modifier.width(with(density) { selectWidthPx.toDp() })
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .background(Palette.surfaceRaised, RoundedCornerShape(8.dp))
+                        .border(1.dp, Palette.borderStrong, RoundedCornerShape(8.dp)),
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text("None", color = Palette.textSecondary, fontSize = 13.sp)
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onSelectDevice(null)
+                        },
+                        enabled = !busy && !empty,
+                    )
+                    if (away) {
+                        DropdownMenuItem(
+                            text = {
+                                ControllerMenuLabel(
+                                    name = row.displayName,
+                                    selected = true,
+                                    presence = Presence.Away,
+                                )
+                            },
+                            onClick = { menuOpen = false },
+                            enabled = !busy,
+                        )
+                    }
+                    choices.forEach { device ->
+                        val selected = device.isFavorite(row.stableId)
+                        DropdownMenuItem(
+                            text = {
+                                ControllerMenuLabel(
+                                    name = device.name,
+                                    selected = selected,
+                                    presence = Presence.Connected,
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                if (!selected) onSelectDevice(device)
+                            },
+                            enabled = !busy,
+                        )
+                    }
+                }
+            }
+            ReorderArrow(
+                up = true,
+                active = row.canMoveUp && !busy,
+                focusRequester = upFocus,
+                interaction = upInteraction,
+                onClick = onMoveUp,
+            )
+            ReorderArrow(
+                up = false,
+                active = row.canMoveDown && !busy,
+                focusRequester = downFocus,
+                interaction = downInteraction,
+                onClick = onMoveDown,
+            )
+        }
+    }
+}
+
+private enum class Presence { Connected, Away }
+
+@Composable
+private fun ControllerMenuLabel(
+    name: String,
+    selected: Boolean,
+    presence: Presence,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        PresenceIndicator(away = presence == Presence.Away)
+        Text(
+            name,
+            color = if (selected) Palette.accent else Palette.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** Green = assigned and online. Amber = assigned but offline (slot still remembers it). */
+@Composable
+private fun PresenceIndicator(away: Boolean, modifier: Modifier = Modifier) {
+    val color = if (away) Palette.statusWait else Palette.statusGood
+    Box(
+        modifier = modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(1.dp, color.copy(alpha = 0.45f), CircleShape),
+    )
+}
+
+/**
+ * Same raised chrome as the select (44dp, 8dp radius, border) so the row
+ * reads as three aligned fields — select grows, arrows stay square.
+ * Always focusable: dim when inactive, but never drop D-pad focus to the rail.
+ */
+@Composable
+private fun ReorderArrow(
+    up: Boolean,
+    active: Boolean,
+    focusRequester: FocusRequester,
+    interaction: MutableInteractionSource,
+    onClick: () -> Unit,
+) {
+    val focused by interaction.collectIsFocusedAsState()
+    val color = when {
+        !active -> Palette.textMuted.copy(alpha = 0.35f)
+        focused -> Palette.focus
+        else -> Palette.textPrimary
+    }
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .focusRequester(focusRequester)
+            .clip(shape)
+            .background(if (focused) Palette.focusBg else Palette.surfaceRaised)
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) Palette.focus else Palette.borderStrong,
+                shape = shape,
+            )
+            .clickable(
+                indication = null,
+                interactionSource = interaction,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        FilledBlockArrow(up = up, color = color, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun FilledBlockArrow(
+    up: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        // Fill nearly edge-to-edge so the hit box doesn't look padded around the glyph.
+        val path = Path().apply {
+            if (up) {
+                moveTo(w * 0.50f, h * 0.02f)
+                lineTo(w * 0.98f, h * 0.44f)
+                lineTo(w * 0.66f, h * 0.44f)
+                lineTo(w * 0.66f, h * 0.98f)
+                lineTo(w * 0.34f, h * 0.98f)
+                lineTo(w * 0.34f, h * 0.44f)
+                lineTo(w * 0.02f, h * 0.44f)
+                close()
+            } else {
+                moveTo(w * 0.50f, h * 0.98f)
+                lineTo(w * 0.98f, h * 0.56f)
+                lineTo(w * 0.66f, h * 0.56f)
+                lineTo(w * 0.66f, h * 0.02f)
+                lineTo(w * 0.34f, h * 0.02f)
+                lineTo(w * 0.34f, h * 0.56f)
+                lineTo(w * 0.02f, h * 0.56f)
+                close()
+            }
+        }
+        drawPath(path, color = color)
+    }
+}
+
+private const val CONTROLLERS_SCREEN_TAG = "ControllersScreen"

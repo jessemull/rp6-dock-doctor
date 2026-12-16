@@ -133,4 +133,34 @@ class SlotAssignerTest {
         assertEquals(listOf("uniq/cc", "uniq/bb"), assignment.extraPads.map { it.sourceStableId })
         assertEquals(listOf(2, 3), assignment.extraPads.map { it.slot })
     }
+
+    @Test
+    fun configuredSlotsHardAllowlistIgnoresUnlistedPads() {
+        val local = local()
+        val p1 = external("/dev/input/event9", 2, stableId = "uniq/p1")
+        val listed = external("/dev/input/event10", 3, stableId = "uniq/bb")
+        val unlisted = external("/dev/input/event11", 4, stableId = "uniq/cc")
+        val assignment = SlotAssigner.assign(
+            listOf(local, p1, listed, unlisted),
+            local,
+            p1,
+            controllerSlotIds = listOf("uniq/p1", "uniq/bb", "", ""),
+        )
+        assertEquals(listOf("uniq/bb"), assignment.extraPads.map { it.sourceStableId })
+        assertEquals(listOf(2), assignment.extraPads.map { it.slot })
+    }
+
+    @Test
+    fun configuredEmptyExtraSlotsLeaveDockPadsEmpty() {
+        val local = local()
+        val p1 = external("/dev/input/event9", 2, stableId = "uniq/p1")
+        val other = external("/dev/input/event10", 3, stableId = "uniq/bb")
+        val assignment = SlotAssigner.assign(
+            listOf(local, p1, other),
+            local,
+            p1,
+            controllerSlotIds = listOf("uniq/p1", "", "", ""),
+        )
+        assertEquals(emptyList<ExtraPadSlot>(), assignment.extraPads)
+    }
 }

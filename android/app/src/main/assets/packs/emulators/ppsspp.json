@@ -2,6 +2,7 @@
   "id": "ppsspp",
   "displayName": "PPSSPP",
   "packageName": "org.ppsspp.ppsspp",
+  "platforms": "PSP",
   "restartOnDock": true,
   "restartOnUndock": true,
   "dockHooks": [

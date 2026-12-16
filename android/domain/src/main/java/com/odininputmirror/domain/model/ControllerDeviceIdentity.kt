@@ -63,6 +63,41 @@ fun List<ControllerDevice>.selectExternalController(
 }
 
 /**
+ * Player 1 for mirroring and Dock status.
+ *
+ * An assigned Controller 1 matches that stable id only. When other slots are set and Controller 1
+ * is empty, the first eligible pad that is not reserved for Controllers 2–4 is used, so either of
+ * two identical pads can start mirroring. Pads assigned to Controllers 2–4 stay on those slots.
+ * With every slot empty, the pre-setup manual/favourite/first-pad rules apply.
+ */
+fun List<ControllerDevice>.selectPlayerOne(
+    local: ControllerDevice?,
+    controllerSlotIds: List<String>,
+    manualGuid: String? = null,
+    manualName: String? = null,
+    favoriteId: String? = null,
+    manualId: String? = null,
+): ControllerDevice? {
+    val playerOneId = ControllerSlots.playerOneId(controllerSlotIds)
+    if (!playerOneId.isNullOrBlank()) {
+        return selectExternalController(local, manualGuid = null, favoriteId = playerOneId)
+    }
+    if (ControllerSlots.isConfigured(controllerSlotIds)) {
+        val reserved = ControllerSlots.extraIds(controllerSlotIds).filter { it.isNotBlank() }
+        return filter { device ->
+            reserved.none { device.isFavorite(it) }
+        }.selectExternalController(local, manualGuid = null)
+    }
+    return selectExternalController(
+        local,
+        manualGuid = manualGuid,
+        manualName = manualName,
+        favoriteId = favoriteId,
+        manualId = manualId,
+    )
+}
+
+/**
  * Whether this is the favourite saved as [favoriteId].
  *
  * A MAC or serial is compared on its own, ignoring any model in front of it: favourites saved before
@@ -74,7 +109,16 @@ fun ControllerDevice.isFavorite(favoriteId: String?): Boolean {
     if (favoriteId.isNullOrBlank() || id.isNullOrBlank()) {
         return false
     }
-    return id == favoriteId || (serialOf(id) != null && serialOf(id) == serialOf(favoriteId))
+    return sameStableId(id, favoriteId)
+}
+
+/** True when two stored ids name the same pad, including migrated `vendor:product/uniq/…` forms. */
+fun sameStableId(left: String?, right: String?): Boolean {
+    if (left.isNullOrBlank() || right.isNullOrBlank()) return false
+    if (left == right) return true
+    val leftSerial = serialOf(left)
+    val rightSerial = serialOf(right)
+    return leftSerial != null && leftSerial == rightSerial
 }
 
 private fun serialOf(id: String): String? =

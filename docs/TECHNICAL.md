@@ -13,6 +13,10 @@ Android multi-module project under `android/`:
 
 Dependency direction is `app -> data -> domain`.
 
+The rail rewrite left large Compose files: `AppPanes.kt`, `ControllersScreen.kt`, and
+`SetupWizardScreen.kt`. Slot labels and Controllers name backfill live in pure helpers so they
+can be tested on the JVM.
+
 The mirroring itself is a small native C binary, [`input_mirror.c`](../android/app/src/main/native/input_mirror.c),
 shipped as an app asset:
 
@@ -35,7 +39,8 @@ Two properties of the service shape the implementation:
 
 - It **returns only the first line of stdout and no exit code**, so reads stage their full output
   through a file the app reads back, and status checks use a token in stdout rather than an exit
-  code.
+  code. Staging files live under `/data/local/tmp`; the app cannot list or unlink that directory, so
+  PServer deletes each staging file after the read and sweeps leftovers as root.
 - It **cannot service overlapping transactions**, so every call is serialized process-wide.
 
 The daemon runs in the foreground of a launcher script. `PServerShell.launchDaemon` writes that
@@ -218,10 +223,14 @@ numbers as historical. Re-measure on device if you need a fresh figure.
 
 - Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots. Match order
   depends on which pick it is:
-  - A **favourite** matches stableId only (Bluetooth MAC / USB `uniq`, ignoring a leading model).
-    While it is set and absent, player 1 waits. There is no GUID or path fallback.
-  - A **manual pick** matches its saved stableId when one was recorded, otherwise GUID plus name
-    (GUID alone when no name was saved).
+  - **Controller slots** (`controllerSlotIds`) are the assignment source of truth. An assigned
+    Controller 1 matches stableId only. While that pad is absent, player 1 waits.
+  - An empty Controller 1 with any other slot set auto-picks the first eligible pad that is not
+    reserved for Controllers 2–4.
+  - Controllers 2–4 use only the pads assigned to those slots.
+  - With every slot empty, a **manual pick** matches its saved stableId when one was recorded,
+    otherwise GUID plus name (GUID alone when no name was saved). With no pick, the first other
+    controller is used.
   - **Saved-device lookup** (`findSavedControllerDevice`, for a source that is not the live pick)
     matches GUID, then path.
 - Controller GUIDs still derive from vendor + product only, so two identical controllers share a GUID;

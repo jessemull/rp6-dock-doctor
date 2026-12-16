@@ -619,8 +619,43 @@ private class FakeSettingsRepository(
         state = state.copy(manualExternalGuid = guid, manualExternalName = name, manualExternalId = id)
     }
 
-    override fun setFavoriteExternalController(id: String?, name: String?) {
-        state = state.copy(favoriteExternalId = id, favoriteExternalName = name)
+    override fun setControllerSlotIds(ids: List<String>, names: List<String>?) {
+        val slots = com.odininputmirror.domain.model.ControllerSlots.normalize(ids)
+        val slotNames = if (names != null) {
+            com.odininputmirror.domain.model.ControllerSlots.normalize(names).mapIndexed { index, label ->
+                if (slots[index].isBlank()) "" else label
+            }
+        } else {
+            com.odininputmirror.domain.model.ControllerSlots.alignNames(
+                state.controllerSlotIds,
+                state.controllerSlotNames,
+                slots,
+            )
+        }
+        val playerOne = com.odininputmirror.domain.model.ControllerSlots.playerOneId(slots)
+        state = state.copy(
+            controllerSlotIds = slots,
+            controllerSlotNames = slotNames,
+            favoriteExternalId = playerOne,
+            favoriteExternalName = slotNames.getOrNull(0)?.takeIf { playerOne != null && it.isNotBlank() },
+            padPriorityIds = com.odininputmirror.domain.model.ControllerSlots.extraIds(slots)
+                .filter { it.isNotBlank() },
+            manualExternalGuid = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
+                null
+            } else {
+                state.manualExternalGuid
+            },
+            manualExternalName = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
+                null
+            } else {
+                state.manualExternalName
+            },
+            manualExternalId = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
+                null
+            } else {
+                state.manualExternalId
+            },
+        )
     }
 
     override fun setMasterEnabled(enabled: Boolean) {
@@ -631,20 +666,12 @@ private class FakeSettingsRepository(
         state = state.copy(manualModeOverride = mode)
     }
 
-    override fun clearManualModeOverride() {
-        state = state.copy(manualModeOverride = null)
-    }
-
     override fun setConnectDebounceMs(ms: Long) {
         state = state.copy(connectDebounceMs = ms)
     }
 
     override fun setDisconnectDebounceMs(ms: Long) {
         state = state.copy(disconnectDebounceMs = ms)
-    }
-
-    override fun setPadPriorityIds(ids: List<String>) {
-        state = state.copy(padPriorityIds = ids)
     }
 
     override fun setRumbleEnabled(enabled: Boolean) {
@@ -665,6 +692,10 @@ private class FakeSettingsRepository(
 
     override fun setEnabledSystemExtraIds(ids: List<String>) {
         state = state.copy(enabledSystemExtraIds = ids)
+    }
+
+    override fun setSetupCompleted(completed: Boolean) {
+        state = state.copy(setupCompleted = completed)
     }
 }
 

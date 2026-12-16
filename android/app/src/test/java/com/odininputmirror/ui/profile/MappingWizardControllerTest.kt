@@ -400,19 +400,18 @@ class MappingWizardControllerTest {
         override fun setAutoMirrorEnabled(enabled: Boolean) = Unit
         override fun setManualInternalController(guid: String?) = Unit
         override fun setManualExternalController(guid: String?, name: String?, id: String?) = Unit
-        override fun setFavoriteExternalController(id: String?, name: String?) = Unit
+        override fun setControllerSlotIds(ids: List<String>, names: List<String>?) = Unit
         override fun bumpConfigGeneration() { bumps++ }
         override fun setMasterEnabled(enabled: Boolean) = Unit
         override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) = Unit
-        override fun clearManualModeOverride() = Unit
         override fun setConnectDebounceMs(ms: Long) = Unit
         override fun setDisconnectDebounceMs(ms: Long) = Unit
-        override fun setPadPriorityIds(ids: List<String>) = Unit
         override fun setRumbleEnabled(enabled: Boolean) = Unit
         override fun setRumbleStrength(strength: Int) = Unit
         override fun setHookPackageNames(packages: List<String>) = Unit
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
         override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
+        override fun setSetupCompleted(completed: Boolean) = Unit
     }
 
     private class FakeProcess : MirrorProcessRepository {

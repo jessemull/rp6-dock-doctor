@@ -74,6 +74,7 @@ internal fun parseEmulatorPack(json: JSONObject): EmulatorPack = EmulatorPack(
     id = json.getString("id"),
     displayName = json.optString("displayName", json.getString("id")),
     packageName = json.getString("packageName"),
+    platforms = json.optString("platforms", "").ifBlank { "Multi-system" },
     restartOnDock = json.optBoolean("restartOnDock", false),
     restartOnUndock = json.optBoolean("restartOnUndock", false),
     dockHooks = json.optJSONArray("dockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
