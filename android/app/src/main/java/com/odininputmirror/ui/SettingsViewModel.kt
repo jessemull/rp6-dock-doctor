@@ -17,7 +17,7 @@ import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.data.pack.installedEmulatorPacks
-import com.odininputmirror.domain.model.PadPriority
+import com.odininputmirror.domain.pack.SystemExtraPack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +34,29 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+data class DockPadSettingsUiState(
+    val masterEnabled: Boolean = true,
+    val systemExtrasEnabled: Boolean = false,
+    val enabledSystemExtraIds: Set<String> = emptySet(),
+    val systemExtras: List<SystemExtraPack> = emptyList(),
+    val connectDebounceMs: Long = 300L,
+    val disconnectDebounceMs: Long = 750L,
+    val rumbleEnabled: Boolean = true,
+    val rumbleStrength: Int = 100,
+    val hookPackageNames: Set<String> = emptySet(),
+    val installedEmulators: List<EmulatorHookRow> = emptyList(),
+    val padMode: String? = null,
+    val slotSummary: List<String> = emptyList(),
+    val hookEventLog: List<String> = emptyList(),
+    val busy: Boolean = false,
+)
+
+data class EmulatorHookRow(
+    val displayName: String,
+    val packageName: String,
+    val platforms: String,
+)
+
 data class SettingsUiState(
     // A report is being gathered. It takes a few privileged reads, so a second press waits.
     val working: Boolean = false,
@@ -44,7 +67,7 @@ data class SettingsUiState(
 )
 
 /**
- * Behind the Settings screen: gathering the diagnostics report and handing it over.
+ * Settings and diagnostics actions for the rail panes.
  *
  * Gathering blocks on privileged reads, so it runs on the IO dispatcher and the screen only ever sees
  * "working" and then a result.
@@ -108,9 +131,13 @@ class SettingsViewModel internal constructor(
         settingsRepo.setEnabledSystemExtraIds(next)
     }
 
-    fun setConnectDebounceMs(ms: Long) = persist { settingsRepo.setConnectDebounceMs(ms) }
+    fun setConnectDebounceMs(ms: Long) {
+        persist { settingsRepo.setConnectDebounceMs(ms) }
+    }
 
-    fun setDisconnectDebounceMs(ms: Long) = persist { settingsRepo.setDisconnectDebounceMs(ms) }
+    fun setDisconnectDebounceMs(ms: Long) {
+        persist { settingsRepo.setDisconnectDebounceMs(ms) }
+    }
 
     fun setRumbleEnabled(enabled: Boolean) = persist { settingsRepo.setRumbleEnabled(enabled) }
 
@@ -126,15 +153,6 @@ class SettingsViewModel internal constructor(
         settingsRepo.setHookPackageNames(next)
     }
 
-    fun movePadPriority(id: String, delta: Int) = persist {
-        val settings = settingsRepo.getSettings()
-        val devices = graph?.getConnectedDevices?.invoke() ?: emptyList()
-        val connectedIds = devices.mapNotNull { if (!it.isInternal) it.stableId else null }
-        val ids = PadPriority.mergeIds(settings.padPriorityIds, connectedIds)
-        val moved = PadPriority.move(ids, id, delta) ?: return@persist
-        settingsRepo.setPadPriorityIds(moved)
-    }
-
     fun testRumble() = run("Rumble test failed") {
         val settings = settingsRepo.getSettings()
         val ok = graph?.rumbleBridge?.triggerTestRumble(strengthPercent = settings.rumbleStrength) ?: false
@@ -143,13 +161,12 @@ class SettingsViewModel internal constructor(
     }
 
     private fun persist(action: () -> Unit) {
-        if (_state.value.working) return
         viewModelScope.launch {
             try {
                 withContext(ioDispatcher) {
                     settingsWrite.withLock { action() }
+                    wakeSupervisor()
                 }
-                wakeSupervisor()
                 refreshDockPad()
             } catch (error: CancellationException) {
                 throw error
@@ -186,17 +203,6 @@ class SettingsViewModel internal constructor(
             val snapshot = MirrorStateStore.snapshot.value
             val devices = snapshot?.devices ?: emptyList()
             val status = snapshot?.status
-            val connectedIds = devices.mapNotNull { if (!it.isInternal) it.stableId else null }
-            val priorityIds = PadPriority.mergeIds(settings.padPriorityIds, connectedIds)
-            val labels = priorityIds.mapIndexed { index, stableId ->
-                val name = devices.firstOrNull { it.stableId == stableId }?.name ?: stableId
-                PadPriorityRow(
-                    id = stableId,
-                    label = name,
-                    canMoveUp = index > 0,
-                    canMoveDown = index < priorityIds.lastIndex,
-                )
-            }
             DockPadSettingsUiState(
                 masterEnabled = settings.masterEnabled,
                 systemExtrasEnabled = settings.systemExtrasEnabled,
@@ -207,8 +213,9 @@ class SettingsViewModel internal constructor(
                 rumbleEnabled = settings.rumbleEnabled,
                 rumbleStrength = settings.rumbleStrength,
                 hookPackageNames = settings.hookPackageNames.toSet(),
-                installedEmulators = installed.map { EmulatorHookRow(it.displayName, it.packageName) },
-                padPriorityLabels = labels,
+                installedEmulators = installed.map {
+                    EmulatorHookRow(it.displayName, it.packageName, it.platforms)
+                },
                 padMode = status?.padMode,
                 slotSummary = status?.slotSummary ?: buildSlotSummary(devices, settings),
                 hookEventLog = status?.hookEventLog.orEmpty(),
@@ -239,7 +246,7 @@ class SettingsViewModel internal constructor(
         val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.diagnostics", file)
         val opened = withContext(Dispatchers.Main) { onReady(uri) }
         if (!opened) {
-            error("Could not open the share sheet. Try Save to Downloads instead.")
+            error("Could not open the share sheet. Try save to downloads instead.")
         }
         "Report ready to share: ${file.name}"
     }
@@ -247,7 +254,7 @@ class SettingsViewModel internal constructor(
     /** Save a report in Downloads/DockPadSwap, where a file manager or a PC over USB finds it. */
     fun saveToDownloads() = run("Could not save the report") {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            throw IllegalStateException("Saving to Downloads needs Android 10 or newer; use Share instead")
+            throw IllegalStateException("Saving to downloads needs Android 10 or newer. Use share instead.")
         }
         val name = reportFileName()
         val text = buildReport()
@@ -287,7 +294,8 @@ class SettingsViewModel internal constructor(
 
     private fun run(failure: String, action: suspend () -> String) {
         if (_state.value.working) return
-        _state.update { it.copy(working = true, dockPad = it.dockPad.copy(busy = true)) }
+        // Do not flip dockPad.busy — that recomposes every settings-derived pane and flashes the UI.
+        _state.update { it.copy(working = true) }
         viewModelScope.launch {
             val outcome = withContext(ioDispatcher) { runCatching { action() } }
             val cancelled = outcome.exceptionOrNull()
@@ -295,7 +303,7 @@ class SettingsViewModel internal constructor(
             _state.update {
                 outcome.fold(
                     onSuccess = { text ->
-                        it.copy(working = false, result = text, resultIsError = false, dockPad = it.dockPad.copy(busy = false))
+                        it.copy(working = false, result = text, resultIsError = false)
                     },
                     onFailure = { error ->
                         AppLog.w(TAG, failure, error)
@@ -303,7 +311,6 @@ class SettingsViewModel internal constructor(
                             working = false,
                             result = "$failure: ${error.message ?: error}",
                             resultIsError = true,
-                            dockPad = it.dockPad.copy(busy = false),
                         )
                     },
                 )

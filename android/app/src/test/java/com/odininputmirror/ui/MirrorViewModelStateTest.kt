@@ -60,29 +60,18 @@ class MirrorViewModelStateTest {
     }
 
     @Test
-    fun failedUnpinRestoresTheManualStableId() {
-        val previous = MirrorUiState(
-            favoriteExternalId = "uniq/aa",
-            favoriteExternalName = "Pad",
-            manualExternalGuid = "guid-1",
-            manualExternalName = "Pad",
-            manualExternalId = "uniq/aa",
+    fun assignedPlayerOneAwayStillNamesTheSavedPad() {
+        val local = device("Built-in", "/dev/input/event5", "builtin", internal = true, number = 1)
+        val (_, external) = displayedControllers(
+            status().copy(
+                controllerSlotIds = listOf("uniq/p1", "", "", ""),
+                favoriteExternalId = "uniq/p1",
+                favoriteExternalName = "Couch Pad",
+            ),
+            listOf(local),
         )
-        val cleared = previous.copy(
-            favoriteExternalId = null,
-            favoriteExternalName = null,
-            manualExternalGuid = null,
-            manualExternalName = null,
-            manualExternalId = null,
-            busy = true,
-        )
-        val restored = cleared.restoreFavoriteAfterFailedUnpin(previous, "disk full")
-        assertEquals("uniq/aa", restored.favoriteExternalId)
-        assertEquals("Pad", restored.favoriteExternalName)
-        assertEquals("guid-1", restored.manualExternalGuid)
-        assertEquals("Pad", restored.manualExternalName)
-        assertEquals("uniq/aa", restored.manualExternalId)
-        assertEquals("disk full", restored.message)
+        assertEquals("Couch Pad", external?.name)
+        assertEquals("", external?.path)
     }
 
     private fun device(

@@ -2,6 +2,7 @@
   "id": "dolphin",
   "displayName": "Dolphin",
   "packageName": "org.dolphinemu.dolphinemu",
+  "platforms": "GameCube / Wii",
   "restartOnDock": true,
   "restartOnUndock": true,
   "dockHooks": [

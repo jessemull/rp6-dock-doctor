@@ -65,6 +65,29 @@ class PServerShellTest {
     }
 
     @Test
+    fun readStagesOutputOwnedByTheAppAndNotWorldWritable() {
+        val fake = FakeTransactor { "data" }
+        val shell = testShell(fake)
+
+        shell.read("cmd")
+
+        val command = fake.commands.first { it.contains("chmod 600") }
+        assertTrue(command.contains("chown "))
+        assertTrue(command.contains("chmod 600 "))
+        assertFalse(command.contains("chmod 666"))
+        assertFalse(command.contains("chmod 644"))
+    }
+
+    @Test
+    fun sweepRemovesALeftoverStagingFile() {
+        File(temp.root, "dockpadswap_pserver_99.out").writeText("stale")
+
+        testShell(FakeTransactor { "data" }).sweepReadStaging()
+
+        assertFalse(File(temp.root, "dockpadswap_pserver_99.out").exists())
+    }
+
+    @Test
     fun launchDaemonBackgroundsTheScriptAndWaitsForTheProcess() {
         val fake = FakeTransactor { "" }
         val shell = testShell(fake)
@@ -103,6 +126,19 @@ private class FakeTransactor(
         if (path != null && inner != null) {
             writtenPaths += path
             File(path).writeText(output(inner))
+        }
+        Regex("rm -f '([^']+)'(/\\S+)?").find(command)?.let { match ->
+            val target = match.groupValues[1]
+            val suffix = match.groupValues[2]
+            if (suffix.contains('*')) {
+                File(target).listFiles()?.forEach { file ->
+                    if (file.name.startsWith("dockpadswap_pserver_") && file.name.endsWith(".out")) {
+                        file.delete()
+                    }
+                }
+            } else {
+                File(target).delete()
+            }
         }
         return Result.success(null)
     }

@@ -1,15 +1,15 @@
 <resources>
-    <string name="app_name">Dock Pad Swap</string>
-    <string name="mirror_on_notice">Dock Pad Swap activated</string>
-    <string name="mirror_off_notice">Dock Pad Swap deactivated</string>
-    <string name="mode_tv_pad">TV pad</string>
+    <string name="app_name">Dock Doctor</string>
+    <string name="mirror_on_notice">Dock Doctor activated</string>
+    <string name="mirror_off_notice">Dock Doctor deactivated</string>
+    <string name="mode_tv_pad">TV controller</string>
     <string name="mode_handheld">Handheld</string>
     <string name="mode_pending">Waiting for controller</string>
-    <string name="qs_tile_label">Dock Pad Swap</string>
-    <string name="tile_master_off">Automatic mirror disabled</string>
+    <string name="qs_tile_label">Dock Doctor</string>
+    <string name="tile_master_off">Dock Doctor is off</string>
     <string name="tile_controllers_unreadable">Could not read controllers. Open the app.</string>
     <string name="bluetooth_connect_denied">Bluetooth permission was denied. Grant it in system settings so controllers can reconnect after a reboot.</string>
-    <string name="notif_action_tv_pad">Use TV pad</string>
+    <string name="notif_action_tv_pad">Use TV controller</string>
     <string name="notif_action_handheld">Use handheld</string>
     <string name="no_pad_while_docked">External display connected, but no controller yet. Staying on built-in controls.</string>
 </resources>

@@ -8,7 +8,7 @@ import android.service.quicksettings.TileService
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
-import com.odininputmirror.domain.model.selectExternalController
+import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.mode.ModeController
 import com.odininputmirror.domain.model.PadMode
 
@@ -16,10 +16,6 @@ import com.odininputmirror.domain.model.PadMode
  * Quick Settings entry for manual TV pad / handheld without opening the app. State reflects the
  * effective mode when docked; undocked tiles read as inactive handheld. The master switch off
  * leaves the tile inactive and ignores taps.
- *
- * DEVICE-CHECK: .cursor/review/criteria/device.md (DEV-01 through DEV-09). On a handheld, confirm
- * the tile matches TV pad / handheld / waiting, goes inactive when the master switch is off, and
- * does not flip to "no controller" when a controller listing fails. Not hosted by a JVM test.
  */
 class DockPadSwapTileService : TileService() {
     // Last successful docked listing. A failed read keeps this instead of pretending no pads are connected.
@@ -60,10 +56,7 @@ class DockPadSwapTileService : TileService() {
     }
 
     private fun refreshTileAsync() {
-        val handler = worker ?: run {
-            applySnapshot(computeSnapshot())
-            return
-        }
+        val handler = worker ?: return
         handler.post {
             val snapshot = computeSnapshot()
             Handler(mainLooper).post { applySnapshot(snapshot) }
@@ -103,12 +96,13 @@ class DockPadSwapTileService : TileService() {
         }
         val local = devices.firstOrNull { it.isInternal }
         val padPresent = local != null &&
-            devices.selectExternalController(
+            devices.selectPlayerOne(
                 local,
-                settings.manualExternalGuid,
-                settings.manualExternalName,
-                settings.favoriteExternalId,
-                settings.manualExternalId,
+                controllerSlotIds = settings.controllerSlotIds,
+                manualGuid = settings.manualExternalGuid,
+                manualName = settings.manualExternalName,
+                favoriteId = settings.favoriteExternalId,
+                manualId = settings.manualExternalId,
             ) != null
         val (forceTv, forceHandheld) = ModeController.manualForceFlags(settings.manualModeOverride)
         val mode = ModeController.desiredMode(
