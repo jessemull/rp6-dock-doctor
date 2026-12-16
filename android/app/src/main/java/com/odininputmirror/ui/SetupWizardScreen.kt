@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -92,8 +93,11 @@ fun SetupWizardScreen(
     // Saveable: returning from system notification settings can recreate the Activity; plain
     // remember would drop you back on Welcome while wizardOpen itself survives.
     var step by rememberSaveable { mutableIntStateOf(0) }
+    var confirmLeave by remember { mutableStateOf(false) }
+    val leaveLabel = if (returningUser) "Cancel" else "Skip"
+    val requestLeave = { confirmLeave = true }
     BackHandler {
-        if (step > 0) step-- else onSkip()
+        if (step > 0) step-- else requestLeave()
     }
 
     val titles = listOf(
@@ -101,9 +105,11 @@ fun SetupWizardScreen(
         "Notifications",
         "Automatic Mirror",
         "Controllers",
-        "Done",
     )
     val stepCount = titles.size
+    val controllersStep = stepCount - 1
+    // Drop a saveable index that still pointed at the old Done page after that step was removed.
+    if (step >= stepCount) step = controllersStep
 
     val context = LocalContext.current
     var notifState by remember { mutableStateOf<WizardNotifState?>(null) }
@@ -142,7 +148,7 @@ fun SetupWizardScreen(
             ),
         )
 
-        if (step == 3) {
+        if (step == controllersStep) {
             ControllersStepIntro()
             Spacer(Modifier.height(12.dp))
             ControllersScreen(
@@ -167,14 +173,13 @@ fun SetupWizardScreen(
                         state = notifState,
                         onOpenSettings = { openWizardNotifSettings(context) },
                     )
-                    2 -> AutomaticMirrorStep(
+                    else -> AutomaticMirrorStep(
                         masterEnabled = masterEnabled,
                         autoMirrorEnabled = autoMirrorEnabled,
                         busy = busy,
                         onMasterChange = onMasterChange,
                         onAutoMirrorChange = onAutoMirrorChange,
                     )
-                    else -> DoneStep(returningUser = returningUser)
                 }
                 Spacer(Modifier.height(20.dp))
             }
@@ -185,7 +190,7 @@ fun SetupWizardScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SettingsButton("Skip", Palette.surface, onSkip)
+            SettingsButton(leaveLabel, Palette.surface, onClick = requestLeave)
             Spacer(Modifier.weight(1f))
             if (step > 0) {
                 SettingsButton("Back", Palette.surface, onClick = { step-- })
@@ -194,6 +199,58 @@ fun SetupWizardScreen(
                 stepCount - 1 -> SettingsButton("Done", Palette.accentSoft, onClick = onFinished)
                 0 -> SettingsButton("Get Started", Palette.accentSoft, onClick = { step++ })
                 else -> SettingsButton("Next", Palette.accentSoft, onClick = { step++ })
+            }
+        }
+    }
+
+    if (confirmLeave) {
+        WizardLeaveConfirmDialog(
+            leaveLabel = leaveLabel,
+            onStay = { confirmLeave = false },
+            onLeave = {
+                confirmLeave = false
+                onSkip()
+            },
+        )
+    }
+}
+
+@Composable
+private fun WizardLeaveConfirmDialog(
+    leaveLabel: String,
+    onStay: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    Dialog(onDismissRequest = onStay) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Palette.surface)
+                .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                .padding(horizontal = 24.dp, vertical = 22.dp),
+        ) {
+            Text(
+                "Leave setup?",
+                color = Palette.textPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Settings you already changed are still applied.",
+                color = Palette.textSecondary,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            ) {
+                // Same order as the wizard footer: leave action, then continue.
+                SettingsButton(leaveLabel, Palette.surface, onClick = onLeave)
+                SettingsButton("Stay", Palette.accentSoft, onClick = onStay)
             }
         }
     }
@@ -410,30 +467,6 @@ private fun ControllersStepIntro() {
         fontSize = 15.sp,
         lineHeight = 21.sp,
     )
-}
-
-@Composable
-private fun DoneStep(returningUser: Boolean) {
-    Text(
-        if (returningUser) {
-            "Setup checklist reviewed. Next time: dock, turn controllers on, play."
-        } else {
-            "You are set. Next time: dock, turn controllers on, play."
-        },
-        color = Palette.textSecondary,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-    )
-    Spacer(Modifier.height(16.dp))
-    WizardCard {
-        Text("Reminders", color = Palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(10.dp))
-        WizardBulletAnnotated(
-            dockToSetupLine("Re-open this walkthrough from Dock ", " Setup"),
-        )
-        WizardBullet("Tweaks live under Dock, Controllers, and Settings")
-        WizardBullet("Optional extras and emulator hooks stay off until you want them")
-    }
 }
 
 @Composable
