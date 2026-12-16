@@ -1,5 +1,7 @@
 package com.odininputmirror.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -99,16 +101,6 @@ fun ControllersScreen(
         }
     }
 
-    val noControllersConnected = state.connectedExternals.isEmpty()
-    val headerHint = buildString {
-        append("Assign connected controllers to controller 1–4 and use the arrows to reorder. ")
-        append("The first slot mirrors onto the built-in controller. Slots 2–4 become dock controllers. ")
-        append("After any slot is set, other connected controllers are ignored.")
-        if (noControllersConnected) {
-            append(" Connect an external controller to assign one.")
-        }
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -146,7 +138,11 @@ fun ControllersScreen(
         }
 
         if (showHeader) {
-            SectionHeader("Controllers", headerHint)
+            SectionHeader(
+                "Controllers",
+                "Assign connected controllers to controller 1–4. " +
+                    "Controller 1 mirrors onto the built-in pad; 2–4 become dock controllers.",
+            )
         }
 
         if (state.error != null) {
@@ -164,6 +160,23 @@ fun ControllersScreen(
                 .verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (showHeader) {
+                ActionRow(
+                    title = "Connect Controllers",
+                    description = "Pair or power them on in system Bluetooth first. " +
+                        "They show up in the menus below when online.",
+                ) {
+                    RowAction(
+                        label = "Bluetooth",
+                        accent = true,
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                            }
+                        },
+                    )
+                }
+            }
             state.rows.forEach { row ->
                 androidx.compose.runtime.key(row.index) {
                     val choices = choicesForSlot(row.index, state.rows, state.connectedExternals)
