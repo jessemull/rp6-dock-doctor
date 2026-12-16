@@ -343,34 +343,30 @@ private fun AutomaticMirrorStep(
     onMasterChange: (Boolean) -> Unit,
     onAutoMirrorChange: (Boolean) -> Unit,
 ) {
+    // No master toggle on this step — turn Dock Doctor on so Automatic Mirror is usable.
+    LaunchedEffect(masterEnabled) {
+        if (!masterEnabled) onMasterChange(true)
+    }
     Text(
-        "When an HDMI display connects, Dock Doctor can enter TV-pad mode and start mirroring assigned pads. Leave these on unless you want to drive everything by hand.",
+        "When an HDMI display connects, Dock Doctor can enter TV-pad mode and start mirroring assigned pads. Leave this on unless you want to drive everything by hand.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
         lineHeight = 21.sp,
     )
     Spacer(Modifier.height(16.dp))
     SettingRow(
-        title = "Enable Dock Doctor",
-        description = "Master switch for docked play features.",
-        checked = masterEnabled,
-        enabled = !busy,
-        onCheckedChange = onMasterChange,
-    )
-    Spacer(Modifier.height(10.dp))
-    SettingRow(
         title = "Automatic Mirror",
         description = "Start mirroring when docked and pads are ready.",
         checked = autoMirrorEnabled,
-        enabled = !busy && masterEnabled,
+        enabled = !busy,
         onCheckedChange = onAutoMirrorChange,
     )
-    Spacer(Modifier.height(14.dp))
-    WizardCard {
-        WizardBullet("Dock with HDMI to an external display")
-        WizardBullet("Assigned pads pick up their TV-pad slots")
-        WizardBullet("Undock returns you to handheld")
-    }
+    Spacer(Modifier.height(12.dp))
+    Text(
+        "Or tap Next to leave this as-is.",
+        color = Palette.textMuted,
+        fontSize = 13.sp,
+    )
 }
 
 @Composable
