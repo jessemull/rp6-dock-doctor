@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -129,79 +130,86 @@ fun SetupWizardScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_mark),
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                colorFilter = ColorFilter.tint(Palette.accent),
-                modifier = Modifier
-                    .height(16.dp)
-                    .aspectRatio(1.2f, matchHeightConstraintsFirst = true),
-            )
-            Text(
-                "Dock Doctor Setup",
-                color = Palette.textMuted,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.weight(1f))
-            WizardProgressDots(step = step, total = stepCount)
-        }
-        Spacer(Modifier.height(12.dp))
-
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(scroll),
         ) {
+            val density = LocalDensity.current
+            var titleBlockHeightPx by remember { mutableIntStateOf(0) }
             Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    titles[step],
-                    color = Palette.textPrimary,
-                    style = TextStyle(
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 26.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both,
-                        ),
-                    ),
-                )
-                if (step == 1) {
-                    WizardNotifBadge(
-                        state = notifState,
-                        modifier = Modifier.padding(bottom = 3.dp),
+                if (titleBlockHeightPx > 0) {
+                    // Optical: full title+step height reads oversized next to the type.
+                    val markHeight = with(density) { (titleBlockHeightPx * 0.72f + 4f).toDp() }
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_mark),
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        colorFilter = ColorFilter.tint(Palette.accent),
+                        modifier = Modifier
+                            .height(markHeight)
+                            .aspectRatio(1.2f, matchHeightConstraintsFirst = true),
                     )
                 }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .onSizeChanged { titleBlockHeightPx = it.height },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            titles[step],
+                            color = Palette.textPrimary,
+                            style = TextStyle(
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 26.sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                lineHeightStyle = LineHeightStyle(
+                                    alignment = LineHeightStyle.Alignment.Center,
+                                    trim = LineHeightStyle.Trim.Both,
+                                ),
+                            ),
+                        )
+                        if (step == 1) {
+                            WizardNotifBadge(
+                                state = notifState,
+                                modifier = Modifier.padding(bottom = 3.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        "Step ${step + 1} of $stepCount",
+                        color = Palette.textMuted,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 14.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            lineHeightStyle = LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.Both,
+                            ),
+                        ),
+                        modifier = Modifier.offset(
+                            y = with(density) { (-2).dp + 1.toDp() },
+                        ),
+                    )
+                }
+                WizardProgressDots(
+                    step = step,
+                    total = stepCount,
+                    modifier = Modifier.padding(end = 6.dp),
+                )
             }
-            Text(
-                "Step ${step + 1} of $stepCount",
-                color = Palette.textMuted,
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 14.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both,
-                    ),
-                ),
-                modifier = Modifier.offset(
-                    y = with(LocalDensity.current) { (-2).dp + 1.toDp() },
-                ),
-            )
             Spacer(
                 Modifier.height(
                     with(LocalDensity.current) { (10.dp.toPx() - 2f + 1f).coerceAtLeast(0f).toDp() },
