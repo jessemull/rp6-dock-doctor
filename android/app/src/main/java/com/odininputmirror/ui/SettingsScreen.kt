@@ -185,8 +185,8 @@ fun SettingsScreen(
                     label = when (notifications) {
                         null -> "Checking…"
                         NotificationState.Allowed -> "Allowed"
-                        NotificationState.NotGranted -> "Not allowed"
-                        NotificationState.TurnedOff -> "Turned off in system settings"
+                        NotificationState.NotGranted -> "Not Allowed"
+                        NotificationState.TurnedOff -> "Turned Off in System Settings"
                     },
                     ok = notifications == NotificationState.Allowed,
                 )
