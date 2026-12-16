@@ -35,6 +35,9 @@ jobs:
       - name: Set up Android SDK
         # android-actions/setup-android@v3.2.2
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          # v3 defaults to the removed `tools` package; sdkmanager then fails the job.
+          packages: platform-tools
 
       - name: Verify native binary sync
         run: ./scripts/check-input-mirror-sync.sh
