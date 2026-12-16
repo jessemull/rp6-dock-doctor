@@ -629,7 +629,7 @@ class InputMirrorSupervisorService : Service() {
         }
         if (!enumerated) return
         val summary = if (devices.isEmpty()) {
-            "  (none)"
+            "  (None)"
         } else {
             devices.joinToString("\n") { device ->
                 "  ${if (device.isInternal) "internal" else "external"} \"${device.name}\" ${device.path} " +
@@ -921,11 +921,11 @@ class InputMirrorSupervisorService : Service() {
         // model list, so naming one handheld here would be wrong on any other that qualifies.
         WaitingForInternalController("Waiting for built-in controller"),
         WaitingForExternalController("Waiting for external controller"),
-        HandheldDocked("Using built-in pad while docked"),
+        HandheldDocked("Using built-in controller while docked"),
         Starting("Starting dock mirror"),
         Active("Dock mirror active"),
         Restarting("Restarting dock mirror"),
-        MirrorStartFailed("Could not start the mirror — reconnect the pad or open the app and share diagnostics"),
+        MirrorStartFailed("Could not start the mirror — reconnect the controller or open the app and share diagnostics"),
         Error("Mirror supervisor error — open the app and share diagnostics"),
     }
 

@@ -620,25 +620,35 @@ private class FakeSettingsRepository(
     }
 
     override fun setFavoriteExternalController(id: String?, name: String?) {
-        val slots = com.odininputmirror.domain.model.ControllerSlots.setSlot(
+        val next = com.odininputmirror.domain.model.ControllerSlots.setSlotName(
             state.controllerSlotIds,
+            state.controllerSlotNames,
             0,
             id,
+            name,
         ) ?: return
-        state = state.copy(
-            controllerSlotIds = slots,
-            favoriteExternalId = id,
-            favoriteExternalName = name,
-            padPriorityIds = com.odininputmirror.domain.model.ControllerSlots.extraIds(slots)
-                .filter { it.isNotBlank() },
-        )
+        setControllerSlotIds(next.first, next.second)
     }
 
-    override fun setControllerSlotIds(ids: List<String>) {
+    override fun setControllerSlotIds(ids: List<String>, names: List<String>?) {
         val slots = com.odininputmirror.domain.model.ControllerSlots.normalize(ids)
+        val slotNames = if (names != null) {
+            com.odininputmirror.domain.model.ControllerSlots.normalize(names).mapIndexed { index, label ->
+                if (slots[index].isBlank()) "" else label
+            }
+        } else {
+            com.odininputmirror.domain.model.ControllerSlots.alignNames(
+                state.controllerSlotIds,
+                state.controllerSlotNames,
+                slots,
+            )
+        }
+        val playerOne = com.odininputmirror.domain.model.ControllerSlots.playerOneId(slots)
         state = state.copy(
             controllerSlotIds = slots,
-            favoriteExternalId = com.odininputmirror.domain.model.ControllerSlots.playerOneId(slots),
+            controllerSlotNames = slotNames,
+            favoriteExternalId = playerOne,
+            favoriteExternalName = slotNames.getOrNull(0)?.takeIf { playerOne != null && it.isNotBlank() },
             padPriorityIds = com.odininputmirror.domain.model.ControllerSlots.extraIds(slots)
                 .filter { it.isNotBlank() },
         )

@@ -68,41 +68,41 @@ class ControllersViewModel(
     fun assign(slotIndex: Int, device: ControllerDevice) {
         val id = device.stableId ?: return
         persist {
-            val next = ControllerSlots.setSlot(
-                graph.settingsRepository.getSettings().controllerSlotIds,
+            val settings = graph.settingsRepository.getSettings()
+            val next = ControllerSlots.setSlotName(
+                settings.controllerSlotIds,
+                settings.controllerSlotNames,
                 slotIndex,
                 id,
+                device.name,
             ) ?: return@persist
-            graph.settingsRepository.setControllerSlotIds(next)
-            if (slotIndex == 0) {
-                graph.settingsRepository.setFavoriteExternalController(id, device.name)
-            }
+            graph.settingsRepository.setControllerSlotIds(next.first, next.second)
         }
         _state.update { it.copy(pickingSlot = null) }
     }
 
     fun clear(slotIndex: Int) = persist {
-        val next = ControllerSlots.setSlot(
-            graph.settingsRepository.getSettings().controllerSlotIds,
+        val settings = graph.settingsRepository.getSettings()
+        val next = ControllerSlots.setSlotName(
+            settings.controllerSlotIds,
+            settings.controllerSlotNames,
             slotIndex,
             null,
+            null,
         ) ?: return@persist
-        graph.settingsRepository.setControllerSlotIds(next)
-        if (slotIndex == 0) {
-            graph.settingsRepository.setFavoriteExternalController(null, null)
-        }
+        graph.settingsRepository.setControllerSlotIds(next.first, next.second)
     }
 
     fun move(slotIndex: Int, delta: Int) = persist {
-        val next = ControllerSlots.move(
-            graph.settingsRepository.getSettings().controllerSlotIds,
-            slotIndex,
-            delta,
-        ) ?: return@persist
-        graph.settingsRepository.setControllerSlotIds(next)
-        val p1 = ControllerSlots.playerOneId(next)
-        val name = _state.value.connectedExternals.firstOrNull { it.stableId == p1 }?.name
-        graph.settingsRepository.setFavoriteExternalController(p1, name)
+        val settings = graph.settingsRepository.getSettings()
+        val nextIds = ControllerSlots.move(settings.controllerSlotIds, slotIndex, delta)
+            ?: return@persist
+        val names = ControllerSlots.normalize(settings.controllerSlotNames).toMutableList()
+        val target = slotIndex + delta
+        val tmp = names[slotIndex]
+        names[slotIndex] = names[target]
+        names[target] = tmp
+        graph.settingsRepository.setControllerSlotIds(nextIds, names)
     }
 
     private fun persist(action: () -> Unit) {
@@ -135,14 +135,24 @@ class ControllersViewModel(
             val devices = MirrorStateStore.snapshot.value?.devices
                 ?: runCatching { graph.getConnectedDevices() }.getOrDefault(emptyList())
             val slots = ControllerSlots.normalize(settings.controllerSlotIds)
+            val names = ControllerSlots.normalize(settings.controllerSlotNames)
             val externals = devices.filter {
                 !it.isInternal && !it.stableId.isNullOrBlank() && !it.isOwnVirtualDockPad()
             }
+            var namesToBackfill: List<String>? = null
             val rows = slots.mapIndexed { index, id ->
                 val device = externals.firstOrNull { it.isFavorite(id) }
+                val cached = names[index]
+                if (device != null && device.name.isNotBlank() && cached != device.name) {
+                    val next = (namesToBackfill ?: names).toMutableList()
+                    next[index] = device.name
+                    namesToBackfill = next
+                }
+                val label = namesToBackfill?.getOrNull(index) ?: cached
                 val name = when {
                     device != null -> device.name
                     id.isBlank() -> "Empty"
+                    label.isNotBlank() -> label
                     index == 0 && !settings.favoriteExternalName.isNullOrBlank() ->
                         settings.favoriteExternalName!!
                     else -> id
@@ -163,9 +173,18 @@ class ControllersViewModel(
                 pickingSlot = _state.value.pickingSlot,
                 busy = false,
                 error = _state.value.error,
-            )
+            ) to namesToBackfill?.let { slots to it }
         }
-        _state.value = snapshot
+        _state.value = snapshot.first
+        // Persist names off the snapshot collector path — never wake the supervisor for a label.
+        val backfill = snapshot.second
+        if (backfill != null) {
+            withContext(Dispatchers.IO) {
+                write.withLock {
+                    graph.settingsRepository.setControllerSlotIds(backfill.first, backfill.second)
+                }
+            }
+        }
     }
 
     private fun wakeSupervisor() {

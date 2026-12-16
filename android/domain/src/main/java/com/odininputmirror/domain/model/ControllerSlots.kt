@@ -74,6 +74,48 @@ object ControllerSlots {
         return slots
     }
 
+    /**
+     * Keep display names aligned with slot ids after a write that did not supply names.
+     * Same id in the same or another slot keeps its name; blank / unknown ids get a blank name.
+     */
+    fun alignNames(
+        oldIds: List<String>,
+        oldNames: List<String>,
+        newIds: List<String>,
+    ): List<String> {
+        val previousIds = normalize(oldIds)
+        val previousNames = normalize(oldNames)
+        val nextIds = normalize(newIds)
+        return List(COUNT) { index ->
+            val id = nextIds[index]
+            if (id.isBlank()) return@List ""
+            val sameSlot = previousNames[index].takeIf { previousIds[index] == id }
+            if (!sameSlot.isNullOrBlank()) return@List sameSlot
+            val from = previousIds.indexOf(id)
+            if (from >= 0) previousNames[from] else ""
+        }
+    }
+
+    /** Apply [setSlot] to ids and keep names in the same shape (clear vacated slots, set [name]). */
+    fun setSlotName(
+        ids: List<String>,
+        names: List<String>,
+        index: Int,
+        stableId: String?,
+        name: String?,
+    ): Pair<List<String>, List<String>>? {
+        val nextIds = setSlot(ids, index, stableId) ?: return null
+        val nextNames = normalize(names).toMutableList()
+        val label = name?.trim().orEmpty()
+        for (i in nextIds.indices) {
+            when {
+                nextIds[i].isBlank() -> nextNames[i] = ""
+                i == index -> nextNames[i] = if (stableId.isNullOrBlank()) "" else label
+            }
+        }
+        return nextIds to nextNames.toList()
+    }
+
     fun encode(ids: List<String>): String = normalize(ids).joinToString("\n")
 
     fun decode(raw: String?): List<String> {

@@ -37,9 +37,13 @@ data class MirrorSettings(
     // assignment and BT allowlist after Controllers setup. When any slot is set, only listed pads
     // participate (hard allowlist).
     val controllerSlotIds: List<String> = ControllerSlots.empty(),
+    // Friendly names parallel to [controllerSlotIds] so an assigned pad still shows its label while
+    // away (offline). Blank when the slot is empty or the name was never recorded.
+    val controllerSlotNames: List<String> = ControllerSlots.empty(),
     // Derived / legacy: P1 id from controllerSlotIds[0] (or pre-migration favourite). Prefer slots.
     val favoriteExternalId: String? = null,
     // Display name for P1 while that pad is away (Controllers / home waiting copy).
+    // Kept in sync with controllerSlotNames[0] when slots are written.
     val favoriteExternalName: String? = null,
     // The nodes the running mirror was told to hide. A mirror on the right pad but hiding the wrong
     // set (the firmware twinned or untwinned it meanwhile) still has to be restarted.

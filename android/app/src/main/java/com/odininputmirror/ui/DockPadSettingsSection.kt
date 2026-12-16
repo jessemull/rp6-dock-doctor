@@ -28,7 +28,7 @@ internal fun DockPadSettingsSection(
 ) {
     SettingsSection(
         title = "Dock Doctor",
-        description = "Master off stops mirroring and clears system overrides. Hooks run on TV pad enter/exit.",
+        description = "Master off stops mirroring and clears system overrides. Hooks run on TV-controller enter/exit.",
     ) {
         SettingRow(
             title = "Master Enable",
@@ -67,7 +67,7 @@ internal fun DockPadSettingsSection(
     Spacer(Modifier.height(16.dp))
     SettingsSection(
         title = "Controllers",
-        description = "Assign controller 1–4. After any slot is set, only listed pads are used.",
+        description = "Assign controller 1–4. After any slot is set, only listed controllers are used.",
     ) {
         SettingsButton("Open Controllers", Palette.accentSoft, onOpenControllers)
         state.slotSummary.forEach { SettingsHint(it) }
@@ -77,7 +77,7 @@ internal fun DockPadSettingsSection(
     SettingsSection(title = "Rumble", description = "Best-effort bridge. Use test to verify fifo + daemon stub.") {
         SettingRow(
             title = "Rumble Enabled",
-            description = "While TV pad and mirror are running.",
+            description = "While TV-controller mode and mirror are running.",
             checked = state.rumbleEnabled,
             enabled = state.masterEnabled,
             onCheckedChange = onRumbleEnabled,
@@ -107,8 +107,8 @@ internal fun DockPadSettingsSection(
     }
 
     Spacer(Modifier.height(16.dp))
-    SettingsSection(title = "Live Status", description = "PadMode, slots, and last hook events.") {
-        Text("Pad mode: ${state.padMode ?: "—"}", color = Palette.textSecondary, fontSize = 13.sp)
+    SettingsSection(title = "Live Status", description = "Controller mode, slots, and last hook events.") {
+        Text("Controller mode: ${state.padMode ?: "—"}", color = Palette.textSecondary, fontSize = 13.sp)
         state.slotSummary.forEach { SettingsHint(it) }
         state.hookEventLog.takeLast(8).forEach { SettingsHint(it) }
     }

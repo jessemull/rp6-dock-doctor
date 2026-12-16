@@ -25,8 +25,12 @@ interface MirrorSettingsRepository {
      */
     fun setFavoriteExternalController(id: String?, name: String?)
 
-    /** Saves the four P1–P4 stable ids (normalized to length 4; blank = empty slot). */
-    fun setControllerSlotIds(ids: List<String>)
+    /**
+     * Saves the four P1–P4 stable ids (normalized to length 4; blank = empty slot).
+     * When [names] is non-null it is stored in parallel (same length rules); when null, existing
+     * names are realigned to the new ids (kept when the id moves or stays, cleared when vacant).
+     */
+    fun setControllerSlotIds(ids: List<String>, names: List<String>? = null)
 
     /**
      * Advance the config generation without changing a setting.

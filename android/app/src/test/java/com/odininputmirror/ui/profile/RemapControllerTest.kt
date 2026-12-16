@@ -198,7 +198,7 @@ class RemapControllerTest {
         override fun setManualInternalController(guid: String?) = Unit
         override fun setManualExternalController(guid: String?, name: String?, id: String?) = Unit
         override fun setFavoriteExternalController(id: String?, name: String?) = Unit
-        override fun setControllerSlotIds(ids: List<String>) = Unit
+        override fun setControllerSlotIds(ids: List<String>, names: List<String>?) = Unit
         override fun bumpConfigGeneration() { bumps++ }
         override fun setMasterEnabled(enabled: Boolean) = Unit
         override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) = Unit

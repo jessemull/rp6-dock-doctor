@@ -38,7 +38,7 @@ internal class DiagnosticsReport(
             section("Android input devices") { androidInputDevices() }
             section("/proc/bus/input/devices") { procInputDevices() }
             section("Daemon output") { daemonLog() }
-            section("App log") { AppLog.read().ifBlank { "(empty)" } }
+            section("App log") { AppLog.read().ifBlank { "(Empty)" } }
         }
         return maskAddresses(report)
     }
@@ -65,7 +65,7 @@ internal class DiagnosticsReport(
 
     private fun resolvedControllers(): String {
         val devices = graph.inputDeviceRepository.getConnectedControllers()
-        if (devices.isEmpty()) return "(none)"
+        if (devices.isEmpty()) return "(None)"
         return devices.joinToString("\n") { it.toString() }
     }
 

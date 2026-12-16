@@ -85,7 +85,7 @@ fun SetupWizardScreen(
     busy: Boolean,
     onMasterChange: (Boolean) -> Unit,
     onAutoMirrorChange: (Boolean) -> Unit,
-    onOpenPlayers: () -> Unit,
+    controllersViewModel: ControllersViewModel,
     onFinished: () -> Unit,
     onSkip: () -> Unit,
 ) {
@@ -100,7 +100,7 @@ fun SetupWizardScreen(
         if (returningUser) "Review Setup" else "Welcome",
         "Notifications",
         "Automatic Mirror",
-        "Your Pads",
+        "Controllers",
         "Done",
     )
     val stepCount = titles.size
@@ -130,109 +130,54 @@ fun SetupWizardScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(scroll),
-        ) {
-            val density = LocalDensity.current
-            var titleBlockHeightPx by remember { mutableIntStateOf(0) }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (titleBlockHeightPx > 0) {
-                    // Optical: full title+step height reads oversized next to the type.
-                    val markHeight = with(density) { (titleBlockHeightPx * 0.72f + 4f).toDp() }
-                    Image(
-                        painter = painterResource(R.drawable.ic_launcher_mark),
-                        contentDescription = null,
-                        contentScale = ContentScale.FillBounds,
-                        colorFilter = ColorFilter.tint(Palette.accent),
-                        modifier = Modifier
-                            .height(markHeight)
-                            .aspectRatio(1.2f, matchHeightConstraintsFirst = true),
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .onSizeChanged { titleBlockHeightPx = it.height },
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            titles[step],
-                            color = Palette.textPrimary,
-                            style = TextStyle(
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = 26.sp,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                lineHeightStyle = LineHeightStyle(
-                                    alignment = LineHeightStyle.Alignment.Center,
-                                    trim = LineHeightStyle.Trim.Both,
-                                ),
-                            ),
-                        )
-                        if (step == 1) {
-                            WizardNotifBadge(
-                                state = notifState,
-                                modifier = Modifier.padding(bottom = 3.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        "Step ${step + 1} of $stepCount",
-                        color = Palette.textMuted,
-                        style = TextStyle(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            lineHeight = 14.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            lineHeightStyle = LineHeightStyle(
-                                alignment = LineHeightStyle.Alignment.Center,
-                                trim = LineHeightStyle.Trim.Both,
-                            ),
-                        ),
-                        modifier = Modifier.offset(
-                            y = with(density) { (-2).dp + 1.toDp() },
-                        ),
-                    )
-                }
-                WizardProgressDots(
-                    step = step,
-                    total = stepCount,
-                    modifier = Modifier.padding(end = 6.dp),
-                )
-            }
-            Spacer(
-                Modifier.height(
-                    with(LocalDensity.current) { (10.dp.toPx() - 2f + 1f).coerceAtLeast(0f).toDp() },
-                ),
-            )
+        WizardStepHeader(
+            title = titles[step],
+            step = step,
+            stepCount = stepCount,
+            notifState = notifState,
+        )
+        Spacer(
+            Modifier.height(
+                with(LocalDensity.current) { (10.dp.toPx() - 2f + 1f).coerceAtLeast(0f).toDp() },
+            ),
+        )
 
-            when (step) {
-                0 -> WelcomeStep()
-                1 -> NotificationsStep(
-                    state = notifState,
-                    onOpenSettings = { openWizardNotifSettings(context) },
-                )
-                2 -> AutomaticMirrorStep(
-                    masterEnabled = masterEnabled,
-                    autoMirrorEnabled = autoMirrorEnabled,
-                    busy = busy,
-                    onMasterChange = onMasterChange,
-                    onAutoMirrorChange = onAutoMirrorChange,
-                )
-                3 -> PadsStep()
-                else -> DoneStep(returningUser = returningUser)
+        if (step == 3) {
+            ControllersStepIntro()
+            Spacer(Modifier.height(12.dp))
+            ControllersScreen(
+                viewModel = controllersViewModel,
+                embedded = true,
+                showHeader = false,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scroll),
+            ) {
+                when (step) {
+                    0 -> WelcomeStep()
+                    1 -> NotificationsStep(
+                        state = notifState,
+                        onOpenSettings = { openWizardNotifSettings(context) },
+                    )
+                    2 -> AutomaticMirrorStep(
+                        masterEnabled = masterEnabled,
+                        autoMirrorEnabled = autoMirrorEnabled,
+                        busy = busy,
+                        onMasterChange = onMasterChange,
+                        onAutoMirrorChange = onAutoMirrorChange,
+                    )
+                    else -> DoneStep(returningUser = returningUser)
+                }
+                Spacer(Modifier.height(20.dp))
             }
-            Spacer(Modifier.height(20.dp))
         }
 
         Row(
@@ -246,15 +191,94 @@ fun SetupWizardScreen(
                 SettingsButton("Back", Palette.surface, onClick = { step-- })
             }
             when (step) {
-                3 -> {
-                    SettingsButton("Assign Controllers", Palette.accentSoft, onClick = onOpenPlayers)
-                    SettingsButton("Next", Palette.surface, onClick = { step++ })
-                }
                 stepCount - 1 -> SettingsButton("Done", Palette.accentSoft, onClick = onFinished)
                 0 -> SettingsButton("Get Started", Palette.accentSoft, onClick = { step++ })
                 else -> SettingsButton("Next", Palette.accentSoft, onClick = { step++ })
             }
         }
+    }
+}
+
+@Composable
+private fun WizardStepHeader(
+    title: String,
+    step: Int,
+    stepCount: Int,
+    notifState: WizardNotifState?,
+) {
+    val density = LocalDensity.current
+    var titleBlockHeightPx by remember { mutableIntStateOf(0) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (titleBlockHeightPx > 0) {
+            // Optical: full title+step height reads oversized next to the type.
+            val markHeight = with(density) { (titleBlockHeightPx * 0.72f + 4f).toDp() }
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_mark),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                colorFilter = ColorFilter.tint(Palette.accent),
+                modifier = Modifier
+                    .height(markHeight)
+                    .aspectRatio(1.2f, matchHeightConstraintsFirst = true),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .onSizeChanged { titleBlockHeightPx = it.height },
+        ) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    title,
+                    color = Palette.textPrimary,
+                    style = TextStyle(
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 26.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both,
+                        ),
+                    ),
+                )
+                if (step == 1) {
+                    WizardNotifBadge(
+                        state = notifState,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                    )
+                }
+            }
+            Text(
+                "Step ${step + 1} of $stepCount",
+                color = Palette.textMuted,
+                style = TextStyle(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 14.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both,
+                    ),
+                ),
+                modifier = Modifier.offset(
+                    y = with(density) { (-2).dp + 1.toDp() },
+                ),
+            )
+        }
+        WizardProgressDots(
+            step = step,
+            total = stepCount,
+            modifier = Modifier.padding(end = 6.dp),
+        )
     }
 }
 
@@ -356,7 +380,7 @@ private fun AutomaticMirrorStep(
         if (!masterEnabled) onMasterChange(true)
     }
     Text(
-        "When an HDMI display connects, Dock Doctor can enter TV-pad mode and start mirroring assigned pads. Leave this on unless you want to drive everything by hand.",
+        "When an HDMI display connects, Dock Doctor can enter TV-controller mode and start mirroring assigned controllers. Leave this on unless you want to drive everything by hand.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
         lineHeight = 21.sp,
@@ -364,7 +388,7 @@ private fun AutomaticMirrorStep(
     Spacer(Modifier.height(16.dp))
     SettingRow(
         title = "Automatic Mirror",
-        description = "Start mirroring when docked and pads are ready.",
+        description = "Start mirroring when docked and controllers are ready.",
         checked = autoMirrorEnabled,
         enabled = !busy,
         onCheckedChange = onAutoMirrorChange,
@@ -378,27 +402,13 @@ private fun AutomaticMirrorStep(
 }
 
 @Composable
-private fun PadsStep() {
+private fun ControllersStepIntro() {
     Text(
-        "Connect the Bluetooth or USB pads you actually use, then assign controller slots 1–4. After any slot is set, pads that are not listed are ignored.",
+        "Assign connected controllers to slots 1–4. Slot 1 mirrors onto the built-in controller; " +
+            "2–4 become dock controllers. Unlisted controllers are ignored after any slot is set.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
         lineHeight = 21.sp,
-    )
-    Spacer(Modifier.height(16.dp))
-    WizardCard {
-        Text("Tips", color = Palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(10.dp))
-        WizardBullet("Wake or pair pads before assigning")
-        WizardBullet("Use Assign Controllers to open the Controllers tab")
-        WizardBullet("You can finish assignment later and come back")
-    }
-    Spacer(Modifier.height(12.dp))
-    Text(
-        "Only assigned pads participate in mirroring and extras after setup.",
-        color = Palette.textMuted,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
     )
 }
 
@@ -406,9 +416,9 @@ private fun PadsStep() {
 private fun DoneStep(returningUser: Boolean) {
     Text(
         if (returningUser) {
-            "Setup checklist reviewed. Next time: dock, turn pads on, play."
+            "Setup checklist reviewed. Next time: dock, turn controllers on, play."
         } else {
-            "You are set. Next time: dock, turn pads on, play."
+            "You are set. Next time: dock, turn controllers on, play."
         },
         color = Palette.textSecondary,
         fontSize = 15.sp,

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -77,6 +78,9 @@ fun ControllersScreen(
     viewModel: ControllersViewModel,
     onClose: (() -> Unit)? = null,
     embedded: Boolean = false,
+    /** When false, skip the Controllers section header (wizard already explains the step). */
+    showHeader: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     if (onClose != null) {
         BackHandler(onBack = onClose)
@@ -106,14 +110,21 @@ fun ControllersScreen(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
-            .background(Palette.screen)
+            .then(if (embedded) Modifier else Modifier.background(Palette.screen))
             .then(
                 if (embedded) Modifier
                 else Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
             )
-            .padding(horizontal = 16.dp, vertical = if (embedded) 14.dp else 12.dp),
+            .padding(
+                horizontal = if (showHeader) 16.dp else 0.dp,
+                vertical = when {
+                    !showHeader -> 0.dp
+                    embedded -> 14.dp
+                    else -> 12.dp
+                },
+            ),
     ) {
         if (!embedded) {
             Row(
@@ -134,51 +145,57 @@ fun ControllersScreen(
             Spacer(Modifier.height(8.dp))
         }
 
-        SectionHeader("Controllers", headerHint)
+        if (showHeader) {
+            SectionHeader("Controllers", headerHint)
+        }
 
         if (state.error != null) {
             Spacer(Modifier.height(8.dp))
             Text(state.error!!, color = Palette.danger, fontSize = 13.sp)
         }
-        Spacer(Modifier.height(10.dp))
+        if (showHeader) {
+            Spacer(Modifier.height(10.dp))
+        }
 
         Column(
             modifier = Modifier
-                .weight(1f, fill = embedded)
+                .weight(1f, fill = true)
                 .focusGroup()
                 .verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             state.rows.forEach { row ->
-                val choices = choicesForSlot(row.index, state.rows, state.connectedExternals)
-                // Keep selects focusable even when empty/busy — disabling under focus drops to rail.
-                val canOpenSelect = row.stableId.isNotBlank() || choices.isNotEmpty()
-                ControllerSlotCard(
-                    row = row,
-                    choices = choices,
-                    busy = state.busy,
-                    canOpenSelect = canOpenSelect,
-                    pendingFocus = pendingFocus,
-                    onPendingFocusConsumed = { pendingFocus = null },
-                    onSelectDevice = { device ->
-                        if (!state.busy) {
-                            if (device == null) viewModel.clear(row.index)
-                            else viewModel.assign(row.index, device)
-                        }
-                    },
-                    onMoveUp = {
-                        if (!state.busy && row.canMoveUp) {
-                            pendingFocus = PendingSlotFocus(row.index - 1, SlotFocusTarget.Up)
-                            viewModel.move(row.index, -1)
-                        }
-                    },
-                    onMoveDown = {
-                        if (!state.busy && row.canMoveDown) {
-                            pendingFocus = PendingSlotFocus(row.index + 1, SlotFocusTarget.Down)
-                            viewModel.move(row.index, 1)
-                        }
-                    },
-                )
+                androidx.compose.runtime.key(row.index) {
+                    val choices = choicesForSlot(row.index, state.rows, state.connectedExternals)
+                    // Keep selects focusable even when empty/busy — disabling under focus drops to rail.
+                    val canOpenSelect = row.stableId.isNotBlank() || choices.isNotEmpty()
+                    ControllerSlotCard(
+                        row = row,
+                        choices = choices,
+                        busy = state.busy,
+                        canOpenSelect = canOpenSelect,
+                        pendingFocus = pendingFocus,
+                        onPendingFocusConsumed = { pendingFocus = null },
+                        onSelectDevice = { device ->
+                            if (!state.busy) {
+                                if (device == null) viewModel.clear(row.index)
+                                else viewModel.assign(row.index, device)
+                            }
+                        },
+                        onMoveUp = {
+                            if (!state.busy && row.canMoveUp) {
+                                pendingFocus = PendingSlotFocus(row.index - 1, SlotFocusTarget.Up)
+                                viewModel.move(row.index, -1)
+                            }
+                        },
+                        onMoveDown = {
+                            if (!state.busy && row.canMoveDown) {
+                                pendingFocus = PendingSlotFocus(row.index + 1, SlotFocusTarget.Down)
+                                viewModel.move(row.index, 1)
+                            }
+                        },
+                    )
+                }
             }
         }
     }
@@ -241,10 +258,13 @@ private fun ControllerSlotCard(
         if (ok) onPendingFocusConsumed()
     }
 
+    // Empty = no assignment. Assigned + present = connected (green). Assigned + missing =
+    // away (amber): the slot still remembers that pad until the user clears it.
+    val away = !empty && !row.connected
+    val showPresence = !empty
     val valueLabel = when {
-        empty && !canOpenSelect -> "Connect another controller first..."
+        empty && !canOpenSelect -> "Connect a controller to your android device first..."
         empty -> null
-        !row.connected -> "${row.displayName} (away)"
         else -> row.displayName
     }
 
@@ -308,6 +328,12 @@ private fun ControllerSlotCard(
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (showPresence) {
+                        PresenceIndicator(
+                            away = away,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
                     Text(
                         text = valueLabel ?: "Choose a controller...",
                         color = when {
@@ -356,15 +382,27 @@ private fun ControllerSlotCard(
                         },
                         enabled = !busy && !empty,
                     )
+                    if (away) {
+                        DropdownMenuItem(
+                            text = {
+                                ControllerMenuLabel(
+                                    name = row.displayName,
+                                    selected = true,
+                                    presence = Presence.Away,
+                                )
+                            },
+                            onClick = { menuOpen = false },
+                            enabled = !busy,
+                        )
+                    }
                     choices.forEach { device ->
                         val selected = device.stableId == row.stableId
                         DropdownMenuItem(
                             text = {
-                                Text(
-                                    device.name,
-                                    color = if (selected) Palette.accent else Palette.textPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                ControllerMenuLabel(
+                                    name = device.name,
+                                    selected = selected,
+                                    presence = Presence.Connected,
                                 )
                             },
                             onClick = {
@@ -392,6 +430,45 @@ private fun ControllerSlotCard(
             )
         }
     }
+}
+
+private enum class Presence { Connected, Away }
+
+@Composable
+private fun ControllerMenuLabel(
+    name: String,
+    selected: Boolean,
+    presence: Presence,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        PresenceIndicator(away = presence == Presence.Away)
+        Text(
+            name,
+            color = if (selected) Palette.accent else Palette.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** Green = assigned and online. Amber = assigned but offline (slot still remembers it). */
+@Composable
+private fun PresenceIndicator(away: Boolean, modifier: Modifier = Modifier) {
+    val color = if (away) Palette.statusWait else Palette.statusGood
+    Box(
+        modifier = modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(1.dp, color.copy(alpha = 0.45f), CircleShape),
+    )
 }
 
 /**
