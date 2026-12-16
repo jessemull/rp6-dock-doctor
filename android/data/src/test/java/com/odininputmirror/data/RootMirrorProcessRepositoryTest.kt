@@ -619,17 +619,6 @@ private class FakeSettingsRepository(
         state = state.copy(manualExternalGuid = guid, manualExternalName = name, manualExternalId = id)
     }
 
-    override fun setFavoriteExternalController(id: String?, name: String?) {
-        val next = com.odininputmirror.domain.model.ControllerSlots.setSlotName(
-            state.controllerSlotIds,
-            state.controllerSlotNames,
-            0,
-            id,
-            name,
-        ) ?: return
-        setControllerSlotIds(next.first, next.second)
-    }
-
     override fun setControllerSlotIds(ids: List<String>, names: List<String>?) {
         val slots = com.odininputmirror.domain.model.ControllerSlots.normalize(ids)
         val slotNames = if (names != null) {
@@ -651,6 +640,21 @@ private class FakeSettingsRepository(
             favoriteExternalName = slotNames.getOrNull(0)?.takeIf { playerOne != null && it.isNotBlank() },
             padPriorityIds = com.odininputmirror.domain.model.ControllerSlots.extraIds(slots)
                 .filter { it.isNotBlank() },
+            manualExternalGuid = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
+                null
+            } else {
+                state.manualExternalGuid
+            },
+            manualExternalName = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
+                null
+            } else {
+                state.manualExternalName
+            },
+            manualExternalId = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
+                null
+            } else {
+                state.manualExternalId
+            },
         )
     }
 
@@ -668,17 +672,6 @@ private class FakeSettingsRepository(
 
     override fun setDisconnectDebounceMs(ms: Long) {
         state = state.copy(disconnectDebounceMs = ms)
-    }
-
-    override fun setPadPriorityIds(ids: List<String>) {
-        val current = state.controllerSlotIds.toMutableList()
-            .ifEmpty { com.odininputmirror.domain.model.ControllerSlots.empty().toMutableList() }
-        while (current.size < 4) current.add("")
-        val extras = ids.map { it.trim() }.filter { it.isNotBlank() }.take(3)
-        for (i in 1 until 4) {
-            current[i] = extras.getOrElse(i - 1) { "" }
-        }
-        setControllerSlotIds(current)
     }
 
     override fun setRumbleEnabled(enabled: Boolean) {

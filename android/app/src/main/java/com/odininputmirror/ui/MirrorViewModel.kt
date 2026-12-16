@@ -208,6 +208,8 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
             // a device that publishes PServerBinder without answering it that transact hangs until it
             // fails.
             val support = withContext(Dispatchers.IO) {
+                (graph.settingsRepository as? com.odininputmirror.data.AndroidMirrorSettingsRepository)
+                    ?.persistMigrations()
                 graph.isSupportedDevice to graph.isServiceUnresponsive
             }
             if (!support.first) {
@@ -217,7 +219,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 return@launch
             }
 
-            startSupervisor()
+            withContext(Dispatchers.IO) { startSupervisor() }
             // Cold start: the supervisor may not have published a snapshot yet, so read once
             // directly to fill the screen immediately. Then observe the shared snapshot the
             // supervisor keeps fresh — the UI no longer runs its own PServer poll loop in
@@ -272,8 +274,16 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
         return devices to status.retainingPresentation(MirrorStateStore.snapshot.value?.status)
     }
 
-    private fun applyStatus(status: MirrorStatus, available: List<ControllerDevice>) {
+    private suspend fun applyStatus(status: MirrorStatus, available: List<ControllerDevice>) {
         val (localDevice, externalDevice) = displayedControllers(status, available)
+        val mappingKey = externalDevice?.mappingKey
+        val (hasCustomizations, profileSource, migrationLost) = withContext(Dispatchers.IO) {
+            Triple(
+                mappingKey?.let(::hasCustomizationsFor) ?: false,
+                mappingKey?.let(graph::profileSource),
+                mappingKey?.let(graph.profileRepository::migrationLost) ?: 0,
+            )
+        }
 
         _state.update {
             it.copy(
@@ -296,9 +306,9 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 // Database profiles deliberately do not count: the green border and CUSTOM MAPPING
                 // badge mean "the user made this", and a pad that merely matched its profile would
                 // otherwise wear them out of the box.
-                hasCustomizations = externalDevice?.mappingKey?.let(::hasCustomizationsFor) ?: false,
-                profileSource = externalDevice?.mappingKey?.let(graph::profileSource),
-                migrationLost = externalDevice?.mappingKey?.let(graph.profileRepository::migrationLost) ?: 0,
+                hasCustomizations = hasCustomizations,
+                profileSource = profileSource,
+                migrationLost = migrationLost,
                 message = buildStatusMessage(status, available),
                 // A status with no pad mode came from a refresh that had nothing to copy. Keep the
                 // lines the supervisor already published; wiping them sticks until some other field

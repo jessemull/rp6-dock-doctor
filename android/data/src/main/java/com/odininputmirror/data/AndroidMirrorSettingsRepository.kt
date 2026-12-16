@@ -15,10 +15,8 @@ class AndroidMirrorSettingsRepository internal constructor(
     )
 
     override fun getSettings(): MirrorSettings {
-        val controllerSlotIds = readOrMigrateControllerSlots()
-        if (ControllerSlots.isConfigured(controllerSlotIds)) {
-            clearLeftoverManualPick()
-        }
+        val controllerSlotIds = readControllerSlots()
+        val slotsConfigured = ControllerSlots.isConfigured(controllerSlotIds)
         val playerOneId = ControllerSlots.playerOneId(controllerSlotIds)
         return MirrorSettings(
             source = prefs.getString(KEY_SOURCE, null),
@@ -32,9 +30,9 @@ class AndroidMirrorSettingsRepository internal constructor(
             expectedRunning = prefs.getBoolean(KEY_EXPECTED_RUNNING, false),
             startedAt = prefs.getLong(KEY_STARTED_AT, 0L),
             manualInternalGuid = prefs.getString(KEY_MANUAL_INTERNAL_GUID, null),
-            manualExternalGuid = prefs.getString(KEY_MANUAL_EXTERNAL_GUID, null),
-            manualExternalName = prefs.getString(KEY_MANUAL_EXTERNAL_NAME, null),
-            manualExternalId = prefs.getString(KEY_MANUAL_EXTERNAL_ID, null),
+            manualExternalGuid = if (slotsConfigured) null else prefs.getString(KEY_MANUAL_EXTERNAL_GUID, null),
+            manualExternalName = if (slotsConfigured) null else prefs.getString(KEY_MANUAL_EXTERNAL_NAME, null),
+            manualExternalId = if (slotsConfigured) null else prefs.getString(KEY_MANUAL_EXTERNAL_ID, null),
             controllerSlotIds = controllerSlotIds,
             controllerSlotNames = readControllerSlotNames(controllerSlotIds),
             favoriteExternalId = playerOneId,
@@ -65,7 +63,25 @@ class AndroidMirrorSettingsRepository internal constructor(
         )
     }
 
-    private fun readOrMigrateControllerSlots(): List<String> {
+    /**
+     * Persist the one-time slot migration and leftover-manual cleanup. [getSettings] stays
+     * read-only so supervisor ticks and UI snapshots do not write SharedPreferences.
+     */
+    fun persistMigrations() {
+        val slots = readControllerSlots()
+        val names = readControllerSlotNames(slots)
+        if (!prefs.contains(KEY_CONTROLLER_SLOT_IDS)) {
+            prefs.edit().putString(KEY_CONTROLLER_SLOT_IDS, ControllerSlots.encode(slots)).apply()
+        }
+        if (!prefs.contains(KEY_CONTROLLER_SLOT_NAMES)) {
+            prefs.edit().putString(KEY_CONTROLLER_SLOT_NAMES, ControllerSlots.encode(names)).apply()
+        }
+        if (ControllerSlots.isConfigured(slots)) {
+            clearLeftoverManualPick()
+        }
+    }
+
+    private fun readControllerSlots(): List<String> {
         if (prefs.contains(KEY_CONTROLLER_SLOT_IDS)) {
             return ControllerSlots.decode(prefs.getString(KEY_CONTROLLER_SLOT_IDS, null))
         }
@@ -74,11 +90,7 @@ class AndroidMirrorSettingsRepository internal constructor(
             ?.split('\n')
             ?.filter { it.isNotBlank() }
             .orEmpty()
-        val migrated = ControllerSlots.migrateFromLegacy(favorite, priority)
-        prefs.edit()
-            .putString(KEY_CONTROLLER_SLOT_IDS, ControllerSlots.encode(migrated))
-            .apply()
-        return migrated
+        return ControllerSlots.migrateFromLegacy(favorite, priority)
     }
 
     /** Names parallel to slots; seed P1 from favoriteExternalName when the names key is missing. */
@@ -90,9 +102,6 @@ class AndroidMirrorSettingsRepository internal constructor(
         if (ids.getOrNull(0).orEmpty().isNotBlank()) {
             seeded[0] = prefs.getString(KEY_FAVORITE_EXTERNAL_NAME, null).orEmpty()
         }
-        prefs.edit()
-            .putString(KEY_CONTROLLER_SLOT_NAMES, ControllerSlots.encode(seeded))
-            .apply()
         return seeded
     }
 
@@ -173,22 +182,10 @@ class AndroidMirrorSettingsRepository internal constructor(
         }.apply()
     }
 
-    override fun setFavoriteExternalController(id: String?, name: String?) {
-        val currentIds = readOrMigrateControllerSlots()
-        val currentNames = readControllerSlotNames(currentIds)
-        val (slots, slotNames) = ControllerSlots.setSlotName(
-            currentIds,
-            currentNames,
-            0,
-            id,
-            name,
-        ) ?: return
-        writeControllerSlots(slots, slotNames)
-    }
-
     override fun setControllerSlotIds(ids: List<String>, names: List<String>?) {
+        persistMigrations()
         val slots = ControllerSlots.normalize(ids)
-        val currentIds = readOrMigrateControllerSlots()
+        val currentIds = readControllerSlots()
         val currentNames = readControllerSlotNames(currentIds)
         val slotNames = if (names != null) {
             ControllerSlots.normalize(names).mapIndexed { index, label ->
@@ -273,16 +270,6 @@ class AndroidMirrorSettingsRepository internal constructor(
 
     override fun setDisconnectDebounceMs(ms: Long) {
         prefs.edit().putLong(KEY_DISCONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)).apply()
-    }
-
-    override fun setPadPriorityIds(ids: List<String>) {
-        // Legacy API: write extras into slots 1–3; keep current P1.
-        val current = readOrMigrateControllerSlots().toMutableList()
-        val extras = ids.map { it.trim() }.filter { it.isNotBlank() }.take(3)
-        for (i in 1 until ControllerSlots.COUNT) {
-            current[i] = extras.getOrElse(i - 1) { "" }
-        }
-        setControllerSlotIds(current)
     }
 
     override fun setRumbleEnabled(enabled: Boolean) {

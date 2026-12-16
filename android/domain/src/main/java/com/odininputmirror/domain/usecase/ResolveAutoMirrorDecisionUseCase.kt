@@ -6,6 +6,7 @@ import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.SlotAssigner
+import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.model.selectPlayerOne
 
 class ResolveAutoMirrorDecisionUseCase {
@@ -158,7 +159,7 @@ internal fun extraPadsStable(
 private fun deviceMatchesExtra(device: ControllerDevice, slot: ExtraPadSlot): Boolean {
     val stable = slot.sourceStableId
     if (!stable.isNullOrBlank()) {
-        return device.stableId == stable
+        return sameStableId(device.stableId, stable)
     }
     val guid = slot.sourceGuid
     if (!guid.isNullOrBlank()) {
@@ -171,7 +172,7 @@ private fun sameExtraIdentity(a: ExtraPadSlot, b: ExtraPadSlot): Boolean {
     val aStable = a.sourceStableId
     val bStable = b.sourceStableId
     if (!aStable.isNullOrBlank() && !bStable.isNullOrBlank()) {
-        return aStable == bStable
+        return sameStableId(aStable, bStable)
     }
     // One side missing a stable id must not fall through to the event path. A shared guid is the
     // only other identity a legacy row can carry.

@@ -34,7 +34,7 @@ still `DockingEnhancerTheme` (OLED + cyan). Display name: **Dock Doctor**.
 | Surface | Whose | Notes |
 |---------|--------|------|
 | Left rail + right panes | **Ours** (UI redo) | Dock → Gestures → Controllers → Extras → Emulators → Settings; no splash / gear |
-| Controllers 1–4 | **Ours** | Set / Change / Clear / Up / Down; device picker overlay |
+| Controllers 1–4 | **Ours** | Inline selects, None / Away, Up / Down reorder |
 | Mapping / remap / test | **Upstream** | Opened from Settings → Map Controls |
 | QS tile | **Ours** | TV pad / Handheld |
 | Wizard | **Ours** | Dock-first setup; skippable from Dock |
@@ -101,14 +101,9 @@ do not invent a second settings system. The wizard is part of the UI redesign, n
 copy on the old splash.
 
 1. **Welcome** — one sentence on what the app does; RP6 + dock + Bluetooth/USB pads.
-2. **Permissions** — notifications (required for the foreground service).
-3. **Automatic Mirror** — explain dock → TV-pad mode; do not force the master switch on.
-4. **Your pads** — connect the pads you actually use; list live devices. Optional: press A
-   (or similar) on the pad intended as Player 1 to disambiguate.
-5. **Assign players** — the Controllers slot list (step above).
-6. **Quick test** — press face buttons on each assigned pad; confirm seen.
-7. **Optional** — emulator restart hooks / system extras (off / skip by default).
-8. **Done** — “Next time: dock, turn pads on, play.” Point back to this wizard anytime.
+2. **Notifications** — Android’s Allow popup, or continue without them.
+3. **Automatic Mirror** — explain dock → TV-pad mode; Next can leave the current setting.
+4. **Controllers** — assign connected pads to slots 1–4. Done ends the wizard here.
 
 Optional later: press-to-claim (Control Switch–style L+R lock) as a couch shortcut, not as the
 only assignment path.

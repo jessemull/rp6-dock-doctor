@@ -109,7 +109,16 @@ fun ControllerDevice.isFavorite(favoriteId: String?): Boolean {
     if (favoriteId.isNullOrBlank() || id.isNullOrBlank()) {
         return false
     }
-    return id == favoriteId || (serialOf(id) != null && serialOf(id) == serialOf(favoriteId))
+    return sameStableId(id, favoriteId)
+}
+
+/** True when two stored ids name the same pad, including migrated `vendor:product/uniq/…` forms. */
+fun sameStableId(left: String?, right: String?): Boolean {
+    if (left.isNullOrBlank() || right.isNullOrBlank()) return false
+    if (left == right) return true
+    val leftSerial = serialOf(left)
+    val rightSerial = serialOf(right)
+    return leftSerial != null && leftSerial == rightSerial
 }
 
 private fun serialOf(id: String): String? =

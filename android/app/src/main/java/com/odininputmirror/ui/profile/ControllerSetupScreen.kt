@@ -77,11 +77,6 @@ class ControllerSetupActions(
  *
  * Mapping runs on this same screen: the drawn pad points at the control to press, so the user never
  * loses sight of the pad they are setting up.
- *
- * DEVICE-CHECK (on handheld): dock with an external pad, open setup, map a face button and a
- * trigger, confirm Test view lights the remapped slots, then Reset to default and re-check.
- * D-pad focus must land on the panel (and on the test view) without a face-button press.
- * Checklist: .cursor/review/criteria/device.md (DEV-01 through DEV-09). Not covered by a JVM test.
  */
 @Composable
 fun ControllerSetupScreen(

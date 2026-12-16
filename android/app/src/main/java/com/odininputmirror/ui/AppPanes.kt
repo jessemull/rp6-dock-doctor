@@ -105,10 +105,11 @@ internal fun DockPane(
         mirror.loading -> StatusItem("Mirror", "Scanning…", StatusTone.Wait)
         else -> StatusItem("Mirror", "Standby", StatusTone.Wait)
     }
+    val externalPresent = !mirror.externalDevice?.path.isNullOrBlank()
     val padsItem = when {
         mirror.enabled -> StatusItem("Controllers", "Ready", StatusTone.Good)
         mirror.localDevice == null -> StatusItem("Controllers", "Need Built-In", StatusTone.Wait)
-        mirror.externalDevice == null -> StatusItem("Controllers", "Need External", StatusTone.Wait)
+        !externalPresent -> StatusItem("Controllers", "Need External", StatusTone.Wait)
         mirror.restartWaiting -> StatusItem("Controllers", "Starting…", StatusTone.Wait)
         else -> StatusItem("Controllers", "Ready", StatusTone.Good)
     }
@@ -118,7 +119,7 @@ internal fun DockPane(
         mirror.enabled -> null
         mirror.restartWaiting -> "Mirror will start automatically."
         mirror.localDevice == null -> "Connect or wake the built-in controller."
-        mirror.externalDevice == null -> "Assign or connect an external controller."
+        !externalPresent -> "Assign or connect an external controller."
         !mirror.autoMirrorEnabled -> "Turn on automatic mirror to start when docked."
         !mirror.docked -> "Dock to an external display when you are ready."
         else -> null
@@ -323,13 +324,11 @@ private fun NumberValueRow(
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
         }
-        AppLog.i("AppPanes", "$title openEditor")
     }
 
     fun commitFrom(raw: String, reason: String): Boolean {
         val current = valueRef.value
         var parsed = raw.toLongOrNull()
-        AppLog.i("AppPanes", "$title commit($reason) raw='$raw' parsed=$parsed value=$current")
         if (parsed == null) {
             localText = current.toString()
             editRef.value?.let { e -> if (e.text.toString() != localText) e.setText(localText) }
@@ -606,7 +605,7 @@ internal fun SettingsPane(
             } else if (!mirror.enabled) {
                 "Works while mirroring is running."
             } else {
-                "Turn on master enable first."
+                "Turn on Dock Doctor first."
             },
         ) {
             RowAction("Test", onClick = { settingsViewModel.testRumble() }, enabled = canTestRumble, accent = true)
@@ -693,6 +692,8 @@ private fun shareSettingsReport(context: Context, uri: Uri): Boolean {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     return runCatching { context.startActivity(Intent.createChooser(send, "Share Diagnostics")) }
-        .onFailure { AppLog.w("SettingsPane", "Could not open the share sheet", it) }
+        .onFailure { AppLog.w(SETTINGS_PANE_TAG, "Could not open the share sheet", it) }
         .isSuccess
 }
+
+private const val SETTINGS_PANE_TAG = "SettingsPane"

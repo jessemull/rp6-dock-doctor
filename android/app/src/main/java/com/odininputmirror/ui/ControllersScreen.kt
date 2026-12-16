@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.ui.theme.Palette
 
 /** Where D-pad focus should land after a reorder recomposes the slot list. */
@@ -85,8 +86,6 @@ fun ControllersScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
     val context = LocalContext.current
-    // After move(), busy briefly disables nothing for focus — but the focused node still
-    // recomposes; restore onto the destination slot's same control so focus stays in-pane.
     var pendingFocus by remember { mutableStateOf<PendingSlotFocus?>(null) }
     DisposableEffect(scroll) {
         val activity = context.findMainActivity()
@@ -168,7 +167,7 @@ fun ControllersScreen(
                             context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
                         }.onFailure {
                             com.odininputmirror.data.AppLog.w(
-                                "ControllersScreen",
+                                CONTROLLERS_SCREEN_TAG,
                                 "Could not open Bluetooth settings",
                                 it,
                             )
@@ -223,8 +222,7 @@ private fun choicesForSlot(
         .map { it.stableId }
         .toSet()
     return connected.filter { device ->
-        val id = device.stableId ?: return@filter false
-        id !in usedElsewhere
+        usedElsewhere.none { device.isFavorite(it) }
     }
 }
 
@@ -408,7 +406,7 @@ private fun ControllerSlotCard(
                         )
                     }
                     choices.forEach { device ->
-                        val selected = device.stableId == row.stableId
+                        val selected = device.isFavorite(row.stableId)
                         DropdownMenuItem(
                             text = {
                                 ControllerMenuLabel(
@@ -559,3 +557,5 @@ private fun FilledBlockArrow(
         drawPath(path, color = color)
     }
 }
+
+private const val CONTROLLERS_SCREEN_TAG = "ControllersScreen"

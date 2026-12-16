@@ -69,7 +69,7 @@ object ControllerSlots {
         val value = stableId?.trim().orEmpty()
         if (value.isNotBlank()) {
             for (i in slots.indices) {
-                if (i != index && slots[i] == value) slots[i] = ""
+                if (i != index && sameStableId(slots[i], value)) slots[i] = ""
             }
         }
         slots[index] = value

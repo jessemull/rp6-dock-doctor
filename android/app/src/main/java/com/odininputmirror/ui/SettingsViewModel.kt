@@ -67,7 +67,7 @@ data class SettingsUiState(
 )
 
 /**
- * Behind the Settings screen: gathering the diagnostics report and handing it over.
+ * Settings and diagnostics actions for the rail panes.
  *
  * Gathering blocks on privileged reads, so it runs on the IO dispatcher and the screen only ever sees
  * "working" and then a result.
@@ -132,12 +132,10 @@ class SettingsViewModel internal constructor(
     }
 
     fun setConnectDebounceMs(ms: Long) {
-        AppLog.i(TAG, "setConnectDebounceMs($ms)")
         persist { settingsRepo.setConnectDebounceMs(ms) }
     }
 
     fun setDisconnectDebounceMs(ms: Long) {
-        AppLog.i(TAG, "setDisconnectDebounceMs($ms)")
         persist { settingsRepo.setDisconnectDebounceMs(ms) }
     }
 
@@ -163,13 +161,12 @@ class SettingsViewModel internal constructor(
     }
 
     private fun persist(action: () -> Unit) {
-        if (_state.value.working) return
         viewModelScope.launch {
             try {
                 withContext(ioDispatcher) {
                     settingsWrite.withLock { action() }
+                    wakeSupervisor()
                 }
-                wakeSupervisor()
                 refreshDockPad()
             } catch (error: CancellationException) {
                 throw error

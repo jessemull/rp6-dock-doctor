@@ -38,7 +38,6 @@ object Palette {
     val scrim = Color(0xCC020304)
     val custom = Color(0xFF4ADE80)
     val customSoft = Color(0xFF102418)
-    // P1 / assigned-slot highlight (was "favorite" gold — kept as a warm secondary cue).
     val favorite = Color(0xFF3DDCFF)
     val favoriteSoft = Color(0xFF123038)
     val favoriteFocus = Color(0xFF7AE7FF)

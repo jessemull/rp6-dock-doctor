@@ -42,6 +42,9 @@ class BondedGamepadReconnecter(
     @Volatile
     private var hidProxyRequested = false
 
+    private val hidLock = Any()
+    private var hidSession = 0
+
     init {
         restoreBounceCounters(SystemClock.elapsedRealtime())
     }
@@ -165,26 +168,37 @@ class BondedGamepadReconnecter(
     }
 
     private fun ensureHidProxy(adapter: BluetoothAdapter) {
-        if (hidHost != null || hidProxyRequested) {
-            return
+        val session: Int
+        synchronized(hidLock) {
+            if (hidHost != null || hidProxyRequested) {
+                return
+            }
+            hidProxyRequested = true
+            session = hidSession
         }
-        hidProxyRequested = true
         // HID_HOST is not in the public SDK stubs; AOSP value is 4.
         val ok = runCatching {
             adapter.getProfileProxy(
                 appContext,
                 object : BluetoothProfile.ServiceListener {
                     override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
-                        if (profile == PROFILE_HID_HOST) {
+                        if (profile != PROFILE_HID_HOST) return
+                        synchronized(hidLock) {
+                            if (session != hidSession) {
+                                runCatching { adapter.closeProfileProxy(PROFILE_HID_HOST, proxy) }
+                                return
+                            }
                             hidHost = proxy
-                            AppLog.i(TAG, "HID Host profile ready")
                         }
+                        AppLog.i(TAG, "HID Host profile ready")
                     }
 
                     override fun onServiceDisconnected(profile: Int) {
                         if (profile == PROFILE_HID_HOST) {
-                            hidHost = null
-                            hidProxyRequested = false
+                            synchronized(hidLock) {
+                                hidHost = null
+                                hidProxyRequested = false
+                            }
                         }
                     }
                 },
@@ -192,7 +206,9 @@ class BondedGamepadReconnecter(
             )
         }.getOrDefault(false)
         if (!ok) {
-            hidProxyRequested = false
+            synchronized(hidLock) {
+                if (session == hidSession) hidProxyRequested = false
+            }
             AppLog.w(TAG, "Could not bind HID Host profile")
         }
     }
@@ -221,12 +237,17 @@ class BondedGamepadReconnecter(
         appContext.getSystemService(BluetoothManager::class.java)?.adapter
 
     fun close() {
+        val proxy: BluetoothProfile?
+        synchronized(hidLock) {
+            hidSession++
+            hidProxyRequested = false
+            proxy = hidHost
+            hidHost = null
+        }
         val adapter = adapterOrNull() ?: return
-        val proxy = hidHost ?: return
+        if (proxy == null) return
         runCatching { adapter.closeProfileProxy(PROFILE_HID_HOST, proxy) }
             .onFailure { AppLog.w(TAG, "Could not close HID Host profile", it) }
-        hidHost = null
-        hidProxyRequested = false
     }
 
     companion object {

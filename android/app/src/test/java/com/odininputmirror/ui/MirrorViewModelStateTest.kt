@@ -59,6 +59,21 @@ class MirrorViewModelStateTest {
         assertNull(external)
     }
 
+    @Test
+    fun assignedPlayerOneAwayStillNamesTheSavedPad() {
+        val local = device("Built-in", "/dev/input/event5", "builtin", internal = true, number = 1)
+        val (_, external) = displayedControllers(
+            status().copy(
+                controllerSlotIds = listOf("uniq/p1", "", "", ""),
+                favoriteExternalId = "uniq/p1",
+                favoriteExternalName = "Couch Pad",
+            ),
+            listOf(local),
+        )
+        assertEquals("Couch Pad", external?.name)
+        assertEquals("", external?.path)
+    }
+
     private fun device(
         name: String,
         path: String,

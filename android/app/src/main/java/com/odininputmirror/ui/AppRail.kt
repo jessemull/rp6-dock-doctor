@@ -190,29 +190,6 @@ internal fun QuietStatus(text: String) {
     Text(text, color = Palette.textMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
 }
 
-@Composable
-internal fun SegmentedTwo(
-    leftLabel: String,
-    rightLabel: String,
-    leftSelected: Boolean,
-    enabled: Boolean,
-    onLeft: () -> Unit,
-    onRight: () -> Unit,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsButton(
-            leftLabel,
-            if (leftSelected) Palette.accentSoft else Palette.surface,
-            onClick = { if (enabled && !leftSelected) onLeft() },
-        )
-        SettingsButton(
-            rightLabel,
-            if (!leftSelected) Palette.accentSoft else Palette.surface,
-            onClick = { if (enabled && leftSelected) onRight() },
-        )
-    }
-}
-
 /** Fixed-geometry toggle: same size on/off; color only. */
 @Composable
 internal fun FixedToggle(

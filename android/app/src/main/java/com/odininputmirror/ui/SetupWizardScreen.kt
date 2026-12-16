@@ -377,7 +377,7 @@ private fun WelcomeStep() {
         )
         Spacer(Modifier.height(10.dp))
         WizardBullet("Set the required permissions for Dock Doctor including notifications.")
-        WizardBullet("Turn on the automatic mirror for docking.")
+        WizardBullet("Choose whether automatic mirror starts when you dock.")
         WizardBullet("Assign any connected controllers to slots 1-4.")
     }
     Spacer(Modifier.height(14.dp))

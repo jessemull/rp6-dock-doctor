@@ -20,6 +20,7 @@ class AndroidMirrorSettingsRepositoryTest {
         val settings = repo.getSettings()
         assertEquals(listOf("uniq/p1", "uniq/p2", "uniq/p3", ""), settings.controllerSlotIds)
         assertEquals("uniq/p1", settings.favoriteExternalId)
+        repo.persistMigrations()
         assertTrue(prefs.contains(KEY_CONTROLLER_SLOT_IDS))
     }
 
@@ -81,6 +82,8 @@ class AndroidMirrorSettingsRepositoryTest {
         assertEquals(listOf("uniq/p1", "", "", ""), settings.controllerSlotIds)
         assertNull(settings.manualExternalId)
         assertNull(settings.manualExternalGuid)
+        repo.persistMigrations()
+        assertNull(prefs.getString(KEY_MANUAL_EXTERNAL_ID, null))
     }
 
     @Test
