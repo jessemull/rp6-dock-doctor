@@ -308,7 +308,7 @@ class SettingsViewModel internal constructor(
         }
         wakeSupervisor()
         withContext(Dispatchers.Main) { onReset() }
-        "RP6 Dock Doctor was reset. Setup will open again."
+        "RP6 Dock Doctor was reset."
     }
 
     fun clearLogs() = run("Could not clear the logs") {

@@ -113,7 +113,7 @@ class SettingsViewModelTest {
         assertFalse(settings.state.setupCompleted)
         assertTrue(settings.state.rumbleEnabled)
         assertEquals(1, wakes.get())
-        assertEquals("RP6 Dock Doctor was reset. Setup will open again.", vm.state.value.result)
+        assertEquals("RP6 Dock Doctor was reset.", vm.state.value.result)
     }
 
     @Test
