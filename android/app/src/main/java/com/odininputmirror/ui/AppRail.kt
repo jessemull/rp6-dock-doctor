@@ -47,6 +47,7 @@ enum class RailTab(val label: String) {
     Extras("Extras"),
     Emulators("Emulators"),
     Settings("Settings"),
+    Help("Help"),
 }
 
 @Composable
@@ -75,11 +76,11 @@ internal fun LeftRail(
         // Brand — not a tab.
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
             Text(
-                "DOCK",
+                "RP6",
                 color = Palette.accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                // letterSpacing pads each glyph; nudge left so the D lines up with Doctor.
+                // letterSpacing pads each glyph; nudge left so the R lines up with Doctor.
                 letterSpacing = 3.sp,
                 lineHeight = 12.sp,
                 modifier = Modifier.offset(x = (-1.5).dp),
@@ -104,6 +105,11 @@ internal fun LeftRail(
         )
         Spacer(Modifier.height(4.dp))
 
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+        ) {
         RailTab.entries.forEach { tab ->
             val active = tab == selected
             val interaction = remember(tab) { MutableInteractionSource() }
@@ -154,6 +160,7 @@ internal fun LeftRail(
                     modifier = Modifier.padding(start = 12.dp, top = 11.dp, bottom = 11.dp),
                 )
             }
+        }
         }
     }
 }

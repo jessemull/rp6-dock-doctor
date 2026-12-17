@@ -3,6 +3,7 @@ package com.odininputmirror.data
 import android.view.InputDevice
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.profile.ControllerIdentity
 import com.odininputmirror.domain.profile.Layout
@@ -134,8 +135,10 @@ internal class AndroidInputDeviceRepository(
             .toList()
         val framework = resolveControllerDevices(candidates, procEntries, mirroredNames)
 
-        val devices = (framework + hiddenSourceDevice(framework, procEntries))
-            .sortedBy { it.controllerNumber }
+        val devices = disambiguateStableIds(
+            framework + hiddenSourceDevice(framework, procEntries),
+            procEntries,
+        ).sortedBy { it.controllerNumber }
 
         return resolveInternalController(devices, manualInternalGuidProvider())
     }
@@ -265,9 +268,40 @@ internal class AndroidInputDeviceRepository(
         mirroredNames: Set<String>,
     ): List<ControllerDevice> {
         val taken = mutableSetOf<String>()
-        return candidates.mapNotNull { candidate ->
+        val devices = candidates.mapNotNull { candidate ->
             resolveControllerDevice(candidate, entries, mirroredNames, taken)
                 ?.also { taken += it.path }
+        }
+        return disambiguateStableIds(devices, entries)
+    }
+
+    /**
+     * Two listed pads must not share one stable id. That happens when a twin inherits the only
+     * remaining same-name MAC, or when both pads fall back to the model and name. The node that
+     * actually carries the MAC keeps it; every other node gets an id from its input number.
+     */
+    internal fun disambiguateStableIds(
+        devices: List<ControllerDevice>,
+        entries: List<ProcInputEntry>,
+    ): List<ControllerDevice> {
+        val counts = devices.mapNotNull { it.stableId?.takeIf(String::isNotBlank) }
+            .groupingBy { it }
+            .eachCount()
+        if (counts.values.none { it > 1 }) {
+            return devices
+        }
+        return devices.map { device ->
+            val id = device.stableId
+            if (id.isNullOrBlank() || (counts[id] ?: 0) < 2) {
+                return@map device
+            }
+            val entry = entries.firstOrNull { it.path == device.path } ?: return@map device
+            if (entry.uniq.isNotBlank() && sameStableId(id, "uniq/${entry.uniq.lowercase()}")) {
+                device
+            } else {
+                val model = String.format("%04x:%04x", entry.vendorId, entry.productId)
+                device.copy(stableId = "$model/input/${entry.inputNumber}")
+            }
         }
     }
 
@@ -310,9 +344,6 @@ internal class AndroidInputDeviceRepository(
         val reals = entries.filter {
             !handheld.isFirmwareVendor(it.vendorId) && it.vendorId != 0 && it.name.lowercase() == name
         }
-        if (reals.size <= 1) {
-            return reals.firstOrNull()
-        }
         val twins = entries
             .filter {
                 handheld.isFirmwareVendor(it.vendorId) &&
@@ -320,6 +351,14 @@ internal class AndroidInputDeviceRepository(
                     it.name.lowercase() == name
             }
             .sortedBy { it.inputNumber }
+        // One real and one twin is the ordinary pairing, even when that real's node is still up.
+        // Two twins must not both inherit the only remaining real.
+        if (reals.size <= 1 && twins.size <= 1) {
+            return reals.firstOrNull()
+        }
+        if (reals.isEmpty()) {
+            return null
+        }
         val unpaired = reals.sortedBy { it.inputNumber }.toMutableList()
         for (current in twins) {
             val match = unpaired.lastOrNull { it.inputNumber < current.inputNumber } ?: unpaired.firstOrNull()

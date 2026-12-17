@@ -697,6 +697,10 @@ private class FakeSettingsRepository(
     override fun setSetupCompleted(completed: Boolean) {
         state = state.copy(setupCompleted = completed)
     }
+
+    override fun resetToDefaults() {
+        state = MirrorSettings()
+    }
 }
 
 private class RecordingShell : MirrorShell {

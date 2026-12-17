@@ -360,7 +360,7 @@ private fun WizardProgressDots(step: Int, total: Int, modifier: Modifier = Modif
 @Composable
 private fun WelcomeStep() {
     Text(
-        "Dock a display and keep playing like a console. Dock Doctor handles mode swap, " +
+        "Dock a display and keep playing like a console. RP6 Dock Doctor handles mode swap, " +
             "controller forwarding, gestures, and optional dock extras. Assign your controllers once and " +
             "auto-connect on dock.",
         color = Palette.textSecondary,
@@ -376,7 +376,7 @@ private fun WelcomeStep() {
             fontWeight = FontWeight.ExtraBold,
         )
         Spacer(Modifier.height(10.dp))
-        WizardBullet("Set the required permissions for Dock Doctor including notifications.")
+        WizardBullet("Set the required permissions for RP6 Dock Doctor including notifications.")
         WizardBullet("Choose whether automatic forwarding starts when you dock.")
         WizardBullet("Assign any connected controllers to slots 1-4.")
     }
@@ -395,7 +395,7 @@ private fun NotificationsStep(
     onEnable: () -> Unit,
 ) {
     Text(
-        "Dock Doctor uses a status notification to tell you when forwarding is waiting, active, or failed.",
+        "RP6 Dock Doctor uses a status notification to tell you when forwarding is waiting, active, or failed.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
         lineHeight = 21.sp,
@@ -422,7 +422,7 @@ private fun AutomaticMirrorStep(
     onAutoMirrorChange: (Boolean) -> Unit,
 ) {
     Text(
-        "When an HDMI display connects, Dock Doctor can enter TV-controller mode and forward assigned controllers to the built-in pad. Leave this on unless you want to drive everything by hand.",
+        "When an HDMI display connects, RP6 Dock Doctor can enter TV-controller mode and forward assigned controllers to the built-in pad. Leave this on unless you want to drive everything by hand.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
         lineHeight = 21.sp,

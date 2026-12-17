@@ -209,5 +209,6 @@ class RemapControllerTest {
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
         override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
         override fun setSetupCompleted(completed: Boolean) = Unit
+        override fun resetToDefaults() = Unit
     }
 }

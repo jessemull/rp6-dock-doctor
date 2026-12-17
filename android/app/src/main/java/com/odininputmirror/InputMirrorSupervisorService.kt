@@ -885,7 +885,7 @@ class InputMirrorSupervisorService : Service() {
         val pendingIntent = PendingIntent.getActivity(this, 0, launchIntent, pendingIntentFlags)
 
         val contentText = when {
-            // A stale Pending mode must not hide "Dock Doctor is off" after the master switch
+            // A stale Pending mode must not hide "RP6 Dock Doctor is off" after the master switch
             // is turned off while the supervisor was still waiting for a pad.
             state == SupervisorState.Disabled -> state.notificationText
             currentPadMode == PadMode.Pending -> getString(R.string.no_pad_while_docked)
@@ -929,7 +929,7 @@ class InputMirrorSupervisorService : Service() {
 
     private enum class SupervisorState(val notificationText: String) {
         WaitingForDock("Waiting for external display"),
-        Disabled("Dock Doctor is off"),
+        Disabled("RP6 Dock Doctor is off"),
         // Device-neutral wording: support is gated on the PServerBinder service existing, not on a
         // model list, so naming one handheld here would be wrong on any other that qualifies.
         WaitingForInternalController("Waiting for built-in controller"),
