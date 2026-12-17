@@ -49,7 +49,7 @@ internal fun Context.findMainActivity(): MainActivity? {
     return null
 }
 
-/** Dock Doctor shell: left rail + right pane. */
+/** RP6 Dock Doctor shell: left rail + right pane. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun MirrorScreen(viewModel: MirrorViewModel) {
@@ -277,7 +277,13 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         settingsViewModel = settingsViewModel,
                         onOpenMapping = { viewModel.openControllerSetup() },
                         onOpenBuiltInPicker = { builtInPickerOpen = true },
+                        onResetDone = {
+                            setupCompleted = false
+                            wizardOpen = true
+                            railTab = RailTab.Dock.name
+                        },
                     )
+                    RailTab.Help -> HelpPane()
                 }
             }
         }

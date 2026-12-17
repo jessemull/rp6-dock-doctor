@@ -17,7 +17,7 @@ import com.odininputmirror.domain.model.PadMode
  * effective mode when docked; undocked tiles read as inactive handheld. The master switch off
  * leaves the tile inactive and ignores taps.
  */
-class DockPadSwapTileService : TileService() {
+class Rp6DockDoctorTileService : TileService() {
     // Last successful docked listing. A failed read keeps this instead of pretending no pads are connected.
     private var lastDevices: List<ControllerDevice> = emptyList()
     private var hasListedDevices = false
@@ -29,7 +29,7 @@ class DockPadSwapTileService : TileService() {
 
     override fun onCreate() {
         super.onCreate()
-        val thread = HandlerThread("DockPadSwapTile").also { it.start() }
+        val thread = HandlerThread("Rp6DockDoctorTile").also { it.start() }
         workerThread = thread
         worker = Handler(thread.looper)
     }
@@ -138,6 +138,6 @@ class DockPadSwapTileService : TileService() {
     }
 
     private companion object {
-        const val TAG = "DockPadSwapTile"
+        const val TAG = "Rp6DockDoctorTile"
     }
 }

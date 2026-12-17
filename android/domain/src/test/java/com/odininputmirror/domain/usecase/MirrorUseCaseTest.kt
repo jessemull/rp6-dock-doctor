@@ -1354,6 +1354,10 @@ private class FakeMirrorSettingsRepository(
     override fun setSetupCompleted(completed: Boolean) {
         state = state.copy(setupCompleted = completed)
     }
+
+    override fun resetToDefaults() {
+        state = MirrorSettings()
+    }
 }
 
 private class FakeDockStateRepository(

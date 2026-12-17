@@ -319,7 +319,7 @@ minSdk 28 · target/compileSdk 35.
 - On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect
   of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
   which drops every Bluetooth device briefly.
-- Application id: `com.jessemull.dockpadswap` (Kotlin package namespace remains `com.odininputmirror`
+- Application id: `com.jessemull.rp6dockdoctor` (Kotlin package namespace remains `com.odininputmirror`
   from the upstream fork).
 
 ### Root / PServer command surface
