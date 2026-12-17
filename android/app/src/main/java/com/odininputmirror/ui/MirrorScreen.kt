@@ -279,8 +279,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         onOpenBuiltInPicker = { builtInPickerOpen = true },
                         onResetDone = {
                             setupCompleted = false
-                            wizardOpen = true
-                            railTab = RailTab.Dock.name
                         },
                     )
                     RailTab.Help -> HelpPane()

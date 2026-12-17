@@ -717,7 +717,7 @@ internal fun SettingsPane(
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "This stops forwarding, restores defaults, clears controller slots and mappings, and opens setup again.",
+                    "This stops forwarding, restores defaults, and clears controller slots and mappings.",
                     color = Palette.textSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
