@@ -745,29 +745,6 @@ internal fun SettingsPane(
     }
 }
 
-@Composable
-internal fun HelpPane() {
-    PaneColumn {
-        SectionHeader("Play", "Dock, turn the pad on, and play. No special order.")
-        HelpLine("TV Controller Mode on uses the external pad. Off keeps the handheld buttons while the picture is on the TV.")
-        HelpLine("Map each emulator once to Retroid Pocket Controller. RP6 Dock Doctor forwards the pad. It does not rewrite Dolphin or other emulator maps.")
-        SectionHeader("Leave a game", "Hold Select and Start for 3 seconds.")
-        HelpLine("Reboot with the dock attached only if HDMI stays dead after undock.")
-        HelpLine("Reset lives in Settings.")
-    }
-}
-
-@Composable
-private fun HelpLine(text: String) {
-    Text(
-        text,
-        color = Palette.textSecondary,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
-        modifier = Modifier.padding(bottom = 10.dp),
-    )
-}
-
 private fun shareSettingsReport(context: Context, uri: Uri): Boolean {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
