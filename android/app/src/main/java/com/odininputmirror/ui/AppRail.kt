@@ -239,8 +239,8 @@ internal fun FixedToggle(
     val thumb = if (checked) Palette.screen else Palette.textSecondary
     Box(
         modifier = Modifier
-            .size(width = 48.dp, height = 28.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .size(width = 40.dp, height = 24.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(if (enabled) track else track.copy(alpha = 0.4f))
             // Decorative only: the SettingRow owns focus so D-pad Down walks rows, not the thumb.
             .focusProperties { canFocus = false }
@@ -252,8 +252,8 @@ internal fun FixedToggle(
     ) {
         Box(
             modifier = Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .size(18.dp)
+                .clip(RoundedCornerShape(9.dp))
                 .background(if (enabled) thumb else thumb.copy(alpha = 0.5f)),
         )
     }
