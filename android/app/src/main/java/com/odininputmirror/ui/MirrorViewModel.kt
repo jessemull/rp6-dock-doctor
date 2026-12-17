@@ -432,7 +432,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 _state.update {
                     it.copy(
                         enabled = if (nextValue) it.enabled else false,
-                        message = if (nextValue) "Automatic dock mirror is enabled." else "Automatic dock mirror is disabled.",
+                        message = if (nextValue) "Automatic forwarding is enabled." else "Automatic forwarding is disabled.",
                     )
                 }
             } catch (error: Exception) {
@@ -493,8 +493,8 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
     }
 
     private fun buildStatusMessage(status: MirrorStatus, devices: List<ControllerDevice>): String = when {
-        status.running -> "Dock mirror active."
-        !status.autoMirrorEnabled -> "Automatic dock mirror is disabled."
+        status.running -> "Forwarding is active."
+        !status.autoMirrorEnabled -> "Automatic forwarding is disabled."
         devices.none { it.isInternal } -> "Waiting for the built-in controller."
         devices.selectPlayerOne(
             devices.firstOrNull { it.isInternal },
@@ -513,8 +513,8 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
             } else {
                 "Waiting for an external controller."
             }
-        status.expectedRunning -> "Controller detected. Mirror will start automatically."
-        else -> "Automatic dock mirror is ready."
+        status.expectedRunning -> "Controller detected. Forwarding will start automatically."
+        else -> "Automatic forwarding is ready."
     }
 
     companion object {

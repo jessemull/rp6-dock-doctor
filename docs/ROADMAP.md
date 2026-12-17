@@ -47,7 +47,7 @@ still `DockingEnhancerTheme` (OLED + cyan). Display name: **Dock Doctor**.
 - An empty Controller 1 auto-picks the first connected pad that is not reserved for Controllers 2–4.
 - Clearing every slot returns to discovery of any connected pad.
 - Mapping / remap / test opens from Settings. Gestures live on the Gestures tab.
-- Dock status is a quiet pill card. Automatic Mirror is a normal toggle.
+- Dock status is a quiet pill card. Automatic Forwarding is a normal toggle.
 
 ---
 
@@ -60,14 +60,14 @@ footer glyph hints (`Ⓐ` / `Ⓑ`) later.
 
 | Area | Contents |
 |------|----------|
-| **Status** | Mode (TV pad / Handheld), docked, mirror on/off as a **toggle row** + quiet chip; P1–P4 summary; toggle mode when docked |
+| **Status** | Mode (TV pad / Handheld), docked, forwarding on/off as a **toggle row** + quiet chip; P1–P4 summary; toggle mode when docked |
 | **Controllers** | Four-slot list (source of truth); entry to wizard; live press-to-identify |
 | **Gestures** | Home as Back, Select+Start kill, Virtual mouse (moved off the splash) |
 | **Dock / extras** | Master enable, system extras, emulator hooks, debounce |
 | **Advanced** | Mapping / remap / test, rumble test, diagnostics, notifications |
 
 Demote or remove: dual hero cards, Favorite-as-separate-concept, mislabeled “P1–P4” priority,
-giant primary mirror button, emoji-heavy device cards.
+giant primary forwarding button, emoji-heavy device cards.
 
 QS tile and notification actions stay for TV pad / Handheld.
 
@@ -81,7 +81,7 @@ One list with four slots:
 
 | Slot | Meaning |
 |------|---------|
-| Player 1 | Couch pad mirrored onto the built-in controller |
+| Player 1 | Couch pad forwarded to the built-in controller |
 | Players 2–4 | Virtual **Dock Pad 2–4** |
 
 - Empty slots allowed.
@@ -102,7 +102,7 @@ copy on the old splash.
 
 1. **Welcome** — one sentence on what the app does; RP6 + dock + Bluetooth/USB pads.
 2. **Notifications** — Android’s Allow popup, or continue without them.
-3. **Automatic Mirror** — explain dock → TV-pad mode; Next can leave the current setting.
+3. **Automatic Forwarding** — explain dock → TV-pad mode; Next can leave the current setting.
 4. **Controllers** — assign connected pads to slots 1–4. Done ends the wizard here.
 
 Optional later: press-to-claim (Control Switch–style L+R lock) as a couch shortcut, not as the
@@ -139,7 +139,7 @@ Structure first, then paint. Full Compose redo is allowed (`Theme.kt` and screen
 - State-dependent mystery controls without empty states.
 - Full-screen “second apps” for what should be a section (except focused flows like the wizard
   or mapping editor).
-- Treating auto-mirror as a giant destructive/primary launch button.
+- Treating automatic forwarding as a giant destructive/primary launch button.
 
 ---
 
@@ -175,7 +175,7 @@ Small PRs, each reviewable alone. Order: model → wizard → IA shell → copy 
 1. **Controllers screen + allowlist behavior** (domain + UI; old home can remain briefly).
 2. **First-run wizard** + “Set up controllers” entry + persistence that setup completed.
 3. **IA shell** — Status / Controllers / Gestures / Dock / Advanced; move splash toggles and
-   demote dual cards / Favorite / giant mirror CTA.
+   demote dual cards / Favorite / giant forwarding CTA.
 4. **README + How this works** copy aligned with the new model.
 5. **Theme / visual pass** — OLED + accent, row chrome, chips; Steam/PULSE familiarity.
 

@@ -157,7 +157,7 @@ class SettingsViewModel internal constructor(
         val settings = settingsRepo.getSettings()
         val ok = graph?.rumbleBridge?.triggerTestRumble(strengthPercent = settings.rumbleStrength) ?: false
         wakeSupervisor()
-        if (ok) "Sent test rumble command to the mirror fifo." else "Mirror is not running or fifo unavailable."
+        if (ok) "Sent test rumble command." else "Forwarding is not running or the controller channel is unavailable."
     }
 
     private fun persist(action: () -> Unit) {

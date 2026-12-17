@@ -315,9 +315,9 @@ class MappingWizardController(
         const val STEP_TIMEOUT_MS = 8_000L
         const val SETTLE_MS = 1_000L
         const val MIRROR_NOT_RUNNING =
-            "The mirror isn't running, so the controller can't be read. Dock with the controller connected and try again."
+            "Forwarding isn't running, so the controller can't be read. Dock with the controller connected and try again."
         const val NOT_MAPPABLE = "This control can't be mapped on its own."
         const val NOT_READABLE =
-            "The controllers can't be read right now. Make sure the mirror is running with this controller, then try again."
+            "The controllers can't be read right now. Make sure forwarding is running with this controller, then try again."
     }
 }
