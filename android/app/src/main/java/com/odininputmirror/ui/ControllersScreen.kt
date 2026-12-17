@@ -135,7 +135,7 @@ fun ControllersScreen(
             SectionHeader(
                 "Controllers",
                 "Assign connected controllers to controller 1–4. " +
-                    "Controller 1 mirrors onto the built-in pad; 2–4 become dock controllers.",
+                    "Controller 1 is forwarded to the built-in pad; 2–4 become dock controllers.",
             )
         }
 

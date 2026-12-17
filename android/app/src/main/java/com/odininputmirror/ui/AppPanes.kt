@@ -98,12 +98,12 @@ internal fun DockPane(
         StatusItem("Display", "Undocked", StatusTone.Off)
     }
     val mirrorItem = when {
-        !dockPad.masterEnabled -> StatusItem("Mirror", "Off", StatusTone.Off)
-        mirror.enabled -> StatusItem("Mirror", "On", StatusTone.Good)
-        mirror.restartWaiting -> StatusItem("Mirror", "Starting…", StatusTone.Wait)
-        !mirror.autoMirrorEnabled -> StatusItem("Mirror", "Off", StatusTone.Off)
-        mirror.loading -> StatusItem("Mirror", "Scanning…", StatusTone.Wait)
-        else -> StatusItem("Mirror", "Standby", StatusTone.Wait)
+        !dockPad.masterEnabled -> StatusItem("Forwarding", "Off", StatusTone.Off)
+        mirror.enabled -> StatusItem("Forwarding", "On", StatusTone.Good)
+        mirror.restartWaiting -> StatusItem("Forwarding", "Starting…", StatusTone.Wait)
+        !mirror.autoMirrorEnabled -> StatusItem("Forwarding", "Off", StatusTone.Off)
+        mirror.loading -> StatusItem("Forwarding", "Scanning…", StatusTone.Wait)
+        else -> StatusItem("Forwarding", "Standby", StatusTone.Wait)
     }
     val externalPresent = !mirror.externalDevice?.path.isNullOrBlank()
     val padsItem = when {
@@ -117,10 +117,10 @@ internal fun DockPane(
         mirror.loading -> "Scanning for controllers…"
         !dockPad.masterEnabled -> "Turn on enable dock doctor to run."
         mirror.enabled -> null
-        mirror.restartWaiting -> "Mirror will start automatically."
+        mirror.restartWaiting -> "Forwarding will start automatically."
         mirror.localDevice == null -> "Connect or wake the built-in controller."
         !externalPresent -> "Assign or connect an external controller."
-        !mirror.autoMirrorEnabled -> "Turn on automatic mirror to start when docked."
+        !mirror.autoMirrorEnabled -> "Turn on automatic forwarding to start when docked."
         !mirror.docked -> "Dock to an external display when you are ready."
         else -> null
     }
@@ -144,8 +144,8 @@ internal fun DockPane(
             onCheckedChange = onMaster,
         )
         SettingRow(
-            title = "Automatic Mirror",
-            description = "Start mirroring when docked and controllers are ready.",
+            title = "Automatic Forwarding",
+            description = "When docked, forward the assigned controller to the built-in pad.",
             checked = mirror.autoMirrorEnabled,
             enabled = !mirror.busy && dockPad.masterEnabled,
             onCheckedChange = onAutoMirror,
@@ -170,7 +170,7 @@ internal fun GesturesPane(
     onVirtualMouse: (Boolean) -> Unit,
 ) {
     PaneColumn {
-        SectionHeader("Gestures", "Shortcuts on the mirrored controller while mirroring is running.")
+        SectionHeader("Gestures", "Shortcuts on the forwarded controller while forwarding is running.")
         SettingRow(
             title = "Home As Back",
             description = "External home is used as a back button.",
@@ -571,7 +571,7 @@ internal fun SettingsPane(
         ActionRow(
             title = "Built-In Controller",
             description = if (mirror.autoMirrorEnabled) {
-                "Turn off automatic mirror on the dock tab first."
+                "Turn off automatic forwarding on the dock tab first."
             } else {
                 "Choose this handheld's default controller if the wrong one was detected."
             },
@@ -579,10 +579,10 @@ internal fun SettingsPane(
             RowAction("Choose", onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
         }
 
-        SectionHeader("Rumble", "Vibration while mirroring to the TV controller.")
+        SectionHeader("Rumble", "Vibration while the assigned controller is forwarded.")
         SettingRow(
             title = "Forward Rumble",
-            description = "Send vibration to the external controller while mirroring.",
+            description = "Send vibration to the external controller while forwarding.",
             checked = dockPad.rumbleEnabled,
             enabled = dockPad.masterEnabled,
             onCheckedChange = settingsViewModel::setRumbleEnabled,
@@ -603,7 +603,7 @@ internal fun SettingsPane(
             } else if (!rumblePrefOn) {
                 "Turn on forward rumble first."
             } else if (!mirror.enabled) {
-                "Works while mirroring is running."
+                "Works while forwarding is running."
             } else {
                 "Turn on Dock Doctor first."
             },
