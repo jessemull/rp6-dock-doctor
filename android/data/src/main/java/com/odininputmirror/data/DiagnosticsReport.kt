@@ -59,7 +59,7 @@ internal class DiagnosticsReport(
         line("PServer available: ${graph.isSupportedDevice}")
         line("PServer registered but unresponsive: ${graph.isServiceUnresponsive}")
         line("Docked: ${runCatching { graph.dockStateRepository.isDockActive() }.getOrElse { "error: $it" }}")
-        line("Mirror running: ${runCatching { graph.processRepository.isRunning() }.getOrElse { "error: $it" }}")
+        line("Forwarding running: ${runCatching { graph.processRepository.isRunning() }.getOrElse { "error: $it" }}")
         line("Settings: ${graph.settingsRepository.getSettings()}")
     }
 
@@ -104,7 +104,7 @@ internal class DiagnosticsReport(
         val text = listOf(files.previousDaemonLogFile, files.daemonLogFile)
             .filter { it.exists() }
             .joinToString("") { runCatching { it.readText() }.getOrDefault("") }
-        return text.trimEnd().ifBlank { "(empty: the mirror has not been started since logging began)" }
+        return text.trimEnd().ifBlank { "(empty: forwarding has not been started since logging began)" }
     }
 
     private inline fun StringBuilder.section(title: String, body: () -> String) {

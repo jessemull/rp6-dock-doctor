@@ -54,7 +54,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Supervises a controller input mirror daemon for docked handheld play; must run whenever the device is docked, with no user interaction." />
+                android:value="Forwards the assigned controller to the built-in pad while the handheld is docked; must run whenever the device is docked, with no user interaction." />
         </service>
 
         <service

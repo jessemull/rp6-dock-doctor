@@ -6,7 +6,7 @@ Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL
 
 - Auto swap when an external display connects / disconnects
 - Manual TV-pad / Handheld toggle (notification, Quick Settings tile, and Dock tab)
-- Players 1–4 (P1 mirrored onto the built-in pad; P2–P4 as stable virtual pads)
+- Players 1–4 (P1 forwarded to the built-in pad; P2–P4 as stable virtual pads)
 - Rumble on the daemon control fifo is a stub (parsed and logged; no `EV_FF` upload). The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
 - Allowlisted emulator restart hooks and optional Retroid system extras
 - Data packs for devices / emulators (device and emulator lists live in JSON packs)
@@ -23,21 +23,21 @@ It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after u
 
 ## Bluetooth reconnect (important)
 
-While docked with automatic mirror on, if **every** Controllers-assigned pad is fully HID-disconnected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). If at least one allowlisted pad is still connected, it does **not** bounce. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most a few bounces per boot. Turn off the master switch or automatic mirror to disable this.
+While docked with automatic forwarding on, if **every** Controllers-assigned pad is fully HID-disconnected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). If at least one allowlisted pad is still connected, it does **not** bounce. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most a few bounces per boot. Turn off the master switch or automatic forwarding to disable this.
 
 ## What runs as root (PServer)
 
 Through Retroid’s `PServerBinder` the app can:
 
-- Start and stop the native input-mirror daemon
-- Run `input_mirror --heal` when the mirror is off, to restore `/dev/input` nodes a crashed daemon left hidden
+- Start and stop the native controller-forwarding daemon (`input_mirror`)
+- Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
 - Read `/proc/bus/input/devices` (and other staged reads)
 - Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches for opted-in emulator packages (`get` / `delete` capture and restore values on undock)
 - Bounce the Bluetooth adapter as described above
 
 The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.
 
-The daemon runs as root and hides or restores the `/dev/input` nodes it mirrors. It also runs a few fixed commands of its own, not from pack JSON: `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `collapse` (virtual-mouse shade), and a Select+Start hold that may `am force-stop` the foreground app (this app, SystemUI, and launchers are skipped).
+The daemon runs as root and hides or restores the `/dev/input` nodes it forwards. It also runs a few fixed commands of its own, not from pack JSON: `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `collapse` (virtual-mouse shade), and a Select+Start hold that may `am force-stop` the foreground app (this app, SystemUI, and launchers are skipped).
 
 Nothing else is sent as free-form shell from pack JSON.
 

@@ -861,7 +861,7 @@ class InputMirrorSupervisorService : Service() {
             notificationManager.createNotificationChannel(
                 NotificationChannel(
                     NOTIFICATION_CHANNEL_ID,
-                    "Mirror supervisor",
+                    "Controller forwarding",
                     NotificationManager.IMPORTANCE_LOW,
                 ),
             )
@@ -935,11 +935,11 @@ class InputMirrorSupervisorService : Service() {
         WaitingForInternalController("Waiting for built-in controller"),
         WaitingForExternalController("Waiting for external controller"),
         HandheldDocked("Using built-in controller while docked"),
-        Starting("Starting dock mirror"),
-        Active("Dock mirror active"),
-        Restarting("Restarting dock mirror"),
-        MirrorStartFailed("Could not start the mirror — reconnect the controller or open the app and share diagnostics"),
-        Error("Mirror supervisor error — open the app and share diagnostics"),
+        Starting("Starting controller forwarding"),
+        Active("Controller forwarding active"),
+        Restarting("Restarting controller forwarding"),
+        MirrorStartFailed("Could not start forwarding — reconnect the controller or open the app and share diagnostics"),
+        Error("Forwarding error — open the app and share diagnostics"),
     }
 
     companion object {

@@ -157,7 +157,7 @@ class ControllerTestController(
         const val POLL_INTERVAL_MS = 50L
         const val KEEP_ALIVE_MS = 10_000L
         const val MIRROR_NOT_RUNNING =
-            "The mirror isn't running, so nothing lights up and controls can't be mapped. Dock with the controller connected."
+            "Forwarding isn't running, so nothing lights up and controls can't be mapped. Dock with the controller connected."
         const val NOT_READABLE = "The built-in controller can't be read right now."
     }
 }

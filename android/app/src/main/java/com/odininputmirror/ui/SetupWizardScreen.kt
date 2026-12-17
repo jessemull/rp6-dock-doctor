@@ -90,7 +90,7 @@ fun SetupWizardScreen(
     val titles = listOf(
         if (returningUser) "Review Setup" else "Welcome",
         "Notifications",
-        "Automatic Mirror",
+        "Automatic Forwarding",
         "Controllers",
     )
     val stepCount = titles.size
@@ -361,7 +361,7 @@ private fun WizardProgressDots(step: Int, total: Int, modifier: Modifier = Modif
 private fun WelcomeStep() {
     Text(
         "Dock a display and keep playing like a console. Dock Doctor handles mode swap, " +
-            "mirroring, gestures, and optional dock extras. Assign your controllers once and " +
+            "controller forwarding, gestures, and optional dock extras. Assign your controllers once and " +
             "auto-connect on dock.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
@@ -377,7 +377,7 @@ private fun WelcomeStep() {
         )
         Spacer(Modifier.height(10.dp))
         WizardBullet("Set the required permissions for Dock Doctor including notifications.")
-        WizardBullet("Choose whether automatic mirror starts when you dock.")
+        WizardBullet("Choose whether automatic forwarding starts when you dock.")
         WizardBullet("Assign any connected controllers to slots 1-4.")
     }
     Spacer(Modifier.height(14.dp))
@@ -395,7 +395,7 @@ private fun NotificationsStep(
     onEnable: () -> Unit,
 ) {
     Text(
-        "Dock Doctor uses a status notification to tell you when the mirror is waiting, active, or failed.",
+        "Dock Doctor uses a status notification to tell you when forwarding is waiting, active, or failed.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
         lineHeight = 21.sp,
@@ -422,15 +422,15 @@ private fun AutomaticMirrorStep(
     onAutoMirrorChange: (Boolean) -> Unit,
 ) {
     Text(
-        "When an HDMI display connects, Dock Doctor can enter TV-controller mode and start mirroring assigned controllers. Leave this on unless you want to drive everything by hand.",
+        "When an HDMI display connects, Dock Doctor can enter TV-controller mode and forward assigned controllers to the built-in pad. Leave this on unless you want to drive everything by hand.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
         lineHeight = 21.sp,
     )
     Spacer(Modifier.height(16.dp))
     SettingRow(
-        title = "Automatic Mirror",
-        description = "Start mirroring when docked and controllers are ready.",
+        title = "Automatic Forwarding",
+        description = "When docked, forward the assigned controller to the built-in pad.",
         checked = autoMirrorEnabled,
         enabled = !busy,
         onCheckedChange = onAutoMirrorChange,
@@ -447,7 +447,7 @@ private fun AutomaticMirrorStep(
 private fun ControllersStepIntro() {
     Text(
         "Assign connected controllers to controller 1–4. " +
-            "Controller 1 mirrors onto the built-in pad; 2–4 become dock controllers.",
+            "Controller 1 is forwarded to the built-in pad; 2–4 become dock controllers.",
         color = Palette.textSecondary,
         fontSize = 15.sp,
         lineHeight = 21.sp,

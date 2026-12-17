@@ -58,11 +58,11 @@ internal fun UnsupportedDeviceDialog(serviceUnresponsive: Boolean) {
                     // Some firmware publishes the service while the process behind it is dead.
                     // Saying "your device doesn't have it" would be plainly wrong on hardware that
                     // ships it, so this case gets its own wording.
-                    "Your device ships the PServer service the mirror needs, but it isn't " +
+                    "Your device ships the PServer service controller forwarding needs, but it isn't " +
                         "responding. This can happen on some firmware versions."
                 } else {
                     "This app needs the built-in PServer service that ships on handhelds like the AYN " +
-                        "Retroid Pocket 6 (stock PServerBinder). Your device doesn't have it, so the dock mirror can't run here."
+                        "Retroid Pocket 6 (stock PServerBinder). Your device doesn't have it, so controller forwarding can't run here."
                 },
                 color = Palette.textSecondary,
                 fontSize = 14.sp,
