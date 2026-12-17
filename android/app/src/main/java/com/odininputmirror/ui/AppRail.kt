@@ -15,14 +15,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import com.odininputmirror.R
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.Monitor
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VideogameAsset
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,14 +56,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.ui.theme.Palette
 
-enum class RailTab(val label: String) {
-    Dock("Dock"),
-    Gestures("Gestures"),
-    Controllers("Controllers"),
-    Extras("Extras"),
-    Emulators("Emulators"),
-    Settings("Settings"),
-    Help("Help"),
+enum class RailTab(val label: String, val icon: ImageVector) {
+    Dock("Dock", Icons.Outlined.Monitor),
+    Gestures("Gestures", Icons.Outlined.Gesture),
+    Controllers("Controllers", Icons.Outlined.SportsEsports),
+    Extras("Extras", Icons.Outlined.Tune),
+    Emulators("Emulators", Icons.Outlined.VideogameAsset),
+    Settings("Settings", Icons.Outlined.Settings),
+    Help("Help", Icons.AutoMirrored.Outlined.HelpOutline),
 }
 
 @Composable
@@ -67,32 +83,37 @@ internal fun LeftRail(
     // row can jump back into the rail (shared 2D focus pool with the adjacent column).
     Column(
         modifier = modifier
-            .width(152.dp)
+            .width(136.dp)
             .fillMaxHeight()
             .background(Palette.surface)
             .focusGroup()
             .padding(vertical = 10.dp),
     ) {
-        // Brand — not a tab.
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(
-                "RP6",
-                color = Palette.accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                // letterSpacing pads each glyph; nudge left so the R lines up with Doctor.
-                letterSpacing = 3.sp,
-                lineHeight = 12.sp,
-                modifier = Modifier.offset(x = (-1.5).dp),
-            )
-            Text(
-                "Doctor",
+                "RP6 DOCK\nDOCTOR",
                 color = Palette.textPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-0.5).sp,
-                lineHeight = 22.sp,
-                modifier = Modifier.offset(y = (-1).dp),
+                style = TextStyle(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.2).sp,
+                    lineHeight = 17.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both,
+                    ),
+                ),
+            )
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_mark),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(32.dp),
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -148,16 +169,26 @@ internal fun LeftRail(
                         .fillMaxHeight()
                         .background(if (active) Palette.accent else Palette.surface),
                 )
+                val tabColor = when {
+                    active -> Palette.accent
+                    focused -> Palette.focus
+                    else -> Palette.textSecondary
+                }
+                Icon(
+                    imageVector = tab.icon,
+                    contentDescription = null,
+                    tint = tabColor,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .size(20.dp),
+                )
                 Text(
                     tab.label,
-                    color = when {
-                        active -> Palette.accent
-                        focused -> Palette.focus
-                        else -> Palette.textSecondary
-                    },
+                    color = tabColor,
                     fontSize = 15.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    modifier = Modifier.padding(start = 12.dp, top = 11.dp, bottom = 11.dp),
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 8.dp, top = 11.dp, bottom = 11.dp),
                 )
             }
         }

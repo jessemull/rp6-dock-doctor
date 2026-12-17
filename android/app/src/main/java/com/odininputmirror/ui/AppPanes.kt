@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -683,32 +684,62 @@ internal fun SettingsPane(
             )
         }
 
-        SectionHeader("Reset", "Return RP6 Dock Doctor to its first-run defaults.")
+        SectionHeader("Maintenance", "Return RP6 Dock Doctor to its first-run defaults.")
         ActionRow(
             title = "Reset RP6 Dock Doctor",
-            description = if (confirmReset) {
-                "This stops forwarding, restores defaults, clears controller slots and mappings, and opens setup again."
-            } else {
-                "Clear settings, controller slots, mappings, and the Bluetooth pad list."
-            },
+            description = "Clear settings, controller slots, mappings, and the Bluetooth pad list.",
         ) {
-            if (confirmReset) {
-                RowAction("Cancel", onClick = { confirmReset = false }, enabled = !state.working)
-                RowAction(
-                    "Reset",
-                    onClick = {
-                        helpAction = "reset"
-                        settingsViewModel.resetProduct {
-                            confirmReset = false
-                            onResetDone()
-                        }
-                    },
-                    danger = true,
-                    enabled = !state.working,
-                    loading = state.working && helpAction == "reset",
+            RowAction(
+                "Reset",
+                onClick = { confirmReset = true },
+                danger = true,
+                enabled = !state.working,
+                loading = state.working && helpAction == "reset",
+            )
+        }
+    }
+
+    if (confirmReset) {
+        Dialog(onDismissRequest = { if (!state.working) confirmReset = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Palette.surface)
+                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
+            ) {
+                Text(
+                    "Reset RP6 Dock Doctor?",
+                    color = Palette.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
                 )
-            } else {
-                RowAction("Reset", onClick = { confirmReset = true }, danger = true, enabled = !state.working)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "This stops forwarding, restores defaults, clears controller slots and mappings, and opens setup again.",
+                    color = Palette.textSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                ) {
+                    SettingsButton("Cancel", Palette.surface, onClick = { confirmReset = false })
+                    SettingsButton(
+                        "Reset",
+                        Palette.dangerSoft,
+                        onClick = {
+                            helpAction = "reset"
+                            settingsViewModel.resetProduct {
+                                confirmReset = false
+                                onResetDone()
+                            }
+                        },
+                    )
+                }
             }
         }
     }
