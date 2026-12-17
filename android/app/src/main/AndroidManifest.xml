@@ -58,7 +58,7 @@
         </service>
 
         <service
-            android:name=".DockPadSwapTileService"
+            android:name=".Rp6DockDoctorTileService"
             android:exported="true"
             android:icon="@drawable/ic_stat_mirror"
             android:label="@string/qs_tile_label"

@@ -51,4 +51,7 @@ interface MirrorSettingsRepository {
     fun setEnabledSystemExtraIds(ids: List<String>)
 
     fun setSetupCompleted(completed: Boolean)
+
+    /** Drop every saved setting and mapping so the next read returns [com.odininputmirror.domain.model.MirrorSettings] defaults. */
+    fun resetToDefaults()
 }

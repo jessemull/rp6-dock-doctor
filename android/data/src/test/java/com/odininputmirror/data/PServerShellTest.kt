@@ -60,7 +60,7 @@ class PServerShellTest {
 
         shell.read("cmd")
 
-        val leftovers = temp.root.listFiles { f -> f.name.startsWith("dockpadswap_pserver_") } ?: emptyArray()
+        val leftovers = temp.root.listFiles { f -> f.name.startsWith("rp6dockdoctor_pserver_") } ?: emptyArray()
         assertTrue("staging files should be cleaned up, found ${leftovers.map { it.name }}", leftovers.isEmpty())
     }
 
@@ -80,11 +80,11 @@ class PServerShellTest {
 
     @Test
     fun sweepRemovesALeftoverStagingFile() {
-        File(temp.root, "dockpadswap_pserver_99.out").writeText("stale")
+        File(temp.root, "rp6dockdoctor_pserver_99.out").writeText("stale")
 
         testShell(FakeTransactor { "data" }).sweepReadStaging()
 
-        assertFalse(File(temp.root, "dockpadswap_pserver_99.out").exists())
+        assertFalse(File(temp.root, "rp6dockdoctor_pserver_99.out").exists())
     }
 
     @Test
@@ -132,7 +132,7 @@ private class FakeTransactor(
             val suffix = match.groupValues[2]
             if (suffix.contains('*')) {
                 File(target).listFiles()?.forEach { file ->
-                    if (file.name.startsWith("dockpadswap_pserver_") && file.name.endsWith(".out")) {
+                    if (file.name.startsWith("rp6dockdoctor_pserver_") && file.name.endsWith(".out")) {
                         file.delete()
                     }
                 }

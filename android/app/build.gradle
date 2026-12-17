@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         // Distinct id so this fork can sit beside upstream Docking Enhancer.
-        applicationId "com.jessemull.dockpadswap"
+        applicationId "com.jessemull.rp6dockdoctor"
         minSdk 28
         targetSdk 35
         versionCode 100

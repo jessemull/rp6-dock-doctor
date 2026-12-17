@@ -1,6 +1,6 @@
 # Roadmap
 
-Product direction for Dock Doctor after the fork hardening pass. This is planning,
+Product direction for RP6 Dock Doctor after the fork hardening pass. This is planning,
 not a commitment to ship dates. UI chrome is the left-rail shell. Domain behavior
 stays `controllerSlotIds`. Assigned Controllers 2–4 are a hard allowlist. An empty
 Controller 1 auto-picks a connected pad that is not reserved for those extras.
@@ -28,8 +28,8 @@ Audience: tech-savvy handheld gamers (not only developers). Power-user detail st
 
 ## What you see today (provenance)
 
-Package remains `com.odininputmirror` / `applicationId` `com.jessemull.dockpadswap`; theme is
-still `DockingEnhancerTheme` (OLED + cyan). Display name: **Dock Doctor**.
+Package remains `com.odininputmirror` / `applicationId` `com.jessemull.rp6dockdoctor`; theme is
+still `DockingEnhancerTheme` (OLED + cyan). Display name: **RP6 Dock Doctor**.
 
 | Surface | Whose | Notes |
 |---------|--------|------|
@@ -96,7 +96,7 @@ ways to assign players.
 
 ### First-run wizard (skippable, re-openable)
 
-Reopen from Dock → **Dock Doctor setup**. Reuse the Controllers screen body;
+Reopen from Dock → **RP6 Dock Doctor setup**. Reuse the Controllers screen body;
 do not invent a second settings system. The wizard is part of the UI redesign, not a layer of
 copy on the old splash.
 
@@ -111,7 +111,7 @@ only assignment path.
 ### README (short)
 
 1. Install APK, open once, allow notifications.
-2. Run **Dock Doctor setup** from Dock (or complete the first-launch wizard).
+2. Run **RP6 Dock Doctor setup** from Dock (or complete the first-launch wizard).
 3. Dock + HDMI; assigned pads take their slots.
 4. Note: Bluetooth reconnect may briefly drop all Bluetooth devices (already documented).
 5. Link to TECHNICAL for internals.

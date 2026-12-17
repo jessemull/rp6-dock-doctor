@@ -48,6 +48,7 @@ class SettingsViewModelTest {
     private fun viewModel(
         report: String = "diag",
         onClear: () -> Unit = {},
+        onReset: () -> Unit = {},
     ): Pair<SettingsViewModel, AtomicInteger> {
         val wakeCount = AtomicInteger(0)
         val vm = SettingsViewModel(
@@ -57,6 +58,10 @@ class SettingsViewModelTest {
                 buildReport = { report },
                 clearLogs = onClear,
                 wakeSupervisor = { wakeCount.incrementAndGet() },
+                resetProduct = {
+                    settings.resetToDefaults()
+                    onReset()
+                },
                 loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
                 diagnosticsCacheDir = cacheDir,
                 ioDispatcher = dispatcher,
@@ -90,6 +95,25 @@ class SettingsViewModelTest {
         assertTrue(cleared)
         assertEquals("Logs cleared. Reproduce the problem, then export again.", vm.state.value.result)
         assertFalse(vm.state.value.resultIsError)
+    }
+
+    @Test
+    fun resetProductRestoresDefaultsAndReportsSuccess() = runTest(dispatcher) {
+        settings.state = settings.state.copy(setupCompleted = true, rumbleEnabled = false)
+        var reset = false
+        val (vm, wakes) = viewModel(onReset = { reset = true })
+        advanceUntilIdle()
+
+        var reopened = false
+        vm.resetProduct { reopened = true }
+        advanceUntilIdle()
+
+        assertTrue(reset)
+        assertTrue(reopened)
+        assertFalse(settings.state.setupCompleted)
+        assertTrue(settings.state.rumbleEnabled)
+        assertEquals(1, wakes.get())
+        assertEquals("RP6 Dock Doctor was reset. Setup will open again.", vm.state.value.result)
     }
 
     @Test
@@ -138,5 +162,8 @@ class SettingsViewModelTest {
         override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
         override fun setSetupCompleted(completed: Boolean) = Unit
         override fun setManualModeOverride(mode: PadMode?) = Unit
+        override fun resetToDefaults() {
+            state = MirrorSettings()
+        }
     }
 }

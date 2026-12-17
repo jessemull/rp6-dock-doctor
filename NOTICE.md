@@ -1,6 +1,6 @@
 # Notices and attributions
 
-Dock Doctor
+RP6 Dock Doctor
 Copyright (C) 2026 Jesse Mull and contributors
 
 This program is free software, distributed under the terms of the GNU General

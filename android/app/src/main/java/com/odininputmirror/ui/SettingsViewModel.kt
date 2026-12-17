@@ -96,6 +96,7 @@ class SettingsViewModel internal constructor(
         val loadDockPad: suspend () -> DockPadSettingsUiState,
         val diagnosticsCacheDir: File? = null,
         val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        val resetProduct: (() -> Unit)? = null,
     )
 
     private val settingsRepo get() =
@@ -251,7 +252,7 @@ class SettingsViewModel internal constructor(
         "Report ready to share: ${file.name}"
     }
 
-    /** Save a report in Downloads/DockPadSwap, where a file manager or a PC over USB finds it. */
+    /** Save a report in Downloads/Rp6DockDoctor, where a file manager or a PC over USB finds it. */
     fun saveToDownloads() = run("Could not save the report") {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             throw IllegalStateException("Saving to downloads needs Android 10 or newer. Use share instead.")
@@ -279,6 +280,35 @@ class SettingsViewModel internal constructor(
         }
         AppLog.i(TAG, "Diagnostics saved to Downloads/$DOWNLOAD_FOLDER/$name")
         "Saved to Downloads/$DOWNLOAD_FOLDER/$name"
+    }
+
+    /**
+     * Stop forwarding, put hidden controller nodes back, restore defaults, and forget the
+     * Bluetooth allowlist. Notification permission stays with Android.
+     */
+    fun resetProduct(onReset: () -> Unit) = run("Could not reset RP6 Dock Doctor") {
+        if (testHooks?.resetProduct != null) {
+            testHooks.resetProduct.invoke()
+        } else {
+            val graph = checkNotNull(graph)
+            val before = graph.settingsRepository.getSettings()
+            graph.stopMirror()
+            graph.processRepository.healOrphanedHideNodes()
+            if (before.systemExtrasEnabled || before.enabledSystemExtraIds.isNotEmpty()) {
+                graph.dockPadHookOrchestrator(
+                    object : com.odininputmirror.data.pack.DockPadHookOrchestrator.Callbacks {
+                        override fun postNotification(title: String, text: String) = Unit
+                        override fun requestMirrorStart() = Unit
+                        override fun requestMirrorStop() = Unit
+                    },
+                ).onMasterDisabled(before)
+            }
+            graph.settingsRepository.resetToDefaults()
+            appContext.getSharedPreferences("known_bt_pads", Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        wakeSupervisor()
+        withContext(Dispatchers.Main) { onReset() }
+        "RP6 Dock Doctor was reset. Setup will open again."
     }
 
     fun clearLogs() = run("Could not clear the logs") {
@@ -337,13 +367,13 @@ class SettingsViewModel internal constructor(
         (testHooks?.diagnosticsCacheDir ?: File(appContext.cacheDir, CACHE_FOLDER)).apply { mkdirs() }
 
     private fun reportFileName(): String =
-        "dock-pad-swap-diagnostics-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
+        "rp6-dock-doctor-diagnostics-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
 
     companion object {
         private const val TAG = "Settings"
         // Must match res/xml/diagnostics_paths.xml.
         private const val CACHE_FOLDER = "diagnostics"
-        private const val DOWNLOAD_FOLDER = "DockPadSwap"
+        private const val DOWNLOAD_FOLDER = "Rp6DockDoctor"
 
         fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
