@@ -1,0 +1,67 @@
+name: Bug report
+description: Something in the app misbehaves on your Retroid Pocket 6.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Redact anything you do not want to share publicly. For security issues, use [private vulnerability reporting](https://github.com/jessemull/rp6-dock-doctor/security/advisories/new) instead.
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App version
+      description: From Settings or the about screen, or the release tag you installed.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened?
+      description: Steps to reproduce, what you expected, and what you saw instead.
+    validations:
+      required: true
+
+  - type: input
+    id: device_model
+    attributes:
+      label: Device model
+      placeholder: Retroid Pocket 6
+    validations:
+      required: true
+
+  - type: input
+    id: firmware_display_id
+    attributes:
+      label: Firmware (ro.build.display.id)
+      description: Run `adb shell getprop ro.build.display.id` or find it in system settings.
+    validations:
+      required: true
+
+  - type: input
+    id: fingerprint
+    attributes:
+      label: Build fingerprint
+      description: Optional. `adb shell getprop ro.build.fingerprint`
+    validations:
+      required: false
+
+  - type: input
+    id: dock_controller
+    attributes:
+      label: Dock and controllers
+      description: Dock or hub model, HDMI path, and Bluetooth/USB pads involved.
+    validations:
+      required: false
+
+  - type: textarea
+    id: works
+    attributes:
+      label: What still works?
+      description: Helps narrow the failure (PServer, daemon, UI, Bluetooth bounce, etc.).
+    validations:
+      required: false

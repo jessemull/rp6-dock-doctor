@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/jessemull/rp6-dock-doctor/security/advisories/new
+    about: Report a vulnerability privately (do not use a public issue).
+  - name: Contributing guide
+    url: https://github.com/jessemull/rp6-dock-doctor/blob/main/CONTRIBUTING.md
+    about: Setup, build commands, and pull request expectations.

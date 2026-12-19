@@ -1,0 +1,58 @@
+# Contributing
+
+Thanks for helping improve RP6 Dock Doctor. This project targets the Retroid Pocket 6 and privileged firmware services; changes that affect root commands, `/dev/input`, or the native daemon need extra care.
+
+## Before you open a pull request
+
+- One logical change per pull request.
+- Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `chore:`, and so on). Pull request titles should follow the same style.
+- Do not commit secrets, keystores, or `local.properties`.
+- Do not commit `docs/ui-refs/` or `ui-refs/` (local design references only).
+
+## Development setup
+
+You need **JDK 17**, the **Android SDK** (compileSdk 35), and **adb**. See the [README](README.md) and [docs/TECHNICAL.md](docs/TECHNICAL.md) for platform paths (macOS, Linux, Windows).
+
+Install the Android SDK command-line tools, then accept licenses and install at least `platform-tools` and the SDK platform for API 35. Set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to your SDK root.
+
+You only need the **NDK** (`28.2.13676358` for daemons that match the committed binary) when you change `android/app/src/main/native/`. Docker is required to run the native daemon tests the same way CI does.
+
+## Build and test
+
+```bash
+# Debug APK
+./android/gradlew -p android :app:assembleDebug
+
+# Same gates as CI (from the repo root)
+./scripts/check-input-mirror-sync.sh
+./android/gradlew -p android test --no-daemon
+./android/gradlew -p android lint --no-daemon
+docker run --rm -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
+```
+
+When you change native sources, rebuild and stage the asset in the **same commit**:
+
+```bash
+./scripts/build-input-mirror.sh   # or .\scripts\build-input-mirror.ps1 on Windows
+./scripts/check-input-mirror-sync.sh
+```
+
+Pack authoring: [docs/PACKS.md](docs/PACKS.md). Release process: [docs/RELEASING.md](docs/RELEASING.md).
+
+## Device testing
+
+Many behaviours only show up on a Retroid Pocket 6 with stock `PServerBinder`. After installing a **debug** build (`adb install -r` on the APK from `assembleDebug`), run:
+
+```bash
+./scripts/device-check.sh all
+```
+
+That script prints PASS or FAIL per check. It does not dock the device, bounce Bluetooth, or touch controllers. See [docs/RELEASING.md](docs/RELEASING.md) for how maintainers use it before a release.
+
+Optional: pass `-PforceDock=true` on the Gradle command line to build a debug APK that always reports docked (for handheld-only development). See the [README](README.md) contributor section.
+
+## Questions and reviews
+
+Open a [GitHub discussion or issue](https://github.com/jessemull/rp6-dock-doctor/issues) for bugs and device reports. Security issues belong in [SECURITY.md](SECURITY.md), not a public issue.
+
+Maintainers use the review skills under `.cursor/skills/` and `.cursor/review/` for thorough audits; you do not need those to contribute a focused fix.
