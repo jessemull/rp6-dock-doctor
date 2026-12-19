@@ -17,6 +17,8 @@ internal class AndroidInputDeviceRepository(
     // Path of the mirror source we may have hidden (its /dev node unlinked). Lets us re-materialise
     // it from /proc so the UI and auto-mirror logic still see the controller being mirrored.
     private val hiddenSourcePathProvider: () -> String? = { null },
+    // The Controllers 2–4 sources the running mirror was started with, hidden the same way.
+    private val hiddenExtraSourcesProvider: () -> List<String> = { emptyList() },
     // True only while the mirror is actually running. Gates re-materialisation so a STALE persisted
     // source (from a prior session, e.g. a real node that never has a /dev entry) is never revived
     // when nothing is running — which would otherwise block restarting on the live node.
@@ -158,6 +160,11 @@ internal class AndroidInputDeviceRepository(
     // the external is still shown and still treated as present (it hides itself, so hideNodePath is
     // its own path). Returns empty when the source isn't hidden (present in /dev, already resolved)
     // or its /proc entry is gone (controller actually disconnected).
+    /**
+     * Pads the running daemon forwards and has hidden from Android: Controller 1's source and the
+     * Controllers 2–4 extra sources. Android no longer lists them, but they are connected and in use,
+     * so they are listed from /proc. A pad that disconnects drops out of /proc and so out of here.
+     */
     internal fun hiddenSourceDevice(
         resolved: List<ControllerDevice>,
         procEntries: List<ProcInputEntry>,
@@ -165,27 +172,34 @@ internal class AndroidInputDeviceRepository(
         if (!mirrorRunningProvider()) {
             return emptyList()
         }
-        val hiddenSource = hiddenSourcePathProvider() ?: return emptyList()
+        return (listOfNotNull(hiddenSourcePathProvider()) + hiddenExtraSourcesProvider())
+            .distinct()
+            .mapNotNull { path -> hiddenDeviceAt(path, resolved, procEntries) }
+    }
+
+    private fun hiddenDeviceAt(
+        hiddenSource: String,
+        resolved: List<ControllerDevice>,
+        procEntries: List<ProcInputEntry>,
+    ): ControllerDevice? {
         if (resolved.any { it.path == hiddenSource } || pathExists(hiddenSource)) {
-            return emptyList()
+            return null
         }
-        val entry = procEntries.firstOrNull { it.path == hiddenSource } ?: return emptyList()
-        return listOf(
-            ControllerDevice(
-                name = entry.name,
-                path = entry.path,
-                guid = guidOf(entry.vendorId, entry.productId),
-                controllerNumber = 0,
-                handlers = entry.handlers,
-                isInternal = false,
-                isKnownInternal = false,
-                hideNodePath = entry.path,
-                // The mirror is running, so this is the path the wizard sees the pad through.
-                mappingKey = resolveMappingKey(entry.name, procEntries),
-                // Same answer the pad got before it was hidden: a favourite being mirrored must still
-                // be recognised as the favourite, or the supervisor would stop it on the next tick.
-                stableId = resolveStableId(entry, procEntries),
-            ),
+        val entry = procEntries.firstOrNull { it.path == hiddenSource } ?: return null
+        return ControllerDevice(
+            name = entry.name,
+            path = entry.path,
+            guid = guidOf(entry.vendorId, entry.productId),
+            controllerNumber = 0,
+            handlers = entry.handlers,
+            isInternal = false,
+            isKnownInternal = false,
+            hideNodePath = entry.path,
+            // The mirror is running, so this is the path the wizard sees the pad through.
+            mappingKey = resolveMappingKey(entry.name, procEntries),
+            // Same answer the pad got before it was hidden: a favourite being mirrored must still
+            // be recognised as the favourite, or the supervisor would stop it on the next tick.
+            stableId = resolveStableId(entry, procEntries),
         )
     }
 

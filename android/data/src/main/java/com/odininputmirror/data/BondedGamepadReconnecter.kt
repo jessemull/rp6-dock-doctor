@@ -221,6 +221,22 @@ class BondedGamepadReconnecter(
         }
     }
 
+    /**
+     * Canonical MACs of every pad Android has paired, or null when that cannot be read: no
+     * BLUETOOTH_CONNECT, Bluetooth off, or an empty list (which is also what a stack still starting
+     * reports, so it is not trusted to mean "everything was forgotten").
+     */
+    @SuppressLint("MissingPermission")
+    fun bondedMacs(): Set<String>? {
+        if (!hasConnectPermission()) return null
+        val adapter = adapterOrNull() ?: return null
+        if (!adapter.isEnabled) return null
+        return runCatching { adapter.bondedDevices.orEmpty().mapNotNull { normalizeMac(it.address) }.toSet() }
+            .onFailure { AppLog.w(TAG, "Could not read paired Bluetooth devices", it) }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+    }
+
     private fun loadAllowlist(): Set<String> =
         prefs.getStringSet(KEY_ALLOWLIST, emptySet())?.mapNotNull { normalizeMac(it) }?.toSet()
             ?: emptySet()

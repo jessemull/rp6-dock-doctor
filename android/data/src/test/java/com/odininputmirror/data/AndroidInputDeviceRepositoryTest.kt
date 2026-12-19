@@ -320,6 +320,26 @@ class AndroidInputDeviceRepositoryTest {
     }
 
     @Test
+    fun hiddenExtraSourcesAreListedWhileForwardedAndDropOutWhenDisconnected() {
+        val repo = AndroidInputDeviceRepository(
+            pathExists = { false },
+            hiddenSourcePathProvider = { "/dev/input/event10" },
+            hiddenExtraSourcesProvider = { listOf("/dev/input/event12", "/dev/input/event14") },
+            mirrorRunningProvider = { true },
+        )
+        val entries = listOf(
+            procEntry(name = "Pad", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event10"),
+            procEntry(name = "Pad", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event12"),
+        )
+
+        val result = repo.hiddenSourceDevice(resolved = emptyList(), procEntries = entries)
+
+        // event14 is gone from /proc: that pad disconnected, so it is not listed as present.
+        assertEquals(listOf("/dev/input/event10", "/dev/input/event12"), result.map { it.path })
+        assertEquals(listOf("/dev/input/event10", "/dev/input/event12"), result.map { it.hideNodePath })
+    }
+
+    @Test
     fun internalControllerHasNoQuirkTwinPath() {
         // The chosen node is itself the quirk-vendor one → there is no separate twin to hide.
         val candidate = ControllerCandidate(
