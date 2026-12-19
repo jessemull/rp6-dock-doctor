@@ -324,6 +324,10 @@ class InputMirrorSupervisorService : Service() {
                     if (padModeForHooks != null) {
                         hookOrchestrator.onMasterDisabled(activeSettings)
                         padModeForHooks = null
+                    } else {
+                        // Started with the master already off: extras a previous process left
+                        // applied are restored here, since no transition will ever run.
+                        hookOrchestrator.reconcile(PadMode.Handheld, now)
                     }
                     graph.rumbleBridge.setEnabled(false, activeSettings.rumbleStrength)
                     val dockDevices = if (dockActive) allDevices else emptyList()
@@ -387,6 +391,9 @@ class InputMirrorSupervisorService : Service() {
                     hookOrchestrator.onPadModeChanged(padModeForHooks, padMode, activeSettings)
                     padModeForHooks = padMode
                 }
+                // The first tick after a start is (null -> Handheld), which is no transition, so
+                // extras left applied by a killed, stopped, or replaced process are put back here.
+                hookOrchestrator.reconcile(padMode, now)
                 graph.rumbleBridge.setEnabled(
                     activeSettings.rumbleEnabled && padMode == PadMode.TvPad && mirrorRunning,
                     activeSettings.rumbleStrength,

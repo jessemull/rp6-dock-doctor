@@ -49,8 +49,28 @@ internal class PrivilegedHookShell(private val shell: MirrorShell) {
             else -> if (raw.equals("null", ignoreCase = true)) SettingsRead.Unset else SettingsRead.Value(raw)
         }
 
-    fun readSetprop(key: String): String =
-        shell.read("getprop ${key.shellQuote()}").trim()
+    /**
+     * Read a system property. `getprop` prints "" both for an unset property and when the
+     * privileged read fails, so the output carries a `v=` marker: "v=" alone is unset, and no
+     * marker at all is a failed read.
+     */
+    fun readSetprop(key: String): SetpropRead {
+        val raw = shell.read("echo \"v=\$(getprop ${key.shellQuote()})\"").trim()
+        if (!raw.startsWith(SETPROP_MARKER)) return SetpropRead.Failed
+        val value = raw.removePrefix(SETPROP_MARKER)
+        return if (value.isEmpty()) SetpropRead.Unset else SetpropRead.Value(value)
+    }
+
+    private companion object {
+        const val SETPROP_MARKER = "v="
+    }
+}
+
+/** Result of [PrivilegedHookShell.readSetprop]. */
+internal sealed interface SetpropRead {
+    data class Value(val value: String) : SetpropRead
+    data object Unset : SetpropRead
+    data object Failed : SetpropRead
 }
 
 /** Result of [PrivilegedHookShell.readSettings]. */

@@ -36,8 +36,11 @@ internal class HookRunner(
                 .filter { it.id in enabledSystemExtraIds }
                 .forEach { extra ->
                     runCatchingLog("systemExtra dock ${extra.id}") {
-                        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, device)
-                        runActions(extra.dockActions, device, null)
+                        if (SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, device)) {
+                            runActions(extra.dockActions, device, null)
+                        } else {
+                            HookEventLog.record("SKIP systemExtra ${extra.id}: baseline not saved")
+                        }
                     }
                 }
         }

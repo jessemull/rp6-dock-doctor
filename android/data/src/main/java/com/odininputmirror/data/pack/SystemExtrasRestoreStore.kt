@@ -8,6 +8,7 @@ import com.odininputmirror.domain.pack.SystemExtraPack
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Captures prop/settings values before dock extras run so undock can restore them.
@@ -18,28 +19,41 @@ internal object SystemExtrasRestoreStore {
     private val lock = Any()
     private val baselines = mutableMapOf<String, List<RestoredValue>>()
     private var storageFile: File? = null
+    private var loadProblem: String? = null
 
-    /** Bind durable storage and reload any baselines left from a previous process. */
+    /**
+     * Bind durable storage and reload any baselines left from a previous process. A file that
+     * cannot be parsed is moved aside, never overwritten, and reported by [loadProblem].
+     */
     fun attach(file: File) {
         synchronized(lock) {
             storageFile = file
             baselines.clear()
+            loadProblem = null
             baselines.putAll(loadFromDisk(file))
         }
     }
 
-    fun captureUndockBaseline(shell: PrivilegedHookShell, extra: SystemExtraPack, device: DevicePack) {
+    /** Why the baselines file could not be loaded, or null when it loaded (or did not exist). */
+    fun loadProblem(): String? = synchronized(lock) { loadProblem }
+
+    /**
+     * Record the values [extra]'s dock actions will overwrite. Returns false when the baseline
+     * could not be saved; the caller must then skip the dock write, since nothing could undo it.
+     */
+    fun captureUndockBaseline(shell: PrivilegedHookShell, extra: SystemExtraPack, device: DevicePack): Boolean {
         synchronized(lock) {
-            if (baselines.containsKey(extra.id)) return
+            if (baselines.containsKey(extra.id)) return true
             // Capture every key dockActions will write so undock restore can put the user's values back.
             // Also include undockActions keys for older packs that only listed restore keys there.
-            // An empty, unset, or failed read still records a sentinel: otherwise undock skips the
-            // extra entirely and the dock write (gamepad_takeover=1, for example) sticks.
             val actions = (extra.dockActions + extra.undockActions).distinctBy { actionKey(it) }
             val captured = actions.mapNotNull { action -> readBaseline(shell, extra, action, device) }
-            if (captured.isEmpty()) return
+            if (captured.isEmpty()) return true
             baselines[extra.id] = captured
-            persistLocked()
+            if (persistLocked()) return true
+            baselines.remove(extra.id)
+            AppLog.w(TAG, "Baseline for ${extra.id} not saved; dock write skipped")
+            return false
         }
     }
 
@@ -91,7 +105,11 @@ internal object SystemExtrasRestoreStore {
 
     fun trackedExtraIds(): Set<String> = synchronized(lock) { baselines.keys.toSet() }
 
-    /** False when any write failed, so the caller keeps the baseline and can try again. */
+    /**
+     * False when any write failed or did not read back as the saved value, so the caller keeps
+     * the baseline and can try again. PServer reports no exit status, so the read-back is the only
+     * evidence a restore took effect.
+     */
     private fun applyRestored(
         shell: PrivilegedHookShell,
         device: DevicePack,
@@ -111,10 +129,25 @@ internal object SystemExtrasRestoreStore {
             if (!wrote) {
                 ok = false
                 AppLog.w(TAG, "SKIP restore failed: $value ($extraId)")
+            } else if (!readsBack(shell, value)) {
+                ok = false
+                AppLog.w(TAG, "Restore did not read back: $value ($extraId)")
             }
         }
         return ok
     }
+
+    private fun readsBack(shell: PrivilegedHookShell, value: RestoredValue): Boolean =
+        when (value) {
+            is RestoredValue.Setprop -> when (val read = shell.readSetprop(value.key)) {
+                is SetpropRead.Value -> read.value == value.value
+                SetpropRead.Unset -> value.value.isEmpty()
+                SetpropRead.Failed -> false
+            }
+            is RestoredValue.Settings ->
+                (shell.readSettings(value.permit) as? SettingsRead.Value)?.value == value.value
+            is RestoredValue.DeleteSetting -> shell.readSettings(value.permit) == SettingsRead.Unset
+        }
 
     private fun actionKey(action: HookAction): String =
         "${action.type}:${action.namespace.orEmpty()}:${action.key.orEmpty()}"
@@ -129,13 +162,18 @@ internal object SystemExtrasRestoreStore {
             "setprop" -> {
                 val key = action.key ?: return null
                 if (key !in device.permittedSetprops) return null
-                val raw = shell.readSetprop(key)
-                if (raw.isNotEmpty()) return RestoredValue.Setprop(key, raw)
-                // getprop of an unset property is "" — the same signal as a failed PServer read.
-                // Either way the dock write must be undone: prefer the pack's undock value, else clear.
-                val fallback = undockValue(extra, action) ?: ""
-                AppLog.w(TAG, "Baseline setprop empty for $key; restore sentinel '$fallback'")
-                return RestoredValue.Setprop(key, fallback)
+                return when (val read = shell.readSetprop(key)) {
+                    is SetpropRead.Value -> RestoredValue.Setprop(key, read.value)
+                    // An unset property is put back as empty, which reads back as unset.
+                    SetpropRead.Unset -> RestoredValue.Setprop(key, "")
+                    // The real value is unknown, but the dock write must still be undone: prefer
+                    // the pack's undock value, else clear.
+                    SetpropRead.Failed -> {
+                        val fallback = undockValue(extra, action) ?: ""
+                        AppLog.w(TAG, "Baseline setprop read failed for $key; restore sentinel '$fallback'")
+                        RestoredValue.Setprop(key, fallback)
+                    }
+                }
             }
             "settings" -> {
                 val ns = action.namespace ?: return null
@@ -171,9 +209,10 @@ internal object SystemExtrasRestoreStore {
     private fun undockValue(extra: SystemExtraPack, action: HookAction): String? =
         extra.undockActions.firstOrNull { actionKey(it) == actionKey(action) }?.value
 
-    private fun persistLocked() {
-        val file = storageFile ?: return
-        runCatching {
+    /** Write the baselines durably. False when they are not safely on disk. */
+    private fun persistLocked(): Boolean {
+        val file = storageFile ?: return false
+        return runCatching {
             val root = JSONObject()
             val extras = JSONObject()
             baselines.forEach { (id, values) ->
@@ -201,54 +240,64 @@ internal object SystemExtrasRestoreStore {
             }
             root.put("extras", extras)
             val tmp = File(file.absolutePath + ".tmp")
-            tmp.writeText(root.toString())
-            if (!tmp.renameTo(file)) {
-                file.writeText(root.toString())
-                tmp.delete()
+            FileOutputStream(tmp).use { out ->
+                out.write(root.toString().toByteArray())
+                out.fd.sync()
             }
+            check(tmp.renameTo(file)) { "rename ${tmp.name} -> ${file.name} failed" }
+            true
         }.onFailure { AppLog.w(TAG, "Could not persist system-extra baselines", it) }
+            .getOrDefault(false)
     }
 
     private fun loadFromDisk(file: File): Map<String, List<RestoredValue>> {
         if (!file.exists() || file.length() == 0L) return emptyMap()
-        return runCatching {
-            val root = JSONObject(file.readText())
-            val extras = root.optJSONObject("extras") ?: return emptyMap()
-            val loaded = mutableMapOf<String, List<RestoredValue>>()
-            extras.keys().forEach { id ->
-                val arr = extras.optJSONArray(id) ?: return@forEach
-                val values = buildList {
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        when (obj.optString("kind")) {
-                            "setprop" -> {
-                                val key = obj.optString("key")
-                                val value = obj.optString("value")
-                                if (key.isNotBlank()) add(RestoredValue.Setprop(key, value))
-                            }
-                            "settings" -> {
-                                val ns = obj.optString("namespace")
-                                val key = obj.optString("key")
-                                val value = obj.optString("value")
-                                if (ns.isNotBlank() && key.isNotBlank()) {
-                                    add(RestoredValue.Settings(SettingsPermit(ns, key), value))
-                                }
-                            }
-                            "settings-delete" -> {
-                                val ns = obj.optString("namespace")
-                                val key = obj.optString("key")
-                                if (ns.isNotBlank() && key.isNotBlank()) {
-                                    add(RestoredValue.DeleteSetting(SettingsPermit(ns, key)))
-                                }
-                            }
+        return runCatching { parse(file.readText()) }
+            .onFailure { failure ->
+                val kept = File(file.absolutePath + ".corrupt-${System.currentTimeMillis()}")
+                val moved = file.renameTo(kept)
+                loadProblem = "Saved system-extra baselines could not be read" +
+                    (if (moved) "; kept as ${kept.name}" else "") +
+                    ". Values changed while docked may need restoring by hand."
+                AppLog.w(TAG, "Could not load system-extra baselines", failure)
+                HookEventLog.record("FAIL baselines unreadable${if (moved) ", kept ${kept.name}" else ""}")
+            }
+            .getOrDefault(emptyMap())
+    }
+
+    private fun parse(text: String): Map<String, List<RestoredValue>> {
+        val root = JSONObject(text)
+        val extras = root.getJSONObject("extras")
+        val loaded = mutableMapOf<String, List<RestoredValue>>()
+        extras.keys().forEach { id ->
+            val arr = extras.getJSONArray(id)
+            val values = buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    when (val kind = obj.optString("kind")) {
+                        "setprop" -> {
+                            val key = obj.getString("key")
+                            require(key.isNotBlank()) { "blank setprop key in $id" }
+                            add(RestoredValue.Setprop(key, obj.getString("value")))
                         }
+                        "settings" -> add(
+                            RestoredValue.Settings(permitOf(obj, id), obj.getString("value")),
+                        )
+                        "settings-delete" -> add(RestoredValue.DeleteSetting(permitOf(obj, id)))
+                        else -> throw IllegalArgumentException("unknown baseline kind '$kind' in $id")
                     }
                 }
-                if (values.isNotEmpty()) loaded[id] = values
             }
-            loaded
-        }.onFailure { AppLog.w(TAG, "Could not load system-extra baselines", it) }
-            .getOrDefault(emptyMap())
+            if (values.isNotEmpty()) loaded[id] = values
+        }
+        return loaded
+    }
+
+    private fun permitOf(obj: JSONObject, id: String): SettingsPermit {
+        val ns = obj.getString("namespace")
+        val key = obj.getString("key")
+        require(ns.isNotBlank() && key.isNotBlank()) { "blank settings permit in $id" }
+        return SettingsPermit(ns, key)
     }
 
     private sealed interface RestoredValue {

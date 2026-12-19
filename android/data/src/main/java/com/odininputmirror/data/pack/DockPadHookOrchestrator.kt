@@ -39,8 +39,34 @@ class DockPadHookOrchestrator(
     )
     private val packageManager = appContext.packageManager
 
+    // Worker thread only: when reconcile last tried a restore, so a failing restore is retried on
+    // a backoff instead of on every supervisor tick.
+    private var lastReconcileAtMs: Long? = null
+
     init {
         SystemExtrasRestoreStore.attach(java.io.File(appContext.filesDir, "system_extras_baselines.json"))
+        SystemExtrasRestoreStore.loadProblem()?.let { problem ->
+            callbacks.postNotification("System extras need attention", problem)
+        }
+    }
+
+    /** True while a dock left extras applied that have not been restored and verified. */
+    fun hasPendingRestores(): Boolean = SystemExtrasRestoreStore.trackedExtraIds().isNotEmpty()
+
+    /**
+     * Restore extras left applied while the device is not in TV-pad mode: after a process death,
+     * Force stop, reboot, or update while docked, no undock transition ever runs, and the first
+     * tick after a start sees no transition either. Retries a failed restore every
+     * [RECONCILE_RETRY_MS] while baselines remain.
+     */
+    fun reconcile(current: PadMode, nowMs: Long) {
+        if (current == PadMode.TvPad || !hasPendingRestores()) return
+        val last = lastReconcileAtMs
+        if (last != null && nowMs - last < RECONCILE_RETRY_MS) return
+        lastReconcileAtMs = nowMs
+        val device = devicePack() ?: return
+        HookEventLog.record("reconcile — restore leftover extras")
+        runner.restoreAllSystemExtras(device)
     }
 
     fun devicePack(): DevicePack? = loader.loadDevicePack()
@@ -83,5 +109,9 @@ class DockPadHookOrchestrator(
         // drops only extras that wrote successfully and keeps the rest for a later retry —
         // do not clearAll() here or a failed write loses the only copy of the baseline.
         runner.restoreAllSystemExtras(device)
+    }
+
+    private companion object {
+        const val RECONCILE_RETRY_MS = 60_000L
     }
 }
