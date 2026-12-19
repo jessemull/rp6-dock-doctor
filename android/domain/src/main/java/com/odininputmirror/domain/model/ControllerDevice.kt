@@ -28,6 +28,8 @@ data class ControllerDevice(
     // Which physical controller this is, as precisely as the kernel lets us say: the real pad's
     // Bluetooth MAC or USB serial when it reports one, else the USB port it is plugged into, else
     // only its model and name. [guid] cannot tell two pads of the same model apart; this can, as long
-    // as they report a MAC or serial, or sit in different ports. Null for the internal controller.
+    // as they report a MAC or serial, or sit in different ports. Two pads left with one id are split:
+    // one keeps it and each other gets `<model>/name/<name>/<n>`, n from 2 in input order. Null for
+    // the internal controller.
     val stableId: String? = null,
 )

@@ -1098,7 +1098,36 @@ class AndroidInputDeviceRepositoryTest {
 
         assertEquals(listOf("uniq/e4:17:d8:8f:f6:82"), devices.filter { it.path == "/dev/input/event9" }.map { it.stableId })
         assertEquals(2, devices.map { it.stableId }.toSet().size)
-        assertFalse(devices.any { it.path == "/dev/input/event10" && it.stableId == "uniq/e4:17:d8:8f:f6:82" })
+        assertEquals(
+            listOf("2022:3001/name/8bitdo n30 pro 2/2"),
+            devices.filter { it.path == "/dev/input/event10" }.map { it.stableId },
+        )
+    }
+
+    @Test
+    fun sameNamePadsWithoutAMacKeepTheirIdsAcrossAReconnect() {
+        // Neither pad reports a MAC or a port, so both resolve to the model and name. The kernel gives
+        // both new input numbers on reconnect; the ids a slot was saved against must not move.
+        val repo = AndroidInputDeviceRepository(pathExists = { true })
+        fun idsFor(first: Int, second: Int): List<String?> {
+            val entries = listOf(
+                stableEntry("Generic Pad", 0x1234, 0x5678, input = first, event = "event20"),
+                stableEntry("Generic Pad", 0x1234, 0x5678, input = second, event = "event21"),
+            )
+            val candidates = listOf(
+                ControllerCandidate("Generic Pad", 0x1234, 0x5678, 2, guidOf(0x1234, 0x5678)),
+                ControllerCandidate("Generic Pad", 0x1234, 0x5678, 3, guidOf(0x1234, 0x5678)),
+            )
+            return repo.resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
+                .sortedBy { it.path }
+                .map { it.stableId }
+        }
+
+        val before = idsFor(first = 30, second = 31)
+        val after = idsFor(first = 52, second = 53)
+
+        assertEquals(listOf("1234:5678/name/generic pad", "1234:5678/name/generic pad/2"), before)
+        assertEquals(before, after)
     }
 
     @Test
