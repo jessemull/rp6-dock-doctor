@@ -175,4 +175,15 @@ class ControllerProfilesTest {
         assertEquals(ControlRef.button(0x133), byTarget[ControlRef.button(0x134)])
         assertEquals(ProfileSource.Unknown, subject.lastSource(key))
     }
+
+    @Test
+    fun forgetResolvedDropsTheLastPushedProfile() {
+        val subject = profiles(FakeDevices(target, read = real, real = real, identity = identity))
+        subject.bindingsFor(key, "/dev/input/event9")
+
+        subject.forgetResolved()
+
+        assertNull(subject.lastProfile(key))
+        assertNull(subject.lastSource(key))
+    }
 }

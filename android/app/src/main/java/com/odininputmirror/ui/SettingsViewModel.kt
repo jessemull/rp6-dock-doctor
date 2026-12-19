@@ -284,27 +284,15 @@ class SettingsViewModel internal constructor(
 
     /**
      * Stop forwarding, put hidden controller nodes back, restore defaults, and forget the
-     * Bluetooth allowlist. Notification permission stays with Android.
+     * Bluetooth allowlist. Setup stays done. Notification permission stays with Android.
      */
     fun resetProduct(onReset: () -> Unit) = run("Could not reset RP6 Dock Doctor") {
-        if (testHooks?.resetProduct != null) {
-            testHooks.resetProduct.invoke()
-        } else {
-            val graph = checkNotNull(graph)
-            val before = graph.settingsRepository.getSettings()
-            graph.stopMirror()
-            graph.processRepository.healOrphanedHideNodes()
-            if (before.systemExtrasEnabled || before.enabledSystemExtraIds.isNotEmpty()) {
-                graph.dockPadHookOrchestrator(
-                    object : com.odininputmirror.data.pack.DockPadHookOrchestrator.Callbacks {
-                        override fun postNotification(title: String, text: String) = Unit
-                        override fun requestMirrorStart() = Unit
-                        override fun requestMirrorStop() = Unit
-                    },
-                ).onMasterDisabled(before)
+        settingsWrite.withLock {
+            if (testHooks?.resetProduct != null) {
+                testHooks.resetProduct.invoke()
+            } else {
+                checkNotNull(graph).resetProduct()
             }
-            graph.settingsRepository.resetToDefaults()
-            appContext.getSharedPreferences("known_bt_pads", Context.MODE_PRIVATE).edit().clear().commit()
         }
         wakeSupervisor()
         withContext(Dispatchers.Main) { onReset() }
