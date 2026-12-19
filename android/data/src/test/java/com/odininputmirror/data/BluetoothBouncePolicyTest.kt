@@ -94,6 +94,13 @@ class BluetoothBouncePolicyTest {
     }
 
     @Test
+    fun macFromStableIdRejectsFallbackIdsThatHoldTwelveHexDigits() {
+        assertNull(BondedGamepadReconnecter.macFromStableId("2022:3001/input/1234"))
+        assertNull(BondedGamepadReconnecter.macFromStableId("057e:2009/phys/usb-1.2/input0"))
+        assertNull(BondedGamepadReconnecter.macFromStableId("2022:3001/name/8bitdo n30 pro 2/2"))
+    }
+
+    @Test
     fun shouldBounceOnlyWhenEveryAllowlistedPadIsDisconnected() {
         assertTrue(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, disconnected = 1))
         assertTrue(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, disconnected = 2))
