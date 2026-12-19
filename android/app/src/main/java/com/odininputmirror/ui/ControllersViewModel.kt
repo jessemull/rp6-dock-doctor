@@ -1,6 +1,11 @@
 package com.odininputmirror.ui
 
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -63,11 +68,29 @@ class ControllersViewModel(
     private val _state = MutableStateFlow(ControllersUiState())
     val state: StateFlow<ControllersUiState> = _state.asStateFlow()
 
+    // Forgetting a pad in Android settings clears its slot at once, not on the next supervisor tick.
+    private val bondChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            viewModelScope.launch { refresh() }
+        }
+    }
+
     init {
+        ContextCompat.registerReceiver(
+            appContext,
+            bondChanges,
+            IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         viewModelScope.launch {
             refresh()
             MirrorStateStore.snapshot.collect { refresh() }
         }
+    }
+
+    override fun onCleared() {
+        runCatching { appContext.unregisterReceiver(bondChanges) }
+        super.onCleared()
     }
 
     fun assign(slotIndex: Int, device: ControllerDevice) {
@@ -154,6 +177,7 @@ class ControllersViewModel(
     }
 
     private suspend fun refresh() {
+        var clearedForgotten = false
         val snapshot = withContext(Dispatchers.IO) {
             write.withLock {
                 (graph.settingsRepository as? com.odininputmirror.data.AndroidMirrorSettingsRepository)
@@ -171,13 +195,23 @@ class ControllersViewModel(
                             emptyList()
                         }
                 }
-                val slots = ControllerSlots.normalize(settings.controllerSlotIds)
-                val names = ControllerSlots.normalize(settings.controllerSlotNames)
+                val bonded = graph.bondedGamepadReconnecter.bondedMacs()
+                var slots = ControllerSlots.normalize(settings.controllerSlotIds)
+                var names = ControllerSlots.normalize(settings.controllerSlotNames)
+                val forgotten = forgottenSlots(slots, devices, bonded)
+                if (forgotten.isNotEmpty()) {
+                    slots = slots.mapIndexed { index, id -> if (index in forgotten) "" else id }
+                    names = names.mapIndexed { index, name -> if (index in forgotten) "" else name }
+                    graph.settingsRepository.setControllerSlotIds(slots, names)
+                    AppLog.i(TAG, "Cleared ${forgotten.size} slot(s) whose pad is no longer paired")
+                    clearedForgotten = true
+                }
                 val labeled = controllerSlotRows(
                     slots = slots,
                     names = names,
                     devices = devices,
                     favoriteExternalName = settings.favoriteExternalName,
+                    bondedMacs = bonded,
                 )
                 if (labeled.namesToBackfill != null) {
                     val latest = graph.settingsRepository.getSettings()
@@ -197,6 +231,7 @@ class ControllersViewModel(
             }
         }
         _state.value = snapshot
+        if (clearedForgotten) withContext(Dispatchers.IO) { wakeSupervisor() }
     }
 
     private fun wakeSupervisor() {
@@ -290,21 +325,58 @@ internal fun identifyPressedPad(
     return device.stableId?.takeIf { it.isNotBlank() }
 }
 
+private val BLUETOOTH_UNIQ = Regex("(?i)(?:^|/)uniq/([0-9a-f]{2}(?::[0-9a-f]{2}){5})$")
+
+/**
+ * The Bluetooth MAC a stable id names, or null. Only the colon form the kernel reports for a
+ * Bluetooth pad counts: a USB serial can also be twelve hex digits, and has no pairing to check.
+ */
+internal fun bluetoothMacOf(stableId: String): String? =
+    BLUETOOTH_UNIQ.find(stableId)?.groupValues?.get(1)?.uppercase()
+
+private fun externalsOf(devices: List<ControllerDevice>) = devices.filter {
+    !it.isInternal && !it.stableId.isNullOrBlank() && !it.isOwnVirtualDockPad()
+}
+
+/**
+ * Slots that remember a Bluetooth pad Android no longer has paired: the user forgot it. Never a
+ * pad that is connected, and nothing at all when [bondedMacs] is null (the list could not be read).
+ */
+internal fun forgottenSlots(
+    slots: List<String>,
+    devices: List<ControllerDevice>,
+    bondedMacs: Set<String>?,
+): Set<Int> {
+    if (bondedMacs == null) return emptySet()
+    val externals = externalsOf(devices)
+    return slots.indices.filter { index ->
+        val id = slots[index]
+        val mac = bluetoothMacOf(id) ?: return@filter false
+        mac !in bondedMacs && externals.none { it.isFavorite(id) }
+    }.toSet()
+}
+
+/**
+ * [bondedMacs] decides which absent pads still count toward a shared name: a Bluetooth pad that is
+ * off but still paired does, so its tag stays until it is forgotten. A pad with no Bluetooth MAC
+ * (USB, 2.4 GHz dongle) counts only while connected. Null keeps every absent Bluetooth pad.
+ */
 internal fun controllerSlotRows(
     slots: List<String>,
     names: List<String>,
     devices: List<ControllerDevice>,
     favoriteExternalName: String?,
+    bondedMacs: Set<String>? = null,
 ): ControllerSlotLabels {
-    val externals = devices.filter {
-        !it.isInternal && !it.stableId.isNullOrBlank() && !it.isOwnVirtualDockPad()
-    }
+    val externals = externalsOf(devices)
     var namesToBackfill: List<String>? = null
     val padLabels = distinctPadLabels(
         externals.map { it.stableId!! to it.name } +
             slots.mapIndexedNotNull { index, id ->
-                val live = externals.any { it.isFavorite(id) }
-                if (id.isBlank() || live) null else id to names.getOrElse(index) { "" }
+                if (id.isBlank() || externals.any { it.isFavorite(id) }) return@mapIndexedNotNull null
+                val mac = bluetoothMacOf(id) ?: return@mapIndexedNotNull null
+                if (bondedMacs != null && mac !in bondedMacs) return@mapIndexedNotNull null
+                id to names.getOrElse(index) { "" }
             },
     )
     val rows = slots.mapIndexed { index, id ->
