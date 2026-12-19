@@ -448,7 +448,7 @@ class RootMirrorProcessRepositoryTest {
         repository.healOrphanedHideNodes()
 
         val command = shell.executed.single()
-        assertTrue(command.startsWith("pidof input_mirror >/dev/null 2>&1 && exit 0; "))
+        assertTrue(command.startsWith(ownDaemonPids(files.installedBinary) + "; [ -n \"\$pids\" ] && exit 0; "))
         assertTrue(command.contains(" --heal "))
         assertTrue(command.contains("--hidden-state-file '${files.hiddenStateFile.absolutePath}'"))
     }
@@ -461,7 +461,7 @@ class RootMirrorProcessRepositoryTest {
         repository.healOrphanedHideNodes()
 
         assertEquals(1, shell.executed.size)
-        assertTrue(shell.executed.single().contains("pidof input_mirror >/dev/null 2>&1 && exit 0; "))
+        assertTrue(shell.executed.single().contains("[ -n \"\$pids\" ] && exit 0; "))
     }
 
     @Test
@@ -543,7 +543,17 @@ class RootMirrorProcessRepositoryTest {
     fun stopDeliversStopCommand() {
         repository.stop()
 
-        assertEquals(listOf(STOP_MIRROR_COMMAND), shell.executed)
+        assertEquals(listOf(stopMirrorCommand(files.installedBinary)), shell.executed)
+    }
+
+    @Test
+    fun daemonMatchingIsByThisAppsExecutable() {
+        val pids = ownDaemonPids(files.installedBinary)
+        val path = files.installedBinary.absolutePath
+
+        assertTrue(pids.contains("readlink /proc/\$p/exe"))
+        assertTrue(pids.contains("'$path'|'$path (deleted)')"))
+        assertTrue(stopMirrorCommand(files.installedBinary).startsWith(pids))
     }
 
     @Test

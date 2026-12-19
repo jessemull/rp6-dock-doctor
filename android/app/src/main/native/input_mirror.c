@@ -15,6 +15,7 @@
 #include "config.h"
 #include "evdev.h"
 #include "hide_nodes.h"
+#include "log_trim.h"
 #include "mapping.h"
 #include "mouse.h"
 #include "multi_pad.h"
@@ -27,6 +28,8 @@ static const long long HEARTBEAT_INTERVAL_MS = 1000;
 // its data was cleared, or it is abandoning a duplicate launch), so five seconds of absence is
 // decisive without being twitchy.
 static const int HEARTBEAT_MISSING_LIMIT = 5;
+// Beats between checks of the log's size.
+static const int LOG_TRIM_EVERY_BEATS = 60;
 
 // Events pulled from the source in a single read(). evdev returns whole events only, so one read
 // coalesces a frame's worth of axis+button+SYN events instead of one syscall each. 32 is ample —
@@ -63,6 +66,11 @@ static int write_combined_hidden_state(const char *path, const struct hidden_nod
         memcpy(all, primary, (size_t)total * sizeof(all[0]));
     }
     total += multi_pad_collect_hidden(extras, all + total, MAX_HIDDEN_STATE_NODES - total);
+    // At the cap a further hidden node would have no heal record; hide_node is only reached with
+    // room left, so reaching it is worth saying out loud rather than truncating in silence.
+    if (total >= MAX_HIDDEN_STATE_NODES) {
+        fprintf(stderr, "hidden-state: %d nodes recorded, at the cap of %d\n", total, MAX_HIDDEN_STATE_NODES);
+    }
     return write_hidden_state(path, all, total);
 }
 
@@ -373,6 +381,7 @@ struct mirror_state {
     int heartbeat_fd;  // held open for the whole run; rewritten in place each beat
     int heartbeat_created;  // the opening beat made the file; later reopens must never re-create it
     int heartbeat_missing_beats;  // consecutive beats the heartbeat PATH has been gone
+    int beats_since_log_trim;
     int home_as_back;
     int combo_hold_kill_app;
     int virtual_mouse;
@@ -426,6 +435,12 @@ struct mirror_state {
 // equivalent to the old rewrite-from-scratch, minus an open/close pair per second. A write failure
 // drops the fd so the next beat reopens, keeping the old code's self-healing behaviour.
 static void write_heartbeat(struct mirror_state *s) {
+    // A long session with a pad that keeps dropping logs on every reconnect; bound it here, about
+    // once a minute, rather than only at the next launch.
+    if (++s->beats_since_log_trim >= LOG_TRIM_EVERY_BEATS) {
+        s->beats_since_log_trim = 0;
+        trim_stderr_log();
+    }
     if (s->heartbeat_file_path == NULL) {
         return;
     }

@@ -111,8 +111,12 @@ internal class InputMirrorFiles(
      * own, keeps running: this is what tells the supervisor that the mirror on screen is still the
      * previous version's, and has to be restarted to pick up the fix that update shipped.
      */
+    /** Where the daemon is installed and run from, whether or not it is there yet. */
+    val installedBinary: File
+        get() = File(File(filesDir, "bin"), "input_mirror")
+
     fun isInstalledBinaryCurrent(): Boolean {
-        val target = File(File(filesDir, "bin"), "input_mirror")
+        val target = installedBinary
         if (!target.isFile) {
             return false
         }
