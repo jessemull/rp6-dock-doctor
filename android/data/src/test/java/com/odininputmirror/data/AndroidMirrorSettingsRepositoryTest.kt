@@ -103,7 +103,7 @@ class AndroidMirrorSettingsRepositoryTest {
     }
 
     @Test
-    fun resetToDefaultsClearsSlotsProfilesAndReopensSetup() {
+    fun resetToDefaultsClearsSettingsSlotsAndProfiles() {
         val prefs = MemorySharedPreferences()
         val repo = AndroidMirrorSettingsRepository(prefs)
         repo.setSetupCompleted(true)

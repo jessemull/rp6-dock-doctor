@@ -519,7 +519,6 @@ internal fun SettingsPane(
     settingsViewModel: SettingsViewModel,
     onOpenMapping: () -> Unit,
     onOpenBuiltInPicker: () -> Unit,
-    onResetDone: () -> Unit,
 ) {
     val state by settingsViewModel.state.collectAsStateWithLifecycle()
     val dockPad = state.dockPad
@@ -733,10 +732,7 @@ internal fun SettingsPane(
                         Palette.dangerSoft,
                         onClick = {
                             helpAction = "reset"
-                            settingsViewModel.resetProduct {
-                                confirmReset = false
-                                onResetDone()
-                            }
+                            settingsViewModel.resetProduct { confirmReset = false }
                         },
                     )
                 }
