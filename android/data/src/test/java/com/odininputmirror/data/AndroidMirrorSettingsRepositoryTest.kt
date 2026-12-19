@@ -1,6 +1,8 @@
 package com.odininputmirror.data
 
 import com.odininputmirror.domain.model.ControllerSlots
+import com.odininputmirror.domain.model.MirrorSettings
+import com.odininputmirror.domain.model.PadMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -98,5 +100,23 @@ class AndroidMirrorSettingsRepositoryTest {
         val settings = repo.getSettings()
         assertEquals(ControllerSlots.empty(), settings.controllerSlotIds)
         assertEquals("uniq/manual", settings.manualExternalId)
+    }
+
+    @Test
+    fun resetToDefaultsClearsSettingsSlotsAndProfiles() {
+        val prefs = MemorySharedPreferences()
+        val repo = AndroidMirrorSettingsRepository(prefs)
+        repo.setSetupCompleted(true)
+        repo.setManualModeOverride(PadMode.Handheld)
+        repo.setControllerSlotIds(listOf("uniq/aa", "", "", ""), listOf("Pad", "", "", ""))
+        repo.setRumbleEnabled(false)
+        repo.setHomeAsBackEnabled(true)
+        prefs.edit().putString("profile_v1_045e:02e0", "v1").apply()
+
+        repo.resetToDefaults()
+
+        val settings = repo.getSettings()
+        assertEquals(MirrorSettings(), settings)
+        assertFalse(prefs.contains("profile_v1_045e:02e0"))
     }
 }

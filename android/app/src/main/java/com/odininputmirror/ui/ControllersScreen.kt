@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.isFavorite
+import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.ui.theme.Palette
 
 /** Where D-pad focus should land after a reorder recomposes the slot list. */
@@ -94,6 +95,16 @@ fun ControllersScreen(
             if (activity?.scrollConsumer != null) activity.scrollConsumer = null
         }
     }
+    DisposableEffect(viewModel) {
+        val activity = context.findMainActivity()
+        activity?.padPressListener = { device ->
+            viewModel.identify(PressedPad(device.name, device.controllerNumber))
+        }
+        onDispose { activity?.padPressListener = null }
+    }
+    val pressedUnassigned = state.pressedId?.takeIf { id ->
+        state.rows.none { it.stableId.isNotBlank() && sameStableId(it.stableId, id) }
+    }?.let { id -> state.connectedExternals.firstOrNull { it.isFavorite(id) } }
 
     Column(
         modifier = modifier
@@ -157,7 +168,8 @@ fun ControllersScreen(
             ActionRow(
                 title = "Connect Controllers",
                 description = "Pair or power them on in system Bluetooth first. " +
-                    "They show up in the menus below when online.",
+                    "They show up in the menus below when online. " +
+                    "Press any button on a controller to see which one it is.",
             ) {
                 RowAction(
                     label = "Bluetooth",
@@ -175,6 +187,15 @@ fun ControllersScreen(
                     },
                 )
             }
+            if (pressedUnassigned != null) {
+                Text(
+                    "You pressed ${state.padLabels[pressedUnassigned.stableId] ?: pressedUnassigned.name}. " +
+                        "It is not assigned yet. Choose it in a controller menu below.",
+                    color = Palette.accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
             state.rows.forEach { row ->
                 androidx.compose.runtime.key(row.index) {
                     val choices = choicesForSlot(row.index, state.rows, state.connectedExternals)
@@ -183,6 +204,8 @@ fun ControllersScreen(
                     ControllerSlotCard(
                         row = row,
                         choices = choices,
+                        padLabels = state.padLabels,
+                        pressedId = state.pressedId,
                         busy = state.busy,
                         canOpenSelect = canOpenSelect,
                         pendingFocus = pendingFocus,
@@ -230,6 +253,8 @@ private fun choicesForSlot(
 private fun ControllerSlotCard(
     row: ControllerSlotRow,
     choices: List<ControllerDevice>,
+    padLabels: Map<String, String>,
+    pressedId: String?,
     busy: Boolean,
     canOpenSelect: Boolean,
     pendingFocus: PendingSlotFocus?,
@@ -247,6 +272,7 @@ private fun ControllerSlotCard(
     val upFocused by upInteraction.collectIsFocusedAsState()
     val downFocused by downInteraction.collectIsFocusedAsState()
     val rowChromeFocused = selectFocused || upFocused || downFocused
+    val pressed = !row.stableId.isBlank() && sameStableId(row.stableId, pressedId)
     val selectFocus = remember { FocusRequester() }
     val upFocus = remember { FocusRequester() }
     val downFocus = remember { FocusRequester() }
@@ -285,28 +311,38 @@ private fun ControllerSlotCard(
             .clip(shape)
             .background(if (rowChromeFocused) Palette.focusBg else Palette.surface)
             .border(
-                width = if (rowChromeFocused) 2.dp else 1.dp,
-                color = if (rowChromeFocused) Palette.focus else Palette.border,
+                width = if (rowChromeFocused || pressed) 2.dp else 1.dp,
+                color = when {
+                    rowChromeFocused -> Palette.focus
+                    pressed -> Palette.accent
+                    else -> Palette.border
+                },
                 shape = shape,
             )
             // Top is a hair tighter than bottom: title text still carries ascent
             // metrics even with includeFontPadding off.
             .padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 13.dp),
     ) {
-        Text(
-            text = row.playerLabel,
-            color = Palette.textPrimary,
-            style = TextStyle(
-                fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 16.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                lineHeightStyle = LineHeightStyle(
-                    alignment = LineHeightStyle.Alignment.Center,
-                    trim = LineHeightStyle.Trim.Both,
-                ),
+        val titleStyle = TextStyle(
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 16.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both,
             ),
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = row.playerLabel, color = Palette.textPrimary, style = titleStyle)
+            if (pressed) {
+                Text(
+                    text = "  You pressed this controller",
+                    color = Palette.accent,
+                    style = titleStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                )
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -410,9 +446,10 @@ private fun ControllerSlotCard(
                         DropdownMenuItem(
                             text = {
                                 ControllerMenuLabel(
-                                    name = device.name,
+                                    name = padLabels[device.stableId] ?: device.name,
                                     selected = selected,
                                     presence = Presence.Connected,
+                                    pressed = device.isFavorite(pressedId),
                                 )
                             },
                             onClick = {
@@ -449,6 +486,7 @@ private fun ControllerMenuLabel(
     name: String,
     selected: Boolean,
     presence: Presence,
+    pressed: Boolean = false,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -465,6 +503,9 @@ private fun ControllerMenuLabel(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (pressed) {
+            Text("Pressed", color = Palette.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

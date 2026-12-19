@@ -233,8 +233,20 @@ numbers as historical. Re-measure on device if you need a fresh figure.
     controller is used.
   - **Saved-device lookup** (`findSavedControllerDevice`, for a source that is not the live pick)
     matches GUID, then path.
+  - **Same-name tags.** When two pads on the Controllers screen share a name, each shows a tag
+    in parentheses: the end of its Bluetooth address, the end of a USB serial, or `#n`. A pad
+    counts while connected (including while forwarded and hidden, read back from `/proc`), and a
+    Bluetooth pad in a slot also counts while it is off but still paired. A pad without a
+    Bluetooth MAC counts only while connected. Forgetting a pad in Android settings clears its
+    slot; nothing is cleared while the paired list cannot be read (no permission, Bluetooth off,
+    or an empty list).
 - Controller GUIDs still derive from vendor + product only, so two identical controllers share a GUID;
-  when both expose a distinct `uniq`, stableId tells them apart.
+  when both expose a distinct `uniq`, stableId tells them apart. When two listed pads still resolve
+  to one stableId (no MAC or port, or a twin that inherited a same-name pad's MAC), the pad that
+  carries the MAC keeps it, else the oldest pad does. Each other pad gets
+  `<vendor>:<product>/name/<name>/<n>`, numbered from 2 in input order. That id survives a
+  reconnect of the same pads, unlike the kernel input number, but two identical pads can swap
+  places when they reconnect in the opposite order.
 - "Home as Back" injects a framework-level Back key, on the release of a press shorter than 700 ms;
   a longer hold (how many pads power off) sends nothing. Apps reading controllers directly via evdev
   (some emulators) may not react to it.
@@ -319,7 +331,7 @@ minSdk 28 · target/compileSdk 35.
 - On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect
   of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
   which drops every Bluetooth device briefly.
-- Application id: `com.jessemull.dockpadswap` (Kotlin package namespace remains `com.odininputmirror`
+- Application id: `com.jessemull.rp6dockdoctor` (Kotlin package namespace remains `com.odininputmirror`
   from the upstream fork).
 
 ### Root / PServer command surface

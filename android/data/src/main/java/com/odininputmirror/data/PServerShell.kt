@@ -138,7 +138,7 @@ internal class PServerShell(
     private companion object {
         const val TAG = "PServerShell"
         const val DAEMON_SCRIPT = "pserver_daemon.sh"
-        const val STAGING_PREFIX = "dockpadswap_pserver_"
+        const val STAGING_PREFIX = "rp6dockdoctor_pserver_"
         const val STAGING_SUFFIX = ".out"
         // PServerBinder cannot handle concurrent transacts; serialize all callers process-wide.
         val lock = ReentrantLock()

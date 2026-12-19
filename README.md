@@ -1,4 +1,4 @@
-# Dock Doctor
+# RP6 Dock Doctor
 
 **Dock your Retroid Pocket 6, pick up Bluetooth pads, and play — including local multiplayer — without remapping every emulator.**
 
@@ -45,7 +45,7 @@ Nothing else is sent as free-form shell from pack JSON.
 
 1. Download the APK from [Releases](../../releases).
 2. Install, open once, allow notifications.
-3. Run **Dock Doctor setup** from Dock (or complete the first-launch wizard): assign Controller 1–4. Assigned Controllers 2–4 are the only extras used. If Controller 1 is empty, the first connected pad that is not reserved for Controllers 2–4 becomes Player 1. Clearing every slot returns to using any connected pad.
+3. Run **RP6 Dock Doctor setup** from Dock (or complete the first-launch wizard): assign Controller 1–4. Assigned Controllers 2–4 are the only extras used. If Controller 1 is empty, the first connected pad that is not reserved for Controllers 2–4 becomes Player 1. Clearing every slot returns to using any connected pad.
 4. Dock + HDMI; assigned pads take their slots. Optionally enable emulator restart hooks on the Emulators tab.
 
 ## Development
@@ -57,7 +57,7 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 # App
 ./android/gradlew -p android :app:assembleDebug
 adb install -r ./android/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.jessemull.dockpadswap/com.odininputmirror.MainActivity
+adb shell am start -n com.jessemull.rp6dockdoctor/com.odininputmirror.MainActivity
 
 # Native daemon (only when android/app/src/main/native/*.c changes)
 ./scripts/build-input-mirror.sh

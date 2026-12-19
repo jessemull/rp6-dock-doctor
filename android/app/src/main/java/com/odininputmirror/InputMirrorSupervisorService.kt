@@ -64,6 +64,8 @@ class InputMirrorSupervisorService : Service() {
     private var loggedDock: Boolean? = null
     private var loggedDevices: String? = null
     private var loggedDecision: String? = null
+    // The reset generation the current tick started from. Worker thread only.
+    private var tickResetGeneration = 0L
 
     // Polling alone meant a dock or a freshly connected pad waited out the current sleep — up to 8s
     // for the dock and 6s more for the pad — before the supervisor even looked. These listeners wake
@@ -261,6 +263,8 @@ class InputMirrorSupervisorService : Service() {
         while (running) {
             try {
                 val now = SystemClock.elapsedRealtime()
+                // Read before the settings, so a reset that lands after this read is caught below.
+                tickResetGeneration = graph.resetGeneration
                 val settings = graph.settingsRepository.getSettings()
                 val dockActive = graph.dockStateRepository.isDockActive()
                 val inBootGrace = SupervisorBootGrace.inGracePeriod(now)
@@ -287,7 +291,9 @@ class InputMirrorSupervisorService : Service() {
                 // Always, including when the list is empty, so a removed slot entry is dropped from
                 // the bounce allowlist instead of living there forever.
                 runCatching {
-                    graph.bondedGamepadReconnecter.remember(configuredPadIds)
+                    graph.withDaemonLock {
+                        if (!resetSinceTickStarted()) graph.bondedGamepadReconnecter.remember(configuredPadIds)
+                    }
                 }.onFailure { AppLog.w(TAG, "remember bonded pads failed", it) }
                 val mirroringEnabled = settings.masterEnabled && settings.autoMirrorEnabled
                 if (dockActive && mirroringEnabled) {
@@ -300,7 +306,7 @@ class InputMirrorSupervisorService : Service() {
                 // invisible external controller can recover on its own (no-op unless there's a
                 // hidden-state record to restore).
                 if (!mirrorRunning) {
-                    runCatching { graph.processRepository.healOrphanedHideNodes() }
+                    runCatching { graph.withDaemonLock { graph.processRepository.healOrphanedHideNodes() } }
                         .onFailure { AppLog.w(TAG, "heal orphaned hide nodes failed", it) }
                 }
                 publishSnapshot(settings, dockActive, allDevices, mirrorRunning, currentPadMode)
@@ -559,12 +565,14 @@ class InputMirrorSupervisorService : Service() {
                             val request = decision.request.copy(mapping = mappingFor(devices, decision.request.source))
                             updateSupervisorState(SupervisorState.Starting)
                             val delivered = startMirror(request)
-                            if (delivered) {
+                            if (delivered == true) {
                                 updateSupervisorState(SupervisorState.Active)
                             }
-                            startGate.onLaunch(now, delivered)
-                            announcer.onLaunch(delivered)
-                            sleepMs = if (delivered) POST_LAUNCH_CHECK_MS else SUPERVISOR_INTERVAL_MS
+                            if (delivered != null) {
+                                startGate.onLaunch(now, delivered)
+                                announcer.onLaunch(delivered)
+                            }
+                            sleepMs = if (delivered == true) POST_LAUNCH_CHECK_MS else SUPERVISOR_INTERVAL_MS
                         }
                     }
                     is AutoMirrorDecision.Restart -> {
@@ -577,12 +585,14 @@ class InputMirrorSupervisorService : Service() {
                             updateSupervisorState(SupervisorState.Restarting)
                             stopMirror("restart")
                             val delivered = startMirror(request)
-                            if (delivered) {
+                            if (delivered == true) {
                                 updateSupervisorState(SupervisorState.Active)
                             }
-                            startGate.onLaunch(now, delivered)
-                            announcer.onLaunch(delivered)
-                            sleepMs = if (delivered) POST_LAUNCH_CHECK_MS else SUPERVISOR_INTERVAL_MS
+                            if (delivered != null) {
+                                startGate.onLaunch(now, delivered)
+                                announcer.onLaunch(delivered)
+                            }
+                            sleepMs = if (delivered == true) POST_LAUNCH_CHECK_MS else SUPERVISOR_INTERVAL_MS
                         }
                     }
                 }
@@ -745,14 +755,27 @@ class InputMirrorSupervisorService : Service() {
     }
 
     private fun stopMirror(reason: String) {
-        runCatching { graph.stopMirror() }
+        runCatching { graph.withDaemonLock { graph.stopMirror() } }
             .onFailure { AppLog.w(TAG, "stopMirror failed ($reason)", it) }
     }
 
-    private fun startMirror(request: MirrorStartRequest): Boolean {
+    private fun resetSinceTickStarted() = graph.resetGeneration != tickResetGeneration
+
+    /**
+     * True when started, false when the start failed, null without trying when a reset landed after
+     * this tick read its settings. A skipped start is not a failed launch: no backoff, no notice.
+     */
+    private fun startMirror(request: MirrorStartRequest): Boolean? {
         return runCatching {
-            graph.startMirror(request)
-            true
+            graph.withDaemonLock {
+                if (resetSinceTickStarted()) {
+                    AppLog.i(TAG, "Skipped start: RP6 Dock Doctor was reset during this tick")
+                    null
+                } else {
+                    graph.startMirror(request)
+                    true
+                }
+            }
         }.getOrElse { failure ->
             AppLog.w(TAG, "Mirror start failed for ${request.source} -> ${request.target}", failure)
             updateSupervisorState(SupervisorState.MirrorStartFailed)
@@ -885,7 +908,7 @@ class InputMirrorSupervisorService : Service() {
         val pendingIntent = PendingIntent.getActivity(this, 0, launchIntent, pendingIntentFlags)
 
         val contentText = when {
-            // A stale Pending mode must not hide "Dock Doctor is off" after the master switch
+            // A stale Pending mode must not hide "RP6 Dock Doctor is off" after the master switch
             // is turned off while the supervisor was still waiting for a pad.
             state == SupervisorState.Disabled -> state.notificationText
             currentPadMode == PadMode.Pending -> getString(R.string.no_pad_while_docked)
@@ -929,7 +952,7 @@ class InputMirrorSupervisorService : Service() {
 
     private enum class SupervisorState(val notificationText: String) {
         WaitingForDock("Waiting for external display"),
-        Disabled("Dock Doctor is off"),
+        Disabled("RP6 Dock Doctor is off"),
         // Device-neutral wording: support is gated on the PServerBinder service existing, not on a
         // model list, so naming one handheld here would be wrong on any other that qualifies.
         WaitingForInternalController("Waiting for built-in controller"),

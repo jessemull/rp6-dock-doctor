@@ -49,6 +49,9 @@ internal class ControllerProfiles(
     /** The whole profile the last push used for [key]. */
     fun lastProfile(key: MappingKey): ResolvedProfile? = lastResolved[key]
 
+    /** Drop what earlier pushes resolved, after the profiles they came from were deleted. */
+    fun forgetResolved() = lastResolved.clear()
+
     fun bindingsFor(key: MappingKey, sourcePath: String): ControllerMapping {
         // Without either layout nothing can be resolved honestly: forward everything untouched, and
         // leave migration for a push that can see both.

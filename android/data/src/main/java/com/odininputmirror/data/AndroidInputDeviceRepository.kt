@@ -3,6 +3,7 @@ package com.odininputmirror.data
 import android.view.InputDevice
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.profile.ControllerIdentity
 import com.odininputmirror.domain.profile.Layout
@@ -16,6 +17,8 @@ internal class AndroidInputDeviceRepository(
     // Path of the mirror source we may have hidden (its /dev node unlinked). Lets us re-materialise
     // it from /proc so the UI and auto-mirror logic still see the controller being mirrored.
     private val hiddenSourcePathProvider: () -> String? = { null },
+    // The Controllers 2–4 sources the running mirror was started with, hidden the same way.
+    private val hiddenExtraSourcesProvider: () -> List<String> = { emptyList() },
     // True only while the mirror is actually running. Gates re-materialisation so a STALE persisted
     // source (from a prior session, e.g. a real node that never has a /dev entry) is never revived
     // when nothing is running — which would otherwise block restarting on the live node.
@@ -134,8 +137,10 @@ internal class AndroidInputDeviceRepository(
             .toList()
         val framework = resolveControllerDevices(candidates, procEntries, mirroredNames)
 
-        val devices = (framework + hiddenSourceDevice(framework, procEntries))
-            .sortedBy { it.controllerNumber }
+        val devices = disambiguateStableIds(
+            framework + hiddenSourceDevice(framework, procEntries),
+            procEntries,
+        ).sortedBy { it.controllerNumber }
 
         return resolveInternalController(devices, manualInternalGuidProvider())
     }
@@ -155,6 +160,11 @@ internal class AndroidInputDeviceRepository(
     // the external is still shown and still treated as present (it hides itself, so hideNodePath is
     // its own path). Returns empty when the source isn't hidden (present in /dev, already resolved)
     // or its /proc entry is gone (controller actually disconnected).
+    /**
+     * Pads the running daemon forwards and has hidden from Android: Controller 1's source and the
+     * Controllers 2–4 extra sources. Android no longer lists them, but they are connected and in use,
+     * so they are listed from /proc. A pad that disconnects drops out of /proc and so out of here.
+     */
     internal fun hiddenSourceDevice(
         resolved: List<ControllerDevice>,
         procEntries: List<ProcInputEntry>,
@@ -162,27 +172,34 @@ internal class AndroidInputDeviceRepository(
         if (!mirrorRunningProvider()) {
             return emptyList()
         }
-        val hiddenSource = hiddenSourcePathProvider() ?: return emptyList()
+        return (listOfNotNull(hiddenSourcePathProvider()) + hiddenExtraSourcesProvider())
+            .distinct()
+            .mapNotNull { path -> hiddenDeviceAt(path, resolved, procEntries) }
+    }
+
+    private fun hiddenDeviceAt(
+        hiddenSource: String,
+        resolved: List<ControllerDevice>,
+        procEntries: List<ProcInputEntry>,
+    ): ControllerDevice? {
         if (resolved.any { it.path == hiddenSource } || pathExists(hiddenSource)) {
-            return emptyList()
+            return null
         }
-        val entry = procEntries.firstOrNull { it.path == hiddenSource } ?: return emptyList()
-        return listOf(
-            ControllerDevice(
-                name = entry.name,
-                path = entry.path,
-                guid = guidOf(entry.vendorId, entry.productId),
-                controllerNumber = 0,
-                handlers = entry.handlers,
-                isInternal = false,
-                isKnownInternal = false,
-                hideNodePath = entry.path,
-                // The mirror is running, so this is the path the wizard sees the pad through.
-                mappingKey = resolveMappingKey(entry.name, procEntries),
-                // Same answer the pad got before it was hidden: a favourite being mirrored must still
-                // be recognised as the favourite, or the supervisor would stop it on the next tick.
-                stableId = resolveStableId(entry, procEntries),
-            ),
+        val entry = procEntries.firstOrNull { it.path == hiddenSource } ?: return null
+        return ControllerDevice(
+            name = entry.name,
+            path = entry.path,
+            guid = guidOf(entry.vendorId, entry.productId),
+            controllerNumber = 0,
+            handlers = entry.handlers,
+            isInternal = false,
+            isKnownInternal = false,
+            hideNodePath = entry.path,
+            // The mirror is running, so this is the path the wizard sees the pad through.
+            mappingKey = resolveMappingKey(entry.name, procEntries),
+            // Same answer the pad got before it was hidden: a favourite being mirrored must still
+            // be recognised as the favourite, or the supervisor would stop it on the next tick.
+            stableId = resolveStableId(entry, procEntries),
         )
     }
 
@@ -265,10 +282,46 @@ internal class AndroidInputDeviceRepository(
         mirroredNames: Set<String>,
     ): List<ControllerDevice> {
         val taken = mutableSetOf<String>()
-        return candidates.mapNotNull { candidate ->
+        val devices = candidates.mapNotNull { candidate ->
             resolveControllerDevice(candidate, entries, mirroredNames, taken)
                 ?.also { taken += it.path }
         }
+        return disambiguateStableIds(devices, entries)
+    }
+
+    /**
+     * Two listed pads must not share one stable id. That happens when a twin inherits the only
+     * remaining same-name MAC, or when both pads fall back to the model and name.
+     *
+     * The node that actually carries the MAC keeps the id, else the oldest node. Every other node
+     * gets `model/name/<name>/<n>`, numbered from 2 in input order. Not the input number itself: the
+     * kernel hands out a new one on every reconnect, so a slot saved against it would never match
+     * again. An ordinal stays put while the same pads reconnect.
+     */
+    internal fun disambiguateStableIds(
+        devices: List<ControllerDevice>,
+        entries: List<ProcInputEntry>,
+    ): List<ControllerDevice> {
+        val groups = devices.filter { !it.stableId.isNullOrBlank() }.groupBy { it.stableId!! }
+        if (groups.values.none { it.size > 1 }) {
+            return devices
+        }
+        val renamed = mutableMapOf<String, String>()
+        groups.values.filter { it.size > 1 }.forEach { members ->
+            val id = members.first().stableId!!
+            val withEntries = members
+                .mapNotNull { device -> entries.firstOrNull { it.path == device.path }?.let { device to it } }
+                .sortedBy { (_, entry) -> entry.inputNumber }
+            val keeper = withEntries.firstOrNull { (_, entry) ->
+                entry.uniq.isNotBlank() && sameStableId(id, "uniq/${entry.uniq.lowercase()}")
+            } ?: withEntries.firstOrNull() ?: return@forEach
+            var ordinal = 2
+            withEntries.filter { it !== keeper }.forEach { (device, entry) ->
+                val model = String.format("%04x:%04x", entry.vendorId, entry.productId)
+                renamed[device.path] = "$model/name/${entry.name.lowercase()}/${ordinal++}"
+            }
+        }
+        return devices.map { device -> renamed[device.path]?.let { device.copy(stableId = it) } ?: device }
     }
 
     /**
@@ -310,9 +363,6 @@ internal class AndroidInputDeviceRepository(
         val reals = entries.filter {
             !handheld.isFirmwareVendor(it.vendorId) && it.vendorId != 0 && it.name.lowercase() == name
         }
-        if (reals.size <= 1) {
-            return reals.firstOrNull()
-        }
         val twins = entries
             .filter {
                 handheld.isFirmwareVendor(it.vendorId) &&
@@ -320,6 +370,14 @@ internal class AndroidInputDeviceRepository(
                     it.name.lowercase() == name
             }
             .sortedBy { it.inputNumber }
+        // One real and one twin is the ordinary pairing, even when that real's node is still up.
+        // Two twins must not both inherit the only remaining real.
+        if (reals.size <= 1 && twins.size <= 1) {
+            return reals.firstOrNull()
+        }
+        if (reals.isEmpty()) {
+            return null
+        }
         val unpaired = reals.sortedBy { it.inputNumber }.toMutableList()
         for (current in twins) {
             val match = unpaired.lastOrNull { it.inputNumber < current.inputNumber } ?: unpaired.firstOrNull()

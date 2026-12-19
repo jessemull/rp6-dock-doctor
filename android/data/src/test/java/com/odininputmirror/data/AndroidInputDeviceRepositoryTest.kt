@@ -320,6 +320,26 @@ class AndroidInputDeviceRepositoryTest {
     }
 
     @Test
+    fun hiddenExtraSourcesAreListedWhileForwardedAndDropOutWhenDisconnected() {
+        val repo = AndroidInputDeviceRepository(
+            pathExists = { false },
+            hiddenSourcePathProvider = { "/dev/input/event10" },
+            hiddenExtraSourcesProvider = { listOf("/dev/input/event12", "/dev/input/event14") },
+            mirrorRunningProvider = { true },
+        )
+        val entries = listOf(
+            procEntry(name = "Pad", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event10"),
+            procEntry(name = "Pad", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event12"),
+        )
+
+        val result = repo.hiddenSourceDevice(resolved = emptyList(), procEntries = entries)
+
+        // event14 is gone from /proc: that pad disconnected, so it is not listed as present.
+        assertEquals(listOf("/dev/input/event10", "/dev/input/event12"), result.map { it.path })
+        assertEquals(listOf("/dev/input/event10", "/dev/input/event12"), result.map { it.hideNodePath })
+    }
+
+    @Test
     fun internalControllerHasNoQuirkTwinPath() {
         // The chosen node is itself the quirk-vendor one → there is no separate twin to hide.
         val candidate = ControllerCandidate(
@@ -1027,6 +1047,107 @@ class AndroidInputDeviceRepositoryTest {
         assertFalse(result!!.isInternal)
         assertEquals("/dev/input/event10", result.hideNodePath)
         assertEquals(MappingKey("045e:02e0"), result.mappingKey)
+    }
+
+    @Test
+    fun twoSameNameRp6PadsKeepDistinctStableIds() {
+        // Both 8BitDo pads twinned: real nodes gone from /dev, MACs still on the Bluetooth entries.
+        val entries = listOf(
+            stableEntry("Retroid Pocket Virtual Mouse", 0x2022, 0x3001, input = 8),
+            stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7),
+            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "e4:17:d8:a1:b2:c3", event = "event9"),
+            stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10, event = "event10"),
+            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 11, uniq = "e4:17:d8:d4:e5:f6", event = "event11"),
+            stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 12, event = "event12"),
+        )
+        val repo = AndroidInputDeviceRepository(
+            pathExists = { it == "/dev/input/event7" || it == "/dev/input/event8" || it == "/dev/input/event10" || it == "/dev/input/event12" },
+        )
+        val candidates = listOf(
+            ControllerCandidate("Retroid Pocket Controller", 0x2022, 0x3001, 1, guidOf(0x2022, 0x3001)),
+            ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 2, guidOf(0x2022, 0x3001)),
+            ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 3, guidOf(0x2022, 0x3001)),
+        )
+        val devices = repo.resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
+            .filter { !it.isInternal }
+
+        assertEquals(listOf("/dev/input/event10", "/dev/input/event12"), devices.map { it.path })
+        assertEquals(listOf("uniq/e4:17:d8:a1:b2:c3", "uniq/e4:17:d8:d4:e5:f6"), devices.map { it.stableId })
+    }
+
+    @Test
+    fun mixedTwinnedAndUntwinnedSameNamePadsDoNotShareOneMac() {
+        // Seen on this RP6: one 8BitDo stayed on its real node and the other was republished.
+        // The surviving real pad must keep its own MAC, and the other pad must not inherit it.
+        val entries = listOf(
+            stableEntry("Retroid Pocket Virtual Mouse", 0x2022, 0x3001, input = 8),
+            stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7),
+            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "e4:17:d8:a1:b2:c3", event = "event9"),
+            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 10, uniq = "e4:17:d8:d4:e5:f6", event = "event10"),
+            stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 11, event = "event11"),
+        )
+        val repo = AndroidInputDeviceRepository(pathExists = { it != "/dev/input/event10" })
+        val candidates = listOf(
+            ControllerCandidate("8BitDo N30 Pro 2", 0x2dc8, 0x2865, 2, guidOf(0x2dc8, 0x2865)),
+            ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 3, guidOf(0x2022, 0x3001)),
+        )
+        val devices = repo.resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
+
+        assertEquals(2, devices.size)
+        assertEquals(2, devices.map { it.stableId }.toSet().size)
+        assertTrue(devices.any { it.stableId == "uniq/e4:17:d8:a1:b2:c3" })
+        assertTrue(devices.any { it.stableId == "uniq/e4:17:d8:d4:e5:f6" })
+    }
+
+    @Test
+    fun aTwinDoesNotStealTheMacOfASameNamePadThatIsStillOnItsOwnNode() {
+        // RP6 firmware deletes the twinned pad's original /proc entry. One same-name pad can stay
+        // on its real node. Pairing the leftover twin to that surviving pad gives both the same MAC.
+        val entries = listOf(
+            stableEntry("Retroid Pocket Virtual Mouse", 0x2022, 0x3001, input = 8),
+            stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7),
+            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "e4:17:d8:a1:b2:c3", event = "event9"),
+            stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10, event = "event10"),
+        )
+        val repo = AndroidInputDeviceRepository(pathExists = { true })
+        val candidates = listOf(
+            ControllerCandidate("8BitDo N30 Pro 2", 0x2dc8, 0x2865, 2, guidOf(0x2dc8, 0x2865)),
+            ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 3, guidOf(0x2022, 0x3001)),
+        )
+        val devices = repo.resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
+
+        assertEquals(listOf("uniq/e4:17:d8:a1:b2:c3"), devices.filter { it.path == "/dev/input/event9" }.map { it.stableId })
+        assertEquals(2, devices.map { it.stableId }.toSet().size)
+        assertEquals(
+            listOf("2022:3001/name/8bitdo n30 pro 2/2"),
+            devices.filter { it.path == "/dev/input/event10" }.map { it.stableId },
+        )
+    }
+
+    @Test
+    fun sameNamePadsWithoutAMacKeepTheirIdsAcrossAReconnect() {
+        // Neither pad reports a MAC or a port, so both resolve to the model and name. The kernel gives
+        // both new input numbers on reconnect; the ids a slot was saved against must not move.
+        val repo = AndroidInputDeviceRepository(pathExists = { true })
+        fun idsFor(first: Int, second: Int): List<String?> {
+            val entries = listOf(
+                stableEntry("Generic Pad", 0x1234, 0x5678, input = first, event = "event20"),
+                stableEntry("Generic Pad", 0x1234, 0x5678, input = second, event = "event21"),
+            )
+            val candidates = listOf(
+                ControllerCandidate("Generic Pad", 0x1234, 0x5678, 2, guidOf(0x1234, 0x5678)),
+                ControllerCandidate("Generic Pad", 0x1234, 0x5678, 3, guidOf(0x1234, 0x5678)),
+            )
+            return repo.resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
+                .sortedBy { it.path }
+                .map { it.stableId }
+        }
+
+        val before = idsFor(first = 30, second = 31)
+        val after = idsFor(first = 52, second = 53)
+
+        assertEquals(listOf("1234:5678/name/generic pad", "1234:5678/name/generic pad/2"), before)
+        assertEquals(before, after)
     }
 
     @Test

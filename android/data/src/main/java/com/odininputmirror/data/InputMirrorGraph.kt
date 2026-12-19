@@ -26,6 +26,9 @@ import com.odininputmirror.domain.usecase.StopMirrorUseCase
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.data.pack.PackLoader
 import com.odininputmirror.data.pack.RumbleBridge
+import com.odininputmirror.data.pack.SystemExtrasRestoreStore
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 class InputMirrorGraph private constructor(context: Context, forceDockMode: Boolean) {
     private val appContext = context.applicationContext
@@ -60,6 +63,7 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
         shell = shell,
         manualInternalGuidProvider = { settingsRepository.getSettings().manualInternalGuid },
         hiddenSourcePathProvider = { settingsRepository.getSettings().source },
+        hiddenExtraSourcesProvider = { settingsRepository.getSettings().startedExtraPads.map { it.source } },
         mirrorRunningProvider = { processRepository.isRunning() },
         // What the last start asked to hide, plus its source, which the daemon may hide itself.
         // Stale after a stop, which is harmless: a node counted present that is not only keeps one
@@ -138,6 +142,52 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
 
     fun dockPadHookOrchestrator(callbacks: DockPadHookOrchestrator.Callbacks): DockPadHookOrchestrator =
         DockPadHookOrchestrator(appContext, shell, callbacks)
+
+    // Daemon start, stop and heal, the Bluetooth allowlist write, and a product reset all take this,
+    // so a supervisor tick and a reset never interleave.
+    private val daemonLock = ReentrantLock()
+
+    /**
+     * Bumped by every product reset. A supervisor tick that read settings before the reset must not
+     * start the daemon or rewrite the allowlist from what it read.
+     */
+    @Volatile
+    var resetGeneration = 0L
+        private set
+
+    fun <T> withDaemonLock(block: () -> T): T = daemonLock.withLock(block)
+
+    /**
+     * Stop forwarding, put hidden nodes back, restore dock extras, then return settings, controller
+     * slots, mappings, and the Bluetooth pad list to defaults. Setup stays done, so the wizard does
+     * not reopen on the next launch. BLOCKS on privileged calls.
+     *
+     * Throws before anything is cleared when a dock extra could not be restored: clearing would turn
+     * the extras toggle off while the extra is still applied.
+     */
+    fun resetProduct(): Unit = withDaemonLock {
+        stopMirror()
+        processRepository.healOrphanedHideNodes()
+        val hooks = dockPadHookOrchestrator(
+            object : DockPadHookOrchestrator.Callbacks {
+                override fun postNotification(title: String, text: String) = Unit
+                override fun requestMirrorStart() = Unit
+                override fun requestMirrorStop() = Unit
+            },
+        )
+        // Without a device pack nothing can be written back, so the check would block reset forever.
+        if (hooks.devicePack() != null) {
+            hooks.onMasterDisabled(settingsRepository.getSettings())
+            check(SystemExtrasRestoreStore.trackedExtraIds().isEmpty()) {
+                "A dock extra could not be restored. Nothing was reset. Try again."
+            }
+        }
+        settingsRepository.resetToDefaults()
+        settingsRepository.setSetupCompleted(true)
+        controllerProfiles.forgetResolved()
+        bondedGamepadReconnecter.forgetPads()
+        resetGeneration += 1
+    }
 
     companion object {
         @Volatile
