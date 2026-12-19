@@ -192,26 +192,30 @@ jobs:
             echo "::error::No release APK under android/app/build/outputs/apk/release"
             exit 1
           fi
-          echo "apk=$APK" >> "$GITHUB_OUTPUT"
-          (cd "$(dirname "$APK")" && sha256sum "$(basename "$APK")" > SHA256SUMS)
-          cp "$(dirname "$APK")/SHA256SUMS" ./SHA256SUMS
+          # Release assets are staged flat in one directory: upload-artifact keeps paths relative
+          # to the common parent of its inputs, and gh release create cannot upload a directory.
+          OUT="${RUNNER_TEMP}/release-assets"
+          NAME="rp6-dock-doctor-${GITHUB_REF_NAME}.apk"
+          mkdir -p "$OUT"
+          cp "$APK" "$OUT/$NAME"
+          (cd "$OUT" && sha256sum "$NAME" > SHA256SUMS)
+          echo "dir=$OUT" >> "$GITHUB_OUTPUT"
 
       - name: Attest build provenance
         # actions/attest-build-provenance@v4.2.2
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: |
-            ${{ steps.checksum.outputs.apk }}
-            SHA256SUMS
+            ${{ steps.checksum.outputs.dir }}/*.apk
+            ${{ steps.checksum.outputs.dir }}/SHA256SUMS
 
       - name: Upload APK artifact
         # actions/upload-artifact@v7.0.2
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: rp6-dock-doctor-apk
-          path: |
-            ${{ steps.checksum.outputs.apk }}
-            SHA256SUMS
+          path: ${{ steps.checksum.outputs.dir }}/
+          if-no-files-found: error
 
   publish:
     # No environment: the build job's approval covers the release, and this job needs no AWS
@@ -241,6 +245,10 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
+          if find dist -mindepth 1 ! -type f | grep -q .; then
+            echo "::error::dist/ must hold only files; got:"; find dist; exit 1
+          fi
+          (cd dist && sha256sum -c SHA256SUMS)
           {
             ./scripts/changelog-section.sh "${tag#v}"
             echo
@@ -252,7 +260,7 @@ jobs:
             echo 'A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14'
             echo '```'
             echo
-            echo "Check with \`apksigner verify --print-certs <apk>\` and \`sha256sum -c SHA256SUMS\`."
+            echo "Check with \`apksigner verify --print-certs <apk>\`, \`sha256sum -c SHA256SUMS\`, and \`gh attestation verify <apk> -R ${GITHUB_REPOSITORY}\`."
           } > "${RUNNER_TEMP}/notes.md"
           prerelease=()
           case "$tag" in *-rc*) prerelease=(--prerelease) ;; esac
