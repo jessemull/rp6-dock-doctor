@@ -15,6 +15,7 @@ import com.odininputmirror.data.AppLog
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.RestoreStock
 import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.data.pack.installedEmulatorPacks
 import com.odininputmirror.domain.pack.SystemExtraPack
@@ -64,6 +65,8 @@ data class SettingsUiState(
     val result: String? = null,
     val resultIsError: Boolean = false,
     val dockPad: DockPadSettingsUiState = DockPadSettingsUiState(),
+    // The steps of the last Restore stock, shown until dismissed.
+    val restoreReport: RestoreStock.Report? = null,
 )
 
 /**
@@ -97,6 +100,7 @@ class SettingsViewModel internal constructor(
         val diagnosticsCacheDir: File? = null,
         val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         val resetProduct: (() -> Unit)? = null,
+        val restoreStock: (() -> RestoreStock.Report)? = null,
     )
 
     private val settingsRepo get() =
@@ -283,8 +287,26 @@ class SettingsViewModel internal constructor(
     }
 
     /**
-     * Stop forwarding, put hidden controller nodes back, restore defaults, and forget the
-     * Bluetooth allowlist. Setup stays done. Notification permission stays with Android.
+     * Undo every system change and turn RP6 Dock Doctor off, keeping its settings. The step report
+     * lands in [SettingsUiState.restoreReport].
+     */
+    fun restoreStock() = run("Could not restore stock") {
+        val report = settingsWrite.withLock {
+            testHooks?.restoreStock?.invoke() ?: checkNotNull(graph).restoreStock()
+        }
+        wakeSupervisor()
+        refreshDockPad()
+        _state.update { it.copy(restoreReport = report) }
+        if (report.ok) "Stock restored. RP6 Dock Doctor is off." else "Restore stock did not finish. See the steps."
+    }
+
+    fun dismissRestoreReport() {
+        _state.update { it.copy(restoreReport = null) }
+    }
+
+    /**
+     * Restore stock, then restore defaults and forget the Bluetooth allowlist. Setup stays done.
+     * Notification permission stays with Android.
      */
     fun resetProduct(onReset: () -> Unit) = run("Could not reset RP6 Dock Doctor") {
         settingsWrite.withLock {

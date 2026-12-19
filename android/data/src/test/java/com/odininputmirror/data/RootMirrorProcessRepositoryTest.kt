@@ -465,6 +465,18 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
+    fun healNowIgnoresTheBackoffAndReportsWhetherNodesAreBack() {
+        files.hiddenStateFile.writeText("/dev/input/event10 13 74\n")
+
+        repository.healOrphanedHideNodes()
+        assertFalse(repository.healNow())
+        assertEquals(2, shell.executed.size)
+
+        files.hiddenStateFile.writeText("")
+        assertTrue(repository.healNow())
+    }
+
+    @Test
     fun startPassesHideNodeArgForEachHiddenNode() {
         repository.start(
             MirrorStartRequest(

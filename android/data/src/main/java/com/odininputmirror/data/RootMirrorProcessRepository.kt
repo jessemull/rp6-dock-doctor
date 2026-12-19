@@ -138,14 +138,22 @@ internal class RootMirrorProcessRepository(
     // Cheap no-op when there's nothing to heal — only reaches PServer when the state file is present
     // and non-empty. Runs the daemon in its [--heal] mode, which restores and clears the file.
     override fun healOrphanedHideNodes() {
-        val now = monoNow()
-        if (now < healBackoffUntilMs) {
+        if (monoNow() < healBackoffUntilMs) {
             return
         }
+        healNow()
+    }
+
+    /**
+     * Heal regardless of the backoff, for Restore stock. True when the hidden-state file is empty
+     * afterwards, which is the only evidence the nodes are back.
+     */
+    fun healNow(): Boolean {
+        val now = monoNow()
         val stateFile = files.hiddenStateFile
         if (!stateFile.exists() || stateFile.length() == 0L) {
             healBackoffUntilMs = 0L
-            return
+            return true
         }
         val binary = files.ensureBinaryInstalled()
         // Never heal while a daemon is alive. isRunning() judges liveness by heartbeat freshness, so
@@ -159,14 +167,15 @@ internal class RootMirrorProcessRepository(
         if (!delivered) {
             AppLog.w("RootMirrorProcess", "Heal command was not delivered")
             healBackoffUntilMs = now + HEAL_BACKOFF_MS
-            return
+            return false
         }
         if (stateFile.exists() && stateFile.length() > 0L) {
             AppLog.w("RootMirrorProcess", "Heal left the hidden-state file in place; backing off")
             healBackoffUntilMs = now + HEAL_BACKOFF_MS
-        } else {
-            healBackoffUntilMs = 0L
+            return false
         }
+        healBackoffUntilMs = 0L
+        return true
     }
 
     override fun stop() {
@@ -174,6 +183,10 @@ internal class RootMirrorProcessRepository(
             throw IllegalStateException("PServer could not deliver the mirror stop command")
         }
     }
+
+    /** True when no input_mirror process is left. A failed read counts as one still running. */
+    fun isDaemonGone(): Boolean =
+        shell.readFirstLine("pidof input_mirror >/dev/null 2>&1 && echo BUSY || echo CLEAR").trim() == "CLEAR"
 
     override fun isRunning(): Boolean {
         val settings = mirrorSettingsRepository.getSettings()

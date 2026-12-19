@@ -1,6 +1,7 @@
 package com.odininputmirror.ui
 
 import android.content.Context
+import com.odininputmirror.data.RestoreStock
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -49,6 +51,7 @@ class SettingsViewModelTest {
         report: String = "diag",
         onClear: () -> Unit = {},
         onReset: () -> Unit = { settings.resetToDefaults() },
+        onRestore: () -> RestoreStock.Report = { RestoreStock.Report(emptyList()) },
     ): Pair<SettingsViewModel, AtomicInteger> {
         val wakeCount = AtomicInteger(0)
         val vm = SettingsViewModel(
@@ -59,6 +62,7 @@ class SettingsViewModelTest {
                 clearLogs = onClear,
                 wakeSupervisor = { wakeCount.incrementAndGet() },
                 resetProduct = onReset,
+                restoreStock = onRestore,
                 loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
                 diagnosticsCacheDir = cacheDir,
                 ioDispatcher = dispatcher,
@@ -126,6 +130,28 @@ class SettingsViewModelTest {
         assertEquals(0, wakes.get())
         assertTrue(vm.state.value.resultIsError)
         assertTrue(vm.state.value.result!!.startsWith("Could not reset RP6 Dock Doctor"))
+    }
+
+    @Test
+    fun restoreStockPublishesTheStepReportUntilDismissed() = runTest(dispatcher) {
+        val failed = RestoreStock.Report(
+            listOf(
+                RestoreStock.Step("Stop forwarding", ok = true, detail = "No forwarding process is running."),
+                RestoreStock.Step("Hidden controllers", ok = false, detail = "Some controller nodes are still hidden."),
+            ),
+        )
+        val (vm, wakes) = viewModel(onRestore = { failed })
+        advanceUntilIdle()
+
+        vm.restoreStock()
+        advanceUntilIdle()
+
+        assertEquals(failed, vm.state.value.restoreReport)
+        assertEquals(1, wakes.get())
+        assertEquals("Restore stock did not finish. See the steps.", vm.state.value.result)
+
+        vm.dismissRestoreReport()
+        assertNull(vm.state.value.restoreReport)
     }
 
     @Test

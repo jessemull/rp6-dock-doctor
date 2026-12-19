@@ -30,6 +30,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -543,6 +544,7 @@ internal fun SettingsPane(
 
     var helpAction by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
     // Toast once per result — same pattern as MainActivity / supervisor; no notification permission.
     LaunchedEffect(state.result) {
         val result = state.result ?: return@LaunchedEffect
@@ -683,10 +685,21 @@ internal fun SettingsPane(
             )
         }
 
-        SectionHeader("Maintenance", "Return RP6 Dock Doctor to its first-run defaults.")
+        SectionHeader("Maintenance", "Undo system changes, or return to first-run defaults.")
+        ActionRow(
+            title = "Restore Stock",
+            description = "Turn off and undo every system change. Do this before uninstalling.",
+        ) {
+            RowAction(
+                "Restore",
+                onClick = { confirmRestore = true },
+                enabled = !state.working,
+                loading = state.working && helpAction == "restore",
+            )
+        }
         ActionRow(
             title = "Reset RP6 Dock Doctor",
-            description = "Clear settings, controller slots, mappings, and the Bluetooth pad list.",
+            description = "Restore stock, then clear settings, controller slots, mappings, and the Bluetooth pad list.",
         ) {
             RowAction(
                 "Reset",
@@ -698,45 +711,92 @@ internal fun SettingsPane(
         }
     }
 
+    if (confirmRestore) {
+        SettingsDialog(
+            title = "Restore stock?",
+            body = "This turns RP6 Dock Doctor off, stops forwarding, brings back hidden controllers, " +
+                "and writes back dock extras. Your settings stay. Turn it back on from the dock tab.",
+            onDismiss = { if (!state.working) confirmRestore = false },
+        ) {
+            SettingsButton("Cancel", Palette.surface, onClick = { confirmRestore = false })
+            SettingsButton(
+                "Restore",
+                Palette.dangerSoft,
+                onClick = {
+                    helpAction = "restore"
+                    confirmRestore = false
+                    settingsViewModel.restoreStock()
+                },
+            )
+        }
+    }
+
+    state.restoreReport?.let { report ->
+        SettingsDialog(
+            title = if (report.ok) "Stock restored" else "Restore stock did not finish",
+            body = report.steps.joinToString("\n") { step ->
+                "${if (step.ok) "Done" else "Failed"} · ${step.name}: ${step.detail}"
+            } + if (report.ok) "" else "\n\nRun it again, or see Recovery in Help for manual steps.",
+            onDismiss = settingsViewModel::dismissRestoreReport,
+        ) {
+            SettingsButton("Done", Palette.surface, onClick = settingsViewModel::dismissRestoreReport)
+        }
+    }
+
     if (confirmReset) {
-        Dialog(onDismissRequest = { if (!state.working) confirmReset = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Palette.surface)
-                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 24.dp, vertical = 22.dp),
-            ) {
-                Text(
-                    "Reset RP6 Dock Doctor?",
-                    color = Palette.textPrimary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "This stops forwarding, restores defaults, and clears controller slots and mappings.",
-                    color = Palette.textSecondary,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                )
-                Spacer(Modifier.height(18.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                ) {
-                    SettingsButton("Cancel", Palette.surface, onClick = { confirmReset = false })
-                    SettingsButton(
-                        "Reset",
-                        Palette.dangerSoft,
-                        onClick = {
-                            helpAction = "reset"
-                            settingsViewModel.resetProduct { confirmReset = false }
-                        },
-                    )
-                }
-            }
+        SettingsDialog(
+            title = "Reset RP6 Dock Doctor?",
+            body = "This restores stock, then restores defaults and clears controller slots and mappings.",
+            onDismiss = { if (!state.working) confirmReset = false },
+        ) {
+            SettingsButton("Cancel", Palette.surface, onClick = { confirmReset = false })
+            SettingsButton(
+                "Reset",
+                Palette.dangerSoft,
+                onClick = {
+                    helpAction = "reset"
+                    settingsViewModel.resetProduct { confirmReset = false }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsDialog(
+    title: String,
+    body: String,
+    onDismiss: () -> Unit,
+    buttons: @Composable RowScope.() -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Palette.surface)
+                .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                .padding(horizontal = 24.dp, vertical = 22.dp),
+        ) {
+            Text(
+                title,
+                color = Palette.textPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                body,
+                color = Palette.textSecondary,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                content = buttons,
+            )
         }
     }
 }

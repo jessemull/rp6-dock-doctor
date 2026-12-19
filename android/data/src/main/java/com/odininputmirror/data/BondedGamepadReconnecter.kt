@@ -37,6 +37,8 @@ class BondedGamepadReconnecter(
     private val currentBoot = readBootCount()
     // Allowlisted MACs seen connected since the dock session began. Worker thread only.
     private val seenThisSession = mutableSetOf<String>()
+    // Also written by Restore stock on another thread; only throttles a retry.
+    @Volatile
     private var lastPendingEnableMs = 0L
     private var loggedConnectPermission = false
     private var loggedPserverUnavailable = false
@@ -197,6 +199,26 @@ class BondedGamepadReconnecter(
         }
     }
 
+    /**
+     * For Restore stock: finish an interrupted bounce now, ignoring the retry throttle, and wait for
+     * the adapter. BLOCKS for up to [PENDING_ENABLE_WAIT_MS].
+     */
+    fun completePendingEnable(): RestoreStock.BluetoothOutcome {
+        if (!prefs.getBoolean(KEY_PENDING_ENABLE, false)) return RestoreStock.BluetoothOutcome.NothingPending
+        val adapter = adapterOrNull() ?: return RestoreStock.BluetoothOutcome.StillOff
+        if (!adapter.isEnabled) {
+            lastPendingEnableMs = SystemClock.elapsedRealtime()
+            shell.exec("cmd bluetooth_manager enable")
+            val deadline = lastPendingEnableMs + PENDING_ENABLE_WAIT_MS
+            while (!adapter.isEnabled && SystemClock.elapsedRealtime() < deadline) {
+                Thread.sleep(PENDING_ENABLE_POLL_MS)
+            }
+        }
+        if (!adapter.isEnabled) return RestoreStock.BluetoothOutcome.StillOff
+        prefs.edit().remove(KEY_PENDING_ENABLE).commit()
+        return RestoreStock.BluetoothOutcome.Enabled
+    }
+
     private fun restoreBounceCounters(nowElapsedMs: Long) {
         val storedLast = prefs.getLong(KEY_LAST_ATTEMPT_ELAPSED, 0L)
         val storedBounces = prefs.getInt(KEY_BOUNCES_THIS_BOOT, 0)
@@ -337,6 +359,8 @@ class BondedGamepadReconnecter(
         private const val KEY_BOOT_COUNT = "bounce_boot_count"
         private const val KEY_PENDING_ENABLE = "pending_enable"
         private const val PENDING_ENABLE_RETRY_MS = 10_000L
+        private const val PENDING_ENABLE_WAIT_MS = 10_000L
+        private const val PENDING_ENABLE_POLL_MS = 250L
         private const val PROFILE_HID_HOST = 4
 
         // Fallback ids such as `2022:3001/name/pad/2` or a phys path can also hold 12 hex digits.

@@ -78,6 +78,7 @@ private val helpGroups = listOf(
         listOf(
             HelpTopic("tasks", "Common Tasks"),
             HelpTopic("problems", "If Something Is Wrong"),
+            HelpTopic("recovery", "Recovery and Uninstall"),
             HelpTopic("support", "About and Support"),
         ),
     ),
@@ -188,6 +189,7 @@ private fun HelpTopicPage(topic: HelpTopic, onBack: () -> Unit) {
             "settings" -> SettingsTopic()
             "tasks" -> TasksTopic()
             "problems" -> ProblemsTopic()
+            "recovery" -> RecoveryTopic()
             "support" -> SupportTopic()
         }
     }
@@ -450,9 +452,39 @@ private fun SettingsTopic() {
         "Empties the log. Clear it before you reproduce a bug, then save or share a fresh report.",
     )
     HelpSetting(
+        "Restore Stock",
+        "Turns RP6 Dock Doctor off and undoes every system change: stops forwarding, brings back hidden controllers, " +
+            "writes back dock extras, and turns Bluetooth back on after an interrupted bounce. Your settings stay. " +
+            "A report lists each step.",
+    )
+    HelpSetting(
         "Reset RP6 Dock Doctor",
-        "Stops forwarding and returns settings, controller slots, mappings, and the Bluetooth pad list to first-run defaults. " +
+        "Runs Restore Stock, then returns settings, controller slots, mappings, and the Bluetooth pad list to first-run defaults. " +
+            "If Restore Stock cannot undo something, nothing is cleared. " +
             "Confirm in the dialog. You stay on Settings. Open Setup from Dock when you want the wizard again.",
+    )
+}
+
+@Composable
+private fun RecoveryTopic() {
+    HelpSetting(
+        "Before You Uninstall",
+        "Run Restore Stock in Settings first. Uninstalling deletes the record of what dock extras replaced, " +
+            "so an extra applied at that moment would stay applied.",
+    )
+    HelpSetting(
+        "Force Stop",
+        "Force stop closes the app but not forwarding, which keeps running with the pad hidden from other apps. " +
+            "Open the app again, or run Restore Stock to stop it.",
+    )
+    HelpSetting(
+        "Go Back to an Older Version",
+        "Android will not install an older version over a newer one. Run Restore Stock, uninstall, then install the older version.",
+    )
+    HelpSetting(
+        "If the App Will Not Open",
+        "Reboot. That stops forwarding and brings back hidden controllers. Rotation and screen timeout can be changed in Display settings. " +
+            "Performance Fan Mode and Gamepad Takeover need the app: open it and run Restore Stock.",
     )
 }
 
