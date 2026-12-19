@@ -117,7 +117,7 @@ jobs:
             echo "::error::Release signing secrets are required; refusing to build an unsigned APK."
             exit 1
           fi
-          KEYSTORE_PATH="${RUNNER_TEMP}/dock-pad-swap-release.keystore"
+          KEYSTORE_PATH="${RUNNER_TEMP}/rp6-dock-doctor-release.keystore"
           cleanup_signing() {
             rm -f keystore.properties
             shred -u "$KEYSTORE_PATH" 2>/dev/null || rm -f "$KEYSTORE_PATH"
@@ -203,7 +203,7 @@ jobs:
         # actions/upload-artifact@v7.0.2
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: dock-pad-swap-apk
+          name: rp6-dock-doctor-apk
           path: |
             ${{ steps.checksum.outputs.apk }}
             SHA256SUMS
@@ -226,7 +226,7 @@ jobs:
         # actions/download-artifact@v8.0.2
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: dock-pad-swap-apk
+          name: rp6-dock-doctor-apk
           path: dist
 
       - name: Create GitHub Release

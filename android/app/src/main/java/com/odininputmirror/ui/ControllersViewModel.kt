@@ -1,6 +1,11 @@
 package com.odininputmirror.ui
 
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -8,6 +13,7 @@ import com.odininputmirror.BuildConfig
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.data.BondedGamepadReconnecter
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
@@ -16,6 +22,8 @@ import com.odininputmirror.domain.model.isOwnVirtualDockPad
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,10 +46,17 @@ data class ControllerSlotRow(
 data class ControllersUiState(
     val rows: List<ControllerSlotRow> = emptyList(),
     val connectedExternals: List<ControllerDevice> = emptyList(),
+    // Stable id -> name with a short tag, for pads that share a name with another listed pad.
+    val padLabels: Map<String, String> = emptyMap(),
+    // The stable id of the pad whose button was just pressed, while its highlight lasts.
+    val pressedId: String? = null,
     val pickingSlot: Int? = null,
     val busy: Boolean = false,
     val error: String? = null,
 )
+
+/** The framework device a gamepad button press came from. */
+data class PressedPad(val name: String, val controllerNumber: Int)
 
 class ControllersViewModel(
     private val appContext: Context,
@@ -49,14 +64,33 @@ class ControllersViewModel(
 ) : ViewModel() {
     private val write = Mutex()
     private val persistInFlight = AtomicInteger(0)
+    private var pressedClear: Job? = null
     private val _state = MutableStateFlow(ControllersUiState())
     val state: StateFlow<ControllersUiState> = _state.asStateFlow()
 
+    // Forgetting a pad in Android settings clears its slot at once, not on the next supervisor tick.
+    private val bondChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            viewModelScope.launch { refresh() }
+        }
+    }
+
     init {
+        ContextCompat.registerReceiver(
+            appContext,
+            bondChanges,
+            IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         viewModelScope.launch {
             refresh()
             MirrorStateStore.snapshot.collect { refresh() }
         }
+    }
+
+    override fun onCleared() {
+        runCatching { appContext.unregisterReceiver(bondChanges) }
+        super.onCleared()
     }
 
     fun assign(slotIndex: Int, device: ControllerDevice) {
@@ -71,6 +105,23 @@ class ControllersViewModel(
                 device.name,
             ) ?: return@persist
             graph.settingsRepository.setControllerSlotIds(next.first, next.second)
+        }
+    }
+
+    /** Highlight the pad behind [pressed] for a few seconds. Presses nobody can place are ignored. */
+    fun identify(pressed: PressedPad) {
+        val snapshot = MirrorStateStore.snapshot.value ?: return
+        val id = identifyPressedPad(
+            pressed = pressed,
+            devices = snapshot.devices,
+            slots = _state.value.rows.map { it.stableId },
+            forwardedSource = snapshot.status.source.takeIf { snapshot.status.running },
+        ) ?: return
+        _state.update { it.copy(pressedId = id) }
+        pressedClear?.cancel()
+        pressedClear = viewModelScope.launch {
+            delay(PRESSED_HIGHLIGHT_MS)
+            _state.update { if (it.pressedId == id) it.copy(pressedId = null) else it }
         }
     }
 
@@ -126,6 +177,7 @@ class ControllersViewModel(
     }
 
     private suspend fun refresh() {
+        var clearedForgotten = false
         val snapshot = withContext(Dispatchers.IO) {
             write.withLock {
                 (graph.settingsRepository as? com.odininputmirror.data.AndroidMirrorSettingsRepository)
@@ -143,13 +195,23 @@ class ControllersViewModel(
                             emptyList()
                         }
                 }
-                val slots = ControllerSlots.normalize(settings.controllerSlotIds)
-                val names = ControllerSlots.normalize(settings.controllerSlotNames)
+                val bonded = graph.bondedGamepadReconnecter.bondedMacs()
+                var slots = ControllerSlots.normalize(settings.controllerSlotIds)
+                var names = ControllerSlots.normalize(settings.controllerSlotNames)
+                val forgotten = forgottenSlots(slots, devices, bonded)
+                if (forgotten.isNotEmpty()) {
+                    slots = slots.mapIndexed { index, id -> if (index in forgotten) "" else id }
+                    names = names.mapIndexed { index, name -> if (index in forgotten) "" else name }
+                    graph.settingsRepository.setControllerSlotIds(slots, names)
+                    AppLog.i(TAG, "Cleared ${forgotten.size} slot(s) whose pad is no longer paired")
+                    clearedForgotten = true
+                }
                 val labeled = controllerSlotRows(
                     slots = slots,
                     names = names,
                     devices = devices,
                     favoriteExternalName = settings.favoriteExternalName,
+                    bondedMacs = bonded,
                 )
                 if (labeled.namesToBackfill != null) {
                     val latest = graph.settingsRepository.getSettings()
@@ -160,6 +222,8 @@ class ControllersViewModel(
                 ControllersUiState(
                     rows = labeled.rows,
                     connectedExternals = labeled.externals,
+                    padLabels = labeled.padLabels,
+                    pressedId = _state.value.pressedId,
                     pickingSlot = _state.value.pickingSlot,
                     busy = persistInFlight.get() > 0,
                     error = listingError ?: _state.value.error,
@@ -167,6 +231,7 @@ class ControllersViewModel(
             }
         }
         _state.value = snapshot
+        if (clearedForgotten) withContext(Dispatchers.IO) { wakeSupervisor() }
     }
 
     private fun wakeSupervisor() {
@@ -177,6 +242,7 @@ class ControllersViewModel(
 
     companion object {
         private const val TAG = "ControllersVM"
+        private const val PRESSED_HIGHLIGHT_MS = 3_000L
 
         fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -193,18 +259,126 @@ internal data class ControllerSlotLabels(
     val rows: List<ControllerSlotRow>,
     val externals: List<ControllerDevice>,
     val namesToBackfill: List<String>?,
+    val padLabels: Map<String, String> = emptyMap(),
 )
 
+/**
+ * Names with a short tag for pads that share a name, keyed by stable id: the end of the Bluetooth
+ * address (`Pad (B2:C3)`) or of a USB serial, else `Pad (#n)`. [pads] is stable id to name, in
+ * list order. A pad whose name is unique gets no entry.
+ */
+internal fun distinctPadLabels(pads: List<Pair<String, String>>): Map<String, String> {
+    val labels = mutableMapOf<String, String>()
+    pads.distinctBy { it.first }
+        .filter { (id, name) -> id.isNotBlank() && name.isNotBlank() }
+        .groupBy { (_, name) -> name.lowercase() }
+        .values
+        .filter { it.size > 1 }
+        .forEach { group ->
+            val tags = group.map { (id, _) -> padTag(id) }
+            val usable = tags.none { it == null } && tags.toSet().size == tags.size
+            group.forEachIndexed { index, (id, name) ->
+                val tag = if (usable) tags[index] else "#${index + 1}"
+                labels[id] = "$name ($tag)"
+            }
+        }
+    return labels
+}
+
+private val NAME_ORDINAL = Regex("/name/.+/(\\d+)$")
+
+private fun padTag(stableId: String): String? {
+    BondedGamepadReconnecter.macFromStableId(stableId)?.let { return it.takeLast(5) }
+    if (stableId.startsWith("uniq/")) return stableId.removePrefix("uniq/").takeLast(4).uppercase()
+    NAME_ORDINAL.find(stableId)?.let { return "#${it.groupValues[1]}" }
+    if ("/name/" in stableId) return "#1"
+    return null
+}
+
+private val DOCK_PAD_NUMBER = Regex("^Dock Pad ([2-4])$", RegexOption.IGNORE_CASE)
+
+/**
+ * The stable id of the physical pad behind a button press, or null when no pad can be named.
+ *
+ * A pad that is not being forwarded presses as itself. Forwarded pads are hidden from Android, so
+ * their presses arrive elsewhere: Controller 1 replays onto the built-in controller, and Controllers
+ * 2–4 press as Dock Pad 2–4. A built-in press therefore names the forwarded pad only while
+ * [forwardedSource] is set; the built-in buttons themselves cannot be told apart from it.
+ */
+internal fun identifyPressedPad(
+    pressed: PressedPad,
+    devices: List<ControllerDevice>,
+    slots: List<String>,
+    forwardedSource: String?,
+): String? {
+    DOCK_PAD_NUMBER.find(pressed.name.trim())?.let { match ->
+        return slots.getOrNull(match.groupValues[1].toInt() - 1)?.takeIf { it.isNotBlank() }
+    }
+    if (pressed.controllerNumber <= 0) return null
+    val sameNumber = devices.filter { it.controllerNumber == pressed.controllerNumber }
+    val device = sameNumber.firstOrNull { it.name == pressed.name } ?: sameNumber.singleOrNull() ?: return null
+    if (device.isInternal) {
+        val source = forwardedSource ?: return null
+        return devices.firstOrNull { !it.isInternal && it.path == source }?.stableId
+    }
+    if (device.isOwnVirtualDockPad()) return null
+    return device.stableId?.takeIf { it.isNotBlank() }
+}
+
+private val BLUETOOTH_UNIQ = Regex("(?i)(?:^|/)uniq/([0-9a-f]{2}(?::[0-9a-f]{2}){5})$")
+
+/**
+ * The Bluetooth MAC a stable id names, or null. Only the colon form the kernel reports for a
+ * Bluetooth pad counts: a USB serial can also be twelve hex digits, and has no pairing to check.
+ */
+internal fun bluetoothMacOf(stableId: String): String? =
+    BLUETOOTH_UNIQ.find(stableId)?.groupValues?.get(1)?.uppercase()
+
+private fun externalsOf(devices: List<ControllerDevice>) = devices.filter {
+    !it.isInternal && !it.stableId.isNullOrBlank() && !it.isOwnVirtualDockPad()
+}
+
+/**
+ * Slots that remember a Bluetooth pad Android no longer has paired: the user forgot it. Never a
+ * pad that is connected, and nothing at all when [bondedMacs] is null (the list could not be read).
+ */
+internal fun forgottenSlots(
+    slots: List<String>,
+    devices: List<ControllerDevice>,
+    bondedMacs: Set<String>?,
+): Set<Int> {
+    if (bondedMacs == null) return emptySet()
+    val externals = externalsOf(devices)
+    return slots.indices.filter { index ->
+        val id = slots[index]
+        val mac = bluetoothMacOf(id) ?: return@filter false
+        mac !in bondedMacs && externals.none { it.isFavorite(id) }
+    }.toSet()
+}
+
+/**
+ * [bondedMacs] decides which absent pads still count toward a shared name: a Bluetooth pad that is
+ * off but still paired does, so its tag stays until it is forgotten. A pad with no Bluetooth MAC
+ * (USB, 2.4 GHz dongle) counts only while connected. Null keeps every absent Bluetooth pad.
+ */
 internal fun controllerSlotRows(
     slots: List<String>,
     names: List<String>,
     devices: List<ControllerDevice>,
     favoriteExternalName: String?,
+    bondedMacs: Set<String>? = null,
 ): ControllerSlotLabels {
-    val externals = devices.filter {
-        !it.isInternal && !it.stableId.isNullOrBlank() && !it.isOwnVirtualDockPad()
-    }
+    val externals = externalsOf(devices)
     var namesToBackfill: List<String>? = null
+    val padLabels = distinctPadLabels(
+        externals.map { it.stableId!! to it.name } +
+            slots.mapIndexedNotNull { index, id ->
+                if (id.isBlank() || externals.any { it.isFavorite(id) }) return@mapIndexedNotNull null
+                val mac = bluetoothMacOf(id) ?: return@mapIndexedNotNull null
+                if (bondedMacs != null && mac !in bondedMacs) return@mapIndexedNotNull null
+                id to names.getOrElse(index) { "" }
+            },
+    )
     val rows = slots.mapIndexed { index, id ->
         val device = externals.firstOrNull { it.isFavorite(id) }
         val cached = names[index]
@@ -215,9 +389,9 @@ internal fun controllerSlotRows(
         }
         val label = namesToBackfill?.getOrNull(index) ?: cached
         val name = when {
-            device != null -> device.name
+            device != null -> padLabels[device.stableId] ?: device.name
             id.isBlank() -> "Empty"
-            label.isNotBlank() -> label
+            label.isNotBlank() -> padLabels[id] ?: label
             index == 0 && !favoriteExternalName.isNullOrBlank() -> favoriteExternalName
             else -> id
         }
@@ -231,5 +405,5 @@ internal fun controllerSlotRows(
             canMoveDown = index < ControllerSlots.COUNT - 1,
         )
     }
-    return ControllerSlotLabels(rows, externals, namesToBackfill)
+    return ControllerSlotLabels(rows, externals, namesToBackfill, padLabels)
 }

@@ -295,4 +295,10 @@ class AndroidMirrorSettingsRepository internal constructor(
     override fun setSetupCompleted(completed: Boolean) {
         prefs.edit().putBoolean(KEY_SETUP_COMPLETED, completed).apply()
     }
+
+    override fun resetToDefaults() {
+        // Settings, mapping profiles, and legacy remap keys share this file.
+        prefs.edit().clear().commit()
+        persistMigrations()
+    }
 }

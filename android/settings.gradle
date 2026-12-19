@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "DockPadSwap"
+rootProject.name = "Rp6DockDoctor"
 include ":app"
 include ":domain"
 include ":data"

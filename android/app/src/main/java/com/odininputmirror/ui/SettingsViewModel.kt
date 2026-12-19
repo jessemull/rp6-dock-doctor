@@ -96,6 +96,7 @@ class SettingsViewModel internal constructor(
         val loadDockPad: suspend () -> DockPadSettingsUiState,
         val diagnosticsCacheDir: File? = null,
         val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        val resetProduct: (() -> Unit)? = null,
     )
 
     private val settingsRepo get() =
@@ -251,7 +252,7 @@ class SettingsViewModel internal constructor(
         "Report ready to share: ${file.name}"
     }
 
-    /** Save a report in Downloads/DockPadSwap, where a file manager or a PC over USB finds it. */
+    /** Save a report in Downloads/Rp6DockDoctor, where a file manager or a PC over USB finds it. */
     fun saveToDownloads() = run("Could not save the report") {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             throw IllegalStateException("Saving to downloads needs Android 10 or newer. Use share instead.")
@@ -279,6 +280,23 @@ class SettingsViewModel internal constructor(
         }
         AppLog.i(TAG, "Diagnostics saved to Downloads/$DOWNLOAD_FOLDER/$name")
         "Saved to Downloads/$DOWNLOAD_FOLDER/$name"
+    }
+
+    /**
+     * Stop forwarding, put hidden controller nodes back, restore defaults, and forget the
+     * Bluetooth allowlist. Setup stays done. Notification permission stays with Android.
+     */
+    fun resetProduct(onReset: () -> Unit) = run("Could not reset RP6 Dock Doctor") {
+        settingsWrite.withLock {
+            if (testHooks?.resetProduct != null) {
+                testHooks.resetProduct.invoke()
+            } else {
+                checkNotNull(graph).resetProduct()
+            }
+        }
+        wakeSupervisor()
+        withContext(Dispatchers.Main) { onReset() }
+        "RP6 Dock Doctor was reset."
     }
 
     fun clearLogs() = run("Could not clear the logs") {
@@ -337,13 +355,13 @@ class SettingsViewModel internal constructor(
         (testHooks?.diagnosticsCacheDir ?: File(appContext.cacheDir, CACHE_FOLDER)).apply { mkdirs() }
 
     private fun reportFileName(): String =
-        "dock-pad-swap-diagnostics-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
+        "rp6-dock-doctor-diagnostics-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
 
     companion object {
         private const val TAG = "Settings"
         // Must match res/xml/diagnostics_paths.xml.
         private const val CACHE_FOLDER = "diagnostics"
-        private const val DOWNLOAD_FOLDER = "DockPadSwap"
+        private const val DOWNLOAD_FOLDER = "Rp6DockDoctor"
 
         fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")

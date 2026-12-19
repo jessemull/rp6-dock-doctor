@@ -66,6 +66,14 @@ class BondedGamepadReconnecter(
     }
 
     /**
+     * Empty the allowlist. The bounce counters stay: they cap bounces per boot, and a reset must not
+     * hand out a fresh allowance.
+     */
+    fun forgetPads() {
+        prefs.edit().remove(KEY_ALLOWLIST).commit()
+    }
+
+    /**
      * If every allowlisted pad is fully HID-disconnected, bounce the Bluetooth adapter so the host
      * retries those bonds. No-op when the allowlist is empty, when any allowlisted pad is already
      * connected / connecting, or when we cannot read HID state.
@@ -213,6 +221,22 @@ class BondedGamepadReconnecter(
         }
     }
 
+    /**
+     * Canonical MACs of every pad Android has paired, or null when that cannot be read: no
+     * BLUETOOTH_CONNECT, Bluetooth off, or an empty list (which is also what a stack still starting
+     * reports, so it is not trusted to mean "everything was forgotten").
+     */
+    @SuppressLint("MissingPermission")
+    fun bondedMacs(): Set<String>? {
+        if (!hasConnectPermission()) return null
+        val adapter = adapterOrNull() ?: return null
+        if (!adapter.isEnabled) return null
+        return runCatching { adapter.bondedDevices.orEmpty().mapNotNull { normalizeMac(it.address) }.toSet() }
+            .onFailure { AppLog.w(TAG, "Could not read paired Bluetooth devices", it) }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+    }
+
     private fun loadAllowlist(): Set<String> =
         prefs.getStringSet(KEY_ALLOWLIST, emptySet())?.mapNotNull { normalizeMac(it) }?.toSet()
             ?: emptySet()
@@ -258,10 +282,14 @@ class BondedGamepadReconnecter(
         private const val KEY_BOUNCES_THIS_BOOT = "bounces_this_boot"
         private const val PROFILE_HID_HOST = 4
 
+        // Fallback ids such as `2022:3001/name/pad/2` or a phys path can also hold 12 hex digits.
+        private val MAC_SHAPE = Regex("[0-9a-f]{2}([:-]?[0-9a-f]{2}){5}", RegexOption.IGNORE_CASE)
+
         /** `uniq/e4:17:…` or a raw MAC → canonical `AA:BB:…` or null. */
         fun macFromStableId(stableId: String?): String? {
             if (stableId.isNullOrBlank()) return null
             val raw = stableId.removePrefix("uniq/").trim()
+            if (!MAC_SHAPE.matches(raw)) return null
             return normalizeMac(raw)
         }
 

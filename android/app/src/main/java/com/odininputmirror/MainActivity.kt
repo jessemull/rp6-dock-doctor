@@ -33,6 +33,10 @@ class MainActivity : ComponentActivity() {
     // which is why focus never landed on launch until a button press handed it out by default.
     var onWindowFocused: (() -> Unit)? = null
 
+    // The Controllers screen registers to learn which pad a button or D-pad press came from. Called on
+    // the main thread for the first event of each press; the event is still handled as usual.
+    var padPressListener: ((InputDevice) -> Unit)? = null
+
     // True while a text field holds focus / soft keyboard — window-focus re-anchor must not steal it.
     @Volatile
     var suppressFocusAnchor: Boolean = false
@@ -126,6 +130,9 @@ class MainActivity : ComponentActivity() {
         private val delegate: Window.Callback,
     ) : Window.Callback by delegate {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isFromPad(event)) {
+                event.device?.let { padPressListener?.invoke(it) }
+            }
             if (event.action == KeyEvent.ACTION_UP &&
                 SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed &&
                 isActivationKey(event.keyCode)
@@ -201,6 +208,7 @@ class MainActivity : ComponentActivity() {
         handler.removeCallbacks(hatRepeat)
         hatDirection = direction
         if (direction != 0) {
+            event.device?.let { padPressListener?.invoke(it) }
             sendDpadTap(direction)
             handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
         }
@@ -246,6 +254,10 @@ class MainActivity : ComponentActivity() {
         private const val HAT_INITIAL_MS = 350L
         private const val HAT_REPEAT_MS = 140L
         private const val INPUT_REMOVE_GUARD_MS = 400L
+
+        // The D-pad taps this activity injects carry no source, so they never count as a pad press.
+        private fun isFromPad(event: KeyEvent): Boolean =
+            event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_JOYSTICK)
 
         private fun isActivationKey(keyCode: Int): Boolean = when (keyCode) {
             KeyEvent.KEYCODE_ENTER,

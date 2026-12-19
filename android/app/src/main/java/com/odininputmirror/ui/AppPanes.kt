@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -115,7 +116,7 @@ internal fun DockPane(
     }
     val statusHint = when {
         mirror.loading -> "Scanning for controllers…"
-        !dockPad.masterEnabled -> "Turn on enable dock doctor to run."
+        !dockPad.masterEnabled -> "Turn on RP6 Dock Doctor to run."
         mirror.enabled -> null
         mirror.restartWaiting -> "Forwarding will start automatically."
         mirror.localDevice == null -> "Connect or wake the built-in controller."
@@ -128,7 +129,7 @@ internal fun DockPane(
     PaneColumn {
         SectionHeader("Setup", "First-run walkthrough for docking, notifications, and controllers.")
         ActionRow(
-            title = "Dock Doctor Setup",
+            title = "RP6 Dock Doctor Setup",
             description = "Re-open the guided setup anytime.",
         ) {
             RowAction("Setup", onClick = onOpenSetup, accent = true)
@@ -137,8 +138,8 @@ internal fun DockPane(
         DockStatusCard(items = listOf(displayItem, mirrorItem, padsItem))
         SectionHeader("Dock Options", "Core controls for docked play.")
         SettingRow(
-            title = "Enable Dock Doctor",
-            description = "Toggle Dock Doctor on and off.",
+            title = "Enable RP6 Dock Doctor",
+            description = "Toggle RP6 Dock Doctor on and off.",
             checked = dockPad.masterEnabled,
             enabled = !mirror.busy,
             onCheckedChange = onMaster,
@@ -541,6 +542,7 @@ internal fun SettingsPane(
     }
 
     var helpAction by remember { mutableStateOf<String?>(null) }
+    var confirmReset by remember { mutableStateOf(false) }
     // Toast once per result — same pattern as MainActivity / supervisor; no notification permission.
     LaunchedEffect(state.result) {
         val result = state.result ?: return@LaunchedEffect
@@ -605,7 +607,7 @@ internal fun SettingsPane(
             } else if (!mirror.enabled) {
                 "Works while forwarding is running."
             } else {
-                "Turn on Dock Doctor first."
+                "Turn on RP6 Dock Doctor first."
             },
         ) {
             RowAction("Test", onClick = { settingsViewModel.testRumble() }, enabled = canTestRumble, accent = true)
@@ -626,7 +628,7 @@ internal fun SettingsPane(
                 } else {
                     openAppNotificationSettings(context, "SettingsPane")?.let {
                         settingsViewModel.noteFailure(
-                            "Could not open notification settings. Open the system settings app and allow notifications for dock doctor.",
+                            "Could not open notification settings. Open the system settings app and allow notifications for RP6 Dock Doctor.",
                         )
                     }
                 }
@@ -680,6 +682,62 @@ internal fun SettingsPane(
                 loading = state.working && helpAction == "clear",
             )
         }
+
+        SectionHeader("Maintenance", "Return RP6 Dock Doctor to its first-run defaults.")
+        ActionRow(
+            title = "Reset RP6 Dock Doctor",
+            description = "Clear settings, controller slots, mappings, and the Bluetooth pad list.",
+        ) {
+            RowAction(
+                "Reset",
+                onClick = { confirmReset = true },
+                danger = true,
+                enabled = !state.working,
+                loading = state.working && helpAction == "reset",
+            )
+        }
+    }
+
+    if (confirmReset) {
+        Dialog(onDismissRequest = { if (!state.working) confirmReset = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Palette.surface)
+                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
+            ) {
+                Text(
+                    "Reset RP6 Dock Doctor?",
+                    color = Palette.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "This stops forwarding, restores defaults, and clears controller slots and mappings.",
+                    color = Palette.textSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                ) {
+                    SettingsButton("Cancel", Palette.surface, onClick = { confirmReset = false })
+                    SettingsButton(
+                        "Reset",
+                        Palette.dangerSoft,
+                        onClick = {
+                            helpAction = "reset"
+                            settingsViewModel.resetProduct { confirmReset = false }
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -687,7 +745,7 @@ private fun shareSettingsReport(context: Context, uri: Uri): Boolean {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_SUBJECT, "Dock Doctor diagnostics")
+        putExtra(Intent.EXTRA_SUBJECT, "RP6 Dock Doctor diagnostics")
         clipData = ClipData.newRawUri("", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

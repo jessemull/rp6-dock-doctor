@@ -39,4 +39,156 @@ class ControllerSlotRowsTest {
         assertEquals(false, labeled.rows[0].connected)
         assertNull(labeled.namesToBackfill)
     }
+
+    private fun pad(id: String, number: Int, name: String = "8BitDo N30 Pro 2", path: String = "/dev/input/event$number") =
+        ControllerDevice(name = name, path = path, guid = "g", controllerNumber = number, stableId = id)
+
+    @Test
+    fun sameNamePadsGetTheEndOfTheirAddressAndKeepPlainSavedNames() {
+        val first = pad("uniq/e4:17:d8:a1:b2:c3", 2)
+        val second = pad("uniq/e4:17:d8:d4:e5:f6", 3)
+        val labeled = controllerSlotRows(
+            slots = listOf(first.stableId!!, second.stableId!!, "", ""),
+            names = listOf("", "", "", ""),
+            devices = listOf(first, second),
+            favoriteExternalName = null,
+        )
+
+        assertEquals("8BitDo N30 Pro 2 (B2:C3)", labeled.rows[0].displayName)
+        assertEquals("8BitDo N30 Pro 2 (E5:F6)", labeled.rows[1].displayName)
+        assertEquals("8BitDo N30 Pro 2 (E5:F6)", labeled.padLabels[second.stableId])
+        assertEquals(listOf("8BitDo N30 Pro 2", "8BitDo N30 Pro 2", "", ""), labeled.namesToBackfill)
+    }
+
+    private val macA = "uniq/e4:17:d8:a1:b2:c3"
+    private val macB = "uniq/e4:17:d8:d4:e5:f6"
+    private val bothPaired = setOf("E4:17:D8:A1:B2:C3", "E4:17:D8:D4:E5:F6")
+    private val savedNames = listOf("8BitDo N30 Pro 2", "8BitDo N30 Pro 2", "", "")
+
+    @Test
+    fun aPadThatIsOffButStillPairedKeepsBothTags() {
+        val labeled = controllerSlotRows(
+            slots = listOf(macA, macB, "", ""),
+            names = savedNames,
+            devices = listOf(pad(macA, 2)),
+            favoriteExternalName = null,
+            bondedMacs = bothPaired,
+        )
+
+        assertEquals("8BitDo N30 Pro 2 (B2:C3)", labeled.rows[0].displayName)
+        assertEquals("8BitDo N30 Pro 2 (E5:F6)", labeled.rows[1].displayName)
+        assertEquals(false, labeled.rows[1].connected)
+    }
+
+    @Test
+    fun aForgottenPadNoLongerTagsThePadThatStays() {
+        val labeled = controllerSlotRows(
+            slots = listOf(macA, macB, "", ""),
+            names = savedNames,
+            devices = listOf(pad(macA, 2)),
+            favoriteExternalName = null,
+            bondedMacs = setOf("E4:17:D8:A1:B2:C3"),
+        )
+
+        assertEquals("8BitDo N30 Pro 2", labeled.rows[0].displayName)
+        assertTrue(labeled.padLabels.isEmpty())
+    }
+
+    @Test
+    fun aForgottenPadsSlotIsClearedButNeverAConnectedOne() {
+        val devices = listOf(pad(macA, 2))
+        assertEquals(setOf(1), forgottenSlots(listOf(macA, macB, "", ""), devices, setOf("E4:17:D8:A1:B2:C3")))
+        // Connected but missing from the list (a stale read): left alone.
+        assertEquals(emptySet<Int>(), forgottenSlots(listOf(macA, "", "", ""), devices, setOf("E4:17:D8:D4:E5:F6")))
+        // The paired list could not be read: nothing is cleared.
+        assertEquals(emptySet<Int>(), forgottenSlots(listOf(macA, macB, "", ""), devices, null))
+        // A USB serial that happens to be twelve hex digits has no pairing to check.
+        assertEquals(emptySet<Int>(), forgottenSlots(listOf("uniq/e4aa8fa3ba12", "", "", ""), emptyList(), setOf("E4:17:D8:A1:B2:C3")))
+    }
+
+    @Test
+    fun sameNamePadsWithoutAnAddressAreNumberedOnlyWhileBothAreConnected() {
+        val first = pad("2dc8:2865/name/8bitdo n30 pro 2", 2)
+        val second = pad("2dc8:2865/name/8bitdo n30 pro 2/2", 3)
+        val slots = listOf(first.stableId!!, second.stableId!!, "", "")
+
+        val both = controllerSlotRows(slots, savedNames, listOf(first, second), null, bondedMacs = bothPaired)
+        assertEquals("8BitDo N30 Pro 2 (#1)", both.rows[0].displayName)
+        assertEquals("8BitDo N30 Pro 2 (#2)", both.rows[1].displayName)
+
+        val unplugged = controllerSlotRows(slots, savedNames, listOf(first), null, bondedMacs = bothPaired)
+        assertEquals("8BitDo N30 Pro 2", unplugged.rows[0].displayName)
+        assertEquals("8BitDo N30 Pro 2", unplugged.rows[1].displayName)
+    }
+
+    @Test
+    fun fourIdenticalPadsGetFourDifferentTags() {
+        val ids = listOf(macA, macB, "uniq/e4:17:d8:11:22:33", "uniq/e4:17:d8:44:55:66")
+        val devices = ids.mapIndexed { index, id -> pad(id, index + 2) }
+        val labeled = controllerSlotRows(ids, listOf("", "", "", ""), devices, null)
+
+        assertEquals(
+            listOf(
+                "8BitDo N30 Pro 2 (B2:C3)",
+                "8BitDo N30 Pro 2 (E5:F6)",
+                "8BitDo N30 Pro 2 (22:33)",
+                "8BitDo N30 Pro 2 (55:66)",
+            ),
+            labeled.rows.map { it.displayName },
+        )
+    }
+
+    @Test
+    fun padsWhoseAddressesEndAlikeFallBackToNumbers() {
+        val ids = listOf("uniq/e4:17:d8:a1:b2:c3", "uniq/aa:bb:cc:dd:b2:c3")
+        val devices = ids.mapIndexed { index, id -> pad(id, index + 2) }
+        val labeled = controllerSlotRows(ids + listOf("", ""), listOf("", "", "", ""), devices, null)
+
+        assertEquals(listOf("8BitDo N30 Pro 2 (#1)", "8BitDo N30 Pro 2 (#2)"), labeled.rows.take(2).map { it.displayName })
+    }
+
+    @Test
+    fun aUniqueNameGetsNoTag() {
+        val only = pad("uniq/e4:17:d8:a1:b2:c3", 2)
+        val labeled = controllerSlotRows(listOf(only.stableId!!, "", "", ""), listOf("", "", "", ""), listOf(only), null)
+        assertEquals("8BitDo N30 Pro 2", labeled.rows[0].displayName)
+        assertTrue(labeled.padLabels.isEmpty())
+    }
+
+    private val internal = ControllerDevice(
+        name = "Retroid Pocket Controller",
+        path = "/dev/input/event7",
+        guid = "rp",
+        controllerNumber = 1,
+        isInternal = true,
+    )
+    private val slotOne = pad("uniq/e4:17:d8:a1:b2:c3", 2, path = "/dev/input/event9")
+    private val unassigned = pad("uniq/e4:17:d8:d4:e5:f6", 3)
+    private val slots = listOf(slotOne.stableId!!, "uniq/aa:bb:cc:dd:ee:02", "", "")
+    private val devices = listOf(internal, slotOne, unassigned)
+
+    @Test
+    fun aPadThatIsNotForwardedPressesAsItself() {
+        val id = identifyPressedPad(PressedPad("8BitDo N30 Pro 2", 3), devices, slots, forwardedSource = null)
+        assertEquals(unassigned.stableId, id)
+    }
+
+    @Test
+    fun aBuiltInPressNamesTheForwardedPadOnlyWhileForwarding() {
+        val pressed = PressedPad("Retroid Pocket Controller", 1)
+        assertEquals(slotOne.stableId, identifyPressedPad(pressed, devices, slots, forwardedSource = "/dev/input/event9"))
+        assertNull(identifyPressedPad(pressed, devices, slots, forwardedSource = null))
+    }
+
+    @Test
+    fun aDockPadPressNamesItsSlot() {
+        assertEquals("uniq/aa:bb:cc:dd:ee:02", identifyPressedPad(PressedPad("Dock Pad 2", 8), devices, slots, null))
+        assertNull(identifyPressedPad(PressedPad("Dock Pad 3", 9), devices, slots, null))
+    }
+
+    @Test
+    fun anUnknownDeviceNamesNothing() {
+        assertNull(identifyPressedPad(PressedPad("Keyboard", 0), devices, slots, null))
+        assertNull(identifyPressedPad(PressedPad("Other", 7), devices, slots, null))
+    }
 }
