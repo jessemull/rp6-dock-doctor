@@ -101,11 +101,55 @@ class BluetoothBouncePolicyTest {
     }
 
     @Test
-    fun shouldBounceOnlyWhenEveryAllowlistedPadIsDisconnected() {
-        assertTrue(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, disconnected = 1))
-        assertTrue(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, disconnected = 2))
-        assertFalse(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 1, disconnected = 1))
-        assertFalse(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 2, disconnected = 0))
-        assertFalse(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, disconnected = 0))
+    fun resolveCountersResetsOnANewBootThatRanLongerThanTheLastAttempt() {
+        // Elapsed time alone misses this: the new boot is already past the stored attempt time.
+        assertEquals(
+            0L to 0,
+            BluetoothBouncePolicy.resolveCounters(
+                nowElapsedMs = 900_000L,
+                storedLastAttemptElapsedMs = 300_000L,
+                storedBouncesThisBoot = 3,
+                storedBoot = 41,
+                currentBoot = 42,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveCountersKeepsCountsWhenTheBootCountMatches() {
+        assertEquals(
+            300_000L to 2,
+            BluetoothBouncePolicy.resolveCounters(
+                nowElapsedMs = 900_000L,
+                storedLastAttemptElapsedMs = 300_000L,
+                storedBouncesThisBoot = 2,
+                storedBoot = 42,
+                currentBoot = 42,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveCountersFallsBackToElapsedTimeWhenTheBootCountIsUnknown() {
+        assertEquals(
+            0L to 0,
+            BluetoothBouncePolicy.resolveCounters(
+                nowElapsedMs = 1_000L,
+                storedLastAttemptElapsedMs = 50_000L,
+                storedBouncesThisBoot = 3,
+                storedBoot = BluetoothBouncePolicy.UNKNOWN_BOOT,
+                currentBoot = 42,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldBounceOnlyWhenNothingIsConnectedAndASeenPadDropped() {
+        assertTrue(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, droppedSeenThisSession = 1))
+        assertTrue(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, droppedSeenThisSession = 2))
+        assertFalse(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 1, droppedSeenThisSession = 1))
+        assertFalse(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 2, droppedSeenThisSession = 0))
+        // Allowlisted pads that are off and were never connected this dock session.
+        assertFalse(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, droppedSeenThisSession = 0))
     }
 }

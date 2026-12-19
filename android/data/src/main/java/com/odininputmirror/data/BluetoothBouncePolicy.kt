@@ -1,24 +1,30 @@
 package com.odininputmirror.data
 
 /**
- * Pure guards for [BondedGamepadReconnecter]: rate limit and per-boot bounce cap.
- * Kept free of Android Bluetooth APIs so JVM tests can cover the decision.
+ * Pure guards for [BondedGamepadReconnecter]: rate limit, per-boot bounce cap, and which pads may
+ * cause a bounce. Kept free of Android Bluetooth APIs so JVM tests can cover the decision.
  */
 object BluetoothBouncePolicy {
     const val MIN_INTERVAL_MS = 45_000L
     const val MAX_BOUNCES_PER_BOOT = 3
+    /** Boot count when it could not be read; falls back to the elapsed-time check alone. */
+    const val UNKNOWN_BOOT = -1
 
     /**
-     * Whether a bounce may be attempted at [nowElapsedMs].
-     * When [storedLastAttemptElapsedMs] is greater than [nowElapsedMs], a reboot happened and the
-     * bounce counter resets.
+     * The counters to use now. They reset on a new boot: when the stored boot count differs from
+     * [currentBoot], or, when either boot count is unknown, when the stored attempt time is later
+     * than [nowElapsedMs] (elapsed time restarts at boot).
      */
     fun resolveCounters(
         nowElapsedMs: Long,
         storedLastAttemptElapsedMs: Long,
         storedBouncesThisBoot: Int,
+        storedBoot: Int = UNKNOWN_BOOT,
+        currentBoot: Int = UNKNOWN_BOOT,
     ): Pair<Long, Int> {
-        if (storedLastAttemptElapsedMs > nowElapsedMs) {
+        val bootsKnown = storedBoot != UNKNOWN_BOOT && currentBoot != UNKNOWN_BOOT
+        val newBoot = if (bootsKnown) storedBoot != currentBoot else storedLastAttemptElapsedMs > nowElapsedMs
+        if (newBoot) {
             return 0L to 0
         }
         return storedLastAttemptElapsedMs to storedBouncesThisBoot.coerceAtLeast(0)
@@ -32,14 +38,17 @@ object BluetoothBouncePolicy {
         maxBouncesPerBoot: Int = MAX_BOUNCES_PER_BOOT,
     ): Boolean {
         if (bouncesThisBoot >= maxBouncesPerBoot) return false
+        // With no attempt yet (0) this is also a quiet period right after boot.
         if (nowElapsedMs - lastAttemptElapsedMs < minIntervalMs) return false
         return true
     }
 
     /**
-     * Bounce only when every allowlisted pad we could read is HID-disconnected.
-     * One pad on and another off must not restart the adapter — that drops the live pad.
+     * Bounce only when no allowlisted pad is connected or connecting, and at least one pad that
+     * dropped was connected earlier in this dock session. A pad that is simply switched off was
+     * never seen, and restarting the adapter cannot bring it back; one pad on and another off must
+     * not restart the adapter either, since that drops the live pad.
      */
-    fun shouldBounce(connectedOrConnecting: Int, disconnected: Int): Boolean =
-        connectedOrConnecting == 0 && disconnected > 0
+    fun shouldBounce(connectedOrConnecting: Int, droppedSeenThisSession: Int): Boolean =
+        connectedOrConnecting == 0 && droppedSeenThisSession > 0
 }

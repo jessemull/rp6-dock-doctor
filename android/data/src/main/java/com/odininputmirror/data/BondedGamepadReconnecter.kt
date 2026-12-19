@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings
 
 /**
  * Host-initiated reconnect for pads this app already knows.
@@ -33,6 +34,10 @@ class BondedGamepadReconnecter(
     private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private var lastAttemptElapsedMs = 0L
     private var bouncesThisBoot = 0
+    private val currentBoot = readBootCount()
+    // Allowlisted MACs seen connected since the dock session began. Worker thread only.
+    private val seenThisSession = mutableSetOf<String>()
+    private var lastPendingEnableMs = 0L
     private var loggedConnectPermission = false
     private var loggedPserverUnavailable = false
 
@@ -81,21 +86,11 @@ class BondedGamepadReconnecter(
     fun reconnectIfNeeded(): Int {
         val now = SystemClock.elapsedRealtime()
         restoreBounceCounters(now)
-        if (!BluetoothBouncePolicy.mayAttempt(now, lastAttemptElapsedMs, bouncesThisBoot)) {
-            return 0
-        }
 
         if (!hasConnectPermission()) {
             if (!loggedConnectPermission) {
                 loggedConnectPermission = true
                 AppLog.w(TAG, "BLUETOOTH_CONNECT not granted; cannot auto-connect pads")
-            }
-            return 0
-        }
-        if (!shell.isAvailable) {
-            if (!loggedPserverUnavailable) {
-                loggedPserverUnavailable = true
-                AppLog.w(TAG, "PServer unavailable; cannot bounce Bluetooth for pads")
             }
             return 0
         }
@@ -117,8 +112,10 @@ class BondedGamepadReconnecter(
             return 0
         }
 
+        // Read every tick, ahead of the rate limit, so a pad that connects and drops between two
+        // allowed attempts is still recorded as seen this session.
         var connectedOrConnecting = 0
-        var disconnected = 0
+        var droppedSeen = 0
         for (mac in allowlist) {
             val device = runCatching { adapter.getRemoteDevice(mac) }
                 .onFailure { AppLog.w(TAG, "Could not resolve an allowlisted Bluetooth device", it) }
@@ -128,22 +125,39 @@ class BondedGamepadReconnecter(
                 .onFailure { AppLog.w(TAG, "Could not read HID connection state", it) }
                 .getOrNull() ?: continue
             when (state) {
-                BluetoothProfile.STATE_CONNECTED,
-                BluetoothProfile.STATE_CONNECTING,
-                -> connectedOrConnecting++
-                BluetoothProfile.STATE_DISCONNECTED -> disconnected++
+                BluetoothProfile.STATE_CONNECTED -> {
+                    connectedOrConnecting++
+                    seenThisSession += mac
+                }
+                BluetoothProfile.STATE_CONNECTING -> connectedOrConnecting++
+                BluetoothProfile.STATE_DISCONNECTED -> if (mac in seenThisSession) droppedSeen++
             }
         }
-        if (!BluetoothBouncePolicy.shouldBounce(connectedOrConnecting, disconnected)) {
+        if (!BluetoothBouncePolicy.shouldBounce(connectedOrConnecting, droppedSeen)) {
+            return 0
+        }
+        if (!BluetoothBouncePolicy.mayAttempt(now, lastAttemptElapsedMs, bouncesThisBoot)) {
+            return 0
+        }
+        if (!shell.isAvailable) {
+            if (!loggedPserverUnavailable) {
+                loggedPserverUnavailable = true
+                AppLog.w(TAG, "PServer unavailable; cannot bounce Bluetooth for pads")
+            }
             return 0
         }
 
         lastAttemptElapsedMs = now
         bouncesThisBoot++
         persistBounceCounters()
+        // Saved before the adapter goes down: if this process dies, or the command is killed,
+        // between disable and enable, the next start turns Bluetooth back on.
+        prefs.edit().putBoolean(KEY_PENDING_ENABLE, true).commit()
+        // The adapter takes a few seconds to come back; do not send a second enable meanwhile.
+        lastPendingEnableMs = now
         AppLog.i(
             TAG,
-            "Bouncing Bluetooth (all $disconnected allowlisted pad(s) disconnected; " +
+            "Bouncing Bluetooth ($droppedSeen pad(s) dropped this session, none connected; " +
                 "attempt $bouncesThisBoot/${BluetoothBouncePolicy.MAX_BOUNCES_PER_BOOT})",
         )
         // One PServer transaction: disable, wait for pads that are already on to be pageable, enable.
@@ -154,26 +168,66 @@ class BondedGamepadReconnecter(
             AppLog.w(TAG, "PServer Bluetooth bounce failed to deliver")
             return 0
         }
-        return disconnected
+        return droppedSeen
+    }
+
+    /** Forget which pads were connected; call when the dock session ends. */
+    fun endDockSession() {
+        seenThisSession.clear()
+    }
+
+    /**
+     * Turn Bluetooth back on if a bounce of ours was interrupted after disabling it. Safe to call
+     * every tick: the flag clears once the adapter reports enabled, and the enable command is sent
+     * at most once per [PENDING_ENABLE_RETRY_MS].
+     */
+    fun finishPendingEnable() {
+        if (!prefs.getBoolean(KEY_PENDING_ENABLE, false)) return
+        val adapter = adapterOrNull() ?: return
+        if (adapter.isEnabled) {
+            prefs.edit().remove(KEY_PENDING_ENABLE).commit()
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (lastPendingEnableMs != 0L && now - lastPendingEnableMs < PENDING_ENABLE_RETRY_MS) return
+        lastPendingEnableMs = now
+        AppLog.w(TAG, "Bluetooth still off after an interrupted bounce; enabling")
+        if (!shell.exec("cmd bluetooth_manager enable")) {
+            AppLog.w(TAG, "PServer Bluetooth enable failed to deliver")
+        }
     }
 
     private fun restoreBounceCounters(nowElapsedMs: Long) {
         val storedLast = prefs.getLong(KEY_LAST_ATTEMPT_ELAPSED, 0L)
         val storedBounces = prefs.getInt(KEY_BOUNCES_THIS_BOOT, 0)
-        val (last, bounces) = BluetoothBouncePolicy.resolveCounters(nowElapsedMs, storedLast, storedBounces)
-        if (last != lastAttemptElapsedMs || bounces != bouncesThisBoot) {
+        val storedBoot = prefs.getInt(KEY_BOOT_COUNT, BluetoothBouncePolicy.UNKNOWN_BOOT)
+        val (last, bounces) = BluetoothBouncePolicy.resolveCounters(
+            nowElapsedMs,
+            storedLast,
+            storedBounces,
+            storedBoot,
+            currentBoot,
+        )
+        if (last != lastAttemptElapsedMs || bounces != bouncesThisBoot || storedBoot != currentBoot) {
             lastAttemptElapsedMs = last
             bouncesThisBoot = bounces
             persistBounceCounters()
         }
     }
 
+    // Synchronous: a bounce restarts the Bluetooth stack, and a counter lost to a process death
+    // right after it would hand out another bounce.
     private fun persistBounceCounters() {
         prefs.edit()
             .putLong(KEY_LAST_ATTEMPT_ELAPSED, lastAttemptElapsedMs)
             .putInt(KEY_BOUNCES_THIS_BOOT, bouncesThisBoot)
-            .apply()
+            .putInt(KEY_BOOT_COUNT, currentBoot)
+            .commit()
     }
+
+    private fun readBootCount(): Int =
+        runCatching { Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT) }
+            .getOrDefault(BluetoothBouncePolicy.UNKNOWN_BOOT)
 
     private fun ensureHidProxy(adapter: BluetoothAdapter) {
         val session: Int
@@ -280,6 +334,9 @@ class BondedGamepadReconnecter(
         private const val KEY_ALLOWLIST = "allowlist_macs"
         private const val KEY_LAST_ATTEMPT_ELAPSED = "last_bounce_elapsed"
         private const val KEY_BOUNCES_THIS_BOOT = "bounces_this_boot"
+        private const val KEY_BOOT_COUNT = "bounce_boot_count"
+        private const val KEY_PENDING_ENABLE = "pending_enable"
+        private const val PENDING_ENABLE_RETRY_MS = 10_000L
         private const val PROFILE_HID_HOST = 4
 
         // Fallback ids such as `2022:3001/name/pad/2` or a phys path can also hold 12 hex digits.

@@ -6,10 +6,15 @@ import android.content.Intent
 import android.os.Build
 import com.odininputmirror.data.AppLog
 
-/** Starts the supervisor after boot. The supervisor itself decides whether a dock is present. */
+/**
+ * Starts the supervisor after boot and after this app is updated. An update kills the old process
+ * without restarting it, which left a running daemon unsupervised and dock extras unrestored until
+ * the app was next opened. The supervisor itself decides whether a dock is present.
+ */
 class InputMirrorBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action != Intent.ACTION_BOOT_COMPLETED) {
+        val action = intent?.action
+        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) {
             return
         }
         // No PServerBinder probe here: onReceive runs on the main thread, the probe blocks on a
@@ -22,7 +27,7 @@ class InputMirrorBootReceiver : BroadcastReceiver() {
             } else {
                 context.startService(serviceIntent)
             }
-        }.onFailure { AppLog.w(TAG, "Could not start supervisor on boot", it) }
+        }.onFailure { AppLog.w(TAG, "Could not start supervisor after $action", it) }
     }
 
     private companion object {

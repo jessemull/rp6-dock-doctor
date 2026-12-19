@@ -330,9 +330,13 @@ class InputMirrorSupervisorService : Service() {
                     }
                 }.onFailure { AppLog.w(TAG, "remember bonded pads failed", it) }
                 val mirroringEnabled = settings.masterEnabled && settings.autoMirrorEnabled
+                runCatching { graph.bondedGamepadReconnecter.finishPendingEnable() }
+                    .onFailure { AppLog.w(TAG, "Bluetooth pending enable failed", it) }
                 if (dockActive && mirroringEnabled) {
                     runCatching { graph.bondedGamepadReconnecter.reconnectIfNeeded() }
                         .onFailure { AppLog.w(TAG, "Bluetooth reconnect failed", it) }
+                } else if (!dockActive) {
+                    graph.bondedGamepadReconnecter.endDockSession()
                 }
                 val mirrorRunning = graph.processRepository.isRunning()
                 startGate.observe(now, mirrorRunning)
