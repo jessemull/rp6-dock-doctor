@@ -510,6 +510,10 @@ private fun ProblemsTopic() {
         "Assign each pad to its own slot. Map the second emulator seat to Dock Pad 2.",
     )
     HelpSetting(
+        "Two Controllers Have the Same Name",
+        "Each gets a short tag, such as the end of its Bluetooth address. Open Controllers and press a button on a pad: its controller lights up.",
+    )
+    HelpSetting(
         "The Emulator Still Sees the Bluetooth Pad",
         "Forwarding hides that pad from other apps while it runs. Confirm Forwarding is On, then restart the emulator.",
     )
