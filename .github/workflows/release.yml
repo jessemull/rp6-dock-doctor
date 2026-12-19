@@ -45,6 +45,25 @@ jobs:
         with:
           packages: platform-tools
 
+      - name: Set up Gradle
+        # gradle/actions/setup-gradle@v6.5.0. Validates the wrapper jar; no cache, so a release
+        # never builds from dependencies restored out of another run.
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-disabled: true
+
+      - name: Check tag against version and changelog
+        # Fails before signing material is loaded. Gradle repeats the version check at build time.
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version=$(sed -n 's/^appVersion=//p' android/gradle.properties)
+          if ! printf '%s\n' "$tag" | grep -Eq "^v${version//./\\.}(-rc([1-9]|[1-8][0-9]|9[0-8]))?\$"; then
+            echo "::error::Tag ${tag} does not match appVersion ${version} in android/gradle.properties"
+            exit 1
+          fi
+          ./scripts/changelog-section.sh "${tag#v}" > /dev/null
+
       - name: Verify native binary sync
         run: ./scripts/check-input-mirror-sync.sh
 
@@ -130,7 +149,7 @@ jobs:
             "keyAlias=${KEY_ALIAS}" \
             "keyPassword=${KEY_PASSWORD}" \
             > keystore.properties
-          ./gradlew :app:assembleRelease --no-daemon
+          ./gradlew :app:assembleRelease -PreleaseTag="${GITHUB_REF_NAME}" --no-daemon
 
       - name: Verify release certificate
         # Signing assumes the role from infra/release-keystore-role.yaml and reads the keystore
@@ -234,4 +253,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "${GITHUB_REF_NAME}" dist/* --generate-notes --title "${GITHUB_REF_NAME}"
+          tag="${GITHUB_REF_NAME}"
+          {
+            ./scripts/changelog-section.sh "${tag#v}"
+            echo
+            echo "## Verify"
+            echo
+            echo "Signer certificate SHA-256:"
+            echo
+            echo '```'
+            echo 'A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14'
+            echo '```'
+            echo
+            echo "Check with \`apksigner verify --print-certs <apk>\` and \`sha256sum -c SHA256SUMS\`."
+          } > "${RUNNER_TEMP}/notes.md"
+          prerelease=()
+          case "$tag" in *-rc*) prerelease=(--prerelease) ;; esac
+          gh release create "$tag" dist/* --title "$tag" --notes-file "${RUNNER_TEMP}/notes.md" "${prerelease[@]}"
