@@ -129,8 +129,10 @@ class SystemExtrasRestoreStoreTest {
                 ),
             ),
         )
+        shell.readFails = true
         SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
         assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
+        shell.readFails = false
         SystemExtrasRestoreStore.restore(privileged, device, "tv_landscape")
         assertTrue(shell.execCommands.any { it.contains("settings delete") && it.contains("user_rotation") })
     }
@@ -211,21 +213,91 @@ class SystemExtrasRestoreStoreTest {
     }
 
     @Test
-    fun emptyGamepadTakeoverRestoresThePackOffValue() {
+    fun unsetGamepadTakeoverIsRestoredAsUnset() {
         val pack = shippedRp6()
         val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
         SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
         assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
 
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "1"
         SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
-        assertTrue(
-            shell.execCommands.any {
-                it.contains("setprop") &&
-                    it.contains("persist.sys.retroid.gamepad_takeover") &&
-                    it.contains("'0'")
-            },
-        )
+        assertTrue(shell.execCommands.contains("setprop 'persist.sys.retroid.gamepad_takeover' ''"))
+        assertFalse("persist.sys.retroid.gamepad_takeover" in shell.props)
         assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun failedPropReadRestoresThePackOffValue() {
+        val pack = shippedRp6()
+        val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
+        shell.readFails = true
+        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
+        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+
+        shell.readFails = false
+        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        assertTrue(shell.execCommands.contains("setprop 'persist.sys.retroid.gamepad_takeover' '0'"))
+        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun restoreThatDoesNotReadBackKeepsTheBaseline() {
+        val pack = shippedRp6()
+        val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
+        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "1"
+
+        shell.writesApply = false
+        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+
+        shell.writesApply = true
+        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun restoreWithUnreadableResultKeepsTheBaseline() {
+        val pack = shippedRp6()
+        val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
+        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
+
+        shell.readFails = true
+        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+    }
+
+    @Test
+    fun unsavableBaselineBlocksTheDockWrite() {
+        val pack = shippedRp6()
+        val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
+        val missingDir = File(temp.root, "gone/baselines.json")
+        SystemExtrasRestoreStore.attach(missingDir)
+
+        assertFalse(SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack))
+        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun corruptBaselinesFileIsKeptAndReported() {
+        baselineFile.writeText("{\"extras\": {\"gamepad_takeover\": [{\"kind\": \"setprop\"")
+        SystemExtrasRestoreStore.attach(baselineFile)
+
+        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+        val problem = SystemExtrasRestoreStore.loadProblem()
+        assertTrue(problem != null && problem.contains("corrupt-"))
+        val kept = temp.root.listFiles().orEmpty().single { it.name.startsWith("baselines.json.corrupt-") }
+        assertTrue(kept.readText().contains("gamepad_takeover"))
+    }
+
+    @Test
+    fun unknownBaselineKindIsTreatedAsCorrupt() {
+        baselineFile.writeText("{\"extras\": {\"x\": [{\"kind\": \"future\", \"key\": \"k\"}]}}")
+        SystemExtrasRestoreStore.attach(baselineFile)
+        assertTrue(SystemExtrasRestoreStore.loadProblem() != null)
     }
 
     @Test
@@ -329,6 +401,10 @@ class SystemExtrasRestoreStoreTest {
     )
 }
 
+/**
+ * Behaves like the device: a delivered write changes what later reads return, an unset setting
+ * reads as "null" and an unset property as "", and a failed privileged read returns "".
+ */
 private class ScriptedShell : MirrorShell {
     val execCommands = mutableListOf<String>()
     val settingsValues = mutableMapOf<SettingsPermit, String>()
@@ -339,25 +415,50 @@ private class ScriptedShell : MirrorShell {
         settingsValues.clear()
         props.clear()
         execSucceeds = true
+        writesApply = true
+        readFails = false
     }
 
     override val isAvailable: Boolean = true
     var execSucceeds = true
+    /** False models a write PServer accepted that had no effect. */
+    var writesApply = true
+    var readFails = false
 
     override fun exec(command: String): Boolean {
         execCommands += command
-        return execSucceeds
+        if (!execSucceeds) return false
+        if (writesApply) apply(command)
+        return true
+    }
+
+    private fun apply(command: String) {
+        Regex("""^setprop '([^']*)' '([^']*)'$""").find(command)?.let {
+            val (key, value) = it.destructured
+            if (value.isEmpty()) props.remove(key) else props[key] = value
+            return
+        }
+        Regex("""^settings put '([^']*)' '([^']*)' '([^']*)'$""").find(command)?.let {
+            val (ns, key, value) = it.destructured
+            settingsValues[SettingsPermit(ns, key)] = value
+            return
+        }
+        Regex("""^settings delete '([^']*)' '([^']*)'$""").find(command)?.let {
+            val (ns, key) = it.destructured
+            settingsValues.remove(SettingsPermit(ns, key))
+        }
     }
 
     override fun read(command: String): String {
+        if (readFails) return ""
         val settingsMatch = Regex("""settings get '([^']+)' '([^']+)'""").find(command)
         if (settingsMatch != null) {
             val permit = SettingsPermit(settingsMatch.groupValues[1], settingsMatch.groupValues[2])
-            return settingsValues[permit].orEmpty()
+            return settingsValues[permit] ?: "null"
         }
-        val propMatch = Regex("""getprop '([^']+)'""").find(command)
+        val propMatch = Regex("""echo "v=\$\(getprop '([^']+)'\)"""").find(command)
         if (propMatch != null) {
-            return props[propMatch.groupValues[1]].orEmpty()
+            return "v=" + props[propMatch.groupValues[1]].orEmpty()
         }
         return ""
     }

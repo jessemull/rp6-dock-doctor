@@ -46,6 +46,13 @@ class PrivilegedHookShellTest {
     }
 
     @Test
+    fun readSetpropDistinguishesUnsetFromFailed() {
+        assertEquals(SetpropRead.Unset, PrivilegedHookShell(RecordingShell(readResult = "v=")).readSetprop("k"))
+        assertEquals(SetpropRead.Failed, PrivilegedHookShell(RecordingShell(readResult = "")).readSetprop("k"))
+        assertEquals(SetpropRead.Value("1"), PrivilegedHookShell(RecordingShell(readResult = "v=1\n")).readSetprop("k"))
+    }
+
+    @Test
     fun forceStopAndLaunchQuotePackageNames() {
         val shell = RecordingShell()
         val privileged = PrivilegedHookShell(shell)
