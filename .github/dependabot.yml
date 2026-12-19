@@ -1,0 +1,28 @@
+# Weekly, grouped update PRs. The gcc and gitleaks image digests pinned inside workflow `run:`
+# lines (and .cursor/review/scripts/review-lib.js) are not visible to Dependabot; bump those by
+# hand and keep the copies identical.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+    groups:
+      gradle:
+        patterns:
+          - "*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns:
+          - "*"
