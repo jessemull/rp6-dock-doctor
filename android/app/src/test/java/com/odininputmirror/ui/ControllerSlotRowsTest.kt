@@ -54,9 +54,9 @@ class ControllerSlotRowsTest {
             favoriteExternalName = null,
         )
 
-        assertEquals("8BitDo N30 Pro 2 · F6:82", labeled.rows[0].displayName)
-        assertEquals("8BitDo N30 Pro 2 · 09:7D", labeled.rows[1].displayName)
-        assertEquals("8BitDo N30 Pro 2 · 09:7D", labeled.padLabels[second.stableId])
+        assertEquals("8BitDo N30 Pro 2 (F6:82)", labeled.rows[0].displayName)
+        assertEquals("8BitDo N30 Pro 2 (09:7D)", labeled.rows[1].displayName)
+        assertEquals("8BitDo N30 Pro 2 (09:7D)", labeled.padLabels[second.stableId])
         assertEquals(listOf("8BitDo N30 Pro 2", "8BitDo N30 Pro 2", "", ""), labeled.namesToBackfill)
     }
 
@@ -70,8 +70,8 @@ class ControllerSlotRowsTest {
             favoriteExternalName = null,
         )
 
-        assertEquals("8BitDo N30 Pro 2 · #1", labeled.rows[0].displayName)
-        assertEquals("8BitDo N30 Pro 2 · #2", labeled.rows[1].displayName)
+        assertEquals("8BitDo N30 Pro 2 (#1)", labeled.rows[0].displayName)
+        assertEquals("8BitDo N30 Pro 2 (#2)", labeled.rows[1].displayName)
         assertEquals(false, labeled.rows[1].connected)
     }
 

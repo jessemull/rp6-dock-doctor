@@ -229,8 +229,8 @@ internal data class ControllerSlotLabels(
 
 /**
  * Names with a short tag for pads that share a name, keyed by stable id: the end of the Bluetooth
- * address (`F6:82`) or of a USB serial, else `#n`. [pads] is stable id to name, in list order.
- * A pad whose name is unique gets no entry.
+ * address (`Pad (F6:82)`) or of a USB serial, else `Pad (#n)`. [pads] is stable id to name, in
+ * list order. A pad whose name is unique gets no entry.
  */
 internal fun distinctPadLabels(pads: List<Pair<String, String>>): Map<String, String> {
     val labels = mutableMapOf<String, String>()
@@ -244,7 +244,7 @@ internal fun distinctPadLabels(pads: List<Pair<String, String>>): Map<String, St
             val usable = tags.none { it == null } && tags.toSet().size == tags.size
             group.forEachIndexed { index, (id, name) ->
                 val tag = if (usable) tags[index] else "#${index + 1}"
-                labels[id] = "$name · $tag"
+                labels[id] = "$name ($tag)"
             }
         }
     return labels
