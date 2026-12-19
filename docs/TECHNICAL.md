@@ -234,7 +234,12 @@ numbers as historical. Re-measure on device if you need a fresh figure.
   - **Saved-device lookup** (`findSavedControllerDevice`, for a source that is not the live pick)
     matches GUID, then path.
 - Controller GUIDs still derive from vendor + product only, so two identical controllers share a GUID;
-  when both expose a distinct `uniq`, stableId tells them apart.
+  when both expose a distinct `uniq`, stableId tells them apart. When two listed pads still resolve
+  to one stableId (no MAC or port, or a twin that inherited a same-name pad's MAC), the pad that
+  carries the MAC keeps it, else the oldest pad does. Each other pad gets
+  `<vendor>:<product>/name/<name>/<n>`, numbered from 2 in input order. That id survives a
+  reconnect of the same pads, unlike the kernel input number, but two identical pads can swap
+  places when they reconnect in the opposite order.
 - "Home as Back" injects a framework-level Back key, on the release of a press shorter than 700 ms;
   a longer hold (how many pads power off) sends nothing. Apps reading controllers directly via evdev
   (some emulators) may not react to it.

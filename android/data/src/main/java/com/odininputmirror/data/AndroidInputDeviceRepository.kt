@@ -277,32 +277,37 @@ internal class AndroidInputDeviceRepository(
 
     /**
      * Two listed pads must not share one stable id. That happens when a twin inherits the only
-     * remaining same-name MAC, or when both pads fall back to the model and name. The node that
-     * actually carries the MAC keeps it; every other node gets an id from its input number.
+     * remaining same-name MAC, or when both pads fall back to the model and name.
+     *
+     * The node that actually carries the MAC keeps the id, else the oldest node. Every other node
+     * gets `model/name/<name>/<n>`, numbered from 2 in input order. Not the input number itself: the
+     * kernel hands out a new one on every reconnect, so a slot saved against it would never match
+     * again. An ordinal stays put while the same pads reconnect.
      */
     internal fun disambiguateStableIds(
         devices: List<ControllerDevice>,
         entries: List<ProcInputEntry>,
     ): List<ControllerDevice> {
-        val counts = devices.mapNotNull { it.stableId?.takeIf(String::isNotBlank) }
-            .groupingBy { it }
-            .eachCount()
-        if (counts.values.none { it > 1 }) {
+        val groups = devices.filter { !it.stableId.isNullOrBlank() }.groupBy { it.stableId!! }
+        if (groups.values.none { it.size > 1 }) {
             return devices
         }
-        return devices.map { device ->
-            val id = device.stableId
-            if (id.isNullOrBlank() || (counts[id] ?: 0) < 2) {
-                return@map device
-            }
-            val entry = entries.firstOrNull { it.path == device.path } ?: return@map device
-            if (entry.uniq.isNotBlank() && sameStableId(id, "uniq/${entry.uniq.lowercase()}")) {
-                device
-            } else {
+        val renamed = mutableMapOf<String, String>()
+        groups.values.filter { it.size > 1 }.forEach { members ->
+            val id = members.first().stableId!!
+            val withEntries = members
+                .mapNotNull { device -> entries.firstOrNull { it.path == device.path }?.let { device to it } }
+                .sortedBy { (_, entry) -> entry.inputNumber }
+            val keeper = withEntries.firstOrNull { (_, entry) ->
+                entry.uniq.isNotBlank() && sameStableId(id, "uniq/${entry.uniq.lowercase()}")
+            } ?: withEntries.firstOrNull() ?: return@forEach
+            var ordinal = 2
+            withEntries.filter { it !== keeper }.forEach { (device, entry) ->
                 val model = String.format("%04x:%04x", entry.vendorId, entry.productId)
-                device.copy(stableId = "$model/input/${entry.inputNumber}")
+                renamed[device.path] = "$model/name/${entry.name.lowercase()}/${ordinal++}"
             }
         }
+        return devices.map { device -> renamed[device.path]?.let { device.copy(stableId = it) } ?: device }
     }
 
     /**
