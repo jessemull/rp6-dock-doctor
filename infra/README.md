@@ -13,7 +13,8 @@ The secret `rp6-dock-pad-swap-release-keystore` lives in account `771265364914`,
 `us-west-2`. JSON fields: `keystore_base64`, `store_password`, `key_alias`,
 `key_password`. The OIDC provider for `token.actions.githubusercontent.com` must
 already exist in that account. Trust is limited to
-`repo:jessemull/rp6-dock-pad-swap:environment:release`.
+`repo:jessemull/rp6-dock-doctor:environment:release`. The secret, role, and stack keep the
+`rp6-dock-pad-swap` names from before the repository was renamed.
 
 ## GitHub `release` environment protection
 
@@ -21,7 +22,7 @@ Tag builds use the `release` environment. Required reviewer: `jessemull`
 (`prevent_self_review` enabled). To reproduce or repair:
 
 ```bash
-gh api --method PUT repos/jessemull/rp6-dock-pad-swap/environments/release --input - <<'EOF'
+gh api --method PUT repos/jessemull/rp6-dock-doctor/environments/release --input - <<'EOF'
 {
   "wait_timer": 0,
   "prevent_self_review": true,
