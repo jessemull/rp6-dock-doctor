@@ -7,13 +7,13 @@ certificate against `ANDROID_CERT_SHA256`. Published cert SHA-256 for comparison
 
 [`release-keystore-role.yaml`](release-keystore-role.yaml) is that role. It does
 not create the secret or the GitHub OIDC provider, and it does not contain key
-material. The next release fails until `AWS_ROLE_ARN` is set.
+material. `AWS_ROLE_ARN` is `arn:aws:iam::<aws-account-id>:role/rp6-dock-pad-swap-release`.
 
-The secret `rp6-dock-doctor-release-keystore` lives in account `<aws-account-id>`,
+The secret `rp6-dock-pad-swap-release-keystore` lives in account `<aws-account-id>`,
 `us-west-2`. JSON fields: `keystore_base64`, `store_password`, `key_alias`,
 `key_password`. The OIDC provider for `token.actions.githubusercontent.com` must
 already exist in that account. Trust is limited to
-`repo:jessemull/rp6-dock-doctor:environment:release`.
+`repo:jessemull/rp6-dock-pad-swap:environment:release`.
 
 ## GitHub `release` environment protection
 
@@ -21,7 +21,7 @@ Tag builds use the `release` environment. Required reviewer: `jessemull`
 (`prevent_self_review` enabled). To reproduce or repair:
 
 ```bash
-gh api --method PUT repos/jessemull/rp6-dock-doctor/environments/release --input - <<'EOF'
+gh api --method PUT repos/jessemull/rp6-dock-pad-swap/environments/release --input - <<'EOF'
 {
   "wait_timer": 0,
   "prevent_self_review": true,
@@ -40,12 +40,12 @@ Deploy:
 ```bash
 aws cloudformation deploy \
   --template-file infra/release-keystore-role.yaml \
-  --stack-name rp6-dock-doctor-release \
+  --stack-name rp6-dock-pad-swap-release \
   --region us-west-2 \
   --capabilities CAPABILITY_NAMED_IAM \
   --parameter-overrides \
     GitHubOidcProviderArn=arn:aws:iam::<aws-account-id>:oidc-provider/token.actions.githubusercontent.com \
-    KeystoreSecretArn=arn:aws:secretsmanager:us-west-2:<aws-account-id>:secret:rp6-dock-doctor-release-keystore-SUFFIX
+    KeystoreSecretArn=arn:aws:secretsmanager:us-west-2:<aws-account-id>:secret:rp6-dock-pad-swap-release-keystore-SUFFIX
 ```
 
 Replace `SUFFIX` with the secret's actual suffix.
