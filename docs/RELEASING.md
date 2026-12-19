@@ -60,9 +60,16 @@ aws cloudformation deploy \
   --capabilities CAPABILITY_NAMED_IAM \
   --parameter-overrides \
     GitHubOrg=<owner> \
+    GitHubSubjectPrefix=<sub_claim_prefix> \
     GitHubOidcProviderArn=arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com \
     KeystoreSecretArn=arn:aws:secretsmanager:<region>:<account-id>:secret:<secret-name>-<suffix>
 ```
+
+`<sub_claim_prefix>` is the `sub_claim_prefix` from
+`gh api repos/<owner>/<repo>/actions/oidc/customization/sub`. A repository created recently sends
+an immutable subject (`repo:<owner>@<id>/<repo>@<id>`) and the role must trust that form; omit the
+parameter only if that call reports no prefix. A mismatch shows up as "Not authorized to perform
+sts:AssumeRoleWithWebIdentity" in the release job.
 
 Then set `AWS_ROLE_ARN` to the stack's `RoleArn` output.
 
