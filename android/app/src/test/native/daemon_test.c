@@ -18,7 +18,9 @@
 #include "../../main/native/config.c"
 #include "../../main/native/evdev.c"
 #include "../../main/native/hide_nodes.c"
+#include "../../main/native/log_trim.c"
 #include "../../main/native/mapping.c"
+#include <sys/wait.h>
 #include "../../main/native/mouse.c"
 #include "../../main/native/multi_pad.c"
 
@@ -693,6 +695,125 @@ static void control_keeps_each_rumble_payload(void) {
     close(fds[1]);
 }
 
+static void heal_sweeps_only_staging_nodes_of_dead_processes(void) {
+    char dir[] = "/tmp/daemon_staging_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    pid_t child = fork();
+    if (child == 0) {
+        _exit(0);
+    }
+    waitpid(child, NULL, 0);  // reaped, so its pid is gone
+    char dead[300], live[300], other[300];
+    snprintf(dead, sizeof(dead), "%s/" RESTORE_STAGING_PREFIX "%d", dir, (int)child);
+    snprintf(live, sizeof(live), "%s/" RESTORE_STAGING_PREFIX "%d", dir, (int)getpid());
+    snprintf(other, sizeof(other), "%s/.something_else.%d", dir, (int)child);
+    fclose(fopen(dead, "w"));
+    fclose(fopen(live, "w"));
+    fclose(fopen(other, "w"));
+
+    sweep_restore_staging(dir);
+
+    CHECK(access(dead, F_OK) != 0);
+    CHECK(access(live, F_OK) == 0);
+    CHECK(access(other, F_OK) == 0);
+    unlink(live);
+    unlink(other);
+    rmdir(dir);
+}
+
+static int count_corrupt_copies(const char *dir, const char *base) {
+    DIR *d = opendir(dir);
+    int found = 0;
+    struct dirent *entry;
+    char prefix[300];
+    snprintf(prefix, sizeof(prefix), "%s.corrupt-", base);
+    while (d != NULL && (entry = readdir(d)) != NULL) {
+        if (strncmp(entry->d_name, prefix, strlen(prefix)) == 0) {
+            char path[600];
+            snprintf(path, sizeof(path), "%s/%s", dir, entry->d_name);
+            unlink(path);
+            found++;
+        }
+    }
+    if (d != NULL) closedir(d);
+    return found;
+}
+
+static void heal_keeps_a_file_it_could_not_read(void) {
+    char dir[] = "/tmp/daemon_heal_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/hidden", dir);
+    // One unreadable line and one node whose device is gone, which settles without a restore.
+    FILE *f = fopen(path, "w");
+    fputs("garbage\n/dev/input/event250 13 4000 18d1 660 0 1004 -\n", f);
+    fclose(f);
+
+    restore_from_state_file_in(path, dir);
+
+    CHECK(access(path, F_OK) != 0);
+    CHECK(count_corrupt_copies(dir, "hidden") == 1);
+    rmdir(dir);
+}
+
+static void heal_keeps_lines_past_the_cap(void) {
+    char dir[] = "/tmp/daemon_heal_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/hidden", dir);
+    FILE *f = fopen(path, "w");
+    for (int i = 0; i < MAX_HIDDEN_STATE_NODES + 1; i++) {
+        fprintf(f, "/dev/input/event%d 13 %d 18d1 660 0 1004 -\n", 200 + i, 4000 + i);
+    }
+    fclose(f);
+
+    restore_from_state_file_in(path, dir);
+
+    CHECK(count_corrupt_copies(dir, "hidden") == 1);
+    rmdir(dir);
+}
+
+static void heal_drops_a_clean_settled_file(void) {
+    char dir[] = "/tmp/daemon_heal_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/hidden", dir);
+    FILE *f = fopen(path, "w");
+    fputs("/dev/input/event250 13 4000 18d1 660 0 1004 -\n", f);
+    fclose(f);
+
+    restore_from_state_file_in(path, dir);
+
+    CHECK(access(path, F_OK) != 0);
+    CHECK(count_corrupt_copies(dir, "hidden") == 0);
+    rmdir(dir);
+}
+
+static void log_trim_keeps_the_newest_whole_lines(void) {
+    char path[] = "/tmp/daemon_log_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    const char *body = "old line one\nold line two\nnewest line\n";
+    CHECK(write(fd, body, strlen(body)) == (ssize_t)strlen(body));
+
+    CHECK(trim_log_fd(fd, 1000, 20) == 0);  // under the threshold
+    CHECK(trim_log_fd(fd, 10, 20) == 1);
+
+    char got[200] = {0};
+    CHECK(pread(fd, got, sizeof(got) - 1, 0) > 0);
+    CHECK(strcmp(got, "--- earlier output trimmed ---\nnewest line\n") == 0);
+
+    // An appending writer, like the daemon's stderr, carries on at the new end.
+    int appender = open(path, O_WRONLY | O_APPEND);
+    CHECK(write(appender, "next\n", 5) == 5);
+    close(appender);
+    memset(got, 0, sizeof(got));
+    CHECK(pread(fd, got, sizeof(got) - 1, 0) > 0);
+    CHECK(strcmp(got, "--- earlier output trimmed ---\nnewest line\nnext\n") == 0);
+    close(fd);
+    unlink(path);
+}
+
 static int home(struct mirror_state *s, int value) {
     struct input_event ev;
     memset(&ev, 0, sizeof(ev));
@@ -792,6 +913,11 @@ int main(void) {
         {"hide_node skips unlink when persist fails", hide_node_skips_unlink_when_persist_fails},
         {"hidden state round-trips mode fields", hidden_state_round_trips_mode_fields},
         {"multi_pad keeps active hidden after teardown", multi_pad_keeps_active_hidden_after_teardown_restore},
+        {"heal sweeps only staging nodes of dead processes", heal_sweeps_only_staging_nodes_of_dead_processes},
+        {"heal keeps a file it could not read", heal_keeps_a_file_it_could_not_read},
+        {"heal keeps lines past the cap", heal_keeps_lines_past_the_cap},
+        {"heal drops a clean settled file", heal_drops_a_clean_settled_file},
+        {"log trim keeps the newest whole lines", log_trim_keeps_the_newest_whole_lines},
         {"a short home press sends back", a_short_home_press_sends_back},
         {"a long home hold sends nothing", a_long_home_hold_sends_nothing},
         {"home passes through when the setting is off", home_passes_through_when_the_setting_is_off},

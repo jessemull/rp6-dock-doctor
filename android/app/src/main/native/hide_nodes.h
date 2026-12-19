@@ -67,6 +67,16 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count);
 int write_hidden_state(const char *path, const struct hidden_node *nodes, int count);
 
 // Restore nodes recorded by a previous session that never got to clean up, then drop the record.
+// Sweeps leftover staging nodes from /dev first, and keeps an unreadable file as .corrupt-<time>.
 void restore_from_state_file(const char *path);
+
+// restore_from_state_file with the staging directory named, for tests.
+void restore_from_state_file_in(const char *path, const char *staging_dir);
+
+// restore_hidden_nodes stages each node as <dir>/<prefix><pid> before linking it into place.
+#define RESTORE_STAGING_PREFIX ".input_mirror_restore."
+
+// Remove staging nodes in `dir` whose restoring process is gone.
+void sweep_restore_staging(const char *dir);
 
 #endif  // HIDE_NODES_H

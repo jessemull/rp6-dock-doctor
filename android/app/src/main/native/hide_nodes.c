@@ -11,6 +11,8 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/xattr.h>
+#include <signal.h>
+#include <time.h>
 #include <unistd.h>
 
 // Only an evdev event node (major 13, /dev/input/event plus digits) may be unlinked or recreated.
@@ -222,12 +224,65 @@ static int superseded_by_twin(dev_t rdev, unsigned int twin_vendor) {
     return found;
 }
 
+// Apply the recorded owner, mode and SELinux label to a node. 1 when all three took.
+static int apply_node_attrs(const char *node, const char *name, mode_t mode, uid_t uid, gid_t gid,
+                            const char *label) {
+    int ok = 1;
+    if (chown(node, uid, gid) != 0) {
+        fprintf(stderr, "restore: chown %s: %s\n", name, strerror(errno));
+        ok = 0;
+    }
+    if (chmod(node, mode) != 0) {
+        fprintf(stderr, "restore: chmod %s: %s\n", name, strerror(errno));
+        ok = 0;
+    }
+    if (setxattr(node, "security.selinux", label, strlen(label) + 1, 0) != 0) {
+        fprintf(stderr, "restore: setxattr %s: %s\n", name, strerror(errno));
+        ok = 0;
+    }
+    return ok;
+}
+
+// Remove staging nodes left in `dir` by a restore that was killed between mknod and unlink. The
+// suffix is the restoring process's pid; one still alive may be mid-restore and is left alone.
+// Its record stays active in the state file, so the heal that follows recreates the real node.
+void sweep_restore_staging(const char *dir) {
+    DIR *d = opendir(dir);
+    if (d == NULL) {
+        return;
+    }
+    static const char prefix[] = RESTORE_STAGING_PREFIX;
+    struct dirent *entry;
+    while ((entry = readdir(d)) != NULL) {
+        if (strncmp(entry->d_name, prefix, sizeof(prefix) - 1) != 0) {
+            continue;
+        }
+        char *end = NULL;
+        long pid = strtol(entry->d_name + sizeof(prefix) - 1, &end, 10);
+        if (end == NULL || *end != '\0' || pid <= 0) {
+            continue;
+        }
+        if (kill((pid_t)pid, 0) == 0 || errno != ESRCH) {
+            continue;
+        }
+        char path[320];
+        snprintf(path, sizeof(path), "%s/%s", dir, entry->d_name);
+        if (unlink(path) == 0) {
+            fprintf(stderr, "heal: removed leftover staging node %s\n", path);
+        }
+    }
+    closedir(d);
+}
+
 // Recreate the nodes hidden by hide_node so the framework re-enumerates them when the mirror stops.
 // Only recreate when the underlying device still exists (/sys/dev/char/<maj>:<min>) — if the
 // controller disconnected, its input_dev is gone and the framework already dropped it; a mknod then
 // would leave a dead, unopenable node. The node is created OUTSIDE the watched dir with the correct
 // SELinux label and hardlinked in: EventHub opens it on the resulting IN_CREATE, and a label set
 // only after the node appears would lose that race and the device would never be listed.
+//
+// A node whose owner, mode or label did not take is linked anyway (a node EventHub may open beats
+// none) but stays active, so the heal set keeps it and a later heal fixes the attributes in place.
 void restore_hidden_nodes(struct hidden_node *nodes, int count) {
     // Per-process staging name. A shared constant meant a shutting-down daemon and a concurrent
     // `--heal` could collide: one's unlink(tmp) removes the node the other had just mknod'd, between
@@ -235,7 +290,7 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count) {
     // supervisor is built to keep those two apart; this makes the collision impossible rather than
     // merely unlikely.
     char tmp[64];
-    snprintf(tmp, sizeof(tmp), "/dev/.input_mirror_restore.%d", (int)getpid());
+    snprintf(tmp, sizeof(tmp), "/dev/" RESTORE_STAGING_PREFIX "%d", (int)getpid());
     const char *ctx = "u:object_r:input_device:s0";
     for (int i = 0; i < count; i++) {
         struct hidden_node *n = &nodes[i];
@@ -257,7 +312,6 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count) {
             n->active = 0;  // the firmware owns this pad's visibility now
             continue;
         }
-        unlink(tmp);
         // Prefer the mode/owner/label recorded at hide time. Older state files leave these zeroed;
         // fall back to 0660 root:input (typical for /dev/input/event*) rather than world-writable 0666.
         mode_t mode = (n->mode != 0) ? (n->mode & 0777) : 0660;
@@ -268,20 +322,25 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count) {
             gid = 1004;
         }
         const char *label = (n->selinux[0] != '\0') ? n->selinux : ctx;
+
+        // Already back: a previous restore linked it without its attributes, or the kernel
+        // recreated it. Fix our own node in place; leave anything else alone.
+        struct stat existing;
+        if (lstat(n->path, &existing) == 0) {
+            if (S_ISCHR(existing.st_mode) && existing.st_rdev == n->rdev &&
+                !apply_node_attrs(n->path, n->path, mode, uid, gid, label)) {
+                continue;
+            }
+            n->active = 0;
+            continue;
+        }
+
+        unlink(tmp);
         if (mknod(tmp, S_IFCHR | mode, n->rdev) != 0) {
             fprintf(stderr, "restore: mknod for %s failed: %s\n", n->path, strerror(errno));
             continue;
         }
-        if (chown(tmp, uid, gid) != 0) {
-            // Non-fatal: EventHub can still open a root-owned node; log and continue.
-            fprintf(stderr, "restore: chown %s: %s\n", n->path, strerror(errno));
-        }
-        if (chmod(tmp, mode) != 0) {
-            fprintf(stderr, "restore: chmod %s: %s\n", n->path, strerror(errno));
-        }
-        if (setxattr(tmp, "security.selinux", label, strlen(label) + 1, 0) != 0) {
-            fprintf(stderr, "restore: setxattr %s: %s\n", n->path, strerror(errno));
-        }
+        int attrs_ok = apply_node_attrs(tmp, n->path, mode, uid, gid, label);
         if (link(tmp, n->path) != 0) {
             fprintf(stderr, "restore: link %s failed: %s\n", n->path, strerror(errno));
         }
@@ -291,7 +350,11 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count) {
         // any other failure means it is STILL hidden, and clearing the flag there would drop it from
         // the state file and strand the user's controller with nothing left to heal it.
         if (access(n->path, F_OK) == 0) {
-            n->active = 0;
+            if (attrs_ok) {
+                n->active = 0;
+            } else {
+                fprintf(stderr, "restore: %s is back without its attributes; keeping it for heal\n", n->path);
+            }
         }
     }
 }
@@ -325,8 +388,9 @@ int write_hidden_state(const char *path, const struct hidden_node *nodes, int co
                     (unsigned int)nodes[i].gid, label);
         }
     }
-    if (fflush(f) != 0) {
-        fprintf(stderr, "hidden-state: fflush %s: %s\n", tmp, strerror(errno));
+    // Flushed to disk before the rename, or a power loss could leave the new name on an empty file.
+    if (fflush(f) != 0 || fsync(fileno(f)) != 0) {
+        fprintf(stderr, "hidden-state: flush %s: %s\n", tmp, strerror(errno));
         fclose(f);
         unlink(tmp);
         return -1;
@@ -361,10 +425,19 @@ static int is_restorable_input_node(const char *path, unsigned int maj) {
 // Restore nodes recorded in a hidden-state file left by a previous session (orphaned by a crash),
 // then remove the file. restore_hidden_nodes skips any whose device is gone, so a controller that
 // disconnected meanwhile leaves no dead node behind.
+//
+// A file with a line that cannot be read back, or more lines than fit, is renamed to
+// `<path>.corrupt-<time>` rather than rewritten or removed: the lines this heal could not act on may
+// be the only record of a hidden node, and the app shows the kept copy in diagnostics.
 void restore_from_state_file(const char *path) {
+    restore_from_state_file_in(path, "/dev");
+}
+
+void restore_from_state_file_in(const char *path, const char *staging_dir) {
     if (path == NULL) {
         return;
     }
+    sweep_restore_staging(staging_dir);
     FILE *f = fopen(path, "r");
     if (f == NULL) {
         return;
@@ -372,8 +445,16 @@ void restore_from_state_file(const char *path) {
     struct hidden_node nodes[MAX_HIDDEN_STATE_NODES];
     memset(nodes, 0, sizeof(nodes));
     int count = 0;
+    int unread = 0;
     char line[320];
-    while (count < MAX_HIDDEN_STATE_NODES && fgets(line, sizeof(line), f) != NULL) {
+    while (fgets(line, sizeof(line), f) != NULL) {
+        if (line[0] == '\n' || line[0] == '\0') {
+            continue;
+        }
+        if (count >= MAX_HIDDEN_STATE_NODES) {
+            unread++;
+            continue;
+        }
         char parsed[256];
         unsigned int maj = 0;
         unsigned int min = 0;
@@ -400,15 +481,26 @@ void restore_from_state_file(const char *path) {
             }
             nodes[count].active = 1;
             count++;
+        } else {
+            unread++;
         }
     }
     fclose(f);
     restore_hidden_nodes(nodes, count);
+    if (unread > 0) {
+        char kept[400];
+        snprintf(kept, sizeof(kept), "%s.corrupt-%ld", path, (long)time(NULL));
+        fprintf(stderr, "heal: %d line(s) of %s could not be used; keeping it as %s\n", unread, path, kept);
+        if (rename(path, kept) != 0) {
+            fprintf(stderr, "heal: rename %s: %s\n", path, strerror(errno));
+            return;  // leave the original in place rather than lose those lines
+        }
+    }
     // Keep whatever refused to come back so the next heal tries again; a heal that restored
     // everything (or found the devices gone) has nothing left to record.
     if (count_active_hidden(nodes, count) > 0) {
         write_hidden_state(path, nodes, count);
-    } else {
+    } else if (unread == 0) {
         unlink(path);
     }
 }

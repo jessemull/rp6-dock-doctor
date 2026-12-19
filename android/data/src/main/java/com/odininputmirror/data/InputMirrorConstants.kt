@@ -2,6 +2,7 @@ package com.odininputmirror.data
 
 import android.view.KeyEvent
 import android.view.MotionEvent
+import java.io.File
 
 internal val CONTROLLER_BUTTONS = intArrayOf(
     KeyEvent.KEYCODE_BUTTON_A,
@@ -101,8 +102,26 @@ internal const val MONITOR_ON_COMMAND = "monitor on\n"
 internal const val MONITOR_OFF_COMMAND = "monitor off\n"
 // `rumble SLOT STRONG WEAK DURATION_MS` — handled by input_mirror when built from matching sources.
 internal const val RUMBLE_COMMAND_PREFIX = "rumble"
+/**
+ * Shell that sets `pids` to the daemons running [binary]: those `pidof input_mirror` names whose
+ * executable is this app's copy. Upstream Docking Enhancer, installable beside this app, runs its
+ * own `input_mirror`, and a bare pidof would stop or wait on that one too. A daemon whose binary an
+ * update has since replaced still matches, through the kernel's " (deleted)" suffix.
+ */
+internal fun ownDaemonPids(binary: File): String {
+    val path = binary.absolutePath
+    return "pids=; for p in \$(pidof input_mirror 2>/dev/null); do " +
+        "case \"\$(readlink /proc/\$p/exe 2>/dev/null)\" in " +
+        "${path.shellQuote()}|${"$path (deleted)".shellQuote()}) pids=\"\$pids \$p\";; esac; done"
+}
+
+/** Prints BUSY while one of this app's daemons is running, CLEAR otherwise. */
+internal fun daemonBusyProbe(binary: File): String =
+    "${ownDaemonPids(binary)}; [ -n \"\$pids\" ] && echo BUSY || echo CLEAR"
+
 // Give the daemon time to run its cleanup (restore hidden nodes, destroy uinput devices) on SIGTERM
 // before escalating to SIGKILL. 0.5s comfortably covers the restore (a handful of syscalls) even
 // under load, so a stop never orphans a hidden node.
-internal const val STOP_MIRROR_COMMAND =
-    "pids=\$(pidof input_mirror 2>/dev/null); [ -z \"\$pids\" ] && exit 0; kill -TERM \$pids 2>/dev/null; sleep 0.5; for pid in \$pids; do [ -d /proc/\$pid ] && kill -KILL \$pid 2>/dev/null; done; exit 0"
+internal fun stopMirrorCommand(binary: File): String =
+    "${ownDaemonPids(binary)}; [ -z \"\$pids\" ] && exit 0; kill -TERM \$pids 2>/dev/null; sleep 0.5; " +
+        "for pid in \$pids; do [ -d /proc/\$pid ] && kill -KILL \$pid 2>/dev/null; done; exit 0"

@@ -102,14 +102,8 @@ internal class RootMirrorProcessRepository(
         // and a long inlined KEEP/CLEAR script also returned an empty binder reply — so keep this
         // path to short exec + one-token reply. Skipping the same-source KEEP optimization is
         // safe: relaunching the same nodes is idempotent aside from a brief pad flicker.
-        shell.exec(
-            "pids=\$(pidof input_mirror 2>/dev/null); " +
-                "if [ -n \"\$pids\" ]; then kill -TERM \$pids 2>/dev/null; sleep 0.5; " +
-                "kill -KILL \$(pidof input_mirror 2>/dev/null) 2>/dev/null; sleep 0.2; fi",
-        )
-        val guardResult = shell.readFirstLine(
-            "pidof input_mirror >/dev/null 2>&1 && echo BUSY || echo CLEAR",
-        ).trim()
+        shell.exec(stopMirrorCommand(binary))
+        val guardResult = shell.readFirstLine(daemonBusyProbe(binary)).trim()
         if (guardResult != "CLEAR") {
             AppLog.w(
                 "RootMirrorProcess",
@@ -161,7 +155,7 @@ internal class RootMirrorProcessRepository(
         // the very node it still has hidden and hand the framework a duplicate pad mid-session. The
         // daemon restores its own nodes on exit, so a live one is never the orphan we are after.
         val delivered = shell.exec(
-            "pidof input_mirror >/dev/null 2>&1 && exit 0; " +
+            "${ownDaemonPids(binary)}; [ -n \"\$pids\" ] && exit 0; " +
                 "${binary.absolutePath.shellQuote()} --heal --hidden-state-file ${stateFile.absolutePath.shellQuote()}"
         )
         if (!delivered) {
@@ -179,14 +173,14 @@ internal class RootMirrorProcessRepository(
     }
 
     override fun stop() {
-        if (!shell.exec(STOP_MIRROR_COMMAND)) {
+        if (!shell.exec(stopMirrorCommand(files.installedBinary))) {
             throw IllegalStateException("PServer could not deliver the mirror stop command")
         }
     }
 
-    /** True when no input_mirror process is left. A failed read counts as one still running. */
+    /** True when none of this app's daemons is left. A failed read counts as one still running. */
     fun isDaemonGone(): Boolean =
-        shell.readFirstLine("pidof input_mirror >/dev/null 2>&1 && echo BUSY || echo CLEAR").trim() == "CLEAR"
+        shell.readFirstLine(daemonBusyProbe(files.installedBinary)).trim() == "CLEAR"
 
     override fun isRunning(): Boolean {
         val settings = mirrorSettingsRepository.getSettings()
