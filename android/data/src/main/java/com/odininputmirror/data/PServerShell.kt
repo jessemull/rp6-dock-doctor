@@ -2,18 +2,23 @@ package com.odininputmirror.data
 
 import android.content.Context
 import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 /**
  * [MirrorShell] backed by the stock firmware's PServerBinder service — root without su.
  *
- * Two properties of the service shape this implementation (both validated on-device):
- *  - It cannot service overlapping transacts, so every call is serialized behind [lock].
+ * Three properties of the service shape this implementation (validated on-device):
+ *  - A transact blocks for as long as its command runs (a 130 s command held the caller for
+ *    130 s), so every command runs under `timeout` and a hung one is killed at
+ *    [COMMAND_TIMEOUT_S] instead of freezing the supervisor.
  *  - It returns only the FIRST line of a command's stdout and no exit code. [exec] therefore
  *    discards the reply, and [read] stages the command's full output through an app-owned
  *    file that only this process can read.
+ *  - Transacts from separate processes run concurrently. Calls in this process are still
+ *    serialized behind [lock], because [launchDaemon] and the stop path depend on that ordering;
+ *    the wait for the lock is bounded so a stuck call fails other callers instead of queueing them.
  *
  * Daemon launches go through [launchDaemon], never through [exec] with a trailing `&`: a directly
  * backgrounded child is SIGHUP'd when the transact returns, and so is a `setsid` session leader.
@@ -38,12 +43,11 @@ internal class PServerShell(
 
     override fun exec(command: String): Boolean = transact(command)
 
-    override fun readFirstLine(command: String): String = lock.withLock {
-        pserver.executeAsRoot(command)
+    override fun readFirstLine(command: String): String =
+        locked { pserver.executeAsRoot(bounded(command)) }
             .onFailure { AppLog.w(TAG, "PServer transact failed", it) }
             .getOrNull()
             .orEmpty()
-    }
 
     override fun read(command: String): String {
         // A UNIQUE staging file per call. read() runs concurrently with the supervisor's own poll
@@ -129,18 +133,40 @@ internal class PServerShell(
     }
 
     // True when the transact reached the service (delivery only — PServer exposes no exit code).
-    private fun transact(command: String): Boolean = lock.withLock {
-        pserver.executeAsRoot(command)
+    private fun transact(command: String): Boolean =
+        locked { pserver.executeAsRoot(bounded(command)) }
             .onFailure { AppLog.w(TAG, "PServer transact failed", it) }
             .isSuccess
+
+    private fun locked(block: () -> Result<String?>): Result<String?> {
+        if (!lock.tryLock(LOCK_WAIT_S, TimeUnit.SECONDS)) {
+            return Result.failure(IllegalStateException("PServer busy for ${LOCK_WAIT_S}s; call dropped"))
+        }
+        return try {
+            block()
+        } finally {
+            lock.unlock()
+        }
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "PServerShell"
         const val DAEMON_SCRIPT = "pserver_daemon.sh"
         const val STAGING_PREFIX = "rp6dockdoctor_pserver_"
         const val STAGING_SUFFIX = ".out"
-        // PServerBinder cannot handle concurrent transacts; serialize all callers process-wide.
+        /** Longest any one privileged command may run; the slowest real one (BT bounce) takes ~4 s. */
+        const val COMMAND_TIMEOUT_S = 20
+        /** Longest a caller waits behind another in-process call: one full command plus slack. */
+        const val LOCK_WAIT_S = COMMAND_TIMEOUT_S + 10L
+
+        /**
+         * [command] under `timeout`, SIGKILLed at [COMMAND_TIMEOUT_S]. A child the command
+         * backgrounds (the daemon launcher) is not signalled when the command finishes normally.
+         */
+        fun bounded(command: String): String =
+            "/system/bin/timeout -s KILL $COMMAND_TIMEOUT_S sh -c ${command.shellQuote()}"
+
+        // Serializes this process's calls; see the class comment.
         val lock = ReentrantLock()
         // Monotonic suffix for per-call read staging files (unique within the process).
         val readSeq = AtomicLong(0)

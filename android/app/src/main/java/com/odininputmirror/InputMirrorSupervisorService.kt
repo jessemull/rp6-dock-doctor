@@ -95,6 +95,35 @@ class InputMirrorSupervisorService : Service() {
         override fun onInputDeviceChanged(deviceId: Int) = wakeAfterDeviceSettles()
     }
 
+    // When the current tick began (elapsedRealtime); written by the worker, read by the watchdog.
+    @Volatile
+    private var tickStartedAtMs = 0L
+    // Main thread only: whether the current stall has already been reported.
+    private var stallReported = false
+
+    // Every privileged command is bounded, but a binder call into a wedged service is not, and a
+    // worker stuck there would otherwise leave the notification claiming forwarding is fine.
+    private val watchdogRunnable = object : Runnable {
+        override fun run() {
+            if (!running) return
+            val stalledMs = SystemClock.elapsedRealtime() - tickStartedAtMs
+            if (stalledMs > WATCHDOG_STALL_MS && !stallReported) {
+                stallReported = true
+                AppLog.w(TAG, "Supervisor tick has not finished for ${stalledMs / 1000}s")
+                updateSupervisorState(SupervisorState.Error)
+                postHookNotification(
+                    "RP6 Dock Doctor is stuck",
+                    "A system call has not returned for ${stalledMs / 1000} s. Undock, then reopen the app; " +
+                        "if this keeps happening, share diagnostics from Settings.",
+                )
+            } else if (stalledMs <= WATCHDOG_STALL_MS && stallReported) {
+                stallReported = false
+                AppLog.i(TAG, "Supervisor ticks resumed")
+            }
+            eventHandler.postDelayed(this, WATCHDOG_CHECK_MS)
+        }
+    }
+
     private val wakeRunnable = Runnable { MirrorStateStore.wake() }
     private val displayWakeRunnable = Runnable { MirrorStateStore.wake() }
 
@@ -179,7 +208,10 @@ class InputMirrorSupervisorService : Service() {
         handleSupervisorIntent(intent)
         if (!running) {
             running = true
+            tickStartedAtMs = SystemClock.elapsedRealtime()
             worker = Thread({ superviseMirror() }, "input-mirror-supervisor").also { it.start() }
+            eventHandler.removeCallbacks(watchdogRunnable)
+            eventHandler.postDelayed(watchdogRunnable, WATCHDOG_CHECK_MS)
         } else {
             // Already supervising: a start request now means the app changed something the
             // supervisor acts on (the automatic mirror switched on, say). Run the next tick at once
@@ -191,6 +223,7 @@ class InputMirrorSupervisorService : Service() {
 
     override fun onDestroy() {
         unregisterSystemListeners()
+        eventHandler.removeCallbacks(watchdogRunnable)
         running = false
         val toJoin = worker
         toJoin?.interrupt()
@@ -263,6 +296,7 @@ class InputMirrorSupervisorService : Service() {
         while (running) {
             try {
                 val now = SystemClock.elapsedRealtime()
+                tickStartedAtMs = now
                 // Read before the settings, so a reset that lands after this read is caught below.
                 tickResetGeneration = graph.resetGeneration
                 val settings = graph.settingsRepository.getSettings()
@@ -981,6 +1015,9 @@ class InputMirrorSupervisorService : Service() {
         private const val SUPERVISOR_IDLE_INTERVAL_MS = 8000L
         private const val SUPERVISOR_WAITING_FOR_DEVICE_INTERVAL_MS = 6000L
         private const val SUPERVISOR_ERROR_INTERVAL_MS = 15000L
+        private const val WATCHDOG_CHECK_MS = 30_000L
+        // The longest healthy gap is a 15 s sleep plus a tick of a few bounded commands.
+        private const val WATCHDOG_STALL_MS = 120_000L
         private const val RESTART_THROTTLE_MS = 10000L
         private const val START_RETRY_BACKOFF_MS = 60000L
         // Launches allowed inside the throttle window when the previous daemon died on arrival.
