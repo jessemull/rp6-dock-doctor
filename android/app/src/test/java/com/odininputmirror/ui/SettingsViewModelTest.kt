@@ -48,7 +48,7 @@ class SettingsViewModelTest {
     private fun viewModel(
         report: String = "diag",
         onClear: () -> Unit = {},
-        onReset: () -> Unit = {},
+        onReset: () -> Unit = { settings.resetToDefaults() },
     ): Pair<SettingsViewModel, AtomicInteger> {
         val wakeCount = AtomicInteger(0)
         val vm = SettingsViewModel(
@@ -58,10 +58,7 @@ class SettingsViewModelTest {
                 buildReport = { report },
                 clearLogs = onClear,
                 wakeSupervisor = { wakeCount.incrementAndGet() },
-                resetProduct = {
-                    settings.resetToDefaults()
-                    onReset()
-                },
+                resetProduct = onReset,
                 loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
                 diagnosticsCacheDir = cacheDir,
                 ioDispatcher = dispatcher,
@@ -100,20 +97,35 @@ class SettingsViewModelTest {
     @Test
     fun resetProductRestoresDefaultsAndReportsSuccess() = runTest(dispatcher) {
         settings.state = settings.state.copy(setupCompleted = true, rumbleEnabled = false)
-        var reset = false
-        val (vm, wakes) = viewModel(onReset = { reset = true })
+        val (vm, wakes) = viewModel()
         advanceUntilIdle()
 
-        var reopened = false
-        vm.resetProduct { reopened = true }
+        var dialogClosed = false
+        vm.resetProduct { dialogClosed = true }
         advanceUntilIdle()
 
-        assertTrue(reset)
-        assertTrue(reopened)
-        assertFalse(settings.state.setupCompleted)
+        assertTrue(dialogClosed)
         assertTrue(settings.state.rumbleEnabled)
         assertEquals(1, wakes.get())
         assertEquals("RP6 Dock Doctor was reset.", vm.state.value.result)
+        assertFalse(vm.state.value.resultIsError)
+    }
+
+    @Test
+    fun resetProductFailureReportsTheErrorAndLeavesTheDialogOpen() = runTest(dispatcher) {
+        val (vm, wakes) = viewModel(
+            onReset = { error("A dock extra could not be restored. Nothing was reset. Try again.") },
+        )
+        advanceUntilIdle()
+
+        var dialogClosed = false
+        vm.resetProduct { dialogClosed = true }
+        advanceUntilIdle()
+
+        assertFalse(dialogClosed)
+        assertEquals(0, wakes.get())
+        assertTrue(vm.state.value.resultIsError)
+        assertTrue(vm.state.value.result!!.startsWith("Could not reset RP6 Dock Doctor"))
     }
 
     @Test

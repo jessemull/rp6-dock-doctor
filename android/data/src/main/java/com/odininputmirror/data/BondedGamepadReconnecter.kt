@@ -66,6 +66,14 @@ class BondedGamepadReconnecter(
     }
 
     /**
+     * Empty the allowlist. The bounce counters stay: they cap bounces per boot, and a reset must not
+     * hand out a fresh allowance.
+     */
+    fun forgetPads() {
+        prefs.edit().remove(KEY_ALLOWLIST).commit()
+    }
+
+    /**
      * If every allowlisted pad is fully HID-disconnected, bounce the Bluetooth adapter so the host
      * retries those bonds. No-op when the allowlist is empty, when any allowlisted pad is already
      * connected / connecting, or when we cannot read HID state.
@@ -258,10 +266,14 @@ class BondedGamepadReconnecter(
         private const val KEY_BOUNCES_THIS_BOOT = "bounces_this_boot"
         private const val PROFILE_HID_HOST = 4
 
+        // Fallback ids such as `2022:3001/name/pad/2` or a phys path can also hold 12 hex digits.
+        private val MAC_SHAPE = Regex("[0-9a-f]{2}([:-]?[0-9a-f]{2}){5}", RegexOption.IGNORE_CASE)
+
         /** `uniq/e4:17:…` or a raw MAC → canonical `AA:BB:…` or null. */
         fun macFromStableId(stableId: String?): String? {
             if (stableId.isNullOrBlank()) return null
             val raw = stableId.removePrefix("uniq/").trim()
+            if (!MAC_SHAPE.matches(raw)) return null
             return normalizeMac(raw)
         }
 

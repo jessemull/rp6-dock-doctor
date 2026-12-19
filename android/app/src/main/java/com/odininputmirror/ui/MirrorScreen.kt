@@ -277,9 +277,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         settingsViewModel = settingsViewModel,
                         onOpenMapping = { viewModel.openControllerSetup() },
                         onOpenBuiltInPicker = { builtInPickerOpen = true },
-                        onResetDone = {
-                            setupCompleted = false
-                        },
                     )
                     RailTab.Help -> HelpPane()
                 }
