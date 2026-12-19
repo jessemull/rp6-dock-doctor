@@ -55,6 +55,12 @@ internal class PServerExec : PServerTransactor {
     @Volatile
     private var respondsToTransactions: Boolean? = null
 
+    // When the service was last found unresponsive, and how long to trust that before re-probing.
+    @Volatile
+    private var unresponsiveSinceNs = 0L
+    @Volatile
+    private var reprobeBackoffMs = REPROBE_INITIAL_MS / 2
+
     private val probeLock = Any()
     private val transactLock = Any()
 
@@ -71,17 +77,37 @@ internal class PServerExec : PServerTransactor {
             if (binder() == null) {
                 return false
             }
-            respondsToTransactions?.let { return it }
-            // One probe at a time. On a cold start the supervisor and the screen both ask at once;
-            // two probes meant two overlapping transactions, which this service cannot serve, and a
-            // probe that failed only because of the other one cached "unsupported" on a device that
-            // works. The second caller waits here and takes the first one's answer.
+            cachedVerdict()?.let { return it }
+            // One probe at a time. On a cold start the supervisor and the screen both ask at once,
+            // and one probe answers both: the second caller waits here and takes the first one's
+            // answer instead of paying for a transaction of its own.
             synchronized(probeLock) {
-                respondsToTransactions?.let { return it }
+                cachedVerdict()?.let { return it }
                 // Cheapest command there is; only whether the transaction lands matters.
-                return executeAsRoot("true").isSuccess.also { respondsToTransactions = it }
+                val ok = executeAsRoot("true").isSuccess
+                respondsToTransactions = ok
+                if (ok) {
+                    reprobeBackoffMs = REPROBE_INITIAL_MS / 2
+                } else {
+                    unresponsiveSinceNs = System.nanoTime()
+                    reprobeBackoffMs = (reprobeBackoffMs * 2).coerceAtMost(REPROBE_MAX_MS)
+                }
+                return ok
             }
         }
+
+    /**
+     * The cached verdict, or null when a probe is due. "Unresponsive" is not permanent: a service
+     * that was restarting, or locked down and later reopened, is re-probed on a backoff. A dead
+     * binder fails at once, so a re-probe on hardware that never answers costs almost nothing.
+     */
+    private fun cachedVerdict(): Boolean? {
+        val verdict = respondsToTransactions ?: return null
+        if (verdict) return true
+        val since = unresponsiveSinceNs
+        val elapsedMs = (System.nanoTime() - since) / 1_000_000
+        return if (since != 0L && elapsedMs < reprobeBackoffMs) false else null
+    }
 
     /** True when the service exists but refuses to answer — the Odin 2 Mini case. */
     override val isRegisteredButUnresponsive: Boolean
@@ -92,8 +118,8 @@ internal class PServerExec : PServerTransactor {
         if (current != null && current.isBinderAlive) {
             return current
         }
-        // Keep a prior DeadObject "unresponsive" verdict — re-probing a permanently dead service
-        // (Odin 2 Mini) blocks every caller. Only clear unknown/positive caches on refresh.
+        // Keep a prior DeadObject "unresponsive" verdict so its re-probe backoff still applies.
+        // Only clear unknown/positive caches on refresh.
         if (respondsToTransactions != false) {
             respondsToTransactions = null
         }
@@ -109,7 +135,8 @@ internal class PServerExec : PServerTransactor {
 
     /** Runs [command] through PServer as root and returns its stdout, or a failure. */
     // Serialized here, not only in [PServerShell]: the availability probe above calls this directly,
-    // outside the shell's lock, and the service cannot serve overlapping transactions from anyone.
+    // outside the shell's lock. Overlapping transactions are served, but every command this
+    // process sends assumes the previous one has finished.
     override fun executeAsRoot(command: String): Result<String?> = synchronized(transactLock) {
         executeLocked(command)
     }
@@ -132,9 +159,10 @@ internal class PServerExec : PServerTransactor {
             }
         } catch (throwable: Throwable) {
             if (throwable is DeadObjectException) {
-                // Drop the dead handle; keep unresponsive so isAvailable does not re-probe forever.
+                // Drop the dead handle; isAvailable re-probes on its backoff.
                 cachedBinder = null
                 respondsToTransactions = false
+                unresponsiveSinceNs = System.nanoTime()
             }
             Result.failure(throwable)
         } finally {
@@ -162,6 +190,8 @@ internal class PServerExec : PServerTransactor {
          */
         val shared: PServerExec by lazy { PServerExec() }
 
+        private const val REPROBE_INITIAL_MS = 60_000L
+        private const val REPROBE_MAX_MS = 15 * 60_000L
         private const val SERVICE_NAME = "PServerBinder"
         private const val TRANSACTION_EXEC = 0
     }

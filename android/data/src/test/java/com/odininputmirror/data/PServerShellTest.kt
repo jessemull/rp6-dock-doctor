@@ -16,6 +16,30 @@ class PServerShellTest {
         PServerShell(filesDir = temp.root, pserver = pserver, readStagingDir = temp.root)
 
     @Test
+    fun everyCommandRunsUnderTimeout() {
+        val fake = FakeTransactor { "" }
+        val shell = testShell(fake)
+        shell.exec("true")
+        shell.readFirstLine("echo hi")
+        shell.read("echo hi")
+        shell.launchDaemon("/bin/input_mirror")
+        assertTrue(fake.commands.isNotEmpty())
+        fake.commands.forEach { assertTrue(it, it.startsWith("/system/bin/timeout -s KILL 20 sh -c '")) }
+    }
+
+    @Test
+    fun boundedKeepsTheCommandIntactThroughTheShell() {
+        val command = """printf '%s|' 'a b' "it's" "${'$'}((1+1))"; echo"""
+        val wrapped = PServerShell.bounded(command)
+        val prefix = "/system/bin/timeout -s KILL ${PServerShell.COMMAND_TIMEOUT_S} "
+        assertTrue(wrapped.startsWith(prefix))
+        val process = ProcessBuilder("/bin/sh", "-c", wrapped.removePrefix(prefix)).start()
+        val out = process.inputStream.bufferedReader().readText()
+        process.waitFor()
+        assertEquals("a b|it's|2|\n", out)
+    }
+
+    @Test
     fun readReturnsThisCallsOwnOutput() {
         val shell = testShell(FakeTransactor { inner -> "OUT:$inner" })
 
@@ -118,9 +142,10 @@ private class FakeTransactor(
 
     val commands = mutableListOf<String>()
 
-    override fun executeAsRoot(command: String): Result<String?> {
-        commands += command
+    override fun executeAsRoot(wrapped: String): Result<String?> {
+        commands += wrapped
         if (!succeed) return Result.failure(IllegalStateException("transact failed"))
+        val command = unwrap(wrapped)
         val path = Regex("> '([^']*)'").find(command)?.groupValues?.get(1)
         val inner = Regex("^\\((.*)\\) > '").find(command)?.groupValues?.get(1)
         if (path != null && inner != null) {
@@ -141,5 +166,12 @@ private class FakeTransactor(
             }
         }
         return Result.success(null)
+    }
+
+    /** The command inside `timeout ... sh -c '<command>'`, unquoted. */
+    private fun unwrap(wrapped: String): String {
+        if (" sh -c " !in wrapped) return wrapped
+        val quoted = wrapped.substringAfter(" sh -c ")
+        return quoted.removePrefix("'").removeSuffix("'").replace("'\"'\"'", "'")
     }
 }
