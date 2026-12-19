@@ -1,0 +1,72 @@
+name: Device compatibility
+description: Report how RP6 Dock Doctor behaves on your handheld and firmware.
+title: "[Device]: "
+labels:
+  - device
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this when the app mostly works or fails in a device-specific way (PServer, docking detection, pads). For clear regressions, the bug template may be enough.
+
+  - type: input
+    id: device_model
+    attributes:
+      label: Device model
+      placeholder: Retroid Pocket 6
+    validations:
+      required: true
+
+  - type: input
+    id: firmware_display_id
+    attributes:
+      label: Firmware (ro.build.display.id)
+    validations:
+      required: true
+
+  - type: input
+    id: fingerprint
+    attributes:
+      label: Build fingerprint
+      description: Optional.
+    validations:
+      required: false
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App version
+    validations:
+      required: true
+
+  - type: input
+    id: dock_controller
+    attributes:
+      label: Dock and controllers
+      description: Hub or dock, display connection, and assigned pads.
+    validations:
+      required: false
+
+  - type: textarea
+    id: works
+    attributes:
+      label: What works?
+      description: e.g. PServer probe, docking swap, manual TV/handheld toggle, P2–P4 virtual pads, emulator hooks.
+    validations:
+      required: true
+
+  - type: textarea
+    id: does_not
+    attributes:
+      label: What does not work?
+      description: Leave blank if everything you tried passed.
+    validations:
+      required: false
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Extra notes
+      description: Logs, `scripts/device-check.sh` output, or other context.
+    validations:
+      required: false
