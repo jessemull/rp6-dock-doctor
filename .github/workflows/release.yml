@@ -82,7 +82,7 @@ jobs:
 
       - name: Load signing material from AWS Secrets Manager
         env:
-          KEYSTORE_SECRET_ID: ${{ vars.AWS_KEYSTORE_SECRET_ID || 'rp6-dock-doctor-release-keystore' }}
+          KEYSTORE_SECRET_ID: ${{ vars.AWS_KEYSTORE_SECRET_ID || 'rp6-dock-pad-swap-release-keystore' }}
         run: |
           set -euo pipefail
           json="$(aws secretsmanager get-secret-value --secret-id "$KEYSTORE_SECRET_ID" --query SecretString --output text)"
