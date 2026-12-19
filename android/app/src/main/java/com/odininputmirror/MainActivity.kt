@@ -21,7 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.ui.MirrorScreen
 import com.odininputmirror.ui.MirrorViewModel
-import com.odininputmirror.ui.theme.DockingEnhancerTheme
+import com.odininputmirror.ui.theme.DockDoctorTheme
 import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestStartupPermissionsIfNeeded()
         setContent {
-            DockingEnhancerTheme {
+            DockDoctorTheme {
                 val vm: MirrorViewModel = viewModel(factory = MirrorViewModel.factory(applicationContext))
                 MirrorScreen(viewModel = vm)
             }

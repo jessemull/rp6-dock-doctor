@@ -93,7 +93,7 @@ static int create_uinput_mouse(void) {
     setup.id.vendor = 0x2323;
     setup.id.product = 0x0001;
     setup.id.version = 1;
-    snprintf(setup.name, sizeof(setup.name), "Docking Enhancer Mouse");
+    snprintf(setup.name, sizeof(setup.name), "RP6 Dock Doctor Mouse");
 
     if (ioctl(fd, UI_DEV_SETUP, &setup) < 0) {
         fprintf(stderr, "UI_DEV_SETUP failed: %s\n", strerror(errno));
