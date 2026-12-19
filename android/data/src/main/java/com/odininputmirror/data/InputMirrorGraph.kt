@@ -63,6 +63,7 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
         shell = shell,
         manualInternalGuidProvider = { settingsRepository.getSettings().manualInternalGuid },
         hiddenSourcePathProvider = { settingsRepository.getSettings().source },
+        hiddenExtraSourcesProvider = { settingsRepository.getSettings().startedExtraPads.map { it.source } },
         mirrorRunningProvider = { processRepository.isRunning() },
         // What the last start asked to hide, plus its source, which the daemon may hide itself.
         // Stale after a stop, which is harmless: a node counted present that is not only keeps one
