@@ -49,11 +49,12 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
     val settingsRepository: MirrorSettingsRepository = AndroidMirrorSettingsRepository(appContext)
     val dockStateRepository: DockStateRepository = AndroidDisplayDockStateRepository(appContext, forceDockMode)
     private val files = InputMirrorFiles(appContext)
-    val processRepository: MirrorProcessRepository = RootMirrorProcessRepository(
+    private val rootProcess = RootMirrorProcessRepository(
         mirrorSettingsRepository = settingsRepository,
         files = files,
         shell = shell,
     )
+    val processRepository: MirrorProcessRepository = rootProcess
     // Read only to migrate what the old editor saved; ControllerProfiles clears it once carried over.
     val mappingRepository: MappingRepository = AndroidMappingRepository(appContext)
     val profileRepository: ProfileRepository = AndroidProfileRepository(appContext)
@@ -148,8 +149,8 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
     private val daemonLock = ReentrantLock()
 
     /**
-     * Bumped by every product reset. A supervisor tick that read settings before the reset must not
-     * start the daemon or rewrite the allowlist from what it read.
+     * Bumped by every product reset and Restore stock. A supervisor tick that read settings before
+     * either must not start the daemon or rewrite the allowlist from what it read.
      */
     @Volatile
     var resetGeneration = 0L
@@ -158,16 +159,31 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
     fun <T> withDaemonLock(block: () -> T): T = daemonLock.withLock(block)
 
     /**
-     * Stop forwarding, put hidden nodes back, restore dock extras, then return settings, controller
-     * slots, mappings, and the Bluetooth pad list to defaults. Setup stays done, so the wizard does
-     * not reopen on the next launch. BLOCKS on privileged calls.
-     *
-     * Throws before anything is cleared when a dock extra could not be restored: clearing would turn
-     * the extras toggle off while the extra is still applied.
+     * Undo every system change: stop the daemon, put hidden nodes back, restore and verify dock
+     * extras, and finish an interrupted Bluetooth bounce. Turns the master switch off first, or the
+     * supervisor would start forwarding and reapply extras on its next docked tick. Other settings
+     * are kept. BLOCKS on privileged calls, Bluetooth for up to ten seconds.
      */
-    fun resetProduct(): Unit = withDaemonLock {
-        stopMirror()
-        processRepository.healOrphanedHideNodes()
+    fun restoreStock(): RestoreStock.Report = withDaemonLock {
+        settingsRepository.setMasterEnabled(false)
+        resetGeneration += 1
+        RestoreStock(
+            privilegedAvailable = { shell.isAvailable },
+            stopDaemon = {
+                stopMirror()
+                rootProcess.isDaemonGone()
+            },
+            healHiddenNodes = rootProcess::healNow,
+            restoreExtras = ::restoreExtrasForStock,
+            finishBluetooth = bondedGamepadReconnecter::completePendingEnable,
+        ).run().also { report ->
+            report.steps.forEach { step ->
+                AppLog.i("RestoreStock", "${if (step.ok) "OK" else "FAIL"} ${step.name}: ${step.detail}")
+            }
+        }
+    }
+
+    private fun restoreExtrasForStock(): RestoreStock.ExtrasOutcome {
         val hooks = dockPadHookOrchestrator(
             object : DockPadHookOrchestrator.Callbacks {
                 override fun postNotification(title: String, text: String) = Unit
@@ -175,12 +191,28 @@ class InputMirrorGraph private constructor(context: Context, forceDockMode: Bool
                 override fun requestMirrorStop() = Unit
             },
         )
-        // Without a device pack nothing can be written back, so the check would block reset forever.
-        if (hooks.devicePack() != null) {
-            hooks.onMasterDisabled(settingsRepository.getSettings())
-            check(SystemExtrasRestoreStore.trackedExtraIds().isEmpty()) {
-                "A dock extra could not be restored. Nothing was reset. Try again."
-            }
+        if (!hooks.hasPendingRestores()) return RestoreStock.ExtrasOutcome.NothingSaved
+        if (hooks.devicePack() == null) return RestoreStock.ExtrasOutcome.NoDevicePack
+        hooks.onMasterDisabled(settingsRepository.getSettings())
+        val remaining = SystemExtrasRestoreStore.trackedExtraIds()
+        return if (remaining.isEmpty()) {
+            RestoreStock.ExtrasOutcome.Restored
+        } else {
+            RestoreStock.ExtrasOutcome.Remaining(remaining)
+        }
+    }
+
+    /**
+     * Restore stock, then return settings, controller slots, mappings, and the Bluetooth pad list to
+     * defaults. Setup stays done, so the wizard does not reopen on the next launch. BLOCKS on
+     * privileged calls.
+     *
+     * Throws before anything is cleared when a system change could not be undone: clearing would,
+     * for one, turn the extras toggle off while the extra is still applied.
+     */
+    fun resetProduct(): Unit = withDaemonLock {
+        restoreStock().firstResetBlocker?.let { step ->
+            error("${step.name}: ${step.detail} Forwarding is off; settings were not reset. Try again.")
         }
         settingsRepository.resetToDefaults()
         settingsRepository.setSetupCompleted(true)

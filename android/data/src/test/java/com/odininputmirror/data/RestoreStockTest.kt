@@ -1,0 +1,79 @@
+package com.odininputmirror.data
+
+import com.odininputmirror.data.RestoreStock.BluetoothOutcome
+import com.odininputmirror.data.RestoreStock.ExtrasOutcome
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RestoreStockTest {
+    private val calls = mutableListOf<String>()
+
+    private fun restore(
+        privileged: Boolean = true,
+        stopped: () -> Boolean = { true },
+        healed: () -> Boolean = { true },
+        extras: () -> ExtrasOutcome = { ExtrasOutcome.NothingSaved },
+        bluetooth: () -> BluetoothOutcome = { BluetoothOutcome.NothingPending },
+    ) = RestoreStock(
+        privilegedAvailable = { privileged },
+        stopDaemon = { calls += "stop"; stopped() },
+        healHiddenNodes = { calls += "heal"; healed() },
+        restoreExtras = { calls += "extras"; extras() },
+        finishBluetooth = { calls += "bluetooth"; bluetooth() },
+    ).run()
+
+    @Test
+    fun runsEveryStepInOrderAndReportsSuccess() {
+        val report = restore()
+
+        assertEquals(listOf("stop", "heal", "extras", "bluetooth"), calls)
+        assertTrue(report.ok)
+        assertNull(report.firstResetBlocker)
+    }
+
+    @Test
+    fun stopsBeforeAnyStepWhenThePrivilegedServiceIsUnavailable() {
+        val report = restore(privileged = false)
+
+        assertTrue(calls.isEmpty())
+        assertFalse(report.ok)
+        assertEquals("Privileged service", report.firstResetBlocker?.name)
+    }
+
+    @Test
+    fun keepsGoingAfterAFailedOrThrowingStep() {
+        val report = restore(
+            stopped = { error("PServer could not deliver the mirror stop command") },
+            healed = { false },
+        )
+
+        assertEquals(listOf("stop", "heal", "extras", "bluetooth"), calls)
+        assertEquals(listOf(false, false, true, true), report.steps.map { it.ok })
+        assertEquals("PServer could not deliver the mirror stop command", report.steps[0].detail)
+        assertEquals("Stop forwarding", report.firstResetBlocker?.name)
+    }
+
+    @Test
+    fun namesTheExtrasThatCouldNotBeRestored() {
+        val report = restore(extras = { ExtrasOutcome.Remaining(setOf("b", "a")) })
+
+        val step = report.steps.single { it.name == "Dock extras" }
+        assertFalse(step.ok)
+        assertTrue(step.blocksReset)
+        assertEquals("Could not restore: a, b.", step.detail)
+    }
+
+    @Test
+    fun aMissingDevicePackOrBluetoothStillOffFailsWithoutBlockingReset() {
+        val report = restore(
+            extras = { ExtrasOutcome.NoDevicePack },
+            bluetooth = { BluetoothOutcome.StillOff },
+        )
+
+        assertFalse(report.ok)
+        assertNull(report.firstResetBlocker)
+    }
+}
