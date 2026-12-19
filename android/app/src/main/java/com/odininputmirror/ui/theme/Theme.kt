@@ -58,7 +58,7 @@ private val DarkColors = darkColorScheme(
 )
 
 @Composable
-fun DockingEnhancerTheme(
+fun DockDoctorTheme(
     @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {

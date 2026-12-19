@@ -61,6 +61,10 @@ Thumbs.db
 .review/
 skills-lock.json
 
+# Local design references (third-party screenshots; never published).
+docs/ui-refs/
+ui-refs/
+
 # ==============================================================================
 # Temporary files
 # ==============================================================================
