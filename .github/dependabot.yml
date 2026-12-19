@@ -10,6 +10,16 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: build
+    # Major versions (AGP, Gradle, Compose BOM year) and Kotlin/AGP minors are toolchain
+    # migrations that need build changes and on-device testing, so they are upgraded by hand
+    # rather than in the weekly group.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.jetbrains.kotlin*"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "com.android.*"
+        update-types: ["version-update:semver-minor"]
     groups:
       gradle:
         patterns:
