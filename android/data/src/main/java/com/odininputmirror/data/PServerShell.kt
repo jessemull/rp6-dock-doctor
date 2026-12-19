@@ -9,7 +9,9 @@ import java.util.concurrent.locks.ReentrantLock
 /**
  * [MirrorShell] backed by the stock firmware's PServerBinder service — root without su.
  *
- * Three properties of the service shape this implementation (validated on-device):
+ * Four properties of the service shape this implementation (validated on-device):
+ *  - A command longer than about 250 bytes returns an empty success WITHOUT running. Every call
+ *    goes through [send], which stages long commands in a script (see [MAX_COMMAND_BYTES]).
  *  - A transact blocks for as long as its command runs (a 130 s command held the caller for
  *    130 s), so every command runs under `timeout` and a hung one is killed at
  *    [COMMAND_TIMEOUT_S] instead of freezing the supervisor.
@@ -27,8 +29,8 @@ import java.util.concurrent.locks.ReentrantLock
 internal class PServerShell(
     private val filesDir: File,
     private val pserver: PServerTransactor,
-    // On-device reads stage under /data/local/tmp (app filesDir redirects have returned ENOENT
-    // after a successful transact). Tests inject [filesDir] so the JVM never needs that path.
+    // On-device reads stage under /data/local/tmp. Tests inject [filesDir] so the JVM never needs
+    // that path.
     private val readStagingDir: File = File("/data/local/tmp"),
     private val appUid: Int = android.os.Process.myUid(),
 ) : MirrorShell {
@@ -44,7 +46,7 @@ internal class PServerShell(
     override fun exec(command: String): Boolean = transact(command)
 
     override fun readFirstLine(command: String): String =
-        locked { pserver.executeAsRoot(bounded(command)) }
+        locked { send(command) }
             .onFailure { AppLog.w(TAG, "PServer transact failed", it) }
             .getOrNull()
             .orEmpty()
@@ -56,27 +58,35 @@ internal class PServerShell(
         // from a prior call whenever a transact fails (the command never truncates the file). A
         // fresh name isolates each caller: on failure or empty output the file simply isn't there,
         // which reads back as "".
-        // Stage under /data/local/tmp: app filesDir redirects have failed on-device (transact OK,
-        // then ENOENT on readback), which made Controllers stay empty and blocked mirror start.
         val out = File(readStagingDir, "$STAGING_PREFIX${readSeq.incrementAndGet()}$STAGING_SUFFIX")
         val outQ = out.absolutePath.shellQuote()
-        return try {
-            // Redirect the real output to a file (dodging the first-line-only reply) and make it
-            // app-readable. The command runs in a subshell so the redirect captures ALL of its
-            // output, not just its last simple command. No exit code is available; an empty file
-            // means the command produced nothing. The app uid owns the file so it can read it.
-            // /data/local/tmp is not writable by the app, so unlink has to run as root.
-            if (!transact("($command) > $outQ 2>/dev/null; chown $appUid $outQ; chmod 600 $outQ")) {
-                ""
-            } else {
-                runCatching { out.readText() }
-                    .onFailure { AppLog.w(TAG, "Could not read PServer command output", it) }
-                    .getOrDefault("")
+        // Write, read back and remove under ONE hold of [lock]. Released between the transact and
+        // the readText, the staging sweep (or any other call) could run in the gap and delete the
+        // file before it was read, which read back as "" with no other sign of failure.
+        return locked {
+            runCatching {
+                try {
+                    // Redirect the real output to a file (dodging the first-line-only reply) and
+                    // make it app-readable. The command runs in a subshell so the redirect captures
+                    // ALL of its output, not just its last simple command. No exit code is
+                    // available; an empty file means the command produced nothing.
+                    val delivered = send("($command) > $outQ 2>/dev/null; chown $appUid $outQ; chmod 600 $outQ")
+                        .onFailure { AppLog.w(TAG, "PServer transact failed", it) }
+                        .isSuccess
+                    if (!delivered) {
+                        ""
+                    } else {
+                        runCatching { out.readText() }
+                            .onFailure { AppLog.w(TAG, "Could not read PServer command output", it) }
+                            .getOrDefault("")
+                    }
+                } finally {
+                    // /data/local/tmp is not writable by the app, so unlink has to run as root.
+                    send("rm -f $outQ")
+                    out.delete()
+                }
             }
-        } finally {
-            transact("rm -f $outQ")
-            out.delete()
-        }
+        }.getOrDefault("").orEmpty()
     }
 
     /**
@@ -134,9 +144,26 @@ internal class PServerShell(
 
     // True when the transact reached the service (delivery only — PServer exposes no exit code).
     private fun transact(command: String): Boolean =
-        locked { pserver.executeAsRoot(bounded(command)) }
+        locked { send(command) }
             .onFailure { AppLog.w(TAG, "PServer transact failed", it) }
             .isSuccess
+
+    // Call with [lock] held. A command too long for the service is staged in an app-owned script
+    // (root can read filesDir) and run as `sh <script>`, which always fits.
+    private fun send(command: String): Result<String?> {
+        val wrapped = bounded(command)
+        if (wrapped.toByteArray().size <= MAX_COMMAND_BYTES) return pserver.executeAsRoot(wrapped)
+        val script = File(filesDir, "$COMMAND_SCRIPT_PREFIX${readSeq.incrementAndGet()}.sh")
+        return try {
+            script.writeText("$command\n")
+            script.setReadable(true, false)
+            pserver.executeAsRoot(boundedScript(script))
+        } catch (e: java.io.IOException) {
+            Result.failure(e)
+        } finally {
+            script.delete()
+        }
+    }
 
     private fun locked(block: () -> Result<String?>): Result<String?> {
         if (!lock.tryLock(LOCK_WAIT_S, TimeUnit.SECONDS)) {
@@ -165,6 +192,16 @@ internal class PServerShell(
          */
         fun bounded(command: String): String =
             "/system/bin/timeout -s KILL $COMMAND_TIMEOUT_S sh -c ${command.shellQuote()}"
+
+        fun boundedScript(script: File): String =
+            "/system/bin/timeout -s KILL $COMMAND_TIMEOUT_S sh ${script.absolutePath.shellQuote()}"
+
+        /**
+         * Longest command PServerBinder runs. Longer ones return an empty success without running
+         * (on-device: 247 bytes ran, 259 did not), so [send] stages them in a script instead.
+         */
+        const val MAX_COMMAND_BYTES = 240
+        const val COMMAND_SCRIPT_PREFIX = "pserver_cmd_"
 
         // Serializes this process's calls; see the class comment.
         val lock = ReentrantLock()

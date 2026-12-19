@@ -26,3 +26,7 @@ First release of the RP6 Dock Doctor fork.
 
 - New application id, `com.jessemull.rp6dockdoctor`, so the app installs beside upstream Docking Enhancer.
 - Version codes come from the release tag and only increase.
+
+### Fixed
+
+- Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.

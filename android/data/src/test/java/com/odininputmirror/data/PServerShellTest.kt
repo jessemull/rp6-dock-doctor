@@ -24,7 +24,20 @@ class PServerShellTest {
         shell.read("echo hi")
         shell.launchDaemon("/bin/input_mirror")
         assertTrue(fake.commands.isNotEmpty())
-        fake.commands.forEach { assertTrue(it, it.startsWith("/system/bin/timeout -s KILL 20 sh -c '")) }
+        fake.commands.forEach { assertTrue(it, it.startsWith("/system/bin/timeout -s KILL 20 sh ")) }
+    }
+
+    @Test
+    fun noCommandSentExceedsTheServiceLimitAndLongOnesStillRun() {
+        val fake = FakeTransactor { inner -> "OUT:${inner.length}" }
+        val shell = testShell(fake)
+        val long = "echo " + "x".repeat(400)
+
+        assertEquals("OUT:${long.length}", shell.read(long))
+        shell.exec(long)
+
+        fake.commands.forEach { assertTrue(it, it.toByteArray().size <= PServerShell.MAX_COMMAND_BYTES) }
+        assertTrue(temp.root.listFiles { f -> f.name.startsWith(PServerShell.COMMAND_SCRIPT_PREFIX) }!!.isEmpty())
     }
 
     @Test
@@ -95,7 +108,7 @@ class PServerShellTest {
 
         shell.read("cmd")
 
-        val command = fake.commands.first { it.contains("chmod 600") }
+        val command = fake.unwrapped.first { it.contains("chmod 600") }
         assertTrue(command.contains("chown "))
         assertTrue(command.contains("chmod 600 "))
         assertFalse(command.contains("chmod 666"))
@@ -118,7 +131,7 @@ class PServerShellTest {
 
         assertTrue(shell.launchDaemon("nice -n -20 /data/bin/input_mirror /dev/input/event9 /dev/input/event2"))
 
-        val command = fake.commands.single()
+        val command = fake.unwrapped.single()
         assertTrue(command.contains("sh "))
         assertTrue(command.contains(" </dev/null >/dev/null 2>&1 & "))
         assertTrue(command.contains("pidof input_mirror"))
@@ -141,11 +154,13 @@ private class FakeTransactor(
     override val isAvailable: Boolean = true
 
     val commands = mutableListOf<String>()
+    val unwrapped = mutableListOf<String>()
 
     override fun executeAsRoot(wrapped: String): Result<String?> {
         commands += wrapped
         if (!succeed) return Result.failure(IllegalStateException("transact failed"))
         val command = unwrap(wrapped)
+        unwrapped += command
         val path = Regex("> '([^']*)'").find(command)?.groupValues?.get(1)
         val inner = Regex("^\\((.*)\\) > '").find(command)?.groupValues?.get(1)
         if (path != null && inner != null) {
@@ -170,6 +185,7 @@ private class FakeTransactor(
 
     /** The command inside `timeout ... sh -c '<command>'`, unquoted. */
     private fun unwrap(wrapped: String): String {
+        Regex("KILL \\d+ sh '([^']+)'$").find(wrapped)?.let { return File(it.groupValues[1]).readText().trimEnd() }
         if (" sh -c " !in wrapped) return wrapped
         val quoted = wrapped.substringAfter(" sh -c ")
         return quoted.removePrefix("'").removeSuffix("'").replace("'\"'\"'", "'")
