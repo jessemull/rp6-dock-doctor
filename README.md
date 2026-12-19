@@ -23,7 +23,7 @@ It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after u
 
 ## Bluetooth reconnect (important)
 
-While docked with automatic forwarding on, if **every** Controllers-assigned pad is fully HID-disconnected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). If at least one allowlisted pad is still connected, it does **not** bounce. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most a few bounces per boot. Turn off the master switch or automatic forwarding to disable this.
+While docked with automatic forwarding on, if a Controllers-assigned pad that was connected earlier in this dock session drops, and **no** assigned pad is still connected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). A pad that is simply switched off and never connected this session does not cause a bounce. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most three bounces per boot, at least 45 seconds apart. If the app is stopped between disabling and re-enabling the adapter, it turns Bluetooth back on the next time it starts. Turn off the master switch or automatic forwarding to disable this.
 
 ## What runs as root (PServer)
 
