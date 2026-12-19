@@ -11,14 +11,36 @@ Published signing certificate SHA-256:
 A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14
 ```
 
+## Versions
+
+`appVersion` in [android/gradle.properties](../android/gradle.properties) is the version the next
+release carries. Tags must be `v<appVersion>` for a release or `v<appVersion>-rcN` (N from 1 to 98)
+for a release candidate; the workflow and the Gradle build both reject any other tag.
+
+`versionCode` is derived as `MMmmpprr`: major, minor and patch, then the rc number, or 99 for the
+final release. Untagged builds use 00 and report `<appVersion>-dev`. So `0.2.0-rc1` is 20001 and
+`0.2.0` is 20099. Codes only increase, and Android refuses to install a lower one over a higher
+one. To go back to an older release: Restore stock in the app, uninstall, then install the older
+APK. App data does not carry across a downgrade.
+
+## Cutting a release
+
+1. Fill in the version's section in [CHANGELOG.md](../CHANGELOG.md). A candidate may keep the
+   heading `## [X.Y.Z] - Unreleased`; the final release needs a date.
+2. Tag `main` and push the tag: `git tag vX.Y.Z-rc1 && git push origin vX.Y.Z-rc1`.
+3. Approve the `release` environment deployment. Candidates are published as pre-releases.
+4. After the final release, bump `appVersion` for the next one.
+
+The release notes are that version's CHANGELOG section plus the signer certificate.
+
 ## Repository configuration
 
 | Name | Kind | Value |
 |---|---|---|
 | `AWS_ROLE_ARN` | variable | The `RoleArn` output of the signing stack below |
 | `AWS_KEYSTORE_SECRET_ID` | variable (optional) | Secrets Manager id of the keystore; defaults to the name in `release.yml` |
-| `ANDROID_CERT_SHA256` | variable | The certificate SHA-256 above (colon-separated or bare hex) |
-| `release` | environment | Required reviewer: the maintainer, with `prevent_self_review` enabled |
+| `ANDROID_CERT_SHA256` | `release` environment secret | The certificate SHA-256 above (colon-separated or bare hex) |
+| `release` | environment | Deploys only from `v*` tags; required reviewer: the maintainer |
 
 The keystore secret is a JSON document with `keystore_base64`, `store_password`, `key_alias` and
 `key_password`. It never enters the repository.
