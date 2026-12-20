@@ -2,10 +2,9 @@ package com.odininputmirror.ui.profile
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,7 +50,7 @@ import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.describeChoice
 import com.odininputmirror.domain.profile.roleLabel
-import com.odininputmirror.ui.theme.Palette
+import com.odininputmirror.ui.theme.dockColors
 
 /** What the side panel is showing when no mapping and no choice list owns it. */
 private enum class Panel { CONTROLS, ACTIONS, PRESETS }
@@ -111,49 +112,63 @@ fun ControllerSetupScreen(
 
     // Every mode of the panel puts the D-pad on its first entry; the list comes back to the control
     // that was open, so backing out of its actions does not lose the user's place.
-    val panelMode = when {
-        mapping -> "map:${wizard.single}:${wizard.blocker != null}"
-        picking != null -> "pick:$picking"
-        else -> panel.name
-    }
+    val panelMode =
+        when {
+            mapping -> "map:${wizard.single}:${wizard.blocker != null}"
+            picking != null -> "pick:$picking"
+            else -> panel.name
+        }
     AnchorFocus(panelFocus, Triple(panelMode, test.slots.size, testing), enabled = test.slots.isNotEmpty() || mapping)
 
     val step = wizard.current
     // While the last press settles the next control is not listened for yet, so it is not offered.
-    val promptIcons: Set<SlotIcon> = if (mapping && step != null && !wizard.settling) {
-        test.slots.filter { it.role == step.role }.map { it.icon }.toSet()
-    } else {
-        emptySet()
-    }
-    val capturedIcons: Set<SlotIcon> = if (mapping) {
-        test.slots.filter { it.role in wizard.wizard.captured }.map { it.icon }.toSet()
-    } else {
-        emptySet()
-    }
-    val remappedIcons = test.slots.filter { remap.remaps.targetOf(it.role) != RoleTarget(it.role) }.map { it.icon }.toSet()
+    val promptIcons: Set<SlotIcon> =
+        if (mapping && step != null && !wizard.settling) {
+            test.slots
+                .filter { it.role == step.role }
+                .map { it.icon }
+                .toSet()
+        } else {
+            emptySet()
+        }
+    val capturedIcons: Set<SlotIcon> =
+        if (mapping) {
+            test.slots
+                .filter { it.role in wizard.wizard.captured }
+                .map { it.icon }
+                .toSet()
+        } else {
+            emptySet()
+        }
+    val remappedIcons =
+        test.slots
+            .filter { remap.remaps.targetOf(it.role) != RoleTarget(it.role) }
+            .map { it.icon }
+            .toSet()
 
-    Box(modifier = Modifier.fillMaxSize().background(Palette.screen)) {
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 28.dp, vertical = 18.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 28.dp, vertical = 18.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         test.controllerName,
-                        color = Palette.textPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (profileStatus != null) {
-                        Text(profileStatus, color = Palette.textMuted, fontSize = 13.sp, maxLines = 2)
+                        Text(profileStatus, color = MaterialTheme.dockColors.textMuted, fontSize = 13.sp, maxLines = 2)
                     }
                 }
-                if (!mapping) ProfileButton("Close", Palette.surface, actions.onClose)
+                if (!mapping) ProfileButton("Close", MaterialTheme.colorScheme.surface, actions.onClose)
             }
             Spacer(Modifier.height(12.dp))
 
@@ -163,7 +178,11 @@ fun ControllerSetupScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (test.slots.isEmpty()) {
-                        Text(test.blocker ?: "Reading the controller…", color = Palette.textSecondary, fontSize = 15.sp)
+                        Text(
+                            test.blocker ?: "Reading the controller…",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 15.sp,
+                        )
                     } else {
                         PadDiagram(
                             icons = test.slots.map { it.icon },
@@ -189,23 +208,29 @@ fun ControllerSetupScreen(
                     contentAlignment = Alignment.TopStart,
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .wrapContentHeight()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Palette.surface)
-                            .verticalScroll(rememberScrollState())
-                            .padding(20.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .wrapContentHeight()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .verticalScroll(rememberScrollState())
+                                .padding(20.dp),
                     ) {
                         when {
                             mapping -> MappingPanel(wizard, test.slots, actions, panelFocus)
                             picking != null -> ChoicePanel(picking, remap, test.slots, actions, panelFocus)
                             panel == Panel.PRESETS -> PresetsPanel(actions, panelFocus) { panel = Panel.CONTROLS }
-                            panel == Panel.ACTIONS -> ActionsPanel(test, remap, selected, actions, panelFocus) { panel = Panel.CONTROLS }
-                            else -> ControlList(test, remap, selected, panelFocus, onSelect = { selected = it }) {
-                                selected = it
-                                panel = Panel.ACTIONS
-                            }
+                            panel == Panel.ACTIONS ->
+                                ActionsPanel(test, remap, selected, actions, panelFocus) {
+                                    panel =
+                                        Panel.CONTROLS
+                                }
+                            else ->
+                                ControlList(test, remap, selected, panelFocus, onSelect = { selected = it }) {
+                                    selected = it
+                                    panel = Panel.ACTIONS
+                                }
                         }
                     }
                 }
@@ -218,10 +243,14 @@ fun ControllerSetupScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ProfileButton("Map All Buttons", Palette.surface, actions.onMapAll)
-                    ProfileButton("Test", Palette.surface, { testing = true })
-                    ProfileButton("Presets", Palette.surface, { panel = Panel.PRESETS })
-                    ProfileButton("Reset to Defaults", Palette.dangerSoft, actions.onResetToDefault)
+                    ProfileButton("Map All Buttons", MaterialTheme.colorScheme.surface, actions.onMapAll)
+                    ProfileButton("Test", MaterialTheme.colorScheme.surface, { testing = true })
+                    ProfileButton("Presets", MaterialTheme.colorScheme.surface, { panel = Panel.PRESETS })
+                    ProfileButton(
+                        "Reset to Defaults",
+                        MaterialTheme.colorScheme.errorContainer,
+                        actions.onResetToDefault,
+                    )
                 }
             }
         }
@@ -278,37 +307,44 @@ private fun ControlRow(
     val focused by interaction.collectIsFocusedAsState()
     LaunchedEffect(focused) { if (focused) onFocus() }
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) Palette.focusBg else Color.Transparent)
-            .border(
-                width = if (focused) 2.dp else 0.dp,
-                color = if (focused) Palette.focus else Color.Transparent,
-                shape = RoundedCornerShape(10.dp),
-            )
-            .clickable(interactionSource = interaction, indication = null) { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (focused) MaterialTheme.dockColors.focusBg else Color.Transparent)
+                .border(
+                    width = if (focused) 2.dp else 0.dp,
+                    color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
+                    shape = RoundedCornerShape(10.dp),
+                ).clickable(interactionSource = interaction, indication = null) { onClick() }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ControlGlyph(slot.icon, size = 30.dp, fontSize = 24.sp)
         Spacer(Modifier.width(12.dp))
-        Text(slot.label, color = Palette.textPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(slot.label, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
         if (detail != null) {
-            Text(detail, color = Palette.custom, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(detail, color = MaterialTheme.dockColors.custom, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 /** A button for [ButtonGrid]. */
-private class GridButton(val text: String, val fill: Color, val onClick: () -> Unit)
+private class GridButton(
+    val text: String,
+    val fill: Color,
+    val onClick: () -> Unit,
+)
 
 /**
  * Panel actions two to a row. Stacked one per line they ran off the bottom of the handheld's short
  * screen; side by side every panel fits without scrolling.
  */
 @Composable
-private fun ButtonGrid(buttons: List<GridButton>, focus: FocusAnchor) {
+private fun ButtonGrid(
+    buttons: List<GridButton>,
+    focus: FocusAnchor,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         buttons.chunked(2).forEachIndexed { row, pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -329,7 +365,13 @@ private fun ButtonGrid(buttons: List<GridButton>, focus: FocusAnchor) {
 
 @Composable
 private fun PanelTitle(text: String) {
-    Text(text, color = Palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.onSurface,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+    )
 }
 
 /** One control, opened: what it acts as, and the ways to change it. */
@@ -354,18 +396,27 @@ private fun ActionsPanel(
             PanelTitle(slot.label)
             Text(
                 if (remapped) "Acts as ${describeChoice(target)}" else "Acts as itself",
-                color = if (remapped) Palette.custom else Palette.textMuted,
+                color = if (remapped) MaterialTheme.dockColors.custom else MaterialTheme.dockColors.textMuted,
                 fontSize = 14.sp,
             )
         }
     }
     Spacer(Modifier.height(16.dp))
     ButtonGrid(
-        buttons = buildList {
-            if (!role.isStick && remap.rows.contains(role)) add(GridButton("Change", Palette.screen) { actions.onPickRow(role) })
-            if (remapped) add(GridButton("Reset", Palette.screen) { actions.onClearRemap(role) })
-            add(GridButton("Back", Palette.screen, onDone))
-        },
+        buttons =
+            buildList {
+                if (!role.isStick &&
+                    remap.rows.contains(role)
+                ) {
+                    add(GridButton("Change", MaterialTheme.colorScheme.background) { actions.onPickRow(role) })
+                }
+                if (remapped) {
+                    add(
+                        GridButton("Reset", MaterialTheme.colorScheme.background) { actions.onClearRemap(role) },
+                    )
+                }
+                add(GridButton("Back", MaterialTheme.colorScheme.background, onDone))
+            },
         focus = focus,
     )
     if (role.isStick) {
@@ -391,7 +442,7 @@ private fun MappingPanel(
     if (blocker != null) {
         PanelNote(blocker)
         Spacer(Modifier.height(16.dp))
-        ButtonGrid(listOf(GridButton("Close", Palette.screen, actions.onCancelMapping)), focus)
+        ButtonGrid(listOf(GridButton("Close", MaterialTheme.colorScheme.background, actions.onCancelMapping)), focus)
         return
     }
     if (step == null) {
@@ -402,7 +453,11 @@ private fun MappingPanel(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { PanelTitle(if (wizard.single) "Map $label" else "Map All Buttons") }
         if (!wizard.single) {
-            Text("${wizard.wizard.index + 1} / ${wizard.steps.size}", color = Palette.textMuted, fontSize = 13.sp)
+            Text(
+                "${wizard.wizard.index + 1} / ${wizard.steps.size}",
+                color = MaterialTheme.dockColors.textMuted,
+                fontSize = 13.sp,
+            )
         }
     }
     if (!wizard.single) {
@@ -414,9 +469,9 @@ private fun MappingPanel(
                 .fillMaxWidth()
                 .height(4.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(Palette.screen),
+                .background(MaterialTheme.colorScheme.background),
         ) {
-            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Palette.accent))
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
         }
     }
     Spacer(Modifier.height(16.dp))
@@ -425,15 +480,20 @@ private fun MappingPanel(
     if (wizard.settling) {
         Row(modifier = Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(50)).background(Palette.customSoft),
+                modifier =
+                    Modifier
+                        .size(
+                            56.dp,
+                        ).clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.dockColors.customSoft),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✓", color = Palette.custom, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("✓", color = MaterialTheme.dockColors.custom, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.width(14.dp))
             Text(
                 if (wizard.settlingSkip) "Skipped. Let go…" else "Got it. Let go…",
-                color = Palette.custom,
+                color = MaterialTheme.dockColors.custom,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -443,14 +503,19 @@ private fun MappingPanel(
             ControlGlyph(step.icon, size = 56.dp, fontSize = 46.sp)
             Spacer(Modifier.width(14.dp))
             Column {
-                Text(step.prompt, color = Palette.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    step.prompt,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Text(
                     when {
                         step.role in wizard.wizard.captured -> "Set. Next in ${wizard.secondsLeft} s"
                         wizard.single -> "Stops in ${wizard.secondsLeft} s"
                         else -> "Skips in ${wizard.secondsLeft} s"
                     },
-                    color = Palette.textMuted,
+                    color = MaterialTheme.dockColors.textMuted,
                     fontSize = 13.sp,
                 )
             }
@@ -458,17 +523,20 @@ private fun MappingPanel(
     }
     wizard.wizard.notice?.let {
         Spacer(Modifier.height(8.dp))
-        Text(it, color = Palette.danger, fontSize = 13.sp, maxLines = 2)
+        Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, maxLines = 2)
     }
     Spacer(Modifier.height(16.dp))
     if (wizard.single) {
-        ButtonGrid(listOf(GridButton("Cancel", Palette.dangerSoft, actions.onCancelMapping)), focus)
+        ButtonGrid(
+            listOf(GridButton("Cancel", MaterialTheme.colorScheme.errorContainer, actions.onCancelMapping)),
+            focus,
+        )
     } else {
         // No buttons here: while mapping, every press on the controller is an answer, so it could
         // never reach one. The controller drives it instead, and it saves on its own at the end.
         Text(
             "To skip, press a button you already set, or wait. Saves by itself after the last one.",
-            color = Palette.textMuted,
+            color = MaterialTheme.dockColors.textMuted,
             fontSize = 13.sp,
             lineHeight = 17.sp,
         )
@@ -492,17 +560,20 @@ private fun ChoicePanel(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             PanelTitle("${roleLabel(role)} acts as")
-            Text(describeChoice(current), color = Palette.custom, fontSize = 13.sp, maxLines = 1)
+            Text(describeChoice(current), color = MaterialTheme.dockColors.custom, fontSize = 13.sp, maxLines = 1)
         }
-        ProfileButton("Cancel", Palette.screen, actions.onCancelPick)
+        ProfileButton("Cancel", MaterialTheme.colorScheme.background, actions.onCancelPick)
     }
     Spacer(Modifier.height(10.dp))
-    val choices = remap.choices.mapNotNull { choice ->
-        val icon = slots.firstOrNull {
-            it.role == choice.role && (choice.direction == 0 || it.roleDirection == choice.direction)
-        }?.icon
-        icon?.let { choice to it }
-    }
+    val choices =
+        remap.choices.mapNotNull { choice ->
+            val icon =
+                slots
+                    .firstOrNull {
+                        it.role == choice.role && (choice.direction == 0 || it.roleDirection == choice.direction)
+                    }?.icon
+            icon?.let { choice to it }
+        }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         choices.chunked(6).forEachIndexed { row, line ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -521,30 +592,35 @@ private fun ChoicePanel(
 }
 
 @Composable
-private fun ChoiceChip(icon: SlotIcon, chosen: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun ChoiceChip(
+    icon: SlotIcon,
+    chosen: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Box(
-        modifier = modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                when {
-                    focused -> Palette.focusBg
-                    chosen -> Palette.customSoft
-                    else -> Palette.screen
-                },
-            )
-            .border(
-                width = if (focused || chosen) 2.dp else 1.dp,
-                color = when {
-                    focused -> Palette.focus
-                    chosen -> Palette.custom
-                    else -> Palette.border
-                },
-                shape = RoundedCornerShape(10.dp),
-            )
-            .clickable(interactionSource = interaction, indication = null) { onClick() },
+        modifier =
+            modifier
+                .height(40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    when {
+                        focused -> MaterialTheme.dockColors.focusBg
+                        chosen -> MaterialTheme.dockColors.customSoft
+                        else -> MaterialTheme.colorScheme.background
+                    },
+                ).border(
+                    width = if (focused || chosen) 2.dp else 1.dp,
+                    color =
+                        when {
+                            focused -> MaterialTheme.dockColors.focus
+                            chosen -> MaterialTheme.dockColors.custom
+                            else -> MaterialTheme.colorScheme.outline
+                        },
+                    shape = RoundedCornerShape(10.dp),
+                ).clickable(interactionSource = interaction, indication = null) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         ControlGlyph(icon, size = 32.dp, fontSize = 26.sp)
@@ -552,26 +628,36 @@ private fun ChoiceChip(icon: SlotIcon, chosen: Boolean, onClick: () -> Unit, mod
 }
 
 @Composable
-private fun PresetsPanel(actions: ControllerSetupActions, focus: FocusAnchor, onDone: () -> Unit) {
+private fun PresetsPanel(
+    actions: ControllerSetupActions,
+    focus: FocusAnchor,
+    onDone: () -> Unit,
+) {
     PanelTitle("Presets")
     Spacer(Modifier.height(4.dp))
     PanelNote("Each one replaces your remaps.")
     Spacer(Modifier.height(14.dp))
     ButtonGrid(
-        buttons = listOf(
-            GridButton("Swap A/B, X/Y", Palette.screen) { actions.onPreset(Remaps.swapFaceButtons()); onDone() },
-            GridButton("D-Pad as Stick", Palette.screen) { actions.onPreset(Remaps.dpadAsLeftStick()); onDone() },
-            GridButton("Back", Palette.screen, onDone),
-        ),
+        buttons =
+            listOf(
+                GridButton("Swap A/B, X/Y", MaterialTheme.colorScheme.background) {
+                    actions.onPreset(Remaps.swapFaceButtons())
+                    onDone()
+                },
+                GridButton("D-Pad as Stick", MaterialTheme.colorScheme.background) {
+                    actions.onPreset(Remaps.dpadAsLeftStick())
+                    onDone()
+                },
+                GridButton("Back", MaterialTheme.colorScheme.background, onDone),
+            ),
         focus = focus,
     )
 }
 
 @Composable
 private fun PanelNote(text: String) {
-    Text(text, color = Palette.textSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 3)
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 3)
 }
-
 
 /**
  * The controller and nothing else, lit as the console receives each press. Every key is swallowed
@@ -579,7 +665,10 @@ private fun PanelNote(text: String) {
  * presses by accident while trying buttons: both stick clicks at once.
  */
 @Composable
-private fun PadTestView(test: TestUiState, onLeave: () -> Unit) {
+private fun PadTestView(
+    test: TestUiState,
+    onLeave: () -> Unit,
+) {
     val focus = remember { FocusAnchor() }
     AnchorFocus(focus, Unit)
     BackHandler { /* B from the pad under test arrives as Back: it is a test press, not a request to leave. */ }
@@ -587,23 +676,25 @@ private fun PadTestView(test: TestUiState, onLeave: () -> Unit) {
         if (SlotIcon.LEFT_STICK_CLICK in test.lit && SlotIcon.RIGHT_STICK_CLICK in test.lit) onLeave()
     }
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Palette.screen)
-            .anchoredBy(focus)
-            .onPreviewKeyEvent { true }
-            .focusable(),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .anchoredBy(focus)
+                .onPreviewKeyEvent { true }
+                .focusable(),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 28.dp, vertical = 18.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 28.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 "Press L3 and R3 together to leave",
-                color = Palette.textSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 15.sp,
             )
             Spacer(Modifier.height(12.dp))
@@ -614,7 +705,7 @@ private fun PadTestView(test: TestUiState, onLeave: () -> Unit) {
                         PanelNote(blocker ?: "Reading the controller…")
                         Spacer(Modifier.height(12.dp))
                         // Nothing lights without the mirror, so the chord can't be seen either.
-                        ProfileButton("Close", Palette.surface, onLeave)
+                        ProfileButton("Close", MaterialTheme.colorScheme.surface, onLeave)
                     }
                 } else {
                     PadDiagram(

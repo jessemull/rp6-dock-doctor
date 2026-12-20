@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,13 +38,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.ui.promptFontFamily
-import com.odininputmirror.ui.theme.Palette
+import com.odininputmirror.ui.theme.dockColors
 
 /** Width over height of the drawn pad. */
 private const val PAD_ASPECT = 1.6f
 
 /** Where each control sits on the drawn pad, as fractions of its width and height. */
-private data class Spot(val x: Float, val y: Float, val small: Boolean = false)
+private data class Spot(
+    val x: Float,
+    val y: Float,
+    val small: Boolean = false,
+)
 
 private val LEFT_STICK = Offset(0.25f, 0.38f)
 private val RIGHT_STICK = Offset(0.635f, 0.64f)
@@ -56,32 +61,33 @@ private const val FACE_DY = 0.118f
 private const val DPAD_DX = 0.058f
 private const val DPAD_DY = 0.095f
 
-private val SPOTS: Map<SlotIcon, Spot> = mapOf(
-    SlotIcon.LEFT_TRIGGER to Spot(0.2f, 0.09f),
-    SlotIcon.LEFT_BUMPER to Spot(0.31f, 0.1f),
-    SlotIcon.RIGHT_BUMPER to Spot(0.69f, 0.1f),
-    SlotIcon.RIGHT_TRIGGER to Spot(0.8f, 0.09f),
-    SlotIcon.VIEW to Spot(0.435f, 0.36f, small = true),
-    SlotIcon.MENU to Spot(0.565f, 0.36f, small = true),
-    SlotIcon.LEFT_STICK_CLICK to Spot(LEFT_STICK.x, LEFT_STICK.y),
-    SlotIcon.LEFT_STICK_UP to Spot(LEFT_STICK.x, LEFT_STICK.y - STICK_DY, small = true),
-    SlotIcon.LEFT_STICK_DOWN to Spot(LEFT_STICK.x, LEFT_STICK.y + STICK_DY, small = true),
-    SlotIcon.LEFT_STICK_LEFT to Spot(LEFT_STICK.x - STICK_DX, LEFT_STICK.y, small = true),
-    SlotIcon.LEFT_STICK_RIGHT to Spot(LEFT_STICK.x + STICK_DX, LEFT_STICK.y, small = true),
-    SlotIcon.RIGHT_STICK_CLICK to Spot(RIGHT_STICK.x, RIGHT_STICK.y),
-    SlotIcon.RIGHT_STICK_UP to Spot(RIGHT_STICK.x, RIGHT_STICK.y - STICK_DY, small = true),
-    SlotIcon.RIGHT_STICK_DOWN to Spot(RIGHT_STICK.x, RIGHT_STICK.y + STICK_DY, small = true),
-    SlotIcon.RIGHT_STICK_LEFT to Spot(RIGHT_STICK.x - STICK_DX, RIGHT_STICK.y, small = true),
-    SlotIcon.RIGHT_STICK_RIGHT to Spot(RIGHT_STICK.x + STICK_DX, RIGHT_STICK.y, small = true),
-    SlotIcon.DPAD_UP to Spot(DPAD.x, DPAD.y - DPAD_DY),
-    SlotIcon.DPAD_DOWN to Spot(DPAD.x, DPAD.y + DPAD_DY),
-    SlotIcon.DPAD_LEFT to Spot(DPAD.x - DPAD_DX, DPAD.y),
-    SlotIcon.DPAD_RIGHT to Spot(DPAD.x + DPAD_DX, DPAD.y),
-    SlotIcon.Y to Spot(FACE.x, FACE.y - FACE_DY),
-    SlotIcon.A to Spot(FACE.x, FACE.y + FACE_DY),
-    SlotIcon.X to Spot(FACE.x - FACE_DX, FACE.y),
-    SlotIcon.B to Spot(FACE.x + FACE_DX, FACE.y),
-)
+private val SPOTS: Map<SlotIcon, Spot> =
+    mapOf(
+        SlotIcon.LEFT_TRIGGER to Spot(0.2f, 0.09f),
+        SlotIcon.LEFT_BUMPER to Spot(0.31f, 0.1f),
+        SlotIcon.RIGHT_BUMPER to Spot(0.69f, 0.1f),
+        SlotIcon.RIGHT_TRIGGER to Spot(0.8f, 0.09f),
+        SlotIcon.VIEW to Spot(0.435f, 0.36f, small = true),
+        SlotIcon.MENU to Spot(0.565f, 0.36f, small = true),
+        SlotIcon.LEFT_STICK_CLICK to Spot(LEFT_STICK.x, LEFT_STICK.y),
+        SlotIcon.LEFT_STICK_UP to Spot(LEFT_STICK.x, LEFT_STICK.y - STICK_DY, small = true),
+        SlotIcon.LEFT_STICK_DOWN to Spot(LEFT_STICK.x, LEFT_STICK.y + STICK_DY, small = true),
+        SlotIcon.LEFT_STICK_LEFT to Spot(LEFT_STICK.x - STICK_DX, LEFT_STICK.y, small = true),
+        SlotIcon.LEFT_STICK_RIGHT to Spot(LEFT_STICK.x + STICK_DX, LEFT_STICK.y, small = true),
+        SlotIcon.RIGHT_STICK_CLICK to Spot(RIGHT_STICK.x, RIGHT_STICK.y),
+        SlotIcon.RIGHT_STICK_UP to Spot(RIGHT_STICK.x, RIGHT_STICK.y - STICK_DY, small = true),
+        SlotIcon.RIGHT_STICK_DOWN to Spot(RIGHT_STICK.x, RIGHT_STICK.y + STICK_DY, small = true),
+        SlotIcon.RIGHT_STICK_LEFT to Spot(RIGHT_STICK.x - STICK_DX, RIGHT_STICK.y, small = true),
+        SlotIcon.RIGHT_STICK_RIGHT to Spot(RIGHT_STICK.x + STICK_DX, RIGHT_STICK.y, small = true),
+        SlotIcon.DPAD_UP to Spot(DPAD.x, DPAD.y - DPAD_DY),
+        SlotIcon.DPAD_DOWN to Spot(DPAD.x, DPAD.y + DPAD_DY),
+        SlotIcon.DPAD_LEFT to Spot(DPAD.x - DPAD_DX, DPAD.y),
+        SlotIcon.DPAD_RIGHT to Spot(DPAD.x + DPAD_DX, DPAD.y),
+        SlotIcon.Y to Spot(FACE.x, FACE.y - FACE_DY),
+        SlotIcon.A to Spot(FACE.x, FACE.y + FACE_DY),
+        SlotIcon.X to Spot(FACE.x - FACE_DX, FACE.y),
+        SlotIcon.B to Spot(FACE.x + FACE_DX, FACE.y),
+    )
 
 /** How one control on the drawn pad should look right now. */
 internal enum class SpotState { IDLE, LIT, PROMPT, DIMMED }
@@ -123,41 +129,49 @@ internal fun PadDiagram(
 /** The silhouette: shoulders, body, grips, and the wells the sticks and pads sit in. */
 @Composable
 private fun PadBody(modifier: Modifier) {
+    val raised = MaterialTheme.colorScheme.surfaceVariant
+    val surface = MaterialTheme.colorScheme.surface
+    val outline = MaterialTheme.colorScheme.outline
+    val well = MaterialTheme.colorScheme.background.copy(alpha = 0.7f)
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        fun p(x: Float, y: Float) = Offset(w * x, h * y)
+
+        fun p(
+            x: Float,
+            y: Float,
+        ) = Offset(w * x, h * y)
 
         // Shoulders sit behind the body, so only their top edge shows.
         listOf(0.14f, 0.62f).forEach { x ->
             drawRoundRect(
-                color = Palette.surfaceRaised,
+                color = raised,
                 topLeft = p(x, 0.03f),
                 size = Size(w * 0.24f, h * 0.2f),
                 cornerRadius = CornerRadius(w * 0.03f),
             )
         }
 
-        val body = Path().apply {
-            moveTo(w * 0.22f, h * 0.15f)
-            lineTo(w * 0.78f, h * 0.15f)
-            cubicTo(w * 0.93f, h * 0.15f, w * 0.99f, h * 0.42f, w * 0.99f, h * 0.66f)
-            cubicTo(w * 0.99f, h * 0.92f, w * 0.93f, h * 0.99f, w * 0.86f, h * 0.99f)
-            cubicTo(w * 0.79f, h * 0.99f, w * 0.75f, h * 0.90f, w * 0.69f, h * 0.86f)
-            cubicTo(w * 0.61f, h * 0.81f, w * 0.39f, h * 0.81f, w * 0.31f, h * 0.86f)
-            cubicTo(w * 0.25f, h * 0.90f, w * 0.21f, h * 0.99f, w * 0.14f, h * 0.99f)
-            cubicTo(w * 0.07f, h * 0.99f, w * 0.01f, h * 0.92f, w * 0.01f, h * 0.66f)
-            cubicTo(w * 0.01f, h * 0.42f, w * 0.07f, h * 0.15f, w * 0.22f, h * 0.15f)
-            close()
-        }
+        val body =
+            Path().apply {
+                moveTo(w * 0.22f, h * 0.15f)
+                lineTo(w * 0.78f, h * 0.15f)
+                cubicTo(w * 0.93f, h * 0.15f, w * 0.99f, h * 0.42f, w * 0.99f, h * 0.66f)
+                cubicTo(w * 0.99f, h * 0.92f, w * 0.93f, h * 0.99f, w * 0.86f, h * 0.99f)
+                cubicTo(w * 0.79f, h * 0.99f, w * 0.75f, h * 0.90f, w * 0.69f, h * 0.86f)
+                cubicTo(w * 0.61f, h * 0.81f, w * 0.39f, h * 0.81f, w * 0.31f, h * 0.86f)
+                cubicTo(w * 0.25f, h * 0.90f, w * 0.21f, h * 0.99f, w * 0.14f, h * 0.99f)
+                cubicTo(w * 0.07f, h * 0.99f, w * 0.01f, h * 0.92f, w * 0.01f, h * 0.66f)
+                cubicTo(w * 0.01f, h * 0.42f, w * 0.07f, h * 0.15f, w * 0.22f, h * 0.15f)
+                close()
+            }
         drawPath(
             body,
-            brush = Brush.verticalGradient(listOf(Palette.surfaceRaised, Palette.surface), startY = h * 0.15f, endY = h),
+            brush = Brush.verticalGradient(listOf(raised, surface), startY = h * 0.15f, endY = h),
         )
-        drawPath(body, color = Palette.border, style = Stroke(width = 1.5.dp.toPx()))
+        drawPath(body, color = outline, style = Stroke(width = 1.5.dp.toPx()))
 
         // Wells: where the sticks travel and the D-pad and face buttons sit.
-        val well = Palette.screen.copy(alpha = 0.7f)
         drawCircle(well, radius = w * 0.105f, center = p(LEFT_STICK.x, LEFT_STICK.y))
         drawCircle(well, radius = w * 0.105f, center = p(RIGHT_STICK.x, RIGHT_STICK.y))
         drawCircle(well, radius = w * 0.088f, center = p(DPAD.x, DPAD.y))
@@ -174,72 +188,77 @@ private fun PadControl(
     size: Dp,
     modifier: Modifier,
 ) {
-
     // The prompt breathes so the eye finds it; nothing else on this screen moves on its own.
-    val pulse = if (state == SpotState.PROMPT) {
-        val transition = rememberInfiniteTransition(label = "prompt")
-        transition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-            label = "prompt-alpha",
-        ).value
-    } else {
-        0f
-    }
+    val pulse =
+        if (state == SpotState.PROMPT) {
+            val transition = rememberInfiniteTransition(label = "prompt")
+            transition
+                .animateFloat(
+                    initialValue = 0.35f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+                    label = "prompt-alpha",
+                ).value
+        } else {
+            0f
+        }
     val fill by animateColorAsState(
         when (state) {
-            SpotState.LIT -> Palette.accent.copy(alpha = 0.32f)
-            SpotState.PROMPT -> Palette.accent.copy(alpha = 0.18f)
-            else -> if (selected) Palette.focusBg else Color.Transparent
+            SpotState.LIT -> MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+            SpotState.PROMPT -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+            else -> if (selected) MaterialTheme.dockColors.focusBg else Color.Transparent
         },
         animationSpec = tween(if (state == SpotState.LIT) 40 else 160),
         label = "control-fill",
     )
 
+    val accent = MaterialTheme.colorScheme.primary
     Box(
-        modifier = modifier
-            .size(size)
-            .alpha(if (state == SpotState.DIMMED) 0.3f else 1f)
-            .drawBehind {
-                if (state == SpotState.LIT) {
-                    drawCircle(
-                        Brush.radialGradient(
-                            listOf(Palette.accent.copy(alpha = 0.45f), Color.Transparent),
-                            center = center,
+        modifier =
+            modifier
+                .size(size)
+                .alpha(if (state == SpotState.DIMMED) 0.3f else 1f)
+                .drawBehind {
+                    if (state == SpotState.LIT) {
+                        drawCircle(
+                            Brush.radialGradient(
+                                listOf(accent.copy(alpha = 0.45f), Color.Transparent),
+                                center = center,
+                                radius = this.size.minDimension * 0.95f,
+                            ),
                             radius = this.size.minDimension * 0.95f,
-                        ),
-                        radius = this.size.minDimension * 0.95f,
-                    )
-                }
-                if (state == SpotState.PROMPT) {
-                    drawCircle(
-                        Palette.accent.copy(alpha = pulse),
-                        radius = this.size.minDimension * 0.62f,
-                        style = Stroke(width = 3.dp.toPx()),
-                    )
-                }
-            },
+                        )
+                    }
+                    if (state == SpotState.PROMPT) {
+                        drawCircle(
+                            accent.copy(alpha = pulse),
+                            radius = this.size.minDimension * 0.62f,
+                            style = Stroke(width = 3.dp.toPx()),
+                        )
+                    }
+                },
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape)
-                .background(fill)
-                .border(
-                    width = if (selected) 2.dp else 0.dp,
-                    color = if (selected) Palette.focus else Color.Transparent,
-                    shape = CircleShape,
-                ),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(fill)
+                    .border(
+                        width = if (selected) 2.dp else 0.dp,
+                        color = if (selected) MaterialTheme.dockColors.focus else Color.Transparent,
+                        shape = CircleShape,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 glyphFor(icon),
-                color = when (state) {
-                    SpotState.LIT, SpotState.PROMPT -> Palette.textPrimary
-                    else -> printedColour(icon)
-                },
+                color =
+                    when (state) {
+                        SpotState.LIT, SpotState.PROMPT -> MaterialTheme.colorScheme.onSurface
+                        else -> printedColour(icon)
+                    },
                 fontFamily = promptFontFamily(),
                 fontSize = (size.value * 0.74f).sp,
             )
@@ -250,7 +269,7 @@ private fun PadControl(
                     .align(Alignment.TopEnd)
                     .size(size * 0.24f)
                     .clip(RoundedCornerShape(50))
-                    .background(Palette.custom),
+                    .background(MaterialTheme.dockColors.custom),
             )
         }
     }

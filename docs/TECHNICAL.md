@@ -20,9 +20,22 @@ view-model factories take it from there and pass it through constructors; compos
 it. Restore stock, Reset and the daemon lock they share with the supervisor tick are use cases in
 `domain/usecase`.
 
-The rail rewrite left large Compose files: `AppPanes.kt`, `ControllersScreen.kt`, and
-`SetupWizardScreen.kt`. Slot labels and Controllers name backfill live in pure helpers so they
-can be tested on the JVM.
+Each rail pane has its own file (`DockPane.kt`, `SettingsPane.kt`, …); Help is split into the
+navigation in `HelpPane.kt`, shared parts in `HelpParts.kt`, and one file per topic group.
+`ControllersScreen.kt` and `SetupWizardScreen.kt` are still large. Slot labels and Controllers
+name backfill live in pure helpers so they can be tested on the JVM.
+
+Colours come from `MaterialTheme.colorScheme`, plus `MaterialTheme.dockColors` for the status and
+focus tokens Material has no slot for; only `ui/theme/Theme.kt` sees the raw palette. Gamepad
+plumbing between `MainActivity` and composables (right-stick scroll, window focus, pad presses)
+goes through `LocalGamepadBridge`. View models are built with `viewModelFactory` and take their
+dispatchers as constructor parameters so tests can swap them.
+
+`PanePreviews.kt` holds `@Preview`s of the main panes. `PaneScreenshotTest` renders them with
+Roborazzi under Robolectric native graphics at 640×360 mdpi; the goldens live in
+`android/app/src/test/screenshots/`. `./gradlew test` only renders them;
+`./gradlew :app:recordRoborazziDebug` rewrites the goldens and `:app:verifyRoborazziDebug` compares.
+CI runs the compare in the non-blocking job because the goldens are recorded on macOS.
 
 The mirroring itself is a small native C binary, [`input_mirror.c`](../android/app/src/main/native/input_mirror.c),
 shipped as an app asset:

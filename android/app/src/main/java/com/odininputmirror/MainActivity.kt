@@ -17,29 +17,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.ui.GamepadBridge
+import com.odininputmirror.ui.LocalGamepadBridge
 import com.odininputmirror.ui.MirrorScreen
 import com.odininputmirror.ui.MirrorViewModel
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
-    // The Compose screen registers how to scroll itself; the right stick feeds it pixel deltas.
-    var scrollConsumer: ((Float) -> Unit)? = null
-
-    // The Compose screen registers how to anchor gamepad focus. We invoke it once the window gains
-    // focus because FocusRequester.requestFocus() silently no-ops while the window is unfocused —
-    // which is why focus never landed on launch until a button press handed it out by default.
-    var onWindowFocused: (() -> Unit)? = null
-
-    // The Controllers screen registers to learn which pad a button or D-pad press came from. Called on
-    // the main thread for the first event of each press; the event is still handled as usual.
-    var padPressListener: ((InputDevice) -> Unit)? = null
-
-    // True while a text field holds focus / soft keyboard — window-focus re-anchor must not steal it.
-    @Volatile
-    var suppressFocusAnchor: Boolean = false
+    private val gamepad = GamepadBridge()
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -48,7 +37,7 @@ class MainActivity : ComponentActivity() {
         object : Runnable {
             override fun run() {
                 if (abs(stickY) >= STICK_DEADZONE) {
-                    scrollConsumer?.invoke(stickY * SCROLL_SPEED_PX)
+                    gamepad.scrollConsumer?.invoke(stickY * SCROLL_SPEED_PX)
                     handler.postDelayed(this, SCROLL_FRAME_MS)
                 }
             }
@@ -101,9 +90,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestStartupPermissionsIfNeeded()
         setContent {
-            DockDoctorTheme {
-                val vm: MirrorViewModel = viewModel(factory = MirrorViewModel.factory(applicationContext))
-                MirrorScreen(viewModel = vm)
+            CompositionLocalProvider(LocalGamepadBridge provides gamepad) {
+                DockDoctorTheme {
+                    val vm: MirrorViewModel = viewModel(factory = MirrorViewModel.factory)
+                    MirrorScreen(viewModel = vm)
+                }
             }
         }
         installActivationKeyGuard()
@@ -139,7 +130,7 @@ class MainActivity : ComponentActivity() {
     ) : Window.Callback by delegate {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isFromPad(event)) {
-                event.device?.let { padPressListener?.invoke(it) }
+                event.device?.let { gamepad.padPressListener?.invoke(it) }
             }
             if (event.action == KeyEvent.ACTION_UP &&
                 SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed &&
@@ -173,7 +164,7 @@ class MainActivity : ComponentActivity() {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
             // While a text field owns focus / IME, do not inject D-pad focus walks or free-scroll —
             // those steal the caret and dismiss editing on Retroid. Scroll still works via touch.
-            if (suppressFocusAnchor) return true
+            if (gamepad.suppressFocusAnchor) return true
             // Drop stick/hat noise right after a pad disappears (same window as activation guard).
             if (SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed) return true
             handleStickScroll(event.getAxisValue(MotionEvent.AXIS_RZ))
@@ -217,7 +208,7 @@ class MainActivity : ComponentActivity() {
         handler.removeCallbacks(hatRepeat)
         hatDirection = direction
         if (direction != 0) {
-            event.device?.let { padPressListener?.invoke(it) }
+            event.device?.let { gamepad.padPressListener?.invoke(it) }
             sendDpadTap(direction)
             handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
         }
@@ -240,7 +231,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !suppressFocusAnchor) onWindowFocused?.invoke()
+        if (hasFocus && !gamepad.suppressFocusAnchor) gamepad.onWindowFocused?.invoke()
     }
 
     override fun onPause() {

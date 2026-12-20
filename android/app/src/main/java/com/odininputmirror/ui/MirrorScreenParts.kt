@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,18 +36,21 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.odininputmirror.ui.theme.Palette
+import com.odininputmirror.ui.theme.dockColors
 
 @Composable
-internal fun SectionHeader(title: String, description: String? = null) {
+internal fun SectionHeader(
+    title: String,
+    description: String? = null,
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(title, color = Palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         if (description != null) {
             Spacer(Modifier.height(2.dp))
             // Default Compose lineHeight is ~1.5× and looks like two unrelated lines when copy wraps.
             Text(
                 description,
-                color = Palette.textMuted,
+                color = MaterialTheme.dockColors.textMuted,
                 fontSize = 12.sp,
                 lineHeight = 15.sp,
             )
@@ -73,34 +77,38 @@ internal fun DockStatusCard(
     val textMeasurer = rememberTextMeasurer()
     val titleStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     // Title column = widest title so badges share one start edge without a fixed guess.
-    val titleColWidth = remember(items, textMeasurer, density) {
-        if (items.isEmpty()) {
-            0.dp
-        } else {
-            with(density) {
-                // Slack covers measurer undershoot + italic/descender ink overhang (Display's y).
-                items.maxOf { item ->
-                    textMeasurer.measure(text = item.title, style = titleStyle).size.width
-                }.toDp() + 10.dp
+    val titleColWidth =
+        remember(items, textMeasurer, density) {
+            if (items.isEmpty()) {
+                0.dp
+            } else {
+                with(density) {
+                    // Slack covers measurer undershoot + italic/descender ink overhang (Display's y).
+                    items
+                        .maxOf { item ->
+                            textMeasurer.measure(text = item.title, style = titleStyle).size.width
+                        }.toDp() + 10.dp
+                }
             }
         }
-    }
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Palette.surface)
-            .border(1.dp, Palette.border, shape)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items.forEach { item ->
-            val (toneColor, toneSoft) = when (item.tone) {
-                StatusTone.Good -> Palette.statusGood to Palette.statusGoodSoft
-                StatusTone.Wait -> Palette.statusWait to Palette.statusWaitSoft
-                StatusTone.Bad -> Palette.statusBad to Palette.statusBadSoft
-                StatusTone.Off -> Palette.statusOff to Palette.statusOffSoft
-            }
+            val (toneColor, toneSoft) =
+                when (item.tone) {
+                    StatusTone.Good -> MaterialTheme.dockColors.statusGood to MaterialTheme.dockColors.statusGoodSoft
+                    StatusTone.Wait -> MaterialTheme.dockColors.statusWait to MaterialTheme.dockColors.statusWaitSoft
+                    StatusTone.Bad -> MaterialTheme.dockColors.statusBad to MaterialTheme.dockColors.statusBadSoft
+                    StatusTone.Off -> MaterialTheme.dockColors.statusOff to MaterialTheme.dockColors.statusOffSoft
+                }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -108,7 +116,7 @@ internal fun DockStatusCard(
             ) {
                 Text(
                     item.title,
-                    color = Palette.textSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -123,11 +131,12 @@ internal fun DockStatusCard(
                     lineHeight = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(toneSoft.copy(alpha = 0.55f))
-                        .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(toneSoft.copy(alpha = 0.55f))
+                            .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
         }
@@ -148,34 +157,33 @@ internal fun SettingRow(
     val shape = RoundedCornerShape(14.dp)
     // Always focusable so D-pad can walk greyed rows (e.g. Extras children when master is off).
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 74.dp)
-            .clip(shape)
-            .background(if (focused) Palette.focusBg else Palette.surface)
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Palette.focus else Palette.border,
-                shape = shape,
-            )
-            .clickable(interactionSource = interaction, indication = null) {
-                if (enabled) onCheckedChange(!checked)
-            }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 74.dp)
+                .clip(shape)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surface)
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
+                    shape = shape,
+                ).clickable(interactionSource = interaction, indication = null) {
+                    if (enabled) onCheckedChange(!checked)
+                }.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
             Text(
                 title,
-                color = if (enabled) Palette.textPrimary else Palette.textMuted,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.dockColors.textMuted,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 description,
-                color = if (enabled) Palette.textSecondary else Palette.textMuted,
+                color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.dockColors.textMuted,
                 fontSize = 12.sp,
                 lineHeight = 15.sp,
             )
@@ -194,20 +202,26 @@ internal fun ActionRow(
 ) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 74.dp)
-            .clip(shape)
-            .background(Palette.surface)
-            .border(1.dp, Palette.border, shape)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 74.dp)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = Palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                title,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
             Spacer(Modifier.height(2.dp))
-            Text(description, color = Palette.textSecondary, fontSize = 12.sp, lineHeight = 15.sp)
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 15.sp)
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -231,49 +245,50 @@ internal fun RowAction(
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(10.dp)
     val canClick = enabled && !loading
-    val bg = when {
-        !canClick && !loading -> Palette.surfaceRaised
-        danger -> Palette.dangerSoft
-        accent -> Palette.accentSoft
-        else -> Palette.surfaceRaised
-    }
+    val bg =
+        when {
+            !canClick && !loading -> MaterialTheme.colorScheme.surfaceVariant
+            danger -> MaterialTheme.colorScheme.errorContainer
+            accent -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        }
     Box(
-        modifier = Modifier
-            .widthIn(min = 72.dp)
-            .heightIn(min = 40.dp)
-            .clip(shape)
-            .background(if (focused) Palette.focusBg else bg)
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Palette.focus else Palette.border,
-                shape = shape,
-            )
-            .clickable(interactionSource = interaction, indication = null, enabled = canClick) { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier =
+            Modifier
+                .widthIn(min = 72.dp)
+                .heightIn(min = 40.dp)
+                .clip(shape)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else bg)
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
+                    shape = shape,
+                ).clickable(interactionSource = interaction, indication = null, enabled = canClick) { onClick() }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         // Keep label in composition (invisible) so width stays stable while the spinner shows.
         Text(
             label,
-            color = when {
-                loading -> Color.Transparent
-                !enabled -> Palette.textMuted
-                danger -> Palette.danger
-                else -> Palette.textPrimary
-            },
+            color =
+                when {
+                    loading -> Color.Transparent
+                    !enabled -> MaterialTheme.dockColors.textMuted
+                    danger -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
         )
         if (loading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
-                color = Palette.accent,
+                color = MaterialTheme.colorScheme.primary,
                 strokeWidth = 2.dp,
             )
         }
     }
 }
-
 
 @Composable
 internal fun SettingsButton(
@@ -286,19 +301,19 @@ internal fun SettingsButton(
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(10.dp)
     Box(
-        modifier = modifier
-            .heightIn(min = 44.dp)
-            .clip(shape)
-            .background(if (focused) Palette.focusBg else background)
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Palette.focus else Palette.border,
-                shape = shape,
-            )
-            .clickable(interactionSource = interaction, indication = null) { onClick() }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            modifier
+                .heightIn(min = 44.dp)
+                .clip(shape)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else background)
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
+                    shape = shape,
+                ).clickable(interactionSource = interaction, indication = null) { onClick() }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }

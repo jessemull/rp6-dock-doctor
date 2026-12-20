@@ -45,6 +45,7 @@ First release of the RP6 Dock Doctor fork.
 - Debug builds install as `com.jessemull.rp6dockdoctor.debug` ("RP6 Dock Doctor Debug"), beside a release. `scripts/device-check.sh` checks that id by default.
 - The supervisor is started by the activity, the boot and update broadcasts, and the Quick Settings tile, no longer from the application's start, where a background start was refused.
 - Backups and device-to-device transfers exclude all of the app's data.
+- UI code: one file per pane, colours from Material theme tokens, gamepad plumbing through a `CompositionLocal` instead of the activity, view-model factories built with `viewModelFactory` and injected dispatchers, and `@Preview`s plus Roborazzi screenshot tests of the main panes.
 
 ### Fixed
 

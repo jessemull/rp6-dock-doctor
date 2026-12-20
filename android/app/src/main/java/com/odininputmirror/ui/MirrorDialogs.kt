@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,7 +36,7 @@ import androidx.compose.ui.window.Dialog
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.selectExternalController
-import com.odininputmirror.ui.theme.Palette
+import com.odininputmirror.ui.theme.dockColors
 
 // The two modal surfaces of the mirror screen: the dead end for an unsupported device, and the
 // picker for telling the app which pad is the built-in one when it cannot tell.
@@ -50,7 +51,7 @@ internal fun UnsupportedDeviceDialog(status: PrivilegedServiceStatus) {
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color(0xFF1A2230))
-                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                     .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
             val title =
@@ -59,13 +60,13 @@ internal fun UnsupportedDeviceDialog(status: PrivilegedServiceStatus) {
                     PrivilegedServiceStatus.Unresponsive -> "Service Not Responding"
                     else -> "Unsupported Device"
                 }
-            Text(title, color = Palette.danger, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            Text(title, color = MaterialTheme.colorScheme.error, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(12.dp))
             // "Your device doesn't have it" is plainly wrong on hardware that ships the service, so
             // each reason gets its own words.
             Text(
                 status.userMessage(),
-                color = Palette.textSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
             )
         }
@@ -85,12 +86,12 @@ internal fun SettingsTooNewDialog(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color(0xFF1A2230))
-                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                     .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
             Text(
                 "Settings From A Newer Version",
-                color = Palette.danger,
+                color = MaterialTheme.colorScheme.error,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
@@ -100,7 +101,7 @@ internal fun SettingsTooNewDialog(
                     "safely. Forwarding and dock extras are off. Reinstall the newer version, or reset to " +
                     "start over here: forwarding stops, dock extras are restored, and settings, controller " +
                     "slots and mappings go back to defaults. Forwarding stays off until you turn it on.",
-                color = Palette.textSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
             )
             Spacer(Modifier.height(18.dp))
@@ -109,7 +110,7 @@ internal fun SettingsTooNewDialog(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Palette.danger)
+                        .background(MaterialTheme.colorScheme.error)
                         .clickable(enabled = !busy, onClick = onReset)
                         .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center,
@@ -151,10 +152,15 @@ internal fun ControllerPicker(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color(0xFF1A2230))
-                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                     .padding(horizontal = 24.dp, vertical = 20.dp),
         ) {
-            Text(title, color = Palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                title,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
             Spacer(Modifier.height(14.dp))
             Column(
                 modifier =
@@ -166,7 +172,7 @@ internal fun ControllerPicker(
                 if (devices.isEmpty()) {
                     Text(
                         emptyMessage,
-                        color = Palette.textSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
@@ -207,7 +213,7 @@ internal fun PickerOption(
                 .fillMaxWidth()
                 .heightIn(min = 58.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(if (focused) Palette.focusBg else Color.Transparent)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else Color.Transparent)
                 .clickable(interactionSource = interaction, indication = null) { onClick() }
                 .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -217,17 +223,17 @@ internal fun PickerOption(
                 Modifier
                     .size(20.dp)
                     .clip(CircleShape)
-                    .border(2.dp, if (selected) Palette.accent else Color(0xFF5B6175), CircleShape),
+                    .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color(0xFF5B6175), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {
-                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(Palette.accent))
+                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
             }
         }
         Spacer(Modifier.width(12.dp))
         Text(
             name,
-            color = Palette.textPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,

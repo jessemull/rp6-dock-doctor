@@ -217,7 +217,7 @@ jobs:
         run: ./gradlew lint :domain:lint --no-daemon
 
   kotlin-insights:
-    name: Detekt and Kover (non-blocking)
+    name: Detekt, Kover and screenshots (non-blocking)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     continue-on-error: true
@@ -258,6 +258,22 @@ jobs:
         with:
           name: kover-xml
           path: android/app/build/reports/kover/
+          if-no-files-found: ignore
+
+      - name: Verify pane screenshots
+        # Goldens are recorded on macOS; Linux font rendering can differ, so a diff is a prompt
+        # to look at the uploaded images, not a failure.
+        if: always()
+        working-directory: android
+        run: ./gradlew :app:verifyRoborazziDebug --no-daemon
+
+      - name: Upload screenshot diffs
+        if: always()
+        # actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: roborazzi-diffs
+          path: android/app/build/outputs/roborazzi/
           if-no-files-found: ignore
 
   release-build:
