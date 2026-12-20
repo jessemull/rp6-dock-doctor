@@ -14,7 +14,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
-import com.odininputmirror.data.AndroidMirrorSettingsRepository
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BondedGamepadReconnecter
 import com.odininputmirror.data.InputMirrorGraph
@@ -278,8 +277,6 @@ class InputMirrorSupervisorService : Service() {
         // Without the PServerBinder service there is nothing to drive. Established HERE, on the
         // worker, because the probe blocks on a binder transact — the startup paths used to ask on
         // the main thread before starting us at all.
-        (graph.settingsRepository as? AndroidMirrorSettingsRepository)?.persistMigrations()
-
         if (!graph.isSupportedDevice) {
             // Stand down completely rather than idling. A stopped worker behind a live foreground
             // service would pin an ongoing notification the user cannot swipe away, saying only that
@@ -350,6 +347,26 @@ class InputMirrorSupervisorService : Service() {
                                     emptyList()
                                 }
                     }
+                val runtime = graph.runtimeRepository.getRuntime()
+                if (!graph.settingsRepository.isSchemaSupported()) {
+                    // Settings from a newer version mean nothing reliable to this one: no allowlist,
+                    // no extras, no mirror — only putting back what is running, until the user resets.
+                    logDecision("SettingsTooNew")
+                    val runningNow = graph.processRepository.isRunning()
+                    if (runningNow || runtime.expectedRunning) stopMirror("settings from a newer version")
+                    publishSnapshot(
+                        settings,
+                        dockActive,
+                        allDevices,
+                        graph.processRepository.isRunning(),
+                        currentPadMode,
+                    )
+                    startGate.reset()
+                    updateSupervisorState(SupervisorState.SettingsTooNew)
+                    sleepMs = SUPERVISOR_IDLE_INTERVAL_MS
+                    MirrorStateStore.awaitNextTick(sleepMs)
+                    continue
+                }
                 val configuredPadIds =
                     bounceAllowlistIds(
                         settings.controllerSlotIds,
@@ -413,7 +430,7 @@ class InputMirrorSupervisorService : Service() {
                             autoEnabled = activeSettings.autoMirrorEnabled,
                         )
                     var runningNow = mirrorRunning
-                    if (mirrorRunning || activeSettings.expectedRunning) {
+                    if (mirrorRunning || runtime.expectedRunning) {
                         stopMirror("master switch off")
                         runningNow = graph.processRepository.isRunning()
                     }
@@ -476,7 +493,7 @@ class InputMirrorSupervisorService : Service() {
                 if (!activeSettings.autoMirrorEnabled && activeSettings.manualModeOverride == null) {
                     logDecision("AutoMirrorDisabled")
                     var runningNow = mirrorRunning
-                    if (mirrorRunning || activeSettings.expectedRunning) {
+                    if (mirrorRunning || runtime.expectedRunning) {
                         stopMirror("automatic mirror off")
                         runningNow = graph.processRepository.isRunning()
                         publishSnapshot(
@@ -500,7 +517,7 @@ class InputMirrorSupervisorService : Service() {
                 if (padMode != PadMode.TvPad) {
                     logDecision("PadMode:$padMode")
                     var runningNow = mirrorRunning
-                    if (mirrorRunning || activeSettings.expectedRunning) {
+                    if (mirrorRunning || runtime.expectedRunning) {
                         stopMirror("leaving TV pad mode")
                         runningNow = graph.processRepository.isRunning()
                         publishSnapshot(
@@ -531,7 +548,7 @@ class InputMirrorSupervisorService : Service() {
                     )
                 if (protocolVerdict == DaemonProtocolGuard.Verdict.Hold) {
                     logDecision("DaemonIncompatible")
-                    if (mirrorRunning || activeSettings.expectedRunning) {
+                    if (mirrorRunning || runtime.expectedRunning) {
                         AppLog.w(TAG, "The bundled daemon reports another protocol; stopping it and holding")
                         stopMirror("daemon protocol mismatch")
                     }
@@ -557,6 +574,7 @@ class InputMirrorSupervisorService : Service() {
                         dockActive = dockActive,
                         devices = devices,
                         settings = activeSettings,
+                        runtime = runtime,
                         mirrorRunning = mirrorRunning,
                         restartAllowed = startGate.isLaunchAllowed(now, mirrorRunning),
                         appliedGeneration =
@@ -587,7 +605,7 @@ class InputMirrorSupervisorService : Service() {
                 var liveSettingsStoppedMirror = false
                 when (decision) {
                     AutoMirrorDecision.StopForDock -> {
-                        if (mirrorRunning || settings.expectedRunning) {
+                        if (mirrorRunning || runtime.expectedRunning) {
                             stopMirror("dock disconnected")
                         }
                         // No gate reset here: a dock that flickers would otherwise earn a fresh,
@@ -631,7 +649,7 @@ class InputMirrorSupervisorService : Service() {
                                     runCatching {
                                         graph.processRepository.applyLiveSettings(
                                             settings,
-                                            mappingFor(devices, settings.source),
+                                            mappingFor(devices, runtime.source),
                                         )
                                     }.onFailure { deliveryError = it }.getOrDefault(false)
                                 if (!delivered) {
@@ -831,16 +849,17 @@ class InputMirrorSupervisorService : Service() {
         mirrorRunning: Boolean,
         padMode: PadMode,
     ) {
+        val runtime = graph.runtimeRepository.getRuntime()
         MirrorStateStore.publish(
             devices = devices,
             status =
                 MirrorStatus(
                     running = mirrorRunning,
-                    expectedRunning = settings.expectedRunning,
-                    source = settings.source,
-                    target = settings.target,
-                    sourceGuid = settings.sourceGuid,
-                    targetGuid = settings.targetGuid,
+                    expectedRunning = runtime.expectedRunning,
+                    source = runtime.source,
+                    target = runtime.target,
+                    sourceGuid = runtime.sourceGuid,
+                    targetGuid = runtime.targetGuid,
                     homeAsBack = settings.homeAsBack,
                     comboHoldKillApp = settings.comboHoldKillApp,
                     virtualMouse = settings.virtualMouse,
@@ -855,10 +874,11 @@ class InputMirrorSupervisorService : Service() {
                     controllerSlotIds = settings.controllerSlotIds,
                     padMode = padMode.name,
                     manualModeOverride = settings.manualModeOverride?.name,
-                    slotSummary = buildSlotSummary(devices, settings),
+                    slotSummary = buildSlotSummary(devices, settings, runtime.startedExtraPads),
                     hookEventLog = HookEventLog.snapshot(),
                     masterEnabled = settings.masterEnabled,
                     daemonIncompatible = protocolGuard.isHolding,
+                    settingsTooNew = !graph.settingsRepository.isSchemaSupported(),
                 ),
         )
     }
@@ -1127,6 +1147,7 @@ class InputMirrorSupervisorService : Service() {
         ),
         Error("Forwarding error — open the app and share diagnostics"),
         DaemonIncompatible("Forwarding is off: this build's daemon does not match the app — reinstall it"),
+        SettingsTooNew("Forwarding is off: settings are from a newer version — open the app to reset them"),
     }
 
     companion object {

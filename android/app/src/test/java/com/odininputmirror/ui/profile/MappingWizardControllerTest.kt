@@ -8,6 +8,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.TargetTraits
@@ -18,6 +19,7 @@ import com.odininputmirror.domain.profile.SdlSource
 import com.odininputmirror.domain.profile.UserProfile
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
+import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.repository.ProfileRepository
 import kotlinx.coroutines.CoroutineScope
@@ -334,6 +336,7 @@ class MappingWizardControllerTest {
                     devices = FakeDevices(traits = null, read = null),
                     process = FakeProcess(),
                     settings = FakeSettings(),
+                    runtime = FakeRuntime(),
                     scope = scope,
                     ioDispatcher = dispatcher,
                     mainDispatcher = dispatcher,
@@ -373,6 +376,7 @@ class MappingWizardControllerTest {
         devices = FakeDevices(odinFallbackTraits(), read),
         process = process,
         settings = settings,
+        runtime = FakeRuntime(),
         scope = scope,
         stepTimeoutMs = stepTimeoutMs,
         ioDispatcher = dispatcher,
@@ -458,10 +462,8 @@ class MappingWizardControllerTest {
         override fun migrationLost(key: MappingKey) = 0
     }
 
-    private class FakeSettings : MirrorSettingsRepository {
-        @Volatile var bumps = 0
-
-        override fun getSettings() = MirrorSettings(source = "/dev/input/event9")
+    private class FakeRuntime : MirrorRuntimeRepository {
+        override fun getRuntime() = MirrorRuntimeState(source = "/dev/input/event9")
 
         override fun saveStarted(
             request: MirrorStartRequest,
@@ -469,6 +471,14 @@ class MappingWizardControllerTest {
         ) = Unit
 
         override fun setExpectedRunning(expectedRunning: Boolean) = Unit
+
+        override fun clear() = Unit
+    }
+
+    private class FakeSettings : MirrorSettingsRepository {
+        @Volatile var bumps = 0
+
+        override fun getSettings() = MirrorSettings()
 
         override fun setHomeAsBackEnabled(enabled: Boolean) = Unit
 

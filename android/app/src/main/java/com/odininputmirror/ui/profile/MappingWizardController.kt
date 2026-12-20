@@ -16,6 +16,7 @@ import com.odininputmirror.domain.profile.remapsFromMapping
 import com.odininputmirror.domain.profile.wizardSteps
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
+import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.repository.ProfileRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -65,6 +66,7 @@ class MappingWizardController(
     private val devices: InputDeviceRepository,
     private val process: MirrorProcessRepository,
     private val settings: MirrorSettingsRepository,
+    private val runtime: MirrorRuntimeRepository,
     private val scope: CoroutineScope,
     /** Called after the profile is written, so whatever displays it can catch up. */
     private val onSaved: () -> Unit = {},
@@ -104,10 +106,11 @@ class MappingWizardController(
         this.key = key
         this.asRemaps = asRemaps
         scope.launch {
-            val (traits, layout) = withContext(ioDispatcher) {
-                val source = settings.getSettings().source
-                devices.targetTraits() to source?.let { runCatching { devices.readNodeLayout(it) }.getOrNull() }
-            }
+            val (traits, layout) =
+                withContext(ioDispatcher) {
+                    val source = runtime.getRuntime().source
+                    devices.targetTraits() to source?.let { runCatching { devices.readNodeLayout(it) }.getOrNull() }
+                }
             if (traits == null || layout == null) {
                 _state.value = WizardUiState(open = true, controllerName = controllerName, blocker = NOT_READABLE)
                 return@launch
@@ -124,13 +127,14 @@ class MappingWizardController(
             }
             wizard = built
             read = layout
-            _state.value = WizardUiState(
-                open = true,
-                controllerName = controllerName,
-                steps = steps,
-                wizard = built.start().copy(index = index),
-                single = only != null,
-            )
+            _state.value =
+                WizardUiState(
+                    open = true,
+                    controllerName = controllerName,
+                    steps = steps,
+                    wizard = built.start().copy(index = index),
+                    single = only != null,
+                )
             listen()
         }
     }
@@ -162,7 +166,10 @@ class MappingWizardController(
                 // database profile into a user one that no database update could ever reach again.
                 if (mapping.entries.isNotEmpty() && finished.changed) {
                     if (remapMode) {
-                        profiles.saveRemaps(profileKey, remapsFromMapping(mapping, layout, padSlots, profiles.remaps(profileKey)))
+                        profiles.saveRemaps(
+                            profileKey,
+                            remapsFromMapping(mapping, layout, padSlots, profiles.remaps(profileKey)),
+                        )
                     } else {
                         profiles.saveUser(profileKey, UserProfile(mapping, layout))
                     }
@@ -219,82 +226,89 @@ class MappingWizardController(
      */
     private fun listen() {
         poller?.cancel()
-        poller = scope.launch(ioDispatcher) {
-            process.clearCaptures()
-            var offset = 0L
-            if (!process.beginCapture(CaptureKind.BUTTON)) {
-                withContext(mainDispatcher) { _state.update { it.copy(blocker = MIRROR_NOT_RUNNING) } }
-                return@launch
-            }
-            var stepStarted = nowMs()
-            while (isActive) {
-                val idle = nowMs() - stepStarted
-                if (idle >= stepTimeoutMs) {
-                    withContext(mainDispatcher) {
-                        // A single mapping ends saving nothing; the full one moves to the next control.
-                        if (_state.value.single) finishLeavingRest() else skip()
-                    }
+        poller =
+            scope.launch(ioDispatcher) {
+                process.clearCaptures()
+                var offset = 0L
+                if (!process.beginCapture(CaptureKind.BUTTON)) {
+                    withContext(mainDispatcher) { _state.update { it.copy(blocker = MIRROR_NOT_RUNNING) } }
                     return@launch
                 }
-                val secondsLeft = ((stepTimeoutMs - idle + 999) / 1000).toInt()
-                if (secondsLeft != _state.value.secondsLeft) {
-                    withContext(mainDispatcher) { _state.update { it.copy(secondsLeft = secondsLeft) } }
-                }
-                val log = process.readCaptures(offset)
-                offset = log.offset
-                // Every result of the read, in order, up to the first one that counts: an echo or a
-                // stick gesture ahead of a real press must not swallow it. What follows a press that
-                // counted is its tail, and the capture is reopened clean below.
-                val built = if (log.results.isEmpty()) null else wizard ?: return@launch
-                val outcome = built?.let { wizard ->
-                    log.results.asSequence()
-                        .map { wizard.accept(_state.value.wizard, it) }
-                        .firstOrNull { it.verdict != WizardVerdict.IGNORED }
-                }
-                if (outcome != null) {
-                    withContext(mainDispatcher) { _state.update { it.copy(wizard = outcome.state) } }
-                    when (outcome.verdict) {
-                        WizardVerdict.ACCEPTED -> {
-                            if (outcome.state.done || _state.value.single) {
-                                withContext(mainDispatcher) { finishLeavingRest() }
-                                return@launch
-                            }
-                            // The daemon latched on this press. Let the control settle before reopening:
-                            // a trigger sends its axis first and its digital button at the end of the
-                            // travel, and that tail would otherwise answer the next step.
-                            withContext(mainDispatcher) { _state.update { it.copy(settling = true) } }
-                            delay(SETTLE_MS)
-                            withContext(mainDispatcher) { _state.update { it.copy(settling = false) } }
-                            if (!reopenCapture()) return@launch
-                            offset = 0L
-                            stepStarted = nowMs()
+                var stepStarted = nowMs()
+                while (isActive) {
+                    val idle = nowMs() - stepStarted
+                    if (idle >= stepTimeoutMs) {
+                        withContext(mainDispatcher) {
+                            // A single mapping ends saving nothing; the full one moves to the next control.
+                            if (_state.value.single) finishLeavingRest() else skip()
                         }
-                        WizardVerdict.REFUSED -> {
-                            // Pressing a control already set this session skips the step: the
-                            // external pad is busy answering prompts and cannot reach a Skip button.
-                            if (!_state.value.single && outcome.repeatOf != null) {
-                                withContext(mainDispatcher) {
-                                    _state.update {
-                                        it.copy(settling = true, settlingSkip = true, wizard = it.wizard.copy(notice = null))
-                                    }
-                                }
-                                delay(SETTLE_MS)
-                                withContext(mainDispatcher) {
-                                    _state.update { it.copy(settling = false, settlingSkip = false) }
-                                    skip()
-                                }
-                                return@launch
-                            }
-                            if (!reopenCapture()) return@launch
-                            offset = 0L
-                            stepStarted = nowMs()
-                        }
-                        WizardVerdict.IGNORED -> Unit
+                        return@launch
                     }
+                    val secondsLeft = ((stepTimeoutMs - idle + 999) / 1000).toInt()
+                    if (secondsLeft != _state.value.secondsLeft) {
+                        withContext(mainDispatcher) { _state.update { it.copy(secondsLeft = secondsLeft) } }
+                    }
+                    val log = process.readCaptures(offset)
+                    offset = log.offset
+                    // Every result of the read, in order, up to the first one that counts: an echo or a
+                    // stick gesture ahead of a real press must not swallow it. What follows a press that
+                    // counted is its tail, and the capture is reopened clean below.
+                    val built = if (log.results.isEmpty()) null else wizard ?: return@launch
+                    val outcome =
+                        built?.let { wizard ->
+                            log.results
+                                .asSequence()
+                                .map { wizard.accept(_state.value.wizard, it) }
+                                .firstOrNull { it.verdict != WizardVerdict.IGNORED }
+                        }
+                    if (outcome != null) {
+                        withContext(mainDispatcher) { _state.update { it.copy(wizard = outcome.state) } }
+                        when (outcome.verdict) {
+                            WizardVerdict.ACCEPTED -> {
+                                if (outcome.state.done || _state.value.single) {
+                                    withContext(mainDispatcher) { finishLeavingRest() }
+                                    return@launch
+                                }
+                                // The daemon latched on this press. Let the control settle before reopening:
+                                // a trigger sends its axis first and its digital button at the end of the
+                                // travel, and that tail would otherwise answer the next step.
+                                withContext(mainDispatcher) { _state.update { it.copy(settling = true) } }
+                                delay(SETTLE_MS)
+                                withContext(mainDispatcher) { _state.update { it.copy(settling = false) } }
+                                if (!reopenCapture()) return@launch
+                                offset = 0L
+                                stepStarted = nowMs()
+                            }
+                            WizardVerdict.REFUSED -> {
+                                // Pressing a control already set this session skips the step: the
+                                // external pad is busy answering prompts and cannot reach a Skip button.
+                                if (!_state.value.single && outcome.repeatOf != null) {
+                                    withContext(mainDispatcher) {
+                                        _state.update {
+                                            it.copy(
+                                                settling = true,
+                                                settlingSkip = true,
+                                                wizard = it.wizard.copy(notice = null),
+                                            )
+                                        }
+                                    }
+                                    delay(SETTLE_MS)
+                                    withContext(mainDispatcher) {
+                                        _state.update { it.copy(settling = false, settlingSkip = false) }
+                                        skip()
+                                    }
+                                    return@launch
+                                }
+                                if (!reopenCapture()) return@launch
+                                offset = 0L
+                                stepStarted = nowMs()
+                            }
+                            WizardVerdict.IGNORED -> Unit
+                        }
+                    }
+                    delay(POLL_INTERVAL_MS)
                 }
-                delay(POLL_INTERVAL_MS)
             }
-        }
     }
 
     /** Clear the log and open a fresh capture. False means the mirror is not listening. */

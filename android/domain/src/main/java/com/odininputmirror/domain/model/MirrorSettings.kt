@@ -3,19 +3,10 @@ package com.odininputmirror.domain.model
 data class MirrorSettings(
     // Master off: when false the supervisor stands down completely (no mirror, no hooks).
     val masterEnabled: Boolean = true,
-    val source: String? = null,
-    val target: String? = null,
-    val sourceGuid: String? = null,
-    val targetGuid: String? = null,
     val homeAsBack: Boolean = false,
     val comboHoldKillApp: Boolean = false,
     val virtualMouse: Boolean = false,
     val autoMirrorEnabled: Boolean = true,
-    val expectedRunning: Boolean = false,
-    // elapsedRealtime when this mirror was launched, not wall clock. Starting grace compares it to
-    // a monotonic clock so a backward clock step cannot report the daemon alive with no heartbeat.
-    // 0 means unset (no grace).
-    val startedAt: Long = 0L,
     val manualInternalGuid: String? = null,
     // The external controller the user picked. Null means "first other controller".
     val manualExternalGuid: String? = null,
@@ -41,23 +32,17 @@ data class MirrorSettings(
     // Friendly names parallel to [controllerSlotIds] so an assigned pad still shows its label while
     // away (offline). Blank when the slot is empty or the name was never recorded.
     val controllerSlotNames: List<String> = ControllerSlots.empty(),
-    // Derived / legacy: P1 id from controllerSlotIds[0] (or pre-migration favourite). Prefer slots.
+    // Derived: the P1 id, controllerSlotIds[0]. No longer stored on its own.
     val favoriteExternalId: String? = null,
     // Display name for P1 while that pad is away (Controllers / home waiting copy).
     // Kept in sync with controllerSlotNames[0] when slots are written.
     val favoriteExternalName: String? = null,
-    // The nodes the running mirror was told to hide. A mirror on the right pad but hiding the wrong
-    // set (the firmware twinned or untwinned it meanwhile) still has to be restarted.
-    val startedHideNodes: List<String> = emptyList(),
-    // Extra player slots the running daemon was launched with (slot, source path, hide nodes).
-    val startedExtraPads: List<ExtraPadSlot> = emptyList(),
     // How long to wait after the last display event before acting (see InputMirrorSupervisorService).
     val connectDebounceMs: Long = 300L,
     val disconnectDebounceMs: Long = 750L,
     // Manual TV/handheld choice. Survives undock so the Dock toggle can be set ahead of time.
     val manualModeOverride: PadMode? = null,
-    // Legacy soft-priority list (pre-Controllers). Still read for migration; assignment uses
-    // controllerSlotIds. Kept populated from slots 1–3 on write for older diagnostics strings.
+    // Derived: slots 2–4 that are assigned, in order. No longer stored on its own.
     val padPriorityIds: List<String> = emptyList(),
     val rumbleEnabled: Boolean = true,
     val rumbleStrength: Int = 100,

@@ -3,6 +3,7 @@ package com.odininputmirror.domain.usecase
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.ExtraPadSlot
+import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.SlotAssigner
@@ -14,6 +15,8 @@ class ResolveAutoMirrorDecisionUseCase {
         dockActive: Boolean,
         devices: List<ControllerDevice>,
         settings: MirrorSettings,
+        // What was last launched; compared with what the settings now ask for.
+        runtime: MirrorRuntimeState = MirrorRuntimeState(),
         mirrorRunning: Boolean,
         restartAllowed: Boolean = true,
         // Generation of the config the running daemon reports it has adopted; null when it hasn't
@@ -27,68 +30,73 @@ class ResolveAutoMirrorDecisionUseCase {
             return AutoMirrorDecision.StopForDock
         }
 
-        val local = devices.firstOrNull { it.isInternal }
-            ?: return AutoMirrorDecision.WaitingForInternalController
+        val local =
+            devices.firstOrNull { it.isInternal }
+                ?: return AutoMirrorDecision.WaitingForInternalController
         val slotsConfigured = ControllerSlots.isConfigured(settings.controllerSlotIds)
         val playerOneId = ControllerSlots.playerOneId(settings.controllerSlotIds)
-        val external = devices.selectPlayerOne(
-            local,
-            controllerSlotIds = settings.controllerSlotIds,
-            manualGuid = settings.manualExternalGuid,
-            manualName = settings.manualExternalName,
-            favoriteId = settings.favoriteExternalId,
-            manualId = settings.manualExternalId,
-        )
-            ?: return if (
-                mirrorRunning &&
-                (
-                    !playerOneId.isNullOrBlank() ||
-                        slotsConfigured ||
-                        (!slotsConfigured && !settings.manualExternalGuid.isNullOrBlank())
+        val external =
+            devices.selectPlayerOne(
+                local,
+                controllerSlotIds = settings.controllerSlotIds,
+                manualGuid = settings.manualExternalGuid,
+                manualName = settings.manualExternalName,
+                favoriteId = settings.favoriteExternalId,
+                manualId = settings.manualExternalId,
+            )
+                ?: return if (
+                    mirrorRunning &&
+                    (
+                        !playerOneId.isNullOrBlank() ||
+                            slotsConfigured ||
+                            (!slotsConfigured && !settings.manualExternalGuid.isNullOrBlank())
                     )
-            ) {
-                // The assigned or picked pad is absent, or every connected pad is reserved for
-                // Controllers 2–4, so whatever the daemon is reading is not Player 1. Waiting with
-                // it still running would keep mirroring the device the user assigned elsewhere.
-                // Automatic discovery keeps plain waiting: there the old source vanishing already
-                // ends the mirror, and a stop here would turn every gap in enumeration into a restart.
-                AutoMirrorDecision.StopForSourceChange
-            } else {
-                AutoMirrorDecision.WaitingForExternalController
-            }
+                ) {
+                    // The assigned or picked pad is absent, or every connected pad is reserved for
+                    // Controllers 2–4, so whatever the daemon is reading is not Player 1. Waiting with
+                    // it still running would keep mirroring the device the user assigned elsewhere.
+                    // Automatic discovery keeps plain waiting: there the old source vanishing already
+                    // ends the mirror, and a stop here would turn every gap in enumeration into a restart.
+                    AutoMirrorDecision.StopForSourceChange
+                } else {
+                    AutoMirrorDecision.WaitingForExternalController
+                }
 
-        val assignment = SlotAssigner.assign(
-            devices = devices,
-            local = local,
-            playerOne = external,
-            controllerSlotIds = settings.controllerSlotIds,
-            previousExtras = settings.startedExtraPads,
-        )
+        val assignment =
+            SlotAssigner.assign(
+                devices = devices,
+                local = local,
+                playerOne = external,
+                controllerSlotIds = settings.controllerSlotIds,
+                previousExtras = runtime.startedExtraPads,
+            )
 
         // Hiding the external's framework-visible Odin node is the mirror's default behaviour.
-        val request = MirrorStartRequest(
-            source = external.path,
-            target = local.path,
-            sourceGuid = external.guid,
-            targetGuid = local.guid,
-            homeAsBack = settings.homeAsBack,
-            comboHoldKillApp = settings.comboHoldKillApp,
-            virtualMouse = settings.virtualMouse,
-            nintendoLayout = local.nintendoLayout,
-            hideNodes = listOfNotNull(external.hideNodePath),
-            extraPads = assignment.extraPads,
-            configGeneration = settings.configGeneration,
-        )
+        val request =
+            MirrorStartRequest(
+                source = external.path,
+                target = local.path,
+                sourceGuid = external.guid,
+                targetGuid = local.guid,
+                homeAsBack = settings.homeAsBack,
+                comboHoldKillApp = settings.comboHoldKillApp,
+                virtualMouse = settings.virtualMouse,
+                nintendoLayout = local.nintendoLayout,
+                hideNodes = listOfNotNull(external.hideNodePath),
+                extraPads = assignment.extraPads,
+                configGeneration = settings.configGeneration,
+            )
 
-        val sameMirror = settings.sourceGuid == external.guid &&
-            settings.targetGuid == local.guid &&
-            settings.source == external.path &&
-            settings.target == local.path &&
-            // Only a node that should be hidden and was not is a reason to restart. The reverse — a
-            // node hidden at start that is no longer asked for — is usually that very node, now out
-            // of /dev because we hid it.
-            request.hideNodes.all { it in settings.startedHideNodes } &&
-            extraPadsStable(request.extraPads, settings.startedExtraPads, devices)
+        val sameMirror =
+            runtime.sourceGuid == external.guid &&
+                runtime.targetGuid == local.guid &&
+                runtime.source == external.path &&
+                runtime.target == local.path &&
+                // Only a node that should be hidden and was not is a reason to restart. The reverse — a
+                // node hidden at start that is no longer asked for — is usually that very node, now out
+                // of /dev because we hid it.
+                request.hideNodes.all { it in runtime.startedHideNodes } &&
+                extraPadsStable(request.extraPads, runtime.startedExtraPads, devices)
         // A daemon left over from before an app update is the right mirror running the wrong code:
         // whatever the update fixed in it would only arrive at the next dock. Restarting costs the
         // second of visible controller a restart always does, once per update.
@@ -156,7 +164,10 @@ internal fun extraPadsStable(
     return true
 }
 
-private fun deviceMatchesExtra(device: ControllerDevice, slot: ExtraPadSlot): Boolean {
+private fun deviceMatchesExtra(
+    device: ControllerDevice,
+    slot: ExtraPadSlot,
+): Boolean {
     val stable = slot.sourceStableId
     if (!stable.isNullOrBlank()) {
         return sameStableId(device.stableId, stable)
@@ -168,7 +179,10 @@ private fun deviceMatchesExtra(device: ControllerDevice, slot: ExtraPadSlot): Bo
     return false
 }
 
-private fun sameExtraIdentity(a: ExtraPadSlot, b: ExtraPadSlot): Boolean {
+private fun sameExtraIdentity(
+    a: ExtraPadSlot,
+    b: ExtraPadSlot,
+): Boolean {
     val aStable = a.sourceStableId
     val bStable = b.sourceStableId
     if (!aStable.isNullOrBlank() && !bStable.isNullOrBlank()) {
@@ -186,12 +200,16 @@ private fun sameExtraIdentity(a: ExtraPadSlot, b: ExtraPadSlot): Boolean {
 
 sealed class AutoMirrorDecision {
     object StopForDock : AutoMirrorDecision()
+
     object WaitingForInternalController : AutoMirrorDecision()
+
     object WaitingForExternalController : AutoMirrorDecision()
 
     /** A mirror is running, but the manually picked external controller is not present. */
     object StopForSourceChange : AutoMirrorDecision()
+
     object WaitingForRestartThrottle : AutoMirrorDecision()
+
     object Running : AutoMirrorDecision()
 
     /**
@@ -199,6 +217,12 @@ sealed class AutoMirrorDecision {
      * config instead of restarting it.
      */
     object ApplyLiveSettings : AutoMirrorDecision()
-    data class Start(val request: MirrorStartRequest) : AutoMirrorDecision()
-    data class Restart(val request: MirrorStartRequest) : AutoMirrorDecision()
+
+    data class Start(
+        val request: MirrorStartRequest,
+    ) : AutoMirrorDecision()
+
+    data class Restart(
+        val request: MirrorStartRequest,
+    ) : AutoMirrorDecision()
 }

@@ -44,12 +44,13 @@ internal fun UnsupportedDeviceDialog(serviceUnresponsive: Boolean) {
     // No dismiss handler: the mirror cannot run here, so the notice stays put.
     Dialog(onDismissRequest = {}) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF1A2230))
-                .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
-                .padding(horizontal = 24.dp, vertical = 22.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF1A2230))
+                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
             Text("Unsupported Device", color = Palette.danger, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(12.dp))
@@ -67,6 +68,59 @@ internal fun UnsupportedDeviceDialog(serviceUnresponsive: Boolean) {
                 color = Palette.textSecondary,
                 fontSize = 14.sp,
             )
+        }
+    }
+}
+
+@Composable
+internal fun SettingsTooNewDialog(
+    busy: Boolean,
+    onReset: () -> Unit,
+) {
+    // No dismiss handler either: until a reset, nothing privileged runs on these settings.
+    Dialog(onDismissRequest = {}) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF1A2230))
+                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
+        ) {
+            Text(
+                "Settings From A Newer Version",
+                color = Palette.danger,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "A newer version of RP6 Dock Doctor saved these settings, and this version can't read them " +
+                    "safely. Forwarding and dock extras are off. Reinstall the newer version, or reset to " +
+                    "start over here: forwarding stops, dock extras are restored, and settings, controller " +
+                    "slots and mappings go back to defaults.",
+                color = Palette.textSecondary,
+                fontSize = 14.sp,
+            )
+            Spacer(Modifier.height(18.dp))
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Palette.danger)
+                        .clickable(enabled = !busy, onClick = onReset)
+                        .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (busy) "Resetting…" else "Reset settings",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
     }
 }
@@ -92,19 +146,21 @@ internal fun ControllerPicker(
 ) {
     Dialog(onDismissRequest = onClose) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF1A2230))
-                .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF1A2230))
+                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
         ) {
             Text(title, color = Palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(14.dp))
             Column(
-                modifier = Modifier
-                    .heightIn(max = 280.dp)
-                    .verticalScroll(rememberScrollState()),
+                modifier =
+                    Modifier
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState()),
             ) {
                 PickerOption(name = "Automatic (Detect)", selected = selectedGuid == null) { onSelect(null) }
                 if (devices.isEmpty()) {
@@ -117,13 +173,14 @@ internal fun ControllerPicker(
                 } else {
                     // The same rule the mirror uses, so the tick is on the pad actually mirrored:
                     // by stable id first, guid and name only when no listed pad carries that id.
-                    val picked = selectedGuid?.let { guid ->
-                        if (selectInternal) {
-                            devices.firstOrNull { it.guid == guid }
-                        } else {
-                            devices.selectExternalController(null, guid, selectedName, manualId = selectedId)
+                    val picked =
+                        selectedGuid?.let { guid ->
+                            if (selectInternal) {
+                                devices.firstOrNull { it.guid == guid }
+                            } else {
+                                devices.selectExternalController(null, guid, selectedName, manualId = selectedId)
+                            }
                         }
-                    }
                     devices.forEach { device ->
                         PickerOption(
                             name = device.name,
@@ -137,24 +194,30 @@ internal fun ControllerPicker(
 }
 
 @Composable
-internal fun PickerOption(name: String, selected: Boolean, onClick: () -> Unit) {
+internal fun PickerOption(
+    name: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (focused) Palette.focusBg else Color.Transparent)
-            .clickable(interactionSource = interaction, indication = null) { onClick() }
-            .padding(horizontal = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 58.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (focused) Palette.focusBg else Color.Transparent)
+                .clickable(interactionSource = interaction, indication = null) { onClick() }
+                .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .border(2.dp, if (selected) Palette.accent else Color(0xFF5B6175), CircleShape),
+            modifier =
+                Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, if (selected) Palette.accent else Color(0xFF5B6175), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {

@@ -13,14 +13,11 @@ class SlotSummaryBuilderTest {
         val playerOne = device("P1", "/dev/input/event9", number = 2, stableId = "uniq/p1")
         val recycledWrong = device("Wrong", "/dev/input/event10", number = 3, stableId = "uniq/other")
         val extra = device("P2", "/dev/input/event11", number = 4, stableId = "uniq/p2")
-        val settings = MirrorSettings(
-            controllerSlotIds = listOf("uniq/p1", "uniq/p2", "", ""),
-            startedExtraPads = listOf(
-                ExtraPadSlot(slot = 2, source = "/dev/input/event10", sourceStableId = "1234:5678/uniq/p2"),
-            ),
-        )
+        val settings = MirrorSettings(controllerSlotIds = listOf("uniq/p1", "uniq/p2", "", ""))
+        val started =
+            listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10", sourceStableId = "1234:5678/uniq/p2"))
 
-        val lines = buildSlotSummary(listOf(local, playerOne, recycledWrong, extra), settings)
+        val lines = buildSlotSummary(listOf(local, playerOne, recycledWrong, extra), settings, started)
 
         assertEquals("P1: P1", lines[0])
         assertEquals("P2: P2", lines[1])
@@ -29,10 +26,11 @@ class SlotSummaryBuilderTest {
     @Test
     fun assignedAwayPlayerOneKeepsWaitingCopy() {
         val local = device("Built-in", "/dev/input/event1", number = 1, internal = true, stableId = "uniq/local")
-        val settings = MirrorSettings(
-            controllerSlotIds = listOf("uniq/p1", "uniq/p2", "", ""),
-            favoriteExternalName = "Couch Pad",
-        )
+        val settings =
+            MirrorSettings(
+                controllerSlotIds = listOf("uniq/p1", "uniq/p2", "", ""),
+                favoriteExternalName = "Couch Pad",
+            )
 
         val lines = buildSlotSummary(listOf(local), settings)
 

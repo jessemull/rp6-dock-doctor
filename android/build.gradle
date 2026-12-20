@@ -15,7 +15,10 @@ spotless {
     ratchetFrom "origin/main"
     kotlin {
         target("app/src/**/*.kt", "data/src/**/*.kt", "domain/src/**/*.kt", "protocol/src/**/*.kt")
-        ktlint()
+        ktlint().editorConfigOverride([
+            "ktlint_code_style": "ktlint_official",
+            "ktlint_function_naming_ignore_when_annotated_with": "Composable",
+        ])
     }
     format("gradle") {
         target("*.gradle", "**/*.gradle")

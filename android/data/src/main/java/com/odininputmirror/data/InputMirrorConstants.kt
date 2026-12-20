@@ -42,10 +42,9 @@ internal const val BUS_USB = 0x0003
 internal const val BUS_BLUETOOTH = 0x0005
 
 internal const val PREFS = "input_mirror"
-internal const val KEY_SOURCE = "source"
-internal const val KEY_TARGET = "target"
-internal const val KEY_SOURCE_GUID = "source_guid"
-internal const val KEY_TARGET_GUID = "target_guid"
+
+// Which migrations the settings file has been through (see AndroidMirrorSettingsRepository).
+internal const val KEY_SCHEMA_VERSION = "schema_version"
 internal const val KEY_HOME_AS_BACK = "home_as_back"
 internal const val KEY_COMBO_HOLD_KILL_APP = "combo_hold_kill_app"
 internal const val KEY_VIRTUAL_MOUSE = "virtual_mouse"
@@ -53,21 +52,43 @@ internal const val KEY_AUTO_MIRROR_ENABLED = "auto_mirror_enabled"
 
 // Generation of the live options (see MirrorSettings.configGeneration docs).
 internal const val KEY_CONFIG_GENERATION = "config_generation"
-internal const val KEY_EXPECTED_RUNNING = "expected_running"
-internal const val KEY_STARTED_AT = "started_at"
 internal const val KEY_MANUAL_INTERNAL_GUID = "manual_internal_guid"
 internal const val KEY_MANUAL_EXTERNAL_GUID = "manual_external_guid"
 internal const val KEY_MANUAL_EXTERNAL_NAME = "manual_external_name"
 internal const val KEY_MANUAL_EXTERNAL_ID = "manual_external_id"
-internal const val KEY_FAVORITE_EXTERNAL_ID = "favorite_external_id"
 internal const val KEY_FAVORITE_EXTERNAL_NAME = "favorite_external_name"
-internal const val KEY_STARTED_HIDE_NODES = "started_hide_nodes"
-internal const val KEY_STARTED_EXTRA_PADS = "started_extra_pads"
 internal const val KEY_MASTER_ENABLED = "master_enabled"
 internal const val KEY_CONNECT_DEBOUNCE_MS = "connect_debounce_ms"
 internal const val KEY_DISCONNECT_DEBOUNCE_MS = "disconnect_debounce_ms"
 internal const val KEY_MANUAL_MODE_OVERRIDE = "manual_mode_override"
-internal const val KEY_PAD_PRIORITY_IDS = "pad_priority_ids"
+
+// Pre-Controllers P1 pick and soft priority list. Only read, by the schema 1 migration, which then
+// deletes them.
+internal const val LEGACY_KEY_FAVORITE_EXTERNAL_ID = "favorite_external_id"
+internal const val LEGACY_KEY_PAD_PRIORITY_IDS = "pad_priority_ids"
+
+// What was last launched (MirrorRuntimeState). Its own file since schema 2, so reading status never
+// writes the user's settings; the migration moves the keys over under the same names.
+internal const val RUNTIME_PREFS = "input_mirror_runtime"
+internal const val KEY_SOURCE = "source"
+internal const val KEY_TARGET = "target"
+internal const val KEY_SOURCE_GUID = "source_guid"
+internal const val KEY_TARGET_GUID = "target_guid"
+internal const val KEY_EXPECTED_RUNNING = "expected_running"
+internal const val KEY_STARTED_AT = "started_at"
+internal const val KEY_STARTED_HIDE_NODES = "started_hide_nodes"
+internal const val KEY_STARTED_EXTRA_PADS = "started_extra_pads"
+internal val RUNTIME_KEYS =
+    listOf(
+        KEY_SOURCE,
+        KEY_TARGET,
+        KEY_SOURCE_GUID,
+        KEY_TARGET_GUID,
+        KEY_EXPECTED_RUNNING,
+        KEY_STARTED_AT,
+        KEY_STARTED_HIDE_NODES,
+        KEY_STARTED_EXTRA_PADS,
+    )
 internal const val KEY_CONTROLLER_SLOT_IDS = "controller_slot_ids"
 internal const val KEY_CONTROLLER_SLOT_NAMES = "controller_slot_names"
 internal const val KEY_SETUP_COMPLETED = "setup_completed"

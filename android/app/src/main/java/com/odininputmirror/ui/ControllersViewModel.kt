@@ -19,7 +19,6 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.isOwnVirtualDockPad
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 
 data class ControllerSlotRow(
     val index: Int,
@@ -56,7 +56,10 @@ data class ControllersUiState(
 )
 
 /** The framework device a gamepad button press came from. */
-data class PressedPad(val name: String, val controllerNumber: Int)
+data class PressedPad(
+    val name: String,
+    val controllerNumber: Int,
+)
 
 class ControllersViewModel(
     private val appContext: Context,
@@ -69,11 +72,15 @@ class ControllersViewModel(
     val state: StateFlow<ControllersUiState> = _state.asStateFlow()
 
     // Forgetting a pad in Android settings clears its slot at once, not on the next supervisor tick.
-    private val bondChanges = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            viewModelScope.launch { refresh() }
+    private val bondChanges =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent,
+            ) {
+                viewModelScope.launch { refresh() }
+            }
         }
-    }
 
     init {
         ContextCompat.registerReceiver(
@@ -93,17 +100,21 @@ class ControllersViewModel(
         super.onCleared()
     }
 
-    fun assign(slotIndex: Int, device: ControllerDevice) {
+    fun assign(
+        slotIndex: Int,
+        device: ControllerDevice,
+    ) {
         val id = device.stableId ?: return
         persist {
             val settings = graph.settingsRepository.getSettings()
-            val next = ControllerSlots.setSlotName(
-                settings.controllerSlotIds,
-                settings.controllerSlotNames,
-                slotIndex,
-                id,
-                device.name,
-            ) ?: return@persist
+            val next =
+                ControllerSlots.setSlotName(
+                    settings.controllerSlotIds,
+                    settings.controllerSlotNames,
+                    slotIndex,
+                    id,
+                    device.name,
+                ) ?: return@persist
             graph.settingsRepository.setControllerSlotIds(next.first, next.second)
         }
     }
@@ -111,36 +122,44 @@ class ControllersViewModel(
     /** Highlight the pad behind [pressed] for a few seconds. Presses nobody can place are ignored. */
     fun identify(pressed: PressedPad) {
         val snapshot = MirrorStateStore.snapshot.value ?: return
-        val id = identifyPressedPad(
-            pressed = pressed,
-            devices = snapshot.devices,
-            slots = _state.value.rows.map { it.stableId },
-            forwardedSource = snapshot.status.source.takeIf { snapshot.status.running },
-        ) ?: return
+        val id =
+            identifyPressedPad(
+                pressed = pressed,
+                devices = snapshot.devices,
+                slots = _state.value.rows.map { it.stableId },
+                forwardedSource = snapshot.status.source.takeIf { snapshot.status.running },
+            ) ?: return
         _state.update { it.copy(pressedId = id) }
         pressedClear?.cancel()
-        pressedClear = viewModelScope.launch {
-            delay(PRESSED_HIGHLIGHT_MS)
-            _state.update { if (it.pressedId == id) it.copy(pressedId = null) else it }
+        pressedClear =
+            viewModelScope.launch {
+                delay(PRESSED_HIGHLIGHT_MS)
+                _state.update { if (it.pressedId == id) it.copy(pressedId = null) else it }
+            }
+    }
+
+    fun clear(slotIndex: Int) =
+        persist {
+            val settings = graph.settingsRepository.getSettings()
+            val next =
+                ControllerSlots.setSlotName(
+                    settings.controllerSlotIds,
+                    settings.controllerSlotNames,
+                    slotIndex,
+                    null,
+                    null,
+                ) ?: return@persist
+            graph.settingsRepository.setControllerSlotIds(next.first, next.second)
         }
-    }
 
-    fun clear(slotIndex: Int) = persist {
+    fun move(
+        slotIndex: Int,
+        delta: Int,
+    ) = persist {
         val settings = graph.settingsRepository.getSettings()
-        val next = ControllerSlots.setSlotName(
-            settings.controllerSlotIds,
-            settings.controllerSlotNames,
-            slotIndex,
-            null,
-            null,
-        ) ?: return@persist
-        graph.settingsRepository.setControllerSlotIds(next.first, next.second)
-    }
-
-    fun move(slotIndex: Int, delta: Int) = persist {
-        val settings = graph.settingsRepository.getSettings()
-        val nextIds = ControllerSlots.move(settings.controllerSlotIds, slotIndex, delta)
-            ?: return@persist
+        val nextIds =
+            ControllerSlots.move(settings.controllerSlotIds, slotIndex, delta)
+                ?: return@persist
         val names = ControllerSlots.normalize(settings.controllerSlotNames).toMutableList()
         val target = slotIndex + delta
         val tmp = names[slotIndex]
@@ -178,58 +197,59 @@ class ControllersViewModel(
 
     private suspend fun refresh() {
         var clearedForgotten = false
-        val snapshot = withContext(Dispatchers.IO) {
-            write.withLock {
-                (graph.settingsRepository as? com.odininputmirror.data.AndroidMirrorSettingsRepository)
-                    ?.persistMigrations()
-                val settings = graph.settingsRepository.getSettings()
-                var listingError: String? = null
-                val snapshotDevices = MirrorStateStore.snapshot.value?.devices
-                val devices = if (!snapshotDevices.isNullOrEmpty()) {
-                    snapshotDevices
-                } else {
-                    runCatching { graph.getConnectedDevices() }
-                        .onFailure { AppLog.w(TAG, "Could not list controllers", it) }
-                        .getOrElse {
-                            listingError = "Could not list controllers. Reopen Controllers to retry."
-                            emptyList()
+        val snapshot =
+            withContext(Dispatchers.IO) {
+                write.withLock {
+                    val settings = graph.settingsRepository.getSettings()
+                    var listingError: String? = null
+                    val snapshotDevices = MirrorStateStore.snapshot.value?.devices
+                    val devices =
+                        if (!snapshotDevices.isNullOrEmpty()) {
+                            snapshotDevices
+                        } else {
+                            runCatching { graph.getConnectedDevices() }
+                                .onFailure { AppLog.w(TAG, "Could not list controllers", it) }
+                                .getOrElse {
+                                    listingError = "Could not list controllers. Reopen Controllers to retry."
+                                    emptyList()
+                                }
                         }
-                }
-                val bonded = graph.bondedGamepadReconnecter.bondedMacs()
-                var slots = ControllerSlots.normalize(settings.controllerSlotIds)
-                var names = ControllerSlots.normalize(settings.controllerSlotNames)
-                val forgotten = forgottenSlots(slots, devices, bonded)
-                if (forgotten.isNotEmpty()) {
-                    slots = slots.mapIndexed { index, id -> if (index in forgotten) "" else id }
-                    names = names.mapIndexed { index, name -> if (index in forgotten) "" else name }
-                    graph.settingsRepository.setControllerSlotIds(slots, names)
-                    AppLog.i(TAG, "Cleared ${forgotten.size} slot(s) whose pad is no longer paired")
-                    clearedForgotten = true
-                }
-                val labeled = controllerSlotRows(
-                    slots = slots,
-                    names = names,
-                    devices = devices,
-                    favoriteExternalName = settings.favoriteExternalName,
-                    bondedMacs = bonded,
-                )
-                if (labeled.namesToBackfill != null) {
-                    val latest = graph.settingsRepository.getSettings()
-                    if (ControllerSlots.normalize(latest.controllerSlotIds) == slots) {
-                        graph.settingsRepository.setControllerSlotIds(slots, labeled.namesToBackfill)
+                    val bonded = graph.bondedGamepadReconnecter.bondedMacs()
+                    var slots = ControllerSlots.normalize(settings.controllerSlotIds)
+                    var names = ControllerSlots.normalize(settings.controllerSlotNames)
+                    val forgotten = forgottenSlots(slots, devices, bonded)
+                    if (forgotten.isNotEmpty()) {
+                        slots = slots.mapIndexed { index, id -> if (index in forgotten) "" else id }
+                        names = names.mapIndexed { index, name -> if (index in forgotten) "" else name }
+                        graph.settingsRepository.setControllerSlotIds(slots, names)
+                        AppLog.i(TAG, "Cleared ${forgotten.size} slot(s) whose pad is no longer paired")
+                        clearedForgotten = true
                     }
+                    val labeled =
+                        controllerSlotRows(
+                            slots = slots,
+                            names = names,
+                            devices = devices,
+                            favoriteExternalName = settings.favoriteExternalName,
+                            bondedMacs = bonded,
+                        )
+                    if (labeled.namesToBackfill != null) {
+                        val latest = graph.settingsRepository.getSettings()
+                        if (ControllerSlots.normalize(latest.controllerSlotIds) == slots) {
+                            graph.settingsRepository.setControllerSlotIds(slots, labeled.namesToBackfill)
+                        }
+                    }
+                    ControllersUiState(
+                        rows = labeled.rows,
+                        connectedExternals = labeled.externals,
+                        padLabels = labeled.padLabels,
+                        pressedId = _state.value.pressedId,
+                        pickingSlot = _state.value.pickingSlot,
+                        busy = persistInFlight.get() > 0,
+                        error = listingError ?: _state.value.error,
+                    )
                 }
-                ControllersUiState(
-                    rows = labeled.rows,
-                    connectedExternals = labeled.externals,
-                    padLabels = labeled.padLabels,
-                    pressedId = _state.value.pressedId,
-                    pickingSlot = _state.value.pickingSlot,
-                    busy = persistInFlight.get() > 0,
-                    error = listingError ?: _state.value.error,
-                )
             }
-        }
         _state.value = snapshot
         if (clearedForgotten) withContext(Dispatchers.IO) { wakeSupervisor() }
     }
@@ -244,14 +264,15 @@ class ControllersViewModel(
         private const val TAG = "ControllersVM"
         private const val PRESSED_HIGHLIGHT_MS = 3_000L
 
-        fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                val app = context.applicationContext
-                val graph = InputMirrorGraph.of(app, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV)
-                return ControllersViewModel(app, graph) as T
+        fun factory(context: Context): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    val app = context.applicationContext
+                    val graph = InputMirrorGraph.of(app, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV)
+                    return ControllersViewModel(app, graph) as T
+                }
             }
-        }
     }
 }
 
@@ -269,7 +290,8 @@ internal data class ControllerSlotLabels(
  */
 internal fun distinctPadLabels(pads: List<Pair<String, String>>): Map<String, String> {
     val labels = mutableMapOf<String, String>()
-    pads.distinctBy { it.first }
+    pads
+        .distinctBy { it.first }
         .filter { (id, name) -> id.isNotBlank() && name.isNotBlank() }
         .groupBy { (_, name) -> name.lowercase() }
         .values
@@ -332,11 +354,16 @@ private val BLUETOOTH_UNIQ = Regex("(?i)(?:^|/)uniq/([0-9a-f]{2}(?::[0-9a-f]{2})
  * Bluetooth pad counts: a USB serial can also be twelve hex digits, and has no pairing to check.
  */
 internal fun bluetoothMacOf(stableId: String): String? =
-    BLUETOOTH_UNIQ.find(stableId)?.groupValues?.get(1)?.uppercase()
+    BLUETOOTH_UNIQ
+        .find(stableId)
+        ?.groupValues
+        ?.get(1)
+        ?.uppercase()
 
-private fun externalsOf(devices: List<ControllerDevice>) = devices.filter {
-    !it.isInternal && !it.stableId.isNullOrBlank() && !it.isOwnVirtualDockPad()
-}
+private fun externalsOf(devices: List<ControllerDevice>) =
+    devices.filter {
+        !it.isInternal && !it.stableId.isNullOrBlank() && !it.isOwnVirtualDockPad()
+    }
 
 /**
  * Slots that remember a Bluetooth pad Android no longer has paired: the user forgot it. Never a
@@ -349,11 +376,12 @@ internal fun forgottenSlots(
 ): Set<Int> {
     if (bondedMacs == null) return emptySet()
     val externals = externalsOf(devices)
-    return slots.indices.filter { index ->
-        val id = slots[index]
-        val mac = bluetoothMacOf(id) ?: return@filter false
-        mac !in bondedMacs && externals.none { it.isFavorite(id) }
-    }.toSet()
+    return slots.indices
+        .filter { index ->
+            val id = slots[index]
+            val mac = bluetoothMacOf(id) ?: return@filter false
+            mac !in bondedMacs && externals.none { it.isFavorite(id) }
+        }.toSet()
 }
 
 /**
@@ -370,40 +398,43 @@ internal fun controllerSlotRows(
 ): ControllerSlotLabels {
     val externals = externalsOf(devices)
     var namesToBackfill: List<String>? = null
-    val padLabels = distinctPadLabels(
-        externals.map { it.stableId!! to it.name } +
-            slots.mapIndexedNotNull { index, id ->
-                if (id.isBlank() || externals.any { it.isFavorite(id) }) return@mapIndexedNotNull null
-                val mac = bluetoothMacOf(id) ?: return@mapIndexedNotNull null
-                if (bondedMacs != null && mac !in bondedMacs) return@mapIndexedNotNull null
-                id to names.getOrElse(index) { "" }
-            },
-    )
-    val rows = slots.mapIndexed { index, id ->
-        val device = externals.firstOrNull { it.isFavorite(id) }
-        val cached = names[index]
-        if (device != null && device.name.isNotBlank() && cached != device.name) {
-            val next = (namesToBackfill ?: names).toMutableList()
-            next[index] = device.name
-            namesToBackfill = next
-        }
-        val label = namesToBackfill?.getOrNull(index) ?: cached
-        val name = when {
-            device != null -> padLabels[device.stableId] ?: device.name
-            id.isBlank() -> "Empty"
-            label.isNotBlank() -> padLabels[id] ?: label
-            index == 0 && !favoriteExternalName.isNullOrBlank() -> favoriteExternalName
-            else -> id
-        }
-        ControllerSlotRow(
-            index = index,
-            playerLabel = "Controller ${index + 1}",
-            stableId = id,
-            displayName = name,
-            connected = id.isBlank() || device != null,
-            canMoveUp = index > 0,
-            canMoveDown = index < ControllerSlots.COUNT - 1,
+    val padLabels =
+        distinctPadLabels(
+            externals.map { it.stableId!! to it.name } +
+                slots.mapIndexedNotNull { index, id ->
+                    if (id.isBlank() || externals.any { it.isFavorite(id) }) return@mapIndexedNotNull null
+                    val mac = bluetoothMacOf(id) ?: return@mapIndexedNotNull null
+                    if (bondedMacs != null && mac !in bondedMacs) return@mapIndexedNotNull null
+                    id to names.getOrElse(index) { "" }
+                },
         )
-    }
+    val rows =
+        slots.mapIndexed { index, id ->
+            val device = externals.firstOrNull { it.isFavorite(id) }
+            val cached = names[index]
+            if (device != null && device.name.isNotBlank() && cached != device.name) {
+                val next = (namesToBackfill ?: names).toMutableList()
+                next[index] = device.name
+                namesToBackfill = next
+            }
+            val label = namesToBackfill?.getOrNull(index) ?: cached
+            val name =
+                when {
+                    device != null -> padLabels[device.stableId] ?: device.name
+                    id.isBlank() -> "Empty"
+                    label.isNotBlank() -> padLabels[id] ?: label
+                    index == 0 && !favoriteExternalName.isNullOrBlank() -> favoriteExternalName
+                    else -> id
+                }
+            ControllerSlotRow(
+                index = index,
+                playerLabel = "Controller ${index + 1}",
+                stableId = id,
+                displayName = name,
+                connected = id.isBlank() || device != null,
+                canMoveUp = index > 0,
+                canMoveDown = index < ControllerSlots.COUNT - 1,
+            )
+        }
     return ControllerSlotLabels(rows, externals, namesToBackfill, padLabels)
 }

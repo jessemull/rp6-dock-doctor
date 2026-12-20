@@ -5,12 +5,14 @@ import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.ExtraPadSlot
+import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.findSavedControllerDevice
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
+import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,8 +29,7 @@ class MirrorUseCaseTest {
     @Test
     fun startMirrorStartsProcessThenPersistsWhichMirrorStarted() {
         val process = FakeMirrorProcessRepository()
-        // The user has since turned both options off; the request still carries them on.
-        val settings = FakeMirrorSettingsRepository(MirrorSettings(homeAsBack = false, comboHoldKillApp = false))
+        val runtime = FakeMirrorRuntimeRepository()
         val extra =
             ExtraPadSlot(
                 slot = 2,
@@ -47,73 +48,58 @@ class MirrorUseCaseTest {
                 extraPads = listOf(extra),
             ).copy(hideNodes = listOf("/dev/input/event12"))
 
-        StartMirrorUseCase(process, settings, nowMillis = { 1234L })(request)
+        StartMirrorUseCase(process, runtime, nowMillis = { 1234L })(request)
 
         assertEquals(listOf(request), process.startRequests)
         assertEquals(
-            MirrorSettings(
+            MirrorRuntimeState(
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 sourceGuid = "external-guid",
                 targetGuid = "local-guid",
-                homeAsBack = false,
-                comboHoldKillApp = false,
                 expectedRunning = true,
                 startedAt = 1234L,
                 startedHideNodes = listOf("/dev/input/event12"),
                 startedExtraPads = listOf(extra),
             ),
-            settings.state,
+            runtime.state,
         )
     }
 
     @Test
     fun stopMirrorStopsProcessClearsFilesAndMarksMirrorAsNotExpected() {
         val process = FakeMirrorProcessRepository()
-        val settings =
-            FakeMirrorSettingsRepository(
-                MirrorSettings(source = "/dev/input/event9", target = "/dev/input/event2", expectedRunning = true),
-            )
+        val runtime = FakeMirrorRuntimeRepository(runningRuntime())
 
-        StopMirrorUseCase(process, settings)()
+        StopMirrorUseCase(process, runtime)()
 
         assertEquals(1, process.stopCount)
         assertEquals(1, process.clearProcessFilesCount)
-        assertFalse(settings.state.expectedRunning)
+        assertFalse(runtime.state.expectedRunning)
     }
 
     @Test
     fun stopMirrorStillClearsFilesAndMarksNotExpectedWhenStopFails() {
         val process = FakeMirrorProcessRepository(throwOnStop = true)
-        val settings =
-            FakeMirrorSettingsRepository(
-                MirrorSettings(source = "/dev/input/event9", target = "/dev/input/event2", expectedRunning = true),
-            )
+        val runtime = FakeMirrorRuntimeRepository(runningRuntime())
 
-        runCatching { StopMirrorUseCase(process, settings)() }
+        runCatching { StopMirrorUseCase(process, runtime)() }
 
         assertEquals(1, process.stopCount)
         assertEquals(1, process.clearProcessFilesCount)
-        assertFalse(settings.state.expectedRunning)
+        assertFalse(runtime.state.expectedRunning)
     }
 
     @Test
     fun getMirrorStatusReturnsRunningCheckAndPersistedSettings() {
         val process = FakeMirrorProcessRepository(running = true)
-        val settings =
-            FakeMirrorSettingsRepository(
-                MirrorSettings(
-                    source = "/dev/input/event9",
-                    target = "/dev/input/event2",
-                    sourceGuid = "external-guid",
-                    targetGuid = "local-guid",
-                    homeAsBack = true,
-                    comboHoldKillApp = false,
-                    expectedRunning = true,
-                ),
+        val settings = FakeMirrorSettingsRepository(MirrorSettings(homeAsBack = true, comboHoldKillApp = false))
+        val runtime =
+            FakeMirrorRuntimeRepository(
+                runningRuntime().copy(sourceGuid = "external-guid", targetGuid = "local-guid"),
             )
 
-        val status = GetMirrorStatusUseCase(process, settings, FakeDockStateRepository(docked = true))()
+        val status = GetMirrorStatusUseCase(process, settings, runtime, FakeDockStateRepository(docked = true))()
 
         assertTrue(status.running)
         assertTrue(status.expectedRunning)
@@ -150,7 +136,13 @@ class MirrorUseCaseTest {
                 hookEventLog = listOf("notify: hi"),
             )
 
-        val status = GetMirrorStatusUseCase(process, settings, FakeDockStateRepository())(published)
+        val status =
+            GetMirrorStatusUseCase(
+                process,
+                settings,
+                FakeMirrorRuntimeRepository(),
+                FakeDockStateRepository(),
+            )(published)
 
         assertEquals("TvPad", status.padMode)
         assertEquals(listOf("P1: Pad"), status.slotSummary)
@@ -204,10 +196,7 @@ class MirrorUseCaseTest {
 
     @Test
     fun setMirrorOptionsPersistIndividualFlagsWithoutChangingOtherSettings() {
-        val settings =
-            FakeMirrorSettingsRepository(
-                MirrorSettings(source = "/dev/input/event9", target = "/dev/input/event2", expectedRunning = true),
-            )
+        val settings = FakeMirrorSettingsRepository(MirrorSettings(manualExternalGuid = "picked"))
 
         SetHomeAsBackEnabledUseCase(settings)(true)
         SetComboHoldKillAppEnabledUseCase(settings)(true)
@@ -216,22 +205,34 @@ class MirrorUseCaseTest {
         assertTrue(settings.state.homeAsBack)
         assertTrue(settings.state.comboHoldKillApp)
         assertTrue(settings.state.virtualMouse)
-        assertTrue(settings.state.expectedRunning)
-        assertEquals("/dev/input/event9", settings.state.source)
-        assertEquals("/dev/input/event2", settings.state.target)
+        assertEquals("picked", settings.state.manualExternalGuid)
     }
 
     @Test
-    fun startMirrorPropagatesVirtualMouseFlagWithoutRewritingTheSetting() {
+    fun startMirrorPropagatesVirtualMouseFlagWithoutRecordingIt() {
         val process = FakeMirrorProcessRepository()
-        // Stored off: the user switched it off after the tick built this request.
-        val settings = FakeMirrorSettingsRepository()
+        val runtime = FakeMirrorRuntimeRepository()
         val request = mirrorRequest(virtualMouse = true)
 
-        StartMirrorUseCase(process, settings, nowMillis = { 1L })(request)
+        StartMirrorUseCase(process, runtime, nowMillis = { 1L })(request)
 
         assertTrue(process.startRequests.single().virtualMouse)
-        assertFalse(settings.state.virtualMouse)
+        assertEquals("/dev/input/event9", runtime.state.source)
+    }
+
+    @Test
+    fun getMirrorStatusFlagsSettingsFromANewerVersion() {
+        val settings = FakeMirrorSettingsRepository().apply { schemaSupported = false }
+
+        val status =
+            GetMirrorStatusUseCase(
+                FakeMirrorProcessRepository(running = false),
+                settings,
+                FakeMirrorRuntimeRepository(),
+                FakeDockStateRepository(),
+            )()
+
+        assertTrue(status.settingsTooNew)
     }
 
     @Test
@@ -239,7 +240,8 @@ class MirrorUseCaseTest {
         val process = FakeMirrorProcessRepository(running = true)
         val settings = FakeMirrorSettingsRepository(MirrorSettings(virtualMouse = true))
 
-        val status = GetMirrorStatusUseCase(process, settings, FakeDockStateRepository())()
+        val status =
+            GetMirrorStatusUseCase(process, settings, FakeMirrorRuntimeRepository(), FakeDockStateRepository())()
 
         assertTrue(status.virtualMouse)
     }
@@ -523,13 +525,13 @@ class MirrorUseCaseTest {
             ResolveAutoMirrorDecisionUseCase()(
                 dockActive = true,
                 devices = listOf(localController(), virtualMouse),
-                settings =
-                    MirrorSettings(
+                settings = MirrorSettings(manualExternalGuid = "real-pad"),
+                runtime =
+                    MirrorRuntimeState(
                         source = "/dev/input/event5",
                         target = "/dev/input/event2",
                         sourceGuid = "virtual-mouse",
                         targetGuid = "local-guid",
-                        manualExternalGuid = "real-pad",
                     ),
                 mirrorRunning = true,
             )
@@ -543,14 +545,8 @@ class MirrorUseCaseTest {
             ResolveAutoMirrorDecisionUseCase()(
                 dockActive = true,
                 devices = listOf(localController(), externalController(guid = "real-pad")),
-                settings =
-                    MirrorSettings(
-                        source = "/dev/input/event9",
-                        target = "/dev/input/event2",
-                        sourceGuid = "real-pad",
-                        targetGuid = "local-guid",
-                        manualExternalGuid = "real-pad",
-                    ),
+                settings = MirrorSettings(manualExternalGuid = "real-pad"),
+                runtime = runningRuntime().copy(sourceGuid = "real-pad"),
                 mirrorRunning = true,
             )
 
@@ -702,11 +698,8 @@ class MirrorUseCaseTest {
             ResolveAutoMirrorDecisionUseCase()(
                 dockActive = true,
                 devices = reconnectedControllers(),
-                settings =
-                    restartableSettings().copy(
-                        source = "/dev/input/event11",
-                        target = "/dev/input/event4",
-                    ),
+                settings = restartableSettings(),
+                runtime = runningRuntime().copy(source = "/dev/input/event11", target = "/dev/input/event4"),
                 mirrorRunning = true,
             )
 
@@ -717,12 +710,13 @@ class MirrorUseCaseTest {
     fun autoMirrorRestartsADaemonLeftOverFromBeforeAnAppUpdate() {
         // Same pads, same nodes: only the daemon binary is stale. Without the restart, the fix the
         // update shipped would not run until the next dock.
-        val settings = restartableSettings().copy(source = "/dev/input/event11", target = "/dev/input/event4")
+        val runtime = runningRuntime().copy(source = "/dev/input/event11", target = "/dev/input/event4")
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 dockActive = true,
                 devices = reconnectedControllers(),
-                settings = settings,
+                settings = restartableSettings(),
+                runtime = runtime,
                 mirrorRunning = true,
                 runningBinaryCurrent = false,
             )
@@ -736,7 +730,8 @@ class MirrorUseCaseTest {
             ResolveAutoMirrorDecisionUseCase()(
                 dockActive = true,
                 devices = reconnectedControllers(),
-                settings = restartableSettings().copy(source = "/dev/input/event11", target = "/dev/input/event4"),
+                settings = restartableSettings(),
+                runtime = runningRuntime().copy(source = "/dev/input/event11", target = "/dev/input/event4"),
                 mirrorRunning = true,
                 restartAllowed = false,
                 runningBinaryCurrent = false,
@@ -810,11 +805,10 @@ class MirrorUseCaseTest {
                 devices = reconnectedControllers(),
                 settings =
                     restartableSettings().copy(
-                        source = "/dev/input/event11",
-                        target = "/dev/input/event4",
                         virtualMouse = true,
                         configGeneration = 5L,
                     ),
+                runtime = runningRuntime().copy(source = "/dev/input/event11", target = "/dev/input/event4"),
                 mirrorRunning = true,
                 appliedGeneration = 4L,
             )
@@ -830,10 +824,9 @@ class MirrorUseCaseTest {
                 devices = reconnectedControllers(),
                 settings =
                     restartableSettings().copy(
-                        source = "/dev/input/event11",
-                        target = "/dev/input/event4",
                         configGeneration = 5L,
                     ),
+                runtime = runningRuntime().copy(source = "/dev/input/event11", target = "/dev/input/event4"),
                 mirrorRunning = true,
                 appliedGeneration = 5L,
             )
@@ -851,11 +844,10 @@ class MirrorUseCaseTest {
                 devices = reconnectedControllers(),
                 settings =
                     restartableSettings().copy(
-                        source = "/dev/input/event11",
-                        target = "/dev/input/event4",
                         virtualMouse = true,
                         configGeneration = 5L,
                     ),
+                runtime = runningRuntime().copy(source = "/dev/input/event11", target = "/dev/input/event4"),
                 mirrorRunning = true,
                 appliedGeneration = null,
             )
@@ -872,11 +864,8 @@ class MirrorUseCaseTest {
             ResolveAutoMirrorDecisionUseCase()(
                 dockActive = true,
                 devices = listOf(local, newExternal),
-                settings =
-                    restartableSettings().copy(
-                        source = "/dev/input/event11",
-                        target = "/dev/input/event4",
-                    ),
+                settings = restartableSettings(),
+                runtime = runningRuntime().copy(source = "/dev/input/event11", target = "/dev/input/event4"),
                 mirrorRunning = true,
             )
 
@@ -1046,11 +1035,8 @@ class MirrorUseCaseTest {
             ResolveAutoMirrorDecisionUseCase()(
                 dockActive = true,
                 devices = listOf(localController(), reserved),
-                settings =
-                    restartableSettings().copy(
-                        controllerSlotIds = listOf("", "uniq/bb", "", ""),
-                        source = "/dev/input/event9",
-                    ),
+                settings = restartableSettings().copy(controllerSlotIds = listOf("", "uniq/bb", "", "")),
+                runtime = runningRuntime(),
                 mirrorRunning = true,
             )
 
@@ -1063,7 +1049,8 @@ class MirrorUseCaseTest {
             ResolveAutoMirrorDecisionUseCase()(
                 dockActive = true,
                 devices = listOf(localController(), externalController(stableId = "favorite")),
-                settings = restartableSettings().copy(source = "/dev/input/event9", favoriteExternalId = "favorite"),
+                settings = restartableSettings().copy(favoriteExternalId = "favorite"),
+                runtime = runningRuntime(),
                 mirrorRunning = true,
             )
 
@@ -1192,7 +1179,8 @@ class MirrorUseCaseTest {
             ResolveAutoMirrorDecisionUseCase()(
                 dockActive = true,
                 devices = listOf(localController(), externalController(hideNodePath = "/dev/input/event12")),
-                settings = restartableSettings().copy(startedHideNodes = listOf("/dev/input/event12")),
+                settings = restartableSettings(),
+                runtime = runningRuntime().copy(startedHideNodes = listOf("/dev/input/event12")),
                 mirrorRunning = true,
             )
 
@@ -1205,21 +1193,22 @@ class MirrorUseCaseTest {
             ResolveAutoMirrorDecisionUseCase()(
                 dockActive = true,
                 devices = listOf(localController(), externalController()),
-                settings = restartableSettings().copy(startedHideNodes = listOf("/dev/input/event12")),
+                settings = restartableSettings(),
+                runtime = runningRuntime().copy(startedHideNodes = listOf("/dev/input/event12")),
                 mirrorRunning = true,
             )
 
         assertEquals(AutoMirrorDecision.Running, decision)
     }
 
-    private fun restartableSettings() =
-        MirrorSettings(
+    private fun restartableSettings() = MirrorSettings(homeAsBack = true, comboHoldKillApp = true)
+
+    private fun runningRuntime() =
+        MirrorRuntimeState(
             source = "/dev/input/event9",
             target = "/dev/input/event2",
             sourceGuid = "external-guid",
             targetGuid = "local-guid",
-            homeAsBack = true,
-            comboHoldKillApp = true,
             expectedRunning = true,
         )
 
@@ -1351,19 +1340,17 @@ private class FakeMirrorProcessRepository(
     ): Boolean = true
 }
 
-private class FakeMirrorSettingsRepository(
-    initialState: MirrorSettings = MirrorSettings(),
-) : MirrorSettingsRepository {
-    var state = initialState
-
-    override fun getSettings(): MirrorSettings = state
+private class FakeMirrorRuntimeRepository(
+    var state: MirrorRuntimeState = MirrorRuntimeState(),
+) : MirrorRuntimeRepository {
+    override fun getRuntime(): MirrorRuntimeState = state
 
     override fun saveStarted(
         request: MirrorStartRequest,
         startedAt: Long,
     ) {
         state =
-            state.copy(
+            MirrorRuntimeState(
                 source = request.source,
                 target = request.target,
                 sourceGuid = request.sourceGuid,
@@ -1378,6 +1365,21 @@ private class FakeMirrorSettingsRepository(
     override fun setExpectedRunning(expectedRunning: Boolean) {
         state = state.copy(expectedRunning = expectedRunning)
     }
+
+    override fun clear() {
+        state = MirrorRuntimeState()
+    }
+}
+
+private class FakeMirrorSettingsRepository(
+    initialState: MirrorSettings = MirrorSettings(),
+) : MirrorSettingsRepository {
+    var state = initialState
+    var schemaSupported = true
+
+    override fun isSchemaSupported() = schemaSupported
+
+    override fun getSettings(): MirrorSettings = state
 
     override fun setHomeAsBackEnabled(enabled: Boolean) {
         state = state.copy(homeAsBack = enabled)

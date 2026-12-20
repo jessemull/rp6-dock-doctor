@@ -1,47 +1,59 @@
 package com.odininputmirror.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.MirrorSettings
-import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 
+/**
+ * The user's settings, in a file that carries its own schema version.
+ *
+ * Migrations run once, in order, the first time anything touches the file, and each step stamps the
+ * version it reached in the same commit as its edits, so an interrupted run resumes where it stopped.
+ * A file stamped newer than [SCHEMA_VERSION] came from a later version of the app: it is read as well
+ * as it can be, never written, and [isSchemaSupported] says so until the user resets.
+ */
 class AndroidMirrorSettingsRepository internal constructor(
-    private val prefs: android.content.SharedPreferences,
+    private val prefs: SharedPreferences,
+    // Only the schema 2 migration writes here, moving the launch record out of the settings.
+    private val runtimePrefs: SharedPreferences,
 ) : MirrorSettingsRepository {
     constructor(context: Context) : this(
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE),
+        context.applicationContext.getSharedPreferences(RUNTIME_PREFS, Context.MODE_PRIVATE),
     )
 
+    @Volatile
+    private var schema: Int? = null
+
+    private val migrations: List<(SharedPreferences.Editor) -> Unit> =
+        listOf(
+            ::slotsFromLegacyKeys,
+            ::moveRuntimeState,
+        )
+
+    override fun isSchemaSupported(): Boolean = schemaVersion() <= SCHEMA_VERSION
+
     override fun getSettings(): MirrorSettings {
-        val controllerSlotIds = readControllerSlots()
+        schemaVersion()
+        val controllerSlotIds = ControllerSlots.decode(prefs.getString(KEY_CONTROLLER_SLOT_IDS, null))
         val slotsConfigured = ControllerSlots.isConfigured(controllerSlotIds)
         val playerOneId = ControllerSlots.playerOneId(controllerSlotIds)
         return MirrorSettings(
-            source = prefs.getString(KEY_SOURCE, null),
-            target = prefs.getString(KEY_TARGET, null),
-            sourceGuid = prefs.getString(KEY_SOURCE_GUID, null),
-            targetGuid = prefs.getString(KEY_TARGET_GUID, null),
             homeAsBack = prefs.getBoolean(KEY_HOME_AS_BACK, false),
             comboHoldKillApp = prefs.getBoolean(KEY_COMBO_HOLD_KILL_APP, false),
             virtualMouse = prefs.getBoolean(KEY_VIRTUAL_MOUSE, false),
             autoMirrorEnabled = prefs.getBoolean(KEY_AUTO_MIRROR_ENABLED, true),
-            expectedRunning = prefs.getBoolean(KEY_EXPECTED_RUNNING, false),
-            startedAt = prefs.getLong(KEY_STARTED_AT, 0L),
             manualInternalGuid = prefs.getString(KEY_MANUAL_INTERNAL_GUID, null),
             manualExternalGuid = if (slotsConfigured) null else prefs.getString(KEY_MANUAL_EXTERNAL_GUID, null),
             manualExternalName = if (slotsConfigured) null else prefs.getString(KEY_MANUAL_EXTERNAL_NAME, null),
             manualExternalId = if (slotsConfigured) null else prefs.getString(KEY_MANUAL_EXTERNAL_ID, null),
             controllerSlotIds = controllerSlotIds,
-            controllerSlotNames = readControllerSlotNames(controllerSlotIds),
+            controllerSlotNames = ControllerSlots.decode(prefs.getString(KEY_CONTROLLER_SLOT_NAMES, null)),
             favoriteExternalId = playerOneId,
             favoriteExternalName = prefs.getString(KEY_FAVORITE_EXTERNAL_NAME, null),
-            startedHideNodes = prefs.getString(KEY_STARTED_HIDE_NODES, null)
-                ?.split('\n')
-                ?.filter { it.isNotBlank() }
-                .orEmpty(),
-            startedExtraPads = decodeStartedExtraPads(prefs.getString(KEY_STARTED_EXTRA_PADS, null)),
             configGeneration = prefs.getLong(KEY_CONFIG_GENERATION, 0L),
             masterEnabled = prefs.getBoolean(KEY_MASTER_ENABLED, true),
             connectDebounceMs = prefs.getLong(KEY_CONNECT_DEBOUNCE_MS, 300L),
@@ -50,80 +62,85 @@ class AndroidMirrorSettingsRepository internal constructor(
             padPriorityIds = ControllerSlots.extraIds(controllerSlotIds).filter { it.isNotBlank() },
             rumbleEnabled = prefs.getBoolean(KEY_RUMBLE_ENABLED, true),
             rumbleStrength = prefs.getInt(KEY_RUMBLE_STRENGTH, 100).coerceIn(0, 100),
-            hookPackageNames = prefs.getString(KEY_HOOK_PACKAGE_NAMES, null)
-                ?.split('\n')
-                ?.filter { it.isNotBlank() }
-                .orEmpty(),
+            hookPackageNames = prefs.lines(KEY_HOOK_PACKAGE_NAMES),
             systemExtrasEnabled = prefs.getBoolean(KEY_SYSTEM_EXTRAS_ENABLED, false),
-            enabledSystemExtraIds = prefs.getString(KEY_ENABLED_SYSTEM_EXTRA_IDS, null)
-                ?.split('\n')
-                ?.filter { it.isNotBlank() }
-                .orEmpty(),
+            enabledSystemExtraIds = prefs.lines(KEY_ENABLED_SYSTEM_EXTRA_IDS),
             setupCompleted = prefs.getBoolean(KEY_SETUP_COMPLETED, false),
         )
     }
 
-    /**
-     * Persist the one-time slot migration and leftover-manual cleanup. [getSettings] stays
-     * read-only so supervisor ticks and UI snapshots do not write SharedPreferences.
-     */
-    fun persistMigrations() {
-        val slots = readControllerSlots()
-        val names = readControllerSlotNames(slots)
-        if (!prefs.contains(KEY_CONTROLLER_SLOT_IDS)) {
-            prefs.edit().putString(KEY_CONTROLLER_SLOT_IDS, ControllerSlots.encode(slots)).apply()
+    private fun schemaVersion(): Int =
+        schema ?: synchronized(schemaLock) {
+            schema ?: migrate().also { schema = it }
         }
+
+    private fun migrate(): Int {
+        val stored =
+            when {
+                prefs.contains(KEY_SCHEMA_VERSION) -> prefs.getInt(KEY_SCHEMA_VERSION, 0)
+                // A fresh install has nothing to migrate.
+                prefs.all.isEmpty() -> SCHEMA_VERSION.also { prefs.edit().putInt(KEY_SCHEMA_VERSION, it).commit() }
+                else -> 0
+            }
+        if (stored > SCHEMA_VERSION) {
+            AppLog.w(TAG, "Settings schema $stored is newer than this build's $SCHEMA_VERSION; leaving them untouched")
+            return stored
+        }
+        for (version in stored until SCHEMA_VERSION) {
+            val edit = prefs.edit()
+            migrations[version](edit)
+            edit.putInt(KEY_SCHEMA_VERSION, version + 1).commit()
+            AppLog.i(TAG, "Migrated settings to schema ${version + 1}")
+        }
+        return SCHEMA_VERSION
+    }
+
+    // 0 -> 1: the pre-Controllers favourite and priority list become the four slots, and are then
+    // deleted rather than kept in step with them.
+    private fun slotsFromLegacyKeys(edit: SharedPreferences.Editor) {
+        val slots =
+            if (prefs.contains(KEY_CONTROLLER_SLOT_IDS)) {
+                ControllerSlots.decode(prefs.getString(KEY_CONTROLLER_SLOT_IDS, null))
+            } else {
+                ControllerSlots
+                    .migrateFromLegacy(
+                        prefs.getString(LEGACY_KEY_FAVORITE_EXTERNAL_ID, null),
+                        prefs.lines(LEGACY_KEY_PAD_PRIORITY_IDS),
+                    ).also { edit.putString(KEY_CONTROLLER_SLOT_IDS, ControllerSlots.encode(it)) }
+            }
         if (!prefs.contains(KEY_CONTROLLER_SLOT_NAMES)) {
-            prefs.edit().putString(KEY_CONTROLLER_SLOT_NAMES, ControllerSlots.encode(names)).apply()
+            val names = ControllerSlots.empty().toMutableList()
+            if (slots[0].isNotBlank()) names[0] = prefs.getString(KEY_FAVORITE_EXTERNAL_NAME, null).orEmpty()
+            edit.putString(KEY_CONTROLLER_SLOT_NAMES, ControllerSlots.encode(names))
         }
-        if (ControllerSlots.isConfigured(slots)) {
-            clearLeftoverManualPick()
-        }
+        if (ControllerSlots.isConfigured(slots)) edit.clearManualPick()
+        edit.remove(LEGACY_KEY_FAVORITE_EXTERNAL_ID)
+        edit.remove(LEGACY_KEY_PAD_PRIORITY_IDS)
     }
 
-    private fun readControllerSlots(): List<String> {
-        if (prefs.contains(KEY_CONTROLLER_SLOT_IDS)) {
-            return ControllerSlots.decode(prefs.getString(KEY_CONTROLLER_SLOT_IDS, null))
+    // 1 -> 2: what was last launched moves to its own file. Copied before it is removed here, so a
+    // crash between the two commits only repeats the copy.
+    private fun moveRuntimeState(edit: SharedPreferences.Editor) {
+        val all = prefs.all
+        val moved = runtimePrefs.edit()
+        for (key in RUNTIME_KEYS) {
+            when (val value = all[key]) {
+                is String -> moved.putString(key, value)
+                is Boolean -> moved.putBoolean(key, value)
+                is Long -> moved.putLong(key, value)
+                is Int -> moved.putInt(key, value)
+            }
+            edit.remove(key)
         }
-        val favorite = prefs.getString(KEY_FAVORITE_EXTERNAL_ID, null)
-        val priority = prefs.getString(KEY_PAD_PRIORITY_IDS, null)
-            ?.split('\n')
-            ?.filter { it.isNotBlank() }
-            .orEmpty()
-        return ControllerSlots.migrateFromLegacy(favorite, priority)
+        if (!moved.commit()) AppLog.w(TAG, "Could not copy the launch record; the next tick starts fresh")
     }
 
-    /** Names parallel to slots; seed P1 from favoriteExternalName when the names key is missing. */
-    private fun readControllerSlotNames(ids: List<String>): List<String> {
-        if (prefs.contains(KEY_CONTROLLER_SLOT_NAMES)) {
-            return ControllerSlots.decode(prefs.getString(KEY_CONTROLLER_SLOT_NAMES, null))
+    private inline fun write(block: SharedPreferences.Editor.() -> Unit) {
+        if (!isSchemaSupported()) {
+            AppLog.w(TAG, "Settings are from a newer version of the app; not saving over them")
+            return
         }
-        val seeded = ControllerSlots.empty().toMutableList()
-        if (ids.getOrNull(0).orEmpty().isNotBlank()) {
-            seeded[0] = prefs.getString(KEY_FAVORITE_EXTERNAL_NAME, null).orEmpty()
-        }
-        return seeded
-    }
-
-    // Records which mirror was started. The live options are deliberately NOT written back here:
-    // they are the user's settings, not part of the start, and the request carries the values read
-    // at the start of the tick — writing them would undo a toggle the user flipped while the launch
-    // was in flight. The daemon picks up any such change through the config generation instead.
-    override fun saveStarted(request: MirrorStartRequest, startedAt: Long) {
-        prefs.edit()
-            .putString(KEY_SOURCE, request.source)
-            .putString(KEY_TARGET, request.target)
-            .putString(KEY_SOURCE_GUID, request.sourceGuid)
-            .putString(KEY_TARGET_GUID, request.targetGuid)
-            .putString(KEY_STARTED_HIDE_NODES, request.hideNodes.joinToString("\n"))
-            .putString(KEY_STARTED_EXTRA_PADS, encodeStartedExtraPads(request.extraPads))
-            .putBoolean(KEY_EXPECTED_RUNNING, true)
-            .putLong(KEY_STARTED_AT, startedAt)
-            .apply()
-    }
-
-    override fun setExpectedRunning(expectedRunning: Boolean) {
-        prefs.edit().putBoolean(KEY_EXPECTED_RUNNING, expectedRunning).apply()
+        prefs.edit().apply(block).apply()
     }
 
     override fun setHomeAsBackEnabled(enabled: Boolean) = setLiveOption(KEY_HOME_AS_BACK, enabled)
@@ -135,18 +152,27 @@ class AndroidMirrorSettingsRepository internal constructor(
     // Options the running daemon can adopt without being restarted. The generation advances in the
     // same commit as the value: it is the number the daemon acknowledges once it has adopted the
     // change, so a value stored without advancing it would be a change nobody ever asks it to make.
-    override fun bumpConfigGeneration() = synchronized(generationLock) {
-        prefs.edit().putLong(KEY_CONFIG_GENERATION, prefs.getLong(KEY_CONFIG_GENERATION, 0L) + 1).apply()
-    }
+    override fun bumpConfigGeneration() =
+        synchronized(generationLock) {
+            write { putLong(KEY_CONFIG_GENERATION, prefs.getLong(KEY_CONFIG_GENERATION, 0L) + 1) }
+        }
 
-    private fun setLiveOption(key: String, enabled: Boolean) = synchronized(generationLock) {
-        prefs.edit()
-            .putBoolean(key, enabled)
-            .putLong(KEY_CONFIG_GENERATION, prefs.getLong(KEY_CONFIG_GENERATION, 0L) + 1)
-            .apply()
+    private fun setLiveOption(
+        key: String,
+        enabled: Boolean,
+    ) = synchronized(generationLock) {
+        write {
+            putBoolean(key, enabled)
+            putLong(KEY_CONFIG_GENERATION, prefs.getLong(KEY_CONFIG_GENERATION, 0L) + 1)
+        }
     }
 
     private companion object {
+        const val TAG = "MirrorSettings"
+
+        // Bump with a new entry at the end of `migrations`; never reorder or edit a shipped one.
+        const val SCHEMA_VERSION = 2
+
         /*
          * The generation is read-modify-written, and every writer runs on its own IO coroutine: two
          * toggles flipped in quick succession both read N and both write N+1, so the supervisor sees
@@ -155,150 +181,114 @@ class AndroidMirrorSettingsRepository internal constructor(
          *
          * Held on the companion rather than the instance because the settings are one file and
          * nothing guarantees one repository object per process — two instances synchronizing on
-         * themselves would take two different locks and protect nothing.
+         * themselves would take two different locks and protect nothing. The schema lock is shared
+         * for the same reason: two instances must not both run the migrations.
          */
         val generationLock = Any()
+        val schemaLock = Any()
     }
 
-    override fun setAutoMirrorEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_AUTO_MIRROR_ENABLED, enabled).apply()
-    }
+    override fun setAutoMirrorEnabled(enabled: Boolean) = write { putBoolean(KEY_AUTO_MIRROR_ENABLED, enabled) }
 
     override fun setManualInternalController(guid: String?) = setOptionalGuid(KEY_MANUAL_INTERNAL_GUID, guid)
 
     // Guid, name and id go in one edit: a pick stored half-written would match on the guid alone,
     // which is exactly the ambiguity the other two are there to resolve.
-    override fun setManualExternalController(guid: String?, name: String?, id: String?) {
-        prefs.edit().apply {
-            if (guid.isNullOrBlank()) {
-                remove(KEY_MANUAL_EXTERNAL_GUID)
-                remove(KEY_MANUAL_EXTERNAL_NAME)
-                remove(KEY_MANUAL_EXTERNAL_ID)
-            } else {
-                putString(KEY_MANUAL_EXTERNAL_GUID, guid)
-                if (name.isNullOrBlank()) remove(KEY_MANUAL_EXTERNAL_NAME) else putString(KEY_MANUAL_EXTERNAL_NAME, name)
-                if (id.isNullOrBlank()) remove(KEY_MANUAL_EXTERNAL_ID) else putString(KEY_MANUAL_EXTERNAL_ID, id)
-            }
-        }.apply()
-    }
-
-    override fun setControllerSlotIds(ids: List<String>, names: List<String>?) {
-        persistMigrations()
-        val slots = ControllerSlots.normalize(ids)
-        val currentIds = readControllerSlots()
-        val currentNames = readControllerSlotNames(currentIds)
-        val slotNames = if (names != null) {
-            ControllerSlots.normalize(names).mapIndexed { index, label ->
-                if (slots[index].isBlank()) "" else label
-            }
+    override fun setManualExternalController(
+        guid: String?,
+        name: String?,
+        id: String?,
+    ) = write {
+        if (guid.isNullOrBlank()) {
+            clearManualPick()
         } else {
-            ControllerSlots.alignNames(currentIds, currentNames, slots)
+            putString(KEY_MANUAL_EXTERNAL_GUID, guid)
+            if (name.isNullOrBlank()) remove(KEY_MANUAL_EXTERNAL_NAME) else putString(KEY_MANUAL_EXTERNAL_NAME, name)
+            if (id.isNullOrBlank()) remove(KEY_MANUAL_EXTERNAL_ID) else putString(KEY_MANUAL_EXTERNAL_ID, id)
         }
-        writeControllerSlots(slots, slotNames)
     }
 
-    private fun clearLeftoverManualPick() {
-        if (!prefs.contains(KEY_MANUAL_EXTERNAL_GUID) &&
-            !prefs.contains(KEY_MANUAL_EXTERNAL_NAME) &&
-            !prefs.contains(KEY_MANUAL_EXTERNAL_ID)
-        ) {
-            return
-        }
-        prefs.edit()
-            .remove(KEY_MANUAL_EXTERNAL_GUID)
-            .remove(KEY_MANUAL_EXTERNAL_NAME)
-            .remove(KEY_MANUAL_EXTERNAL_ID)
-            .apply()
-    }
-
-    private fun writeControllerSlots(slots: List<String>, names: List<String>) {
-        val playerOne = ControllerSlots.playerOneId(slots)
-        val playerOneName = names.getOrNull(0)?.takeIf { playerOne != null && it.isNotBlank() }
-        prefs.edit().apply {
+    override fun setControllerSlotIds(
+        ids: List<String>,
+        names: List<String>?,
+    ) {
+        val current = getSettings()
+        val slots = ControllerSlots.normalize(ids)
+        val slotNames =
+            if (names != null) {
+                ControllerSlots.normalize(names).mapIndexed { index, label ->
+                    if (slots[index].isBlank()) "" else label
+                }
+            } else {
+                ControllerSlots.alignNames(current.controllerSlotIds, current.controllerSlotNames, slots)
+            }
+        val playerOneName = slotNames[0].takeIf { ControllerSlots.playerOneId(slots) != null && it.isNotBlank() }
+        write {
             putString(KEY_CONTROLLER_SLOT_IDS, ControllerSlots.encode(slots))
-            putString(KEY_CONTROLLER_SLOT_NAMES, ControllerSlots.encode(names))
-            if (playerOne == null) {
-                remove(KEY_FAVORITE_EXTERNAL_ID)
+            putString(KEY_CONTROLLER_SLOT_NAMES, ControllerSlots.encode(slotNames))
+            if (playerOneName == null) {
                 remove(KEY_FAVORITE_EXTERNAL_NAME)
             } else {
-                putString(KEY_FAVORITE_EXTERNAL_ID, playerOne)
-                if (playerOneName == null) {
-                    remove(KEY_FAVORITE_EXTERNAL_NAME)
-                } else {
-                    putString(KEY_FAVORITE_EXTERNAL_NAME, playerOneName)
-                }
+                putString(KEY_FAVORITE_EXTERNAL_NAME, playerOneName)
             }
-            putString(
-                KEY_PAD_PRIORITY_IDS,
-                ControllerSlots.extraIds(slots).filter { it.isNotBlank() }.joinToString("\n"),
-            )
-            if (ControllerSlots.isConfigured(slots)) {
-                remove(KEY_MANUAL_EXTERNAL_GUID)
-                remove(KEY_MANUAL_EXTERNAL_NAME)
-                remove(KEY_MANUAL_EXTERNAL_ID)
-            }
-        }.apply()
+            if (ControllerSlots.isConfigured(slots)) clearManualPick()
+        }
     }
 
-    private fun setOptionalGuid(key: String, guid: String?) {
-        prefs.edit().apply {
-            if (guid.isNullOrBlank()) {
-                remove(key)
-            } else {
-                putString(key, guid)
-            }
-        }.apply()
+    private fun setOptionalGuid(
+        key: String,
+        guid: String?,
+    ) = write {
+        if (guid.isNullOrBlank()) remove(key) else putString(key, guid)
     }
 
-    override fun setMasterEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_MASTER_ENABLED, enabled).apply()
-    }
+    override fun setMasterEnabled(enabled: Boolean) = write { putBoolean(KEY_MASTER_ENABLED, enabled) }
 
-    override fun setManualModeOverride(mode: PadMode?) {
-        prefs.edit().apply {
-            if (mode == null) {
-                remove(KEY_MANUAL_MODE_OVERRIDE)
-            } else {
-                putString(KEY_MANUAL_MODE_OVERRIDE, mode.name)
-            }
-        }.apply()
-    }
+    override fun setManualModeOverride(mode: PadMode?) =
+        write {
+            if (mode == null) remove(KEY_MANUAL_MODE_OVERRIDE) else putString(KEY_MANUAL_MODE_OVERRIDE, mode.name)
+        }
 
-    override fun setConnectDebounceMs(ms: Long) {
-        prefs.edit().putLong(KEY_CONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)).apply()
-    }
+    override fun setConnectDebounceMs(ms: Long) = write { putLong(KEY_CONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
 
-    override fun setDisconnectDebounceMs(ms: Long) {
-        prefs.edit().putLong(KEY_DISCONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)).apply()
-    }
+    override fun setDisconnectDebounceMs(ms: Long) = write { putLong(KEY_DISCONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
 
-    override fun setRumbleEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_RUMBLE_ENABLED, enabled).apply()
-    }
+    override fun setRumbleEnabled(enabled: Boolean) = write { putBoolean(KEY_RUMBLE_ENABLED, enabled) }
 
-    override fun setRumbleStrength(strength: Int) {
-        prefs.edit().putInt(KEY_RUMBLE_STRENGTH, strength.coerceIn(0, 100)).apply()
-    }
+    override fun setRumbleStrength(strength: Int) = write { putInt(KEY_RUMBLE_STRENGTH, strength.coerceIn(0, 100)) }
 
-    override fun setHookPackageNames(packages: List<String>) {
-        prefs.edit().putString(KEY_HOOK_PACKAGE_NAMES, packages.joinToString("\n")).apply()
-    }
+    override fun setHookPackageNames(packages: List<String>) =
+        write { putString(KEY_HOOK_PACKAGE_NAMES, packages.joinToString("\n")) }
 
-    override fun setSystemExtrasEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_SYSTEM_EXTRAS_ENABLED, enabled).apply()
-    }
+    override fun setSystemExtrasEnabled(enabled: Boolean) = write { putBoolean(KEY_SYSTEM_EXTRAS_ENABLED, enabled) }
 
-    override fun setEnabledSystemExtraIds(ids: List<String>) {
-        prefs.edit().putString(KEY_ENABLED_SYSTEM_EXTRA_IDS, ids.joinToString("\n")).apply()
-    }
+    override fun setEnabledSystemExtraIds(ids: List<String>) =
+        write { putString(KEY_ENABLED_SYSTEM_EXTRA_IDS, ids.joinToString("\n")) }
 
-    override fun setSetupCompleted(completed: Boolean) {
-        prefs.edit().putBoolean(KEY_SETUP_COMPLETED, completed).apply()
-    }
+    override fun setSetupCompleted(completed: Boolean) = write { putBoolean(KEY_SETUP_COMPLETED, completed) }
 
+    // The one write a newer schema allows: it is how the user gets out of one.
     override fun resetToDefaults() {
-        // Settings, mapping profiles, and legacy remap keys share this file.
-        prefs.edit().clear().commit()
-        persistMigrations()
+        synchronized(schemaLock) {
+            // Settings, mapping profiles, and legacy remap keys share this file.
+            prefs
+                .edit()
+                .clear()
+                .putInt(KEY_SCHEMA_VERSION, SCHEMA_VERSION)
+                .apply()
+            schema = SCHEMA_VERSION
+        }
     }
+}
+
+private fun SharedPreferences.lines(key: String): List<String> =
+    getString(key, null)
+        ?.split('\n')
+        ?.filter { it.isNotBlank() }
+        .orEmpty()
+
+private fun SharedPreferences.Editor.clearManualPick() {
+    remove(KEY_MANUAL_EXTERNAL_GUID)
+    remove(KEY_MANUAL_EXTERNAL_NAME)
+    remove(KEY_MANUAL_EXTERNAL_ID)
 }

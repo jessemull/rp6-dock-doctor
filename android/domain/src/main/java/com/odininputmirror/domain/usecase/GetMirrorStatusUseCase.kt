@@ -4,11 +4,13 @@ import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.retainingPresentation
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
+import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 
 class GetMirrorStatusUseCase(
     private val mirrorProcessRepository: MirrorProcessRepository,
     private val mirrorSettingsRepository: MirrorSettingsRepository,
+    private val mirrorRuntimeRepository: MirrorRuntimeRepository,
     private val dockStateRepository: DockStateRepository,
 ) {
     /**
@@ -18,13 +20,14 @@ class GetMirrorStatusUseCase(
     operator fun invoke(published: MirrorStatus? = null): MirrorStatus {
         val running = mirrorProcessRepository.isRunning()
         val settings = mirrorSettingsRepository.getSettings()
+        val runtime = mirrorRuntimeRepository.getRuntime()
         return MirrorStatus(
             running = running,
-            expectedRunning = settings.expectedRunning,
-            source = settings.source,
-            target = settings.target,
-            sourceGuid = settings.sourceGuid,
-            targetGuid = settings.targetGuid,
+            expectedRunning = runtime.expectedRunning,
+            source = runtime.source,
+            target = runtime.target,
+            sourceGuid = runtime.sourceGuid,
+            targetGuid = runtime.targetGuid,
             homeAsBack = settings.homeAsBack,
             comboHoldKillApp = settings.comboHoldKillApp,
             virtualMouse = settings.virtualMouse,
@@ -38,6 +41,7 @@ class GetMirrorStatusUseCase(
             favoriteExternalName = settings.favoriteExternalName,
             controllerSlotIds = settings.controllerSlotIds,
             masterEnabled = settings.masterEnabled,
+            settingsTooNew = !mirrorSettingsRepository.isSchemaSupported(),
         ).retainingPresentation(published)
     }
 }

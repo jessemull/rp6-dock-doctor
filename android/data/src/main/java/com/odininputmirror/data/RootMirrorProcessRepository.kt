@@ -10,7 +10,7 @@ import com.odininputmirror.domain.model.DaemonHandshake
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorProcessRepository
-import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import com.odininputmirror.protocol.Capability
 import com.odininputmirror.protocol.ControlCommand
 import com.odininputmirror.protocol.DaemonConfig
@@ -24,7 +24,7 @@ import java.util.Date
 import java.util.Locale
 
 internal class RootMirrorProcessRepository(
-    private val mirrorSettingsRepository: MirrorSettingsRepository,
+    private val mirrorRuntimeRepository: MirrorRuntimeRepository,
     private val files: InputMirrorFiles,
     private val shell: MirrorShell = UnavailableShell,
     private val nowMillis: () -> Long = System::currentTimeMillis,
@@ -189,11 +189,11 @@ internal class RootMirrorProcessRepository(
     fun isDaemonGone(): Boolean = shell.readFirstLine(daemonBusyProbe(files.installedBinary)).trim() == "CLEAR"
 
     override fun isRunning(): Boolean {
-        val settings = mirrorSettingsRepository.getSettings()
+        val runtime = mirrorRuntimeRepository.getRuntime()
         // A negative span means startedAt is still in the future (reboot, or a wall-clock stamp
         // left by an older build). That is not a grace window.
-        val sinceStart = monoNow() - settings.startedAt
-        val startingGrace = settings.expectedRunning && sinceStart in 0 until STARTING_GRACE_MS
+        val sinceStart = monoNow() - runtime.startedAt
+        val startingGrace = runtime.expectedRunning && sinceStart in 0 until STARTING_GRACE_MS
         if (isHeartbeatFresh()) {
             return true
         }
@@ -215,9 +215,9 @@ internal class RootMirrorProcessRepository(
         }
 
         val state = readProcessState(pid)
+        // A status read records nothing: the supervisor's next decision sees a dead mirror and acts.
         if (state == "Z") {
             files.pidFile.delete()
-            mirrorSettingsRepository.setExpectedRunning(false)
             return false
         }
 
