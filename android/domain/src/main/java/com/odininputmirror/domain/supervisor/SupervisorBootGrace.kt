@@ -1,6 +1,6 @@
-package com.odininputmirror
+package com.odininputmirror.domain.supervisor
 
-/** Boot quiet period before auto-mirror Start/Restart runs (see [InputMirrorSupervisorService]). */
+/** Boot quiet period before auto-mirror Start/Restart runs (see [Supervisor]). */
 object SupervisorBootGrace {
     const val MS = 20_000L
 

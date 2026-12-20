@@ -1,4 +1,4 @@
-package com.odininputmirror
+package com.odininputmirror.domain.supervisor
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

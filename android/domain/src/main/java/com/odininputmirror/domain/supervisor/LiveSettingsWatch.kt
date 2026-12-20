@@ -1,4 +1,4 @@
-package com.odininputmirror
+package com.odininputmirror.domain.supervisor
 
 /**
  * Decides what to do when the running daemon has not adopted the options the user saved.
@@ -14,7 +14,9 @@ package com.odininputmirror
  * restarts would release the grab and flash the pad visible on every round, for a change that a
  * restart has already delivered as best it can. A newer generation starts the count over.
  */
-internal class LiveSettingsWatch(private val maxPushes: Int = 3) {
+internal class LiveSettingsWatch(
+    private val maxPushes: Int = 3,
+) {
     enum class Action { Push, Restart, Hold }
 
     private var generation: Long? = null

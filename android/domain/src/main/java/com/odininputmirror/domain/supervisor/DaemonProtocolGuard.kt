@@ -1,4 +1,4 @@
-package com.odininputmirror
+package com.odininputmirror.domain.supervisor
 
 import com.odininputmirror.domain.model.DaemonHandshake
 

@@ -1,16 +1,16 @@
-package com.odininputmirror
+package com.odininputmirror.domain.supervisor
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MirrorStartGateTest {
-
-    private fun gate() = MirrorStartGate(
-        restartThrottleMs = THROTTLE_MS,
-        deliveryFailureBackoffMs = BACKOFF_MS,
-        maxQuickRetries = 2,
-    )
+    private fun gate() =
+        MirrorStartGate(
+            restartThrottleMs = THROTTLE_MS,
+            deliveryFailureBackoffMs = BACKOFF_MS,
+            maxQuickRetries = 2,
+        )
 
     @Test
     fun `the first launch is allowed at once`() {
@@ -81,13 +81,14 @@ class MirrorStartGateTest {
 
     @Test
     fun `the circuit breaker caps launches per window even across user resets`() {
-        val gate = MirrorStartGate(
-            restartThrottleMs = THROTTLE_MS,
-            deliveryFailureBackoffMs = BACKOFF_MS,
-            maxQuickRetries = 2,
-            maxLaunchesPerWindow = 3,
-            launchWindowMs = 60_000L,
-        )
+        val gate =
+            MirrorStartGate(
+                restartThrottleMs = THROTTLE_MS,
+                deliveryFailureBackoffMs = BACKOFF_MS,
+                maxQuickRetries = 2,
+                maxLaunchesPerWindow = 3,
+                launchWindowMs = 60_000L,
+            )
         gate.onLaunch(now = 0L, delivered = true)
         gate.reset()
         gate.onLaunch(now = 5_000L, delivered = true)

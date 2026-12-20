@@ -1,4 +1,4 @@
-package com.odininputmirror
+package com.odininputmirror.domain.supervisor
 
 /**
  * When the supervisor may launch the mirror daemon.
@@ -36,7 +36,10 @@ internal class MirrorStartGate(
     private val recentLaunches = ArrayDeque<Long>()
 
     /** Whether a Start (nothing running) or Restart (something running) may be issued [now]. */
-    fun isLaunchAllowed(now: Long, mirrorRunning: Boolean): Boolean {
+    fun isLaunchAllowed(
+        now: Long,
+        mirrorRunning: Boolean,
+    ): Boolean {
         if (now < nextDeliveryRetryAllowedAt) {
             return false
         }
@@ -53,7 +56,10 @@ internal class MirrorStartGate(
     }
 
     /** Record a launch made at [now]. [delivered] is whether PServer took the command. */
-    fun onLaunch(now: Long, delivered: Boolean) {
+    fun onLaunch(
+        now: Long,
+        delivered: Boolean,
+    ) {
         if (now < nextRestartAllowedAt) {
             quickRetriesUsed++
         }
@@ -66,7 +72,10 @@ internal class MirrorStartGate(
     }
 
     /** Called every tick. A mirror that survived a whole window has proved itself: refill. */
-    fun observe(now: Long, mirrorRunning: Boolean) {
+    fun observe(
+        now: Long,
+        mirrorRunning: Boolean,
+    ) {
         val launchedAt = lastLaunchAt ?: return
         if (mirrorRunning && now - launchedAt >= restartThrottleMs) {
             quickRetriesUsed = 0
