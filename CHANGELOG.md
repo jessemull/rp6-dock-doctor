@@ -38,6 +38,8 @@ First release of the RP6 Dock Doctor fork.
 - Every pack must declare `"version": 1`. A pack that does not, or that has a malformed entry, is rejected whole and reported in a notification, not partly loaded.
 - Checking whether the daemon is running no longer writes settings. The launch record lives in its own file.
 - Settings > Test rumble says rumble is not supported yet, because the daemon's rumble command is still a stub.
+- Failures on screen are worded for the user. Exception text goes to the app log only.
+- The supervisor's decisions are a state machine in `:domain` with unit tests, run on one coroutine scope instead of threads and a `Handler`. Its behaviour is unchanged.
 - The app ↔ daemon protocol specification moved from `docs/TECHNICAL.md` to [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ### Fixed
