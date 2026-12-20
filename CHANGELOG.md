@@ -19,7 +19,7 @@ First release of the RP6 Dock Doctor fork.
 - Allowlisted emulator restart hooks and optional Retroid system extras, captured on dock and restored on undock.
 - Device and emulator data packs in JSON.
 - Restore stock in Settings: turns the app off and undoes every system change, with a report of each step. Reset runs it first.
-- Recovery and Uninstall help, and [docs/RECOVERY.md](docs/RECOVERY.md).
+- Undo Changes and Uninstall help, and [docs/RECOVERY.md](docs/RECOVERY.md).
 - Recovery from interruptions: system extras left applied are restored on the next start, a stuck privileged command times out, Bluetooth comes back on after an interrupted bounce, and the supervisor restarts after an app update.
 - App–daemon handshake: the heartbeat reports the daemon's protocol version and capabilities. An old daemon is relaunched once, and a daemon that still does not match stops forwarding with a notification instead of misbehaving.
 - Settings carry a schema version. Settings from a newer version of the app are never overwritten: forwarding and extras stay off, and the app offers Reset.

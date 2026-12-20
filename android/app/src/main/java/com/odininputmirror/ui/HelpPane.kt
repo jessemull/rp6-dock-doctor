@@ -55,31 +55,31 @@ private data class HelpGroup(val label: String, val topics: List<HelpTopic>)
 
 private val helpGroups = listOf(
     HelpGroup(
-        "Start",
+        "Getting Started",
         listOf(
-            HelpTopic("about-app", "What This App Is"),
-            HelpTopic("first-session", "First Session"),
+            HelpTopic("about-app", "What Dock Doctor Does"),
+            HelpTopic("first-session", "Set Up for the First Time"),
             HelpTopic("forwarding", "How Forwarding Works"),
         ),
     ),
     HelpGroup(
-        "Settings",
+        "Tabs",
         listOf(
-            HelpTopic("dock", "Dock Settings"),
-            HelpTopic("controllers", "Controllers"),
+            HelpTopic("dock", "Dock"),
             HelpTopic("gestures", "Gestures"),
+            HelpTopic("controllers", "Controllers"),
             HelpTopic("extras", "Extras"),
             HelpTopic("emulators", "Auto-Close"),
             HelpTopic("settings", "Settings"),
         ),
     ),
     HelpGroup(
-        "Use",
+        "Get Help",
         listOf(
-            HelpTopic("tasks", "Common Tasks"),
-            HelpTopic("problems", "If Something Is Wrong"),
-            HelpTopic("recovery", "Recovery and Uninstall"),
-            HelpTopic("support", "About and Support"),
+            HelpTopic("tasks", "How To…"),
+            HelpTopic("problems", "Fix a Problem"),
+            HelpTopic("recovery", "Undo Changes and Uninstall"),
+            HelpTopic("support", "Version and Support"),
         ),
     ),
 )
