@@ -586,7 +586,7 @@ internal fun SettingsPane(
         SectionHeader("Rumble", "Vibration while the assigned controller is forwarded.")
         SettingRow(
             title = "Forward Rumble",
-            description = "Send vibration to the external controller while forwarding.",
+            description = "Arms Test Rumble. Game rumble stays on the handheld motor.",
             checked = dockPad.rumbleEnabled,
             enabled = dockPad.masterEnabled,
             onCheckedChange = settingsViewModel::setRumbleEnabled,
@@ -603,7 +603,7 @@ internal fun SettingsPane(
         ActionRow(
             title = "Test Rumble",
             description = if (canTestRumble) {
-                "Send a short pulse to the source controller."
+                "Checks whether the forwarding daemon supports rumble."
             } else if (!rumblePrefOn) {
                 "Turn on forward rumble first."
             } else if (!mirror.enabled) {

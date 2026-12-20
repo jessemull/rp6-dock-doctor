@@ -431,8 +431,8 @@ private fun SettingsTopic() {
     )
     HelpSetting(
         "Test Rumble",
-        "Sends a short rumble command while forwarding is running. The command proves the control path. " +
-            "It does not yet prove that the external pad vibrates.",
+        "Checks whether the running forwarding daemon supports rumble. The daemon in this build does not, " +
+            "so the test reports that rumble is not supported yet.",
     )
     HelpSetting(
         "Status Notification",
@@ -551,7 +551,7 @@ private fun ProblemsTopic() {
     )
     HelpSetting(
         "Rumble Stays on the Handheld",
-        "That is the current RP6 path. Game rumble uses the handheld motor. Test Rumble only checks the command path.",
+        "That is the current RP6 path. Game rumble uses the handheld motor. Test Rumble only checks whether the daemon supports rumble.",
     )
     HelpSetting(
         "Select + Start Does Nothing",

@@ -55,9 +55,9 @@ data class ControllerMapping(val bindings: List<Binding> = emptyList()) {
 /**
  * Which controller a mapping belongs to.
  *
- * NOT the mirror source's own vendor:product: this firmware republishes every external controller as
- * a `2020:0111` twin and deletes the original node, so that id is identical for every pad and
- * collides with a built-in virtual device. The real controller keeps its own entry in
+ * NOT the mirror source's own vendor:product: the handheld firmware republishes every external
+ * controller as a twin under its own id (`2022:3001` on Retroid, `2020:0111` on Odin) and deletes the
+ * original node, so that id is identical for every pad and collides with a built-in device. The real controller keeps its own entry in
  * `/proc/bus/input/devices`, and that is what identifies it.
  *
  * Two controllers of the same model share a key, and therefore a mapping — which is what their owner
