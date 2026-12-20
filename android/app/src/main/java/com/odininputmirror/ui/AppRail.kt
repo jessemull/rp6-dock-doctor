@@ -25,7 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Monitor
 import androidx.compose.material.icons.outlined.Settings
@@ -69,7 +69,7 @@ enum class RailTab(
     Gestures(R.string.app_rail_gestures, Icons.Outlined.Gesture),
     Controllers(R.string.app_rail_controllers, Icons.Outlined.SportsEsports),
     Extras(R.string.app_rail_extras, Icons.Outlined.Tune),
-    Emulators(R.string.app_rail_emulators, Icons.Outlined.Close),
+    Emulators(R.string.app_rail_emulators, Icons.Outlined.Cancel),
     Settings(R.string.app_rail_settings, Icons.Outlined.Settings),
     Help(R.string.app_rail_help, Icons.AutoMirrored.Outlined.HelpOutline),
 }
