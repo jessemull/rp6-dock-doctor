@@ -126,7 +126,7 @@ jobs:
 
       - name: Lint
         working-directory: android
-        run: ./gradlew lint --no-daemon
+        run: ./gradlew lint :domain:lint --no-daemon
 
   release-build:
     name: Release build

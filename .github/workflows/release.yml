@@ -82,7 +82,7 @@ jobs:
 
       - name: Lint
         working-directory: android
-        run: ./gradlew :data:lintDebug :app:lintDebug --no-daemon
+        run: ./gradlew :data:lintDebug :app:lintDebug :domain:lint --no-daemon
 
       - name: Require AWS OIDC role
         env:
