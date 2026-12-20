@@ -34,7 +34,7 @@ First release of the RP6 Dock Doctor fork.
 - The device pack is chosen by the handheld's model name instead of always using the RP6 pack. The unused `vendorId` and `builtInProductId` fields and the `mirror.start` hook action are gone.
 - Every pack must declare `"version": 1`. A pack that does not, or that has a malformed entry, is rejected whole and reported in a notification, not partly loaded.
 - Checking whether the daemon is running no longer writes settings. The launch record lives in its own file.
-- Settings > Test rumble says rumble is not supported yet, because the daemon's rumble command is still a stub.
+- The Rumble section is hidden from Settings until rumble works, because the daemon's rumble command is still a stub.
 
 ### Fixed
 
