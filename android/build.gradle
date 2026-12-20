@@ -14,14 +14,14 @@ spotless {
     ratchetFrom "origin/main"
     kotlin {
         target("app/src/**/*.kt", "data/src/**/*.kt", "domain/src/**/*.kt", "protocol/src/**/*.kt", "build-logic/convention/src/**/*.kt")
-        ktlint().editorConfigOverride([
+        ktlint(libs.versions.ktlint.get()).editorConfigOverride([
             "ktlint_code_style": "ktlint_official",
             "ktlint_function_naming_ignore_when_annotated_with": "Composable",
         ])
     }
     kotlinGradle {
         target("build-logic/**/*.gradle.kts")
-        ktlint()
+        ktlint(libs.versions.ktlint.get())
     }
     format("gradle") {
         target("*.gradle", "**/*.gradle")
