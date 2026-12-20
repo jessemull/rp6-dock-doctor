@@ -3,118 +3,110 @@ package com.odininputmirror.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import com.odininputmirror.BuildConfig
+import com.odininputmirror.R
 
 @Composable
 internal fun RecoveryTopic() {
     HelpSetting(
-        "Before You Uninstall",
-        "Run Restore Stock in Settings first. Uninstalling deletes the record of what dock extras replaced, " +
-            "so an extra applied at that moment would stay applied.",
+        stringResource(R.string.help_use_before_you_uninstall),
+        stringResource(R.string.help_use_run_restore_stock_in_settings),
     )
     HelpSetting(
-        "Force Stop",
-        "Force stop closes the app but not forwarding, which keeps running with the pad hidden from other apps. " +
-            "Open the app again, or run Restore Stock to stop it.",
+        stringResource(R.string.help_use_force_stop),
+        stringResource(R.string.help_use_force_stop_closes_the_app),
     )
     HelpSetting(
-        "Go Back to an Older Version",
-        "Android will not install an older version over a newer one. Run Restore Stock, uninstall, then install the " +
-            "older version.",
+        stringResource(R.string.help_use_go_back_to_an_older),
+        stringResource(R.string.help_use_android_will_not_install_an),
     )
     HelpSetting(
-        "If the App Will Not Open",
-        "Reboot. That stops forwarding and brings back hidden controllers. Rotation and screen timeout can be " +
-            "changed in Display settings. " +
-            "Performance Fan Mode and Gamepad Takeover need the app: open it and run Restore Stock.",
+        stringResource(R.string.help_use_if_the_app_will_not),
+        stringResource(R.string.help_use_reboot_that_stops_forwarding_and),
     )
 }
 
 @Composable
 internal fun TasksTopic() {
     HelpSetting(
-        "Play Docked with One Pad",
-        "Assign Controller 1. Turn on Enable RP6 Dock Doctor and Automatic Forwarding. Dock the handheld. Turn the " +
-            "pad on.",
+        stringResource(R.string.help_use_play_docked_with_one_pad),
+        stringResource(R.string.help_use_assign_controller_1_turn_on),
     )
     HelpSetting(
-        "Set Up Local Multiplayer",
-        "Assign Controllers 2, 3, and 4. Dock, then map Dock Pad 2, Dock Pad 3, and Dock Pad 4 in the emulator.",
+        stringResource(R.string.help_use_set_up_local_multiplayer),
+        stringResource(R.string.help_use_assign_controllers_2_3_and),
     )
     HelpSetting(
-        "Leave a Game",
-        "Turn on Select + Start Exit in Gestures. Hold Select and Start for 3 seconds.",
+        stringResource(R.string.help_use_leave_a_game),
+        stringResource(R.string.help_use_turn_on_select_start_exit),
     )
     HelpSetting(
-        "Use the Handheld Buttons on the TV",
-        "Turn off TV Controller Mode on Dock, on the notification, or on the Quick Settings tile.",
+        stringResource(R.string.help_use_use_the_handheld_buttons_on),
+        stringResource(R.string.help_use_turn_off_tv_controller_mode),
     )
     HelpSetting(
-        "Fix a Pad Whose Buttons Are Wrong",
-        "Assign the pad. Open Settings, choose Map Controls, and map the controls that land wrong.",
+        stringResource(R.string.help_use_fix_a_pad_whose_buttons),
+        stringResource(R.string.help_use_assign_the_pad_open_settings),
     )
     HelpSetting(
-        "Reopen Setup",
-        "Open Dock and choose Setup.",
+        stringResource(R.string.help_use_reopen_setup),
+        stringResource(R.string.help_use_open_dock_and_choose_setup),
     )
     HelpSetting(
-        "Collect a Report",
-        "Reproduce the problem. Open Settings. Save Diagnostics or Share Diagnostics.",
+        stringResource(R.string.help_use_collect_a_report),
+        stringResource(R.string.help_use_reproduce_the_problem_open_settings),
     )
 }
 
 @Composable
 internal fun ProblemsTopic() {
-    HelpBody("Start from what you see.")
+    HelpBody(stringResource(R.string.help_use_start_from_what_you_see))
     HelpSetting(
-        "The TV Stays Black",
-        "Check the dock cable and the TV input. If HDMI stays dead after you undock, reboot with the dock attached.",
+        stringResource(R.string.help_use_the_tv_stays_black),
+        stringResource(R.string.help_use_check_the_dock_cable_and),
     )
     HelpSetting(
-        "Forwarding Stays on Standby",
-        "Read the Dock Status line. Dock the handheld, turn on Automatic Forwarding, and wake the assigned pad. " +
-            "Confirm that Enable RP6 Dock Doctor is on.",
+        stringResource(R.string.help_use_forwarding_stays_on_standby),
+        stringResource(R.string.help_use_read_the_dock_status_line),
     )
     HelpSetting(
-        "The Pad Does Nothing in the Game",
-        "Confirm Forwarding is On and Controllers is Ready. Map the emulator to Retroid Pocket Controller. " +
-            "For players 2 through 4, map the matching Dock Pad.",
+        stringResource(R.string.help_use_the_pad_does_nothing_in),
+        stringResource(R.string.help_use_confirm_forwarding_is_on_and),
     )
     HelpSetting(
-        "Both Players Move as Player 1",
-        "Assign each pad to its own slot. Map the second emulator seat to Dock Pad 2.",
+        stringResource(R.string.help_use_both_players_move_as_player),
+        stringResource(R.string.help_use_assign_each_pad_to_its),
     )
     HelpSetting(
-        "Two Controllers Have the Same Name",
-        "Each gets a short tag, such as the end of its Bluetooth address. Open Controllers and press a button on a " +
-            "pad: its controller lights up.",
+        stringResource(R.string.help_use_two_controllers_have_the_same),
+        stringResource(R.string.help_use_each_gets_a_short_tag),
     )
     HelpSetting(
-        "The Emulator Still Sees the Bluetooth Pad",
-        "Forwarding hides that pad from other apps while it runs. Confirm Forwarding is On, then restart the emulator.",
+        stringResource(R.string.help_use_the_emulator_still_sees_the),
+        stringResource(R.string.help_use_forwarding_hides_that_pad_from),
     )
     HelpSetting(
-        "Rumble Stays on the Handheld",
-        "That is the current RP6 path. Game rumble uses the handheld motor. Test Rumble only checks the command path.",
+        stringResource(R.string.help_use_rumble_stays_on_the_handheld),
+        stringResource(R.string.help_use_that_is_the_current_rp6),
     )
     HelpSetting(
-        "Select + Start Does Nothing",
-        "Turn on Select + Start Exit in Gestures. Hold both buttons for a full 3 seconds while forwarding is running.",
+        stringResource(R.string.help_use_select_start_does_nothing),
+        stringResource(R.string.help_use_select_start_exit_hold),
     )
     HelpSetting(
-        "Reset Left the Wizard Closed",
-        "That is expected. Reset stays on Settings. Open Dock and choose Setup when you want the wizard.",
+        stringResource(R.string.help_use_reset_left_the_wizard_closed),
+        stringResource(R.string.help_use_that_is_expected_reset_stays),
     )
 }
 
 @Composable
 internal fun SupportTopic() {
-    HelpBody("Version ${BuildConfig.VERSION_NAME}.")
+    HelpBody(stringResource(R.string.help_use_version, BuildConfig.VERSION_NAME))
     HelpBody(
-        "RP6 Dock Doctor is free software under the GNU General Public License v2.0. " +
-            "It is a fork of Docking Enhancer by Ezequiel-CE.",
+        stringResource(R.string.help_use_rp6_dock_doctor_is_free),
     )
     HelpBody(
-        "If something breaks, clear the logs, reproduce the problem, then save or share diagnostics from Settings.",
+        stringResource(R.string.help_use_if_something_breaks_clear_the),
     )
 }

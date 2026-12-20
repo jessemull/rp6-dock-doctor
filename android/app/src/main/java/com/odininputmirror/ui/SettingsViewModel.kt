@@ -17,6 +17,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.odininputmirror.BuildConfig
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
@@ -225,16 +226,25 @@ class SettingsViewModel(
     }
 
     fun testRumble() =
-        run("Rumble test failed") {
+        run(appContext.getString(R.string.settings_result_rumble_test_failed)) {
             val settings = settingsRepo.getSettings()
             val result = deps.testRumble(settings.rumbleStrength)
             wakeSupervisor()
             when (result) {
-                RumbleBridge.Result.Sent -> "Sent test rumble command."
-                RumbleBridge.Result.Disabled -> "Rumble strength is set to 0."
-                RumbleBridge.Result.Unsupported -> "The forwarding daemon in this build does not support rumble yet."
-                RumbleBridge.Result.NotRunning -> "Forwarding is not running."
-                RumbleBridge.Result.NotDelivered -> "The controller channel is unavailable."
+                RumbleBridge.Result.Sent -> appContext.getString(R.string.settings_result_sent_test_rumble_command)
+                RumbleBridge.Result.Disabled -> appContext.getString(R.string.settings_result_rumble_strength_is_set_to)
+                RumbleBridge.Result.Unsupported ->
+                    appContext.getString(
+                        R.string.settings_result_the_forwarding_daemon_in_this,
+                    )
+                RumbleBridge.Result.NotRunning ->
+                    appContext.getString(
+                        R.string.settings_result_forwarding_is_not_running,
+                    )
+                RumbleBridge.Result.NotDelivered ->
+                    appContext.getString(
+                        R.string.settings_result_the_controller_channel_is_unavailable,
+                    )
             }
         }
 
@@ -252,7 +262,7 @@ class SettingsViewModel(
                 AppLog.w(TAG, "Could not save dock-pad setting", error)
                 _state.update {
                     it.copy(
-                        result = "Could not save that setting. Try again.",
+                        result = appContext.getString(R.string.settings_result_could_not_save_that_setting),
                         resultIsError = true,
                     )
                 }
@@ -279,21 +289,23 @@ class SettingsViewModel(
      * when it did; a chooser failure is the result the screen shows instead.
      */
     fun prepareShare(onReady: (Uri) -> Boolean) =
-        run("Could not share the report") {
+        run(appContext.getString(R.string.settings_result_could_not_share_the_report)) {
             val file = writeReportToCache()
             val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.diagnostics", file)
             val opened = withContext(deps.mainDispatcher) { onReady(uri) }
             if (!opened) {
-                throw UserFacingException("Could not open the share sheet. Try save to downloads instead.")
+                throw UserFacingException(appContext.getString(R.string.settings_result_could_not_open_the_share))
             }
-            "Report ready to share: ${file.name}"
+            appContext.getString(R.string.settings_result_report_ready_to_share, file.name)
         }
 
     /** Save a report in Downloads/Rp6DockDoctor, where a file manager or a PC over USB finds it. */
     fun saveToDownloads() =
-        run("Could not save the report") {
+        run(appContext.getString(R.string.settings_result_could_not_save_the_report)) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                throw UserFacingException("Saving to downloads needs Android 10 or newer. Use share instead.")
+                throw UserFacingException(
+                    appContext.getString(R.string.settings_result_saving_to_downloads_needs_android),
+                )
             }
             val name = reportFileName()
             val text = buildReport()
@@ -307,10 +319,14 @@ class SettingsViewModel(
                 }
             val uri =
                 resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw UserFacingException("Android refused to create the file.")
+                    ?: throw UserFacingException(
+                        appContext.getString(R.string.settings_result_android_refused_to_create_the),
+                    )
             try {
                 resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-                    ?: throw UserFacingException("Android refused to open the file.")
+                    ?: throw UserFacingException(
+                        appContext.getString(R.string.settings_result_android_refused_to_open_the),
+                    )
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
@@ -319,7 +335,7 @@ class SettingsViewModel(
                 throw error
             }
             AppLog.i(TAG, "Diagnostics saved to Downloads/$DOWNLOAD_FOLDER/$name")
-            "Saved to Downloads/$DOWNLOAD_FOLDER/$name"
+            appContext.getString(R.string.settings_result_saved_to_downloads, DOWNLOAD_FOLDER, name)
         }
 
     /**
@@ -327,7 +343,7 @@ class SettingsViewModel(
      * lands in [SettingsUiState.restoreReport].
      */
     fun restoreStock() =
-        run("Could not restore stock") {
+        run(appContext.getString(R.string.settings_result_could_not_restore_stock)) {
             val report =
                 settingsWrite.withLock {
                     deps.restoreStock()
@@ -337,9 +353,9 @@ class SettingsViewModel(
             _state.update { it.copy(restoreReport = report) }
             val unavailable = report.unavailable
             when {
-                report.ok -> "Stock restored. RP6 Dock Doctor is off."
-                unavailable != null -> unavailable.userMessage()
-                else -> "Restore stock did not finish. See the steps."
+                report.ok -> appContext.getString(R.string.settings_result_stock_restored_rp6_dock_doctor)
+                unavailable != null -> unavailable.userMessage(appContext)
+                else -> appContext.getString(R.string.settings_result_restore_stock_did_not_finish)
             }
         }
 
@@ -352,20 +368,20 @@ class SettingsViewModel(
      * Notification permission stays with Android.
      */
     fun resetProduct(onReset: () -> Unit) =
-        run("Could not reset RP6 Dock Doctor") {
+        run(appContext.getString(R.string.settings_result_could_not_reset_rp6_dock)) {
             val result = settingsWrite.withLock { deps.resetProduct() }
-            if (result is PrivilegedResult.Failed) throw UserFacingException(result.error.userMessage())
+            if (result is PrivilegedResult.Failed) throw UserFacingException(result.error.userMessage(appContext))
             wakeSupervisor()
             withContext(deps.mainDispatcher) { onReset() }
-            "RP6 Dock Doctor was reset. Forwarding is off until you turn it on."
+            appContext.getString(R.string.settings_result_rp6_dock_doctor_was_reset)
         }
 
     fun clearLogs() =
-        run("Could not clear the logs") {
+        run(appContext.getString(R.string.settings_result_could_not_clear_the_logs)) {
             deps.clearLogs()
             cacheDir().listFiles()?.forEach { it.delete() }
             AppLog.i(TAG, "Logs cleared by the user")
-            "Logs cleared. Reproduce the problem, then export again."
+            appContext.getString(R.string.settings_result_logs_cleared_reproduce_the_problem)
         }
 
     private fun run(
@@ -392,7 +408,7 @@ class SettingsViewModel(
                                 if (error is UserFacingException) {
                                     "$failure: ${error.message}"
                                 } else {
-                                    "$failure. Try again; the app log has the details."
+                                    appContext.getString(R.string.settings_result_try_again_the_app_log, failure)
                                 },
                             resultIsError = true,
                         )

@@ -22,11 +22,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.odininputmirror.R
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.profile.describeProfileSource
 import com.odininputmirror.ui.profile.ControllerSetupActions
@@ -253,8 +255,8 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
 
     if (builtInPickerOpen) {
         ControllerPicker(
-            title = "Select Internal Controller",
-            emptyMessage = "No controllers detected. Connect the built-in controller and try again.",
+            title = stringResource(R.string.mirror_select_internal_controller),
+            emptyMessage = stringResource(R.string.mirror_no_controllers_detected_connect_the),
             devices =
                 state.devices.filter { device ->
                     val externalPath = state.externalDevice?.path

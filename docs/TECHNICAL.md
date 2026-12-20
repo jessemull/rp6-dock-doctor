@@ -31,6 +31,17 @@ plumbing between `MainActivity` and composables (right-stick scroll, window focu
 goes through `LocalGamepadBridge`. View models are built with `viewModelFactory` and take their
 dispatchers as constructor parameters so tests can swap them.
 
+On-screen and notification text lives in `app/src/main/res/values/strings.xml`, including the
+failure wording in `UserMessages.kt`. Diagnostics reports and logs stay English in code, and so do
+the button names from `:domain` (`roleLabel`), which has no Android resources. Settings rows
+announce as switches with their on/off state; icons that sit beside their own text label have no
+content description, so a screen reader does not say the label twice.
+
+Shared test fakes live in test fixtures: `domain/src/testFixtures` (`java-test-fixtures`) and
+`data/src/testFixtures` (AGP `testFixtures`), for example `RecordingShell`,
+`MemorySharedPreferences` and `FakeMirrorRuntimeRepository`. Fakes that model one test's device
+behaviour, such as `ScriptedShell`, stay with that test.
+
 `PanePreviews.kt` holds `@Preview`s of the main panes. `PaneScreenshotTest` renders them with
 Roborazzi under Robolectric native graphics at 640×360 mdpi; the goldens live in
 `android/app/src/test/screenshots/`. `./gradlew test` only renders them;

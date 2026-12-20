@@ -11,10 +11,11 @@ class MirrorViewModelStateTest {
     fun savedExternalIsNotTakenFromARecycledEventPath() {
         val local = device("Built-in", "/dev/input/event5", "builtin", internal = true, number = 1)
         val recycled = device("Other pad", "/dev/input/event9", "other", number = 1)
-        val (_, external) = displayedControllers(
-            status(source = "/dev/input/event9", sourceGuid = "saved-guid"),
-            listOf(local, recycled),
-        )
+        val (_, external) =
+            displayed(
+                status(source = "/dev/input/event9", sourceGuid = "saved-guid"),
+                listOf(local, recycled),
+            )
         assertEquals("Waiting for external controller", external?.name)
         assertEquals("", external?.path)
     }
@@ -23,10 +24,11 @@ class MirrorViewModelStateTest {
     fun savedExternalMatchesGuidWhenTheEventPathMoved() {
         val local = device("Built-in", "/dev/input/event5", "builtin", internal = true, number = 1)
         val saved = device("Saved pad", "/dev/input/event11", "saved-guid", number = 1)
-        val (_, external) = displayedControllers(
-            status(source = "/dev/input/event9", sourceGuid = "saved-guid"),
-            listOf(local, saved),
-        )
+        val (_, external) =
+            displayed(
+                status(source = "/dev/input/event9", sourceGuid = "saved-guid"),
+                listOf(local, saved),
+            )
         assertEquals("Saved pad", external?.name)
         assertEquals("/dev/input/event11", external?.path)
     }
@@ -34,17 +36,19 @@ class MirrorViewModelStateTest {
     @Test
     fun savedExternalPrefersStableIdOverGuidAndPath() {
         val local = device("Built-in", "/dev/input/event5", "builtin", internal = true, number = 1)
-        val saved = device(
-            name = "Saved pad",
-            path = "/dev/input/event11",
-            guid = "other-guid",
-            number = 1,
-            stableId = "uniq/aa",
-        )
-        val (_, external) = displayedControllers(
-            status(source = "/dev/input/event9", sourceGuid = "saved-guid", manualExternalId = "uniq/aa"),
-            listOf(local, saved),
-        )
+        val saved =
+            device(
+                name = "Saved pad",
+                path = "/dev/input/event11",
+                guid = "other-guid",
+                number = 1,
+                stableId = "uniq/aa",
+            )
+        val (_, external) =
+            displayed(
+                status(source = "/dev/input/event9", sourceGuid = "saved-guid", manualExternalId = "uniq/aa"),
+                listOf(local, saved),
+            )
         assertEquals("Saved pad", external?.name)
     }
 
@@ -52,24 +56,26 @@ class MirrorViewModelStateTest {
     fun absentManualPickDoesNotFallBackToWhateverOwnsTheOldPath() {
         val local = device("Built-in", "/dev/input/event5", "builtin", internal = true, number = 1)
         val recycled = device("Other pad", "/dev/input/event9", "other", number = 2)
-        val (_, external) = displayedControllers(
-            status(source = "/dev/input/event9", sourceGuid = "saved-guid", manualExternalGuid = "saved-guid"),
-            listOf(local, recycled),
-        )
+        val (_, external) =
+            displayed(
+                status(source = "/dev/input/event9", sourceGuid = "saved-guid", manualExternalGuid = "saved-guid"),
+                listOf(local, recycled),
+            )
         assertNull(external)
     }
 
     @Test
     fun assignedPlayerOneAwayStillNamesTheSavedPad() {
         val local = device("Built-in", "/dev/input/event5", "builtin", internal = true, number = 1)
-        val (_, external) = displayedControllers(
-            status().copy(
-                controllerSlotIds = listOf("uniq/p1", "", "", ""),
-                favoriteExternalId = "uniq/p1",
-                favoriteExternalName = "Couch Pad",
-            ),
-            listOf(local),
-        )
+        val (_, external) =
+            displayed(
+                status().copy(
+                    controllerSlotIds = listOf("uniq/p1", "", "", ""),
+                    favoriteExternalId = "uniq/p1",
+                    favoriteExternalName = "Couch Pad",
+                ),
+                listOf(local),
+            )
         assertEquals("Couch Pad", external?.name)
         assertEquals("", external?.path)
     }
@@ -110,5 +116,18 @@ class MirrorViewModelStateTest {
         manualInternalGuid = null,
         manualExternalGuid = manualExternalGuid,
         manualExternalId = manualExternalId,
+    )
+
+    private fun displayed(
+        status: MirrorStatus,
+        available: List<ControllerDevice>,
+    ) = displayedControllers(
+        status,
+        available,
+        ControllerPlaceholders(
+            savedBuiltIn = "Saved built-in controller",
+            playerOne = "Controller 1",
+            waitingExternal = "Waiting for external controller",
+        ),
     )
 }

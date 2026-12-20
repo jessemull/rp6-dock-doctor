@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.odininputmirror.InputMirrorSupervisorIntents
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
@@ -94,6 +95,12 @@ class MirrorViewModel(
     private val graph: InputMirrorGraph,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
+    private val placeholders =
+        ControllerPlaceholders(
+            savedBuiltIn = appContext.getString(R.string.mirror_saved_built_in_controller),
+            playerOne = appContext.getString(R.string.help_settings_controller_1),
+            waitingExternal = appContext.getString(R.string.mirror_waiting_for_external_controller),
+        )
     private val _state = MutableStateFlow(MirrorUiState())
     val state: StateFlow<MirrorUiState> = _state.asStateFlow()
 
@@ -195,9 +202,9 @@ class MirrorViewModel(
         controllerTest.resume()
         controllerTest.say(
             if (changed) {
-                "Saved. Try it: the controller lights up with the new mapping."
+                appContext.getString(R.string.mirror_saved_try_it_the_controller)
             } else {
-                "Nothing was pressed, so nothing changed."
+                appContext.getString(R.string.mirror_nothing_was_pressed_so_nothing)
             },
         )
     }
@@ -215,7 +222,7 @@ class MirrorViewModel(
                 graph.settingsRepository.bumpConfigGeneration()
             }
             remapEditor.reload()
-            controllerTest.say("Back to default: the controller works as the console first detected it.")
+            controllerTest.say(appContext.getString(R.string.mirror_back_to_default_the_controller))
             refreshMappingBadges()
         }
     }
@@ -266,7 +273,11 @@ class MirrorViewModel(
             applyStatus(status, devices)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            _state.update { it.copy(message = failed("Could not read the controllers. Reopen the app.", error)) }
+            _state.update {
+                it.copy(
+                    message = failed(appContext.getString(R.string.mirror_could_not_read_the_controllers), error),
+                )
+            }
         } finally {
             _state.update { it.copy(loading = false) }
         }
@@ -305,7 +316,11 @@ class MirrorViewModel(
                 _state.update { it.copy(setupCompleted = true, setupSaveError = null) }
                 onSaved()
             } else {
-                _state.update { it.copy(setupSaveError = "Could not save setup. Try Done again.") }
+                _state.update {
+                    it.copy(
+                        setupSaveError = appContext.getString(R.string.mirror_could_not_save_setup_try),
+                    )
+                }
             }
         }
     }
@@ -314,7 +329,7 @@ class MirrorViewModel(
         status: MirrorStatus,
         available: List<ControllerDevice>,
     ) {
-        val (localDevice, externalDevice) = displayedControllers(status, available)
+        val (localDevice, externalDevice) = displayedControllers(status, available, placeholders)
         val mappingKey = externalDevice?.mappingKey
         val (hasCustomizations, profileSource, migrationLost) =
             withContext(io) {
@@ -374,7 +389,7 @@ class MirrorViewModel(
                             it.copy(
                                 settingsTooNew = false,
                                 message =
-                                    "Settings were reset for this version. Forwarding is off until you turn it on.",
+                                    appContext.getString(R.string.mirror_settings_were_reset_for_this),
                             )
                         }
                         MirrorStateStore.wake()
@@ -382,12 +397,16 @@ class MirrorViewModel(
                     }
                     is PrivilegedResult.Failed -> {
                         AppLog.w(TAG, "Could not reset settings written by a newer version: ${result.error}")
-                        _state.update { it.copy(message = result.error.userMessage()) }
+                        _state.update { it.copy(message = result.error.userMessage(appContext)) }
                     }
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(message = failed("Could not reset the settings. Try again.", error)) }
+                _state.update {
+                    it.copy(
+                        message = failed(appContext.getString(R.string.mirror_could_not_reset_the_settings), error),
+                    )
+                }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -437,7 +456,16 @@ class MirrorViewModel(
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(homeAsBack = !nextValue, message = failed(SAVE_FAILED, error)) }
+                _state.update {
+                    it.copy(
+                        homeAsBack = !nextValue,
+                        message =
+                            failed(
+                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
+                                error,
+                            ),
+                    )
+                }
             }
         }
     }
@@ -455,7 +483,16 @@ class MirrorViewModel(
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(comboHoldKillApp = !nextValue, message = failed(SAVE_FAILED, error)) }
+                _state.update {
+                    it.copy(
+                        comboHoldKillApp = !nextValue,
+                        message =
+                            failed(
+                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
+                                error,
+                            ),
+                    )
+                }
             }
         }
     }
@@ -484,7 +521,11 @@ class MirrorViewModel(
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(message = failed("Could not switch the pad mode. Try again.", error)) }
+                _state.update {
+                    it.copy(
+                        message = failed(appContext.getString(R.string.mirror_could_not_switch_the_pad), error),
+                    )
+                }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -513,7 +554,16 @@ class MirrorViewModel(
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(autoMirrorEnabled = !nextValue, message = failed(SAVE_FAILED, error)) }
+                _state.update {
+                    it.copy(
+                        autoMirrorEnabled = !nextValue,
+                        message =
+                            failed(
+                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
+                                error,
+                            ),
+                    )
+                }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -534,7 +584,15 @@ class MirrorViewModel(
                 refresh()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(message = failed(SAVE_FAILED, error)) }
+                _state.update {
+                    it.copy(
+                        message =
+                            failed(
+                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
+                                error,
+                            ),
+                    )
+                }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -554,7 +612,16 @@ class MirrorViewModel(
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(virtualMouse = !nextValue, message = failed(SAVE_FAILED, error)) }
+                _state.update {
+                    it.copy(
+                        virtualMouse = !nextValue,
+                        message =
+                            failed(
+                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
+                                error,
+                            ),
+                    )
+                }
             }
         }
     }
@@ -569,12 +636,12 @@ class MirrorViewModel(
     ): String =
         when {
             status.settingsTooNew ->
-                "These settings were saved by a newer version of RP6 Dock Doctor. Reset them to use this one."
+                appContext.getString(R.string.mirror_these_settings_were_saved_by)
             status.supervisor?.daemonIncompatible == true ->
-                "This build's forwarding daemon does not match the app, so forwarding is off. Reinstall RP6 Dock Doctor."
-            status.running -> "Forwarding is active."
-            !status.autoMirrorEnabled -> "Automatic forwarding is disabled."
-            devices.none { it.isInternal } -> "Waiting for the built-in controller."
+                appContext.getString(R.string.mirror_this_build_s_forwarding_daemon)
+            status.running -> appContext.getString(R.string.mirror_forwarding_is_active)
+            !status.autoMirrorEnabled -> appContext.getString(R.string.mirror_automatic_forwarding_is_disabled)
+            devices.none { it.isInternal } -> appContext.getString(R.string.mirror_waiting_for_the_built_in)
             devices.selectPlayerOne(
                 devices.firstOrNull { it.isInternal },
                 status.controllerSlotIds,
@@ -584,16 +651,16 @@ class MirrorViewModel(
                 status.manualExternalId,
             ) == null ->
                 if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
-                    "Waiting for controller 1."
+                    appContext.getString(R.string.mirror_waiting_for_controller_1)
                 } else if (status.manualExternalGuid != null &&
                     !ControllerSlots.isConfigured(status.controllerSlotIds)
                 ) {
-                    "Waiting for the selected external controller."
+                    appContext.getString(R.string.mirror_waiting_for_the_selected_external)
                 } else {
-                    "Waiting for an external controller."
+                    appContext.getString(R.string.mirror_waiting_for_an_external_controller)
                 }
-            status.expectedRunning -> "Controller detected. Forwarding will start automatically."
-            else -> "Automatic forwarding is ready."
+            status.expectedRunning -> appContext.getString(R.string.mirror_controller_detected_forwarding_will_start)
+            else -> appContext.getString(R.string.mirror_automatic_forwarding_is_ready)
         }
 
     // The user sees [message]; the exception goes to the log only.
@@ -607,7 +674,6 @@ class MirrorViewModel(
 
     companion object {
         private const val TAG = "MirrorUi"
-        private const val SAVE_FAILED = "Could not save that setting. Try again."
 
         val factory: ViewModelProvider.Factory =
             viewModelFactory {
@@ -618,6 +684,13 @@ class MirrorViewModel(
             }
     }
 }
+
+/** Names shown for a pad the screen knows about but cannot see right now. */
+internal data class ControllerPlaceholders(
+    val savedBuiltIn: String,
+    val playerOne: String,
+    val waitingExternal: String,
+)
 
 /**
  * Which pads the mirror screen should name for [status].
@@ -630,6 +703,7 @@ class MirrorViewModel(
 internal fun displayedControllers(
     status: MirrorStatus,
     available: List<ControllerDevice>,
+    placeholders: ControllerPlaceholders,
 ): Pair<ControllerDevice?, ControllerDevice?> {
     val autoLocal = available.firstOrNull { it.isInternal }
     val autoExternal =
@@ -649,7 +723,7 @@ internal fun displayedControllers(
                 status.target,
                 status.targetGuid,
                 available,
-                "Saved built-in controller",
+                placeholders.savedBuiltIn,
                 stableId = null,
                 matchPath = true,
             )
@@ -657,7 +731,7 @@ internal fun displayedControllers(
         autoExternal
             ?: if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
                 ControllerDevice(
-                    name = status.favoriteExternalName ?: "Controller 1",
+                    name = status.favoriteExternalName ?: placeholders.playerOne,
                     path = "",
                     guid = "",
                     controllerNumber = 0,
@@ -674,7 +748,7 @@ internal fun displayedControllers(
                     status.source,
                     status.sourceGuid,
                     available,
-                    "Waiting for external controller",
+                    placeholders.waitingExternal,
                     stableId = status.manualExternalId,
                     matchPath = false,
                 )

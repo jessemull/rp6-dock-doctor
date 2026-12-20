@@ -14,6 +14,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BondedGamepadReconnecter
@@ -39,7 +40,6 @@ import java.util.concurrent.atomic.AtomicInteger
 
 data class ControllerSlotRow(
     val index: Int,
-    val playerLabel: String,
     val stableId: String,
     val displayName: String,
     val connected: Boolean,
@@ -188,7 +188,7 @@ class ControllersViewModel(
                 AppLog.w(TAG, "Could not save controller slots", error)
                 _state.update {
                     it.copy(
-                        error = "Could not save. Try again, or reopen Controllers.",
+                        error = appContext.getString(R.string.controllers_could_not_save_try_again),
                     )
                 }
             } finally {
@@ -214,7 +214,8 @@ class ControllersViewModel(
                             runCatching { graph.getConnectedDevices() }
                                 .onFailure { AppLog.w(TAG, "Could not list controllers", it) }
                                 .getOrElse {
-                                    listingError = "Could not list controllers. Reopen Controllers to retry."
+                                    listingError =
+                                        appContext.getString(R.string.controllers_could_not_list_controllers_reopen)
                                     emptyList()
                                 }
                         }
@@ -423,14 +424,13 @@ internal fun controllerSlotRows(
             val name =
                 when {
                     device != null -> padLabels[device.stableId] ?: device.name
-                    id.isBlank() -> "Empty"
+                    id.isBlank() -> ""
                     label.isNotBlank() -> padLabels[id] ?: label
                     index == 0 && !favoriteExternalName.isNullOrBlank() -> favoriteExternalName
                     else -> id
                 }
             ControllerSlotRow(
                 index = index,
-                playerLabel = "Controller ${index + 1}",
                 stableId = id,
                 displayName = name,
                 connected = id.isBlank() || device != null,

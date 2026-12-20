@@ -11,6 +11,7 @@ import android.hardware.input.InputManager
 import android.os.IBinder
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.annotation.StringRes
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BondedGamepadReconnecter
 import com.odininputmirror.data.InputMirrorGraph
@@ -272,9 +273,8 @@ class InputMirrorSupervisorService : Service() {
                     AppLog.w(TAG, "Supervisor tick has not finished for ${event.seconds}s")
                     supervisor.reportStall()
                     postHookNotification(
-                        "RP6 Dock Doctor is stuck",
-                        "A system call has not returned for ${event.seconds} s. Undock, then reopen the app; " +
-                            "if this keeps happening, share diagnostics from Settings.",
+                        getString(R.string.notification_rp6_dock_doctor_is_stuck),
+                        getString(R.string.notification_a_system_call_has_not, event.seconds),
                     )
                 }
                 SupervisorWatchdog.Event.Resumed -> AppLog.i(TAG, "Supervisor ticks resumed")
@@ -529,7 +529,7 @@ class InputMirrorSupervisorService : Service() {
         notificationManager.createNotificationChannel(
             NotificationChannel(
                 NOTIFICATION_CHANNEL_ID,
-                "Controller forwarding",
+                getString(R.string.notification_controller_forwarding),
                 NotificationManager.IMPORTANCE_LOW,
             ),
         )
@@ -548,11 +548,11 @@ class InputMirrorSupervisorService : Service() {
             when {
                 // A stale Pending mode must not hide "RP6 Dock Doctor is off" after the master switch
                 // is turned off while the supervisor was still waiting for a pad.
-                state == SupervisorState.Disabled -> notificationText(state)
+                state == SupervisorState.Disabled -> getString(notificationText(state))
                 padMode == PadMode.Pending -> getString(R.string.no_pad_while_docked)
                 padMode == PadMode.Handheld && state == SupervisorState.HandheldDocked ->
                     getString(R.string.mode_handheld)
-                else -> notificationText(state)
+                else -> getString(notificationText(state))
             }
 
         return Notification
@@ -605,23 +605,24 @@ class InputMirrorSupervisorService : Service() {
 
         // Device-neutral wording: support is gated on the PServerBinder service existing, not on a
         // model list, so naming one handheld here would be wrong on any other that qualifies.
-        private fun notificationText(state: SupervisorState): String =
+        @StringRes
+        private fun notificationText(state: SupervisorState): Int =
             when (state) {
-                SupervisorState.WaitingForDock -> "Waiting for external display"
-                SupervisorState.Disabled -> "RP6 Dock Doctor is off"
-                SupervisorState.WaitingForInternalController -> "Waiting for built-in controller"
-                SupervisorState.WaitingForExternalController -> "Waiting for external controller"
-                SupervisorState.HandheldDocked -> "Using built-in controller while docked"
-                SupervisorState.Starting -> "Starting controller forwarding"
-                SupervisorState.Active -> "Controller forwarding active"
-                SupervisorState.Restarting -> "Restarting controller forwarding"
+                SupervisorState.WaitingForDock -> R.string.notification_waiting_for_external_display
+                SupervisorState.Disabled -> R.string.notification_rp6_dock_doctor_is_off
+                SupervisorState.WaitingForInternalController -> R.string.notification_waiting_for_built_in_controller
+                SupervisorState.WaitingForExternalController -> R.string.mirror_waiting_for_external_controller
+                SupervisorState.HandheldDocked -> R.string.notification_using_built_in_controller_while
+                SupervisorState.Starting -> R.string.notification_starting_controller_forwarding
+                SupervisorState.Active -> R.string.notification_controller_forwarding_active
+                SupervisorState.Restarting -> R.string.notification_restarting_controller_forwarding
                 SupervisorState.MirrorStartFailed ->
-                    "Could not start forwarding — reconnect the controller or open the app and share diagnostics"
-                SupervisorState.Error -> "Forwarding error — open the app and share diagnostics"
+                    R.string.notification_could_not_start_forwarding_reconnect
+                SupervisorState.Error -> R.string.notification_forwarding_error_open_the_app
                 SupervisorState.DaemonIncompatible ->
-                    "Forwarding is off: this build's daemon does not match the app — reinstall it"
+                    R.string.notification_forwarding_is_off_this_build
                 SupervisorState.SettingsTooNew ->
-                    "Forwarding is off: settings are from a newer version — open the app to reset them"
+                    R.string.notification_forwarding_is_off_settings_are
             }
     }
 }

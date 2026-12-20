@@ -1,5 +1,6 @@
 package com.odininputmirror.domain.usecase
 
+import com.odininputmirror.domain.fixtures.FakeMirrorRuntimeRepository
 import com.odininputmirror.domain.model.CaptureKind
 import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.ControllerDevice
@@ -13,7 +14,6 @@ import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.model.findSavedControllerDevice
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
-import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1322,37 +1322,6 @@ private class FakeMirrorProcessRepository(
         weak: Int,
         durationMs: Int,
     ): Boolean = true
-}
-
-internal class FakeMirrorRuntimeRepository(
-    var state: MirrorRuntimeState = MirrorRuntimeState(),
-) : MirrorRuntimeRepository {
-    override fun getRuntime(): MirrorRuntimeState = state
-
-    override fun saveStarted(
-        request: MirrorStartRequest,
-        startedAt: Long,
-    ) {
-        state =
-            MirrorRuntimeState(
-                source = request.source,
-                target = request.target,
-                sourceGuid = request.sourceGuid,
-                targetGuid = request.targetGuid,
-                expectedRunning = true,
-                startedAt = startedAt,
-                startedHideNodes = request.hideNodes,
-                startedExtraPads = request.extraPads,
-            )
-    }
-
-    override fun setExpectedRunning(expectedRunning: Boolean) {
-        state = state.copy(expectedRunning = expectedRunning)
-    }
-
-    override fun clear() {
-        state = MirrorRuntimeState()
-    }
 }
 
 internal class FakeMirrorSettingsRepository(

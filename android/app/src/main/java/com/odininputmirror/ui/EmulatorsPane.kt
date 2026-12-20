@@ -3,6 +3,8 @@ package com.odininputmirror.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.odininputmirror.R
 
 @Composable
 internal fun EmulatorsPane(
@@ -14,11 +16,11 @@ internal fun EmulatorsPane(
 ) {
     PaneColumn {
         SectionHeader(
-            "Emulators",
-            "Restart chosen emulators when you dock or undock so they pick up the new controller layout. On force-stops the app. Off leaves it alone.",
+            stringResource(R.string.app_rail_emulators),
+            stringResource(R.string.emulators_restart_chosen_emulators_when_you),
         )
         if (dockPad.installedEmulators.isEmpty()) {
-            QuietStatus("No known emulators installed.")
+            QuietStatus(stringResource(R.string.emulators_no_known_emulators_installed))
         } else {
             dockPad.installedEmulators.forEach { emu ->
                 SettingRow(
@@ -30,17 +32,20 @@ internal fun EmulatorsPane(
                 )
             }
         }
-        SectionHeader("Timing", "Wait after the display connects or disconnects before restarting emulators.")
+        SectionHeader(
+            stringResource(R.string.emulators_timing),
+            stringResource(R.string.emulators_wait_after_the_display_connects),
+        )
         NumberValueRow(
-            title = "On Connect (ms)",
-            description = "Delay after the display connects.",
+            title = stringResource(R.string.emulators_on_connect_ms),
+            description = stringResource(R.string.emulators_delay_after_the_display_connects),
             value = dockPad.connectDebounceMs,
             disabled = !dockPad.masterEnabled || busy,
             onChange = onConnectDebounce,
         )
         NumberValueRow(
-            title = "On Disconnect (ms)",
-            description = "Delay after the display disconnects.",
+            title = stringResource(R.string.emulators_on_disconnect_ms),
+            description = stringResource(R.string.emulators_delay_after_the_display_disconnects),
             value = dockPad.disconnectDebounceMs,
             disabled = !dockPad.masterEnabled || busy,
             onChange = onDisconnectDebounce,

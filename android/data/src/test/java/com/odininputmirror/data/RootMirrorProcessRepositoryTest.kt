@@ -1,5 +1,7 @@
 package com.odininputmirror.data
 
+import com.odininputmirror.data.fixtures.RecordingShell
+import com.odininputmirror.domain.fixtures.FakeMirrorRuntimeRepository
 import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControlRef
@@ -8,7 +10,6 @@ import com.odininputmirror.domain.model.DaemonHandshake
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
-import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,7 +28,7 @@ class RootMirrorProcessRepositoryTest {
 
     private val now = 1_000_000L
     private lateinit var files: InputMirrorFiles
-    private lateinit var runtime: FakeRuntimeRepository
+    private lateinit var runtime: FakeMirrorRuntimeRepository
     private lateinit var shell: RecordingShell
     private lateinit var procRoot: File
     private lateinit var repository: RootMirrorProcessRepository
@@ -35,8 +36,8 @@ class RootMirrorProcessRepositoryTest {
     @Before
     fun setUp() {
         files = InputMirrorFiles(temp.newFolder("files")) { ByteArrayInputStream(FAKE_BINARY) }
-        runtime = FakeRuntimeRepository()
-        shell = RecordingShell()
+        runtime = FakeMirrorRuntimeRepository()
+        shell = RecordingShell(readResult = { "CLEAR" })
         procRoot = temp.newFolder("proc")
         repository =
             RootMirrorProcessRepository(
@@ -652,55 +653,5 @@ class RootMirrorProcessRepositoryTest {
 
     private companion object {
         val FAKE_BINARY = "fake-binary".toByteArray()
-    }
-}
-
-private class FakeRuntimeRepository(
-    var state: MirrorRuntimeState = MirrorRuntimeState(),
-) : MirrorRuntimeRepository {
-    override fun getRuntime(): MirrorRuntimeState = state
-
-    override fun saveStarted(
-        request: MirrorStartRequest,
-        startedAt: Long,
-    ) {
-        state =
-            state.copy(source = request.source, target = request.target, expectedRunning = true, startedAt = startedAt)
-    }
-
-    override fun setExpectedRunning(expectedRunning: Boolean) {
-        state = state.copy(expectedRunning = expectedRunning)
-    }
-
-    override fun clear() {
-        state = MirrorRuntimeState()
-    }
-}
-
-private class RecordingShell : MirrorShell {
-    var deliver = true
-    var readResult: (String) -> String = { "CLEAR" }
-    val executed = mutableListOf<String>()
-    val reads = mutableListOf<String>()
-    val launchedDaemons = mutableListOf<String>()
-
-    override val isAvailable: Boolean = true
-
-    override fun exec(command: String): Boolean {
-        executed += command
-        return deliver
-    }
-
-    override fun read(command: String): String {
-        reads += command
-        return readResult(command)
-    }
-
-    override fun launchDaemon(
-        command: String,
-        binary: File,
-    ): Boolean {
-        launchedDaemons += command
-        return deliver
     }
 }

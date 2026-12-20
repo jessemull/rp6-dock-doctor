@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.odininputmirror.R
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.sameStableId
@@ -133,14 +135,14 @@ fun ControllersScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Controllers",
+                    stringResource(R.string.app_rail_controllers),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
                 if (onClose != null) {
-                    SettingsButton("Back", MaterialTheme.colorScheme.surface, onClose)
+                    SettingsButton(stringResource(R.string.help_back), MaterialTheme.colorScheme.surface, onClose)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -148,9 +150,8 @@ fun ControllersScreen(
 
         if (showHeader) {
             SectionHeader(
-                "Controllers",
-                "Assign connected controllers to controller 1–4. " +
-                    "Controller 1 is forwarded to the built-in pad; 2–4 become dock controllers.",
+                stringResource(R.string.app_rail_controllers),
+                stringResource(R.string.setup_wizard_assign_connected_controllers_to_controller),
             )
         }
 
@@ -171,14 +172,12 @@ fun ControllersScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ActionRow(
-                title = "Connect Controllers",
+                title = stringResource(R.string.help_settings_connect_controllers),
                 description =
-                    "Pair or power them on in system Bluetooth first. " +
-                        "They show up in the menus below when online. " +
-                        "Press any button on a controller to see which one it is.",
+                    stringResource(R.string.controllers_pair_or_power_them_on),
             ) {
                 RowAction(
-                    label = "Bluetooth",
+                    label = stringResource(R.string.controllers_bluetooth),
                     accent = true,
                     onClick = {
                         runCatching {
@@ -195,8 +194,10 @@ fun ControllersScreen(
             }
             if (pressedUnassigned != null) {
                 Text(
-                    "You pressed ${state.padLabels[pressedUnassigned.stableId] ?: pressedUnassigned.name}. " +
-                        "It is not assigned yet. Choose it in a controller menu below.",
+                    stringResource(
+                        R.string.controllers_you_pressed_it_is_not,
+                        state.padLabels[pressedUnassigned.stableId] ?: pressedUnassigned.name,
+                    ),
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -311,7 +312,7 @@ private fun ControllerSlotCard(
     val showPresence = !empty
     val valueLabel =
         when {
-            empty && !canOpenSelect -> "Connect a controller to your device first..."
+            empty && !canOpenSelect -> stringResource(R.string.controllers_connect_a_controller_to_your)
             empty -> null
             else -> row.displayName
         }
@@ -355,10 +356,14 @@ private fun ControllerSlotCard(
                     ),
             )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = row.playerLabel, color = MaterialTheme.colorScheme.onSurface, style = titleStyle)
+            Text(
+                text = stringResource(R.string.controllers_controller, row.index + 1),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = titleStyle,
+            )
             if (pressed) {
                 Text(
-                    text = "  You pressed this controller",
+                    text = stringResource(R.string.controllers_you_pressed_this_controller),
                     color = MaterialTheme.colorScheme.primary,
                     style = titleStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                 )
@@ -412,7 +417,7 @@ private fun ControllerSlotCard(
                         )
                     }
                     Text(
-                        text = valueLabel ?: "Choose a controller...",
+                        text = valueLabel ?: stringResource(R.string.controllers_choose_a_controller),
                         color =
                             when {
                                 !canOpenSelect -> MaterialTheme.dockColors.textMuted
@@ -427,7 +432,7 @@ private fun ControllerSlotCard(
                     )
                     Icon(
                         imageVector = Icons.Filled.ArrowDropDown,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.controllers_open_pad_list),
                         tint =
                             if (canOpenSelect) {
                                 if (selectFocused) {
@@ -457,7 +462,11 @@ private fun ControllerSlotCard(
                 ) {
                     DropdownMenuItem(
                         text = {
-                            Text("None", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                            Text(
+                                stringResource(R.string.controllers_none),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp,
+                            )
                         },
                         onClick = {
                             menuOpen = false
@@ -541,7 +550,12 @@ private fun ControllerMenuLabel(
             modifier = Modifier.weight(1f),
         )
         if (pressed) {
-            Text("Pressed", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.controllers_pressed),
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
         }
     }
 }

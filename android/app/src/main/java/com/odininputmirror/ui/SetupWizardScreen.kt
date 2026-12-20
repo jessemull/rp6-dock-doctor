@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
@@ -81,7 +82,14 @@ fun SetupWizardScreen(
 ) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     var confirmLeave by remember { mutableStateOf(false) }
-    val leaveLabel = if (returningUser) "Cancel" else "Skip"
+    val leaveLabel =
+        if (returningUser) {
+            stringResource(
+                R.string.settings_cancel,
+            )
+        } else {
+            stringResource(R.string.setup_wizard_skip)
+        }
     val requestLeave = { confirmLeave = true }
     BackHandler {
         if (step > 0) step-- else requestLeave()
@@ -89,10 +97,16 @@ fun SetupWizardScreen(
 
     val titles =
         listOf(
-            if (returningUser) "Review Setup" else "Welcome",
-            "Notifications",
-            "Automatic Forwarding",
-            "Controllers",
+            if (returningUser) {
+                stringResource(
+                    R.string.setup_wizard_review_setup,
+                )
+            } else {
+                stringResource(R.string.setup_wizard_welcome)
+            },
+            stringResource(R.string.settings_notifications),
+            stringResource(R.string.dock_automatic_forwarding),
+            stringResource(R.string.app_rail_controllers),
         )
     val stepCount = titles.size
     val controllersStep = stepCount - 1
@@ -193,17 +207,39 @@ fun SetupWizardScreen(
             SettingsButton(leaveLabel, MaterialTheme.colorScheme.surface, onClick = requestLeave)
             Spacer(Modifier.weight(1f))
             if (step > 0) {
-                SettingsButton("Back", MaterialTheme.colorScheme.surface, onClick = { step-- })
+                SettingsButton(
+                    stringResource(R.string.help_back),
+                    MaterialTheme.colorScheme.surface,
+                    onClick = { step-- },
+                )
             }
             when (step) {
                 stepCount - 1 ->
                     SettingsButton(
-                        "Done",
+                        stringResource(R.string.settings_done),
                         MaterialTheme.colorScheme.primaryContainer,
                         onClick = onFinished,
                     )
-                0 -> SettingsButton("Get Started", MaterialTheme.colorScheme.primaryContainer, onClick = { step++ })
-                else -> SettingsButton("Next", MaterialTheme.colorScheme.primaryContainer, onClick = { step++ })
+                0 ->
+                    SettingsButton(
+                        stringResource(
+                            R.string.setup_wizard_get_started,
+                        ),
+                        MaterialTheme.colorScheme.primaryContainer,
+                        onClick = {
+                            step++
+                        },
+                    )
+                else ->
+                    SettingsButton(
+                        stringResource(
+                            R.string.setup_wizard_next,
+                        ),
+                        MaterialTheme.colorScheme.primaryContainer,
+                        onClick = {
+                            step++
+                        },
+                    )
             }
         }
     }
@@ -237,14 +273,14 @@ private fun WizardLeaveConfirmDialog(
                     .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
             Text(
-                "Leave setup?",
+                stringResource(R.string.setup_wizard_leave_setup),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "Settings you already changed are still applied.",
+                stringResource(R.string.setup_wizard_settings_you_already_changed_are),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
@@ -256,7 +292,11 @@ private fun WizardLeaveConfirmDialog(
             ) {
                 // Same order as the wizard footer: leave action, then continue.
                 SettingsButton(leaveLabel, MaterialTheme.colorScheme.surface, onClick = onLeave)
-                SettingsButton("Stay", MaterialTheme.colorScheme.primaryContainer, onClick = onStay)
+                SettingsButton(
+                    stringResource(R.string.setup_wizard_stay),
+                    MaterialTheme.colorScheme.primaryContainer,
+                    onClick = onStay,
+                )
             }
         }
     }
@@ -323,7 +363,7 @@ private fun WizardStepHeader(
                 }
             }
             Text(
-                "Step ${step + 1} of $stepCount",
+                stringResource(R.string.setup_wizard_step_of, step + 1, stepCount),
                 color = MaterialTheme.dockColors.textMuted,
                 style =
                     TextStyle(
@@ -386,9 +426,7 @@ private fun WizardProgressDots(
 @Composable
 private fun WelcomeStep() {
     Text(
-        "Dock a display and keep playing like a console. RP6 Dock Doctor handles mode swap, " +
-            "controller forwarding, gestures, and optional dock extras. Assign your controllers once and " +
-            "auto-connect on dock.",
+        stringResource(R.string.setup_wizard_dock_a_display_and_keep),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 15.sp,
         lineHeight = 21.sp,
@@ -396,19 +434,22 @@ private fun WelcomeStep() {
     Spacer(Modifier.height(12.dp))
     WizardCard {
         Text(
-            "The setup wizard will help you:",
+            stringResource(R.string.setup_wizard_the_setup_wizard_will_help),
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 14.sp,
             fontWeight = FontWeight.ExtraBold,
         )
         Spacer(Modifier.height(10.dp))
-        WizardBullet("Set the required permissions for RP6 Dock Doctor including notifications.")
-        WizardBullet("Choose whether automatic forwarding starts when you dock.")
-        WizardBullet("Assign any connected controllers to slots 1-4.")
+        WizardBullet(stringResource(R.string.setup_wizard_set_the_required_permissions_for))
+        WizardBullet(stringResource(R.string.setup_wizard_choose_whether_automatic_forwarding_starts))
+        WizardBullet(stringResource(R.string.setup_wizard_assign_any_connected_controllers_to))
     }
     Spacer(Modifier.height(14.dp))
     Text(
-        dockToSetupLine("You can skip and reopen anytime from Dock ", " Setup."),
+        dockToSetupLine(
+            stringResource(R.string.setup_wizard_you_can_skip_and_reopen),
+            stringResource(R.string.setup_wizard_setup),
+        ),
         color = MaterialTheme.dockColors.textMuted,
         fontSize = 13.sp,
         lineHeight = 18.sp,
@@ -421,7 +462,7 @@ private fun NotificationsStep(
     onEnable: () -> Unit,
 ) {
     Text(
-        "RP6 Dock Doctor uses a status notification to tell you when forwarding is waiting, active, or failed.",
+        stringResource(R.string.setup_wizard_rp6_dock_doctor_uses_a),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 15.sp,
         lineHeight = 21.sp,
@@ -429,14 +470,14 @@ private fun NotificationsStep(
     Spacer(Modifier.height(16.dp))
     val buttonLabel =
         if (state == AppNotificationState.Allowed) {
-            "Disable Notifications"
+            stringResource(R.string.setup_wizard_disable_notifications)
         } else {
-            "Enable Notifications"
+            stringResource(R.string.setup_wizard_enable_notifications)
         }
     SettingsButton(buttonLabel, MaterialTheme.colorScheme.primaryContainer, onEnable)
     Spacer(Modifier.height(12.dp))
     Text(
-        "Or tap Next to continue without them.",
+        stringResource(R.string.setup_wizard_or_tap_next_to_continue),
         color = MaterialTheme.dockColors.textMuted,
         fontSize = 13.sp,
     )
@@ -449,22 +490,22 @@ private fun AutomaticMirrorStep(
     onAutoMirrorChange: (Boolean) -> Unit,
 ) {
     Text(
-        "When an HDMI display connects, RP6 Dock Doctor can enter TV-controller mode and forward assigned controllers to the built-in pad. Leave this on unless you want to drive everything by hand.",
+        stringResource(R.string.setup_wizard_when_an_hdmi_display_connects),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 15.sp,
         lineHeight = 21.sp,
     )
     Spacer(Modifier.height(16.dp))
     SettingRow(
-        title = "Automatic Forwarding",
-        description = "When docked, forward the assigned controller to the built-in pad.",
+        title = stringResource(R.string.dock_automatic_forwarding),
+        description = stringResource(R.string.dock_when_docked_forward_the_assigned),
         checked = autoMirrorEnabled,
         enabled = !busy,
         onCheckedChange = onAutoMirrorChange,
     )
     Spacer(Modifier.height(12.dp))
     Text(
-        "Or tap Next to leave this as-is.",
+        stringResource(R.string.setup_wizard_or_tap_next_to_leave),
         color = MaterialTheme.dockColors.textMuted,
         fontSize = 13.sp,
     )
@@ -473,8 +514,7 @@ private fun AutomaticMirrorStep(
 @Composable
 private fun ControllersStepIntro() {
     Text(
-        "Assign connected controllers to controller 1–4. " +
-            "Controller 1 is forwarded to the built-in pad; 2–4 become dock controllers.",
+        stringResource(R.string.setup_wizard_assign_connected_controllers_to_controller),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 15.sp,
         lineHeight = 21.sp,
@@ -547,10 +587,10 @@ private fun WizardNotifBadge(
 ) {
     val (label, tone) =
         when (state) {
-            null -> "Checking…" to StatusTone.Off
-            AppNotificationState.Allowed -> "Allowed" to StatusTone.Good
-            AppNotificationState.NotGranted -> "Not Allowed" to StatusTone.Wait
-            AppNotificationState.TurnedOff -> "Turned Off" to StatusTone.Wait
+            null -> stringResource(R.string.setup_wizard_checking) to StatusTone.Off
+            AppNotificationState.Allowed -> stringResource(R.string.setup_wizard_allowed) to StatusTone.Good
+            AppNotificationState.NotGranted -> stringResource(R.string.setup_wizard_not_allowed) to StatusTone.Wait
+            AppNotificationState.TurnedOff -> stringResource(R.string.setup_wizard_turned_off) to StatusTone.Wait
         }
     val (toneColor, toneSoft) =
         when (tone) {

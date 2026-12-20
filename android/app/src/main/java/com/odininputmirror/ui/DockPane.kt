@@ -3,6 +3,8 @@ package com.odininputmirror.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.odininputmirror.R
 import com.odininputmirror.domain.model.PadMode
 
 @Composable
@@ -23,69 +25,130 @@ internal fun DockPane(
 
     val displayItem =
         if (mirror.docked) {
-            StatusItem("Display", "Docked", StatusTone.Good)
+            StatusItem(stringResource(R.string.dock_display), stringResource(R.string.dock_docked), StatusTone.Good)
         } else {
-            StatusItem("Display", "Undocked", StatusTone.Off)
+            StatusItem(stringResource(R.string.dock_display), stringResource(R.string.dock_undocked), StatusTone.Off)
         }
     val mirrorItem =
         when {
-            !dockPad.masterEnabled -> StatusItem("Forwarding", "Off", StatusTone.Off)
-            mirror.enabled -> StatusItem("Forwarding", "On", StatusTone.Good)
-            mirror.restartWaiting -> StatusItem("Forwarding", "Starting…", StatusTone.Wait)
-            !mirror.autoMirrorEnabled -> StatusItem("Forwarding", "Off", StatusTone.Off)
-            mirror.loading -> StatusItem("Forwarding", "Scanning…", StatusTone.Wait)
-            else -> StatusItem("Forwarding", "Standby", StatusTone.Wait)
+            !dockPad.masterEnabled ->
+                StatusItem(
+                    stringResource(R.string.dock_forwarding),
+                    stringResource(R.string.dock_off),
+                    StatusTone.Off,
+                )
+            mirror.enabled ->
+                StatusItem(
+                    stringResource(R.string.dock_forwarding),
+                    stringResource(R.string.dock_on),
+                    StatusTone.Good,
+                )
+            mirror.restartWaiting ->
+                StatusItem(
+                    stringResource(R.string.dock_forwarding),
+                    stringResource(R.string.dock_starting),
+                    StatusTone.Wait,
+                )
+            !mirror.autoMirrorEnabled ->
+                StatusItem(
+                    stringResource(R.string.dock_forwarding),
+                    stringResource(R.string.dock_off),
+                    StatusTone.Off,
+                )
+            mirror.loading ->
+                StatusItem(
+                    stringResource(R.string.dock_forwarding),
+                    stringResource(R.string.dock_scanning),
+                    StatusTone.Wait,
+                )
+            else ->
+                StatusItem(
+                    stringResource(R.string.dock_forwarding),
+                    stringResource(R.string.dock_standby),
+                    StatusTone.Wait,
+                )
         }
     val externalPresent = !mirror.externalDevice?.path.isNullOrBlank()
     val padsItem =
         when {
-            mirror.enabled -> StatusItem("Controllers", "Ready", StatusTone.Good)
-            mirror.localDevice == null -> StatusItem("Controllers", "Need Built-In", StatusTone.Wait)
-            !externalPresent -> StatusItem("Controllers", "Need External", StatusTone.Wait)
-            mirror.restartWaiting -> StatusItem("Controllers", "Starting…", StatusTone.Wait)
-            else -> StatusItem("Controllers", "Ready", StatusTone.Good)
+            mirror.enabled ->
+                StatusItem(
+                    stringResource(R.string.app_rail_controllers),
+                    stringResource(R.string.dock_ready),
+                    StatusTone.Good,
+                )
+            mirror.localDevice == null ->
+                StatusItem(
+                    stringResource(R.string.app_rail_controllers),
+                    stringResource(R.string.dock_need_built_in),
+                    StatusTone.Wait,
+                )
+            !externalPresent ->
+                StatusItem(
+                    stringResource(R.string.app_rail_controllers),
+                    stringResource(R.string.dock_need_external),
+                    StatusTone.Wait,
+                )
+            mirror.restartWaiting ->
+                StatusItem(
+                    stringResource(R.string.app_rail_controllers),
+                    stringResource(R.string.dock_starting),
+                    StatusTone.Wait,
+                )
+            else ->
+                StatusItem(
+                    stringResource(R.string.app_rail_controllers),
+                    stringResource(R.string.dock_ready),
+                    StatusTone.Good,
+                )
         }
     val statusHint =
         when {
-            mirror.loading -> "Scanning for controllers…"
-            !dockPad.masterEnabled -> "Turn on RP6 Dock Doctor to run."
+            mirror.loading -> stringResource(R.string.dock_scanning_for_controllers)
+            !dockPad.masterEnabled -> stringResource(R.string.dock_turn_on_rp6_dock_doctor)
             mirror.enabled -> null
-            mirror.restartWaiting -> "Forwarding will start automatically."
-            mirror.localDevice == null -> "Connect or wake the built-in controller."
-            !externalPresent -> "Assign or connect an external controller."
-            !mirror.autoMirrorEnabled -> "Turn on automatic forwarding to start when docked."
-            !mirror.docked -> "Dock to an external display when you are ready."
+            mirror.restartWaiting -> stringResource(R.string.dock_forwarding_will_start_automatically)
+            mirror.localDevice == null -> stringResource(R.string.dock_connect_or_wake_the_built)
+            !externalPresent -> stringResource(R.string.dock_assign_or_connect_an_external)
+            !mirror.autoMirrorEnabled -> stringResource(R.string.dock_turn_on_automatic_forwarding_to)
+            !mirror.docked -> stringResource(R.string.dock_dock_to_an_external_display)
             else -> null
         }
 
     PaneColumn {
-        SectionHeader("Setup", "First-run walkthrough for docking, notifications, and controllers.")
+        SectionHeader(
+            stringResource(R.string.dock_setup),
+            stringResource(R.string.dock_first_run_walkthrough_for_docking),
+        )
         ActionRow(
-            title = "RP6 Dock Doctor Setup",
-            description = "Re-open the guided setup anytime.",
+            title = stringResource(R.string.dock_rp6_dock_doctor_setup),
+            description = stringResource(R.string.dock_re_open_the_guided_setup),
         ) {
-            RowAction("Setup", onClick = onOpenSetup, accent = true)
+            RowAction(stringResource(R.string.dock_setup), onClick = onOpenSetup, accent = true)
         }
-        SectionHeader("Dock Status", statusHint)
+        SectionHeader(stringResource(R.string.dock_dock_status), statusHint)
         DockStatusCard(items = listOf(displayItem, mirrorItem, padsItem))
-        SectionHeader("Dock Options", "Core controls for docked play.")
+        SectionHeader(
+            stringResource(R.string.dock_dock_options),
+            stringResource(R.string.dock_core_controls_for_docked_play),
+        )
         SettingRow(
-            title = "Enable RP6 Dock Doctor",
-            description = "Toggle RP6 Dock Doctor on and off.",
+            title = stringResource(R.string.dock_enable_rp6_dock_doctor),
+            description = stringResource(R.string.dock_toggle_rp6_dock_doctor_on),
             checked = dockPad.masterEnabled,
             enabled = !mirror.busy,
             onCheckedChange = onMaster,
         )
         SettingRow(
-            title = "Automatic Forwarding",
-            description = "When docked, forward the assigned controller to the built-in pad.",
+            title = stringResource(R.string.dock_automatic_forwarding),
+            description = stringResource(R.string.dock_when_docked_forward_the_assigned),
             checked = mirror.autoMirrorEnabled,
             enabled = !mirror.busy && dockPad.masterEnabled,
             onCheckedChange = onAutoMirror,
         )
         SettingRow(
-            title = "TV Controller Mode",
-            description = "On uses the TV layout when docked. Off keeps handheld.",
+            title = stringResource(R.string.dock_tv_controller_mode),
+            description = stringResource(R.string.dock_on_uses_the_tv_layout),
             checked = preferTv,
             enabled = dockPad.masterEnabled && !mirror.busy,
             onCheckedChange = { wantTv ->
