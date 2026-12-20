@@ -68,6 +68,26 @@ Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](d
 
 Release: push a `v*` tag. GitHub Actions assumes the AWS OIDC role in repository variable `AWS_ROLE_ARN`, reads the keystore from Secrets Manager (see [docs/RELEASING.md](docs/RELEASING.md)), then checks the signer against `ANDROID_CERT_SHA256` (colon-separated or bare hex). Published cert SHA-256: `A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14`. Pull requests run [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
+## Contributing
+
+Use **JDK 17**, the **Android SDK** (API 35), and **adb**. Install NDK **`28.2.13676358`** only when you change `android/app/src/main/native/` (see [docs/TECHNICAL.md](docs/TECHNICAL.md)). **Docker** runs the native daemon tests the same way CI does.
+
+| Platform | Typical paths |
+|---|---|
+| macOS | `export JAVA_HOME="$(/usr/libexec/java_home -v 17)"` and `export ANDROID_HOME="$HOME/Library/Android/sdk"` |
+| Linux | `JAVA_HOME` to your JDK 17 install; `ANDROID_HOME` often `$HOME/Android/Sdk` |
+| Windows | JDK 17 in `JAVA_HOME`; SDK under `%LOCALAPPDATA%\Android\Sdk`; use `.\android\gradlew.bat` and `.\scripts\build-input-mirror.ps1` |
+
+Full build, test, and device-check steps: [CONTRIBUTING.md](CONTRIBUTING.md). Recovery on the handheld: [docs/RECOVERY.md](docs/RECOVERY.md). Security reports: [SECURITY.md](SECURITY.md). Community standards: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+**`-PforceDock` (debug only).** The debug build reads the Gradle property `forceDock`. Pass `-PforceDock=true` to assemble a debug APK that always behaves as docked (`BuildConfig.FORCE_DOCK_MODE_FOR_DEV`), so you can exercise forwarding on a handheld with no HDMI attached. Default is `false`; release builds ignore it.
+
+```bash
+./android/gradlew -p android :app:assembleDebug -PforceDock=true
+```
+
+On device, after a debug install, `scripts/device-check.sh all` runs automated checks that do not dock or touch Bluetooth (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+
 ## License
 
 [GNU General Public License v2.0](LICENSE). Upstream and the PServer technique are attributed in [NOTICE.md](NOTICE.md). SDL_GameControllerDB and PromptFont are attributed in [third-party/gamecontrollerdb/NOTICE.md](third-party/gamecontrollerdb/NOTICE.md) and [third-party/promptfont/NOTICE.md](third-party/promptfont/NOTICE.md).
