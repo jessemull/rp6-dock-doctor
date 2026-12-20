@@ -714,7 +714,7 @@ internal fun SettingsPane(
             title = if (report.ok) "Stock restored" else "Restore stock did not finish",
             body = report.steps.joinToString("\n") { step ->
                 "${if (step.ok) "Done" else "Failed"} · ${step.name}: ${step.detail}"
-            } + if (report.ok) "" else "\n\nRun it again, or see Recovery in Help for manual steps.",
+            } + if (report.ok) "" else "\n\nRun it again, or see Undo Changes and Uninstall in Help for manual steps.",
             onDismiss = settingsViewModel::dismissRestoreReport,
         ) {
             SettingsButton("Done", Palette.surface, onClick = settingsViewModel::dismissRestoreReport)
