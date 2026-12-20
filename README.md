@@ -15,6 +15,49 @@ Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL
 
 It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after undock, reboot with the dock attached (firmware issue).
 
+## How this differs from upstream
+
+This list compares this repository's `main` with upstream `main` at `17af306` (Docking Enhancer v0.1.4).
+
+**Features**
+
+- Swaps pads when an external display connects or disconnects. The mode can also be switched by hand from the notification, a Quick Settings tile, and the Dock tab.
+- Controllers 1–4 slots, with Players 2–4 created as virtual pads by the daemon (`multi_pad.c`). Upstream forwards one pad through a favorite or manual pick.
+- Same-name pads are told apart by their stable IDs.
+- Allowlisted emulator restart hooks and Retroid system extras, defined in versioned JSON device and emulator packs.
+- A rail UI with a first-run setup wizard, a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
+- Bluetooth recovery: when an assigned pad drops while docked, the app can bounce the adapter, at most three times per boot.
+
+**Safety and recovery**
+
+- Restore stock in Settings turns the app off and undoes every system change, with a report of each step. Reset runs it first. Recovery steps are in [docs/RECOVERY.md](docs/RECOVERY.md).
+- After a crash or an app update, the app reconciles: the supervisor restarts on `MY_PACKAGE_REPLACED`, extras left applied are restored on the next start, and an interrupted Bluetooth bounce turns the adapter back on.
+- Every privileged call has a time limit, and a watchdog posts a notification when the supervisor stalls. Upstream's daemon has an owner watchdog, but the app side has neither.
+- Hidden-node durability: the hidden-state file is written atomically with a version header. Corrupt or newer files are kept aside, not removed. Restores apply the recorded owner, mode and SELinux label, and a node that did not settle stays in the heal set.
+
+**Correctness**
+
+- A privileged read writes, reads back and removes its staging file under one lock. Staging files are per-app and swept. Upstream releases the lock between the transact and the read.
+- Commands over PServer's limit of about 250 bytes run from a script. Upstream sends them as they are, and PServer drops them without an error.
+- A daemon launch waits for this app's own daemon to start, not for any `input_mirror`.
+
+**Versioning**
+
+- The app and daemon handshake on protocol version and capabilities through a shared `:protocol` module ([docs/PROTOCOL.md](docs/PROTOCOL.md)). A daemon that does not match is relaunched once, then forwarding stops.
+- Settings carry a schema version, and settings written by a newer version are never overwritten. Packs must declare a version and are checked against JSON Schemas. The hidden-state and extras baselines files have version headers.
+
+**Testing and CI**
+
+- CI workflows, where upstream has none: unit tests, Lint, Spotless/ktlint, native daemon tests, 60-second libFuzzer runs on the config and FIFO parsers, clang-tidy, CodeQL, a secrets scan, a release build, and non-blocking Detekt, Kover and pane screenshot checks.
+- A daemon reproducibility check rebuilds `input_mirror` with the Linux NDK and compares it with the committed binary.
+- `scripts/device-check.sh` runs on-device checks that never dock or touch Bluetooth. Manual checks are listed in [docs/DEVICE_TESTING.md](docs/DEVICE_TESTING.md).
+
+**Release integrity**
+
+- Releases are built and signed in GitHub Actions from a tag. The keystore is read through an AWS OIDC role.
+- The signer is checked against the published certificate SHA-256 below, and the build gets a provenance attestation.
+- Version codes come from the tag and only increase. See [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Requirements
 
 - Retroid Pocket 6 (Android 13) with stock `PServerBinder` (no Magisk / root). Checked firmware builds are in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
