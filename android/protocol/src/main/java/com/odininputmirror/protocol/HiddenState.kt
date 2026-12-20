@@ -19,25 +19,51 @@ data class HiddenNode(
         "$path $major $minor ${twinVendor.toString(16)} ${mode.toString(8)} $uid $gid ${selinux ?: "-"}"
 }
 
-/** The hidden-state file (`input_mirror.hidden`). */
+/**
+ * The hidden-state file (`input_mirror.hidden`): a [HEADER] line naming the version, then one node per
+ * line. A file without the header is from before it and reads as [VERSION].
+ */
 data class HiddenState(
     val nodes: List<HiddenNode>,
     /** Lines that did not parse. The daemon keeps such a file as `.corrupt-<time>` rather than lose them. */
     val unreadableLines: Int = 0,
+    /**
+     * The version the file declares. Any other than [VERSION] is not read: [nodes] is empty, and the
+     * daemon keeps the file as `.future-<time>` without acting on it.
+     */
+    val version: Int = VERSION,
 ) {
-    fun encode(): String = nodes.joinToString("") { "${it.encode()}\n" }
+    val isSupported: Boolean get() = version == VERSION
+
+    fun encode(): String = "$HEADER $version\n" + nodes.joinToString("") { "${it.encode()}\n" }
 
     companion object {
+        const val HEADER = "# input_mirror hidden-state"
+        const val VERSION = 1
+
         fun decode(text: String): HiddenState {
+            val lines = text.lineSequence().filter { it.isNotBlank() }.toList()
+            val declared = lines.firstOrNull()?.let(::headerVersion)
+            if (declared != null && declared != VERSION) return HiddenState(emptyList(), version = declared)
             var unreadable = 0
             val nodes =
-                text
-                    .lineSequence()
-                    .filter { it.isNotBlank() }
+                lines
+                    .drop(if (declared == null) 0 else 1)
+                    .asSequence()
                     .mapNotNull { line ->
                         decodeNode(line).also { if (it == null) unreadable++ }
                     }.toList()
             return HiddenState(nodes, unreadable)
+        }
+
+        // null when the line is not a header; -1 when it is one without a readable version.
+        private fun headerVersion(line: String): Int? {
+            if (!line.startsWith("$HEADER ")) return null
+            return line
+                .removePrefix("$HEADER ")
+                .trim()
+                .toIntOrNull()
+                ?.takeIf { it > 0 } ?: -1
         }
 
         private fun decodeNode(line: String): HiddenNode? {

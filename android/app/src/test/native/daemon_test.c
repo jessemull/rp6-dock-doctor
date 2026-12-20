@@ -644,6 +644,8 @@ static void hidden_state_round_trips_mode_fields(void) {
     CHECK(f != NULL);
     char line[320];
     CHECK(fgets(line, sizeof(line), f) != NULL);
+    CHECK(hidden_state_header_version(line) == HIDDEN_STATE_VERSION);
+    CHECK(fgets(line, sizeof(line), f) != NULL);
     fclose(f);
     CHECK(strstr(line, "/dev/input/event9") != NULL);
     CHECK(strstr(line, "660") != NULL);
@@ -721,12 +723,12 @@ static void heal_sweeps_only_staging_nodes_of_dead_processes(void) {
     rmdir(dir);
 }
 
-static int count_corrupt_copies(const char *dir, const char *base) {
+static int count_copies(const char *dir, const char *base, const char *suffix) {
     DIR *d = opendir(dir);
     int found = 0;
     struct dirent *entry;
     char prefix[300];
-    snprintf(prefix, sizeof(prefix), "%s.corrupt-", base);
+    snprintf(prefix, sizeof(prefix), "%s.%s-", base, suffix);
     while (d != NULL && (entry = readdir(d)) != NULL) {
         if (strncmp(entry->d_name, prefix, strlen(prefix)) == 0) {
             char path[600];
@@ -752,7 +754,7 @@ static void heal_keeps_a_file_it_could_not_read(void) {
     restore_from_state_file_in(path, dir);
 
     CHECK(access(path, F_OK) != 0);
-    CHECK(count_corrupt_copies(dir, "hidden") == 1);
+    CHECK(count_copies(dir, "hidden", "corrupt") == 1);
     rmdir(dir);
 }
 
@@ -769,7 +771,7 @@ static void heal_keeps_lines_past_the_cap(void) {
 
     restore_from_state_file_in(path, dir);
 
-    CHECK(count_corrupt_copies(dir, "hidden") == 1);
+    CHECK(count_copies(dir, "hidden", "corrupt") == 1);
     rmdir(dir);
 }
 
@@ -785,8 +787,50 @@ static void heal_drops_a_clean_settled_file(void) {
     restore_from_state_file_in(path, dir);
 
     CHECK(access(path, F_OK) != 0);
-    CHECK(count_corrupt_copies(dir, "hidden") == 0);
+    CHECK(count_copies(dir, "hidden", "corrupt") == 0);
     rmdir(dir);
+}
+
+static void heal_reads_a_current_header_and_drops_the_settled_file(void) {
+    char dir[] = "/tmp/daemon_heal_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/hidden", dir);
+    FILE *f = fopen(path, "w");
+    fputs(HIDDEN_STATE_HEADER " 1\n/dev/input/event250 13 4000 18d1 660 0 1004 -\n", f);
+    fclose(f);
+
+    restore_from_state_file_in(path, dir);
+
+    CHECK(access(path, F_OK) != 0);
+    CHECK(count_copies(dir, "hidden", "corrupt") == 0);
+    CHECK(count_copies(dir, "hidden", "future") == 0);
+    rmdir(dir);
+}
+
+static void heal_keeps_but_never_acts_on_a_future_version(void) {
+    char dir[] = "/tmp/daemon_heal_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/hidden", dir);
+    FILE *f = fopen(path, "w");
+    fputs(HIDDEN_STATE_HEADER " 2\n/dev/input/event250 13 4000 18d1 660 0 1004 -\n", f);
+    fclose(f);
+
+    restore_from_state_file_in(path, dir);
+
+    CHECK(access(path, F_OK) != 0);
+    CHECK(count_copies(dir, "hidden", "future") == 1);
+    CHECK(count_copies(dir, "hidden", "corrupt") == 0);
+    rmdir(dir);
+}
+
+static void hidden_state_header_is_recognised(void) {
+    CHECK(hidden_state_header_version(HIDDEN_STATE_HEADER " 1\n") == 1);
+    CHECK(hidden_state_header_version(HIDDEN_STATE_HEADER " 7\n") == 7);
+    CHECK(hidden_state_header_version(HIDDEN_STATE_HEADER " x\n") == -1);
+    CHECK(hidden_state_header_version(HIDDEN_STATE_HEADER "s 1\n") == 0);
+    CHECK(hidden_state_header_version("/dev/input/event9 13 73\n") == 0);
 }
 
 static void log_trim_keeps_the_newest_whole_lines(void) {
@@ -1039,13 +1083,14 @@ static void golden_hidden_state_round_trips(void) {
     CHECK(strcmp(written, golden) == 0);
 
     char *lines[4];
-    CHECK(golden_lines(golden, lines, 4) == 2);
+    CHECK(golden_lines(golden, lines, 4) == 3);
+    CHECK(hidden_state_header_version(lines[0]) == HIDDEN_STATE_VERSION);
     struct hidden_node parsed;
-    CHECK(parse_hidden_state_line(lines[0], &parsed));
+    CHECK(parse_hidden_state_line(lines[1], &parsed));
     CHECK(strcmp(parsed.path, "/dev/input/event9") == 0 && parsed.rdev == makedev(13, 73));
     CHECK(parsed.twin_vendor == 0x2022 && parsed.mode == 0660 && parsed.gid == 1004);
     CHECK(strcmp(parsed.selinux, "u:object_r:input_device:s0") == 0);
-    CHECK(parse_hidden_state_line(lines[1], &parsed));
+    CHECK(parse_hidden_state_line(lines[2], &parsed));
     CHECK(parsed.selinux[0] == '\0');
 }
 
@@ -1087,6 +1132,9 @@ int main(void) {
         {"heal keeps a file it could not read", heal_keeps_a_file_it_could_not_read},
         {"heal keeps lines past the cap", heal_keeps_lines_past_the_cap},
         {"heal drops a clean settled file", heal_drops_a_clean_settled_file},
+        {"heal reads a current header", heal_reads_a_current_header_and_drops_the_settled_file},
+        {"heal keeps but never acts on a future version", heal_keeps_but_never_acts_on_a_future_version},
+        {"hidden-state header is recognised", hidden_state_header_is_recognised},
         {"log trim keeps the newest whole lines", log_trim_keeps_the_newest_whole_lines},
         {"a short home press sends back", a_short_home_press_sends_back},
         {"a long home hold sends nothing", a_long_home_hold_sends_nothing},

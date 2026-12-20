@@ -359,9 +359,9 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count) {
     }
 }
 
-// Persist which nodes we have hidden (path, device number and twin vendor, one per line) so a crashed or KILL'd
-// session — which never runs restore_hidden_nodes — can be healed later. Rewritten each time the
-// hidden set changes; cleared on clean exit. Written via a temp file + rename so a crash mid-write
+// Persist which nodes we have hidden (a HIDDEN_STATE_HEADER line, then path, device number and twin
+// vendor, one node per line) so a crashed or KILL'd session — which never runs restore_hidden_nodes —
+// can be healed later. Rewritten each time the hidden set changes; cleared on clean exit. Written via a temp file + rename so a crash mid-write
 // cannot leave a truncated state file that strands a controller.
 int write_hidden_state(const char *path, const struct hidden_node *nodes, int count) {
     if (path == NULL) {
@@ -378,6 +378,7 @@ int write_hidden_state(const char *path, const struct hidden_node *nodes, int co
         fprintf(stderr, "hidden-state: cannot write %s: %s\n", tmp, strerror(errno));
         return -1;
     }
+    fprintf(f, "%s %d\n", HIDDEN_STATE_HEADER, HIDDEN_STATE_VERSION);
     for (int i = 0; i < count; i++) {
         if (nodes[i].active) {
             // path maj min twin mode uid gid selinux — selinux may be "-" when unknown.
@@ -422,6 +423,15 @@ static int is_restorable_input_node(const char *path, unsigned int maj) {
     return 1;
 }
 
+int hidden_state_header_version(const char *line) {
+    size_t prefix = strlen(HIDDEN_STATE_HEADER);
+    if (strncmp(line, HIDDEN_STATE_HEADER, prefix) != 0 || line[prefix] != ' ') {
+        return 0;
+    }
+    int version = 0;
+    return sscanf(line + prefix, "%d", &version) == 1 && version > 0 ? version : -1;
+}
+
 int parse_hidden_state_line(const char *line, struct hidden_node *out) {
     char parsed[256];
     unsigned int maj = 0;
@@ -454,6 +464,19 @@ int parse_hidden_state_line(const char *line, struct hidden_node *out) {
     return 1;
 }
 
+// Move a state file this heal will not act on out of the way, so the daemon can record afresh and the
+// lines survive. 0 when the file could not be moved and was left in place.
+static int keep_unhealed(const char *path, const char *suffix, const char *why) {
+    char kept[400];
+    snprintf(kept, sizeof(kept), "%s.%s-%ld", path, suffix, (long)time(NULL));
+    fprintf(stderr, "heal: %s %s; keeping it as %s\n", path, why, kept);
+    if (rename(path, kept) != 0) {
+        fprintf(stderr, "heal: rename %s: %s\n", path, strerror(errno));
+        return 0;
+    }
+    return 1;
+}
+
 // Restore nodes recorded in a hidden-state file left by a previous session (orphaned by a crash),
 // then remove the file. restore_hidden_nodes skips any whose device is gone, so a controller that
 // disconnected meanwhile leaves no dead node behind.
@@ -461,6 +484,8 @@ int parse_hidden_state_line(const char *line, struct hidden_node *out) {
 // A file with a line that cannot be read back, or more lines than fit, is renamed to
 // `<path>.corrupt-<time>` rather than rewritten or removed: the lines this heal could not act on may
 // be the only record of a hidden node, and the app shows the kept copy in diagnostics.
+// A file whose header names another version is kept the same way, as `<path>.future-<time>`, and not
+// acted on at all.
 void restore_from_state_file(const char *path) {
     restore_from_state_file_in(path, "/dev");
 }
@@ -478,10 +503,24 @@ void restore_from_state_file_in(const char *path, const char *staging_dir) {
     memset(nodes, 0, sizeof(nodes));
     int count = 0;
     int unread = 0;
+    int first = 1;
     char line[320];
     while (fgets(line, sizeof(line), f) != NULL) {
         if (line[0] == '\n' || line[0] == '\0') {
             continue;
+        }
+        if (first) {
+            first = 0;
+            int version = hidden_state_header_version(line);
+            if (version == HIDDEN_STATE_VERSION) {
+                continue;
+            }
+            if (version != 0) {
+                // Written by a different daemon: its lines may not mean what this one reads them as.
+                fclose(f);
+                keep_unhealed(path, "future", "is another hidden-state version; not healing it");
+                return;
+            }
         }
         if (count >= MAX_HIDDEN_STATE_NODES) {
             unread++;
@@ -496,11 +535,9 @@ void restore_from_state_file_in(const char *path, const char *staging_dir) {
     fclose(f);
     restore_hidden_nodes(nodes, count);
     if (unread > 0) {
-        char kept[400];
-        snprintf(kept, sizeof(kept), "%s.corrupt-%ld", path, (long)time(NULL));
-        fprintf(stderr, "heal: %d line(s) of %s could not be used; keeping it as %s\n", unread, path, kept);
-        if (rename(path, kept) != 0) {
-            fprintf(stderr, "heal: rename %s: %s\n", path, strerror(errno));
+        char why[64];
+        snprintf(why, sizeof(why), "has %d line(s) that could not be used", unread);
+        if (!keep_unhealed(path, "corrupt", why)) {
             return;  // leave the original in place rather than lose those lines
         }
     }

@@ -6,7 +6,9 @@ import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.SettingsPermit
 import com.odininputmirror.domain.pack.SystemExtraPack
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -327,6 +329,59 @@ class SystemExtrasRestoreStoreTest {
                 .orEmpty()
                 .single { it.name.startsWith("baselines.json.corrupt-") }
         assertTrue(kept.readText().contains("gamepad_takeover"))
+    }
+
+    @Test
+    fun savedBaselinesCarryAVersion() {
+        val pack = shippedRp6()
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
+        SystemExtrasRestoreStore.captureUndockBaseline(
+            privileged,
+            pack.systemExtras.first { it.id == "gamepad_takeover" },
+            pack,
+        )
+
+        assertEquals(1, JSONObject(baselineFile.readText()).getInt("version"))
+    }
+
+    @Test
+    fun aFileFromBeforeTheVersionIsReadAndStampedOnce() {
+        baselineFile.writeText(
+            "{\"extras\": {\"gamepad_takeover\": [{\"kind\": \"setprop\", " +
+                "\"key\": \"persist.sys.retroid.gamepad_takeover\", \"value\": \"0\"}]}}",
+        )
+        SystemExtrasRestoreStore.attach(baselineFile)
+
+        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+        assertNull(SystemExtrasRestoreStore.loadProblem())
+        val stamped = JSONObject(baselineFile.readText())
+        assertEquals(1, stamped.getInt("version"))
+        assertTrue(stamped.getJSONObject("extras").has("gamepad_takeover"))
+    }
+
+    @Test
+    fun aFileFromANewerVersionIsKeptButNeverActedOn() {
+        val future =
+            "{\"version\": 2, \"extras\": {\"gamepad_takeover\": [{\"kind\": \"setprop\", " +
+                "\"key\": \"persist.sys.retroid.gamepad_takeover\", \"value\": \"0\"}]}}"
+        baselineFile.writeText(future)
+        SystemExtrasRestoreStore.attach(baselineFile)
+        val pack = shippedRp6()
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "1"
+
+        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+        assertTrue(SystemExtrasRestoreStore.loadProblem().orEmpty().contains("newer version"))
+        assertFalse(
+            SystemExtrasRestoreStore.captureUndockBaseline(
+                privileged,
+                pack.systemExtras.first { it.id == "gamepad_takeover" },
+                pack,
+            ),
+        )
+        SystemExtrasRestoreStore.restoreAll(privileged, pack)
+        SystemExtrasRestoreStore.clearAll()
+        assertTrue(shell.execCommands.none { it.contains("setprop") })
+        assertEquals(future, baselineFile.readText())
     }
 
     @Test
