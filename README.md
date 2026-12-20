@@ -70,7 +70,7 @@ Release: push a `v*` tag. GitHub Actions assumes the AWS OIDC role in repository
 
 ## Contributing
 
-Use **JDK 17**, the **Android SDK** (API 35), and **adb**. Install NDK **`28.2.13676358`** only when you change `android/app/src/main/native/` (see [docs/TECHNICAL.md](docs/TECHNICAL.md)). **Docker** runs the native daemon tests the same way CI does.
+Use **JDK 17**, the **Android SDK** (platform `android-37.1`), and **adb**. Install NDK **`28.2.13676358`** only when you change `android/app/src/main/native/` (see [docs/TECHNICAL.md](docs/TECHNICAL.md)). **Docker** runs the native daemon tests the same way CI does.
 
 | Platform | Typical paths |
 |---|---|

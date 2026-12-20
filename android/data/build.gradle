@@ -1,45 +1,13 @@
 plugins {
-    id "com.android.library"
-    id "org.jetbrains.kotlin.android"
-}
-
-detekt {
-    config.setFrom("$rootDir/detekt.yml")
-    buildUponDefaultConfig = true
+    alias(libs.plugins.rp6.android.library)
 }
 
 android {
-    namespace "com.odininputmirror.data"
-    compileSdk 35
-
-    defaultConfig {
-        minSdk 28
-    }
-
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
-    testOptions {
-        unitTests.returnDefaultValues = true
-    }
+    namespace = "com.odininputmirror.data"
 
     // Pack tests read the packs the app ships, not a copy that can drift from them.
     sourceSets {
         test.resources.srcDirs += "$rootDir/app/src/main/assets"
-    }
-
-    lint {
-        lintConfig file("$rootDir/lint.xml")
-        baseline file("lint-baseline.xml")
-        abortOnError true
-        warningsAsErrors true
-        checkDependencies true
     }
 }
 

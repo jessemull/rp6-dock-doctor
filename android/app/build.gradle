@@ -1,12 +1,6 @@
 plugins {
-    id "com.android.application"
-    id "org.jetbrains.kotlin.android"
-    id "org.jetbrains.kotlin.plugin.compose"
-}
-
-detekt {
-    config.setFrom("$rootDir/detekt.yml")
-    buildUponDefaultConfig = true
+    alias(libs.plugins.rp6.android.application)
+    alias(libs.plugins.kotlin.compose)
 }
 
 def keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -46,57 +40,30 @@ if (releaseTag) {
 def resolvedVersionCode = vMajor * 1000000 + vMinor * 10000 + vPatch * 100 + releaseNumber
 
 android {
-    namespace "com.odininputmirror"
-    compileSdk 35
+    namespace = "com.odininputmirror"
 
     defaultConfig {
         // Distinct id so this fork can sit beside upstream Docking Enhancer.
-        applicationId "com.jessemull.rp6dockdoctor"
-        minSdk 28
-        targetSdk 35
-        versionCode resolvedVersionCode
-        versionName resolvedVersionName
+        applicationId = "com.jessemull.rp6dockdoctor"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
         buildConfigField "boolean", "FORCE_DOCK_MODE_FOR_DEV", "false"
     }
 
     buildFeatures {
-        buildConfig true
-        compose true
-    }
-
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
-    testOptions {
-        // The classes under test here are the supervisor's shared state and the editor's state
-        // machine, both plain Kotlin. Stubbing the framework calls they never make keeps them
-        // testable on the JVM without pulling in Robolectric. Same setting as :data.
-        unitTests.returnDefaultValues = true
+        buildConfig = true
+        compose = true
     }
 
     signingConfigs {
         release {
             if (keystorePropertiesFile.exists()) {
-                storeFile file(keystoreProperties["storeFile"])
-                storePassword keystoreProperties["storePassword"]
-                keyAlias keystoreProperties["keyAlias"]
-                keyPassword keystoreProperties["keyPassword"]
+                storeFile = file(keystoreProperties["storeFile"])
+                storePassword = keystoreProperties["storePassword"]
+                keyAlias = keystoreProperties["keyAlias"]
+                keyPassword = keystoreProperties["keyPassword"]
             }
         }
-    }
-
-    lint {
-        lintConfig file("$rootDir/lint.xml")
-        baseline file("lint-baseline.xml")
-        abortOnError true
-        warningsAsErrors true
-        checkDependencies true
     }
 
     buildTypes {
@@ -113,10 +80,10 @@ android {
             // (uninstallable) instead of silently shipping signed with whatever debug keystore this
             // machine happens to have — which would break update continuity for users.
             if (keystorePropertiesFile.exists()) {
-                signingConfig signingConfigs.release
+                signingConfig = signingConfigs.release
             }
-            minifyEnabled true
-            shrinkResources true
+            minifyEnabled = true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }

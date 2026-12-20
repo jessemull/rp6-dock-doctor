@@ -11,9 +11,9 @@ Thanks for helping improve RP6 Dock Doctor. This project targets the Retroid Poc
 
 ## Development setup
 
-You need **JDK 17**, the **Android SDK** (compileSdk 35), and **adb**. See the [README](README.md) and [docs/TECHNICAL.md](docs/TECHNICAL.md) for platform paths (macOS, Linux, Windows).
+You need **JDK 17**, the **Android SDK** (compileSdk 37.1), and **adb**. See the [README](README.md) and [docs/TECHNICAL.md](docs/TECHNICAL.md) for platform paths (macOS, Linux, Windows).
 
-Install the Android SDK command-line tools, then accept licenses and install at least `platform-tools` and the SDK platform for API 35. Set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to your SDK root.
+Install the Android SDK command-line tools, then accept licenses and install at least `platform-tools` and the SDK platform `platforms;android-37.1`. Set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to your SDK root.
 
 You only need the **NDK** (`28.2.13676358` for daemons that match the committed binary) when you change `android/app/src/main/native/`. Docker is required to run the native daemon tests the same way CI does.
 
