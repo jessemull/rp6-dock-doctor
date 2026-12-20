@@ -457,13 +457,22 @@ struct mirror_state {
     int abs_neutral[ABS_CNT];
 };
 
-#define HEARTBEAT_MAX_BYTES 64
+#define HEARTBEAT_MAX_BYTES 160
+
+// Layout of the heartbeat body itself, separate from the protocol: lets the app tell a body it
+// cannot read from a daemon it cannot talk to.
+#define HEARTBEAT_FORMAT 1
+
+// Optional control-fifo commands this build carries out. `rumble` stays out until
+// apply_rumble_command drives EV_FF: the app does not send what is not advertised here.
+#define INPUT_MIRROR_CAPABILITIES "capture monitor"
 
 // Line 1 stays exactly the timestamp: the app judges liveness by the file's mtime and
-// non-emptiness, and nothing after it may disturb that. Line 2 carries the generation of the config
-// actually in force, which is how a reload is acknowledged.
+// non-emptiness, and nothing after it may disturb that. `generation` is the config actually in
+// force, which is how a reload is acknowledged; `protocol` and `capabilities` are the handshake.
 static int format_heartbeat(char *out, size_t size, long long timestamp_ms, long long generation) {
-    return snprintf(out, size, "%lld\ngeneration %lld\n", timestamp_ms, generation);
+    return snprintf(out, size, "%lld\nformat %d\nprotocol %d\ngeneration %lld\ncapabilities %s\n", timestamp_ms,
+                    HEARTBEAT_FORMAT, INPUT_MIRROR_PROTOCOL_VERSION, generation, INPUT_MIRROR_CAPABILITIES);
 }
 
 // Stamp the heartbeat by rewriting the held-open file in place. The watchdog on the app side only

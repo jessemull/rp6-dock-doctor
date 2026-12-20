@@ -4,6 +4,7 @@ import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.DaemonHandshake
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
@@ -432,6 +433,56 @@ class RootMirrorProcessRepositoryTest {
         files.heartbeatFile.setLastModified(now)
 
         assertNull(repository.appliedConfigGeneration())
+    }
+
+    @Test
+    fun aDaemonFromBeforeTheHandshakeIsIncompatible() {
+        files.heartbeatFile.writeText("$now\ngeneration 12\n")
+        files.heartbeatFile.setLastModified(now)
+
+        assertEquals(DaemonHandshake(compatible = false, supportsRumble = false), repository.daemonHandshake())
+    }
+
+    @Test
+    fun theHandshakeReportsProtocolAndCapabilities() {
+        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 2\ngeneration 3\ncapabilities capture monitor rumble\n")
+        files.heartbeatFile.setLastModified(now)
+
+        assertEquals(DaemonHandshake(compatible = true, supportsRumble = true), repository.daemonHandshake())
+    }
+
+    @Test
+    fun noFreshHeartbeatMeansNoHandshakeYet() {
+        assertNull(repository.daemonHandshake())
+    }
+
+    @Test
+    fun rumbleIsNotSentToADaemonThatDidNotAdvertiseIt() {
+        var sent: String? = null
+        val rumbling =
+            RootMirrorProcessRepository(
+                mirrorSettingsRepository = settings,
+                files = files,
+                shell = shell,
+                nowMillis = { now },
+                monoNow = { now },
+                procRoot = procRoot,
+                sendCommand = { _, line ->
+                    sent = line
+                    true
+                },
+            )
+        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 2\ngeneration 3\ncapabilities capture monitor\n")
+        files.heartbeatFile.setLastModified(now)
+
+        assertFalse(rumbling.sendRumble(1, 100, 0, 250))
+        assertNull(sent)
+
+        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 2\ngeneration 3\ncapabilities rumble\n")
+        files.heartbeatFile.setLastModified(now)
+
+        assertTrue(rumbling.sendRumble(1, 100, 0, 250))
+        assertEquals("rumble 1 100 0 250\n", sent)
     }
 
     @Test

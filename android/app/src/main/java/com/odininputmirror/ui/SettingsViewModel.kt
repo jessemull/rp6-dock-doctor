@@ -11,11 +11,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.odininputmirror.BuildConfig
-import com.odininputmirror.data.AppLog
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.RestoreStock
+import com.odininputmirror.data.pack.RumbleBridge
 import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.data.pack.installedEmulatorPacks
 import com.odininputmirror.domain.pack.SystemExtraPack
@@ -126,13 +127,17 @@ class SettingsViewModel internal constructor(
 
     fun setSystemExtrasEnabled(enabled: Boolean) = persist { settingsRepo.setSystemExtrasEnabled(enabled) }
 
-    fun toggleSystemExtra(id: String, enabled: Boolean) = persist {
+    fun toggleSystemExtra(
+        id: String,
+        enabled: Boolean,
+    ) = persist {
         val settings = settingsRepo.getSettings()
-        val next = if (enabled) {
-            (settings.enabledSystemExtraIds + id).distinct()
-        } else {
-            settings.enabledSystemExtraIds.filter { it != id }
-        }
+        val next =
+            if (enabled) {
+                (settings.enabledSystemExtraIds + id).distinct()
+            } else {
+                settings.enabledSystemExtraIds.filter { it != id }
+            }
         settingsRepo.setEnabledSystemExtraIds(next)
     }
 
@@ -148,22 +153,33 @@ class SettingsViewModel internal constructor(
 
     fun setRumbleStrength(strength: Int) = persist { settingsRepo.setRumbleStrength(strength) }
 
-    fun toggleEmulatorHook(packageName: String, enabled: Boolean) = persist {
+    fun toggleEmulatorHook(
+        packageName: String,
+        enabled: Boolean,
+    ) = persist {
         val settings = settingsRepo.getSettings()
-        val next = if (enabled) {
-            (settings.hookPackageNames + packageName).distinct()
-        } else {
-            settings.hookPackageNames.filter { it != packageName }
-        }
+        val next =
+            if (enabled) {
+                (settings.hookPackageNames + packageName).distinct()
+            } else {
+                settings.hookPackageNames.filter { it != packageName }
+            }
         settingsRepo.setHookPackageNames(next)
     }
 
-    fun testRumble() = run("Rumble test failed") {
-        val settings = settingsRepo.getSettings()
-        val ok = graph?.rumbleBridge?.triggerTestRumble(strengthPercent = settings.rumbleStrength) ?: false
-        wakeSupervisor()
-        if (ok) "Sent test rumble command." else "Forwarding is not running or the controller channel is unavailable."
-    }
+    fun testRumble() =
+        run("Rumble test failed") {
+            val settings = settingsRepo.getSettings()
+            val result = graph?.rumbleBridge?.triggerTestRumble(strengthPercent = settings.rumbleStrength)
+            wakeSupervisor()
+            when (result) {
+                RumbleBridge.Result.Sent -> "Sent test rumble command."
+                RumbleBridge.Result.Disabled -> "Rumble strength is set to 0."
+                RumbleBridge.Result.Unsupported -> "The forwarding daemon in this build does not support rumble yet."
+                RumbleBridge.Result.NotRunning, null -> "Forwarding is not running."
+                RumbleBridge.Result.NotDelivered -> "The controller channel is unavailable."
+            }
+        }
 
     private fun persist(action: () -> Unit) {
         viewModelScope.launch {
@@ -193,9 +209,10 @@ class SettingsViewModel internal constructor(
     }
 
     private suspend fun refreshDockPad() {
-        val dock = withContext(ioDispatcher) {
-            testHooks?.loadDockPad?.invoke() ?: loadDockPadFromGraph()
-        }
+        val dock =
+            withContext(ioDispatcher) {
+                testHooks?.loadDockPad?.invoke() ?: loadDockPadFromGraph()
+            }
         _state.update { it.copy(dockPad = dock.copy(busy = it.working)) }
     }
 
@@ -218,9 +235,10 @@ class SettingsViewModel internal constructor(
                 rumbleEnabled = settings.rumbleEnabled,
                 rumbleStrength = settings.rumbleStrength,
                 hookPackageNames = settings.hookPackageNames.toSet(),
-                installedEmulators = installed.map {
-                    EmulatorHookRow(it.displayName, it.packageName, it.platforms)
-                },
+                installedEmulators =
+                    installed.map {
+                        EmulatorHookRow(it.displayName, it.packageName, it.platforms)
+                    },
                 padMode = status?.padMode,
                 slotSummary = status?.slotSummary ?: buildSlotSummary(devices, settings),
                 hookEventLog = status?.hookEventLog.orEmpty(),
@@ -246,59 +264,65 @@ class SettingsViewModel internal constructor(
      * [onReady] returns whether the share sheet actually opened. The success line is only published
      * when it did; a chooser failure is the result the screen shows instead.
      */
-    fun prepareShare(onReady: (Uri) -> Boolean) = run("Could not share the report") {
-        val file = writeReportToCache()
-        val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.diagnostics", file)
-        val opened = withContext(Dispatchers.Main) { onReady(uri) }
-        if (!opened) {
-            error("Could not open the share sheet. Try save to downloads instead.")
+    fun prepareShare(onReady: (Uri) -> Boolean) =
+        run("Could not share the report") {
+            val file = writeReportToCache()
+            val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.diagnostics", file)
+            val opened = withContext(Dispatchers.Main) { onReady(uri) }
+            if (!opened) {
+                error("Could not open the share sheet. Try save to downloads instead.")
+            }
+            "Report ready to share: ${file.name}"
         }
-        "Report ready to share: ${file.name}"
-    }
 
     /** Save a report in Downloads/Rp6DockDoctor, where a file manager or a PC over USB finds it. */
-    fun saveToDownloads() = run("Could not save the report") {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            throw IllegalStateException("Saving to downloads needs Android 10 or newer. Use share instead.")
+    fun saveToDownloads() =
+        run("Could not save the report") {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                throw IllegalStateException("Saving to downloads needs Android 10 or newer. Use share instead.")
+            }
+            val name = reportFileName()
+            val text = buildReport()
+            val resolver = appContext.contentResolver
+            val values =
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOAD_FOLDER")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            val uri =
+                resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Android refused to create the file")
+            try {
+                resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+                    ?: throw IllegalStateException("Android refused to open the file")
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } catch (error: Exception) {
+                resolver.delete(uri, null, null)
+                throw error
+            }
+            AppLog.i(TAG, "Diagnostics saved to Downloads/$DOWNLOAD_FOLDER/$name")
+            "Saved to Downloads/$DOWNLOAD_FOLDER/$name"
         }
-        val name = reportFileName()
-        val text = buildReport()
-        val resolver = appContext.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOAD_FOLDER")
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("Android refused to create the file")
-        try {
-            resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-                ?: throw IllegalStateException("Android refused to open the file")
-            values.clear()
-            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-        } catch (error: Exception) {
-            resolver.delete(uri, null, null)
-            throw error
-        }
-        AppLog.i(TAG, "Diagnostics saved to Downloads/$DOWNLOAD_FOLDER/$name")
-        "Saved to Downloads/$DOWNLOAD_FOLDER/$name"
-    }
 
     /**
      * Undo every system change and turn RP6 Dock Doctor off, keeping its settings. The step report
      * lands in [SettingsUiState.restoreReport].
      */
-    fun restoreStock() = run("Could not restore stock") {
-        val report = settingsWrite.withLock {
-            testHooks?.restoreStock?.invoke() ?: checkNotNull(graph).restoreStock()
+    fun restoreStock() =
+        run("Could not restore stock") {
+            val report =
+                settingsWrite.withLock {
+                    testHooks?.restoreStock?.invoke() ?: checkNotNull(graph).restoreStock()
+                }
+            wakeSupervisor()
+            refreshDockPad()
+            _state.update { it.copy(restoreReport = report) }
+            if (report.ok) "Stock restored. RP6 Dock Doctor is off." else "Restore stock did not finish. See the steps."
         }
-        wakeSupervisor()
-        refreshDockPad()
-        _state.update { it.copy(restoreReport = report) }
-        if (report.ok) "Stock restored. RP6 Dock Doctor is off." else "Restore stock did not finish. See the steps."
-    }
 
     fun dismissRestoreReport() {
         _state.update { it.copy(restoreReport = null) }
@@ -308,31 +332,36 @@ class SettingsViewModel internal constructor(
      * Restore stock, then restore defaults and forget the Bluetooth allowlist. Setup stays done.
      * Notification permission stays with Android.
      */
-    fun resetProduct(onReset: () -> Unit) = run("Could not reset RP6 Dock Doctor") {
-        settingsWrite.withLock {
-            if (testHooks?.resetProduct != null) {
-                testHooks.resetProduct.invoke()
-            } else {
-                checkNotNull(graph).resetProduct()
+    fun resetProduct(onReset: () -> Unit) =
+        run("Could not reset RP6 Dock Doctor") {
+            settingsWrite.withLock {
+                if (testHooks?.resetProduct != null) {
+                    testHooks.resetProduct.invoke()
+                } else {
+                    checkNotNull(graph).resetProduct()
+                }
             }
+            wakeSupervisor()
+            withContext(Dispatchers.Main) { onReset() }
+            "RP6 Dock Doctor was reset."
         }
-        wakeSupervisor()
-        withContext(Dispatchers.Main) { onReset() }
-        "RP6 Dock Doctor was reset."
-    }
 
-    fun clearLogs() = run("Could not clear the logs") {
-        if (testHooks != null) {
-            testHooks.clearLogs()
-        } else {
-            checkNotNull(graph).clearLogs()
+    fun clearLogs() =
+        run("Could not clear the logs") {
+            if (testHooks != null) {
+                testHooks.clearLogs()
+            } else {
+                checkNotNull(graph).clearLogs()
+            }
+            cacheDir().listFiles()?.forEach { it.delete() }
+            AppLog.i(TAG, "Logs cleared by the user")
+            "Logs cleared. Reproduce the problem, then export again."
         }
-        cacheDir().listFiles()?.forEach { it.delete() }
-        AppLog.i(TAG, "Logs cleared by the user")
-        "Logs cleared. Reproduce the problem, then export again."
-    }
 
-    private fun run(failure: String, action: suspend () -> String) {
+    private fun run(
+        failure: String,
+        action: suspend () -> String,
+    ) {
         if (_state.value.working) return
         // Do not flip dockPad.busy — that recomposes every settings-derived pane and flashes the UI.
         _state.update { it.copy(working = true) }
@@ -381,14 +410,16 @@ class SettingsViewModel internal constructor(
 
     companion object {
         private const val TAG = "Settings"
+
         // Must match res/xml/diagnostics_paths.xml.
         private const val CACHE_FOLDER = "diagnostics"
         private const val DOWNLOAD_FOLDER = "Rp6DockDoctor"
 
-        fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                SettingsViewModel(context.applicationContext) as T
-        }
+        fun factory(context: Context): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    SettingsViewModel(context.applicationContext) as T
+            }
     }
 }

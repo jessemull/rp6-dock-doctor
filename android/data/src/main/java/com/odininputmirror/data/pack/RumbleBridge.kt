@@ -32,13 +32,19 @@ class RumbleBridge(
         weak: Int = 0,
         durationMs: Int = 250,
         strengthPercent: Int = this.strengthPercent,
-    ): Boolean {
-        if (!enabled && strengthPercent <= 0) return false
+    ): Result {
+        if (!enabled && strengthPercent <= 0) return Result.Disabled
+        val handshake = processRepository.daemonHandshake() ?: return Result.NotRunning
+        // The daemon only acts on commands it advertised; anything else would be logged and dropped.
+        if (!handshake.supportsRumble) return Result.Unsupported
         val scale = strengthPercent.coerceIn(0, 100) / 100f
         val delivered = processRepository.sendRumble(slot, (strong * scale).toInt(), (weak * scale).toInt(), durationMs)
-        if (delivered) HookEventLog.record("rumble test slot=$slot")
-        return delivered
+        if (!delivered) return Result.NotDelivered
+        HookEventLog.record("rumble test slot=$slot")
+        return Result.Sent
     }
+
+    enum class Result { Sent, Disabled, NotRunning, Unsupported, NotDelivered }
 
     private companion object {
         const val TAG = "RumbleBridge"
