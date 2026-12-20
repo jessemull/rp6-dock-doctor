@@ -77,7 +77,7 @@
     <string name="emulators_on_disconnect_ms">Wait After Disconnecting (ms)</string>
     <string name="emulators_delay_after_the_display_disconnects">Default is 750. Raise this if a loose cable makes the app undock by mistake.</string>
     <string name="settings_controls">Controllers</string>
-    <string name="settings_mapping_and_built_in_controller">Fix buttons, or pick which controller is the Retroid\'s own.</string>
+    <string name="settings_mapping_and_built_in_controller">Fix buttons or pick which controller is the Retroid\'s own.</string>
     <string name="settings_map_controls">Fix Button Mapping</string>
     <string name="settings_change_button_mapping_for_the">Change what each button and stick does on Controller 1.</string>
     <string name="settings_please_assign_a_controller_first">Choose Controller 1 on the Controllers tab first.</string>
