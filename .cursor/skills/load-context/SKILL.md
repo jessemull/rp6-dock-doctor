@@ -24,10 +24,11 @@ Read the whole project before working on it. Agents that skip context make avoid
 
 1. `README.md`
 2. `docs/TECHNICAL.md`
-3. `docs/PACKS.md`
-4. Every other file in `docs/` (`ls -R docs`), including `docs/evdev/`
-5. `android/app/src/main/assets/input_mirror/README.txt`
-6. `third-party/*/NOTICE.md`
+3. `docs/PROTOCOL.md`
+4. `docs/PACKS.md`
+5. Every other file in `docs/` (`ls -R docs`), including `docs/evdev/`
+6. `android/app/src/main/assets/input_mirror/README.txt`
+7. `third-party/*/NOTICE.md`
 
 ## 2. Review system
 

@@ -100,7 +100,7 @@ If subagents are unavailable, run the same groups sequentially yourself and say 
 
 Do each of these explicitly and record what you checked in the relevant criterion evidence:
 
-1. **Both sides of the app ↔ daemon contract** (CON-03 to CON-05): command-line flags, config JSON, fifo commands, heartbeat, capture, hidden-state, and pid files, in the Kotlin writer or reader, the C reader or writer, and `docs/TECHNICAL.md`.
+1. **Both sides of the app ↔ daemon contract** (CON-03 to CON-05): command-line flags, config JSON, fifo commands, heartbeat, capture, hidden-state, and pid files, in the Kotlin writer or reader, the C reader or writer, and `docs/PROTOCOL.md`.
 2. **Sibling parity** (CON-08): every `.sh`/`.ps1` pair touched, and the hardening flags in both build scripts (NAT).
 3. **Root surface** (ROOT): every string that reaches PServer or `PrivilegedHookShell`, traced to its inputs; every chmod, mknod, chown, and setxattr.
 4. **Removed code**: list every deleted line that was a guard, check, cleanup, error path, assertion, or doc statement, and confirm each removal is intended and safe.
