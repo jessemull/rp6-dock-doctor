@@ -110,14 +110,6 @@ internal fun DockStatusCard(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items.forEach { item ->
-            val (toneColor, toneSoft) =
-                when (item.tone) {
-                    StatusTone.Good -> MaterialTheme.dockColors.statusGood to MaterialTheme.dockColors.statusGoodSoft
-                    StatusTone.Busy -> MaterialTheme.dockColors.statusBusy to MaterialTheme.dockColors.statusBusySoft
-                    StatusTone.Wait -> MaterialTheme.dockColors.statusWait to MaterialTheme.dockColors.statusWaitSoft
-                    StatusTone.Bad -> MaterialTheme.dockColors.statusBad to MaterialTheme.dockColors.statusBadSoft
-                    StatusTone.Off -> MaterialTheme.dockColors.statusOff to MaterialTheme.dockColors.statusOffSoft
-                }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -132,24 +124,41 @@ internal fun DockStatusCard(
                     softWrap = false,
                     modifier = Modifier.width(titleColWidth),
                 )
-                Text(
-                    item.label,
-                    color = toneColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(toneSoft.copy(alpha = 0.55f))
-                            .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+                StatusBadge(item.label, item.tone)
             }
         }
     }
+}
+
+@Composable
+internal fun StatusBadge(
+    label: String,
+    tone: StatusTone,
+    modifier: Modifier = Modifier,
+) {
+    val (toneColor, toneSoft) =
+        when (tone) {
+            StatusTone.Good -> MaterialTheme.dockColors.statusGood to MaterialTheme.dockColors.statusGoodSoft
+            StatusTone.Busy -> MaterialTheme.dockColors.statusBusy to MaterialTheme.dockColors.statusBusySoft
+            StatusTone.Wait -> MaterialTheme.dockColors.statusWait to MaterialTheme.dockColors.statusWaitSoft
+            StatusTone.Bad -> MaterialTheme.dockColors.statusBad to MaterialTheme.dockColors.statusBadSoft
+            StatusTone.Off -> MaterialTheme.dockColors.statusOff to MaterialTheme.dockColors.statusOffSoft
+        }
+    Text(
+        label,
+        color = toneColor,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 11.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(toneSoft.copy(alpha = 0.55f))
+                .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }
 
 @Composable
