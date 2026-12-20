@@ -14,6 +14,11 @@
 // P1 plus three extra Dock Pad slots, each with up to MAX_HIDE_NODES twins.
 #define MAX_HIDDEN_STATE_NODES (MAX_HIDE_NODES * 4)
 
+// First line of a hidden-state file: `# input_mirror hidden-state <version>`. A file without it is
+// from before the header and is read as version 1.
+#define HIDDEN_STATE_HEADER "# input_mirror hidden-state"
+#define HIDDEN_STATE_VERSION 1
+
 struct hidden_node {
     char path[256];
     dev_t rdev;  // device number captured before unlink, used to recreate the node on exit
@@ -70,8 +75,13 @@ int write_hidden_state(const char *path, const struct hidden_node *nodes, int co
 // anything but an evdev event node.
 int parse_hidden_state_line(const char *line, struct hidden_node *out);
 
+// The version a hidden-state header line declares; 0 when the line is not a header, -1 when it is one
+// with no readable version.
+int hidden_state_header_version(const char *line);
+
 // Restore nodes recorded by a previous session that never got to clean up, then drop the record.
 // Sweeps leftover staging nodes from /dev first, and keeps an unreadable file as .corrupt-<time>.
+// A file of another version is not acted on: it is kept as .future-<time> and nothing is restored.
 void restore_from_state_file(const char *path);
 
 // restore_from_state_file with the staging directory named, for tests.

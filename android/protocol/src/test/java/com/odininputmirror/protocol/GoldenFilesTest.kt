@@ -139,5 +139,16 @@ class GoldenFilesTest {
         val state = HiddenState.decode("/dev/input/event10 13 74\ngarbage\n")
         assertEquals(listOf(HiddenNode("/dev/input/event10", 13, 74)), state.nodes)
         assertEquals(1, state.unreadableLines)
+        assertTrue(state.isSupported)
+        assertTrue(state.encode().startsWith("# input_mirror hidden-state 1\n"))
+    }
+
+    @Test
+    fun hiddenStateOfAnotherVersionIsNotRead() {
+        val state = HiddenState.decode("# input_mirror hidden-state 2\n/dev/input/event10 13 74\n")
+        assertEquals(2, state.version)
+        assertFalse(state.isSupported)
+        assertTrue(state.nodes.isEmpty())
+        assertEquals(0, state.unreadableLines)
     }
 }
