@@ -97,7 +97,6 @@ class ControllersViewModel(
 
     override fun onCleared() {
         runCatching { appContext.unregisterReceiver(bondChanges) }
-        super.onCleared()
     }
 
     fun assign(

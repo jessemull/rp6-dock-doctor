@@ -217,7 +217,7 @@ numbers as historical. Re-measure on device if you need a fresh figure.
 
 ## Building from source
 
-**Prerequisites:** JDK 17, Android SDK (compileSdk 35), and an NDK only if you intend to change the C
+**Prerequisites:** JDK 17, Android SDK (compileSdk 37.1), and an NDK only if you intend to change the C
 core — a prebuilt binary is committed. The committed daemon was built with **NDK 28.2.13676358
 (r28c)** (clang 19.0.1 / `r530567e`). When `ANDROID_NDK_HOME` is unset, `scripts/build-input-mirror.sh`
 and `scripts/build-input-mirror.ps1` select the directory named `28.2.13676358` if it is installed,
@@ -261,8 +261,12 @@ It targets `arm64-v8a` and drops the result into
 don't need an NDK. **Rebuild and commit it in the same commit as any native source change**, or the
 repo describes one daemon and ships another.
 
-Stack: Kotlin 2.0.21 · Compose + Material 3 (BOM 2024.10.01) · Gradle 8.11.1 · AGP 8.7.3 · JVM 17 ·
-minSdk 28 · target/compileSdk 35.
+Stack: Kotlin 2.5.0 · Compose + Material 3 (BOM 2026.12.00) · Gradle 9.9.4 · AGP 9.5.3 (built-in
+Kotlin) · JVM toolchain 17 · minSdk 28 · targetSdk 35 · compileSdk 37.1. The Compose BOM and
+`core-ktx` require compileSdk 37.1; targetSdk stays at 35 so runtime behaviour does not change with
+the toolchain. Versions live in `android/gradle/libs.versions.toml`. SDK levels, the JVM toolchain,
+Lint, Detekt and Kover are set once in the convention plugins in `android/build-logic/`
+(`rp6.android.application`, `rp6.android.library`, `rp6.jvm.library`).
 
 ## Retroid Pocket 6 notes
 
