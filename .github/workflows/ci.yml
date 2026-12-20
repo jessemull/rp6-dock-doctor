@@ -101,6 +101,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up JDK 17
         # actions/setup-java@v6.3.0
@@ -118,6 +119,10 @@ jobs:
       - name: Set up Gradle
         # gradle/actions/setup-gradle@v6.5.0
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+
+      - name: Spotless check
+        working-directory: android
+        run: ./gradlew spotlessCheck --no-daemon
 
       - name: Lint
         working-directory: android
