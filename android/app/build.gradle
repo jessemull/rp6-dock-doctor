@@ -86,6 +86,14 @@ android {
         }
     }
 
+    lint {
+        lintConfig file("$rootDir/lint.xml")
+        baseline file("lint-baseline.xml")
+        abortOnError true
+        warningsAsErrors true
+        checkDependencies true
+    }
+
     buildTypes {
         debug {
             // `-PforceDock=true` builds a debug APK that behaves as docked, for development

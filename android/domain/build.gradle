@@ -1,6 +1,14 @@
 plugins {
     id "org.jetbrains.kotlin.jvm"
     id "java-test-fixtures"
+    id "com.android.lint"
+}
+
+lint {
+    lintConfig = file("${rootProject.projectDir}/lint.xml")
+    baseline = file("lint-baseline.xml")
+    abortOnError = true
+    warningsAsErrors = true
 }
 
 dependencies {
