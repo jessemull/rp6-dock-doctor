@@ -1,4 +1,5 @@
 {
+  "version": 1,
   "id": "duckstation",
   "displayName": "DuckStation",
   "packageName": "com.github.stenzek.duckstation",

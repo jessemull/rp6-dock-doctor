@@ -211,8 +211,6 @@ class InputMirrorGraph private constructor(
                         text: String,
                     ) = Unit
 
-                    override fun requestMirrorStart() = Unit
-
                     override fun requestMirrorStop() = Unit
                 },
             )

@@ -16,9 +16,13 @@ internal class HookRunner(
     private val callbacks: Callbacks,
 ) {
     private var allowedPackages: Set<String> = emptySet()
+
     interface Callbacks {
-        fun postNotification(title: String, text: String)
-        fun requestMirrorStart()
+        fun postNotification(
+            title: String,
+            text: String,
+        )
+
         fun requestMirrorStop()
     }
 
@@ -77,7 +81,11 @@ internal class HookRunner(
         SystemExtrasRestoreStore.restoreAll(privileged, device)
     }
 
-    private fun runActions(actions: List<HookAction>, device: DevicePack, emulator: EmulatorPack?) {
+    private fun runActions(
+        actions: List<HookAction>,
+        device: DevicePack,
+        emulator: EmulatorPack?,
+    ) {
         for (action in actions) {
             runCatching {
                 runOne(action, device, emulator)
@@ -89,7 +97,11 @@ internal class HookRunner(
         }
     }
 
-    private fun runOne(action: HookAction, device: DevicePack, emulator: EmulatorPack?) {
+    private fun runOne(
+        action: HookAction,
+        device: DevicePack,
+        emulator: EmulatorPack?,
+    ) {
         if (action.type !in catalog.allowedTypes) {
             HookEventLog.record("SKIP unknown type ${action.type}")
             return
@@ -100,10 +112,6 @@ internal class HookRunner(
                 val text = action.text ?: ""
                 callbacks.postNotification(title, text)
                 HookEventLog.record("notify: $title")
-            }
-            "mirror.start" -> {
-                callbacks.requestMirrorStart()
-                HookEventLog.record("mirror.start")
             }
             "mirror.stop" -> {
                 callbacks.requestMirrorStop()
@@ -151,13 +159,19 @@ internal class HookRunner(
         }
     }
 
-    private fun resolvePackage(raw: String?, emulator: EmulatorPack?): String? {
+    private fun resolvePackage(
+        raw: String?,
+        emulator: EmulatorPack?,
+    ): String? {
         if (raw == null) return null
         if (raw == "@package" || raw == "@self") return emulator?.packageName
         return raw
     }
 
-    private fun isPackageAllowed(pkg: String, emulator: EmulatorPack?): Boolean =
+    private fun isPackageAllowed(
+        pkg: String,
+        emulator: EmulatorPack?,
+    ): Boolean =
         when {
             emulator != null -> pkg == emulator.packageName
             else -> pkg in allowedPackages
@@ -168,7 +182,10 @@ internal class HookRunner(
     }
 }
 
-private fun runCatchingLog(label: String, block: () -> Unit) {
+private fun runCatchingLog(
+    label: String,
+    block: () -> Unit,
+) {
     runCatching(block).onFailure {
         val msg = "FAIL $label: ${it.message}"
         HookEventLog.record(msg)

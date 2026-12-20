@@ -34,26 +34,35 @@ class SystemExtrasRestoreStoreTest {
     fun captureThenRestorePutsPreviousSettingsValue() {
         val permit = SettingsPermit("system", "user_rotation")
         shell.settingsValues[permit] = "0"
-        val device = device(
-            settings = setOf(permit),
-            extras = listOf(
-                SystemExtraPack(
-                    id = "tv_landscape",
-                    label = "TV",
-                    description = "",
-                    dockActions = listOf(
-                        HookAction("settings", namespace = "system", key = "user_rotation", value = "1"),
+        val device =
+            device(
+                settings = setOf(permit),
+                extras =
+                    listOf(
+                        SystemExtraPack(
+                            id = "tv_landscape",
+                            label = "TV",
+                            description = "",
+                            dockActions =
+                                listOf(
+                                    HookAction("settings", namespace = "system", key = "user_rotation", value = "1"),
+                                ),
+                            undockActions = emptyList(),
+                        ),
                     ),
-                    undockActions = emptyList(),
-                ),
-            ),
-        )
+            )
         val extra = device.systemExtras.first()
         SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, device)
         assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
 
         SystemExtrasRestoreStore.restore(privileged, device, "tv_landscape")
-        assertTrue(shell.execCommands.any { it.contains("settings put") && it.contains("user_rotation") && it.contains("0") })
+        assertTrue(
+            shell.execCommands.any {
+                it.contains("settings put") &&
+                    it.contains("user_rotation") &&
+                    it.contains("0")
+            },
+        )
         assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
     }
 
@@ -61,20 +70,23 @@ class SystemExtrasRestoreStoreTest {
     fun restoreSkipsUnpermittedKeys() {
         val permit = SettingsPermit("system", "user_rotation")
         shell.settingsValues[permit] = "0"
-        val device = device(
-            settings = setOf(permit),
-            extras = listOf(
-                SystemExtraPack(
-                    id = "tv_landscape",
-                    label = "TV",
-                    description = "",
-                    dockActions = listOf(
-                        HookAction("settings", namespace = "system", key = "user_rotation", value = "1"),
+        val device =
+            device(
+                settings = setOf(permit),
+                extras =
+                    listOf(
+                        SystemExtraPack(
+                            id = "tv_landscape",
+                            label = "TV",
+                            description = "",
+                            dockActions =
+                                listOf(
+                                    HookAction("settings", namespace = "system", key = "user_rotation", value = "1"),
+                                ),
+                            undockActions = emptyList(),
+                        ),
                     ),
-                    undockActions = emptyList(),
-                ),
-            ),
-        )
+            )
         SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
         val lockedDown = device.copy(permittedSettings = emptySet())
         SystemExtrasRestoreStore.restore(privileged, lockedDown, "tv_landscape")
@@ -87,20 +99,23 @@ class SystemExtrasRestoreStoreTest {
     fun unsetSettingsAreRestoredByDelete() {
         val permit = SettingsPermit("system", "user_rotation")
         shell.settingsValues[permit] = "null"
-        val device = device(
-            settings = setOf(permit),
-            extras = listOf(
-                SystemExtraPack(
-                    id = "tv_landscape",
-                    label = "TV",
-                    description = "",
-                    dockActions = listOf(
-                        HookAction("settings", namespace = "system", key = "user_rotation", value = "1"),
+        val device =
+            device(
+                settings = setOf(permit),
+                extras =
+                    listOf(
+                        SystemExtraPack(
+                            id = "tv_landscape",
+                            label = "TV",
+                            description = "",
+                            dockActions =
+                                listOf(
+                                    HookAction("settings", namespace = "system", key = "user_rotation", value = "1"),
+                                ),
+                            undockActions = emptyList(),
+                        ),
                     ),
-                    undockActions = emptyList(),
-                ),
-            ),
-        )
+            )
         SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
         assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
 
@@ -115,20 +130,23 @@ class SystemExtrasRestoreStoreTest {
     @Test
     fun failedSettingsReadStillUndoesTheDockWrite() {
         val permit = SettingsPermit("system", "user_rotation")
-        val device = device(
-            settings = setOf(permit),
-            extras = listOf(
-                SystemExtraPack(
-                    id = "tv_landscape",
-                    label = "TV",
-                    description = "",
-                    dockActions = listOf(
-                        HookAction("settings", namespace = "system", key = "user_rotation", value = "1"),
+        val device =
+            device(
+                settings = setOf(permit),
+                extras =
+                    listOf(
+                        SystemExtraPack(
+                            id = "tv_landscape",
+                            label = "TV",
+                            description = "",
+                            dockActions =
+                                listOf(
+                                    HookAction("settings", namespace = "system", key = "user_rotation", value = "1"),
+                                ),
+                            undockActions = emptyList(),
+                        ),
                     ),
-                    undockActions = emptyList(),
-                ),
-            ),
-        )
+            )
         shell.readFails = true
         SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
         assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
@@ -141,22 +159,36 @@ class SystemExtrasRestoreStoreTest {
     fun unsetSettingUsesPackUndockValueWhenThePackHasOne() {
         val permit = SettingsPermit("system", "accelerometer_rotation")
         shell.settingsValues[permit] = "null"
-        val device = device(
-            settings = setOf(permit),
-            extras = listOf(
-                SystemExtraPack(
-                    id = "tv_landscape",
-                    label = "TV",
-                    description = "",
-                    dockActions = listOf(
-                        HookAction("settings", namespace = "system", key = "accelerometer_rotation", value = "0"),
+        val device =
+            device(
+                settings = setOf(permit),
+                extras =
+                    listOf(
+                        SystemExtraPack(
+                            id = "tv_landscape",
+                            label = "TV",
+                            description = "",
+                            dockActions =
+                                listOf(
+                                    HookAction(
+                                        "settings",
+                                        namespace = "system",
+                                        key = "accelerometer_rotation",
+                                        value = "0",
+                                    ),
+                                ),
+                            undockActions =
+                                listOf(
+                                    HookAction(
+                                        "settings",
+                                        namespace = "system",
+                                        key = "accelerometer_rotation",
+                                        value = "1",
+                                    ),
+                                ),
+                        ),
                     ),
-                    undockActions = listOf(
-                        HookAction("settings", namespace = "system", key = "accelerometer_rotation", value = "1"),
-                    ),
-                ),
-            ),
-        )
+            )
         SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
         SystemExtrasRestoreStore.restore(privileged, device, "tv_landscape")
         assertTrue(
@@ -289,7 +321,11 @@ class SystemExtrasRestoreStoreTest {
         assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
         val problem = SystemExtrasRestoreStore.loadProblem()
         assertTrue(problem != null && problem.contains("corrupt-"))
-        val kept = temp.root.listFiles().orEmpty().single { it.name.startsWith("baselines.json.corrupt-") }
+        val kept =
+            temp.root
+                .listFiles()
+                .orEmpty()
+                .single { it.name.startsWith("baselines.json.corrupt-") }
         assertTrue(kept.readText().contains("gamepad_takeover"))
     }
 
@@ -372,15 +408,6 @@ class SystemExtrasRestoreStoreTest {
     }
 
     private fun shippedRp6(): DevicePack {
-        var dir: File? = File(System.getProperty("user.dir")).canonicalFile
-        repeat(8) {
-            val current = dir ?: return@repeat
-            for (prefix in listOf("android/app/src/main/assets", "app/src/main/assets")) {
-                val file = File(current, "$prefix/packs/devices/rp6.json")
-                if (file.isFile) return parseDevicePack(JSONObject(file.readText()))
-            }
-            dir = current.parentFile
-        }
         val stream = checkNotNull(javaClass.classLoader.getResourceAsStream("packs/devices/rp6.json"))
         return parseDevicePack(JSONObject(stream.bufferedReader().use { it.readText() }))
     }
@@ -391,8 +418,7 @@ class SystemExtrasRestoreStoreTest {
     ) = DevicePack(
         id = "test",
         displayName = "test",
-        vendorId = 1,
-        builtInProductId = 2,
+        models = setOf("Test"),
         permittedSetprops = emptySet(),
         permittedSettings = settings,
         systemExtras = extras,
@@ -421,6 +447,7 @@ private class ScriptedShell : MirrorShell {
 
     override val isAvailable: Boolean = true
     var execSucceeds = true
+
     /** False models a write PServer accepted that had no effect. */
     var writesApply = true
     var readFails = false
