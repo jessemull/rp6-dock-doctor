@@ -58,12 +58,13 @@ class ResetUseCasesTest {
     }
 
     @Test
-    fun resetClearsSettingsAndRuntimeButKeepsSetupDone() {
+    fun resetClearsSettingsAndRuntimeButKeepsSetupDoneAndForwardingOff() {
         val result = reset()
 
         assertEquals(PrivilegedResult.Ok(Unit), result)
         assertTrue(settings.state.rumbleEnabled)
         assertTrue(settings.state.setupCompleted)
+        assertFalse(settings.state.masterEnabled)
         assertEquals(MirrorRuntimeState(), runtime.state)
         assertTrue(forgot)
         assertEquals(2L, lock.resetGeneration)

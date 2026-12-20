@@ -726,7 +726,9 @@ internal fun SettingsPane(
         }
         ActionRow(
             title = "Reset RP6 Dock Doctor",
-            description = "Restore stock, then clear settings, controller slots, mappings, and the Bluetooth pad list.",
+            description =
+                "Restore stock, then clear settings, controller slots, mappings, and the Bluetooth pad list. " +
+                    "Forwarding stays off.",
         ) {
             RowAction(
                 "Reset",
@@ -775,7 +777,9 @@ internal fun SettingsPane(
     if (confirmReset) {
         SettingsDialog(
             title = "Reset RP6 Dock Doctor?",
-            body = "This restores stock, then restores defaults and clears controller slots and mappings.",
+            body =
+                "This restores stock, then restores defaults and clears controller slots and mappings. " +
+                    "Forwarding stays off until you turn on Enable RP6 Dock Doctor in Dock.",
             onDismiss = { if (!state.working) confirmReset = false },
         ) {
             SettingsButton("Cancel", Palette.surface, onClick = { confirmReset = false })

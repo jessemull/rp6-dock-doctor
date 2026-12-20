@@ -32,7 +32,9 @@ does not answer, nothing can be undone and it says so. Run it again after a rebo
 Your settings stay. Turn RP6 Dock Doctor back on from the dock tab when you want it.
 
 **Reset** runs Restore stock first. If the daemon, the hidden nodes, or an extra could not be undone,
-Reset stops there: forwarding stays off and no settings are cleared.
+Reset stops there: forwarding stays off and no settings are cleared. When it finishes, settings are
+back to defaults except that RP6 Dock Doctor stays off, even while docked, until you turn it on from
+the dock tab.
 
 ## Force stop
 
