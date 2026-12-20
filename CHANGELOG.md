@@ -25,6 +25,7 @@ First release of the RP6 Dock Doctor fork.
 - Settings carry a schema version. Settings from a newer version of the app are never overwritten: forwarding and extras stay off, and the app offers Reset.
 - JSON Schemas for packs in `docs/schemas/`, checked in CI.
 - Version headers on the hidden-state and extras baselines files.
+- A README section, "How this differs from upstream", compared with Docking Enhancer v0.1.4.
 - [docs/SHIZUKU.md](docs/SHIZUKU.md): research notes, with no code, on what a Shizuku or adb-shell backend could do without PServer.
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) lists checked firmware builds, and [docs/RELEASING.md](docs/RELEASING.md) lists firmware canaries to watch before a release.
 - The first screen tells a firmware that refuses the privileged service apart from one without it (a custom ROM) and from one where it does not answer, with advice for each.
