@@ -4,6 +4,11 @@ plugins {
     id "org.jetbrains.kotlin.plugin.compose"
 }
 
+detekt {
+    config.setFrom("$rootDir/detekt.yml")
+    buildUponDefaultConfig = true
+}
+
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
