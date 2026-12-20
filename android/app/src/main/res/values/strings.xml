@@ -146,11 +146,11 @@
     <string name="help_start_if_every_assigned_pad_disconnects">If your controllers disconnect while you\'re docked, Dock Doctor may restart Bluetooth to reconnect them. Headphones and other Bluetooth devices drop for a moment. To stop this, turn off Automatic Forwarding on the Dock tab.</string>
     <string name="help_start_while_forwarding_is_running_the">While forwarding is on, other apps can\'t see your external controller directly. It stays paired, but only Dock Doctor reads it.</string>
     <string name="help_settings_these_live_on_the_dock">The Dock tab shows whether everything is ready and controls what happens when you dock.</string>
-    <string name="help_settings_opens_the_guided_setup_use">Runs setup again: notifications, automatic connection, and which controller plays as each player.</string>
-    <string name="help_settings_display_shows_docked_or_undocked">Shows whether the TV is connected, whether forwarding is running, and whether your controllers are ready. Green means ready. The line under it tells you what to do next if something isn\'t.</string>
-    <string name="help_settings_turns_the_whole_app_on">Turns the whole app on or off. When it\'s off, nothing happens when you dock: no forwarding, no extras, and no emulators closed.</string>
-    <string name="help_settings_when_this_is_on_docking">Connects your controllers as soon as you dock. Turn it off if you\'d rather start it yourself each time from the Dock tab, the notification, or Quick Settings.</string>
-    <string name="help_settings_on_uses_the_external_pad">Plays with the Retroid\'s own buttons and sticks while the picture is on the TV, instead of your external controller. It stays set after you undock, so you can choose it before you dock.</string>
+    <string name="help_settings_opens_the_guided_setup_use">Runs setup again: allow notifications, turn on automatic connection, and choose a controller for each player.</string>
+    <string name="help_settings_display_shows_docked_or_undocked">Shows whether the TV is connected, whether forwarding is running, and whether your controllers are ready. The line under it tells you what to do next. Each badge means:</string>
+    <string name="help_settings_turns_the_whole_app_on">When toggled on, the app takes over each time you dock. When toggled off, nothing happens when you dock: no forwarding, no extras, and no emulators closed.</string>
+    <string name="help_settings_when_this_is_on_docking">When toggled on, your controllers connect as soon as you dock. Toggle it off if you\'d rather start it yourself each time from the Dock tab, the notification, or Quick Settings.</string>
+    <string name="help_settings_on_uses_the_external_pad">When toggled on, you play with the Retroid\'s own buttons and sticks while the picture is on the TV, instead of your external controller. It stays set after you undock, so you can choose it before you dock.</string>
     <string name="help_settings_these_live_on_the_controllers">The Controllers tab sets which controller plays as each player.</string>
     <string name="help_settings_connect_controllers">Connect Controllers</string>
     <string name="help_settings_opens_system_bluetooth_settings_pair">Opens Bluetooth settings so you can pair a controller or turn it on. Once it\'s connected, it shows up in the controller menus. Pressing a button on a controller highlights its row.</string>
@@ -382,4 +382,15 @@
     <string name="controllers_plays_as_the_built_in">Plays as the built-in controller.</string>
     <string name="controllers_shows_up_in_emulators_as">Shows up in emulators as Dock Pad %1$d.</string>
     <string name="help_start_controllers_2_3_and_4_intro">Up to three more controllers can join for multiplayer. They show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4.</string>
+    <string name="help_status_docked">A TV is connected.</string>
+    <string name="help_status_undocked">No TV is connected.</string>
+    <string name="help_status_forwarding_on">Forwarding is running and your controllers are in use.</string>
+    <string name="help_status_starting">Forwarding is starting.</string>
+    <string name="help_status_scanning">Looking for your controllers.</string>
+    <string name="help_status_standby">Ready. Forwarding starts when you dock with your controller on.</string>
+    <string name="help_status_forwarding_off">RP6 Dock Doctor or Automatic Forwarding is turned off.</string>
+    <string name="help_status_controller_connected">Your controller is ready.</string>
+    <string name="help_status_connecting">Reconnecting your controller.</string>
+    <string name="help_status_no_external">Turn on your controller or choose one on the Controllers tab.</string>
+    <string name="help_status_no_built_in">The app can\'t find the Retroid\'s own controller. Restart the Retroid or choose it under Built-In Controller in Settings.</string>
 </resources>
