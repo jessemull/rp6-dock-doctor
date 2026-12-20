@@ -81,5 +81,8 @@ When the app cannot be opened or PServer does not answer:
   them back through PServer.
 - **Bluetooth** left off: turn it on from quick settings.
 
-To see what the app thinks is still applied, share a diagnostics report from Settings. The hook event
-log lists each extra applied and restored.
+To see what the app thinks is still applied, share a diagnostics report from Settings. It carries
+the hidden-node file, the saved extras baselines, the daemon's heartbeat age and generation, the
+Bluetooth bounce counters, and the hook event log, which lists each extra applied and restored. It
+also names the firmware build, the SELinux mode and whether the privileged service answers.
+Bluetooth addresses in it are replaced by short hashes.

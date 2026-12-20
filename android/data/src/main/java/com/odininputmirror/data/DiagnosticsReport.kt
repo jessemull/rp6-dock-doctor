@@ -4,10 +4,12 @@ import android.os.Build
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.odininputmirror.data.pack.HookEventLog
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import com.odininputmirror.protocol.Heartbeat
 import java.io.File
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -20,8 +22,10 @@ import java.util.Locale
  * Built for the bug that cannot be reproduced here: "my controller is not detected". Answering it
  * needs what the kernel sees (/proc/bus/input/devices), what Android sees (every input device, not
  * only the ones we kept, since the question is usually why one was dropped), what the app decided
- * from both, and what the daemon said when it ran. Each section is gathered on its own and a failure
- * in one is written into the report instead of losing the rest.
+ * from both, and what the daemon said when it ran. The firmware build, SELinux mode and privileged
+ * service status say whether a firmware update is the cause; the daemon's state files, the extras
+ * baselines, the bounce counters and the hook log say what is still applied. Each section is
+ * gathered on its own and a failure in one is written into the report instead of losing the rest.
  *
  * Bluetooth addresses are masked before anything leaves the device: the report is meant to be pasted
  * into a public issue. See [maskAddresses].
@@ -33,6 +37,9 @@ internal class DiagnosticsReport(
     private val dock: DockStateRepository,
     private val process: MirrorProcessRepository,
     private val devices: InputDeviceRepository,
+    private val extrasBaselines: () -> String?,
+    private val bounceCounters: () -> String,
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     fun build(appSummary: String): String {
         val report =
@@ -42,6 +49,12 @@ internal class DiagnosticsReport(
                 line(appSummary)
                 section("Device") { deviceInfo() }
                 section("Status") { status() }
+                section("Daemon state") { daemonState() }
+                section("Dock extras baselines") { extrasBaselines()?.trimEnd()?.ifBlank { null } ?: "(None saved)" }
+                section("Bluetooth bounce") { bounceCounters() }
+                section("Hook events since the app started") {
+                    HookEventLog.snapshot().joinToString("\n").ifBlank { "(None)" }
+                }
                 section("Controllers the app resolved") { resolvedControllers() }
                 section("Android input devices") { androidInputDevices() }
                 section("/proc/bus/input/devices") { procInputDevices() }
@@ -61,13 +74,30 @@ internal class DiagnosticsReport(
             line("Hardware: ${Build.HARDWARE}")
             line("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
             line("Build: ${Build.DISPLAY}")
+            line("Firmware (ro.build.display.id): ${privilegedProp("ro.build.display.id") ?: Build.DISPLAY}")
             line("Fingerprint: ${Build.FINGERPRINT}")
+            line("SELinux: ${selinuxMode()}")
         }
+
+    private fun privilegedProp(name: String): String? =
+        if (shell.isAvailable) shell.readFirstLine("getprop $name").trim().ifBlank { null } else null
+
+    // Through the privileged shell first: the app's own domain may not be allowed to read the node.
+    private fun selinuxMode(): String {
+        val viaShell = if (shell.isAvailable) shell.readFirstLine("getenforce").trim() else ""
+        if (viaShell.isNotBlank()) return viaShell
+        return runCatching {
+            when (File("/sys/fs/selinux/enforce").readText().trim()) {
+                "1" -> "Enforcing"
+                "0" -> "Permissive"
+                else -> "unknown"
+            }
+        }.getOrElse { "unknown (unreadable: $it)" }
+    }
 
     private fun status(): String =
         buildString {
-            line("PServer available: ${shell.isAvailable}")
-            line("PServer registered but unresponsive: ${shell.isRegisteredButUnresponsive}")
+            line("Privileged service: ${shell.status}")
             line("Docked: ${runCatching { dock.isDockActive() }.getOrElse { "error: $it" }}")
             line("Forwarding running: ${runCatching { process.isRunning() }.getOrElse { "error: $it" }}")
             line("Settings: ${settings.getSettings()}")
@@ -115,6 +145,18 @@ internal class DiagnosticsReport(
             .getOrElse { "(unreadable: $it)" }
     }
 
+    private fun daemonState(): String =
+        buildString {
+            val heartbeat = files.heartbeatFile
+            val text = if (heartbeat.exists()) runCatching { heartbeat.readText() }.getOrNull() else null
+            line(heartbeatSummary(text, if (text != null) nowMs() - heartbeat.lastModified() else null))
+            val hidden = files.hiddenStateFile
+            val hiddenText =
+                if (hidden.exists()) runCatching { hidden.readText() }.getOrElse { "(unreadable: $it)" } else ""
+            line("Hidden nodes (${hidden.name}):")
+            line(hiddenText.trimEnd().ifBlank { "(None)" })
+        }
+
     private fun daemonLog(): String {
         val text =
             listOf(files.previousDaemonLogFile, files.daemonLogFile)
@@ -150,6 +192,17 @@ internal class DiagnosticsReport(
          * A colon MAC is hashed once, whether it appears bare, as `Uniq=`/`Phys=`, or as `uniq/`.
          * Hashing the already-masked text would make the same address look like two controllers.
          */
+        internal fun heartbeatSummary(
+            text: String?,
+            ageMs: Long?,
+        ): String {
+            if (text == null || ageMs == null) return "Heartbeat: none"
+            val beat = Heartbeat.decode(text)
+            return "Heartbeat: ${ageMs / 1000}s old, generation ${beat.generation ?: "?"}, " +
+                "protocol ${beat.protocol ?: "?"}, format ${beat.format ?: "?"}, " +
+                "capabilities ${beat.capabilities.sorted().joinToString(" ").ifBlank { "(none)" }}"
+        }
+
         internal fun maskAddresses(text: String): String {
             fun token(raw: String): String = "#${shortHash(raw.trim().lowercase())}"
             var out =

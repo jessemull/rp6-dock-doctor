@@ -136,8 +136,9 @@ class InputMirrorGraph(
     fun currentProfile(key: MappingKey): ResolvedProfile? = controllerProfiles.lastProfile(key)
 
     /**
-     * The shareable diagnostics text: device, status, every input device, the kernel's view, the
-     * daemon's output and the app log. BLOCKS on privileged reads, so never on the main thread.
+     * The shareable diagnostics text: device and firmware, status, the daemon's state, every input
+     * device, the kernel's view, the daemon's output and the app log. BLOCKS on privileged reads,
+     * so never on the main thread.
      */
     fun buildDiagnosticsReport(appSummary: String): String =
         DiagnosticsReport(
@@ -147,6 +148,8 @@ class InputMirrorGraph(
             dock = dockStateRepository,
             process = processRepository,
             devices = inputDeviceRepository,
+            extrasBaselines = extrasStore::rawFile,
+            bounceCounters = bondedGamepadReconnecter::bounceSummary,
         ).build(appSummary)
 
     /** Forget the app log and the daemon output, for a clean capture of the next attempt. */
