@@ -4,6 +4,7 @@ import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.ControlKind
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.protocol.BindingRow
 
 /**
  * How a mapping is stored: one binding per line, `m <sk> <sc> <sd> <tk> <tc> <td>`.
@@ -14,12 +15,13 @@ import com.odininputmirror.domain.model.ControllerMapping
  * Kinds travel as their wire numbers rather than their names: the same six values go to the daemon,
  * and one spelling for both ends is one fewer place for them to drift apart.
  */
-internal fun ControllerMapping.serialize(): String = buildString {
-    bindings.forEach { b ->
-        append("m ${b.source.kind.wire} ${b.source.code} ${b.source.direction}")
-        append(" ${b.target.kind.wire} ${b.target.code} ${b.target.direction}\n")
+internal fun ControllerMapping.serialize(): String =
+    buildString {
+        bindings.forEach { b ->
+            append("m ${b.source.kind.wire} ${b.source.code} ${b.source.direction}")
+            append(" ${b.target.kind.wire} ${b.target.code} ${b.target.direction}\n")
+        }
     }
-}
 
 internal fun parseMapping(stored: String?): ControllerMapping {
     if (stored.isNullOrBlank()) {
@@ -42,7 +44,11 @@ internal fun parseMapping(stored: String?): ControllerMapping {
 
 // An unknown kind is dropped rather than guessed at: a code only means something inside its own
 // namespace, so reading a stored 7 as "probably a button" would drive an unrelated control.
-private fun controlRef(kind: Int, code: Int, direction: Int): ControlRef? {
+private fun controlRef(
+    kind: Int,
+    code: Int,
+    direction: Int,
+): ControlRef? {
     if (code < 0) return null
     return when (kind) {
         ControlKind.BUTTON.wire -> ControlRef.button(code)
@@ -53,7 +59,14 @@ private fun controlRef(kind: Int, code: Int, direction: Int): ControlRef? {
 }
 
 /** The same six values again, as the daemon's config wants them. */
-internal fun ControllerMapping.configBindingRows(): String = bindings.joinToString(", ") { b ->
-    "[${b.source.kind.wire}, ${b.source.code}, ${b.source.direction}, " +
-        "${b.target.kind.wire}, ${b.target.code}, ${b.target.direction}]"
-}
+internal fun ControllerMapping.configBindingRows(): List<BindingRow> =
+    bindings.map { b ->
+        BindingRow(
+            b.source.kind.wire,
+            b.source.code,
+            b.source.direction,
+            b.target.kind.wire,
+            b.target.code,
+            b.target.direction,
+        )
+    }

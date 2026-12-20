@@ -1,0 +1,7 @@
+reload
+capture button
+capture stick
+capture off
+monitor on
+monitor off
+rumble 1 65535 0 250

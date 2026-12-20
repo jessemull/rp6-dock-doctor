@@ -1,0 +1,9 @@
+{
+  "generation": 7,
+  "home_as_back": true,
+  "combo_hold_kill_app": false,
+  "virtual_mouse": true,
+  "mapping": {
+    "bindings": [[0, 304, 0, 0, 305, 0], [1, 0, 1, 1, 3, -1]]
+  }
+}

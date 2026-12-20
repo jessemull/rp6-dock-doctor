@@ -879,6 +879,176 @@ static void a_home_press_the_target_saw_is_released_there(void) {
     CHECK(commands_run == 0);
 }
 
+// The protocol module's golden files, shared with its Kotlin tests. run.sh starts us at the repo root.
+#define GOLDEN_DIR "android/protocol/src/test/resources/golden/"
+
+static char *read_golden(const char *name) {
+    char path[256];
+    snprintf(path, sizeof(path), GOLDEN_DIR "%s", name);
+    FILE *f = fopen(path, "rb");
+    if (f == NULL) {
+        fprintf(stderr, "  missing golden file %s: %s\n", path, strerror(errno));
+        exit(2);
+    }
+    static char buffer[8192];
+    size_t got = fread(buffer, 1, sizeof(buffer) - 1, f);
+    fclose(f);
+    buffer[got] = '\0';
+    return buffer;
+}
+
+// Split a golden file into lines, in place. Returns the count.
+static int golden_lines(char *text, char **lines, int max) {
+    int count = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(text, "\n", &save); line != NULL && count < max;
+         line = strtok_r(NULL, "\n", &save)) {
+        lines[count++] = line;
+    }
+    return count;
+}
+
+static void golden_launch_args_parse(void) {
+    char *argv[64];
+    argv[0] = "input_mirror";
+    int argc = 1 + golden_lines(read_golden("launch-args.txt"), argv + 1, 63);
+    struct daemon_args args;
+    CHECK(parse_args(argc, argv, &args) == 0);
+    CHECK(!args.heal);
+    CHECK(strcmp(args.source_path, "/dev/input/event9") == 0);
+    CHECK(strcmp(args.target_path, "/dev/input/event2") == 0);
+    CHECK(args.home_as_back && args.combo_hold_kill_app && args.virtual_mouse && args.nintendo_layout);
+    CHECK(args.hide_count == 1 && strcmp(args.hide_paths[0], "/dev/input/event11") == 0);
+    CHECK(args.extra_source_count == 1);
+    CHECK(strcmp(args.extra_sources[0].path, "/dev/input/event12") == 0);
+    CHECK(args.extra_sources[0].slot == 2);
+    CHECK(args.extra_sources[0].hide_count == 1 &&
+          strcmp(args.extra_sources[0].hide_paths[0], "/dev/input/event13") == 0);
+    CHECK(args.hidden_state_path != NULL && strstr(args.hidden_state_path, "input_mirror.hidden") != NULL);
+    CHECK(args.config_path != NULL && strstr(args.config_path, "input_mirror.config.json") != NULL);
+    CHECK(args.control_fifo_path != NULL && strstr(args.control_fifo_path, "input_mirror.ctl") != NULL);
+    CHECK(args.capture_file_path != NULL && strstr(args.capture_file_path, "input_mirror.capture") != NULL);
+    CHECK(args.pid_file_path != NULL && strstr(args.pid_file_path, "input_mirror.pid") != NULL);
+    CHECK(args.heartbeat_file_path != NULL && strstr(args.heartbeat_file_path, "input_mirror.heartbeat") != NULL);
+}
+
+static void golden_heal_args_parse(void) {
+    char *argv[8];
+    argv[0] = "input_mirror";
+    int argc = 1 + golden_lines(read_golden("heal-args.txt"), argv + 1, 7);
+    struct daemon_args args;
+    CHECK(parse_args(argc, argv, &args) == 0);
+    CHECK(args.heal);
+    CHECK(args.hidden_state_path != NULL && strstr(args.hidden_state_path, "input_mirror.hidden") != NULL);
+}
+
+static void unknown_arguments_are_refused(void) {
+    struct daemon_args args;
+    char *unknown[] = {"input_mirror", "/dev/input/event9", "/dev/input/event2", "--rumble-ff"};
+    CHECK(parse_args(4, unknown, &args) != 0);
+    char *missing_value[] = {"input_mirror", "/dev/input/event9", "/dev/input/event2", "--pid-file"};
+    CHECK(parse_args(4, missing_value, &args) != 0);
+    char *no_target[] = {"input_mirror", "/dev/input/event9"};
+    CHECK(parse_args(2, no_target, &args) != 0);
+    char *heal_extra[] = {"input_mirror", "--heal", "--hidden-state-file", "/tmp/x", "--virtual-mouse"};
+    CHECK(parse_args(5, heal_extra, &args) != 0);
+    char *heal_without_file[] = {"input_mirror", "--heal"};
+    CHECK(parse_args(2, heal_without_file, &args) != 0);
+}
+
+static void golden_usage_text(void) {
+    char *printed = NULL;
+    size_t length = 0;
+    FILE *out = open_memstream(&printed, &length);
+    print_usage(out, "input_mirror");
+    fclose(out);
+    CHECK(strcmp(printed, read_golden("usage.txt")) == 0);
+    free(printed);
+}
+
+static void golden_control_commands_parse(void) {
+    char *lines[16];
+    int count = golden_lines(read_golden("control-commands.txt"), lines, 16);
+    static const enum control_command expected[] = {
+        CONTROL_RELOAD, CONTROL_CAPTURE_BUTTON, CONTROL_CAPTURE_STICK, CONTROL_CAPTURE_OFF,
+        CONTROL_MONITOR_ON, CONTROL_MONITOR_OFF, CONTROL_RUMBLE,
+    };
+    CHECK(count == (int)(sizeof(expected) / sizeof(expected[0])));
+    for (int i = 0; i < count && i < (int)(sizeof(expected) / sizeof(expected[0])); i++) {
+        char payload[CONTROL_LINE_MAX];
+        CHECK(parse_control_line(lines[i], payload, sizeof(payload)) == expected[i]);
+    }
+}
+
+static void golden_config_parses(void) {
+    char path[] = "/tmp/daemon_golden_cfg_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    const char *json = read_golden("config.json");
+    CHECK(write(fd, json, strlen(json)) == (ssize_t)strlen(json));
+    close(fd);
+    struct config current = {0};
+    struct config out = {0};
+    CHECK(parse_config(path, &current, &out) == 0);
+    CHECK(out.generation == 7);
+    CHECK(out.home_as_back == 1 && out.combo_hold_kill_app == 0 && out.virtual_mouse == 1);
+    CHECK(out.binding_count == 2);
+    CHECK(out.bindings[0].source_kind == BIND_KEY && out.bindings[0].source_code == 304);
+    CHECK(out.bindings[0].target_code == 305);
+    CHECK(out.bindings[1].source_kind == BIND_AXIS && out.bindings[1].target_code == 3);
+    CHECK(out.bindings[1].target_dir == -1);
+    unlink(path);
+}
+
+static void golden_heartbeat_format(void) {
+    char stamp[HEARTBEAT_MAX_BYTES];
+    int length = format_heartbeat(stamp, sizeof(stamp), 123456, 7);
+    CHECK(length > 0 && (size_t)length < sizeof(stamp));
+    CHECK(strcmp(stamp, read_golden("heartbeat.txt")) == 0);
+}
+
+static struct hidden_node golden_hidden_node(const char *path, unsigned int minor_number, const char *label) {
+    struct hidden_node node;
+    memset(&node, 0, sizeof(node));
+    snprintf(node.path, sizeof(node.path), "%s", path);
+    node.rdev = makedev(13, minor_number);
+    node.twin_vendor = 0x2022;
+    node.mode = 0660;
+    node.gid = 1004;
+    snprintf(node.selinux, sizeof(node.selinux), "%s", label);
+    node.active = 1;
+    return node;
+}
+
+static void golden_hidden_state_round_trips(void) {
+    struct hidden_node nodes[2] = {
+        golden_hidden_node("/dev/input/event9", 73, "u:object_r:input_device:s0"),
+        golden_hidden_node("/dev/input/event11", 75, ""),
+    };
+    char path[] = "/tmp/daemon_golden_hidden_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    close(fd);
+    CHECK(write_hidden_state(path, nodes, 2) == 0);
+    char written[1024] = {0};
+    FILE *f = fopen(path, "r");
+    CHECK(f != NULL && fread(written, 1, sizeof(written) - 1, f) > 0);
+    fclose(f);
+    unlink(path);
+    char *golden = read_golden("hidden-state.txt");
+    CHECK(strcmp(written, golden) == 0);
+
+    char *lines[4];
+    CHECK(golden_lines(golden, lines, 4) == 2);
+    struct hidden_node parsed;
+    CHECK(parse_hidden_state_line(lines[0], &parsed));
+    CHECK(strcmp(parsed.path, "/dev/input/event9") == 0 && parsed.rdev == makedev(13, 73));
+    CHECK(parsed.twin_vendor == 0x2022 && parsed.mode == 0660 && parsed.gid == 1004);
+    CHECK(strcmp(parsed.selinux, "u:object_r:input_device:s0") == 0);
+    CHECK(parse_hidden_state_line(lines[1], &parsed));
+    CHECK(parsed.selinux[0] == '\0');
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -922,6 +1092,14 @@ int main(void) {
         {"a long home hold sends nothing", a_long_home_hold_sends_nothing},
         {"home passes through when the setting is off", home_passes_through_when_the_setting_is_off},
         {"a home press the target saw is released there", a_home_press_the_target_saw_is_released_there},
+        {"golden launch args parse", golden_launch_args_parse},
+        {"golden heal args parse", golden_heal_args_parse},
+        {"unknown arguments are refused", unknown_arguments_are_refused},
+        {"golden usage text", golden_usage_text},
+        {"golden control commands parse", golden_control_commands_parse},
+        {"golden config parses", golden_config_parses},
+        {"golden heartbeat format", golden_heartbeat_format},
+        {"golden hidden state round-trips", golden_hidden_state_round_trips},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

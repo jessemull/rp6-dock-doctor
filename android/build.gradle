@@ -14,7 +14,7 @@ spotless {
     // Only enforce style on files that differ from main — avoid mass-reformatting the tree.
     ratchetFrom "origin/main"
     kotlin {
-        target("app/src/**/*.kt", "data/src/**/*.kt", "domain/src/**/*.kt")
+        target("app/src/**/*.kt", "data/src/**/*.kt", "domain/src/**/*.kt", "protocol/src/**/*.kt")
         ktlint()
     }
     format("gradle") {

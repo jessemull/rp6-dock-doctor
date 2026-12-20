@@ -4,6 +4,8 @@ import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.ControlKind
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.protocol.BindingRow
+import com.odininputmirror.protocol.DaemonConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,16 +13,17 @@ import org.junit.Test
 class MappingSerializationTest {
     @Test
     fun mappingSurvivesARoundTrip() {
-        val mapping = ControllerMapping(
-            listOf(
-                Binding(ControlRef.button(304), ControlRef.button(305)),
-                Binding(ControlRef.axis(0, 1), ControlRef.axis(3, 1)),
-                Binding(ControlRef.axis(1, -1), ControlRef.axis(4, 1)),
-                // The two that the old button-table / axis-table split could not express at all.
-                Binding(ControlRef.half(2, 1), ControlRef.button(312)),
-                Binding(ControlRef.button(307), ControlRef.half(0, -1)),
-            ),
-        )
+        val mapping =
+            ControllerMapping(
+                listOf(
+                    Binding(ControlRef.button(304), ControlRef.button(305)),
+                    Binding(ControlRef.axis(0, 1), ControlRef.axis(3, 1)),
+                    Binding(ControlRef.axis(1, -1), ControlRef.axis(4, 1)),
+                    // The two that the old button-table / axis-table split could not express at all.
+                    Binding(ControlRef.half(2, 1), ControlRef.button(312)),
+                    Binding(ControlRef.button(307), ControlRef.half(0, -1)),
+                ),
+            )
 
         assertEquals(mapping, parseMapping(mapping.serialize()))
     }
@@ -36,12 +39,13 @@ class MappingSerializationTest {
     fun oneDamagedRowDoesNotCostTheRowsAroundIt() {
         // Storage is not a document to validate as a whole: a line that went bad should lose that
         // binding, not the user's entire mapping.
-        val stored = """
+        val stored =
+            """
             m 0 304 0 0 305 0
             m 0 not-a-number 0 0 999 0
             m 1 0 1 1 3 1
             m 0 307 0
-        """.trimIndent()
+            """.trimIndent()
 
         val mapping = parseMapping(stored)
 
@@ -83,29 +87,35 @@ class MappingSerializationTest {
 
     @Test
     fun configRowsMatchTheShapeTheDaemonParses() {
-        val mapping = ControllerMapping(
-            listOf(
-                Binding(ControlRef.button(304), ControlRef.button(307)),
-                Binding(ControlRef.half(2, 1), ControlRef.button(312)),
-            ),
-        )
+        val mapping =
+            ControllerMapping(
+                listOf(
+                    Binding(ControlRef.button(304), ControlRef.button(307)),
+                    Binding(ControlRef.half(2, 1), ControlRef.button(312)),
+                ),
+            )
 
-        assertEquals("[0, 304, 0, 0, 307, 0], [2, 2, 1, 0, 312, 0]", mapping.configBindingRows())
+        assertEquals(
+            listOf(BindingRow(0, 304, 0, 0, 307, 0), BindingRow(2, 2, 1, 0, 312, 0)),
+            mapping.configBindingRows(),
+        )
     }
 
     @Test
     fun anEmptyMappingProducesAnEmptyConfigTable() {
         // Written as an empty table rather than omitted: the daemon rebuilds from what the document
         // names, so leaving it out would keep a mapping the user just cleared.
-        assertEquals("", ControllerMapping().configBindingRows())
+        val config = DaemonConfig(1, false, false, false, ControllerMapping().configBindingRows())
+        assertTrue(config.encode().contains("\"bindings\": []"))
     }
 
     @Test
     fun aMappingKnowsWhichSourcesItAlreadyReads() {
         // What stops the wizard letting a later step quietly steal a control from an earlier one.
-        val mapping = ControllerMapping(
-            listOf(Binding(ControlRef.button(304), ControlRef.button(305))),
-        )
+        val mapping =
+            ControllerMapping(
+                listOf(Binding(ControlRef.button(304), ControlRef.button(305))),
+            )
 
         assertTrue(mapping.claims(ControlRef.button(304)))
         assertTrue(!mapping.claims(ControlRef.button(305)))

@@ -1,0 +1,114 @@
+package com.odininputmirror.protocol
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** The same files `daemon_test.c` reads: what the app writes is what the daemon parses. */
+class GoldenFilesTest {
+    private val files = "/data/user/0/com.jessemull.rp6dockdoctor/files"
+
+    private fun golden(name: String): String =
+        checkNotNull(javaClass.getResourceAsStream("/golden/$name")) { "missing golden/$name" }
+            .bufferedReader()
+            .use { it.readText() }
+
+    private fun goldenLines(name: String): List<String> = golden(name).lines().filter { it.isNotEmpty() }
+
+    @Test
+    fun launchArgsMatchTheGolden() {
+        val launch =
+            DaemonLaunch(
+                source = "/dev/input/event9",
+                target = "/dev/input/event2",
+                hiddenStateFile = "$files/input_mirror.hidden",
+                configFile = "$files/input_mirror.config.json",
+                controlFifo = "$files/input_mirror.ctl",
+                captureFile = "$files/input_mirror.capture",
+                pidFile = "$files/input_mirror.pid",
+                heartbeatFile = "$files/input_mirror.heartbeat",
+                homeAsBack = true,
+                comboHoldKillApp = true,
+                virtualMouse = true,
+                nintendoLayout = true,
+                hideNodes = listOf("/dev/input/event11"),
+                extraSources = listOf(ExtraSource("/dev/input/event12", 2, listOf("/dev/input/event13"))),
+            )
+        assertEquals(goldenLines("launch-args.txt"), launch.argv())
+    }
+
+    @Test
+    fun healArgsMatchTheGolden() {
+        assertEquals(goldenLines("heal-args.txt"), DaemonHeal("$files/input_mirror.hidden").argv())
+    }
+
+    @Test
+    fun everyFlagIsInTheUsageTextAndNothingElse() {
+        val inUsage = Regex("--[a-z-]+").findAll(golden("usage.txt")).map { it.value }.toSet()
+        assertEquals(DaemonFlag.ALL, inUsage)
+    }
+
+    @Test
+    fun controlCommandsMatchTheGolden() {
+        val commands =
+            listOf(
+                ControlCommand.Reload,
+                ControlCommand.CaptureButton,
+                ControlCommand.CaptureStick,
+                ControlCommand.CaptureOff,
+                ControlCommand.MonitorOn,
+                ControlCommand.MonitorOff,
+                ControlCommand.Rumble(slot = 1, strong = 65535, weak = 0, durationMs = 250),
+            )
+        assertEquals(goldenLines("control-commands.txt"), commands.map { it.wire })
+        commands.forEach { assertEquals("${it.wire}\n", it.line) }
+    }
+
+    @Test
+    fun configMatchesTheGolden() {
+        val config =
+            DaemonConfig(
+                generation = 7,
+                homeAsBack = true,
+                comboHoldKillApp = false,
+                virtualMouse = true,
+                bindings = listOf(BindingRow(0, 304, 0, 0, 305, 0), BindingRow(1, 0, 1, 1, 3, -1)),
+            )
+        assertEquals(golden("config.json"), config.encode())
+    }
+
+    @Test
+    fun heartbeatMatchesTheGolden() {
+        val text = golden("heartbeat.txt")
+        assertEquals(Heartbeat(generation = 7), Heartbeat.decode(text))
+        assertEquals(text, Heartbeat(generation = 7).encode(timestampMs = 123456))
+    }
+
+    @Test
+    fun hiddenStateMatchesTheGolden() {
+        val text = golden("hidden-state.txt")
+        val state = HiddenState.decode(text)
+        val mode = "660".toInt(8)
+        assertEquals(
+            listOf(
+                HiddenNode("/dev/input/event9", 13, 73, 0x2022, mode, 0, 1004, "u:object_r:input_device:s0"),
+                HiddenNode("/dev/input/event11", 13, 75, 0x2022, mode, 0, 1004, null),
+            ),
+            state.nodes,
+        )
+        assertEquals(0, state.unreadableLines)
+        assertEquals(text, state.encode())
+    }
+
+    @Test
+    fun heartbeatWithoutAGenerationDecodesToNull() {
+        assertNull(Heartbeat.decode("123\n").generation)
+    }
+
+    @Test
+    fun hiddenStateFromAnOlderDaemonStillDecodes() {
+        val state = HiddenState.decode("/dev/input/event10 13 74\ngarbage\n")
+        assertEquals(listOf(HiddenNode("/dev/input/event10", 13, 74)), state.nodes)
+        assertEquals(1, state.unreadableLines)
+    }
+}

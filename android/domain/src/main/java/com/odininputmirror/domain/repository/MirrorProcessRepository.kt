@@ -16,6 +16,7 @@ interface MirrorProcessRepository {
 
     /** Stop the mirror daemon. Throws when the backend could not deliver the stop command. */
     fun stop()
+
     fun isRunning(): Boolean
 
     /**
@@ -24,6 +25,7 @@ interface MirrorProcessRepository {
      * the one running. Defaults to true for backends that cannot tell.
      */
     fun isRunningBinaryCurrent(): Boolean = true
+
     fun clearProcessFiles()
 
     /**
@@ -39,7 +41,10 @@ interface MirrorProcessRepository {
      * for about a second. Returns whether the request was delivered; the daemon confirms that it
      * actually adopted them through [appliedConfigGeneration].
      */
-    fun applyLiveSettings(settings: MirrorSettings, mapping: ControllerMapping): Boolean
+    fun applyLiveSettings(
+        settings: MirrorSettings,
+        mapping: ControllerMapping,
+    ): Boolean
 
     /**
      * Generation of the config the running daemon has adopted, or null when it cannot be read — no
@@ -79,6 +84,11 @@ interface MirrorProcessRepository {
     /** Drop anything left in the capture log, so a new wizard run starts from a clean slate. */
     fun clearCaptures()
 
-    /** Write a single control-fifo line to the running daemon (rumble, reload, capture, …). */
-    fun sendControlFifoCommand(command: String): Boolean
+    /** Ask the running daemon to rumble a slot. Returns whether the request was delivered. */
+    fun sendRumble(
+        slot: Int,
+        strong: Int,
+        weak: Int,
+        durationMs: Int,
+    ): Boolean
 }

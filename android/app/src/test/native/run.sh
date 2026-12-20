@@ -8,4 +8,6 @@ out=${TMPDIR:-/tmp}/input_mirror_daemon_test
 "$cc" -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -Wno-unused-function \
     -fsanitize=address,undefined -fno-omit-frame-pointer \
     "$here/daemon_test.c" -lm -o "$out"
+# From the repo root: the protocol golden files are named relative to it.
+cd "$here/../../../../.."
 "$out"

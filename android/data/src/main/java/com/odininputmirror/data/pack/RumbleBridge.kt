@@ -1,7 +1,6 @@
 package com.odininputmirror.data.pack
 
 import com.odininputmirror.data.AppLog
-import com.odininputmirror.data.RUMBLE_COMMAND_PREFIX
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 
 /**
@@ -18,7 +17,10 @@ class RumbleBridge(
     private var strengthPercent = 100
     private var enabled = false
 
-    fun setEnabled(enabled: Boolean, strengthPercent: Int) {
+    fun setEnabled(
+        enabled: Boolean,
+        strengthPercent: Int,
+    ) {
         this.enabled = enabled
         this.strengthPercent = strengthPercent.coerceIn(0, 100)
         AppLog.i(TAG, "RumbleBridge enabled=$enabled strength=$strengthPercent")
@@ -33,8 +35,7 @@ class RumbleBridge(
     ): Boolean {
         if (!enabled && strengthPercent <= 0) return false
         val scale = strengthPercent.coerceIn(0, 100) / 100f
-        val cmd = "$RUMBLE_COMMAND_PREFIX $slot ${(strong * scale).toInt()} ${(weak * scale).toInt()} $durationMs"
-        val delivered = processRepository.sendControlFifoCommand(cmd)
+        val delivered = processRepository.sendRumble(slot, (strong * scale).toInt(), (weak * scale).toInt(), durationMs)
         if (delivered) HookEventLog.record("rumble test slot=$slot")
         return delivered
     }
