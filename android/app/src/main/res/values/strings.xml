@@ -126,7 +126,7 @@
     <string name="help_use">Get Help</string>
     <string name="help_common_tasks">Common Tasks</string>
     <string name="help_if_something_is_wrong">Troubleshooting</string>
-    <string name="help_recovery_and_uninstall">Undo/Uninstall</string>
+    <string name="help_recovery_and_uninstall">Reset &amp; Uninstall</string>
     <string name="help_about_and_support">Support</string>
     <string name="help_back">Back</string>
     <string name="help_start_rp6_dock_doctor_lets_a">Dock your Retroid Pocket 6, pick up a Bluetooth or USB controller, and play on the TV without remapping anything.</string>
@@ -298,7 +298,7 @@
     <string name="controller_setup_press_l3_and_r3_together">Press L3 and R3 together to leave</string>
     <string name="settings_restore_step_done">Done · %1$s: %2$s</string>
     <string name="settings_restore_step_failed">Failed · %1$s: %2$s</string>
-    <string name="settings_restore_run_again">Run it again, or see Undo/Uninstall in Help for manual steps.</string>
+    <string name="settings_restore_run_again">Run it again, or see Reset &amp; Uninstall in Help for manual steps.</string>
     <string name="settings_diagnostics_subject">RP6 Dock Doctor diagnostics</string>
     <string name="controller_setup_role_acts_as">%1$s acts as</string>
     <string name="privileged_service_available">The privileged service is working.</string>
