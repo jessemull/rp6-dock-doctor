@@ -8,10 +8,14 @@ import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
-import com.odininputmirror.BuildConfig
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.R
+import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BondedGamepadReconnecter
 import com.odininputmirror.data.InputMirrorGraph
@@ -20,6 +24,7 @@ import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.isOwnVirtualDockPad
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -35,7 +40,6 @@ import java.util.concurrent.atomic.AtomicInteger
 
 data class ControllerSlotRow(
     val index: Int,
-    val playerLabel: String,
     val stableId: String,
     val displayName: String,
     val connected: Boolean,
@@ -64,6 +68,7 @@ data class PressedPad(
 class ControllersViewModel(
     private val appContext: Context,
     private val graph: InputMirrorGraph,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val write = Mutex()
     private val persistInFlight = AtomicInteger(0)
@@ -97,7 +102,6 @@ class ControllersViewModel(
 
     override fun onCleared() {
         runCatching { appContext.unregisterReceiver(bondChanges) }
-        super.onCleared()
     }
 
     fun assign(
@@ -173,7 +177,7 @@ class ControllersViewModel(
         _state.update { it.copy(busy = true, error = null, pickingSlot = null) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     write.withLock { action() }
                     wakeSupervisor()
                 }
@@ -184,7 +188,7 @@ class ControllersViewModel(
                 AppLog.w(TAG, "Could not save controller slots", error)
                 _state.update {
                     it.copy(
-                        error = "Could not save. Try again, or reopen Controllers. ${error.message ?: error}",
+                        error = appContext.getString(R.string.controllers_could_not_save_try_again),
                     )
                 }
             } finally {
@@ -198,7 +202,7 @@ class ControllersViewModel(
     private suspend fun refresh() {
         var clearedForgotten = false
         val snapshot =
-            withContext(Dispatchers.IO) {
+            withContext(io) {
                 write.withLock {
                     val settings = graph.settingsRepository.getSettings()
                     var listingError: String? = null
@@ -210,7 +214,8 @@ class ControllersViewModel(
                             runCatching { graph.getConnectedDevices() }
                                 .onFailure { AppLog.w(TAG, "Could not list controllers", it) }
                                 .getOrElse {
-                                    listingError = "Could not list controllers. Reopen Controllers to retry."
+                                    listingError =
+                                        appContext.getString(R.string.controllers_could_not_list_controllers_reopen)
                                     emptyList()
                                 }
                         }
@@ -251,7 +256,7 @@ class ControllersViewModel(
                 }
             }
         _state.value = snapshot
-        if (clearedForgotten) withContext(Dispatchers.IO) { wakeSupervisor() }
+        if (clearedForgotten) withContext(io) { wakeSupervisor() }
     }
 
     private fun wakeSupervisor() {
@@ -264,13 +269,11 @@ class ControllersViewModel(
         private const val TAG = "ControllersVM"
         private const val PRESSED_HIGHLIGHT_MS = 3_000L
 
-        fun factory(context: Context): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    val app = context.applicationContext
-                    val graph = InputMirrorGraph.of(app, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV)
-                    return ControllersViewModel(app, graph) as T
+        val factory: ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    val app = checkNotNull(this[APPLICATION_KEY])
+                    ControllersViewModel(app, app.appGraph)
                 }
             }
     }
@@ -421,14 +424,13 @@ internal fun controllerSlotRows(
             val name =
                 when {
                     device != null -> padLabels[device.stableId] ?: device.name
-                    id.isBlank() -> "Empty"
+                    id.isBlank() -> ""
                     label.isNotBlank() -> padLabels[id] ?: label
                     index == 0 && !favoriteExternalName.isNullOrBlank() -> favoriteExternalName
                     else -> id
                 }
             ControllerSlotRow(
                 index = index,
-                playerLabel = "Controller ${index + 1}",
                 stableId = id,
                 displayName = name,
                 connected = id.isBlank() || device != null,

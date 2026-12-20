@@ -1,7 +1,5 @@
 package com.odininputmirror.ui
 
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -10,44 +8,32 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.odininputmirror.MainActivity
+import com.odininputmirror.R
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.profile.describeProfileSource
 import com.odininputmirror.ui.profile.ControllerSetupActions
 import com.odininputmirror.ui.profile.ControllerSetupScreen
-import com.odininputmirror.ui.theme.Palette
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-
-internal fun Context.findMainActivity(): MainActivity? {
-    var current: Context? = this
-    while (current is ContextWrapper) {
-        if (current is MainActivity) return current
-        current = current.baseContext
-    }
-    return null
-}
 
 /** RP6 Dock Doctor shell: left rail + right pane. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -67,69 +53,29 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
 
     var wizardOpen by rememberSaveable { mutableStateOf(false) }
     var wizardPromptChecked by rememberSaveable { mutableStateOf(false) }
-    var setupCompleted by remember { mutableStateOf<Boolean?>(null) }
-    var setupSaveError by remember { mutableStateOf<String?>(null) }
     var builtInPickerOpen by remember { mutableStateOf(false) }
     var screenHasFocus by remember { mutableStateOf(false) }
     val tabFocus =
         remember {
             RailTab.entries.associateWith { FocusRequester() }
         }
-    val appContext = LocalContext.current.applicationContext
-    val context = LocalContext.current
 
     val settingsViewModel: SettingsViewModel =
-        viewModel(factory = SettingsViewModel.factory(LocalContext.current))
+        viewModel(factory = SettingsViewModel.factory)
     val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
 
     val controllersViewModel: ControllersViewModel =
-        viewModel(factory = ControllersViewModel.factory(LocalContext.current))
-    val setupScope = rememberCoroutineScope()
+        viewModel(factory = ControllersViewModel.factory)
 
-    fun markSetupDone() {
-        setupScope.launch(Dispatchers.IO) {
-            val graph =
-                com.odininputmirror.data.InputMirrorGraph.of(
-                    appContext,
-                    forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
-                )
-            val saved = runCatching { graph.settingsRepository.setSetupCompleted(true) }
-            withContext(Dispatchers.Main) {
-                saved
-                    .onSuccess {
-                        setupSaveError = null
-                        setupCompleted = true
-                        wizardOpen = false
-                    }.onFailure { error ->
-                        com.odininputmirror.data.AppLog
-                            .w("MirrorScreen", "Could not save setup completion", error)
-                        setupSaveError = "Could not save setup. Try Done again."
-                    }
-            }
-        }
+    val setupCompleted = state.setupCompleted
+    LaunchedEffect(setupCompleted) {
+        if (setupCompleted == null || wizardPromptChecked) return@LaunchedEffect
+        wizardPromptChecked = true
+        if (!setupCompleted) wizardOpen = true
     }
-
-    LaunchedEffect(Unit) {
-        if (setupCompleted != null) return@LaunchedEffect
-        val graph =
-            com.odininputmirror.data.InputMirrorGraph.of(
-                appContext,
-                forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
-            )
-        val completed =
-            withContext(Dispatchers.IO) {
-                graph.settingsRepository.getSettings().setupCompleted
-            }
-        setupCompleted = completed
-        if (!wizardPromptChecked) {
-            wizardPromptChecked = true
-            if (!completed) wizardOpen = true
-        }
-    }
-
     if (setupCompleted == null) {
         if (state.unsupported) {
-            UnsupportedDeviceDialog(serviceUnresponsive = state.serviceUnresponsive)
+            UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)
         }
         if (state.settingsTooNew) {
             SettingsTooNewDialog(busy = state.busy, onReset = viewModel::resetTooNewSettings)
@@ -144,14 +90,12 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             busy = state.busy,
             onAutoMirrorChange = viewModel::toggleAutoMirrorEnabled,
             controllersViewModel = controllersViewModel,
-            onFinished = { markSetupDone() },
-            onSkip = { markSetupDone() },
+            onFinished = { viewModel.markSetupDone { wizardOpen = false } },
+            onSkip = { viewModel.markSetupDone { wizardOpen = false } },
         )
-        if (setupSaveError != null) {
-            androidx.compose.material3.Text(setupSaveError!!)
-        }
+        state.setupSaveError?.let { androidx.compose.material3.Text(it) }
         if (state.unsupported) {
-            UnsupportedDeviceDialog(serviceUnresponsive = state.serviceUnresponsive)
+            UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)
         }
         if (state.settingsTooNew) {
             SettingsTooNewDialog(busy = state.busy, onReset = viewModel::resetTooNewSettings)
@@ -215,17 +159,17 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         }
     // Restore gamepad focus seeding on window focus, but MainActivity skips while a text field edits
     // (suppressFocusAnchor) so IME open/close does not yank focus back to the rail.
-    DisposableEffect(context, anchorFocus) {
-        val activity = context.findMainActivity()
+    val gamepad = LocalGamepadBridge.current
+    DisposableEffect(gamepad, anchorFocus) {
         // Only seed the rail when the pane has no focus. Re-anchoring on every window-focus flicker
         // (common when a Bluetooth pad disconnects) yanks focus out of Controllers onto the rail,
         // where a stale button KeyUp can activate Dock.
-        activity?.onWindowFocused = {
+        gamepad.onWindowFocused = {
             if (!screenHasFocus) {
                 anchorFocus()
             }
         }
-        onDispose { activity?.onWindowFocused = null }
+        onDispose { gamepad.onWindowFocused = null }
     }
     val editorOpen = wizardState.open || remapState.open || testState.open
     LaunchedEffect(editorOpen) {
@@ -242,7 +186,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(Palette.screen)
+                .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .onFocusChanged { screenHasFocus = it.hasFocus },
     ) {
@@ -257,7 +201,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .background(Palette.screen),
+                        .background(MaterialTheme.colorScheme.background),
             ) {
                 when (selectedTab) {
                     RailTab.Dock ->
@@ -311,8 +255,8 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
 
     if (builtInPickerOpen) {
         ControllerPicker(
-            title = "Select Internal Controller",
-            emptyMessage = "No controllers detected. Connect the built-in controller and try again.",
+            title = stringResource(R.string.mirror_select_internal_controller),
+            emptyMessage = stringResource(R.string.mirror_no_controllers_detected_connect_the),
             devices =
                 state.devices.filter { device ->
                     val externalPath = state.externalDevice?.path
@@ -329,7 +273,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     }
 
     if (state.unsupported) {
-        UnsupportedDeviceDialog(serviceUnresponsive = state.serviceUnresponsive)
+        UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)
     }
 
     if (state.settingsTooNew) {

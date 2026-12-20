@@ -2,12 +2,12 @@ package com.odininputmirror
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -17,51 +17,42 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.ui.GamepadBridge
+import com.odininputmirror.ui.LocalGamepadBridge
 import com.odininputmirror.ui.MirrorScreen
 import com.odininputmirror.ui.MirrorViewModel
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
-    // The Compose screen registers how to scroll itself; the right stick feeds it pixel deltas.
-    var scrollConsumer: ((Float) -> Unit)? = null
-
-    // The Compose screen registers how to anchor gamepad focus. We invoke it once the window gains
-    // focus because FocusRequester.requestFocus() silently no-ops while the window is unfocused —
-    // which is why focus never landed on launch until a button press handed it out by default.
-    var onWindowFocused: (() -> Unit)? = null
-
-    // The Controllers screen registers to learn which pad a button or D-pad press came from. Called on
-    // the main thread for the first event of each press; the event is still handled as usual.
-    var padPressListener: ((InputDevice) -> Unit)? = null
-
-    // True while a text field holds focus / soft keyboard — window-focus re-anchor must not steal it.
-    @Volatile
-    var suppressFocusAnchor: Boolean = false
+    private val gamepad = GamepadBridge()
 
     private val handler = Handler(Looper.getMainLooper())
 
     private var stickY = 0f
-    private val scrollRunnable = object : Runnable {
-        override fun run() {
-            if (abs(stickY) >= STICK_DEADZONE) {
-                scrollConsumer?.invoke(stickY * SCROLL_SPEED_PX)
-                handler.postDelayed(this, SCROLL_FRAME_MS)
+    private val scrollRunnable =
+        object : Runnable {
+            override fun run() {
+                if (abs(stickY) >= STICK_DEADZONE) {
+                    gamepad.scrollConsumer?.invoke(stickY * SCROLL_SPEED_PX)
+                    handler.postDelayed(this, SCROLL_FRAME_MS)
+                }
             }
         }
-    }
 
     private var hatDirection = 0
-    private val hatRepeat = object : Runnable {
-        override fun run() {
-            if (hatDirection != 0) {
-                sendDpadTap(hatDirection)
-                handler.postDelayed(this, HAT_REPEAT_MS)
+    private val hatRepeat =
+        object : Runnable {
+            override fun run() {
+                if (hatDirection != 0) {
+                    sendDpadTap(hatDirection)
+                    handler.postDelayed(this, HAT_REPEAT_MS)
+                }
             }
         }
-    }
 
     /**
      * After a pad disconnects, Android often delivers a stale button KeyUp (and axis noise) onto
@@ -71,17 +62,20 @@ class MainActivity : ComponentActivity() {
     @Volatile
     private var ignoreActivationUntilElapsed = 0L
 
-    private val inputDeviceListener = object : InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) = Unit
-        override fun onInputDeviceChanged(deviceId: Int) = Unit
-        override fun onInputDeviceRemoved(deviceId: Int) {
-            ignoreActivationUntilElapsed = SystemClock.elapsedRealtime() + INPUT_REMOVE_GUARD_MS
-            handler.removeCallbacks(hatRepeat)
-            handler.removeCallbacks(scrollRunnable)
-            hatDirection = 0
-            stickY = 0f
+    private val inputDeviceListener =
+        object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) = Unit
+
+            override fun onInputDeviceChanged(deviceId: Int) = Unit
+
+            override fun onInputDeviceRemoved(deviceId: Int) {
+                ignoreActivationUntilElapsed = SystemClock.elapsedRealtime() + INPUT_REMOVE_GUARD_MS
+                handler.removeCallbacks(hatRepeat)
+                handler.removeCallbacks(scrollRunnable)
+                hatDirection = 0
+                stickY = 0f
+            }
         }
-    }
 
     private val requestStartupPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -96,9 +90,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestStartupPermissionsIfNeeded()
         setContent {
-            DockDoctorTheme {
-                val vm: MirrorViewModel = viewModel(factory = MirrorViewModel.factory(applicationContext))
-                MirrorScreen(viewModel = vm)
+            CompositionLocalProvider(LocalGamepadBridge provides gamepad) {
+                DockDoctorTheme {
+                    val vm: MirrorViewModel = viewModel(factory = MirrorViewModel.factory)
+                    MirrorScreen(viewModel = vm)
+                }
             }
         }
         installActivationKeyGuard()
@@ -106,6 +102,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // A started activity may start a foreground service; Application.onCreate may not, because
+        // the process is also spawned in the background.
+        startSupervisor(TAG)
         MirrorStateStore.setUiVisible(true)
         val inputManager = getSystemService(INPUT_SERVICE) as InputManager
         inputManager.registerInputDeviceListener(inputDeviceListener, handler)
@@ -131,7 +130,7 @@ class MainActivity : ComponentActivity() {
     ) : Window.Callback by delegate {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isFromPad(event)) {
-                event.device?.let { padPressListener?.invoke(it) }
+                event.device?.let { gamepad.padPressListener?.invoke(it) }
             }
             if (event.action == KeyEvent.ACTION_UP &&
                 SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed &&
@@ -165,7 +164,7 @@ class MainActivity : ComponentActivity() {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
             // While a text field owns focus / IME, do not inject D-pad focus walks or free-scroll —
             // those steal the caret and dismiss editing on Retroid. Scroll still works via touch.
-            if (suppressFocusAnchor) return true
+            if (gamepad.suppressFocusAnchor) return true
             // Drop stick/hat noise right after a pad disappears (same window as activation guard).
             if (SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed) return true
             handleStickScroll(event.getAxisValue(MotionEvent.AXIS_RZ))
@@ -197,18 +196,19 @@ class MainActivity : ComponentActivity() {
         // Prefer the hat when it is engaged; otherwise read the left stick past its threshold.
         val x = if (abs(hatX) >= 0.5f) hatX else leftX.takeIf { abs(it) >= STICK_FOCUS_THRESHOLD } ?: 0f
         val y = if (abs(hatY) >= 0.5f) hatY else leftY.takeIf { abs(it) >= STICK_FOCUS_THRESHOLD } ?: 0f
-        val direction = when {
-            y <= -0.5f -> KeyEvent.KEYCODE_DPAD_UP
-            y >= 0.5f -> KeyEvent.KEYCODE_DPAD_DOWN
-            x <= -0.5f -> KeyEvent.KEYCODE_DPAD_LEFT
-            x >= 0.5f -> KeyEvent.KEYCODE_DPAD_RIGHT
-            else -> 0
-        }
+        val direction =
+            when {
+                y <= -0.5f -> KeyEvent.KEYCODE_DPAD_UP
+                y >= 0.5f -> KeyEvent.KEYCODE_DPAD_DOWN
+                x <= -0.5f -> KeyEvent.KEYCODE_DPAD_LEFT
+                x >= 0.5f -> KeyEvent.KEYCODE_DPAD_RIGHT
+                else -> 0
+            }
         if (direction == hatDirection) return
         handler.removeCallbacks(hatRepeat)
         hatDirection = direction
         if (direction != 0) {
-            event.device?.let { padPressListener?.invoke(it) }
+            event.device?.let { gamepad.padPressListener?.invoke(it) }
             sendDpadTap(direction)
             handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
         }
@@ -231,9 +231,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !suppressFocusAnchor) onWindowFocused?.invoke()
+        if (hasFocus && !gamepad.suppressFocusAnchor) gamepad.onWindowFocused?.invoke()
     }
-
 
     override fun onPause() {
         super.onPause()
@@ -246,6 +245,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "MainActivity"
         private const val STICK_DEADZONE = 0.25f
+
         // Focus navigation needs a firmer push than scrolling so a resting/drifting stick can't
         // skip focus between controls; the scroll deadzone stays loose for smooth scrolling.
         private const val STICK_FOCUS_THRESHOLD = 0.6f
@@ -259,14 +259,15 @@ class MainActivity : ComponentActivity() {
         private fun isFromPad(event: KeyEvent): Boolean =
             event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_JOYSTICK)
 
-        private fun isActivationKey(keyCode: Int): Boolean = when (keyCode) {
-            KeyEvent.KEYCODE_ENTER,
-            KeyEvent.KEYCODE_DPAD_CENTER,
-            KeyEvent.KEYCODE_BUTTON_A,
-            KeyEvent.KEYCODE_BUTTON_B,
-            KeyEvent.KEYCODE_SPACE,
-            -> true
-            else -> false
-        }
+        private fun isActivationKey(keyCode: Int): Boolean =
+            when (keyCode) {
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_BUTTON_A,
+                KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_SPACE,
+                -> true
+                else -> false
+            }
     }
 }

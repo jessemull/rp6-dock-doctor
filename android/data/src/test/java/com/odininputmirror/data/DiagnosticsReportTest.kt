@@ -39,8 +39,10 @@ class DiagnosticsReportTest {
 
     @Test
     fun theSameAddressMasksTheSameWayWhateverItsCase() {
-        val masked = DiagnosticsReport.maskAddresses("e4:17:d8:12:34:56 E4:17:D8:12:34:56 e4:17:d8:12:34:57")
-            .split(" ")
+        val masked =
+            DiagnosticsReport
+                .maskAddresses("e4:17:d8:12:34:56 E4:17:D8:12:34:56 e4:17:d8:12:34:57")
+                .split(" ")
 
         assertEquals(masked[0], masked[1])
         assertTrue(masked[0] != masked[2])
@@ -51,6 +53,17 @@ class DiagnosticsReportTest {
         val text = "I: Bus=0003 Vendor=2020 Product=0111 Version=0110\nB: KEY=7fdb000000000000 0 0 0 0"
 
         assertEquals(text, DiagnosticsReport.maskAddresses(text))
+    }
+
+    @Test
+    fun heartbeatSummaryReportsAgeGenerationAndProtocol() {
+        val text = "4242\nformat 1\nprotocol 3\ngeneration 17\ncapabilities rumble capture\n"
+
+        assertEquals(
+            "Heartbeat: 12s old, generation 17, protocol 3, format 1, capabilities capture rumble",
+            DiagnosticsReport.heartbeatSummary(text, ageMs = 12_500),
+        )
+        assertEquals("Heartbeat: none", DiagnosticsReport.heartbeatSummary(null, null))
     }
 
     @Test

@@ -32,7 +32,9 @@ does not answer, nothing can be undone and it says so. Run it again after a rebo
 Your settings stay. Turn RP6 Dock Doctor back on from the dock tab when you want it.
 
 **Reset** runs Restore stock first. If the daemon, the hidden nodes, or an extra could not be undone,
-Reset stops there: forwarding stays off and no settings are cleared.
+Reset stops there: forwarding stays off and no settings are cleared. When it finishes, settings are
+back to defaults except that RP6 Dock Doctor stays off, even while docked, until you turn it on from
+the dock tab.
 
 ## Force stop
 
@@ -79,5 +81,9 @@ When the app cannot be opened or PServer does not answer:
   them back through PServer.
 - **Bluetooth** left off: turn it on from quick settings.
 
-To see what the app thinks is still applied, share a report from Settings (Troubleshooting → Share Report). The hook event
-log lists each extra applied and restored.
+To see what the app thinks is still applied, share a report from Settings (Troubleshooting → Share
+Report). It carries
+the hidden-node file, the saved extras baselines, the daemon's heartbeat age and generation, the
+Bluetooth bounce counters, and the hook event log, which lists each extra applied and restored. It
+also names the firmware build, the SELinux mode and whether the privileged service answers.
+Bluetooth addresses in it are replaced by short hashes.

@@ -6,11 +6,10 @@ import android.os.HandlerThread
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.odininputmirror.data.AppLog
-import com.odininputmirror.data.InputMirrorGraph
-import com.odininputmirror.domain.model.ControllerDevice
-import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.mode.ModeController
+import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.selectPlayerOne
 
 /**
  * Quick Settings entry for manual TV pad / handheld without opening the app. State reflects the
@@ -48,7 +47,8 @@ class Rp6DockDoctorTileService : TileService() {
     override fun onClick() {
         if (!toggleEnabled) return
         unlockAndRun {
-            startForegroundService(
+            startSupervisor(
+                TAG,
                 InputMirrorSupervisorIntents.supervisorIntent(this, InputMirrorSupervisorIntents.ACTION_TOGGLE_MODE),
             )
             worker?.postDelayed({ refreshTileAsync() }, 250L)
@@ -72,46 +72,56 @@ class Rp6DockDoctorTileService : TileService() {
     }
 
     private fun computeSnapshot(): Snapshot {
-        val graph = InputMirrorGraph.of(applicationContext, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV)
+        val graph = appGraph
         val settings = graph.settingsRepository.getSettings()
         if (!settings.masterEnabled) {
             return Snapshot(mode = PadMode.Handheld, masterOff = true)
         }
         val docked = graph.dockStateRepository.isDockActive()
-        val devices = if (!docked) {
-            emptyList()
-        } else {
-            runCatching { graph.inputDeviceRepository.getConnectedControllers() }
-                .onFailure { AppLog.w(TAG, "Could not list controllers", it) }
-                .fold(
-                    onSuccess = { listed ->
-                        lastDevices = listed
-                        hasListedDevices = true
-                        listed
-                    },
-                    onFailure = {
-                        if (hasListedDevices) lastDevices else return Snapshot(mode = PadMode.Pending, listingFailed = true)
-                    },
-                )
-        }
+        val devices =
+            if (!docked) {
+                emptyList()
+            } else {
+                runCatching { graph.inputDeviceRepository.getConnectedControllers() }
+                    .onFailure { AppLog.w(TAG, "Could not list controllers", it) }
+                    .fold(
+                        onSuccess = { listed ->
+                            lastDevices = listed
+                            hasListedDevices = true
+                            listed
+                        },
+                        onFailure = {
+                            if (hasListedDevices) {
+                                lastDevices
+                            } else {
+                                return Snapshot(
+                                    mode = PadMode.Pending,
+                                    listingFailed = true,
+                                )
+                            }
+                        },
+                    )
+            }
         val local = devices.firstOrNull { it.isInternal }
-        val padPresent = local != null &&
-            devices.selectPlayerOne(
-                local,
-                controllerSlotIds = settings.controllerSlotIds,
-                manualGuid = settings.manualExternalGuid,
-                manualName = settings.manualExternalName,
-                favoriteId = settings.favoriteExternalId,
-                manualId = settings.manualExternalId,
-            ) != null
+        val padPresent =
+            local != null &&
+                devices.selectPlayerOne(
+                    local,
+                    controllerSlotIds = settings.controllerSlotIds,
+                    manualGuid = settings.manualExternalGuid,
+                    manualName = settings.manualExternalName,
+                    favoriteId = settings.favoriteExternalId,
+                    manualId = settings.manualExternalId,
+                ) != null
         val (forceTv, forceHandheld) = ModeController.manualForceFlags(settings.manualModeOverride)
-        val mode = ModeController.desiredMode(
-            displayConnected = docked,
-            preferredPadPresent = padPresent,
-            manualForceTvPad = forceTv,
-            manualForceHandheld = forceHandheld,
-            autoEnabled = settings.autoMirrorEnabled,
-        )
+        val mode =
+            ModeController.desiredMode(
+                displayConnected = docked,
+                preferredPadPresent = padPresent,
+                manualForceTvPad = forceTv,
+                manualForceHandheld = forceHandheld,
+                autoEnabled = settings.autoMirrorEnabled,
+            )
         return Snapshot(mode)
     }
 
@@ -120,19 +130,21 @@ class Rp6DockDoctorTileService : TileService() {
         qsTile?.apply {
             label = getString(R.string.qs_tile_label)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                subtitle = when {
-                    snapshot.listingFailed -> getString(R.string.tile_controllers_unreadable)
-                    snapshot.masterOff -> getString(R.string.tile_master_off)
-                    snapshot.mode == PadMode.TvPad -> getString(R.string.mode_tv_pad)
-                    snapshot.mode == PadMode.Handheld -> getString(R.string.mode_handheld)
-                    else -> getString(R.string.mode_pending)
+                subtitle =
+                    when {
+                        snapshot.listingFailed -> getString(R.string.tile_controllers_unreadable)
+                        snapshot.masterOff -> getString(R.string.tile_master_off)
+                        snapshot.mode == PadMode.TvPad -> getString(R.string.mode_tv_pad)
+                        snapshot.mode == PadMode.Handheld -> getString(R.string.mode_handheld)
+                        else -> getString(R.string.mode_pending)
+                    }
+            }
+            state =
+                when {
+                    snapshot.listingFailed -> Tile.STATE_UNAVAILABLE
+                    snapshot.masterOff || snapshot.mode == PadMode.Handheld -> Tile.STATE_INACTIVE
+                    else -> Tile.STATE_ACTIVE
                 }
-            }
-            state = when {
-                snapshot.listingFailed -> Tile.STATE_UNAVAILABLE
-                snapshot.masterOff || snapshot.mode == PadMode.Handheld -> Tile.STATE_INACTIVE
-                else -> Tile.STATE_ACTIVE
-            }
             updateTile()
         }
     }

@@ -19,32 +19,18 @@ data class MirrorStatus(
     val favoriteExternalId: String? = null,
     val favoriteExternalName: String? = null,
     val controllerSlotIds: List<String> = ControllerSlots.empty(),
-    val padMode: String? = null,
     /** Stored TV/Handheld preference; survives undock so the Dock toggle can be set ahead of time. */
-    val manualModeOverride: String? = null,
-    val slotSummary: List<String> = emptyList(),
-    val hookEventLog: List<String> = emptyList(),
+    val manualModeOverride: PadMode? = null,
     val masterEnabled: Boolean = true,
-    /** The bundled daemon itself reports another protocol: forwarding is held until the app is reinstalled. */
-    val daemonIncompatible: Boolean = false,
     /** Settings written by a newer app version: forwarding and extras are held until a reset. */
     val settingsTooNew: Boolean = false,
+    /** What only the supervisor knows; null until it has published. */
+    val supervisor: SupervisorView? = null,
 )
 
-/**
- * Keep pad mode, slot lines, and the hook log from the supervisor's last publish.
- *
- * [com.odininputmirror.domain.usecase.GetMirrorStatusUseCase] does not compute those. A refresh
- * that copied this status's defaults over the screen would drop them, and the supervisor would
- * not emit again while its snapshot was unchanged.
- */
-fun MirrorStatus.retainingPresentation(published: MirrorStatus?): MirrorStatus {
-    if (published?.padMode == null) return this
-    return copy(
-        padMode = published.padMode,
-        manualModeOverride = published.manualModeOverride,
-        slotSummary = published.slotSummary,
-        hookEventLog = published.hookEventLog,
-        daemonIncompatible = published.daemonIncompatible,
-    )
-}
+/** The supervisor's own verdicts, carried on every status so a refresh cannot drop them. */
+data class SupervisorView(
+    val padMode: PadMode,
+    /** The bundled daemon itself reports another protocol: forwarding is held until the app is reinstalled. */
+    val daemonIncompatible: Boolean = false,
+)

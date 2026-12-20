@@ -2,13 +2,17 @@ package com.odininputmirror.ui
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
-import com.odininputmirror.BuildConfig
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.odininputmirror.InputMirrorSupervisorIntents
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.R
+import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
@@ -16,8 +20,10 @@ import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorStatus
+import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.PrivilegedResult
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.isFavorite
-import com.odininputmirror.domain.model.retainingPresentation
 import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.profile.ProfileSource
 import com.odininputmirror.domain.profile.Remaps
@@ -27,6 +33,7 @@ import com.odininputmirror.ui.profile.ControllerTestController
 import com.odininputmirror.ui.profile.MappingWizardController
 import com.odininputmirror.ui.profile.RemapController
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,15 +70,17 @@ data class MirrorUiState(
     val migrationLost: Int = 0,
     // The service is published but never answers (Odin 2 Mini). Distinct from absent, because
     // telling that owner their device "doesn't have it" would be flatly wrong.
-    val serviceUnresponsive: Boolean = false,
+    // Why [unsupported] is true.
+    val serviceStatus: PrivilegedServiceStatus? = null,
     val virtualMouse: Boolean = false,
-    val padMode: String? = null,
-    val manualModeOverride: String? = null,
-    val slotSummary: List<String> = emptyList(),
-    val hookEventLog: List<String> = emptyList(),
+    val padMode: PadMode? = null,
+    val manualModeOverride: PadMode? = null,
     val masterEnabled: Boolean = true,
     // Settings stamped with a newer schema than this build knows: nothing privileged runs until reset.
     val settingsTooNew: Boolean = false,
+    // Null until read: the first-run wizard opens only once this says setup never finished.
+    val setupCompleted: Boolean? = null,
+    val setupSaveError: String? = null,
 ) {
     // On a recognised handheld (e.g. Odin) the native layer flags the internal controller by
     // hardware signature and locks it. Otherwise the internal defaults to the first detected
@@ -80,16 +89,18 @@ data class MirrorUiState(
         get() = devices.any { it.isKnownInternal }
 }
 
+// [graph] is the same one the supervisor uses: they have to agree about whether a dock is present.
 class MirrorViewModel(
     private val appContext: Context,
+    private val graph: InputMirrorGraph,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
-    // Literally the same graph the supervisor uses, not a second one configured to match. They have
-    // to agree about whether a dock is present — when only one was told to force dock mode the screen
-    // flipped to "undocked" the moment anything made it re-read, telling the user the dock had gone
-    // while the supervisor happily went on mirroring — and sharing it also means one cached PServer
-    // verdict and one seeding cache instead of two that can disagree.
-    private val graph = InputMirrorGraph.of(appContext, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV)
-
+    private val placeholders =
+        ControllerPlaceholders(
+            savedBuiltIn = appContext.getString(R.string.mirror_saved_built_in_controller),
+            playerOne = appContext.getString(R.string.help_settings_controller_1),
+            waitingExternal = appContext.getString(R.string.mirror_waiting_for_external_controller),
+        )
     private val _state = MutableStateFlow(MirrorUiState())
     val state: StateFlow<MirrorUiState> = _state.asStateFlow()
 
@@ -152,7 +163,7 @@ class MirrorViewModel(
         if (mappingWizard.state.value.open) return
         viewModelScope.launch {
             val current =
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     // Only the supervisor's pushes record what is in force; right after the app starts
                     // there may not have been one yet. Resolve now rather than guess, because guessing
                     // "a profile applies" on a pad the console translates would save one that never does.
@@ -191,9 +202,9 @@ class MirrorViewModel(
         controllerTest.resume()
         controllerTest.say(
             if (changed) {
-                "Saved. Try it: the controller lights up with the new mapping."
+                appContext.getString(R.string.mirror_saved_try_it_the_controller)
             } else {
-                "Nothing was pressed, so nothing changed."
+                appContext.getString(R.string.mirror_nothing_was_pressed_so_nothing)
             },
         )
     }
@@ -205,34 +216,35 @@ class MirrorViewModel(
     fun resetToDefault() {
         val key = _state.value.externalDevice?.mappingKey ?: return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            withContext(io) {
                 graph.profileRepository.clearUsers(key)
                 graph.profileRepository.saveRemaps(key, Remaps())
                 graph.settingsRepository.bumpConfigGeneration()
             }
             remapEditor.reload()
-            controllerTest.say("Back to default: the controller works as the console first detected it.")
+            controllerTest.say(appContext.getString(R.string.mirror_back_to_default_the_controller))
             refreshMappingBadges()
         }
     }
 
     init {
         viewModelScope.launch {
+            val completed =
+                withContext(io) { runCatching { graph.settingsRepository.getSettings().setupCompleted } }
+            completed.onFailure { AppLog.w(TAG, "Could not read setup completion", it) }
+            _state.update { it.copy(setupCompleted = completed.getOrDefault(true)) }
+        }
+        viewModelScope.launch {
             // Off the main thread: establishing this costs a binder transact the first time, and on
             // a device that publishes PServerBinder without answering it that transact hangs until it
             // fails.
-            val support =
-                withContext(Dispatchers.IO) {
-                    graph.isSupportedDevice to graph.isServiceUnresponsive
-                }
-            if (!support.first) {
-                _state.update {
-                    it.copy(loading = false, unsupported = true, serviceUnresponsive = support.second)
-                }
+            val service = withContext(io) { graph.privilegedStatus }
+            if (service != PrivilegedServiceStatus.Available) {
+                _state.update { it.copy(loading = false, unsupported = true, serviceStatus = service) }
                 return@launch
             }
 
-            withContext(Dispatchers.IO) { startSupervisor() }
+            withContext(io) { startSupervisor() }
             // Cold start: the supervisor may not have published a snapshot yet, so read once
             // directly to fill the screen immediately. Then observe the shared snapshot the
             // supervisor keeps fresh — the UI no longer runs its own PServer poll loop in
@@ -261,7 +273,11 @@ class MirrorViewModel(
             applyStatus(status, devices)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            _state.update { it.copy(message = error.message ?: error.toString()) }
+            _state.update {
+                it.copy(
+                    message = failed(appContext.getString(R.string.mirror_could_not_read_the_controllers), error),
+                )
+            }
         } finally {
             _state.update { it.copy(loading = false) }
         }
@@ -277,25 +293,46 @@ class MirrorViewModel(
         }
     }
 
-    // The use case does not know pad mode or slot lines. Copy them from the supervisor snapshot,
-    // read again after the privileged calls so a publish that landed during the read wins.
+    // Only the supervisor knows the pad mode. Its view is taken from the snapshot after the
+    // privileged reads, so a publish that landed during them wins.
     private suspend fun readDevicesAndStatus(): Pair<List<ControllerDevice>, MirrorStatus> {
         val (devices, status) =
-            withContext(Dispatchers.IO) {
-                val published = MirrorStateStore.snapshot.value?.status
-                graph.getConnectedDevices() to graph.getMirrorStatus(published)
+            withContext(io) { graph.getConnectedDevices() to graph.getMirrorStatus() }
+        return devices to
+            status.copy(
+                supervisor =
+                    MirrorStateStore.snapshot.value
+                        ?.status
+                        ?.supervisor,
+            )
+    }
+
+    /** The setup wizard finished or was skipped; [onSaved] runs once that is stored. */
+    fun markSetupDone(onSaved: () -> Unit) {
+        viewModelScope.launch {
+            val saved = withContext(io) { runCatching { graph.settingsRepository.setSetupCompleted(true) } }
+            saved.onFailure { AppLog.w(TAG, "Could not save setup completion", it) }
+            if (saved.isSuccess) {
+                _state.update { it.copy(setupCompleted = true, setupSaveError = null) }
+                onSaved()
+            } else {
+                _state.update {
+                    it.copy(
+                        setupSaveError = appContext.getString(R.string.mirror_could_not_save_setup_try),
+                    )
+                }
             }
-        return devices to status.retainingPresentation(MirrorStateStore.snapshot.value?.status)
+        }
     }
 
     private suspend fun applyStatus(
         status: MirrorStatus,
         available: List<ControllerDevice>,
     ) {
-        val (localDevice, externalDevice) = displayedControllers(status, available)
+        val (localDevice, externalDevice) = displayedControllers(status, available, placeholders)
         val mappingKey = externalDevice?.mappingKey
         val (hasCustomizations, profileSource, migrationLost) =
-            withContext(Dispatchers.IO) {
+            withContext(io) {
                 Triple(
                     mappingKey?.let(::hasCustomizationsFor) ?: false,
                     mappingKey?.let(graph::profileSource),
@@ -328,13 +365,9 @@ class MirrorViewModel(
                 profileSource = profileSource,
                 migrationLost = migrationLost,
                 message = buildStatusMessage(status, available),
-                // A status with no pad mode came from a refresh that had nothing to copy. Keep the
-                // lines the supervisor already published; wiping them sticks until some other field
-                // changes, because an equal snapshot does not emit again.
-                padMode = status.padMode ?: it.padMode,
-                manualModeOverride = status.manualModeOverride ?: it.manualModeOverride,
-                slotSummary = if (status.padMode == null) it.slotSummary else status.slotSummary,
-                hookEventLog = if (status.padMode == null) it.hookEventLog else status.hookEventLog,
+                // Before the supervisor's first publish there is no pad mode; keep the last one.
+                padMode = status.supervisor?.padMode ?: it.padMode,
+                manualModeOverride = status.manualModeOverride,
                 masterEnabled = status.masterEnabled,
                 settingsTooNew = status.settingsTooNew,
             )
@@ -350,14 +383,30 @@ class MirrorViewModel(
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { graph.resetProduct() }
-                _state.update { it.copy(settingsTooNew = false, message = "Settings were reset for this version.") }
-                MirrorStateStore.wake()
-                refresh()
+                when (val result = withContext(io) { graph.resetProduct() }) {
+                    is PrivilegedResult.Ok -> {
+                        _state.update {
+                            it.copy(
+                                settingsTooNew = false,
+                                message =
+                                    appContext.getString(R.string.mirror_settings_were_reset_for_this),
+                            )
+                        }
+                        MirrorStateStore.wake()
+                        refresh()
+                    }
+                    is PrivilegedResult.Failed -> {
+                        AppLog.w(TAG, "Could not reset settings written by a newer version: ${result.error}")
+                        _state.update { it.copy(message = result.error.userMessage(appContext)) }
+                    }
+                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                AppLog.w(TAG, "Could not reset settings written by a newer version", error)
-                _state.update { it.copy(message = error.message ?: error.toString()) }
+                _state.update {
+                    it.copy(
+                        message = failed(appContext.getString(R.string.mirror_could_not_reset_the_settings), error),
+                    )
+                }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -380,7 +429,7 @@ class MirrorViewModel(
         viewModelScope.launch {
             val key = _state.value.externalDevice?.mappingKey ?: return@launch
             val (custom, source, lost) =
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     Triple(
                         hasCustomizationsFor(key),
                         graph.profileSource(key),
@@ -400,14 +449,23 @@ class MirrorViewModel(
         _state.update { it.copy(homeAsBack = nextValue) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: Home as Back $nextValue")
                     graph.setHomeAsBackEnabled(nextValue)
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(homeAsBack = !nextValue, message = error.message ?: error.toString()) }
+                _state.update {
+                    it.copy(
+                        homeAsBack = !nextValue,
+                        message =
+                            failed(
+                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
+                                error,
+                            ),
+                    )
+                }
             }
         }
     }
@@ -418,14 +476,23 @@ class MirrorViewModel(
         _state.update { it.copy(comboHoldKillApp = nextValue) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: Select+Start closes app $nextValue")
                     graph.setComboHoldKillAppEnabled(nextValue)
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(comboHoldKillApp = !nextValue, message = error.message ?: error.toString()) }
+                _state.update {
+                    it.copy(
+                        comboHoldKillApp = !nextValue,
+                        message =
+                            failed(
+                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
+                                error,
+                            ),
+                    )
+                }
             }
         }
     }
@@ -436,27 +503,29 @@ class MirrorViewModel(
         _state.update {
             it.copy(
                 busy = true,
-                manualModeOverride = if (wantTv) "TvPad" else "Handheld",
+                manualModeOverride = if (wantTv) PadMode.TvPad else PadMode.Handheld,
             )
         }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: set TV pad mode $wantTv")
                     val action =
                         if (wantTv) {
-                            com.odininputmirror.InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD
+                            InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD
                         } else {
-                            com.odininputmirror.InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD
+                            InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD
                         }
-                    appContext.startForegroundService(
-                        com.odininputmirror.InputMirrorSupervisorIntents.supervisorIntent(appContext, action),
-                    )
+                    appContext.startForegroundService(InputMirrorSupervisorIntents.supervisorIntent(appContext, action))
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(message = error.message ?: error.toString()) }
+                _state.update {
+                    it.copy(
+                        message = failed(appContext.getString(R.string.mirror_could_not_switch_the_pad), error),
+                    )
+                }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -468,7 +537,7 @@ class MirrorViewModel(
         _state.update { it.copy(busy = true, autoMirrorEnabled = nextValue) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: automatic mirror $nextValue")
                     graph.setAutoMirrorEnabled(nextValue)
                     // Stop is owned by InputMirrorSupervisorService (AutoMirrorDisabled); persist
@@ -485,7 +554,16 @@ class MirrorViewModel(
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(autoMirrorEnabled = !nextValue, message = error.message ?: error.toString()) }
+                _state.update {
+                    it.copy(
+                        autoMirrorEnabled = !nextValue,
+                        message =
+                            failed(
+                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
+                                error,
+                            ),
+                    )
+                }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -497,7 +575,7 @@ class MirrorViewModel(
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: internal controller ${guid ?: "automatic"}")
                     graph.setManualInternalController(guid)
                 }
@@ -506,7 +584,15 @@ class MirrorViewModel(
                 refresh()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(message = error.message ?: error.toString()) }
+                _state.update {
+                    it.copy(
+                        message =
+                            failed(
+                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
+                                error,
+                            ),
+                    )
+                }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -519,25 +605,29 @@ class MirrorViewModel(
         _state.update { it.copy(virtualMouse = nextValue) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: virtual mouse $nextValue")
                     graph.setVirtualMouseEnabled(nextValue)
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(virtualMouse = !nextValue, message = error.message ?: error.toString()) }
+                _state.update {
+                    it.copy(
+                        virtualMouse = !nextValue,
+                        message =
+                            failed(
+                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
+                                error,
+                            ),
+                    )
+                }
             }
         }
     }
 
     private fun startSupervisor() {
-        val intent = Intent(appContext, InputMirrorSupervisorService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            appContext.startForegroundService(intent)
-        } else {
-            appContext.startService(intent)
-        }
+        appContext.startForegroundService(Intent(appContext, InputMirrorSupervisorService::class.java))
     }
 
     private fun buildStatusMessage(
@@ -546,12 +636,12 @@ class MirrorViewModel(
     ): String =
         when {
             status.settingsTooNew ->
-                "These settings were saved by a newer version of RP6 Dock Doctor. Reset them to use this one."
-            status.daemonIncompatible ->
-                "This build's forwarding daemon does not match the app, so forwarding is off. Reinstall RP6 Dock Doctor."
-            status.running -> "Forwarding is active."
-            !status.autoMirrorEnabled -> "Automatic forwarding is disabled."
-            devices.none { it.isInternal } -> "Waiting for the built-in controller."
+                appContext.getString(R.string.mirror_these_settings_were_saved_by)
+            status.supervisor?.daemonIncompatible == true ->
+                appContext.getString(R.string.mirror_this_build_s_forwarding_daemon)
+            status.running -> appContext.getString(R.string.mirror_forwarding_is_active)
+            !status.autoMirrorEnabled -> appContext.getString(R.string.mirror_automatic_forwarding_is_disabled)
+            devices.none { it.isInternal } -> appContext.getString(R.string.mirror_waiting_for_the_built_in)
             devices.selectPlayerOne(
                 devices.firstOrNull { it.isInternal },
                 status.controllerSlotIds,
@@ -561,29 +651,46 @@ class MirrorViewModel(
                 status.manualExternalId,
             ) == null ->
                 if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
-                    "Waiting for controller 1."
+                    appContext.getString(R.string.mirror_waiting_for_controller_1)
                 } else if (status.manualExternalGuid != null &&
                     !ControllerSlots.isConfigured(status.controllerSlotIds)
                 ) {
-                    "Waiting for the selected external controller."
+                    appContext.getString(R.string.mirror_waiting_for_the_selected_external)
                 } else {
-                    "Waiting for an external controller."
+                    appContext.getString(R.string.mirror_waiting_for_an_external_controller)
                 }
-            status.expectedRunning -> "Controller detected. Forwarding will start automatically."
-            else -> "Automatic forwarding is ready."
+            status.expectedRunning -> appContext.getString(R.string.mirror_controller_detected_forwarding_will_start)
+            else -> appContext.getString(R.string.mirror_automatic_forwarding_is_ready)
         }
+
+    // The user sees [message]; the exception goes to the log only.
+    private fun failed(
+        message: String,
+        error: Exception,
+    ): String {
+        AppLog.w(TAG, message, error)
+        return message
+    }
 
     companion object {
         private const val TAG = "MirrorUi"
 
-        fun factory(context: Context): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    MirrorViewModel(context.applicationContext) as T
+        val factory: ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    val app = checkNotNull(this[APPLICATION_KEY])
+                    MirrorViewModel(app, app.appGraph)
+                }
             }
     }
 }
+
+/** Names shown for a pad the screen knows about but cannot see right now. */
+internal data class ControllerPlaceholders(
+    val savedBuiltIn: String,
+    val playerOne: String,
+    val waitingExternal: String,
+)
 
 /**
  * Which pads the mirror screen should name for [status].
@@ -596,6 +703,7 @@ class MirrorViewModel(
 internal fun displayedControllers(
     status: MirrorStatus,
     available: List<ControllerDevice>,
+    placeholders: ControllerPlaceholders,
 ): Pair<ControllerDevice?, ControllerDevice?> {
     val autoLocal = available.firstOrNull { it.isInternal }
     val autoExternal =
@@ -615,7 +723,7 @@ internal fun displayedControllers(
                 status.target,
                 status.targetGuid,
                 available,
-                "Saved built-in controller",
+                placeholders.savedBuiltIn,
                 stableId = null,
                 matchPath = true,
             )
@@ -623,7 +731,7 @@ internal fun displayedControllers(
         autoExternal
             ?: if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
                 ControllerDevice(
-                    name = status.favoriteExternalName ?: "Controller 1",
+                    name = status.favoriteExternalName ?: placeholders.playerOne,
                     path = "",
                     guid = "",
                     controllerNumber = 0,
@@ -640,7 +748,7 @@ internal fun displayedControllers(
                     status.source,
                     status.sourceGuid,
                     available,
-                    "Waiting for external controller",
+                    placeholders.waitingExternal,
                     stableId = status.manualExternalId,
                     matchPath = false,
                 )

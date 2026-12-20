@@ -15,9 +15,52 @@ Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL
 
 It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after undock, reboot with the dock attached (firmware issue).
 
+## How this differs from upstream
+
+This list compares this repository's `main` with upstream `main` at `17af306` (Docking Enhancer v0.1.4).
+
+**Features**
+
+- Swaps pads when an external display connects or disconnects. The mode can also be switched by hand from the notification, a Quick Settings tile, and the Dock tab.
+- Controllers 1–4 slots, with Players 2–4 created as virtual pads by the daemon (`multi_pad.c`). Upstream forwards one pad through a favorite or manual pick.
+- Same-name pads are told apart by their stable IDs.
+- Allowlisted emulator restart hooks and Retroid system extras, defined in versioned JSON device and emulator packs.
+- A rail UI with a first-run setup wizard, a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
+- Bluetooth recovery: when an assigned pad drops while docked, the app can bounce the adapter, at most three times per boot.
+
+**Safety and recovery**
+
+- Restore stock in Settings turns the app off and undoes every system change, with a report of each step. Reset runs it first. Recovery steps are in [docs/RECOVERY.md](docs/RECOVERY.md).
+- After a crash or an app update, the app reconciles: the supervisor restarts on `MY_PACKAGE_REPLACED`, extras left applied are restored on the next start, and an interrupted Bluetooth bounce turns the adapter back on.
+- Every privileged call has a time limit, and a watchdog posts a notification when the supervisor stalls. Upstream's daemon has an owner watchdog, but the app side has neither.
+- Hidden-node durability: the hidden-state file is written atomically with a version header. Corrupt or newer files are kept aside, not removed. Restores apply the recorded owner, mode and SELinux label, and a node that did not settle stays in the heal set.
+
+**Correctness**
+
+- A privileged read writes, reads back and removes its staging file under one lock. Staging files are per-app and swept. Upstream releases the lock between the transact and the read.
+- Commands over PServer's limit of about 250 bytes run from a script. Upstream sends them as they are, and PServer drops them without an error.
+- A daemon launch waits for this app's own daemon to start, not for any `input_mirror`.
+
+**Versioning**
+
+- The app and daemon handshake on protocol version and capabilities through a shared `:protocol` module ([docs/PROTOCOL.md](docs/PROTOCOL.md)). A daemon that does not match is relaunched once, then forwarding stops.
+- Settings carry a schema version, and settings written by a newer version are never overwritten. Packs must declare a version and are checked against JSON Schemas. The hidden-state and extras baselines files have version headers.
+
+**Testing and CI**
+
+- CI workflows, where upstream has none: unit tests, Lint, Spotless/ktlint, native daemon tests, 60-second libFuzzer runs on the config and FIFO parsers, clang-tidy, CodeQL, a secrets scan, a release build, and non-blocking Detekt, Kover and pane screenshot checks.
+- A daemon reproducibility check rebuilds `input_mirror` with the Linux NDK and compares it with the committed binary.
+- `scripts/device-check.sh` runs on-device checks that never dock or touch Bluetooth. Manual checks are listed in [docs/DEVICE_TESTING.md](docs/DEVICE_TESTING.md).
+
+**Release integrity**
+
+- Releases are built and signed in GitHub Actions from a tag. The keystore is read through an AWS OIDC role.
+- The signer is checked against the published certificate SHA-256 below, and the build gets a provenance attestation.
+- Version codes come from the tag and only increase. See [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Requirements
 
-- Retroid Pocket 6 (Android 13) with stock `PServerBinder` (no Magisk or `su` needed; the firmware service runs commands as root)
+- Retroid Pocket 6 (Android 13) with stock `PServerBinder` (no Magisk or `su` needed; the firmware service runs commands as root). Checked firmware builds are in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 - External display (USB-C hub / dock + HDMI)
 - Bluetooth or USB gamepads
 
@@ -57,20 +100,20 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 # App
 ./android/gradlew -p android :app:assembleDebug
 adb install -r ./android/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.jessemull.rp6dockdoctor/com.odininputmirror.MainActivity
+adb shell am start -n com.jessemull.rp6dockdoctor.debug/com.odininputmirror.MainActivity
 
 # Native daemon (only when android/app/src/main/native/*.c changes)
 ./scripts/build-input-mirror.sh
 ./scripts/check-input-mirror-sync.sh
 ```
 
-Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](docs/TECHNICAL.md). Releasing: [docs/RELEASING.md](docs/RELEASING.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](docs/TECHNICAL.md). App ↔ daemon protocol: [docs/PROTOCOL.md](docs/PROTOCOL.md). Compatibility: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Releasing: [docs/RELEASING.md](docs/RELEASING.md). Research on a Shizuku / adb-shell mode: [docs/SHIZUKU.md](docs/SHIZUKU.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 Release: push a `v*` tag. GitHub Actions assumes the AWS OIDC role in repository variable `AWS_ROLE_ARN`, reads the keystore from Secrets Manager (see [docs/RELEASING.md](docs/RELEASING.md)), then checks the signer against `ANDROID_CERT_SHA256` (colon-separated or bare hex). Published cert SHA-256: `A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14`. Pull requests run [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 ## Contributing
 
-Use **JDK 17**, the **Android SDK** (API 35), and **adb**. Install NDK **`28.2.13676358`** only when you change `android/app/src/main/native/` (see [docs/TECHNICAL.md](docs/TECHNICAL.md)). **Docker** runs the native daemon tests the same way CI does.
+Use **JDK 17**, the **Android SDK** (platform `android-37.1`), and **adb**. Install NDK **`28.2.13676358`** only when you change `android/app/src/main/native/` (see [docs/TECHNICAL.md](docs/TECHNICAL.md)). **Docker** runs the native daemon tests the same way CI does.
 
 | Platform | Typical paths |
 |---|---|

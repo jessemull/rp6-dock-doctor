@@ -25,6 +25,11 @@ First release of the RP6 Dock Doctor fork.
 - Settings carry a schema version. Settings from a newer version of the app are never overwritten: forwarding and extras stay off, and the app offers Reset.
 - JSON Schemas for packs in `docs/schemas/`, checked in CI.
 - Version headers on the hidden-state and extras baselines files.
+- A README section, "How this differs from upstream", compared with Docking Enhancer v0.1.4.
+- [docs/SHIZUKU.md](docs/SHIZUKU.md): research notes, with no code, on what a Shizuku or adb-shell backend could do without PServer.
+- [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) lists checked firmware builds, and [docs/RELEASING.md](docs/RELEASING.md) lists firmware canaries to watch before a release.
+- The first screen tells a firmware that refuses the privileged service apart from one without it (a custom ROM) and from one where it does not answer, with advice for each.
+- The diagnostics report adds the hidden-node file, the extras baselines, the heartbeat's age and generation, the Bluetooth bounce counters, the hook event log, the firmware build (`ro.build.display.id`), the SELinux mode, and the privileged service's status. Bluetooth addresses stay masked.
 
 ### Changed
 
@@ -35,9 +40,21 @@ First release of the RP6 Dock Doctor fork.
 - Every pack must declare `"version": 1`. A pack that does not, or that has a malformed entry, is rejected whole and reported in a notification, not partly loaded.
 - Checking whether the daemon is running no longer writes settings. The launch record lives in its own file.
 - The Rumble section is hidden from Settings until rumble works, because the daemon's rumble command is still a stub.
+- Failures on screen are worded for the user. Exception text goes to the app log only.
+- The supervisor's decisions are a state machine in `:domain` with unit tests, run on one coroutine scope instead of threads and a `Handler`. Its behaviour is unchanged.
+- Build toolchain: Gradle 9.9.4, AGP 9.5.3 with built-in Kotlin, Kotlin 2.4.21 (the newest CodeQL can analyze), Compose BOM 2026.12.00, compileSdk 37.1 (targetSdk stays 35). Shared build settings live in convention plugins under `android/build-logic/`.
+- The app ↔ daemon protocol specification moved from `docs/TECHNICAL.md` to [docs/PROTOCOL.md](docs/PROTOCOL.md).
+- Debug builds install as `com.jessemull.rp6dockdoctor.debug` ("RP6 Dock Doctor Debug"), beside a release. `scripts/device-check.sh` checks that id by default.
+- The supervisor is started by the activity, the boot and update broadcasts, and the Quick Settings tile, no longer from the application's start, where a background start was refused.
+- Backups and device-to-device transfers exclude all of the app's data.
+- UI code: one file per pane, colours from Material theme tokens, gamepad plumbing through a `CompositionLocal` instead of the activity, view-model factories built with `viewModelFactory` and injected dispatchers, and `@Preview`s plus Roborazzi screenshot tests of the main panes.
+- On-screen and notification text moved to string resources. Settings toggles announce as switches with their state, rail tabs as tabs, and the controller menu arrow has a label.
+- Shared test fakes moved to `testFixtures` in `:domain` and `:data`.
 
 ### Fixed
 
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
 - Pack problems are no longer dropped silently: a hook with no type or a bad list entry used to vanish from its pack without a word.
 - The old favourite and priority-list settings are no longer written alongside the slots, so they cannot drift from them.
+- With two copies of the app installed, one no longer deletes the other's privileged read files or ends its daemon-start wait early, and the Select+Start hold skips both.
+- Reset no longer starts forwarding straight away on a docked handheld. RP6 Dock Doctor stays off after a reset until you turn it on.

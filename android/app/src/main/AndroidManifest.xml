@@ -26,11 +26,18 @@
     <application
         android:name=".MainApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/AppTheme">
 
+        <!-- Handled in place instead of recreating the activity: a pad connecting or dropping
+             changes keyboard/keyboardHidden, moving to the dock display changes orientation and
+             the screen sizes, and docking can switch uiMode to desk. Each is routine while playing,
+             and a recreate would drop gamepad focus mid-navigation. Compose reads the new
+             configuration itself; the theme is fixed, so uiMode needs nothing more. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"

@@ -1,6 +1,6 @@
 package com.odininputmirror.data.pack
 
-import com.odininputmirror.data.MirrorShell
+import com.odininputmirror.data.fixtures.RecordingShell
 import com.odininputmirror.domain.pack.SettingsPermit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,21 +35,24 @@ class PrivilegedHookShellTest {
 
     @Test
     fun readSettingsDistinguishesUnsetFromFailed() {
-        val unset = RecordingShell(readResult = "null")
+        val unset = RecordingShell(readResult = { "null" })
         assertEquals(SettingsRead.Unset, PrivilegedHookShell(unset).readSettings(SettingsPermit("system", "k")))
 
-        val failed = RecordingShell(readResult = "")
+        val failed = RecordingShell(readResult = { "" })
         assertEquals(SettingsRead.Failed, PrivilegedHookShell(failed).readSettings(SettingsPermit("system", "k")))
 
-        val value = RecordingShell(readResult = "42")
+        val value = RecordingShell(readResult = { "42" })
         assertEquals(SettingsRead.Value("42"), PrivilegedHookShell(value).readSettings(SettingsPermit("system", "k")))
     }
 
     @Test
     fun readSetpropDistinguishesUnsetFromFailed() {
-        assertEquals(SetpropRead.Unset, PrivilegedHookShell(RecordingShell(readResult = "v=")).readSetprop("k"))
-        assertEquals(SetpropRead.Failed, PrivilegedHookShell(RecordingShell(readResult = "")).readSetprop("k"))
-        assertEquals(SetpropRead.Value("1"), PrivilegedHookShell(RecordingShell(readResult = "v=1\n")).readSetprop("k"))
+        assertEquals(SetpropRead.Unset, PrivilegedHookShell(RecordingShell(readResult = { "v=" })).readSetprop("k"))
+        assertEquals(SetpropRead.Failed, PrivilegedHookShell(RecordingShell(readResult = { "" })).readSetprop("k"))
+        assertEquals(
+            SetpropRead.Value("1"),
+            PrivilegedHookShell(RecordingShell(readResult = { "v=1\n" })).readSetprop("k"),
+        )
     }
 
     @Test
@@ -61,20 +64,4 @@ class PrivilegedHookShellTest {
         assertTrue(shell.commands.any { it.contains("'org.example.app'") && it.startsWith("am force-stop") })
         assertTrue(shell.commands.any { it.contains("monkey -p 'org.example.app'") })
     }
-}
-
-private class RecordingShell(private val readResult: String = "") : MirrorShell {
-    val commands = mutableListOf<String>()
-    override val isAvailable: Boolean = true
-    override fun exec(command: String): Boolean {
-        commands.add(command)
-        return true
-    }
-
-    override fun read(command: String): String {
-        commands.add(command)
-        return readResult
-    }
-
-    override fun launchDaemon(command: String): Boolean = true
 }

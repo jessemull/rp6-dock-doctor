@@ -1,5 +1,6 @@
 package com.odininputmirror.domain.usecase
 
+import com.odininputmirror.domain.fixtures.FakeMirrorRuntimeRepository
 import com.odininputmirror.domain.model.CaptureKind
 import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.ControllerDevice
@@ -8,11 +9,11 @@ import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
-import com.odininputmirror.domain.model.MirrorStatus
+import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.model.findSavedControllerDevice
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
-import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,27 +115,10 @@ class MirrorUseCaseTest {
     }
 
     @Test
-    fun getMirrorStatusKeepsPublishedPadModeAndSlots() {
-        val process = FakeMirrorProcessRepository(running = true)
+    fun getMirrorStatusCarriesTheSupervisorViewAndWhatTheCallerRead() {
+        val process = FakeMirrorProcessRepository(running = false)
         val settings = FakeMirrorSettingsRepository()
-        val published =
-            MirrorStatus(
-                running = false,
-                expectedRunning = false,
-                source = null,
-                target = null,
-                sourceGuid = null,
-                targetGuid = null,
-                homeAsBack = false,
-                comboHoldKillApp = false,
-                virtualMouse = false,
-                autoMirrorEnabled = true,
-                docked = false,
-                manualInternalGuid = null,
-                padMode = "TvPad",
-                slotSummary = listOf("P1: Pad"),
-                hookEventLog = listOf("notify: hi"),
-            )
+        val view = SupervisorView(padMode = PadMode.TvPad, daemonIncompatible = true)
 
         val status =
             GetMirrorStatusUseCase(
@@ -142,12 +126,12 @@ class MirrorUseCaseTest {
                 settings,
                 FakeMirrorRuntimeRepository(),
                 FakeDockStateRepository(),
-            )(published)
+            )(running = true, docked = true, supervisor = view)
 
-        assertEquals("TvPad", status.padMode)
-        assertEquals(listOf("P1: Pad"), status.slotSummary)
-        assertEquals(listOf("notify: hi"), status.hookEventLog)
+        assertEquals(view, status.supervisor)
         assertTrue(status.running)
+        assertTrue(status.docked)
+        assertEquals(0, process.isRunningCount)
     }
 
     @Test
@@ -1340,38 +1324,7 @@ private class FakeMirrorProcessRepository(
     ): Boolean = true
 }
 
-private class FakeMirrorRuntimeRepository(
-    var state: MirrorRuntimeState = MirrorRuntimeState(),
-) : MirrorRuntimeRepository {
-    override fun getRuntime(): MirrorRuntimeState = state
-
-    override fun saveStarted(
-        request: MirrorStartRequest,
-        startedAt: Long,
-    ) {
-        state =
-            MirrorRuntimeState(
-                source = request.source,
-                target = request.target,
-                sourceGuid = request.sourceGuid,
-                targetGuid = request.targetGuid,
-                expectedRunning = true,
-                startedAt = startedAt,
-                startedHideNodes = request.hideNodes,
-                startedExtraPads = request.extraPads,
-            )
-    }
-
-    override fun setExpectedRunning(expectedRunning: Boolean) {
-        state = state.copy(expectedRunning = expectedRunning)
-    }
-
-    override fun clear() {
-        state = MirrorRuntimeState()
-    }
-}
-
-private class FakeMirrorSettingsRepository(
+internal class FakeMirrorSettingsRepository(
     initialState: MirrorSettings = MirrorSettings(),
 ) : MirrorSettingsRepository {
     var state = initialState

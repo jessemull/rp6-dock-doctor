@@ -11,9 +11,9 @@ Thanks for helping improve RP6 Dock Doctor. This project targets the Retroid Poc
 
 ## Development setup
 
-You need **JDK 17**, the **Android SDK** (compileSdk 35), and **adb**. See the [README](README.md) and [docs/TECHNICAL.md](docs/TECHNICAL.md) for platform paths (macOS, Linux, Windows).
+You need **JDK 17**, the **Android SDK** (compileSdk 37.1), and **adb**. See the [README](README.md) and [docs/TECHNICAL.md](docs/TECHNICAL.md) for platform paths (macOS, Linux, Windows).
 
-Install the Android SDK command-line tools, then accept licenses and install at least `platform-tools` and the SDK platform for API 35. Set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to your SDK root.
+Install the Android SDK command-line tools, then accept licenses and install at least `platform-tools` and the SDK platform `platforms;android-37.1`. Set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to your SDK root.
 
 You only need the **NDK** (`28.2.13676358` for daemons that match the committed binary) when you change `android/app/src/main/native/`. Docker is required to run the native daemon tests the same way CI does.
 
@@ -41,7 +41,9 @@ Pack authoring: [docs/PACKS.md](docs/PACKS.md). Release process: [docs/RELEASING
 
 ## Device testing
 
-Many behaviours only show up on a Retroid Pocket 6 with stock `PServerBinder`. After installing a **debug** build (`adb install -r` on the APK from `assembleDebug`), run:
+Many behaviours only show up on a Retroid Pocket 6 with stock `PServerBinder`. Debug builds use the application id `com.jessemull.rp6dockdoctor.debug` and the name "RP6 Dock Doctor Debug", so they install beside a release. Each copy runs its own supervisor and daemon, and nothing stops two daemons from grabbing the same pad and hiding the same `/dev/input` nodes. Before docking, uninstall one copy or turn off its master switch. A debug build from before the suffix shares the release id; uninstall it once (`adb uninstall com.jessemull.rp6dockdoctor`) before installing a release.
+
+After installing a **debug** build (`adb install -r` on the APK from `assembleDebug`), run:
 
 ```bash
 ./scripts/device-check.sh all
@@ -53,6 +55,6 @@ Optional: pass `-PforceDock=true` on the Gradle command line to build a debug AP
 
 ## Questions and reviews
 
-Open a [GitHub discussion or issue](https://github.com/jessemull/rp6-dock-doctor/issues) for bugs and device reports. Security issues belong in [SECURITY.md](SECURITY.md), not a public issue.
+Open a [GitHub discussion or issue](https://github.com/jessemull/rp6-dock-doctor/issues) for bugs. For how the app behaves on a particular handheld or firmware build, use the [device report](https://github.com/jessemull/rp6-dock-doctor/issues/new?template=device_report.yml) template; confirmed builds go in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Security issues belong in [SECURITY.md](SECURITY.md), not a public issue.
 
 Maintainers use the review skills under `.cursor/skills/` and `.cursor/review/` for thorough audits; you do not need those to contribute a focused fix.

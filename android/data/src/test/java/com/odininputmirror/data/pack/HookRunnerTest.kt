@@ -1,5 +1,6 @@
 package com.odininputmirror.data.pack
 
+import com.odininputmirror.data.fixtures.RecordingShell
 import com.odininputmirror.domain.pack.DevicePack
 import com.odininputmirror.domain.pack.EmulatorPack
 import com.odininputmirror.domain.pack.HookAction
@@ -11,17 +12,22 @@ import org.junit.Before
 import org.junit.Test
 
 class HookRunnerTest {
-    private val shell = RecordingHookShell()
+    private val shell = RecordingShell()
     private lateinit var runner: HookRunner
 
     @Before
     fun setUp() {
         HookEventLog.clear()
-        shell.commands.clear()
+        shell.executed.clear()
         runner =
             HookRunner(
                 HookActionCatalog(1, setOf("notify", "setprop", "forceStop")),
                 PrivilegedHookShell(shell),
+                SystemExtrasRestoreStore(
+                    kotlin.io.path
+                        .createTempFile()
+                        .toFile(),
+                ),
                 object : HookRunner.Callbacks {
                     override fun postNotification(
                         title: String,
@@ -41,7 +47,7 @@ class HookRunnerTest {
                 dockHooks = listOf(HookAction("setprop", key = "secret", value = "1")),
             )
         runner.runDockTransition(device, emptyList(), emptySet(), emptySet(), false)
-        assertTrue(shell.commands.none { it.contains("setprop") })
+        assertTrue(shell.executed.none { it.contains("setprop") })
     }
 
     @Test
@@ -51,7 +57,7 @@ class HookRunnerTest {
                 dockHooks = listOf(HookAction("forceStop", packageName = "com.other")),
             )
         runner.runDockTransition(device, emptyList(), setOf("com.retroarch"), emptySet(), false)
-        assertTrue(shell.commands.none { it.contains("force-stop") })
+        assertTrue(shell.executed.none { it.contains("force-stop") })
     }
 
     @Test
@@ -61,12 +67,12 @@ class HookRunnerTest {
                 dockHooks = listOf(HookAction("forceStop", packageName = "com.retroarch")),
             )
         runner.runDockTransition(device, emptyList(), setOf("com.retroarch"), emptySet(), false)
-        assertEquals(1, shell.commands.count { it.contains("force-stop") && it.contains("com.retroarch") })
+        assertEquals(1, shell.executed.count { it.contains("force-stop") && it.contains("com.retroarch") })
     }
 
     @Test
     fun forceStopFailureIsLogged() {
-        shell.succeedForceStop = false
+        shell.refuse = { it.contains("force-stop") }
         val device =
             devicePack(
                 dockHooks = listOf(HookAction("forceStop", packageName = "com.retroarch")),
@@ -90,7 +96,7 @@ class HookRunnerTest {
             )
         runner.runDockTransition(devicePack(), listOf(emulator), emptySet(), emptySet(), false)
         runner.runUndockTransition(devicePack(), listOf(emulator), emptySet(), emptySet(), false)
-        assertTrue(shell.commands.none { it.contains("force-stop") })
+        assertTrue(shell.executed.none { it.contains("force-stop") })
     }
 
     @Test
@@ -105,7 +111,7 @@ class HookRunnerTest {
             )
         val device = devicePack(permitted = setOf("allowed.key")).copy(systemExtras = listOf(extra))
         runner.runUndockTransition(device, emptyList(), emptySet(), setOf("takeover"), true)
-        assertTrue(shell.commands.none { it.contains("setprop") })
+        assertTrue(shell.executed.none { it.contains("setprop") })
     }
 
     @Test
@@ -116,7 +122,7 @@ class HookRunnerTest {
                 dockHooks = listOf(HookAction("setprop", key = "allowed.key", value = "1")),
             )
         runner.runDockTransition(device, emptyList(), emptySet(), emptySet(), false)
-        assertEquals(1, shell.commands.count { it.contains("setprop") && it.contains("allowed.key") })
+        assertEquals(1, shell.executed.count { it.contains("setprop") && it.contains("allowed.key") })
     }
 
     private fun devicePack(
@@ -132,19 +138,4 @@ class HookRunnerTest {
         dockHooks = dockHooks,
         undockHooks = emptyList(),
     )
-}
-
-private class RecordingHookShell : com.odininputmirror.data.MirrorShell {
-    val commands = mutableListOf<String>()
-    var succeedForceStop = true
-    override val isAvailable: Boolean = true
-
-    override fun exec(command: String): Boolean {
-        commands.add(command)
-        return if (command.contains("force-stop") && !succeedForceStop) false else true
-    }
-
-    override fun read(command: String): String = ""
-
-    override fun launchDaemon(command: String): Boolean = true
 }

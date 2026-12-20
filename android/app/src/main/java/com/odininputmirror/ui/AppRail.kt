@@ -1,5 +1,7 @@
 package com.odininputmirror.ui
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,19 +17,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.LineHeightStyle
-import com.odininputmirror.R
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Close
@@ -37,10 +32,9 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -50,20 +44,34 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.odininputmirror.ui.theme.Palette
+import com.odininputmirror.R
+import com.odininputmirror.ui.theme.dockColors
 
-enum class RailTab(val label: String, val icon: ImageVector) {
-    Dock("Dock", Icons.Outlined.Monitor),
-    Gestures("Gestures", Icons.Outlined.Gesture),
-    Controllers("Controllers", Icons.Outlined.SportsEsports),
-    Extras("Extras", Icons.Outlined.Tune),
-    Emulators("Auto-Close", Icons.Outlined.Close),
-    Settings("Settings", Icons.Outlined.Settings),
-    Help("Help", Icons.AutoMirrored.Outlined.HelpOutline),
+enum class RailTab(
+    @param:StringRes val label: Int,
+    val icon: ImageVector,
+) {
+    Dock(R.string.app_rail_dock, Icons.Outlined.Monitor),
+    Gestures(R.string.app_rail_gestures, Icons.Outlined.Gesture),
+    Controllers(R.string.app_rail_controllers, Icons.Outlined.SportsEsports),
+    Extras(R.string.app_rail_extras, Icons.Outlined.Tune),
+    Emulators(R.string.app_rail_emulators, Icons.Outlined.Close),
+    Settings(R.string.app_rail_settings, Icons.Outlined.Settings),
+    Help(R.string.app_rail_help, Icons.AutoMirrored.Outlined.HelpOutline),
 }
 
 @Composable
@@ -82,12 +90,13 @@ internal fun LeftRail(
     // focusGroup: Up/Down stay on tabs; Right enters the pane. Without this, Down from a pane
     // row can jump back into the rail (shared 2D focus pool with the adjacent column).
     Column(
-        modifier = modifier
-            .width(136.dp)
-            .fillMaxHeight()
-            .background(Palette.surface)
-            .focusGroup()
-            .padding(vertical = 10.dp),
+        modifier =
+            modifier
+                .width(136.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.surface)
+                .focusGroup()
+                .padding(vertical = 10.dp),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
@@ -95,19 +104,21 @@ internal fun LeftRail(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "RP6 DOCK\nDOCTOR",
-                color = Palette.textPrimary,
-                style = TextStyle(
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.2).sp,
-                    lineHeight = 17.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both,
+                stringResource(R.string.app_rail_rp6_dock_ndoctor),
+                color = MaterialTheme.colorScheme.onSurface,
+                style =
+                    TextStyle(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.2).sp,
+                        lineHeight = 17.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle =
+                            LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.Both,
+                            ),
                     ),
-                ),
             )
             Image(
                 painter = painterResource(R.drawable.ic_launcher_mark),
@@ -118,80 +129,96 @@ internal fun LeftRail(
         }
         Spacer(Modifier.height(4.dp))
         Box(
-            modifier = Modifier
-                .padding(horizontal = 14.dp)
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(Palette.border),
+            modifier =
+                Modifier
+                    .padding(horizontal = 14.dp)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(MaterialTheme.colorScheme.outline),
         )
         Spacer(Modifier.height(4.dp))
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
         ) {
-        RailTab.entries.forEach { tab ->
-            val active = tab == selected
-            val interaction = remember(tab) { MutableInteractionSource() }
-            val focused by interaction.collectIsFocusedAsState()
-            val shape = RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)
-            val requester = tabFocus[tab]
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .padding(end = 8.dp)
-                    .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
-                    .clip(shape)
-                    .border(
-                        width = if (focused) 2.dp else 0.dp,
-                        color = if (focused) Palette.focus else Palette.surface,
-                        shape = shape,
+            RailTab.entries.forEach { tab ->
+                val active = tab == selected
+                val interaction = remember(tab) { MutableInteractionSource() }
+                val focused by interaction.collectIsFocusedAsState()
+                val shape = RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)
+                val requester = tabFocus[tab]
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .padding(end = 8.dp)
+                            .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
+                            .clip(shape)
+                            .border(
+                                width = if (focused) 2.dp else 0.dp,
+                                color =
+                                    if (focused) {
+                                        MaterialTheme.dockColors.focus
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    },
+                                shape = shape,
+                            ).background(
+                                when {
+                                    active -> MaterialTheme.colorScheme.primaryContainer
+                                    focused -> MaterialTheme.dockColors.focusBg
+                                    else -> MaterialTheme.colorScheme.surface
+                                },
+                            ).semantics { this.selected = active }
+                            .clickable(interactionSource = interaction, indication = null, role = Role.Tab) {
+                                onSelect(tab)
+                                requester?.let { runCatching { it.requestFocus() } }
+                            },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Selected swatch: full row height (not a mid-row stub).
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(4.dp)
+                                .fillMaxHeight()
+                                .background(
+                                    if (active) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    },
+                                ),
                     )
-                    .background(
+                    val tabColor =
                         when {
-                            active -> Palette.accentSoft
-                            focused -> Palette.focusBg
-                            else -> Palette.surface
-                        },
+                            active -> MaterialTheme.colorScheme.primary
+                            focused -> MaterialTheme.dockColors.focus
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = null,
+                        tint = tabColor,
+                        modifier =
+                            Modifier
+                                .padding(start = 8.dp)
+                                .size(20.dp),
                     )
-                    .clickable(interactionSource = interaction, indication = null) {
-                        onSelect(tab)
-                        requester?.let { runCatching { it.requestFocus() } }
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Selected swatch: full row height (not a mid-row stub).
-                Box(
-                    modifier = Modifier
-                        .width(4.dp)
-                        .fillMaxHeight()
-                        .background(if (active) Palette.accent else Palette.surface),
-                )
-                val tabColor = when {
-                    active -> Palette.accent
-                    focused -> Palette.focus
-                    else -> Palette.textSecondary
+                    Text(
+                        stringResource(tab.label),
+                        color = tabColor,
+                        fontSize = 15.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 8.dp, top = 11.dp, bottom = 11.dp),
+                    )
                 }
-                Icon(
-                    imageVector = tab.icon,
-                    contentDescription = null,
-                    tint = tabColor,
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .size(20.dp),
-                )
-                Text(
-                    tab.label,
-                    color = tabColor,
-                    fontSize = 15.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                    modifier = Modifier.padding(start = 8.dp, top = 11.dp, bottom = 11.dp),
-                )
             }
-        }
         }
     }
 }
@@ -202,21 +229,15 @@ internal fun PaneColumn(
     content: @Composable () -> Unit,
 ) {
     val scroll = rememberScrollState()
-    val context = LocalContext.current
-    // Right stick free-scroll (MainActivity.scrollConsumer). Must be registered per visible pane.
-    DisposableEffect(scroll) {
-        val activity = context.findMainActivity()
-        activity?.scrollConsumer = { delta -> scroll.dispatchRawDelta(delta) }
-        onDispose {
-            if (activity?.scrollConsumer != null) activity.scrollConsumer = null
-        }
-    }
+    // Must be registered per visible pane.
+    RightStickScroll(LocalGamepadBridge.current, scroll)
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .focusGroup()
-            .verticalScroll(scroll)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .focusGroup()
+                .verticalScroll(scroll)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         content()
@@ -225,7 +246,7 @@ internal fun PaneColumn(
 
 @Composable
 internal fun QuietStatus(text: String) {
-    Text(text, color = Palette.textMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    Text(text, color = MaterialTheme.dockColors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
 }
 
 /** Fixed-geometry toggle: same size on/off; color only. */
@@ -235,26 +256,32 @@ internal fun FixedToggle(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val track = if (checked) Palette.accent else Palette.borderStrong
-    val thumb = if (checked) Palette.screen else Palette.textSecondary
+    val track = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.dockColors.borderStrong
+    val thumb = if (checked) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant
     Box(
-        modifier = Modifier
-            .size(width = 40.dp, height = 24.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (enabled) track else track.copy(alpha = 0.4f))
-            // Decorative only: the SettingRow owns focus so D-pad Down walks rows, not the thumb.
-            .focusProperties { canFocus = false }
-            .clickable(enabled = enabled, indication = null, interactionSource = remember { MutableInteractionSource() }) {
-                onCheckedChange(!checked)
-            }
-            .padding(3.dp),
+        modifier =
+            Modifier
+                .size(width = 40.dp, height = 24.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (enabled) track else track.copy(alpha = 0.4f))
+                // Decorative only: the SettingRow owns focus so D-pad Down walks rows, not the thumb.
+                .focusProperties { canFocus = false }
+                .clearAndSetSemantics {}
+                .clickable(
+                    enabled = enabled,
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                ) {
+                    onCheckedChange(!checked)
+                }.padding(3.dp),
         contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Box(
-            modifier = Modifier
-                .size(18.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(if (enabled) thumb else thumb.copy(alpha = 0.5f)),
+            modifier =
+                Modifier
+                    .size(18.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (enabled) thumb else thumb.copy(alpha = 0.5f)),
         )
     }
 }
