@@ -367,19 +367,20 @@ private fun ControllerSlotCard(
                     color = MaterialTheme.colorScheme.primary,
                     style = titleStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                 )
-            } else {
-                Text(
-                    text =
-                        if (row.index == 0) {
-                            stringResource(R.string.controllers_plays_as_the_built_in)
-                        } else {
-                            stringResource(R.string.controllers_shows_up_in_games_as, row.index + 1)
-                        },
-                    color = MaterialTheme.dockColors.textMuted,
-                    style = titleStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                )
             }
         }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text =
+                if (row.index == 0) {
+                    stringResource(R.string.controllers_plays_as_the_built_in)
+                } else {
+                    stringResource(R.string.controllers_shows_up_in_emulators_as, row.index + 1)
+                },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+        )
         Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
