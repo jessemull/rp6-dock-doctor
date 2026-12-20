@@ -130,6 +130,19 @@ Everything the app and the daemon exchange, in one place. All files live in the 
 the app chooses every path and passes it on the command line, so none of these names is baked into
 the daemon.
 
+The contract is defined once, in the `:protocol` Gradle module (Kotlin), and pinned by golden files in
+`android/protocol/src/test/resources/golden/` that both the Kotlin tests and the native tests read
+byte for byte. `PROTOCOL_VERSION` is 2; a daemon that writes no `protocol` line is treated as
+version 1. The daemon refuses any flag it does not know with exit status 2 (heal mode too), and the app
+only ever builds flags of its own protocol version and launches the binary it bundles.
+
+**Handshake.** The heartbeat names the daemon's protocol, heartbeat format, and capabilities. If they
+do not match the app, the supervisor relaunches the bundled daemon once; if the relaunched one still
+does not match, it stops forwarding and holds, with a notification and a status message, for the rest
+of the process. Optional commands are only sent when the matching capability is advertised:
+`capture` and `monitor` today. `rumble` is not advertised while the fifo command is a stub, so
+Settings > Test rumble reports it as not supported yet.
+
 **Command line.** `input_mirror SOURCE TARGET [options]`, where `SOURCE` and `TARGET` are
 `/dev/input/eventN` paths. Options:
 
@@ -150,9 +163,11 @@ the daemon.
 `input_mirror --heal --hidden-state-file PATH` is a separate mode: it recreates whatever a dead
 daemon left hidden and exits.
 
-**Hidden-state file.** One line per still-hidden node:
-`path maj min twin_vendor_hex mode_octal uid gid selinux_or_-`. Only `/dev/input/eventN` with
-input major 13 is restorable.
+**Hidden-state file.** A header line `# input_mirror hidden-state 1`, then one line per still-hidden
+node: `path maj min twin_vendor_hex mode_octal uid gid selinux_or_-`. Only `/dev/input/eventN` with
+input major 13 is restorable. A file with no header is from an older daemon: it is healed as version 1
+and rewritten with the header if anything is left. A file whose header names another version is not
+healed; it is kept as `input_mirror.hidden.future-<time>` and nothing is restored from it.
 
 **Config file.** JSON, written with temp-file-and-rename:
 
@@ -184,7 +199,7 @@ on its own.
 | `capture stick` | Stop forwarding and report the next two axes moved. |
 | `capture off` | End the capture step and resume forwarding. |
 | `monitor on` / `monitor off` | Echo forwarded events into the capture file for the on-device live view. |
-| `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). |
+| `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). Only sent when the heartbeat advertises `rumble`, which it does not yet. |
 
 A capture or monitor session with no command for 30 s ends on its own, so a crashed wizard or test
 view cannot leave the pad mute or keep growing the capture file.
@@ -192,7 +207,9 @@ view cannot leave the pad mute or keep growing the capture file.
 **Heartbeat.** Rewritten in place while the daemon runs so the file's **mtime** advances. The app
 judges liveness by non-empty file + mtime freshness (stale after 5 s), not by parsing line 1. Line 1
 is a `CLOCK_MONOTONIC` timestamp in milliseconds (`now_ms()` in `evdev.c`);
-line 2 is `generation N`, the config the daemon is actually running (used for live-option ack). The
+the lines after it are `key value` pairs: `format 1`, `protocol 2`, `generation N` (the config the
+daemon is actually running, used for the live-option ack), and `capabilities capture monitor`. The
+whole file is at most 160 bytes. Unknown keys are ignored. The
 pid file holds the daemon's pid. The daemon deletes both on exit only if they are still its own. If the
 heartbeat **path** stays missing for several beats, the daemon shuts itself down (restoring hidden
 nodes) — deleting the file is how the owner asks a live daemon to leave.
@@ -203,6 +220,20 @@ nodes) — deleting the file is how the owner asks a live daemon to leave.
 - `axis_button CODE SIGN` — an axis pushed past the threshold in a button step (an analog trigger).
 - `stick FIRST SECOND FIRST_SIGN SECOND_SIGN` — the two axes moved in a stick step, in order.
 - `out TYPE CODE VALUE` — a forwarded event while monitor mode is on (decimal evdev fields).
+
+## Stored state and versions
+
+Every file the app or the daemon keeps across runs says which version wrote it, and each reader follows
+the same rule: it reads the older format once and rewrites it in the current one, and it keeps a file
+from a newer version as it is, without acting on it.
+
+| File | Version | Newer than this build |
+|---|---|---|
+| Settings (`SharedPreferences`, `schema_version`) | 2. Ordered migrations run once, on first touch: v1 moves the old favourite and priority list into the four slots and deletes those keys; v2 moves the launch record out to its own file. | Read but never written. The supervisor stops forwarding and starts nothing privileged (no daemon, no extras), and the app shows a dialog whose only action is Reset. |
+| Launch record (`input_mirror_runtime` prefs) | None of its own: written by start and stop only, so checking whether the daemon runs writes no settings. | — |
+| Hidden-state file | Header line, version 1. | Kept as `.future-<time>`, not healed. |
+| Extras baselines (`system_extras_baselines.json`) | `"version": 1`. | Kept untouched. Nothing is restored from it, no new baselines are saved over it, and dock writes that would need one are skipped. A notification says so. |
+| Packs | `"version": 1`. | Rejected and reported (see [PACKS.md](PACKS.md)). |
 
 ## Latency
 
@@ -325,7 +356,8 @@ minSdk 28 · target/compileSdk 35.
   matching `Build.MODEL` (`Retroid Pocket 6`) against each pack's `models` list.
 - Built-in `/dev/input` node has no `EV_FF`; game rumble still reaches the handheld motor via
   Android’s vibrator path. The control-fifo `rumble …` command is a **stub** today (parsed and
-  logged; no `EV_FF` upload yet). Settings “Test rumble” only proves the fifo path.
+  logged; no `EV_FF` upload yet), so the daemon does not advertise `rumble` and Settings “Test
+  rumble” says rumble is not supported yet.
 - Virtual extras are named **Dock Pad 2/3/4** (vendor `0x2323`, products `0x0003`–`0x0005`,
   i.e. `0x0001 + slot`). The virtual mouse is product `0x0001`; its touch helper is `0x0002`.
 - On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect

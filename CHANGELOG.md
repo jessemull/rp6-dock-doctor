@@ -21,12 +21,23 @@ First release of the RP6 Dock Doctor fork.
 - Restore stock in Settings: turns the app off and undoes every system change, with a report of each step. Reset runs it first.
 - Recovery and Uninstall help, and [docs/RECOVERY.md](docs/RECOVERY.md).
 - Recovery from interruptions: system extras left applied are restored on the next start, a stuck privileged command times out, Bluetooth comes back on after an interrupted bounce, and the supervisor restarts after an app update.
+- App–daemon handshake: the heartbeat reports the daemon's protocol version and capabilities. An old daemon is relaunched once, and a daemon that still does not match stops forwarding with a notification instead of misbehaving.
+- Settings carry a schema version. Settings from a newer version of the app are never overwritten: forwarding and extras stay off, and the app offers Reset.
+- JSON Schemas for packs in `docs/schemas/`, checked in CI.
+- Version headers on the hidden-state and extras baselines files.
 
 ### Changed
 
 - New application id, `com.jessemull.rp6dockdoctor`, so the app installs beside upstream Docking Enhancer.
 - Version codes come from the release tag and only increase.
+- The daemon refuses unknown command-line flags instead of ignoring them.
+- The device pack is chosen by the handheld's model name instead of always using the RP6 pack. The unused `vendorId` and `builtInProductId` fields and the `mirror.start` hook action are gone.
+- Every pack must declare `"version": 1`. A pack that does not, or that has a malformed entry, is rejected whole and reported in a notification, not partly loaded.
+- Checking whether the daemon is running no longer writes settings. The launch record lives in its own file.
+- Settings > Test rumble says rumble is not supported yet, because the daemon's rumble command is still a stub.
 
 ### Fixed
 
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
+- Pack problems are no longer dropped silently: a hook with no type or a bad list entry used to vanish from its pack without a word.
+- The old favourite and priority-list settings are no longer written alongside the slots, so they cannot drift from them.
