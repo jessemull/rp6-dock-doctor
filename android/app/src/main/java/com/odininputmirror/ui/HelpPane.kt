@@ -36,11 +36,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.BuildConfig
@@ -49,40 +49,47 @@ import com.odininputmirror.ui.profile.FocusAnchor
 import com.odininputmirror.ui.profile.anchoredBy
 import com.odininputmirror.ui.theme.Palette
 
-private data class HelpTopic(val id: String, val label: String)
-
-private data class HelpGroup(val label: String, val topics: List<HelpTopic>)
-
-private val helpGroups = listOf(
-    HelpGroup(
-        "Start",
-        listOf(
-            HelpTopic("about-app", "What This App Is"),
-            HelpTopic("first-session", "First Session"),
-            HelpTopic("forwarding", "How Forwarding Works"),
-        ),
-    ),
-    HelpGroup(
-        "Settings",
-        listOf(
-            HelpTopic("dock", "Dock Settings"),
-            HelpTopic("controllers", "Controllers"),
-            HelpTopic("gestures", "Gestures"),
-            HelpTopic("extras", "Extras"),
-            HelpTopic("emulators", "Emulators"),
-            HelpTopic("settings", "Settings"),
-        ),
-    ),
-    HelpGroup(
-        "Use",
-        listOf(
-            HelpTopic("tasks", "Common Tasks"),
-            HelpTopic("problems", "If Something Is Wrong"),
-            HelpTopic("recovery", "Recovery and Uninstall"),
-            HelpTopic("support", "About and Support"),
-        ),
-    ),
+private data class HelpTopic(
+    val id: String,
+    val label: String,
 )
+
+private data class HelpGroup(
+    val label: String,
+    val topics: List<HelpTopic>,
+)
+
+private val helpGroups =
+    listOf(
+        HelpGroup(
+            "Start",
+            listOf(
+                HelpTopic("about-app", "What This App Is"),
+                HelpTopic("first-session", "First Session"),
+                HelpTopic("forwarding", "How Forwarding Works"),
+            ),
+        ),
+        HelpGroup(
+            "Settings",
+            listOf(
+                HelpTopic("dock", "Dock Settings"),
+                HelpTopic("controllers", "Controllers"),
+                HelpTopic("gestures", "Gestures"),
+                HelpTopic("extras", "Extras"),
+                HelpTopic("emulators", "Emulators"),
+                HelpTopic("settings", "Settings"),
+            ),
+        ),
+        HelpGroup(
+            "Use",
+            listOf(
+                HelpTopic("tasks", "Common Tasks"),
+                HelpTopic("problems", "If Something Is Wrong"),
+                HelpTopic("recovery", "Recovery and Uninstall"),
+                HelpTopic("support", "About and Support"),
+            ),
+        ),
+    )
 
 private val helpTopics = helpGroups.flatMap { it.topics }.associateBy { it.id }
 
@@ -131,11 +138,12 @@ private fun HelpContents(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(1.5.dp))
-                            .background(Palette.accent),
+                        modifier =
+                            Modifier
+                                .width(3.dp)
+                                .height(16.dp)
+                                .clip(RoundedCornerShape(1.5.dp))
+                                .background(Palette.accent),
                     )
                     Text(
                         group.label,
@@ -158,7 +166,10 @@ private fun HelpContents(
 }
 
 @Composable
-private fun HelpTopicPage(topic: HelpTopic, onBack: () -> Unit) {
+private fun HelpTopicPage(
+    topic: HelpTopic,
+    onBack: () -> Unit,
+) {
     val backAnchor = remember { FocusAnchor() }
     AnchorFocus(backAnchor, key = topic.id)
     BackHandler(onBack = onBack)
@@ -210,11 +221,12 @@ private fun HelpScrollColumn(
         }
     }
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .focusGroup()
-            .verticalScroll(scroll)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .focusGroup()
+                .verticalScroll(scroll)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         content()
@@ -299,7 +311,8 @@ private fun DockSettingsTopic() {
     HelpSetting(
         "Dock Status",
         "Display shows Docked or Undocked. Forwarding shows On, Off, Starting, Scanning, or Standby. " +
-            "Controllers shows Ready, Need Built-In, or Need External. The line under the heading names the next thing to fix.",
+            "Controllers shows Ready, Need Built-In, or Need External. The line under the heading names the next " +
+            "thing to fix.",
     )
     HelpSetting(
         "Enable RP6 Dock Doctor",
@@ -327,7 +340,8 @@ private fun ControllersTopic() {
     HelpSetting(
         "Controller 1",
         "This pad becomes Player 1. The app forwards it onto the built-in controller. " +
-            "If Controller 1 is empty and another slot is filled, the app uses the first connected pad that those other slots do not reserve. " +
+            "If Controller 1 is empty and another slot is filled, the app uses the first connected pad that those " +
+            "other slots do not reserve. " +
             "If Controller 1 is assigned, Player 1 waits until that pad is present.",
     )
     HelpSetting(
@@ -337,7 +351,8 @@ private fun ControllersTopic() {
     )
     HelpSetting(
         "Empty Slots",
-        "Clearing every slot returns the app to using any connected pad. Assign slots again when you want a fixed player order.",
+        "Clearing every slot returns the app to using any connected pad. Assign slots again when you want a fixed " +
+            "player order.",
     )
 }
 
@@ -364,10 +379,13 @@ private fun GesturesTopic() {
 
 @Composable
 private fun ExtrasTopic() {
-    HelpBody("These live on the Extras tab. Each extra applies while docked and restores the previous value when you undock.")
+    HelpBody(
+        "These live on the Extras tab. Each extra applies while docked and restores the previous value when you undock.",
+    )
     HelpSetting(
         "Enable Extras",
-        "Turns the extras below on or off as a group. Default is off. You can still choose which extras you want while this switch is off. " +
+        "Turns the extras below on or off as a group. Default is off. You can still choose which extras you want " +
+            "while this switch is off. " +
             "The choices take effect after you turn the group on and dock.",
     )
     HelpSetting(
@@ -422,7 +440,8 @@ private fun SettingsTopic() {
     )
     HelpSetting(
         "Forward Rumble",
-        "Default is on. The RP6 built-in pad has no force feedback channel, so game rumble still reaches the handheld motor. " +
+        "Default is on. The RP6 built-in pad has no force feedback channel, so game rumble still reaches the " +
+            "handheld motor. " +
             "The daemon rumble command is a stub today. This switch records the choice and arms Test Rumble.",
     )
     HelpSetting(
@@ -459,8 +478,10 @@ private fun SettingsTopic() {
     )
     HelpSetting(
         "Reset RP6 Dock Doctor",
-        "Runs Restore Stock, then returns settings, controller slots, mappings, and the Bluetooth pad list to first-run defaults. " +
+        "Runs Restore Stock, then returns settings, controller slots, mappings, and the Bluetooth pad list to " +
+            "first-run defaults. " +
             "If Restore Stock cannot undo something, nothing is cleared. " +
+            "Forwarding stays off afterwards, even while docked, until you turn on Enable RP6 Dock Doctor in Dock. " +
             "Confirm in the dialog. You stay on Settings. Open Setup from Dock when you want the wizard again.",
     )
 }
@@ -479,11 +500,13 @@ private fun RecoveryTopic() {
     )
     HelpSetting(
         "Go Back to an Older Version",
-        "Android will not install an older version over a newer one. Run Restore Stock, uninstall, then install the older version.",
+        "Android will not install an older version over a newer one. Run Restore Stock, uninstall, then install the " +
+            "older version.",
     )
     HelpSetting(
         "If the App Will Not Open",
-        "Reboot. That stops forwarding and brings back hidden controllers. Rotation and screen timeout can be changed in Display settings. " +
+        "Reboot. That stops forwarding and brings back hidden controllers. Rotation and screen timeout can be " +
+            "changed in Display settings. " +
             "Performance Fan Mode and Gamepad Takeover need the app: open it and run Restore Stock.",
     )
 }
@@ -492,7 +515,8 @@ private fun RecoveryTopic() {
 private fun TasksTopic() {
     HelpSetting(
         "Play Docked with One Pad",
-        "Assign Controller 1. Turn on Enable RP6 Dock Doctor and Automatic Forwarding. Dock the handheld. Turn the pad on.",
+        "Assign Controller 1. Turn on Enable RP6 Dock Doctor and Automatic Forwarding. Dock the handheld. Turn the " +
+            "pad on.",
     )
     HelpSetting(
         "Set Up Local Multiplayer",
@@ -543,7 +567,8 @@ private fun ProblemsTopic() {
     )
     HelpSetting(
         "Two Controllers Have the Same Name",
-        "Each gets a short tag, such as the end of its Bluetooth address. Open Controllers and press a button on a pad: its controller lights up.",
+        "Each gets a short tag, such as the end of its Bluetooth address. Open Controllers and press a button on a " +
+            "pad: its controller lights up.",
     )
     HelpSetting(
         "The Emulator Still Sees the Bluetooth Pad",
@@ -576,18 +601,22 @@ private fun SupportTopic() {
 }
 
 @Composable
-private fun HelpBackArrow(onClick: () -> Unit, anchor: FocusAnchor) {
+private fun HelpBackArrow(
+    onClick: () -> Unit,
+    anchor: FocusAnchor,
+) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Box(
-        modifier = Modifier
-            .size(32.dp)
-            .anchoredBy(anchor)
-            .clip(CircleShape)
-            .background(if (focused) Palette.focusBg else Palette.surface)
-            .border(1.dp, if (focused) Palette.focus else Palette.border, CircleShape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .focusable(interactionSource = interaction),
+        modifier =
+            Modifier
+                .size(32.dp)
+                .anchoredBy(anchor)
+                .clip(CircleShape)
+                .background(if (focused) Palette.focusBg else Palette.surface)
+                .border(1.dp, if (focused) Palette.focus else Palette.border, CircleShape)
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                .focusable(interactionSource = interaction),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -610,16 +639,17 @@ private fun HelpTopicRow(
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(10.dp)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (anchor != null) Modifier.anchoredBy(anchor) else Modifier)
-            .clip(shape)
-            .background(if (focused) Palette.focusBg else Palette.surface)
-            .border(1.dp, if (focused) Palette.focus else Palette.border, shape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .focusable(interactionSource = interaction)
-            .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(if (anchor != null) Modifier.anchoredBy(anchor) else Modifier)
+                .clip(shape)
+                .background(if (focused) Palette.focusBg else Palette.surface)
+                .border(1.dp, if (focused) Palette.focus else Palette.border, shape)
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                .focusable(interactionSource = interaction)
+                .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -649,11 +679,15 @@ private fun HelpBody(text: String) {
 }
 
 @Composable
-private fun HelpSetting(title: String, body: String) {
+private fun HelpSetting(
+    title: String,
+    body: String,
+) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
     ) {
         Spacer(
             Modifier
@@ -669,6 +703,9 @@ private fun HelpSetting(title: String, body: String) {
 }
 
 @Composable
-private fun HelpStep(number: Int, text: String) {
+private fun HelpStep(
+    number: Int,
+    text: String,
+) {
     HelpBody("$number. $text")
 }

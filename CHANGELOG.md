@@ -41,3 +41,4 @@ First release of the RP6 Dock Doctor fork.
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
 - Pack problems are no longer dropped silently: a hook with no type or a bad list entry used to vanish from its pack without a word.
 - The old favourite and priority-list settings are no longer written alongside the slots, so they cannot drift from them.
+- Reset no longer starts forwarding straight away on a docked handheld. RP6 Dock Doctor stays off after a reset until you turn it on.

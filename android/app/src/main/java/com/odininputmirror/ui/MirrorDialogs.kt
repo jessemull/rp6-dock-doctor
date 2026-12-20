@@ -99,7 +99,7 @@ internal fun SettingsTooNewDialog(
                 "A newer version of RP6 Dock Doctor saved these settings, and this version can't read them " +
                     "safely. Forwarding and dock extras are off. Reinstall the newer version, or reset to " +
                     "start over here: forwarding stops, dock extras are restored, and settings, controller " +
-                    "slots and mappings go back to defaults.",
+                    "slots and mappings go back to defaults. Forwarding stays off until you turn it on.",
                 color = Palette.textSecondary,
                 fontSize = 14.sp,
             )

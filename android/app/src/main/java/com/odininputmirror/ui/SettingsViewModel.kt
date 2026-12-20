@@ -353,7 +353,7 @@ class SettingsViewModel(
             if (result is PrivilegedResult.Failed) throw UserFacingException(result.error.userMessage())
             wakeSupervisor()
             withContext(Dispatchers.Main) { onReset() }
-            "RP6 Dock Doctor was reset."
+            "RP6 Dock Doctor was reset. Forwarding is off until you turn it on."
         }
 
     fun clearLogs() =

@@ -372,7 +372,8 @@ class MirrorViewModel(
                         _state.update {
                             it.copy(
                                 settingsTooNew = false,
-                                message = "Settings were reset for this version.",
+                                message =
+                                    "Settings were reset for this version. Forwarding is off until you turn it on.",
                             )
                         }
                         MirrorStateStore.wake()

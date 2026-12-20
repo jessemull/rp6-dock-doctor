@@ -56,8 +56,9 @@ class RestoreStockUseCase(
 
 /**
  * Restore stock, then return settings, controller slots, mappings, and the Bluetooth pad list to
- * defaults. Setup stays done, so the wizard does not reopen on the next launch. BLOCKS on
- * privileged calls.
+ * defaults. Setup stays done, so the wizard does not reopen on the next launch, and forwarding
+ * stays off until the user turns it on: the default is on, and a docked handheld would start
+ * forwarding on the next tick. BLOCKS on privileged calls.
  *
  * Fails before anything is cleared when a system change could not be undone: clearing would,
  * for one, turn the extras toggle off while the extra is still applied.
@@ -79,6 +80,7 @@ class ResetProductUseCase(
                 )
             }
             settings.resetToDefaults()
+            settings.setMasterEnabled(false)
             runtime.clear()
             settings.setSetupCompleted(true)
             forgetLearned()
