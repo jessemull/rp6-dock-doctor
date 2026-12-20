@@ -78,11 +78,11 @@ jobs:
 
       - name: Unit tests
         working-directory: android
-        run: ./gradlew :domain:test :data:testDebugUnitTest :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :domain:test :protocol:test :data:testDebugUnitTest :app:testDebugUnitTest --no-daemon
 
       - name: Lint
         working-directory: android
-        run: ./gradlew :data:lintDebug :app:lintDebug :domain:lint --no-daemon
+        run: ./gradlew :data:lintDebug :app:lintDebug :domain:lint :protocol:lint --no-daemon
 
       - name: Require AWS OIDC role
         env:

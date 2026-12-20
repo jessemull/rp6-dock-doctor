@@ -1,9 +1,10 @@
 # Releasing
 
-Pushing a `v*` tag runs [.github/workflows/release.yml](../.github/workflows/release.yml). It re-runs
-the CI gates, assumes an AWS role through GitHub OIDC, reads the release keystore from AWS Secrets
-Manager, builds and signs the release APK, checks the signer certificate, attests build provenance,
-and publishes a GitHub release.
+Pushing a `v*` tag runs [.github/workflows/release.yml](../.github/workflows/release.yml). It
+re-runs the daemon sync check, the native daemon tests, the secrets scan, unit tests, and Android
+Lint (pack schemas, fuzzing, clang-tidy, and Spotless run only in CI), assumes an AWS role through
+GitHub OIDC, reads the release keystore from AWS Secrets Manager, builds and signs the release APK,
+checks the signer certificate, attests build provenance, and publishes a GitHub release.
 
 Published signing certificate SHA-256:
 
@@ -49,7 +50,9 @@ The keystore secret is a JSON document with `keystore_base64`, `store_password`,
 ## Signing role
 
 [infra/release-keystore-role.yaml](../infra/release-keystore-role.yaml) is the IAM role the release
-job assumes. Trust is limited to `repo:<owner>/<repo>:environment:release`, and the role may only
+job assumes. Trust is limited to the repository's `release` environment: the subject
+`repo:<owner>/<repo>:environment:release`, or `<sub_claim_prefix>:environment:release` when
+`GitHubSubjectPrefix` is set (see below). The role may only
 read the keystore secret. The template contains no key material and does not create the secret or
 the GitHub OIDC provider; both must already exist in the account.
 
