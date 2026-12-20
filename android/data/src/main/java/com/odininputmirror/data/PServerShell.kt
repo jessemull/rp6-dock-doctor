@@ -1,6 +1,7 @@
 package com.odininputmirror.data
 
 import android.content.Context
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -43,6 +44,8 @@ internal class PServerShell(
 
     override val isRegisteredButUnresponsive: Boolean get() = pserver.isRegisteredButUnresponsive
 
+    override val status: PrivilegedServiceStatus get() = pserver.status
+
     override fun exec(command: String): Boolean = transact(command)
 
     override fun readFirstLine(command: String): String =
@@ -70,9 +73,10 @@ internal class PServerShell(
                     // make it app-readable. The command runs in a subshell so the redirect captures
                     // ALL of its output, not just its last simple command. No exit code is
                     // available; an empty file means the command produced nothing.
-                    val delivered = send("($command) > $outQ 2>/dev/null; chown $appUid $outQ; chmod 600 $outQ")
-                        .onFailure { AppLog.w(TAG, "PServer transact failed", it) }
-                        .isSuccess
+                    val delivered =
+                        send("($command) > $outQ 2>/dev/null; chown $appUid $outQ; chmod 600 $outQ")
+                            .onFailure { AppLog.w(TAG, "PServer transact failed", it) }
+                            .isSuccess
                     if (!delivered) {
                         ""
                     } else {
@@ -96,11 +100,12 @@ internal class PServerShell(
     override fun sweepReadStaging() {
         val dirQ = readStagingDir.absolutePath.shellQuote()
         transact("rm -f $dirQ/$STAGING_PREFIX*$STAGING_SUFFIX")
-        readStagingDir.listFiles { file ->
-            file.name.startsWith(STAGING_PREFIX) && file.name.endsWith(STAGING_SUFFIX)
-        }?.forEach { leftover ->
-            leftover.delete()
-        }
+        readStagingDir
+            .listFiles { file ->
+                file.name.startsWith(STAGING_PREFIX) && file.name.endsWith(STAGING_SUFFIX)
+            }?.forEach { leftover ->
+                leftover.delete()
+            }
     }
 
     override fun launchDaemon(command: String): Boolean {
@@ -133,12 +138,13 @@ internal class PServerShell(
         // until pidof can see input_mirror (or the short wait expires). Delivery is still all
         // PServer reports; the wait is what closes the race, not an exit code.
         val script = launcher.absolutePath.shellQuote()
-        val launch = buildString {
-            append("sh $script </dev/null >/dev/null 2>&1 & ")
-            append("i=0; while ! pidof input_mirror >/dev/null 2>&1 && [ \$i -lt 20 ]; do ")
-            append("sleep 0.1; i=\$((i+1)); done; ")
-            append("pidof input_mirror >/dev/null 2>&1")
-        }
+        val launch =
+            buildString {
+                append("sh $script </dev/null >/dev/null 2>&1 & ")
+                append("i=0; while ! pidof input_mirror >/dev/null 2>&1 && [ \$i -lt 20 ]; do ")
+                append("sleep 0.1; i=\$((i+1)); done; ")
+                append("pidof input_mirror >/dev/null 2>&1")
+            }
         return transact(launch)
     }
 
@@ -181,8 +187,10 @@ internal class PServerShell(
         const val DAEMON_SCRIPT = "pserver_daemon.sh"
         const val STAGING_PREFIX = "rp6dockdoctor_pserver_"
         const val STAGING_SUFFIX = ".out"
+
         /** Longest any one privileged command may run; the slowest real one (BT bounce) takes ~4 s. */
         const val COMMAND_TIMEOUT_S = 20
+
         /** Longest a caller waits behind another in-process call: one full command plus slack. */
         const val LOCK_WAIT_S = COMMAND_TIMEOUT_S + 10L
 
@@ -205,6 +213,7 @@ internal class PServerShell(
 
         // Serializes this process's calls; see the class comment.
         val lock = ReentrantLock()
+
         // Monotonic suffix for per-call read staging files (unique within the process).
         val readSeq = AtomicLong(0)
     }

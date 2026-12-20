@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.Parcel
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import java.lang.reflect.InvocationTargetException
 import java.nio.charset.Charset
 
 /**
@@ -19,6 +21,15 @@ internal interface PServerTransactor {
      * telling apart: "your device doesn't ship this" is plainly wrong on hardware that does.
      */
     val isRegisteredButUnresponsive: Boolean get() = false
+
+    /** [isAvailable], and when it is false, why. */
+    val status: PrivilegedServiceStatus
+        get() =
+            when {
+                isAvailable -> PrivilegedServiceStatus.Available
+                isRegisteredButUnresponsive -> PrivilegedServiceStatus.Unresponsive
+                else -> PrivilegedServiceStatus.Absent
+            }
 
     /** Runs [command] as root; returns its stdout reply, or a failure if the transact didn't land. */
     fun executeAsRoot(command: String): Result<String?>
@@ -43,7 +54,6 @@ internal interface PServerTransactor {
  */
 @SuppressLint("DiscouragedPrivateApi", "PrivateApi")
 internal class PServerExec : PServerTransactor {
-
     // The binder is cached but NOT immortal: if the firmware service restarts, the old IBinder goes
     // dead and every transact would fail forever. [binder] re-resolves a dead/missing handle so the
     // mirror recovers instead of silently failing until the app process is killed.
@@ -58,8 +68,15 @@ internal class PServerExec : PServerTransactor {
     // When the service was last found unresponsive, and how long to trust that before re-probing.
     @Volatile
     private var unresponsiveSinceNs = 0L
+
     @Volatile
     private var reprobeBackoffMs = REPROBE_INITIAL_MS / 2
+
+    // Set once the lookup or a transaction was refused with a SecurityException: the firmware has
+    // the service but will not let this app use it, which needs different advice from a ROM
+    // without it.
+    @Volatile
+    private var accessDenied = false
 
     private val probeLock = Any()
     private val transactLock = Any()
@@ -113,6 +130,35 @@ internal class PServerExec : PServerTransactor {
     override val isRegisteredButUnresponsive: Boolean
         get() = binder() != null && !isAvailable
 
+    /*
+     * A lookup SELinux refuses does not throw: servicemanager logs the denial and returns null, the
+     * same answer as for a ROM without the service. The service list tells those apart when the app
+     * may read it; when it may not, a refused lookup still reads as absent.
+     */
+    override val status: PrivilegedServiceStatus
+        get() =
+            when {
+                binder() == null ->
+                    if (accessDenied ||
+                        isListed
+                    ) {
+                        PrivilegedServiceStatus.AccessDenied
+                    } else {
+                        PrivilegedServiceStatus.Absent
+                    }
+                isAvailable -> PrivilegedServiceStatus.Available
+                accessDenied -> PrivilegedServiceStatus.AccessDenied
+                else -> PrivilegedServiceStatus.Unresponsive
+            }
+
+    private val isListed: Boolean by lazy {
+        runCatching {
+            val serviceManager = Class.forName("android.os.ServiceManager")
+            val names = serviceManager.getDeclaredMethod("listServices").invoke(null) as? Array<*>
+            names?.contains(SERVICE_NAME) == true
+        }.getOrDefault(false)
+    }
+
     private fun binder(): IBinder? {
         val current = cachedBinder
         if (current != null && current.isBinderAlive) {
@@ -126,20 +172,25 @@ internal class PServerExec : PServerTransactor {
         return resolveBinder().also { cachedBinder = it }
     }
 
-    private fun resolveBinder(): IBinder? = runCatching {
-        val serviceManager = Class.forName("android.os.ServiceManager")
-        val getService = serviceManager.getDeclaredMethod("getService", String::class.java)
-        getService.invoke(null, SERVICE_NAME) as? IBinder
-    }.onFailure { AppLog.w("PServerExec", "Could not resolve $SERVICE_NAME", it) }
-        .getOrNull()
+    private fun resolveBinder(): IBinder? =
+        runCatching {
+            val serviceManager = Class.forName("android.os.ServiceManager")
+            val getService = serviceManager.getDeclaredMethod("getService", String::class.java)
+            getService.invoke(null, SERVICE_NAME) as? IBinder
+        }.onFailure {
+            if ((it as? InvocationTargetException)?.targetException is SecurityException) accessDenied = true
+            AppLog.w("PServerExec", "Could not resolve $SERVICE_NAME", it)
+        }.getOrNull()
 
-    /** Runs [command] through PServer as root and returns its stdout, or a failure. */
     // Serialized here, not only in [PServerShell]: the availability probe above calls this directly,
     // outside the shell's lock. Overlapping transactions are served, but every command this
     // process sends assumes the previous one has finished.
-    override fun executeAsRoot(command: String): Result<String?> = synchronized(transactLock) {
-        executeLocked(command)
-    }
+
+    /** Runs [command] through PServer as root and returns its stdout, or a failure. */
+    override fun executeAsRoot(command: String): Result<String?> =
+        synchronized(transactLock) {
+            executeLocked(command)
+        }
 
     private fun executeLocked(command: String): Result<String?> {
         val target = binder() ?: return Result.failure(IllegalStateException("$SERVICE_NAME not available"))
@@ -158,6 +209,7 @@ internal class PServerExec : PServerTransactor {
                 Result.failure(IllegalStateException("$SERVICE_NAME did not handle the exec transaction"))
             }
         } catch (throwable: Throwable) {
+            if (throwable is SecurityException) accessDenied = true
             if (throwable is DeadObjectException) {
                 // Drop the dead handle; isAvailable re-probes on its backoff.
                 cachedBinder = null
@@ -172,7 +224,8 @@ internal class PServerExec : PServerTransactor {
     }
 
     private fun decodeReply(reply: Parcel): String? =
-        reply.createByteArray()
+        reply
+            .createByteArray()
             ?.toString(Charset.defaultCharset())
             ?.trim()
             ?.let { if (it == "null") null else it }

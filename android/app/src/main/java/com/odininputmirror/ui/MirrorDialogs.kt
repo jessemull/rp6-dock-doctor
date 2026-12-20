@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.selectExternalController
 import com.odininputmirror.ui.theme.Palette
 
@@ -40,7 +41,7 @@ import com.odininputmirror.ui.theme.Palette
 // picker for telling the app which pad is the built-in one when it cannot tell.
 
 @Composable
-internal fun UnsupportedDeviceDialog(serviceUnresponsive: Boolean) {
+internal fun UnsupportedDeviceDialog(status: PrivilegedServiceStatus) {
     // No dismiss handler: the mirror cannot run here, so the notice stays put.
     Dialog(onDismissRequest = {}) {
         Column(
@@ -52,19 +53,18 @@ internal fun UnsupportedDeviceDialog(serviceUnresponsive: Boolean) {
                     .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
                     .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
-            Text("Unsupported Device", color = Palette.danger, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            val title =
+                when (status) {
+                    PrivilegedServiceStatus.AccessDenied -> "Access Denied"
+                    PrivilegedServiceStatus.Unresponsive -> "Service Not Responding"
+                    else -> "Unsupported Device"
+                }
+            Text(title, color = Palette.danger, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(12.dp))
+            // "Your device doesn't have it" is plainly wrong on hardware that ships the service, so
+            // each reason gets its own words.
             Text(
-                if (serviceUnresponsive) {
-                    // Some firmware publishes the service while the process behind it is dead.
-                    // Saying "your device doesn't have it" would be plainly wrong on hardware that
-                    // ships it, so this case gets its own wording.
-                    "Your device ships the PServer service controller forwarding needs, but it isn't " +
-                        "responding. This can happen on some firmware versions."
-                } else {
-                    "This app needs the built-in PServer service that ships on handhelds like the AYN " +
-                        "Retroid Pocket 6 (stock PServerBinder). Your device doesn't have it, so controller forwarding can't run here."
-                },
+                status.userMessage(),
                 color = Palette.textSecondary,
                 fontSize = 14.sp,
             )

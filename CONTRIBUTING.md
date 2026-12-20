@@ -53,6 +53,6 @@ Optional: pass `-PforceDock=true` on the Gradle command line to build a debug AP
 
 ## Questions and reviews
 
-Open a [GitHub discussion or issue](https://github.com/jessemull/rp6-dock-doctor/issues) for bugs and device reports. Security issues belong in [SECURITY.md](SECURITY.md), not a public issue.
+Open a [GitHub discussion or issue](https://github.com/jessemull/rp6-dock-doctor/issues) for bugs. For how the app behaves on a particular handheld or firmware build, use the [device report](https://github.com/jessemull/rp6-dock-doctor/issues/new?template=device_report.yml) template; confirmed builds go in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Security issues belong in [SECURITY.md](SECURITY.md), not a public issue.
 
 Maintainers use the review skills under `.cursor/skills/` and `.cursor/review/` for thorough audits; you do not need those to contribute a focused fix.
