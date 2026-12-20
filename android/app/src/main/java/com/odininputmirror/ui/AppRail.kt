@@ -32,9 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Monitor
-import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -61,7 +61,7 @@ enum class RailTab(val label: String, val icon: ImageVector) {
     Gestures("Gestures", Icons.Outlined.Gesture),
     Controllers("Controllers", Icons.Outlined.SportsEsports),
     Extras("Extras", Icons.Outlined.Tune),
-    Emulators("Auto-Restart", Icons.Outlined.RestartAlt),
+    Emulators("Auto-Close", Icons.Outlined.StopCircle),
     Settings("Settings", Icons.Outlined.Settings),
     Help("Help", Icons.AutoMirrored.Outlined.HelpOutline),
 }
