@@ -35,10 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -178,7 +175,7 @@ internal data class HelpBadge(
     val meaning: String,
 )
 
-/** One status heading and a bullet per state: the state's name in its tone color, then what it means. */
+/** One status heading and a bullet per state: the state's name in its tone color, its meaning wrapped below. */
 @Composable
 internal fun HelpBadgeGroup(
     title: String,
@@ -189,24 +186,30 @@ internal fun HelpBadgeGroup(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         badges.forEach { badge ->
-            val toneColor = statusToneColor(badge.tone)
-            Text(
-                buildAnnotatedString {
-                    append("•  ")
-                    withStyle(SpanStyle(color = toneColor, fontWeight = FontWeight.SemiBold)) {
-                        append(badge.label)
-                    }
-                    append(" — ")
-                    append(badge.meaning)
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "•",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.padding(end = 10.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    // Progress states end in an ellipsis on the Dock tab; in a list it reads as cut-off text.
+                    Text(
+                        badge.label.removeSuffix("…"),
+                        color = statusToneColor(badge.tone),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 20.sp,
+                    )
+                    HelpBody(badge.meaning)
+                }
+            }
         }
     }
 }

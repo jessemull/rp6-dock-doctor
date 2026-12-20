@@ -364,10 +364,10 @@
     <string name="notification_starting_controller_forwarding">Starting controller forwarding</string>
     <string name="notification_controller_forwarding_active">Controller forwarding active</string>
     <string name="notification_restarting_controller_forwarding">Restarting controller forwarding</string>
-    <string name="notification_could_not_start_forwarding_reconnect">Could not start forwarding — reconnect the controller or open the app and share a report</string>
-    <string name="notification_forwarding_error_open_the_app">Forwarding error — open the app and share a report</string>
-    <string name="notification_forwarding_is_off_this_build">Forwarding is off: this build\'s daemon does not match the app — reinstall it</string>
-    <string name="notification_forwarding_is_off_settings_are">Forwarding is off: settings are from a newer version — open the app to reset them</string>
+    <string name="notification_could_not_start_forwarding_reconnect">Could not start forwarding. Reconnect the controller or open the app and share a report.</string>
+    <string name="notification_forwarding_error_open_the_app">Forwarding error. Open the app and share a report.</string>
+    <string name="notification_forwarding_is_off_this_build">Forwarding is off: this build\'s daemon does not match the app. Reinstall it.</string>
+    <string name="notification_forwarding_is_off_settings_are">Forwarding is off: settings are from a newer version. Open the app to reset them.</string>
     <string name="toggle_on">On</string>
     <string name="toggle_off">Off</string>
     <string name="controllers_open_pad_list">Choose a controller</string>
