@@ -2,14 +2,14 @@
     <string name="app_name">RP6 Dock Doctor</string>
     <string name="mirror_on_notice">RP6 Dock Doctor activated</string>
     <string name="mirror_off_notice">RP6 Dock Doctor deactivated</string>
-    <string name="mode_tv_pad">TV controller</string>
-    <string name="mode_handheld">Handheld</string>
+    <string name="mode_tv_pad">External controller</string>
+    <string name="mode_handheld">Built-in controller</string>
     <string name="mode_pending">Waiting for controller</string>
     <string name="qs_tile_label">RP6 Dock Doctor</string>
     <string name="tile_master_off">RP6 Dock Doctor is off</string>
     <string name="tile_controllers_unreadable">Could not read controllers. Open the app.</string>
     <string name="bluetooth_connect_denied">Bluetooth permission was denied. Grant it in system settings so controllers can reconnect after a reboot.</string>
-    <string name="notif_action_tv_pad">Use TV controller</string>
-    <string name="notif_action_handheld">Use handheld</string>
+    <string name="notif_action_tv_pad">Use external controller</string>
+    <string name="notif_action_handheld">Use built-in controller</string>
     <string name="no_pad_while_docked">External display connected, but no controller yet. Staying on built-in controls.</string>
 </resources>

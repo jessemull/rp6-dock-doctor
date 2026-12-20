@@ -396,7 +396,7 @@ class InputMirrorSupervisorService : Service() {
                 publishSnapshot(settings, dockActive, allDevices, mirrorRunning, currentPadMode)
                 logChanges(dockActive, allDevices, dockActive || MirrorStateStore.uiVisible)
 
-                // Keep manualModeOverride across undock so TV Pad Mode can be set ahead of time.
+                // Keep manualModeOverride across undock so the controller choice can be set ahead of time.
                 var activeSettings = settings
 
                 val toggleMode = modeToggleRequested.getAndSet(false)

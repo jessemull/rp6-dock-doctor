@@ -270,9 +270,9 @@ private fun ForwardingTopic() {
             "Map those devices once in each emulator that you use for multiplayer.",
     )
     HelpBody(
-        "TV Controller Mode chooses the layout while the picture is on the TV. " +
-            "On uses the external pad. Off leaves the handheld buttons in control while the picture stays on the TV. " +
-            "The same choice is on the status notification and the Quick Settings tile.",
+        "Use Built-In Controller While Docked keeps the picture on the TV but lets you play with the Retroid's own " +
+            "buttons and sticks instead of your external controller. " +
+            "The same switch is on the status notification and the Quick Settings tile.",
     )
     HelpBody(
         "Map each emulator once to Retroid Pocket Controller for Player 1. " +
@@ -299,7 +299,8 @@ private fun DockSettingsTopic() {
     HelpSetting(
         "Dock Status",
         "Display shows Docked or Undocked. Forwarding shows On, Off, Starting, Scanning, or Standby. " +
-            "Controllers shows Ready, Need Built-In, or Need External. The line under the heading names the next thing to fix.",
+            "Controllers shows Controller Connected, Connecting, No Built-In Controller Detected, or " +
+            "No External Controller Detected. The line under the heading names the next thing to fix.",
     )
     HelpSetting(
         "Enable RP6 Dock Doctor",
@@ -311,9 +312,9 @@ private fun DockSettingsTopic() {
             "Turn it off if you want to dock and keep the handheld in charge until you start forwarding yourself.",
     )
     HelpSetting(
-        "TV Controller Mode",
-        "On uses the external pad while docked. Off keeps the handheld buttons while the picture is on the TV. " +
-            "The choice stays set after you undock, so you can pick it before the next dock.",
+        "Use Built-In Controller While Docked",
+        "On plays with the Retroid's own buttons and sticks while the picture is on the TV. Off uses your external " +
+            "controller. The choice stays set after you undock, so you can pick it before the next dock.",
     )
 }
 
@@ -503,8 +504,9 @@ private fun TasksTopic() {
         "Turn on Select + Start Exit in Gestures. Hold Select and Start for 3 seconds.",
     )
     HelpSetting(
-        "Use the Handheld Buttons on the TV",
-        "Turn off TV Controller Mode on Dock, on the notification, or on the Quick Settings tile.",
+        "Use the Built-In Controller on the TV",
+        "Turn on Use Built-In Controller While Docked on Dock, or choose Use built-in controller on the notification " +
+            "or the Quick Settings tile.",
     )
     HelpSetting(
         "Fix a Pad Whose Buttons Are Wrong",

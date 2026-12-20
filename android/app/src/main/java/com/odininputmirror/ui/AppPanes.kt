@@ -153,11 +153,13 @@ internal fun DockPane(
             onCheckedChange = onAutoMirror,
         )
         SettingRow(
-            title = "TV Controller Mode",
-            description = "On uses the TV layout when docked. Off keeps handheld.",
-            checked = preferTv,
+            title = "Use Built-In Controller While Docked",
+            description = "Play on the TV with the Retroid's own buttons and sticks instead of your external " +
+                "controller. Also on the notification and Quick Settings tile.",
+            checked = !preferTv,
             enabled = dockPad.masterEnabled && !mirror.busy,
-            onCheckedChange = { wantTv ->
+            onCheckedChange = { wantBuiltIn ->
+                val wantTv = !wantBuiltIn
                 if (wantTv != preferTv) onTvPadMode(wantTv)
             },
         )

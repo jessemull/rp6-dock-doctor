@@ -119,7 +119,7 @@
     {
       "type": "notify",
       "title": "RP6 Dock Doctor",
-      "text": "TV controller mode — forwarding external controllers to the built-in pad."
+      "text": "Using your external controller — forwarding it to the built-in controller."
     }
   ],
   "undockHooks": [

@@ -5,7 +5,7 @@
 Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL-2.0), extended for RP6 with:
 
 - Auto swap when an external display connects / disconnects
-- Manual TV-pad / Handheld toggle (notification, Quick Settings tile, and Dock tab)
+- Quick switch between the built-in and external controller while docked (notification, Quick Settings tile, and Dock tab)
 - Players 1–4 (P1 forwarded to the built-in pad; P2–P4 as stable virtual pads)
 - Rumble on the daemon control fifo is a stub (parsed and logged; no `EV_FF` upload). The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
 - Allowlisted emulator restart hooks and optional Retroid system extras
