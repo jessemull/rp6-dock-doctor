@@ -10,8 +10,11 @@ Android multi-module project under `android/`:
 - **`:app`** — Compose UI, the foreground supervisor service, the boot receiver
 - **`:data`** — repositories, the privileged shell (`PServerShell`/`PServerExec`), device resolution
 - **`:domain`** — pure Kotlin use cases, models, interfaces
+- **`:protocol`** — pure Kotlin app ↔ daemon contract (flags, config, heartbeat, control commands,
+  hidden-state), pinned by golden files the native tests also read
 
-Dependency direction is `app -> data -> domain`.
+Dependency direction is `app -> data -> domain`, with `data -> protocol`. `:domain` and `:protocol`
+depend on nothing else in the project.
 
 The rail rewrite left large Compose files: `AppPanes.kt`, `ControllersScreen.kt`, and
 `SetupWizardScreen.kt`. Slot labels and Controllers name backfill live in pure helpers so they
@@ -323,8 +326,8 @@ The daemon is one binary split across a few translation units — `input_mirror.
 loop and its handlers, `multi_pad.c` the P2–P4 virtual Dock Pads, `config.c` the live configuration
 and control fifo, `hide_nodes.c` the hide/restore/heal of `/dev/input` entries, `mapping.c` the
 per-controller remapping, `capture.c` the wizard's capture step and monitor echo, `mouse.c` the
-virtual pointer (uinput identity `0x2323:0x0001`), and `evdev.c` the few write primitives the rest
-share. The build script compiles every `.c` in that directory, so adding a module means dropping a
+virtual pointer (uinput identity `0x2323:0x0001`), `log_trim.c` the in-place trim that keeps the
+daemon's log bounded within one session, and `evdev.c` the few write primitives the rest share. The build script compiles every `.c` in that directory, so adding a module means dropping a
 file in rather than editing the script.
 
 It builds with `-Werror` and the usual hardening for something that runs as root
@@ -332,13 +335,14 @@ It builds with `-Werror` and the usual hardening for something that runs as root
 the artifact is committed rather than built by CI, a warning that nobody's local build surfaces would
 otherwise ship unnoticed — `-Werror` is what makes the build itself the thing that refuses.
 
-`scripts/build-input-mirror.ps1` records the binary's SHA-256 beside it
+`scripts/build-input-mirror.sh` / `.ps1` record the binary's SHA-256 beside it
 (`input_mirror.sha256`) and a content-only digest of all `native/*.c` / `*.h`
 (`input_mirror.sources.sha256`, sorted per-file hashes with no paths so checkouts agree across OSes).
-`scripts/check-input-mirror-sync.ps1` verifies the committed binary matches `input_mirror.sha256` and
-that the native tree matches `input_mirror.sources.sha256` when present (otherwise it falls back to
-mtime-vs-binary). The tracked `pre-commit` hook (install once with `scripts/install-hooks.ps1`) refuses
-a commit that touches `native/*.c` without staging the rebuilt binary and refreshed hash files. That
+`scripts/check-input-mirror-sync.sh` / `.ps1` verify the committed binary matches `input_mirror.sha256` and
+that the native tree matches `input_mirror.sources.sha256` when present (otherwise they fall back to
+mtime-vs-binary). The tracked `pre-commit` hook (install once with `scripts/install-hooks.sh` or `.ps1`)
+runs `spotlessCheck` when it finds a JDK, and refuses a commit that touches `native/*.c` / `*.h` without
+staging the rebuilt binary and refreshed hash files. That
 trio is as close to CI as a project needing a handheld to test can get.
 
 It targets `arm64-v8a` and drops the result into

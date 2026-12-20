@@ -2,7 +2,7 @@
 name: load-context
 description: >-
   Load end-to-end context for RP6 Dock Doctor before any work: the docs, the
-  review standard, the build and scripts, the manifest, all three Gradle
+  review standard, the build and scripts, the manifest, all four Gradle
   modules, and the C daemon, then report what was read and any doc/code
   contradictions. Use at the start of a session, before a review, or when the
   user says load context or get up to speed.
@@ -25,7 +25,7 @@ Read the whole project before working on it. Agents that skip context make avoid
 1. `README.md`
 2. `docs/TECHNICAL.md`
 3. `docs/PACKS.md`
-4. Every other file in `docs/` (`ls -R docs`), including `docs/evdev/`
+4. Every other file in `docs/` (`ls -R docs`), including `docs/schemas/`
 5. `android/app/src/main/assets/input_mirror/README.txt`
 6. `third-party/*/NOTICE.md`
 
@@ -45,9 +45,9 @@ The `name` and `description` of every skill in `.cursor/skills/*/SKILL.md`. Read
 
 `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/res/xml/`, then every Kotlin file under `android/app/src/main/java/`, then `android/app/src/test/` Kotlin.
 
-## 6. Data and domain modules
+## 6. Data, domain, and protocol modules
 
-Every file under `android/data/src/main/` and `android/domain/src/main/`, then their tests. Start with `InputMirrorGraph.kt`, `MirrorShell`, `PServerExec.kt`, `PServerShell.kt`, `PrivilegedHookShell.kt`, and `RootMirrorProcessRepository.kt`.
+Every file under `android/data/src/main/`, `android/domain/src/main/`, and `android/protocol/src/main/`, then their tests (including the protocol golden files). Start with `InputMirrorGraph.kt`, `MirrorShell`, `PServerExec.kt`, `PServerShell.kt`, `PrivilegedHookShell.kt`, and `RootMirrorProcessRepository.kt`.
 
 ## 7. The C daemon
 

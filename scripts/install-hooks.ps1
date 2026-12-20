@@ -13,7 +13,7 @@ try {
         throw "git config failed with exit code $LASTEXITCODE"
     }
     Write-Host "core.hooksPath -> scripts/hooks"
-    Write-Host "Installed: pre-commit (refuses FORCE_DOCK_MODE_FOR_DEV left on, and a native source change without its rebuilt binary)"
+    Write-Host "Hooks: pre-commit (spotlessCheck + daemon binary / FORCE_DOCK guards)"
 } finally {
     Pop-Location
 }

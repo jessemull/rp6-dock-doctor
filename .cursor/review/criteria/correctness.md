@@ -13,7 +13,7 @@ The supervisor and the daemon are state machines (docked/undocked, starting/runn
 ## Criteria
 
 - **COR-01** (MUST) Conditions are correct: comparison direction, negation, `&&`/`||`/`?:` precedence, and no flipped literals. Verify: re-derive each changed condition from the intended behavior.
-- **COR-02** (MUST) Boundaries are handled: zero, one, and more than four external pads; an empty device list; P1 present with no extras; twin devices with the same vendor and product (`docs/evdev/odin-8bitdo-2c-twin.txt`). Verify: walk each loop and slot assignment with those inputs.
+- **COR-02** (MUST) Boundaries are handled: zero, one, and more than four external pads; an empty device list; P1 present with no extras; twin devices with the same vendor and product (the RP6 cases in `AndroidInputDeviceRepositoryTest.kt`). Verify: walk each loop and slot assignment with those inputs.
 - **COR-03** (MUST) Absent and invalid values are handled where they occur: null `stableId` or `uniq`, unreadable files, blank PServer output (it returns only the first line and no exit code), malformed pack JSON, a stale heartbeat. Verify: trace each value to its source.
 - **COR-04** (SHOULD) Time logic is correct: units match (ms vs s), `elapsedRealtime` vs wall clock across reboots, the 5 s heartbeat staleness, boot grace, `MIN_INTERVAL_MS`, and capture timeouts agree with each other. Verify: read every duration constant and clock call in scope.
 - **COR-05** (MUST) Control flow is intended: early returns and removed branches do not strand a hidden node, a running daemon, or a half-applied setting. Verify: trace every exit of each changed function and the state it leaves.
