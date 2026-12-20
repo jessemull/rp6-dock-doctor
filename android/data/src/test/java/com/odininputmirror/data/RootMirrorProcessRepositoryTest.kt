@@ -7,17 +7,17 @@ import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
-import java.io.ByteArrayInputStream
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.File
 
 class RootMirrorProcessRepositoryTest {
     @get:Rule
@@ -36,14 +36,15 @@ class RootMirrorProcessRepositoryTest {
         settings = FakeSettingsRepository()
         shell = RecordingShell()
         procRoot = temp.newFolder("proc")
-        repository = RootMirrorProcessRepository(
-            mirrorSettingsRepository = settings,
-            files = files,
-            shell = shell,
-            nowMillis = { now },
-            monoNow = { now },
-            procRoot = procRoot,
-        )
+        repository =
+            RootMirrorProcessRepository(
+                mirrorSettingsRepository = settings,
+                files = files,
+                shell = shell,
+                nowMillis = { now },
+                monoNow = { now },
+                procRoot = procRoot,
+            )
     }
 
     @Test
@@ -51,14 +52,15 @@ class RootMirrorProcessRepositoryTest {
         val dir = temp.newFolder("binary-check")
         val installedFiles = InputMirrorFiles(dir) { ByteArrayInputStream(FAKE_BINARY) }
         installedFiles.ensureBinaryInstalled()
-        val broken = RootMirrorProcessRepository(
-            mirrorSettingsRepository = settings,
-            files = InputMirrorFiles(dir) { error("asset unavailable") },
-            shell = shell,
-            nowMillis = { now },
-            monoNow = { now },
-            procRoot = procRoot,
-        )
+        val broken =
+            RootMirrorProcessRepository(
+                mirrorSettingsRepository = settings,
+                files = InputMirrorFiles(dir) { error("asset unavailable") },
+                shell = shell,
+                nowMillis = { now },
+                monoNow = { now },
+                procRoot = procRoot,
+            )
         assertFalse(broken.isRunningBinaryCurrent())
     }
 
@@ -172,19 +174,20 @@ class RootMirrorProcessRepositoryTest {
                 target = "/dev/input/event2",
                 homeAsBack = false,
                 comboHoldKillApp = false,
-                extraPads = listOf(
-                    com.odininputmirror.domain.model.ExtraPadSlot(
-                        slot = 2,
-                        source = "/dev/input/event10",
-                        hideNodes = listOf("/dev/input/event11"),
+                extraPads =
+                    listOf(
+                        com.odininputmirror.domain.model.ExtraPadSlot(
+                            slot = 2,
+                            source = "/dev/input/event10",
+                            hideNodes = listOf("/dev/input/event11"),
+                        ),
                     ),
-                ),
             ),
         )
 
         val command = shell.launchedDaemons.single()
-        assertTrue(command.contains(" --extra-source '/dev/input/event10' --slot 2"))
-        assertTrue(command.contains(" --extra-hide-node '/dev/input/event11'"))
+        assertTrue(command.contains(" '--extra-source' '/dev/input/event10' '--slot' '2'"))
+        assertTrue(command.contains(" '--extra-hide-node' '/dev/input/event11'"))
     }
 
     @Test
@@ -196,7 +199,7 @@ class RootMirrorProcessRepositoryTest {
                 homeAsBack = true,
                 comboHoldKillApp = true,
                 virtualMouse = true,
-            )
+            ),
         )
 
         val binary = File(File(files.pidFile.parentFile, "bin"), "input_mirror")
@@ -210,14 +213,14 @@ class RootMirrorProcessRepositoryTest {
 
         val command = shell.launchedDaemons.single()
         assertTrue(command.contains("'/dev/input/event9' '/dev/input/event2'"))
-        assertTrue(command.contains(" --home-as-back"))
-        assertTrue(command.contains(" --combo-hold-kill-app"))
-        assertTrue(command.contains(" --virtual-mouse"))
-        assertTrue(command.contains("--pid-file '${files.pidFile.absolutePath}'"))
-        assertTrue(command.contains("--heartbeat-file '${files.heartbeatFile.absolutePath}'"))
-        assertTrue(command.contains("--hidden-state-file '${files.hiddenStateFile.absolutePath}'"))
-        assertTrue(command.contains("--config-file '${files.configFile.absolutePath}'"))
-        assertTrue(command.contains("--control-fifo '${files.controlFifo.absolutePath}'"))
+        assertTrue(command.contains(" '--home-as-back'"))
+        assertTrue(command.contains(" '--combo-hold-kill-app'"))
+        assertTrue(command.contains(" '--virtual-mouse'"))
+        assertTrue(command.contains("'--pid-file' '${files.pidFile.absolutePath}'"))
+        assertTrue(command.contains("'--heartbeat-file' '${files.heartbeatFile.absolutePath}'"))
+        assertTrue(command.contains("'--hidden-state-file' '${files.hiddenStateFile.absolutePath}'"))
+        assertTrue(command.contains("'--config-file' '${files.configFile.absolutePath}'"))
+        assertTrue(command.contains("'--control-fifo' '${files.controlFifo.absolutePath}'"))
     }
 
     @Test
@@ -230,7 +233,7 @@ class RootMirrorProcessRepositoryTest {
                 comboHoldKillApp = false,
                 virtualMouse = true,
                 configGeneration = 3L,
-            )
+            ),
         )
 
         val config = files.configFile.readText()
@@ -256,7 +259,7 @@ class RootMirrorProcessRepositoryTest {
                 homeAsBack = false,
                 comboHoldKillApp = false,
                 configGeneration = 7L,
-            )
+            ),
         )
 
         val config = files.configFile.readText()
@@ -279,15 +282,16 @@ class RootMirrorProcessRepositoryTest {
                 target = "/dev/input/event2",
                 homeAsBack = false,
                 comboHoldKillApp = false,
-            )
+            ),
         )
 
         val guard = shell.reads.single()
         assertTrue("clear/busy guard missing: $guard", guard.contains("echo CLEAR") || guard.contains("echo BUSY"))
         assertTrue(shell.executed.any { it.contains("pidof input_mirror") && it.contains("kill") })
-        val clear = shell.executed.single {
-            it.startsWith("rm -f ") && it.contains(files.pidFile.absolutePath)
-        }
+        val clear =
+            shell.executed.single {
+                it.startsWith("rm -f ") && it.contains(files.pidFile.absolutePath)
+            }
         assertTrue(clear.contains(files.heartbeatFile.absolutePath))
         assertTrue(shell.launchedDaemons.single().contains("nice -n -20"))
     }
@@ -368,7 +372,7 @@ class RootMirrorProcessRepositoryTest {
                     target = "/dev/input/event2",
                     homeAsBack = false,
                     comboHoldKillApp = false,
-                )
+                ),
             )
         }
 
@@ -381,20 +385,25 @@ class RootMirrorProcessRepositoryTest {
     @Test
     fun applyLiveSettingsRewritesTheConfigAndAsksForAReload() {
         var poked: File? = null
-        val reloading = RootMirrorProcessRepository(
-            mirrorSettingsRepository = settings,
-            files = files,
-            shell = shell,
-            nowMillis = { now },
-            monoNow = { now },
-            procRoot = procRoot,
-            sendCommand = { fifo, _ -> poked = fifo; true },
-        )
+        val reloading =
+            RootMirrorProcessRepository(
+                mirrorSettingsRepository = settings,
+                files = files,
+                shell = shell,
+                nowMillis = { now },
+                monoNow = { now },
+                procRoot = procRoot,
+                sendCommand = { fifo, _ ->
+                    poked = fifo
+                    true
+                },
+            )
 
-        val delivered = reloading.applyLiveSettings(
-            MirrorSettings(configGeneration = 9L, homeAsBack = true, virtualMouse = false),
-            ControllerMapping(listOf(Binding(ControlRef.button(304), ControlRef.button(307)))),
-        )
+        val delivered =
+            reloading.applyLiveSettings(
+                MirrorSettings(configGeneration = 9L, homeAsBack = true, virtualMouse = false),
+                ControllerMapping(listOf(Binding(ControlRef.button(304), ControlRef.button(307)))),
+            )
 
         assertTrue(delivered)
         assertEquals(files.controlFifo, poked)
@@ -449,8 +458,8 @@ class RootMirrorProcessRepositoryTest {
 
         val command = shell.executed.single()
         assertTrue(command.startsWith(ownDaemonPids(files.installedBinary) + "; [ -n \"\$pids\" ] && exit 0; "))
-        assertTrue(command.contains(" --heal "))
-        assertTrue(command.contains("--hidden-state-file '${files.hiddenStateFile.absolutePath}'"))
+        assertTrue(command.contains(" '--heal' "))
+        assertTrue(command.contains("'--hidden-state-file' '${files.hiddenStateFile.absolutePath}'"))
     }
 
     @Test
@@ -485,12 +494,12 @@ class RootMirrorProcessRepositoryTest {
                 homeAsBack = false,
                 comboHoldKillApp = false,
                 hideNodes = listOf("/dev/input/event10", "/dev/input/event11"),
-            )
+            ),
         )
 
         val command = shell.launchedDaemons.single()
-        assertTrue(command.contains("--hide-node '/dev/input/event10'"))
-        assertTrue(command.contains("--hide-node '/dev/input/event11'"))
+        assertTrue(command.contains("'--hide-node' '/dev/input/event10'"))
+        assertTrue(command.contains("'--hide-node' '/dev/input/event11'"))
     }
 
     @Test
@@ -501,7 +510,7 @@ class RootMirrorProcessRepositoryTest {
                 target = "/dev/input/event2",
                 homeAsBack = false,
                 comboHoldKillApp = false,
-            )
+            ),
         )
 
         assertFalse(shell.launchedDaemons.single().contains("--hide-node"))
@@ -517,10 +526,10 @@ class RootMirrorProcessRepositoryTest {
                 homeAsBack = false,
                 comboHoldKillApp = false,
                 nintendoLayout = true,
-            )
+            ),
         )
 
-        assertTrue(shell.launchedDaemons.single().contains(" --nintendo-layout"))
+        assertTrue(shell.launchedDaemons.single().contains(" '--nintendo-layout'"))
     }
 
     @Test
@@ -534,7 +543,7 @@ class RootMirrorProcessRepositoryTest {
                     target = "/dev/input/event2",
                     homeAsBack = false,
                     comboHoldKillApp = false,
-                )
+                ),
             )
         }
     }
@@ -570,7 +579,10 @@ class RootMirrorProcessRepositoryTest {
         files.heartbeatFile.setLastModified(now - ageMs)
     }
 
-    private fun writeProcStat(pid: Int, state: String) {
+    private fun writeProcStat(
+        pid: Int,
+        state: String,
+    ) {
         val procDir = File(procRoot, pid.toString())
         procDir.mkdirs()
         File(procDir, "stat").writeText("$pid (input_mirror) $state 1 $pid $pid 0 -1\n")
@@ -602,15 +614,19 @@ private class FakeSettingsRepository(
         state = state.copy(configGeneration = state.configGeneration + 1)
     }
 
-    override fun saveStarted(request: MirrorStartRequest, startedAt: Long) {
-        state = state.copy(
-            source = request.source,
-            target = request.target,
-            sourceGuid = request.sourceGuid,
-            targetGuid = request.targetGuid,
-            expectedRunning = true,
-            startedAt = startedAt,
-        )
+    override fun saveStarted(
+        request: MirrorStartRequest,
+        startedAt: Long,
+    ) {
+        state =
+            state.copy(
+                source = request.source,
+                target = request.target,
+                sourceGuid = request.sourceGuid,
+                targetGuid = request.targetGuid,
+                expectedRunning = true,
+                startedAt = startedAt,
+            )
     }
 
     override fun setExpectedRunning(expectedRunning: Boolean) {
@@ -637,47 +653,71 @@ private class FakeSettingsRepository(
         state = state.copy(manualInternalGuid = guid)
     }
 
-    override fun setManualExternalController(guid: String?, name: String?, id: String?) {
+    override fun setManualExternalController(
+        guid: String?,
+        name: String?,
+        id: String?,
+    ) {
         state = state.copy(manualExternalGuid = guid, manualExternalName = name, manualExternalId = id)
     }
 
-    override fun setControllerSlotIds(ids: List<String>, names: List<String>?) {
-        val slots = com.odininputmirror.domain.model.ControllerSlots.normalize(ids)
-        val slotNames = if (names != null) {
-            com.odininputmirror.domain.model.ControllerSlots.normalize(names).mapIndexed { index, label ->
-                if (slots[index].isBlank()) "" else label
+    override fun setControllerSlotIds(
+        ids: List<String>,
+        names: List<String>?,
+    ) {
+        val slots =
+            com.odininputmirror.domain.model.ControllerSlots
+                .normalize(ids)
+        val slotNames =
+            if (names != null) {
+                com.odininputmirror.domain.model.ControllerSlots.normalize(names).mapIndexed { index, label ->
+                    if (slots[index].isBlank()) "" else label
+                }
+            } else {
+                com.odininputmirror.domain.model.ControllerSlots.alignNames(
+                    state.controllerSlotIds,
+                    state.controllerSlotNames,
+                    slots,
+                )
             }
-        } else {
-            com.odininputmirror.domain.model.ControllerSlots.alignNames(
-                state.controllerSlotIds,
-                state.controllerSlotNames,
-                slots,
+        val playerOne =
+            com.odininputmirror.domain.model.ControllerSlots
+                .playerOneId(slots)
+        state =
+            state.copy(
+                controllerSlotIds = slots,
+                controllerSlotNames = slotNames,
+                favoriteExternalId = playerOne,
+                favoriteExternalName = slotNames.getOrNull(0)?.takeIf { playerOne != null && it.isNotBlank() },
+                padPriorityIds =
+                    com.odininputmirror.domain.model.ControllerSlots
+                        .extraIds(slots)
+                        .filter { it.isNotBlank() },
+                manualExternalGuid =
+                    if (com.odininputmirror.domain.model.ControllerSlots
+                            .isConfigured(slots)
+                    ) {
+                        null
+                    } else {
+                        state.manualExternalGuid
+                    },
+                manualExternalName =
+                    if (com.odininputmirror.domain.model.ControllerSlots
+                            .isConfigured(slots)
+                    ) {
+                        null
+                    } else {
+                        state.manualExternalName
+                    },
+                manualExternalId =
+                    if (com.odininputmirror.domain.model.ControllerSlots
+                            .isConfigured(slots)
+                    ) {
+                        null
+                    } else {
+                        state.manualExternalId
+                    },
             )
-        }
-        val playerOne = com.odininputmirror.domain.model.ControllerSlots.playerOneId(slots)
-        state = state.copy(
-            controllerSlotIds = slots,
-            controllerSlotNames = slotNames,
-            favoriteExternalId = playerOne,
-            favoriteExternalName = slotNames.getOrNull(0)?.takeIf { playerOne != null && it.isNotBlank() },
-            padPriorityIds = com.odininputmirror.domain.model.ControllerSlots.extraIds(slots)
-                .filter { it.isNotBlank() },
-            manualExternalGuid = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
-                null
-            } else {
-                state.manualExternalGuid
-            },
-            manualExternalName = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
-                null
-            } else {
-                state.manualExternalName
-            },
-            manualExternalId = if (com.odininputmirror.domain.model.ControllerSlots.isConfigured(slots)) {
-                null
-            } else {
-                state.manualExternalId
-            },
-        )
     }
 
     override fun setMasterEnabled(enabled: Boolean) {

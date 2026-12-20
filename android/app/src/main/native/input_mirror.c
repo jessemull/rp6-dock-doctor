@@ -38,11 +38,38 @@ static const int LOG_TRIM_EVERY_BEATS = 60;
 
 #define MAX_EXTRA_SOURCE_ARGS 3
 
+// The app ↔ daemon contract this build speaks. PROTOCOL_VERSION in android/protocol must match;
+// the golden files both test suites read are what hold the two to it.
+#define INPUT_MIRROR_PROTOCOL_VERSION 2
+
+// Exit status for a command line this build does not understand (DAEMON_EXIT_USAGE in the app).
+#define EXIT_USAGE 2
+
 struct extra_source_arg {
     char path[256];
     int slot;
     const char *hide_paths[MAX_HIDE_NODES];
     int hide_count;
+};
+
+struct daemon_args {
+    int heal;
+    const char *source_path;
+    const char *target_path;
+    const char *pid_file_path;
+    const char *heartbeat_file_path;
+    const char *hidden_state_path;
+    const char *config_path;
+    const char *control_fifo_path;
+    const char *capture_file_path;
+    int home_as_back;
+    int combo_hold_kill_app;
+    int virtual_mouse;
+    int nintendo_layout;
+    const char *hide_paths[MAX_HIDE_NODES];
+    int hide_count;
+    struct extra_source_arg extra_sources[MAX_EXTRA_SOURCE_ARGS];
+    int extra_source_count;
 };
 
 struct hide_persist_ctx {
@@ -430,6 +457,15 @@ struct mirror_state {
     int abs_neutral[ABS_CNT];
 };
 
+#define HEARTBEAT_MAX_BYTES 64
+
+// Line 1 stays exactly the timestamp: the app judges liveness by the file's mtime and
+// non-emptiness, and nothing after it may disturb that. Line 2 carries the generation of the config
+// actually in force, which is how a reload is acknowledged.
+static int format_heartbeat(char *out, size_t size, long long timestamp_ms, long long generation) {
+    return snprintf(out, size, "%lld\ngeneration %lld\n", timestamp_ms, generation);
+}
+
 // Stamp the heartbeat by rewriting the held-open file in place. The watchdog on the app side only
 // checks that the file is non-empty and its mtime is recent, and a write updates mtime — so this is
 // equivalent to the old rewrite-from-scratch, minus an open/close pair per second. A write failure
@@ -482,11 +518,8 @@ static void write_heartbeat(struct mirror_state *s) {
         }
     }
 
-    // Line 1 stays exactly the timestamp: the app judges liveness by this file's mtime and
-    // non-emptiness, and nothing appended below may disturb that. Line 2 carries the generation of
-    // the config actually in force, which is how a reload is acknowledged.
-    char stamp[64];
-    int length = snprintf(stamp, sizeof(stamp), "%lld\ngeneration %lld\n", now_ms(), s->config_generation);
+    char stamp[HEARTBEAT_MAX_BYTES];
+    int length = format_heartbeat(stamp, sizeof(stamp), now_ms(), s->config_generation);
     if (length <= 0 || (size_t)length >= sizeof(stamp)) {
         return;
     }
@@ -959,165 +992,154 @@ static void close_failed_start(struct mirror_state *s) {
     }
 }
 
-int main(int argc, char **argv) {
-    // Heal mode (no mirroring): restore nodes a crashed session left hidden, then exit. Invoked as
-    // `input_mirror --heal --hidden-state-file PATH`. Detected up front so the source/target
-    // positional args aren't required.
-    {
-        int heal = 0;
-        const char *state = NULL;
+static void print_usage(FILE *out, const char *program) {
+    fprintf(out,
+            "Usage: %s /dev/input/eventSOURCE /dev/input/eventTARGET [--home-as-back] [--combo-hold-kill-app] "
+            "[--virtual-mouse] [--nintendo-layout] [--hide-node PATH]... "
+            "[--extra-source PATH --slot N [--extra-hide-node PATH]...]... "
+            "[--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--capture-file PATH] "
+            "[--pid-file PATH] [--heartbeat-file PATH]\n"
+            "       %s --heal --hidden-state-file PATH\n",
+            program, program);
+}
+
+// The option at argv[*index] when it is `name` and has a value after it; advances past the value.
+static const char *option_value(int argc, char **argv, int *index, const char *name) {
+    if (strcmp(argv[*index], name) != 0 || *index + 1 >= argc) {
+        return NULL;
+    }
+    *index += 1;
+    return argv[*index];
+}
+
+/*
+ * Read the command line into `out`. -1 for anything this build does not understand, including an
+ * unknown option: skipping one would run the daemon without something the app asked for, and the
+ * app only ever sends options of the protocol version it ships the daemon for.
+ *
+ * Over-capacity repeats (a ninth --hide-node, a fourth --extra-source) are dropped, not refused, and
+ * a bad --slot only disables its own extra: neither is worth losing Player 1 over.
+ */
+static int parse_args(int argc, char **argv, struct daemon_args *out) {
+    memset(out, 0, sizeof(*out));
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--heal") == 0) {
+            out->heal = 1;
+        }
+    }
+    if (out->heal) {
         for (int i = 1; i < argc; i++) {
+            const char *value = NULL;
             if (strcmp(argv[i], "--heal") == 0) {
-                heal = 1;
-            } else if (strcmp(argv[i], "--hidden-state-file") == 0 && i + 1 < argc) {
-                state = argv[++i];
+                continue;
             }
+            if ((value = option_value(argc, argv, &i, "--hidden-state-file")) != NULL) {
+                out->hidden_state_path = value;
+                continue;
+            }
+            fprintf(stderr, "Unknown argument: %s\n", argv[i]);
+            return -1;
         }
-        if (heal) {
-            // A heal takes milliseconds, but its middle — a node staged outside /dev/input and not yet
-            // linked in — must not be cut short: the app stops every input_mirror by name, a heal
-            // included. Ignoring the polite signals lets it finish; SIGKILL still ends it.
-            signal(SIGTERM, SIG_IGN);
-            signal(SIGINT, SIG_IGN);
-            signal(SIGHUP, SIG_IGN);
-            restore_from_state_file(state);
-            return EXIT_SUCCESS;
-        }
+        return out->hidden_state_path != NULL ? 0 : -1;
     }
 
-    if (argc < 3) {
-        fprintf(stderr,
-                "Usage: %s /dev/input/eventSOURCE /dev/input/eventTARGET [--home-as-back] [--combo-hold-kill-app] "
-                "[--virtual-mouse] [--nintendo-layout] [--hide-node PATH]... "
-                "[--extra-source PATH --slot N [--extra-hide-node PATH]...]... "
-                "[--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--capture-file PATH] "
-                "[--pid-file PATH] [--heartbeat-file PATH]\n"
-                "       %s --heal --hidden-state-file PATH\n",
-                argv[0], argv[0]);
-        return EXIT_FAILURE;
+    if (argc < 3 || argv[1][0] == '-' || argv[2][0] == '-') {
+        return -1;
     }
-
-    const char *source_path = argv[1];
-    const char *target_path = argv[2];
-    const char *pid_file_path = NULL;
-    const char *heartbeat_file_path = NULL;
-    const char *hidden_state_path = NULL;
-    const char *config_path = NULL;
-    const char *control_fifo_path = NULL;
-    const char *capture_file_path = NULL;
-    int home_as_back = 0;
-    int combo_hold_kill_app = 0;
-    int virtual_mouse = 0;
-    int nintendo_layout = 0;
-    const char *hide_paths[MAX_HIDE_NODES];
-    int hide_count = 0;
-    struct extra_source_arg extra_sources[MAX_EXTRA_SOURCE_ARGS];
-    int extra_source_count = 0;
-    memset(extra_sources, 0, sizeof(extra_sources));
+    out->source_path = argv[1];
+    out->target_path = argv[2];
 
     for (int index = 3; index < argc; index++) {
+        const char *value = NULL;
         if (strcmp(argv[index], "--home-as-back") == 0) {
-            home_as_back = 1;
-            continue;
-        }
-
-        if (strcmp(argv[index], "--hidden-state-file") == 0 && index + 1 < argc) {
-            hidden_state_path = argv[++index];
-            continue;
-        }
-
-        if (strcmp(argv[index], "--hide-node") == 0 && index + 1 < argc) {
-            if (hide_count < MAX_HIDE_NODES) {
-                hide_paths[hide_count++] = argv[++index];
-            } else {
-                index++;  // drop the value; capacity reached
+            out->home_as_back = 1;
+        } else if (strcmp(argv[index], "--combo-hold-kill-app") == 0) {
+            out->combo_hold_kill_app = 1;
+        } else if (strcmp(argv[index], "--virtual-mouse") == 0) {
+            out->virtual_mouse = 1;
+        } else if (strcmp(argv[index], "--nintendo-layout") == 0) {
+            out->nintendo_layout = 1;
+        } else if ((value = option_value(argc, argv, &index, "--hidden-state-file")) != NULL) {
+            out->hidden_state_path = value;
+        } else if ((value = option_value(argc, argv, &index, "--config-file")) != NULL) {
+            out->config_path = value;
+        } else if ((value = option_value(argc, argv, &index, "--control-fifo")) != NULL) {
+            out->control_fifo_path = value;
+        } else if ((value = option_value(argc, argv, &index, "--capture-file")) != NULL) {
+            out->capture_file_path = value;
+        } else if ((value = option_value(argc, argv, &index, "--pid-file")) != NULL) {
+            out->pid_file_path = value;
+        } else if ((value = option_value(argc, argv, &index, "--heartbeat-file")) != NULL) {
+            out->heartbeat_file_path = value;
+        } else if ((value = option_value(argc, argv, &index, "--hide-node")) != NULL) {
+            if (out->hide_count < MAX_HIDE_NODES) {
+                out->hide_paths[out->hide_count++] = value;
             }
-            continue;
-        }
-
-        if (strcmp(argv[index], "--combo-hold-kill-app") == 0) {
-            combo_hold_kill_app = 1;
-            continue;
-        }
-
-        if (strcmp(argv[index], "--virtual-mouse") == 0) {
-            virtual_mouse = 1;
-            continue;
-        }
-
-        if (strcmp(argv[index], "--nintendo-layout") == 0) {
-            nintendo_layout = 1;
-            continue;
-        }
-
-        if (strcmp(argv[index], "--config-file") == 0 && index + 1 < argc) {
-            config_path = argv[++index];
-            continue;
-        }
-
-        if (strcmp(argv[index], "--control-fifo") == 0 && index + 1 < argc) {
-            control_fifo_path = argv[++index];
-            continue;
-        }
-
-        if (strcmp(argv[index], "--capture-file") == 0 && index + 1 < argc) {
-            capture_file_path = argv[++index];
-            continue;
-        }
-
-        if (strcmp(argv[index], "--pid-file") == 0 && index + 1 < argc) {
-            pid_file_path = argv[++index];
-            continue;
-        }
-
-        if (strcmp(argv[index], "--heartbeat-file") == 0 && index + 1 < argc) {
-            heartbeat_file_path = argv[++index];
-            continue;
-        }
-
-        if (strcmp(argv[index], "--extra-source") == 0 && index + 1 < argc) {
-            if (extra_source_count < MAX_EXTRA_SOURCE_ARGS) {
-                struct extra_source_arg *arg = &extra_sources[extra_source_count++];
-                strncpy(arg->path, argv[++index], sizeof(arg->path) - 1);
-                arg->path[sizeof(arg->path) - 1] = '\0';
-            } else {
-                index++;
+        } else if ((value = option_value(argc, argv, &index, "--extra-source")) != NULL) {
+            if (out->extra_source_count < MAX_EXTRA_SOURCE_ARGS) {
+                struct extra_source_arg *arg = &out->extra_sources[out->extra_source_count++];
+                snprintf(arg->path, sizeof(arg->path), "%s", value);
             }
-            continue;
-        }
-
-        if (strcmp(argv[index], "--slot") == 0 && index + 1 < argc) {
-            const char *text = argv[++index];
-            if (extra_source_count > 0) {
+        } else if ((value = option_value(argc, argv, &index, "--slot")) != NULL) {
+            if (out->extra_source_count > 0) {
                 int slot = 0;
-                if (parse_extra_slot(text, &slot) != 0) {
-                    fprintf(stderr, "invalid --slot %s\n", text);
-                    extra_sources[extra_source_count - 1].slot = -1;
-                } else {
-                    extra_sources[extra_source_count - 1].slot = slot;
+                if (parse_extra_slot(value, &slot) != 0) {
+                    fprintf(stderr, "invalid --slot %s\n", value);
+                    slot = -1;
                 }
+                out->extra_sources[out->extra_source_count - 1].slot = slot;
             }
-            continue;
-        }
-
-        // Hide nodes for the most recent --extra-source (P1 uses --hide-node).
-        if (strcmp(argv[index], "--extra-hide-node") == 0 && index + 1 < argc) {
-            if (extra_source_count > 0) {
-                struct extra_source_arg *arg = &extra_sources[extra_source_count - 1];
+        } else if ((value = option_value(argc, argv, &index, "--extra-hide-node")) != NULL) {
+            // Hide nodes for the most recent --extra-source (P1 uses --hide-node).
+            if (out->extra_source_count > 0) {
+                struct extra_source_arg *arg = &out->extra_sources[out->extra_source_count - 1];
                 if (arg->hide_count < MAX_HIDE_NODES) {
-                    arg->hide_paths[arg->hide_count++] = argv[++index];
-                } else {
-                    index++;
+                    arg->hide_paths[arg->hide_count++] = value;
                 }
-            } else {
-                index++;
             }
-            continue;
+        } else {
+            fprintf(stderr, "Unknown argument: %s\n", argv[index]);
+            return -1;
         }
-
-        fprintf(stderr, "Unknown argument: %s\n", argv[index]);
-        return EXIT_FAILURE;
     }
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    struct daemon_args args;
+    if (parse_args(argc, argv, &args) != 0) {
+        print_usage(stderr, argv[0]);
+        return EXIT_USAGE;
+    }
+
+    // Heal mode (no mirroring): restore nodes a crashed session left hidden, then exit.
+    if (args.heal) {
+        // A heal takes milliseconds, but its middle — a node staged outside /dev/input and not yet
+        // linked in — must not be cut short: the app stops every input_mirror by name, a heal
+        // included. Ignoring the polite signals lets it finish; SIGKILL still ends it.
+        signal(SIGTERM, SIG_IGN);
+        signal(SIGINT, SIG_IGN);
+        signal(SIGHUP, SIG_IGN);
+        restore_from_state_file(args.hidden_state_path);
+        return EXIT_SUCCESS;
+    }
+
+    const char *source_path = args.source_path;
+    const char *target_path = args.target_path;
+    const char *pid_file_path = args.pid_file_path;
+    const char *heartbeat_file_path = args.heartbeat_file_path;
+    const char *hidden_state_path = args.hidden_state_path;
+    const char *config_path = args.config_path;
+    const char *control_fifo_path = args.control_fifo_path;
+    const char *capture_file_path = args.capture_file_path;
+    const int home_as_back = args.home_as_back;
+    const int combo_hold_kill_app = args.combo_hold_kill_app;
+    const int virtual_mouse = args.virtual_mouse;
+    const int nintendo_layout = args.nintendo_layout;
+    const char **hide_paths = args.hide_paths;
+    const int hide_count = args.hide_count;
+    const struct extra_source_arg *extra_sources = args.extra_sources;
+    const int extra_source_count = args.extra_source_count;
 
     signal(SIGINT, handle_signal);
     signal(SIGTERM, handle_signal);

@@ -1,0 +1,2 @@
+/dev/input/event9 13 73 2022 660 0 1004 u:object_r:input_device:s0
+/dev/input/event11 13 75 2022 660 0 1004 -

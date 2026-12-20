@@ -66,6 +66,10 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count);
 // Returns 0 on success, -1 on failure.
 int write_hidden_state(const char *path, const struct hidden_node *nodes, int count);
 
+// Read one hidden-state line into `out` (marked active). 0 when the line is unreadable or names
+// anything but an evdev event node.
+int parse_hidden_state_line(const char *line, struct hidden_node *out);
+
 // Restore nodes recorded by a previous session that never got to clean up, then drop the record.
 // Sweeps leftover staging nodes from /dev first, and keeps an unreadable file as .corrupt-<time>.
 void restore_from_state_file(const char *path);

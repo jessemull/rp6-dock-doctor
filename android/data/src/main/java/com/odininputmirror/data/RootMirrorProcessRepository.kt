@@ -10,6 +10,12 @@ import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import com.odininputmirror.protocol.ControlCommand
+import com.odininputmirror.protocol.DaemonConfig
+import com.odininputmirror.protocol.DaemonHeal
+import com.odininputmirror.protocol.DaemonLaunch
+import com.odininputmirror.protocol.ExtraSource
+import com.odininputmirror.protocol.Heartbeat
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,13 +34,11 @@ internal class RootMirrorProcessRepository(
     // to stay unit-testable.
     private val sendCommand: (File, String) -> Boolean = ::writeControlCommand,
 ) : MirrorProcessRepository {
-
     override fun isRunningBinaryCurrent(): Boolean =
         runCatching { files.isInstalledBinaryCurrent() }
             .onFailure {
                 AppLog.w("RootMirrorProcess", "Could not check whether the installed daemon matches this build", it)
-            }
-            .getOrDefault(false)
+            }.getOrDefault(false)
 
     // Skip heal until this monotonic instant after a delivery failure or a heal that left the
     // hidden-state file in place.
@@ -51,43 +55,43 @@ internal class RootMirrorProcessRepository(
         // below were taken from the snapshot the decision was made on, and pairing them with a newer
         // generation would have the daemon acknowledge a toggle it never received.
         files.writeConfig(
-            configJson(
+            daemonConfig(
                 generation = request.configGeneration,
                 homeAsBack = request.homeAsBack,
                 comboHoldKillApp = request.comboHoldKillApp,
                 virtualMouse = request.virtualMouse,
                 mapping = request.mapping,
-            ),
+            ).encode(),
         )
         files.ensureControlFifo()
 
-        val configArg = " --config-file ${files.configFile.absolutePath.shellQuote()}"
-        val controlFifoArg = " --control-fifo ${files.controlFifo.absolutePath.shellQuote()}"
-        val captureArg = " --capture-file ${files.captureFile.absolutePath.shellQuote()}"
-        val homeAsBackArg = if (request.homeAsBack) " --home-as-back" else ""
-        val comboHoldKillAppArg = if (request.comboHoldKillApp) " --combo-hold-kill-app" else ""
-        val virtualMouseArg = if (request.virtualMouse) " --virtual-mouse" else ""
-        val nintendoLayoutArg = if (request.nintendoLayout) " --nintendo-layout" else ""
-        val hideNodeArgs = request.hideNodes.joinToString("") { " --hide-node ${it.shellQuote()}" }
-        val extraPadArgs = request.extraPads.sortedBy { it.slot }.joinToString("") { pad ->
-            buildString {
-                append(" --extra-source ${pad.source.shellQuote()} --slot ${pad.slot}")
-                pad.hideNodes.forEach { append(" --extra-hide-node ${it.shellQuote()}") }
-            }
-        }
-        val hiddenStateArg = " --hidden-state-file ${files.hiddenStateFile.absolutePath.shellQuote()}"
-        val pidFileArg = " --pid-file ${files.pidFile.absolutePath.shellQuote()}"
-        val heartbeatFileArg = " --heartbeat-file ${files.heartbeatFile.absolutePath.shellQuote()}"
+        val launchArgs =
+            DaemonLaunch(
+                source = request.source,
+                target = request.target,
+                hiddenStateFile = files.hiddenStateFile.absolutePath,
+                configFile = files.configFile.absolutePath,
+                controlFifo = files.controlFifo.absolutePath,
+                captureFile = files.captureFile.absolutePath,
+                pidFile = files.pidFile.absolutePath,
+                heartbeatFile = files.heartbeatFile.absolutePath,
+                homeAsBack = request.homeAsBack,
+                comboHoldKillApp = request.comboHoldKillApp,
+                virtualMouse = request.virtualMouse,
+                nintendoLayout = request.nintendoLayout,
+                hideNodes = request.hideNodes,
+                extraSources = request.extraPads.map { ExtraSource(it.source, it.slot, it.hideNodes) },
+            )
         // Foreground invocation only; launchDaemon backgrounds it appropriately per backend. The
         // binary writes (and chmods) its own pid/heartbeat files via --pid-file/--heartbeat-file,
         // so no `echo $! > pidfile` bookkeeping is needed here.
-        //
         //
         // Its output is appended to the daemon log. The braces are what make that stick: the launcher
         // sends the whole line to /dev/null afterwards, and a redirect INSIDE the group is applied
         // after the group's own, so it wins for the daemon alone.
         val invocation =
-            "nice -n -20 ${binary.absolutePath.shellQuote()} ${request.source.shellQuote()} ${request.target.shellQuote()}$homeAsBackArg$comboHoldKillAppArg$virtualMouseArg$nintendoLayoutArg$hideNodeArgs$extraPadArgs$hiddenStateArg$configArg$controlFifoArg$captureArg$pidFileArg$heartbeatFileArg"
+            (listOf("nice", "-n", "-20") + shellCommand(binary, launchArgs.argv()))
+                .joinToString(" ")
         val launch = "{ $invocation >>${files.daemonLogFile.absolutePath.shellQuote()} 2>&1; }"
         files.prepareDaemonLog(
             "=== ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(nowMillis()))} " +
@@ -154,10 +158,11 @@ internal class RootMirrorProcessRepository(
         // a mirror starved of CPU for a few seconds reads as dead — healing on that would recreate
         // the very node it still has hidden and hand the framework a duplicate pad mid-session. The
         // daemon restores its own nodes on exit, so a live one is never the orphan we are after.
-        val delivered = shell.exec(
-            "${ownDaemonPids(binary)}; [ -n \"\$pids\" ] && exit 0; " +
-                "${binary.absolutePath.shellQuote()} --heal --hidden-state-file ${stateFile.absolutePath.shellQuote()}"
-        )
+        val delivered =
+            shell.exec(
+                "${ownDaemonPids(binary)}; [ -n \"\$pids\" ] && exit 0; " +
+                    shellCommand(binary, DaemonHeal(stateFile.absolutePath).argv()).joinToString(" "),
+            )
         if (!delivered) {
             AppLog.w("RootMirrorProcess", "Heal command was not delivered")
             healBackoffUntilMs = now + HEAL_BACKOFF_MS
@@ -179,8 +184,7 @@ internal class RootMirrorProcessRepository(
     }
 
     /** True when none of this app's daemons is left. A failed read counts as one still running. */
-    fun isDaemonGone(): Boolean =
-        shell.readFirstLine(daemonBusyProbe(files.installedBinary)).trim() == "CLEAR"
+    fun isDaemonGone(): Boolean = shell.readFirstLine(daemonBusyProbe(files.installedBinary)).trim() == "CLEAR"
 
     override fun isRunning(): Boolean {
         val settings = mirrorSettingsRepository.getSettings()
@@ -195,8 +199,14 @@ internal class RootMirrorProcessRepository(
             return false
         }
 
-        val pid = runCatching { files.pidFile.readText().trim().toIntOrNull() }.getOrNull()
-            ?: return startingGrace
+        val pid =
+            runCatching {
+                files.pidFile
+                    .readText()
+                    .trim()
+                    .toIntOrNull()
+            }.getOrNull()
+                ?: return startingGrace
         val procDir = File(procRoot, pid.toString())
         if (!procDir.exists()) {
             return startingGrace
@@ -219,39 +229,51 @@ internal class RootMirrorProcessRepository(
     // Write the document first, then poke: the daemon only re-reads on the poke, so the file is
     // always complete by the time it looks. Both halves stay clear of PServer — the app owns the
     // config and the fifo — which is what keeps a toggle off the serialized transaction queue.
-    override fun applyLiveSettings(settings: MirrorSettings, mapping: ControllerMapping): Boolean {
+    override fun applyLiveSettings(
+        settings: MirrorSettings,
+        mapping: ControllerMapping,
+    ): Boolean {
         files.writeConfig(
-            configJson(
+            daemonConfig(
                 generation = settings.configGeneration,
                 homeAsBack = settings.homeAsBack,
                 comboHoldKillApp = settings.comboHoldKillApp,
                 virtualMouse = settings.virtualMouse,
                 mapping = mapping,
-            ),
+            ).encode(),
         )
-        return sendCommand(files.ensureControlFifo(), RELOAD_COMMAND)
+        return send(ControlCommand.Reload)
     }
 
-    override fun beginCapture(kind: CaptureKind): Boolean {
-        val command = when (kind) {
-            CaptureKind.BUTTON -> CAPTURE_BUTTON_COMMAND
-            CaptureKind.STICK -> CAPTURE_STICK_COMMAND
-        }
-        return sendCommand(files.ensureControlFifo(), command)
-    }
+    // The daemon stops forwarding while a capture step is open — pressing A to map it must not also
+    // press A in whatever is on screen — and closes the step on its own after 30s, so a wizard that
+    // crashed cannot leave the controller mute.
+    override fun beginCapture(kind: CaptureKind): Boolean =
+        send(
+            when (kind) {
+                CaptureKind.BUTTON -> ControlCommand.CaptureButton
+                CaptureKind.STICK -> ControlCommand.CaptureStick
+            },
+        )
 
-    override fun endCapture(): Boolean = sendCommand(files.ensureControlFifo(), CAPTURE_OFF_COMMAND)
+    override fun endCapture(): Boolean = send(ControlCommand.CaptureOff)
 
-    override fun beginMonitor(): Boolean = sendCommand(files.ensureControlFifo(), MONITOR_ON_COMMAND)
+    override fun beginMonitor(): Boolean = send(ControlCommand.MonitorOn)
 
-    override fun endMonitor(): Boolean = sendCommand(files.ensureControlFifo(), MONITOR_OFF_COMMAND)
+    override fun endMonitor(): Boolean = send(ControlCommand.MonitorOff)
 
     override fun clearCaptures() {
         files.captureFile.delete()
     }
 
-    override fun sendControlFifoCommand(command: String): Boolean =
-        sendCommand(files.ensureControlFifo(), command.let { if (it.endsWith("\n")) it else "$it\n" })
+    override fun sendRumble(
+        slot: Int,
+        strong: Int,
+        weak: Int,
+        durationMs: Int,
+    ): Boolean = send(ControlCommand.Rumble(slot, strong, weak, durationMs))
+
+    private fun send(command: ControlCommand): Boolean = sendCommand(files.ensureControlFifo(), command.line)
 
     // The log is append-only and the caller carries the offset, so two presses in quick succession
     // both survive — which a single-value file the daemon rewrote would not manage.
@@ -265,15 +287,16 @@ internal class RootMirrorProcessRepository(
             return CaptureRead(offset = length)
         }
 
-        val bytes = runCatching {
-            file.inputStream().use { stream ->
-                // position(), not skip(): skip is free to move fewer bytes than asked, and a short
-                // one here would misalign this offset and every offset derived from it afterwards.
-                stream.channel.position(start)
-                stream.readBytes()
-            }
-        }.onFailure { AppLog.w("RootMirrorProcess", "Could not read the capture log", it) }
-            .getOrNull() ?: return CaptureRead(offset = start)
+        val bytes =
+            runCatching {
+                file.inputStream().use { stream ->
+                    // position(), not skip(): skip is free to move fewer bytes than asked, and a short
+                    // one here would misalign this offset and every offset derived from it afterwards.
+                    stream.channel.position(start)
+                    stream.readBytes()
+                }
+            }.onFailure { AppLog.w("RootMirrorProcess", "Could not read the capture log", it) }
+                .getOrNull() ?: return CaptureRead(offset = start)
 
         // Only whole lines: a line still being appended is picked up on the next read. The cut is
         // found in BYTES because that is what the offset counts — measuring the decoded string would
@@ -283,10 +306,12 @@ internal class RootMirrorProcessRepository(
             return CaptureRead(offset = start)
         }
 
-        val results = bytes.decodeToString(0, lastNewline)
-            .lineSequence()
-            .mapNotNull { parseCaptureLine(it) }
-            .toList()
+        val results =
+            bytes
+                .decodeToString(0, lastNewline)
+                .lineSequence()
+                .mapNotNull { parseCaptureLine(it) }
+                .toList()
         // Advanced even when nothing parsed, so a line this build doesn't understand is stepped over
         // rather than re-read forever.
         return CaptureRead(results = results, offset = start + lastNewline + 1)
@@ -296,14 +321,7 @@ internal class RootMirrorProcessRepository(
         if (!isHeartbeatFresh()) {
             return null
         }
-        return runCatching {
-            files.heartbeatFile.useLines { lines ->
-                lines.firstOrNull { it.startsWith(GENERATION_PREFIX) }
-                    ?.removePrefix(GENERATION_PREFIX)
-                    ?.trim()
-                    ?.toLongOrNull()
-            }
-        }.getOrNull()
+        return runCatching { Heartbeat.decode(files.heartbeatFile.readText()).generation }.getOrNull()
     }
 
     private fun isHeartbeatFresh(): Boolean {
@@ -318,13 +336,16 @@ internal class RootMirrorProcessRepository(
         return ageMs in 0L..HEARTBEAT_STALE_MS
     }
 
-    private fun readProcessState(pid: Int): String? {
-        return runCatching {
+    private fun readProcessState(pid: Int): String? =
+        runCatching {
             val stat = File(procRoot, "$pid/stat").readText()
             val stateStart = stat.lastIndexOf(") ") + 2
-            stat.substring(stateStart).trim().split(Regex("\\s+")).firstOrNull()
+            stat
+                .substring(stateStart)
+                .trim()
+                .split(Regex("\\s+"))
+                .firstOrNull()
         }.getOrNull()
-    }
 }
 
 // One line of the daemon's capture log. Unknown verbs are ignored rather than treated as an error,
@@ -359,30 +380,18 @@ internal fun parseCaptureLine(line: String): CaptureResult? {
     }
 }
 
-// An empty binding table is written out rather than omitted: the daemon rebuilds its table from
-// whatever the document names, so leaving the key out clears the mapping instead of keeping it.
-//
-// Every value here is a boolean or a number the app itself produced, so there is nothing to escape
-// and no reason to pull in a JSON library for five fields (generation, three booleans, bindings).
-// The daemon reads it with a scanner of
-// matching simplicity.
-private fun configJson(
+private fun daemonConfig(
     generation: Long,
     homeAsBack: Boolean,
     comboHoldKillApp: Boolean,
     virtualMouse: Boolean,
     mapping: ControllerMapping,
-): String = """
-    {
-      "generation": $generation,
-      "home_as_back": $homeAsBack,
-      "combo_hold_kill_app": $comboHoldKillApp,
-      "virtual_mouse": $virtualMouse,
-      "mapping": {
-        "bindings": [${mapping.configBindingRows()}]
-      }
-    }
-""".trimIndent()
+) = DaemonConfig(generation, homeAsBack, comboHoldKillApp, virtualMouse, mapping.configBindingRows())
+
+private fun shellCommand(
+    binary: File,
+    argv: List<String>,
+): List<String> = (listOf(binary.absolutePath) + argv).map { it.shellQuote() }
 
 /**
  * Ask the daemon to re-read its config.
@@ -392,11 +401,15 @@ private fun configJson(
  * turns "nobody is listening" into an immediate failure, which is exactly the signal the caller
  * needs to fall back to a restart.
  */
-private fun writeControlCommand(fifo: File, command: String): Boolean {
-    val descriptor = runCatching {
-        Os.open(fifo.absolutePath, OsConstants.O_WRONLY or OsConstants.O_NONBLOCK, 0)
-    }.onFailure { AppLog.w("RootMirrorProcess", "Could not open the control fifo", it) }
-        .getOrNull() ?: return false
+private fun writeControlCommand(
+    fifo: File,
+    command: String,
+): Boolean {
+    val descriptor =
+        runCatching {
+            Os.open(fifo.absolutePath, OsConstants.O_WRONLY or OsConstants.O_NONBLOCK, 0)
+        }.onFailure { AppLog.w("RootMirrorProcess", "Could not open the control fifo", it) }
+            .getOrNull() ?: return false
 
     return try {
         // Well under PIPE_BUF, so the kernel delivers it as one indivisible chunk and the daemon

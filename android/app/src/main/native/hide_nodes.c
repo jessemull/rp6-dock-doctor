@@ -422,6 +422,38 @@ static int is_restorable_input_node(const char *path, unsigned int maj) {
     return 1;
 }
 
+int parse_hidden_state_line(const char *line, struct hidden_node *out) {
+    char parsed[256];
+    unsigned int maj = 0;
+    unsigned int min = 0;
+    unsigned int twin_vendor = 0;
+    unsigned int mode = 0;
+    unsigned int uid = 0;
+    unsigned int gid = 0;
+    char selinux[64];
+    selinux[0] = '\0';
+    // Newer lines carry mode/uid/gid/selinux; older lines (3–4 fields) keep restore fallbacks.
+    int fields = sscanf(line, "%255s %u %u %x %o %u %u %63s", parsed, &maj, &min, &twin_vendor,
+                        &mode, &uid, &gid, selinux);
+    if (fields < 3 || !is_restorable_input_node(parsed, maj)) {
+        return 0;
+    }
+    memset(out, 0, sizeof(*out));
+    snprintf(out->path, sizeof(out->path), "%s", parsed);
+    out->rdev = makedev(maj, min);
+    out->twin_vendor = (unsigned short)twin_vendor;
+    if (fields >= 7) {
+        out->mode = (mode_t)mode;
+        out->uid = (uid_t)uid;
+        out->gid = (gid_t)gid;
+    }
+    if (fields >= 8 && selinux[0] != '\0' && strcmp(selinux, "-") != 0) {
+        snprintf(out->selinux, sizeof(out->selinux), "%s", selinux);
+    }
+    out->active = 1;
+    return 1;
+}
+
 // Restore nodes recorded in a hidden-state file left by a previous session (orphaned by a crash),
 // then remove the file. restore_hidden_nodes skips any whose device is gone, so a controller that
 // disconnected meanwhile leaves no dead node behind.
@@ -455,31 +487,7 @@ void restore_from_state_file_in(const char *path, const char *staging_dir) {
             unread++;
             continue;
         }
-        char parsed[256];
-        unsigned int maj = 0;
-        unsigned int min = 0;
-        unsigned int twin_vendor = 0;
-        unsigned int mode = 0;
-        unsigned int uid = 0;
-        unsigned int gid = 0;
-        char selinux[64];
-        selinux[0] = '\0';
-        // Newer lines carry mode/uid/gid/selinux; older lines (3–4 fields) keep restore fallbacks.
-        int fields = sscanf(line, "%255s %u %u %x %o %u %u %63s", parsed, &maj, &min, &twin_vendor,
-                            &mode, &uid, &gid, selinux);
-        if (fields >= 3 && is_restorable_input_node(parsed, maj)) {
-            snprintf(nodes[count].path, sizeof(nodes[count].path), "%s", parsed);
-            nodes[count].rdev = makedev(maj, min);
-            nodes[count].twin_vendor = (unsigned short)twin_vendor;
-            if (fields >= 7) {
-                nodes[count].mode = (mode_t)mode;
-                nodes[count].uid = (uid_t)uid;
-                nodes[count].gid = (gid_t)gid;
-            }
-            if (fields >= 8 && selinux[0] != '\0' && strcmp(selinux, "-") != 0) {
-                snprintf(nodes[count].selinux, sizeof(nodes[count].selinux), "%s", selinux);
-            }
-            nodes[count].active = 1;
+        if (parse_hidden_state_line(line, &nodes[count])) {
             count++;
         } else {
             unread++;
