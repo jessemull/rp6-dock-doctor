@@ -1,5 +1,7 @@
 package com.odininputmirror.domain.usecase
 
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
+
 /**
  * Undo everything this app changed on the system, working only from what it saved: stop the
  * daemon, put hidden controller nodes back, write back dock extras, and finish an interrupted
@@ -9,7 +11,7 @@ package com.odininputmirror.domain.usecase
  * applied. Only a missing privileged service stops it early, because no step can work without it.
  */
 class RestoreStock(
-    private val privilegedAvailable: () -> Boolean,
+    private val serviceStatus: () -> PrivilegedServiceStatus,
     private val stopDaemon: () -> Boolean,
     private val healHiddenNodes: () -> Boolean,
     private val restoreExtras: () -> ExtrasOutcome,
@@ -38,24 +40,19 @@ class RestoreStock(
         val blocksReset: Boolean = !ok,
     )
 
+    /** [unavailable] is set when the privileged service stopped it before any step ran. */
     data class Report(
         val steps: List<Step>,
+        val unavailable: PrivilegedServiceStatus? = null,
     ) {
         val ok: Boolean get() = steps.all { it.ok }
         val firstResetBlocker: Step? get() = steps.firstOrNull { it.blocksReset }
     }
 
     fun run(): Report {
-        if (!privilegedAvailable()) {
-            return Report(
-                listOf(
-                    Step(
-                        "Privileged service",
-                        ok = false,
-                        detail = NO_SERVICE_DETAIL,
-                    ),
-                ),
-            )
+        val status = serviceStatus()
+        if (status != PrivilegedServiceStatus.Available) {
+            return Report(listOf(Step("Privileged service", ok = false, detail = NO_SERVICE_DETAIL)), status)
         }
         val steps = mutableListOf<Step>()
         steps +=
@@ -126,12 +123,12 @@ class RestoreStock(
             onSuccess = describe,
             onFailure = { failure ->
                 warn("Restore stock step failed: $name", failure)
-                Step(name, ok = false, detail = failure.message ?: failure.toString())
+                Step(name, ok = false, detail = FAILED_DETAIL)
             },
         )
 
     companion object {
-        private const val NO_SERVICE_DETAIL =
-            "PServer is not answering, so nothing could be undone. Reboot the handheld and try again."
+        private const val NO_SERVICE_DETAIL = "The privileged service is unavailable, so nothing could be undone."
+        private const val FAILED_DETAIL = "This step failed. Try again; the app log has the details."
     }
 }

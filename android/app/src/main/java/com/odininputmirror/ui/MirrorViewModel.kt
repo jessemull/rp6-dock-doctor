@@ -18,6 +18,7 @@ import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.profile.ProfileSource
@@ -264,7 +265,7 @@ class MirrorViewModel(
             applyStatus(status, devices)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            _state.update { it.copy(message = error.message ?: error.toString()) }
+            _state.update { it.copy(message = failed("Could not read the controllers. Reopen the app.", error)) }
         } finally {
             _state.update { it.copy(loading = false) }
         }
@@ -366,14 +367,25 @@ class MirrorViewModel(
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { graph.resetProduct() }
-                _state.update { it.copy(settingsTooNew = false, message = "Settings were reset for this version.") }
-                MirrorStateStore.wake()
-                refresh()
+                when (val result = withContext(Dispatchers.IO) { graph.resetProduct() }) {
+                    is PrivilegedResult.Ok -> {
+                        _state.update {
+                            it.copy(
+                                settingsTooNew = false,
+                                message = "Settings were reset for this version.",
+                            )
+                        }
+                        MirrorStateStore.wake()
+                        refresh()
+                    }
+                    is PrivilegedResult.Failed -> {
+                        AppLog.w(TAG, "Could not reset settings written by a newer version: ${result.error}")
+                        _state.update { it.copy(message = result.error.userMessage()) }
+                    }
+                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                AppLog.w(TAG, "Could not reset settings written by a newer version", error)
-                _state.update { it.copy(message = error.message ?: error.toString()) }
+                _state.update { it.copy(message = failed("Could not reset the settings. Try again.", error)) }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -423,7 +435,7 @@ class MirrorViewModel(
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(homeAsBack = !nextValue, message = error.message ?: error.toString()) }
+                _state.update { it.copy(homeAsBack = !nextValue, message = failed(SAVE_FAILED, error)) }
             }
         }
     }
@@ -441,7 +453,7 @@ class MirrorViewModel(
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(comboHoldKillApp = !nextValue, message = error.message ?: error.toString()) }
+                _state.update { it.copy(comboHoldKillApp = !nextValue, message = failed(SAVE_FAILED, error)) }
             }
         }
     }
@@ -470,7 +482,7 @@ class MirrorViewModel(
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(message = error.message ?: error.toString()) }
+                _state.update { it.copy(message = failed("Could not switch the pad mode. Try again.", error)) }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -499,7 +511,7 @@ class MirrorViewModel(
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(autoMirrorEnabled = !nextValue, message = error.message ?: error.toString()) }
+                _state.update { it.copy(autoMirrorEnabled = !nextValue, message = failed(SAVE_FAILED, error)) }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -520,7 +532,7 @@ class MirrorViewModel(
                 refresh()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(message = error.message ?: error.toString()) }
+                _state.update { it.copy(message = failed(SAVE_FAILED, error)) }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -540,7 +552,7 @@ class MirrorViewModel(
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(virtualMouse = !nextValue, message = error.message ?: error.toString()) }
+                _state.update { it.copy(virtualMouse = !nextValue, message = failed(SAVE_FAILED, error)) }
             }
         }
     }
@@ -587,8 +599,18 @@ class MirrorViewModel(
             else -> "Automatic forwarding is ready."
         }
 
+    // The user sees [message]; the exception goes to the log only.
+    private fun failed(
+        message: String,
+        error: Exception,
+    ): String {
+        AppLog.w(TAG, message, error)
+        return message
+    }
+
     companion object {
         private const val TAG = "MirrorUi"
+        private const val SAVE_FAILED = "Could not save that setting. Try again."
 
         fun factory(context: Context): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {

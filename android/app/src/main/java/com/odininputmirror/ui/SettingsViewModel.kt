@@ -22,6 +22,7 @@ import com.odininputmirror.data.pack.RumbleBridge
 import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.data.pack.installedEmulatorPacks
 import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.pack.SystemExtraPack
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.usecase.RestoreStock
@@ -83,7 +84,7 @@ class SettingsDependencies(
     val wakeSupervisor: () -> Unit,
     val loadDockPad: suspend () -> DockPadSettingsUiState,
     val diagnosticsCacheDir: File,
-    val resetProduct: () -> Unit,
+    val resetProduct: () -> PrivilegedResult<Unit>,
     val restoreStock: () -> RestoreStock.Report,
     val testRumble: (strengthPercent: Int) -> RumbleBridge.Result,
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -247,7 +248,7 @@ class SettingsViewModel(
                 AppLog.w(TAG, "Could not save dock-pad setting", error)
                 _state.update {
                     it.copy(
-                        result = "Could not save that setting. Try again. ${error.message ?: error}",
+                        result = "Could not save that setting. Try again.",
                         resultIsError = true,
                     )
                 }
@@ -279,7 +280,7 @@ class SettingsViewModel(
             val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.diagnostics", file)
             val opened = withContext(Dispatchers.Main) { onReady(uri) }
             if (!opened) {
-                error("Could not open the share sheet. Try save to downloads instead.")
+                throw UserFacingException("Could not open the share sheet. Try save to downloads instead.")
             }
             "Report ready to share: ${file.name}"
         }
@@ -288,7 +289,7 @@ class SettingsViewModel(
     fun saveToDownloads() =
         run("Could not save the report") {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                throw IllegalStateException("Saving to downloads needs Android 10 or newer. Use share instead.")
+                throw UserFacingException("Saving to downloads needs Android 10 or newer. Use share instead.")
             }
             val name = reportFileName()
             val text = buildReport()
@@ -302,10 +303,10 @@ class SettingsViewModel(
                 }
             val uri =
                 resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw IllegalStateException("Android refused to create the file")
+                    ?: throw UserFacingException("Android refused to create the file.")
             try {
                 resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-                    ?: throw IllegalStateException("Android refused to open the file")
+                    ?: throw UserFacingException("Android refused to open the file.")
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
@@ -330,7 +331,12 @@ class SettingsViewModel(
             wakeSupervisor()
             refreshDockPad()
             _state.update { it.copy(restoreReport = report) }
-            if (report.ok) "Stock restored. RP6 Dock Doctor is off." else "Restore stock did not finish. See the steps."
+            val unavailable = report.unavailable
+            when {
+                report.ok -> "Stock restored. RP6 Dock Doctor is off."
+                unavailable != null -> unavailable.userMessage()
+                else -> "Restore stock did not finish. See the steps."
+            }
         }
 
     fun dismissRestoreReport() {
@@ -343,7 +349,8 @@ class SettingsViewModel(
      */
     fun resetProduct(onReset: () -> Unit) =
         run("Could not reset RP6 Dock Doctor") {
-            settingsWrite.withLock { deps.resetProduct() }
+            val result = settingsWrite.withLock { deps.resetProduct() }
+            if (result is PrivilegedResult.Failed) throw UserFacingException(result.error.userMessage())
             wakeSupervisor()
             withContext(Dispatchers.Main) { onReset() }
             "RP6 Dock Doctor was reset."
@@ -377,7 +384,12 @@ class SettingsViewModel(
                         AppLog.w(TAG, failure, error)
                         it.copy(
                             working = false,
-                            result = "$failure: ${error.message ?: error}",
+                            result =
+                                if (error is UserFacingException) {
+                                    "$failure: ${error.message}"
+                                } else {
+                                    "$failure. Try again; the app log has the details."
+                                },
                             resultIsError = true,
                         )
                     },

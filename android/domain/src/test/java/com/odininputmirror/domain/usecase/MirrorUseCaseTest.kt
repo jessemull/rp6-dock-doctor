@@ -1324,7 +1324,7 @@ private class FakeMirrorProcessRepository(
     ): Boolean = true
 }
 
-private class FakeMirrorRuntimeRepository(
+internal class FakeMirrorRuntimeRepository(
     var state: MirrorRuntimeState = MirrorRuntimeState(),
 ) : MirrorRuntimeRepository {
     override fun getRuntime(): MirrorRuntimeState = state
@@ -1355,7 +1355,7 @@ private class FakeMirrorRuntimeRepository(
     }
 }
 
-private class FakeMirrorSettingsRepository(
+internal class FakeMirrorSettingsRepository(
     initialState: MirrorSettings = MirrorSettings(),
 ) : MirrorSettingsRepository {
     var state = initialState

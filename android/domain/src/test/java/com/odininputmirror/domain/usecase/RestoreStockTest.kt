@@ -1,5 +1,6 @@
 package com.odininputmirror.domain.usecase
 
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.usecase.RestoreStock.BluetoothOutcome
 import com.odininputmirror.domain.usecase.RestoreStock.ExtrasOutcome
 import org.junit.Assert.assertEquals
@@ -12,13 +13,13 @@ class RestoreStockTest {
     private val calls = mutableListOf<String>()
 
     private fun restore(
-        privileged: Boolean = true,
+        status: PrivilegedServiceStatus = PrivilegedServiceStatus.Available,
         stopped: () -> Boolean = { true },
         healed: () -> Boolean = { true },
         extras: () -> ExtrasOutcome = { ExtrasOutcome.NothingSaved },
         bluetooth: () -> BluetoothOutcome = { BluetoothOutcome.NothingPending },
     ) = RestoreStock(
-        privilegedAvailable = { privileged },
+        serviceStatus = { status },
         stopDaemon = {
             calls += "stop"
             stopped()
@@ -48,10 +49,11 @@ class RestoreStockTest {
 
     @Test
     fun stopsBeforeAnyStepWhenThePrivilegedServiceIsUnavailable() {
-        val report = restore(privileged = false)
+        val report = restore(status = PrivilegedServiceStatus.AccessDenied)
 
         assertTrue(calls.isEmpty())
         assertFalse(report.ok)
+        assertEquals(PrivilegedServiceStatus.AccessDenied, report.unavailable)
         assertEquals("Privileged service", report.firstResetBlocker?.name)
     }
 
@@ -65,7 +67,7 @@ class RestoreStockTest {
 
         assertEquals(listOf("stop", "heal", "extras", "bluetooth"), calls)
         assertEquals(listOf(false, false, true, true), report.steps.map { it.ok })
-        assertEquals("PServer could not deliver the mirror stop command", report.steps[0].detail)
+        assertFalse(report.steps[0].detail.contains("PServer could not deliver"))
         assertEquals("Stop forwarding", report.firstResetBlocker?.name)
     }
 

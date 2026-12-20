@@ -1,5 +1,7 @@
 package com.odininputmirror.data
 
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
+
 /**
  * Runs privileged shell commands for the mirror, implemented by [PServerShell] (the stock
  * firmware's PServerBinder service — no root required).
@@ -16,6 +18,15 @@ interface MirrorShell {
 
     /** True when the privileged service exists but will not answer (see [PServerExec]). */
     val isRegisteredButUnresponsive: Boolean get() = false
+
+    /** [isAvailable], and when it is false, why. Blocks on the same probe. */
+    val status: PrivilegedServiceStatus
+        get() =
+            when {
+                isAvailable -> PrivilegedServiceStatus.Available
+                isRegisteredButUnresponsive -> PrivilegedServiceStatus.Unresponsive
+                else -> PrivilegedServiceStatus.Absent
+            }
 
     /**
      * Run [command] as root; stdout is ignored. Returns true when the command was DELIVERED to the
@@ -58,7 +69,10 @@ interface MirrorShell {
  */
 object UnavailableShell : MirrorShell {
     override val isAvailable: Boolean = false
+
     override fun exec(command: String): Boolean = false
+
     override fun read(command: String): String = ""
+
     override fun launchDaemon(command: String): Boolean = false
 }
