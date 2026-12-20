@@ -5,9 +5,10 @@ import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
-import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,7 +27,7 @@ class RootMirrorProcessRepositoryTest {
 
     private val now = 1_000_000L
     private lateinit var files: InputMirrorFiles
-    private lateinit var settings: FakeSettingsRepository
+    private lateinit var runtime: FakeRuntimeRepository
     private lateinit var shell: RecordingShell
     private lateinit var procRoot: File
     private lateinit var repository: RootMirrorProcessRepository
@@ -34,12 +35,12 @@ class RootMirrorProcessRepositoryTest {
     @Before
     fun setUp() {
         files = InputMirrorFiles(temp.newFolder("files")) { ByteArrayInputStream(FAKE_BINARY) }
-        settings = FakeSettingsRepository()
+        runtime = FakeRuntimeRepository()
         shell = RecordingShell()
         procRoot = temp.newFolder("proc")
         repository =
             RootMirrorProcessRepository(
-                mirrorSettingsRepository = settings,
+                mirrorRuntimeRepository = runtime,
                 files = files,
                 shell = shell,
                 nowMillis = { now },
@@ -55,7 +56,7 @@ class RootMirrorProcessRepositoryTest {
         installedFiles.ensureBinaryInstalled()
         val broken =
             RootMirrorProcessRepository(
-                mirrorSettingsRepository = settings,
+                mirrorRuntimeRepository = runtime,
                 files = InputMirrorFiles(dir) { error("asset unavailable") },
                 shell = shell,
                 nowMillis = { now },
@@ -95,39 +96,39 @@ class RootMirrorProcessRepositoryTest {
 
     @Test
     fun graceReportsRunningRightAfterStartBeforeAnyHeartbeat() {
-        settings.state = MirrorSettings(expectedRunning = true, startedAt = now - 500L)
+        runtime.state = MirrorRuntimeState(expectedRunning = true, startedAt = now - 500L)
 
         assertTrue(repository.isRunning())
     }
 
     @Test
     fun graceExpiresAfterItsWindow() {
-        settings.state = MirrorSettings(expectedRunning = true, startedAt = now - STARTING_GRACE_MS - 1L)
+        runtime.state = MirrorRuntimeState(expectedRunning = true, startedAt = now - STARTING_GRACE_MS - 1L)
 
         assertFalse(repository.isRunning())
     }
 
     @Test
     fun graceDoesNotApplyWhenTheStartStampIsAheadOfTheClock() {
-        settings.state = MirrorSettings(expectedRunning = true, startedAt = now + 5_000L)
+        runtime.state = MirrorRuntimeState(expectedRunning = true, startedAt = now + 5_000L)
 
         assertFalse(repository.isRunning())
     }
 
     @Test
-    fun zombieProcessDuringGraceClearsPidFileAndExpectedRunning() {
-        settings.state = MirrorSettings(expectedRunning = true, startedAt = now - 500L)
+    fun zombieProcessDuringGraceClearsThePidFileButWritesNoState() {
+        runtime.state = MirrorRuntimeState(expectedRunning = true, startedAt = now - 500L)
         files.pidFile.writeText("123\n")
         writeProcStat(pid = 123, state = "Z")
 
         assertFalse(repository.isRunning())
         assertFalse(files.pidFile.exists())
-        assertFalse(settings.state.expectedRunning)
+        assertTrue(runtime.state.expectedRunning)
     }
 
     @Test
     fun liveProcessDuringGraceReportsRunning() {
-        settings.state = MirrorSettings(expectedRunning = true, startedAt = now - 500L)
+        runtime.state = MirrorRuntimeState(expectedRunning = true, startedAt = now - 500L)
         files.pidFile.writeText("123\n")
         writeProcStat(pid = 123, state = "S")
 
@@ -251,8 +252,6 @@ class RootMirrorProcessRepositoryTest {
      */
     @Test
     fun startWritesTheRequestsGenerationNotTheLatestStoredOne() {
-        settings.state = settings.state.copy(configGeneration = 8L)
-
         repository.start(
             MirrorStartRequest(
                 source = "/dev/input/event9",
@@ -388,7 +387,7 @@ class RootMirrorProcessRepositoryTest {
         var poked: File? = null
         val reloading =
             RootMirrorProcessRepository(
-                mirrorSettingsRepository = settings,
+                mirrorRuntimeRepository = runtime,
                 files = files,
                 shell = shell,
                 nowMillis = { now },
@@ -461,7 +460,7 @@ class RootMirrorProcessRepositoryTest {
         var sent: String? = null
         val rumbling =
             RootMirrorProcessRepository(
-                mirrorSettingsRepository = settings,
+                mirrorRuntimeRepository = runtime,
                 files = files,
                 shell = shell,
                 nowMillis = { now },
@@ -656,163 +655,25 @@ class RootMirrorProcessRepositoryTest {
     }
 }
 
-private class FakeSettingsRepository(
-    var state: MirrorSettings = MirrorSettings(),
-) : MirrorSettingsRepository {
-    override fun getSettings(): MirrorSettings = state
-
-    override fun bumpConfigGeneration() {
-        state = state.copy(configGeneration = state.configGeneration + 1)
-    }
+private class FakeRuntimeRepository(
+    var state: MirrorRuntimeState = MirrorRuntimeState(),
+) : MirrorRuntimeRepository {
+    override fun getRuntime(): MirrorRuntimeState = state
 
     override fun saveStarted(
         request: MirrorStartRequest,
         startedAt: Long,
     ) {
         state =
-            state.copy(
-                source = request.source,
-                target = request.target,
-                sourceGuid = request.sourceGuid,
-                targetGuid = request.targetGuid,
-                expectedRunning = true,
-                startedAt = startedAt,
-            )
+            state.copy(source = request.source, target = request.target, expectedRunning = true, startedAt = startedAt)
     }
 
     override fun setExpectedRunning(expectedRunning: Boolean) {
         state = state.copy(expectedRunning = expectedRunning)
     }
 
-    override fun setHomeAsBackEnabled(enabled: Boolean) {
-        state = state.copy(homeAsBack = enabled)
-    }
-
-    override fun setComboHoldKillAppEnabled(enabled: Boolean) {
-        state = state.copy(comboHoldKillApp = enabled)
-    }
-
-    override fun setVirtualMouseEnabled(enabled: Boolean) {
-        state = state.copy(virtualMouse = enabled)
-    }
-
-    override fun setAutoMirrorEnabled(enabled: Boolean) {
-        state = state.copy(autoMirrorEnabled = enabled)
-    }
-
-    override fun setManualInternalController(guid: String?) {
-        state = state.copy(manualInternalGuid = guid)
-    }
-
-    override fun setManualExternalController(
-        guid: String?,
-        name: String?,
-        id: String?,
-    ) {
-        state = state.copy(manualExternalGuid = guid, manualExternalName = name, manualExternalId = id)
-    }
-
-    override fun setControllerSlotIds(
-        ids: List<String>,
-        names: List<String>?,
-    ) {
-        val slots =
-            com.odininputmirror.domain.model.ControllerSlots
-                .normalize(ids)
-        val slotNames =
-            if (names != null) {
-                com.odininputmirror.domain.model.ControllerSlots.normalize(names).mapIndexed { index, label ->
-                    if (slots[index].isBlank()) "" else label
-                }
-            } else {
-                com.odininputmirror.domain.model.ControllerSlots.alignNames(
-                    state.controllerSlotIds,
-                    state.controllerSlotNames,
-                    slots,
-                )
-            }
-        val playerOne =
-            com.odininputmirror.domain.model.ControllerSlots
-                .playerOneId(slots)
-        state =
-            state.copy(
-                controllerSlotIds = slots,
-                controllerSlotNames = slotNames,
-                favoriteExternalId = playerOne,
-                favoriteExternalName = slotNames.getOrNull(0)?.takeIf { playerOne != null && it.isNotBlank() },
-                padPriorityIds =
-                    com.odininputmirror.domain.model.ControllerSlots
-                        .extraIds(slots)
-                        .filter { it.isNotBlank() },
-                manualExternalGuid =
-                    if (com.odininputmirror.domain.model.ControllerSlots
-                            .isConfigured(slots)
-                    ) {
-                        null
-                    } else {
-                        state.manualExternalGuid
-                    },
-                manualExternalName =
-                    if (com.odininputmirror.domain.model.ControllerSlots
-                            .isConfigured(slots)
-                    ) {
-                        null
-                    } else {
-                        state.manualExternalName
-                    },
-                manualExternalId =
-                    if (com.odininputmirror.domain.model.ControllerSlots
-                            .isConfigured(slots)
-                    ) {
-                        null
-                    } else {
-                        state.manualExternalId
-                    },
-            )
-    }
-
-    override fun setMasterEnabled(enabled: Boolean) {
-        state = state.copy(masterEnabled = enabled)
-    }
-
-    override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) {
-        state = state.copy(manualModeOverride = mode)
-    }
-
-    override fun setConnectDebounceMs(ms: Long) {
-        state = state.copy(connectDebounceMs = ms)
-    }
-
-    override fun setDisconnectDebounceMs(ms: Long) {
-        state = state.copy(disconnectDebounceMs = ms)
-    }
-
-    override fun setRumbleEnabled(enabled: Boolean) {
-        state = state.copy(rumbleEnabled = enabled)
-    }
-
-    override fun setRumbleStrength(strength: Int) {
-        state = state.copy(rumbleStrength = strength)
-    }
-
-    override fun setHookPackageNames(packages: List<String>) {
-        state = state.copy(hookPackageNames = packages)
-    }
-
-    override fun setSystemExtrasEnabled(enabled: Boolean) {
-        state = state.copy(systemExtrasEnabled = enabled)
-    }
-
-    override fun setEnabledSystemExtraIds(ids: List<String>) {
-        state = state.copy(enabledSystemExtraIds = ids)
-    }
-
-    override fun setSetupCompleted(completed: Boolean) {
-        state = state.copy(setupCompleted = completed)
-    }
-
-    override fun resetToDefaults() {
-        state = MirrorSettings()
+    override fun clear() {
+        state = MirrorRuntimeState()
     }
 }
 

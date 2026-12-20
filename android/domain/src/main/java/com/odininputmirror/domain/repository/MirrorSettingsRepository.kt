@@ -1,30 +1,47 @@
 package com.odininputmirror.domain.repository
 
 import com.odininputmirror.domain.model.MirrorSettings
-import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 
 interface MirrorSettingsRepository {
     fun getSettings(): MirrorSettings
-    fun saveStarted(request: MirrorStartRequest, startedAt: Long)
-    fun setExpectedRunning(expectedRunning: Boolean)
+
+    /**
+     * False when the stored settings were written by a newer version of the app than this one. Their
+     * meaning is then unknown: nothing privileged may act on them, writes are dropped, and the only
+     * way forward is [resetToDefaults] (or reinstalling the newer version).
+     */
+    fun isSchemaSupported(): Boolean = true
+
     fun setHomeAsBackEnabled(enabled: Boolean)
+
     fun setComboHoldKillAppEnabled(enabled: Boolean)
+
     fun setVirtualMouseEnabled(enabled: Boolean)
+
     fun setAutoMirrorEnabled(enabled: Boolean)
+
     fun setManualInternalController(guid: String?)
+
     /**
      * Saves the picked external controller, or clears the pick when [guid] is null or blank. [id] is
      * its [com.odininputmirror.domain.model.ControllerDevice.stableId], when it has one.
      */
-    fun setManualExternalController(guid: String?, name: String?, id: String? = null)
+    fun setManualExternalController(
+        guid: String?,
+        name: String?,
+        id: String? = null,
+    )
 
     /**
      * Saves the four P1–P4 stable ids (normalized to length 4; blank = empty slot).
      * When [names] is non-null it is stored in parallel (same length rules); when null, existing
      * names are realigned to the new ids (kept when the id moves or stays, cleared when vacant).
      */
-    fun setControllerSlotIds(ids: List<String>, names: List<String>? = null)
+    fun setControllerSlotIds(
+        ids: List<String>,
+        names: List<String>? = null,
+    )
 
     /**
      * Advance the config generation without changing a setting.
@@ -43,15 +60,24 @@ interface MirrorSettingsRepository {
     fun setManualModeOverride(mode: PadMode?)
 
     fun setConnectDebounceMs(ms: Long)
+
     fun setDisconnectDebounceMs(ms: Long)
+
     fun setRumbleEnabled(enabled: Boolean)
+
     fun setRumbleStrength(strength: Int)
+
     fun setHookPackageNames(packages: List<String>)
+
     fun setSystemExtrasEnabled(enabled: Boolean)
+
     fun setEnabledSystemExtraIds(ids: List<String>)
 
     fun setSetupCompleted(completed: Boolean)
 
-    /** Drop every saved setting and mapping so the next read returns [com.odininputmirror.domain.model.MirrorSettings] defaults. */
+    /**
+     * Drop every saved setting and mapping so the next read returns
+     * [com.odininputmirror.domain.model.MirrorSettings] defaults, stamped with this version's schema.
+     */
     fun resetToDefaults()
 }

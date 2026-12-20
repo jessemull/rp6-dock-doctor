@@ -3,7 +3,6 @@ package com.odininputmirror.ui
 import android.content.Context
 import com.odininputmirror.data.RestoreStock
 import com.odininputmirror.domain.model.MirrorSettings
-import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import kotlinx.coroutines.Dispatchers
@@ -54,117 +53,134 @@ class SettingsViewModelTest {
         onRestore: () -> RestoreStock.Report = { RestoreStock.Report(emptyList()) },
     ): Pair<SettingsViewModel, AtomicInteger> {
         val wakeCount = AtomicInteger(0)
-        val vm = SettingsViewModel(
-            appContext = context,
-            testHooks = SettingsViewModel.TestHooks(
-                settingsRepository = settings,
-                buildReport = { report },
-                clearLogs = onClear,
-                wakeSupervisor = { wakeCount.incrementAndGet() },
-                resetProduct = onReset,
-                restoreStock = onRestore,
-                loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
-                diagnosticsCacheDir = cacheDir,
-                ioDispatcher = dispatcher,
-            ),
-        )
+        val vm =
+            SettingsViewModel(
+                appContext = context,
+                testHooks =
+                    SettingsViewModel.TestHooks(
+                        settingsRepository = settings,
+                        buildReport = { report },
+                        clearLogs = onClear,
+                        wakeSupervisor = { wakeCount.incrementAndGet() },
+                        resetProduct = onReset,
+                        restoreStock = onRestore,
+                        loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
+                        diagnosticsCacheDir = cacheDir,
+                        ioDispatcher = dispatcher,
+                    ),
+            )
         return vm to wakeCount
     }
 
     @Test
-    fun persistWritesSettingsAndWakesSupervisor() = runTest(dispatcher) {
-        val (vm, wakes) = viewModel()
-        advanceUntilIdle()
+    fun persistWritesSettingsAndWakesSupervisor() =
+        runTest(dispatcher) {
+            val (vm, wakes) = viewModel()
+            advanceUntilIdle()
 
-        vm.setMasterEnabled(false)
-        advanceUntilIdle()
+            vm.setMasterEnabled(false)
+            advanceUntilIdle()
 
-        assertFalse(settings.state.masterEnabled)
-        assertEquals(1, wakes.get())
-        assertFalse(vm.state.value.dockPad.masterEnabled)
-    }
-
-    @Test
-    fun clearLogsRunsHookAndPublishesSuccess() = runTest(dispatcher) {
-        var cleared = false
-        val (vm, _) = viewModel(onClear = { cleared = true })
-        advanceUntilIdle()
-
-        vm.clearLogs()
-        advanceUntilIdle()
-
-        assertTrue(cleared)
-        assertEquals("Logs cleared. Reproduce the problem, then export again.", vm.state.value.result)
-        assertFalse(vm.state.value.resultIsError)
-    }
+            assertFalse(settings.state.masterEnabled)
+            assertEquals(1, wakes.get())
+            assertFalse(vm.state.value.dockPad.masterEnabled)
+        }
 
     @Test
-    fun resetProductRestoresDefaultsAndReportsSuccess() = runTest(dispatcher) {
-        settings.state = settings.state.copy(setupCompleted = true, rumbleEnabled = false)
-        val (vm, wakes) = viewModel()
-        advanceUntilIdle()
+    fun clearLogsRunsHookAndPublishesSuccess() =
+        runTest(dispatcher) {
+            var cleared = false
+            val (vm, _) = viewModel(onClear = { cleared = true })
+            advanceUntilIdle()
 
-        var dialogClosed = false
-        vm.resetProduct { dialogClosed = true }
-        advanceUntilIdle()
+            vm.clearLogs()
+            advanceUntilIdle()
 
-        assertTrue(dialogClosed)
-        assertTrue(settings.state.rumbleEnabled)
-        assertEquals(1, wakes.get())
-        assertEquals("RP6 Dock Doctor was reset.", vm.state.value.result)
-        assertFalse(vm.state.value.resultIsError)
-    }
+            assertTrue(cleared)
+            assertEquals("Logs cleared. Reproduce the problem, then export again.", vm.state.value.result)
+            assertFalse(vm.state.value.resultIsError)
+        }
 
     @Test
-    fun resetProductFailureReportsTheErrorAndLeavesTheDialogOpen() = runTest(dispatcher) {
-        val (vm, wakes) = viewModel(
-            onReset = { error("A dock extra could not be restored. Nothing was reset. Try again.") },
-        )
-        advanceUntilIdle()
+    fun resetProductRestoresDefaultsAndReportsSuccess() =
+        runTest(dispatcher) {
+            settings.state = settings.state.copy(setupCompleted = true, rumbleEnabled = false)
+            val (vm, wakes) = viewModel()
+            advanceUntilIdle()
 
-        var dialogClosed = false
-        vm.resetProduct { dialogClosed = true }
-        advanceUntilIdle()
+            var dialogClosed = false
+            vm.resetProduct { dialogClosed = true }
+            advanceUntilIdle()
 
-        assertFalse(dialogClosed)
-        assertEquals(0, wakes.get())
-        assertTrue(vm.state.value.resultIsError)
-        assertTrue(vm.state.value.result!!.startsWith("Could not reset RP6 Dock Doctor"))
-    }
-
-    @Test
-    fun restoreStockPublishesTheStepReportUntilDismissed() = runTest(dispatcher) {
-        val failed = RestoreStock.Report(
-            listOf(
-                RestoreStock.Step("Stop forwarding", ok = true, detail = "No forwarding process is running."),
-                RestoreStock.Step("Hidden controllers", ok = false, detail = "Some controller nodes are still hidden."),
-            ),
-        )
-        val (vm, wakes) = viewModel(onRestore = { failed })
-        advanceUntilIdle()
-
-        vm.restoreStock()
-        advanceUntilIdle()
-
-        assertEquals(failed, vm.state.value.restoreReport)
-        assertEquals(1, wakes.get())
-        assertEquals("Restore stock did not finish. See the steps.", vm.state.value.result)
-
-        vm.dismissRestoreReport()
-        assertNull(vm.state.value.restoreReport)
-    }
+            assertTrue(dialogClosed)
+            assertTrue(settings.state.rumbleEnabled)
+            assertEquals(1, wakes.get())
+            assertEquals("RP6 Dock Doctor was reset.", vm.state.value.result)
+            assertFalse(vm.state.value.resultIsError)
+        }
 
     @Test
-    fun connectDebouncePersistUpdatesRepository() = runTest(dispatcher) {
-        val (vm, wakes) = viewModel()
-        advanceUntilIdle()
+    fun resetProductFailureReportsTheErrorAndLeavesTheDialogOpen() =
+        runTest(dispatcher) {
+            val (vm, wakes) =
+                viewModel(
+                    onReset = { error("A dock extra could not be restored. Nothing was reset. Try again.") },
+                )
+            advanceUntilIdle()
 
-        vm.setConnectDebounceMs(450L)
-        advanceUntilIdle()
+            var dialogClosed = false
+            vm.resetProduct { dialogClosed = true }
+            advanceUntilIdle()
 
-        assertEquals(450L, settings.state.connectDebounceMs)
-        assertEquals(1, wakes.get())
-    }
+            assertFalse(dialogClosed)
+            assertEquals(0, wakes.get())
+            assertTrue(vm.state.value.resultIsError)
+            assertTrue(
+                vm.state.value.result!!
+                    .startsWith("Could not reset RP6 Dock Doctor"),
+            )
+        }
+
+    @Test
+    fun restoreStockPublishesTheStepReportUntilDismissed() =
+        runTest(dispatcher) {
+            val failed =
+                RestoreStock.Report(
+                    listOf(
+                        RestoreStock.Step("Stop forwarding", ok = true, detail = "No forwarding process is running."),
+                        RestoreStock.Step(
+                            "Hidden controllers",
+                            ok = false,
+                            detail = "Some controller nodes are still hidden.",
+                        ),
+                    ),
+                )
+            val (vm, wakes) = viewModel(onRestore = { failed })
+            advanceUntilIdle()
+
+            vm.restoreStock()
+            advanceUntilIdle()
+
+            assertEquals(failed, vm.state.value.restoreReport)
+            assertEquals(1, wakes.get())
+            assertEquals("Restore stock did not finish. See the steps.", vm.state.value.result)
+
+            vm.dismissRestoreReport()
+            assertNull(vm.state.value.restoreReport)
+        }
+
+    @Test
+    fun connectDebouncePersistUpdatesRepository() =
+        runTest(dispatcher) {
+            val (vm, wakes) = viewModel()
+            advanceUntilIdle()
+
+            vm.setConnectDebounceMs(450L)
+            advanceUntilIdle()
+
+            assertEquals(450L, settings.state.connectDebounceMs)
+            assertEquals(1, wakes.get())
+        }
 
     private class FakeSettingsRepository(
         var state: MirrorSettings = MirrorSettings(),
@@ -183,23 +199,43 @@ class SettingsViewModelTest {
             state = state.copy(configGeneration = state.configGeneration + 1)
         }
 
-        override fun saveStarted(request: MirrorStartRequest, startedAt: Long) = Unit
-        override fun setExpectedRunning(expectedRunning: Boolean) = Unit
         override fun setHomeAsBackEnabled(enabled: Boolean) = Unit
+
         override fun setComboHoldKillAppEnabled(enabled: Boolean) = Unit
+
         override fun setVirtualMouseEnabled(enabled: Boolean) = Unit
+
         override fun setAutoMirrorEnabled(enabled: Boolean) = Unit
+
         override fun setManualInternalController(guid: String?) = Unit
-        override fun setManualExternalController(guid: String?, name: String?, id: String?) = Unit
-        override fun setControllerSlotIds(ids: List<String>, names: List<String>?) = Unit
+
+        override fun setManualExternalController(
+            guid: String?,
+            name: String?,
+            id: String?,
+        ) = Unit
+
+        override fun setControllerSlotIds(
+            ids: List<String>,
+            names: List<String>?,
+        ) = Unit
+
         override fun setDisconnectDebounceMs(ms: Long) = Unit
+
         override fun setRumbleEnabled(enabled: Boolean) = Unit
+
         override fun setRumbleStrength(strength: Int) = Unit
+
         override fun setHookPackageNames(packages: List<String>) = Unit
+
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
+
         override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
+
         override fun setSetupCompleted(completed: Boolean) = Unit
+
         override fun setManualModeOverride(mode: PadMode?) = Unit
+
         override fun resetToDefaults() {
             state = MirrorSettings()
         }

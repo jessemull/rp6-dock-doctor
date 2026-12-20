@@ -27,6 +27,8 @@ data class MirrorStatus(
     val masterEnabled: Boolean = true,
     /** The bundled daemon itself reports another protocol: forwarding is held until the app is reinstalled. */
     val daemonIncompatible: Boolean = false,
+    /** Settings written by a newer app version: forwarding and extras are held until a reset. */
+    val settingsTooNew: Boolean = false,
 )
 
 /**

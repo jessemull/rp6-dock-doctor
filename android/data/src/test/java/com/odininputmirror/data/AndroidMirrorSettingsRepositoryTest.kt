@@ -10,26 +10,108 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AndroidMirrorSettingsRepositoryTest {
-    @Test
-    fun migratesFavoriteAndPriorityIntoSlots() {
-        val prefs = MemorySharedPreferences()
-        prefs.edit()
-            .putString("favorite_external_id", "uniq/p1")
-            .putString("pad_priority_ids", "uniq/p2\nuniq/p3")
-            .apply()
-        val repo = AndroidMirrorSettingsRepository(prefs)
+    private val runtimePrefs = MemorySharedPreferences()
 
-        val settings = repo.getSettings()
+    private fun repo(prefs: MemorySharedPreferences) = AndroidMirrorSettingsRepository(prefs, runtimePrefs)
+
+    @Test
+    fun migratesFavoriteAndPriorityIntoSlotsAndDropsTheLegacyKeys() {
+        val prefs = MemorySharedPreferences()
+        prefs
+            .edit()
+            .putString(LEGACY_KEY_FAVORITE_EXTERNAL_ID, "uniq/p1")
+            .putString(LEGACY_KEY_PAD_PRIORITY_IDS, "uniq/p2\nuniq/p3")
+            .apply()
+
+        val settings = repo(prefs).getSettings()
+
         assertEquals(listOf("uniq/p1", "uniq/p2", "uniq/p3", ""), settings.controllerSlotIds)
         assertEquals("uniq/p1", settings.favoriteExternalId)
-        repo.persistMigrations()
+        assertEquals(listOf("uniq/p2", "uniq/p3"), settings.padPriorityIds)
         assertTrue(prefs.contains(KEY_CONTROLLER_SLOT_IDS))
+        assertFalse(prefs.contains(LEGACY_KEY_FAVORITE_EXTERNAL_ID))
+        assertFalse(prefs.contains(LEGACY_KEY_PAD_PRIORITY_IDS))
+        assertEquals(2, prefs.getInt(KEY_SCHEMA_VERSION, 0))
+    }
+
+    @Test
+    fun writingSlotsNeverWritesTheLegacyKeys() {
+        val prefs = MemorySharedPreferences()
+        repo(prefs).setControllerSlotIds(listOf("uniq/p1", "uniq/p2", "", ""), listOf("P1", "P2", "", ""))
+
+        assertFalse(prefs.contains(LEGACY_KEY_FAVORITE_EXTERNAL_ID))
+        assertFalse(prefs.contains(LEGACY_KEY_PAD_PRIORITY_IDS))
+    }
+
+    @Test
+    fun migrationMovesTheLaunchRecordToTheRuntimeFile() {
+        val prefs = MemorySharedPreferences()
+        prefs
+            .edit()
+            .putString(KEY_SOURCE, "/dev/input/event9")
+            .putBoolean(KEY_EXPECTED_RUNNING, true)
+            .putLong(KEY_STARTED_AT, 42L)
+            .putBoolean(KEY_HOME_AS_BACK, true)
+            .apply()
+
+        assertTrue(repo(prefs).getSettings().homeAsBack)
+
+        val runtime = AndroidMirrorRuntimeRepository(runtimePrefs).getRuntime()
+        assertEquals("/dev/input/event9", runtime.source)
+        assertTrue(runtime.expectedRunning)
+        assertEquals(42L, runtime.startedAt)
+        assertFalse(prefs.contains(KEY_SOURCE))
+        assertFalse(prefs.contains(KEY_EXPECTED_RUNNING))
+        assertFalse(prefs.contains(KEY_STARTED_AT))
+    }
+
+    @Test
+    fun aFreshFileIsStampedCurrentWithoutMigrating() {
+        val prefs = MemorySharedPreferences()
+
+        assertTrue(repo(prefs).isSchemaSupported())
+        assertEquals(2, prefs.getInt(KEY_SCHEMA_VERSION, 0))
+    }
+
+    @Test
+    fun aNewerSchemaIsReadButNeverWritten() {
+        val prefs = MemorySharedPreferences()
+        prefs
+            .edit()
+            .putInt(KEY_SCHEMA_VERSION, 99)
+            .putBoolean(KEY_HOME_AS_BACK, true)
+            .putString(KEY_SOURCE, "/dev/input/event9")
+            .apply()
+        val repo = repo(prefs)
+
+        assertFalse(repo.isSchemaSupported())
+        assertTrue(repo.getSettings().homeAsBack)
+        repo.setHomeAsBackEnabled(false)
+        repo.setSetupCompleted(true)
+
+        assertTrue(prefs.getBoolean(KEY_HOME_AS_BACK, false))
+        assertFalse(prefs.contains(KEY_SETUP_COMPLETED))
+        assertEquals("/dev/input/event9", prefs.getString(KEY_SOURCE, null))
+        assertEquals(99, prefs.getInt(KEY_SCHEMA_VERSION, 0))
+    }
+
+    @Test
+    fun resetGetsOutOfANewerSchema() {
+        val prefs = MemorySharedPreferences()
+        prefs.edit().putInt(KEY_SCHEMA_VERSION, 99).apply()
+        val repo = repo(prefs)
+
+        repo.resetToDefaults()
+
+        assertTrue(repo.isSchemaSupported())
+        assertEquals(2, prefs.getInt(KEY_SCHEMA_VERSION, 0))
+        repo.setSetupCompleted(true)
+        assertTrue(repo.getSettings().setupCompleted)
     }
 
     @Test
     fun writingSlotsClearsLeftoverManualPick() {
-        val prefs = MemorySharedPreferences()
-        val repo = AndroidMirrorSettingsRepository(prefs)
+        val repo = repo(MemorySharedPreferences())
         repo.setManualExternalController("guid", "Pad", "uniq/manual")
         repo.setControllerSlotIds(listOf("", "uniq/p2", "", ""), listOf("", "P2", "", ""))
 
@@ -43,7 +125,7 @@ class AndroidMirrorSettingsRepositoryTest {
     fun corruptSlotStringNormalizesToFourSlots() {
         val prefs = MemorySharedPreferences()
         prefs.edit().putString(KEY_CONTROLLER_SLOT_IDS, "only-one").apply()
-        val repo = AndroidMirrorSettingsRepository(prefs)
+        val repo = repo(prefs)
 
         assertEquals(listOf("only-one", "", "", ""), repo.getSettings().controllerSlotIds)
         assertEquals("only-one", ControllerSlots.playerOneId(repo.getSettings().controllerSlotIds))
@@ -51,7 +133,7 @@ class AndroidMirrorSettingsRepositoryTest {
 
     @Test
     fun setupCompletedPersists() {
-        val repo = AndroidMirrorSettingsRepository(MemorySharedPreferences())
+        val repo = repo(MemorySharedPreferences())
         assertFalse(repo.getSettings().setupCompleted)
         repo.setSetupCompleted(true)
         assertTrue(repo.getSettings().setupCompleted)
@@ -60,44 +142,45 @@ class AndroidMirrorSettingsRepositoryTest {
     @Test
     fun missingNamesKeySeedsPlayerOneFromFavoriteName() {
         val prefs = MemorySharedPreferences()
-        prefs.edit()
+        prefs
+            .edit()
             .putString(KEY_CONTROLLER_SLOT_IDS, "uniq/p1\n\n\n")
             .putString(KEY_FAVORITE_EXTERNAL_NAME, "Pad One")
             .apply()
-        val repo = AndroidMirrorSettingsRepository(prefs)
 
-        assertEquals("Pad One", repo.getSettings().controllerSlotNames[0])
+        assertEquals("Pad One", repo(prefs).getSettings().controllerSlotNames[0])
     }
 
     @Test
     fun migratingConfiguredSlotsClearsLeftoverManualPick() {
         val prefs = MemorySharedPreferences()
-        prefs.edit()
-            .putString(KEY_FAVORITE_EXTERNAL_ID, "uniq/p1")
+        prefs
+            .edit()
+            .putString(LEGACY_KEY_FAVORITE_EXTERNAL_ID, "uniq/p1")
             .putString(KEY_MANUAL_EXTERNAL_GUID, "guid")
             .putString(KEY_MANUAL_EXTERNAL_NAME, "Pad")
             .putString(KEY_MANUAL_EXTERNAL_ID, "uniq/manual")
             .apply()
-        val repo = AndroidMirrorSettingsRepository(prefs)
 
-        val settings = repo.getSettings()
+        val settings = repo(prefs).getSettings()
+
         assertEquals(listOf("uniq/p1", "", "", ""), settings.controllerSlotIds)
         assertNull(settings.manualExternalId)
         assertNull(settings.manualExternalGuid)
-        repo.persistMigrations()
         assertNull(prefs.getString(KEY_MANUAL_EXTERNAL_ID, null))
     }
 
     @Test
     fun emptySlotsKeepTheManualPick() {
         val prefs = MemorySharedPreferences()
-        prefs.edit()
+        prefs
+            .edit()
             .putString(KEY_MANUAL_EXTERNAL_GUID, "guid")
             .putString(KEY_MANUAL_EXTERNAL_ID, "uniq/manual")
             .apply()
-        val repo = AndroidMirrorSettingsRepository(prefs)
 
-        val settings = repo.getSettings()
+        val settings = repo(prefs).getSettings()
+
         assertEquals(ControllerSlots.empty(), settings.controllerSlotIds)
         assertEquals("uniq/manual", settings.manualExternalId)
     }
@@ -105,7 +188,7 @@ class AndroidMirrorSettingsRepositoryTest {
     @Test
     fun resetToDefaultsClearsSettingsSlotsAndProfiles() {
         val prefs = MemorySharedPreferences()
-        val repo = AndroidMirrorSettingsRepository(prefs)
+        val repo = repo(prefs)
         repo.setSetupCompleted(true)
         repo.setManualModeOverride(PadMode.Handheld)
         repo.setControllerSlotIds(listOf("uniq/aa", "", "", ""), listOf("Pad", "", "", ""))
@@ -115,8 +198,7 @@ class AndroidMirrorSettingsRepositoryTest {
 
         repo.resetToDefaults()
 
-        val settings = repo.getSettings()
-        assertEquals(MirrorSettings(), settings)
+        assertEquals(MirrorSettings(), repo.getSettings())
         assertFalse(prefs.contains("profile_v1_045e:02e0"))
     }
 }

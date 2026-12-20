@@ -70,6 +70,8 @@ data class MirrorUiState(
     val slotSummary: List<String> = emptyList(),
     val hookEventLog: List<String> = emptyList(),
     val masterEnabled: Boolean = true,
+    // Settings stamped with a newer schema than this build knows: nothing privileged runs until reset.
+    val settingsTooNew: Boolean = false,
 ) {
     // On a recognised handheld (e.g. Odin) the native layer flags the internal controller by
     // hardware signature and locks it. Otherwise the internal defaults to the first detected
@@ -99,6 +101,7 @@ class MirrorViewModel(
             devices = graph.inputDeviceRepository,
             process = graph.processRepository,
             settings = graph.settingsRepository,
+            runtime = graph.runtimeRepository,
             scope = viewModelScope,
             // The card's badge is read straight back out of storage once the profile is written.
             onSaved = ::refreshMappingBadges,
@@ -153,7 +156,7 @@ class MirrorViewModel(
                     // Only the supervisor's pushes record what is in force; right after the app starts
                     // there may not have been one yet. Resolve now rather than guess, because guessing
                     // "a profile applies" on a pad the console translates would save one that never does.
-                    graph.currentProfile(key) ?: graph.settingsRepository.getSettings().source?.let { source ->
+                    graph.currentProfile(key) ?: graph.runtimeRepository.getRuntime().source?.let { source ->
                         graph.bindingsFor(key, source)
                         graph.currentProfile(key)
                     }
@@ -220,8 +223,6 @@ class MirrorViewModel(
             // fails.
             val support =
                 withContext(Dispatchers.IO) {
-                    (graph.settingsRepository as? com.odininputmirror.data.AndroidMirrorSettingsRepository)
-                        ?.persistMigrations()
                     graph.isSupportedDevice to graph.isServiceUnresponsive
                 }
             if (!support.first) {
@@ -335,7 +336,31 @@ class MirrorViewModel(
                 slotSummary = if (status.padMode == null) it.slotSummary else status.slotSummary,
                 hookEventLog = if (status.padMode == null) it.hookEventLog else status.hookEventLog,
                 masterEnabled = status.masterEnabled,
+                settingsTooNew = status.settingsTooNew,
             )
+        }
+    }
+
+    /**
+     * The way out of settings a newer version wrote: the same reset Settings offers, which puts the
+     * system back to stock first and only then clears the settings, now stamped with this schema.
+     */
+    fun resetTooNewSettings() {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { graph.resetProduct() }
+                _state.update { it.copy(settingsTooNew = false, message = "Settings were reset for this version.") }
+                MirrorStateStore.wake()
+                refresh()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                AppLog.w(TAG, "Could not reset settings written by a newer version", error)
+                _state.update { it.copy(message = error.message ?: error.toString()) }
+            } finally {
+                _state.update { it.copy(busy = false) }
+            }
         }
     }
 
@@ -520,6 +545,8 @@ class MirrorViewModel(
         devices: List<ControllerDevice>,
     ): String =
         when {
+            status.settingsTooNew ->
+                "These settings were saved by a newer version of RP6 Dock Doctor. Reset them to use this one."
             status.daemonIncompatible ->
                 "This build's forwarding daemon does not match the app, so forwarding is off. Reinstall RP6 Dock Doctor."
             status.running -> "Forwarding is active."

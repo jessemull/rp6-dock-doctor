@@ -1,12 +1,11 @@
 package com.odininputmirror.ui.profile
 
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorSettings
-import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.TargetTraits
-import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.UserProfile
@@ -36,14 +35,15 @@ class RemapControllerTest {
     private val key = MappingKey("2dc8:3106")
     private val profiles = FakeProfiles()
     private val settings = FakeSettings()
-    private val controller = RemapController(
-        profiles,
-        FakeDevices(),
-        settings,
-        scope,
-        ioDispatcher = dispatcher,
-        mainDispatcher = dispatcher,
-    )
+    private val controller =
+        RemapController(
+            profiles,
+            FakeDevices(),
+            settings,
+            scope,
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+        )
 
     @Before
     fun installMainDispatcher() = Dispatchers.setMain(dispatcher)
@@ -146,18 +146,22 @@ class RemapControllerTest {
 
     @Test
     fun anUnreadableTargetShowsTheBlockerAndNoRows() {
-        val blocked = RemapController(
-            profiles,
-            FakeDevices(traits = null),
-            settings,
-            scope,
-            ioDispatcher = dispatcher,
-            mainDispatcher = dispatcher,
-        )
+        val blocked =
+            RemapController(
+                profiles,
+                FakeDevices(traits = null),
+                settings,
+                scope,
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
+            )
         blocked.open("Pad", key)
         awaitUntil { blocked.state.value.open }
         assertTrue(blocked.state.value.blocker != null)
-        assertTrue(blocked.state.value.rows.isEmpty())
+        assertTrue(
+            blocked.state.value.rows
+                .isEmpty(),
+        )
     }
 
     private fun awaitUntil(condition: () -> Boolean) {
@@ -169,46 +173,95 @@ class RemapControllerTest {
         throw AssertionError("condition never held")
     }
 
-    private class FakeDevices(private val traits: TargetTraits? = odinFallbackTraits()) : InputDeviceRepository {
+    private class FakeDevices(
+        private val traits: TargetTraits? = odinFallbackTraits(),
+    ) : InputDeviceRepository {
         override fun getConnectedControllers(): List<ControllerDevice> = emptyList()
+
         override fun targetTraits() = traits
     }
 
     private class FakeProfiles : ProfileRepository {
         @Volatile var stored = Remaps()
+
         override fun users(key: MappingKey) = emptyList<UserProfile>()
-        override fun saveUser(key: MappingKey, profile: UserProfile) = Unit
+
+        override fun saveUser(
+            key: MappingKey,
+            profile: UserProfile,
+        ) = Unit
+
         override fun clearUsers(key: MappingKey) = Unit
+
         override fun remaps(key: MappingKey) = stored
-        override fun saveRemaps(key: MappingKey, remaps: Remaps) { stored = remaps }
+
+        override fun saveRemaps(
+            key: MappingKey,
+            remaps: Remaps,
+        ) {
+            stored = remaps
+        }
+
         override fun isMigrated(key: MappingKey) = true
-        override fun markMigrated(key: MappingKey, lost: Int) = Unit
+
+        override fun markMigrated(
+            key: MappingKey,
+            lost: Int,
+        ) = Unit
+
         override fun migrationLost(key: MappingKey) = 0
     }
 
     private class FakeSettings : MirrorSettingsRepository {
         @Volatile var bumps = 0
+
         override fun getSettings() = MirrorSettings()
-        override fun saveStarted(request: MirrorStartRequest, startedAt: Long) = Unit
-        override fun setExpectedRunning(expectedRunning: Boolean) = Unit
+
         override fun setHomeAsBackEnabled(enabled: Boolean) = Unit
+
         override fun setComboHoldKillAppEnabled(enabled: Boolean) = Unit
+
         override fun setVirtualMouseEnabled(enabled: Boolean) = Unit
+
         override fun setAutoMirrorEnabled(enabled: Boolean) = Unit
+
         override fun setManualInternalController(guid: String?) = Unit
-        override fun setManualExternalController(guid: String?, name: String?, id: String?) = Unit
-        override fun setControllerSlotIds(ids: List<String>, names: List<String>?) = Unit
-        override fun bumpConfigGeneration() { bumps++ }
+
+        override fun setManualExternalController(
+            guid: String?,
+            name: String?,
+            id: String?,
+        ) = Unit
+
+        override fun setControllerSlotIds(
+            ids: List<String>,
+            names: List<String>?,
+        ) = Unit
+
+        override fun bumpConfigGeneration() {
+            bumps++
+        }
+
         override fun setMasterEnabled(enabled: Boolean) = Unit
+
         override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) = Unit
+
         override fun setConnectDebounceMs(ms: Long) = Unit
+
         override fun setDisconnectDebounceMs(ms: Long) = Unit
+
         override fun setRumbleEnabled(enabled: Boolean) = Unit
+
         override fun setRumbleStrength(strength: Int) = Unit
+
         override fun setHookPackageNames(packages: List<String>) = Unit
+
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
+
         override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
+
         override fun setSetupCompleted(completed: Boolean) = Unit
+
         override fun resetToDefaults() = Unit
     }
 }
