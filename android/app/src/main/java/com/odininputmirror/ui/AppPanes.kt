@@ -109,11 +109,11 @@ internal fun DockPane(
     }
     val externalPresent = !mirror.externalDevice?.path.isNullOrBlank()
     val padsItem = when {
-        mirror.enabled -> StatusItem("Controllers", "Ready", StatusTone.Good)
-        mirror.localDevice == null -> StatusItem("Controllers", "Need Built-In", StatusTone.Wait)
-        !externalPresent -> StatusItem("Controllers", "Need External", StatusTone.Wait)
-        mirror.restartWaiting -> StatusItem("Controllers", "Starting…", StatusTone.Busy)
-        else -> StatusItem("Controllers", "Ready", StatusTone.Good)
+        mirror.enabled -> StatusItem("Controllers", "Controller Connected", StatusTone.Good)
+        mirror.localDevice == null -> StatusItem("Controllers", "No Built-In Controller Detected", StatusTone.Bad)
+        !externalPresent -> StatusItem("Controllers", "No External Controller Detected", StatusTone.Wait)
+        mirror.restartWaiting -> StatusItem("Controllers", "Connecting…", StatusTone.Busy)
+        else -> StatusItem("Controllers", "Controller Connected", StatusTone.Good)
     }
     val statusHint = when {
         mirror.loading -> "Scanning for controllers…"
