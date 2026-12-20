@@ -30,8 +30,8 @@
   "systemExtras": [
     {
       "id": "gamepad_takeover",
-      "label": "Gamepad takeover",
-      "description": "Let the docked TV path own the built-in gamepad (Retroid prop).",
+      "label": "Retroid Gamepad Takeover",
+      "description": "Turns on Retroid's gamepad takeover setting while docked.",
       "dockActions": [
         {
           "type": "setprop",
@@ -49,8 +49,8 @@
     },
     {
       "id": "tv_landscape",
-      "label": "TV landscape",
-      "description": "Lock landscape while docked (best-effort settings write).",
+      "label": "Lock to Landscape",
+      "description": "Stops the screen from rotating while docked.",
       "dockActions": [
         {
           "type": "settings",
@@ -76,8 +76,8 @@
     },
     {
       "id": "handheld_screen_dim",
-      "label": "Dim handheld screen",
-      "description": "Short screen timeout on the handheld panel while docked.",
+      "label": "Turn Off Handheld Screen Sooner",
+      "description": "The handheld's screen sleeps after 15 seconds while you play on the TV.",
       "dockActions": [
         {
           "type": "settings",
@@ -97,8 +97,8 @@
     },
     {
       "id": "fan_performance",
-      "label": "Performance fan mode",
-      "description": "Raise fan profile while docked (device prop; may be unavailable on some builds).",
+      "label": "Run Fan Faster",
+      "description": "Switches the fan to performance mode while docked. Some firmware versions ignore this.",
       "dockActions": [
         {
           "type": "setprop",

@@ -365,28 +365,31 @@ private fun GesturesTopic() {
 
 @Composable
 private fun ExtrasTopic() {
-    HelpBody("These live on the Extras tab. Each extra applies while docked and restores the previous value when you undock.")
-    HelpSetting(
-        "Enable Extras",
-        "Turns the extras below on or off as a group. Default is off. You can still choose which extras you want while this switch is off. " +
-            "The choices take effect after you turn the group on and dock.",
+    HelpBody(
+        "These live on the Extras tab. They're optional tweaks for when you're docked. " +
+            "Everything goes back to how it was when you undock.",
     )
     HelpSetting(
-        "Gamepad Takeover",
-        "Lets the docked TV path own the built-in gamepad through a Retroid system setting.",
+        "Use Extras",
+        "Turns the extras below on or off as a group. Default is off. You can pick extras while this is off; " +
+            "they apply once you turn it on and dock.",
     )
     HelpSetting(
-        "Landscape Mode",
-        "Locks the display to landscape while docked. Undock restores the previous rotation setting.",
+        "Retroid Gamepad Takeover",
+        "Turns on Retroid's gamepad takeover setting while docked.",
     )
     HelpSetting(
-        "Dim Screen",
-        "Shortens the pocket screen timeout to 15 seconds while docked, so the handheld panel sleeps sooner. " +
-            "Undock restores the previous timeout.",
+        "Lock to Landscape",
+        "Stops the screen from rotating while docked. Undocking puts your rotation setting back.",
     )
     HelpSetting(
-        "Performance Fan Mode",
-        "Raises the fan profile while docked. Some firmware builds ignore this setting.",
+        "Turn Off Handheld Screen Sooner",
+        "The handheld's screen sleeps after 15 seconds while you play on the TV. " +
+            "Undocking puts your screen timeout back.",
+    )
+    HelpSetting(
+        "Run Fan Faster",
+        "Switches the fan to performance mode while docked. Some firmware versions ignore this.",
     )
 }
 
@@ -485,7 +488,7 @@ private fun RecoveryTopic() {
     HelpSetting(
         "If the App Will Not Open",
         "Reboot. That stops forwarding and brings back hidden controllers. Rotation and screen timeout can be changed in Display settings. " +
-            "Performance Fan Mode and Gamepad Takeover need the app: open it and run Restore Stock.",
+            "Run Fan Faster and Retroid Gamepad Takeover need the app: open it and run Restore Stock.",
     )
 }
 

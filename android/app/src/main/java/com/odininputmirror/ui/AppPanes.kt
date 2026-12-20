@@ -207,17 +207,20 @@ internal fun ExtrasPane(
     onToggleSystemExtra: (String, Boolean) -> Unit,
 ) {
     PaneColumn {
-        SectionHeader("Extras", "Changes while docked, restored when you undock.")
+        SectionHeader(
+            "Extras",
+            "Optional tweaks for when you're docked. Everything goes back to how it was when you undock.",
+        )
         SettingRow(
-            title = "Enable Extras",
-            description = "Off ignores every option below.",
+            title = "Use Extras",
+            description = "Turn this on to apply the extras you pick below.",
             checked = dockPad.systemExtrasEnabled,
             enabled = dockPad.masterEnabled && !busy,
             onCheckedChange = onSystemExtrasMaster,
         )
         dockPad.systemExtras.forEach { extra ->
             val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
-            // Prefer which extras are selected anytime; Enable Extras only gates applying them.
+            // Prefer which extras are selected anytime; Use Extras only gates applying them.
             SettingRow(
                 title = title,
                 description = description,
@@ -232,13 +235,14 @@ internal fun ExtrasPane(
 private fun extrasCopy(id: String, fallbackLabel: String, fallbackDescription: String): Pair<String, String> =
     when (id) {
         "gamepad_takeover" ->
-            "Gamepad Takeover" to "Use external controllers on TV instead of the built-in controls."
+            "Retroid Gamepad Takeover" to "Turns on Retroid's gamepad takeover setting while docked."
         "tv_landscape" ->
-            "Landscape Mode" to "Enabled when docked, restored when undocked."
+            "Lock to Landscape" to "Stops the screen from rotating while docked."
         "handheld_screen_dim" ->
-            "Dim Screen" to "Shorter timeout on the pocket screen while docked."
+            "Turn Off Handheld Screen Sooner" to
+                "The handheld's screen sleeps after 15 seconds while you play on the TV."
         "fan_performance" ->
-            "Performance Fan Mode" to "Increase fan speed while docked."
+            "Run Fan Faster" to "Switches the fan to performance mode while docked. Some firmware versions ignore this."
         else -> fallbackLabel to fallbackDescription.let { if (it.endsWith(".")) it else "$it." }
     }
 
