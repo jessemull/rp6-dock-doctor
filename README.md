@@ -17,7 +17,7 @@ It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after u
 
 ## Requirements
 
-- Retroid Pocket 6 (Android 13) with stock `PServerBinder` (no Magisk / root)
+- Retroid Pocket 6 (Android 13) with stock `PServerBinder` (no Magisk or `su` needed; the firmware service runs commands as root)
 - External display (USB-C hub / dock + HDMI)
 - Bluetooth or USB gamepads
 

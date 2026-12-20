@@ -10,7 +10,7 @@ The only AWS resources for this project are the keystore secret `rp6-dock-pad-sw
 
 ## Criteria
 
-- **INF-01** (MUST) The role's trust policy accepts only `token.actions.githubusercontent.com`, with `aud` `sts.amazonaws.com` and `sub` exactly `repo:jessemull/rp6-dock-doctor:environment:release`. Verify: read the trust policy.
+- **INF-01** (MUST) The role's trust policy accepts only `token.actions.githubusercontent.com`, with `aud` `sts.amazonaws.com` and `sub` exactly this repository's `release` environment: `repo:jessemull/rp6-dock-doctor:environment:release`, or `<sub_claim_prefix>:environment:release` when the template's `GitHubSubjectPrefix` is set for an immutable-subject repository (`docs/RELEASING.md`). No wildcard, branch, or other environment subject. Verify: read the trust policy and, for the prefix form, `gh api repos/<owner>/<repo>/actions/oidc/customization/sub`.
 - **INF-02** (MUST) The role can only call `secretsmanager:GetSecretValue` on the keystore secret's ARN; no wildcard actions or resources. Verify: read the policy.
 - **INF-03** (MUST) Every resource is tagged `Project=rp6-dock-pad-swap`, so the resource group lists it. Verify: the template, or `aws resource-groups list-group-resources --group-name rp6-dock-pad-swap`.
 - **INF-04** (MUST) Nothing references or changes another project's resources, and the existing GitHub OIDC provider is reused, not replaced. Verify: read every ARN and import in the template.

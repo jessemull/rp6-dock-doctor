@@ -12,7 +12,7 @@ description: >-
 
 Same standard, ledger, and report as `pr-review` (`.cursor/review/REVIEW.md`, `.cursor/review/`), applied to **every tracked file** instead of a diff. Read the `pr-review` skill first; this skill lists only what differs. Every rule there applies: whole files, one row per criterion, evidence for every pass, VERIFY for anything unproven, the fresh-context verifier, and `check-ledger` exiting 0 before the report.
 
-The repository is a few hundred tracked files: Kotlin in three Gradle modules, the C daemon and its host tests, scripts, docs, pack JSON, and binary assets (the daemon ELF, fonts, images) that need a row but not line coverage. That is too much for one context window, so the work is partitioned and the ledger carries state. Do not shrink the scope to fit; add partitions.
+The repository is a few hundred tracked files: Kotlin in four Gradle modules, the C daemon and its host tests, scripts, docs, pack JSON, and binary assets (the daemon ELF, fonts, images) that need a row but not line coverage. That is too much for one context window, so the work is partitioned and the ledger carries state. Do not shrink the scope to fit; add partitions.
 
 Do not fix anything during the review. Fixes come afterwards, as separate PRs from the backlog.
 
