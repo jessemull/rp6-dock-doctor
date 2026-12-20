@@ -6,10 +6,12 @@ import com.odininputmirror.domain.model.CaptureKind
 import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.DaemonHandshake
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import com.odininputmirror.protocol.Capability
 import com.odininputmirror.protocol.ControlCommand
 import com.odininputmirror.protocol.DaemonConfig
 import com.odininputmirror.protocol.DaemonHeal
@@ -271,7 +273,8 @@ internal class RootMirrorProcessRepository(
         strong: Int,
         weak: Int,
         durationMs: Int,
-    ): Boolean = send(ControlCommand.Rumble(slot, strong, weak, durationMs))
+    ): Boolean =
+        daemonHandshake()?.supportsRumble == true && send(ControlCommand.Rumble(slot, strong, weak, durationMs))
 
     private fun send(command: ControlCommand): Boolean = sendCommand(files.ensureControlFifo(), command.line)
 
@@ -317,11 +320,21 @@ internal class RootMirrorProcessRepository(
         return CaptureRead(results = results, offset = start + lastNewline + 1)
     }
 
-    override fun appliedConfigGeneration(): Long? {
+    override fun appliedConfigGeneration(): Long? = freshHeartbeat()?.generation
+
+    override fun daemonHandshake(): DaemonHandshake? =
+        freshHeartbeat()?.let { heartbeat ->
+            DaemonHandshake(
+                compatible = heartbeat.speaksOurProtocol,
+                supportsRumble = heartbeat.speaksOurProtocol && Capability.RUMBLE in heartbeat.capabilities,
+            )
+        }
+
+    private fun freshHeartbeat(): Heartbeat? {
         if (!isHeartbeatFresh()) {
             return null
         }
-        return runCatching { Heartbeat.decode(files.heartbeatFile.readText()).generation }.getOrNull()
+        return runCatching { Heartbeat.decode(files.heartbeatFile.readText()) }.getOrNull()
     }
 
     private fun isHeartbeatFresh(): Boolean {

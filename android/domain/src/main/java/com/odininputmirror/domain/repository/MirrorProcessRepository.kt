@@ -3,6 +3,7 @@ package com.odininputmirror.domain.repository
 import com.odininputmirror.domain.model.CaptureKind
 import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.DaemonHandshake
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 
@@ -25,6 +26,12 @@ interface MirrorProcessRepository {
      * the one running. Defaults to true for backends that cannot tell.
      */
     fun isRunningBinaryCurrent(): Boolean = true
+
+    /**
+     * The running daemon's protocol and capabilities, or null when there is no fresh heartbeat to
+     * read them from (not running, or still starting).
+     */
+    fun daemonHandshake(): DaemonHandshake? = null
 
     fun clearProcessFiles()
 

@@ -12,20 +12,20 @@ import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ControllerSlots
+import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.model.MirrorStatus
+import com.odininputmirror.domain.model.isFavorite
+import com.odininputmirror.domain.model.retainingPresentation
+import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.profile.ProfileSource
 import com.odininputmirror.domain.profile.Remaps
-import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.profile.acceptsProfiles
 import com.odininputmirror.domain.profile.isCustomized
 import com.odininputmirror.ui.profile.ControllerTestController
 import com.odininputmirror.ui.profile.MappingWizardController
 import com.odininputmirror.ui.profile.RemapController
-import com.odininputmirror.domain.model.MirrorStatus
-import com.odininputmirror.domain.model.isFavorite
-import com.odininputmirror.domain.model.retainingPresentation
-import com.odininputmirror.domain.model.ControllerSlots
-import com.odininputmirror.domain.model.selectPlayerOne
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,10 +76,11 @@ data class MirrorUiState(
     // controller and the user can re-pick it manually.
     val hasKnownInternalProfile: Boolean
         get() = devices.any { it.isKnownInternal }
-
 }
 
-class MirrorViewModel(private val appContext: Context) : ViewModel() {
+class MirrorViewModel(
+    private val appContext: Context,
+) : ViewModel() {
     // Literally the same graph the supervisor uses, not a second one configured to match. They have
     // to agree about whether a dock is present — when only one was told to force dock mode the screen
     // flipped to "undocked" the moment anything made it re-read, telling the user the dock had gone
@@ -92,29 +93,32 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
 
     // Owned rather than injected as second ViewModels: they live and die with this screen, and
     // borrowing this scope is what keeps their polling tied to the same lifecycle.
-    val mappingWizard = MappingWizardController(
-        profiles = graph.profileRepository,
-        devices = graph.inputDeviceRepository,
-        process = graph.processRepository,
-        settings = graph.settingsRepository,
-        scope = viewModelScope,
-        // The card's badge is read straight back out of storage once the profile is written.
-        onSaved = ::refreshMappingBadges,
-    )
+    val mappingWizard =
+        MappingWizardController(
+            profiles = graph.profileRepository,
+            devices = graph.inputDeviceRepository,
+            process = graph.processRepository,
+            settings = graph.settingsRepository,
+            scope = viewModelScope,
+            // The card's badge is read straight back out of storage once the profile is written.
+            onSaved = ::refreshMappingBadges,
+        )
 
-    val remapEditor = RemapController(
-        profiles = graph.profileRepository,
-        devices = graph.inputDeviceRepository,
-        settings = graph.settingsRepository,
-        scope = viewModelScope,
-        onSaved = ::refreshMappingBadges,
-    )
+    val remapEditor =
+        RemapController(
+            profiles = graph.profileRepository,
+            devices = graph.inputDeviceRepository,
+            settings = graph.settingsRepository,
+            scope = viewModelScope,
+            onSaved = ::refreshMappingBadges,
+        )
 
-    val controllerTest = ControllerTestController(
-        devices = graph.inputDeviceRepository,
-        process = graph.processRepository,
-        scope = viewModelScope,
-    )
+    val controllerTest =
+        ControllerTestController(
+            devices = graph.inputDeviceRepository,
+            process = graph.processRepository,
+            scope = viewModelScope,
+        )
 
     /**
      * Open the controller setup: the pad live, its remaps, and mapping, all on one screen. Remaps are
@@ -144,15 +148,16 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
         val key = device.mappingKey ?: return
         if (mappingWizard.state.value.open) return
         viewModelScope.launch {
-            val current = withContext(Dispatchers.IO) {
-                // Only the supervisor's pushes record what is in force; right after the app starts
-                // there may not have been one yet. Resolve now rather than guess, because guessing
-                // "a profile applies" on a pad the console translates would save one that never does.
-                graph.currentProfile(key) ?: graph.settingsRepository.getSettings().source?.let { source ->
-                    graph.bindingsFor(key, source)
-                    graph.currentProfile(key)
+            val current =
+                withContext(Dispatchers.IO) {
+                    // Only the supervisor's pushes record what is in force; right after the app starts
+                    // there may not have been one yet. Resolve now rather than guess, because guessing
+                    // "a profile applies" on a pad the console translates would save one that never does.
+                    graph.currentProfile(key) ?: graph.settingsRepository.getSettings().source?.let { source ->
+                        graph.bindingsFor(key, source)
+                        graph.currentProfile(key)
+                    }
                 }
-            }
             // A pad the console already translates can't take a profile; what is pressed becomes
             // remaps instead, which is what the user meant by pressing it.
             val asRemaps = !acceptsProfiles(current?.source)
@@ -181,7 +186,13 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
         mappingWizard.close()
         remapEditor.reload()
         controllerTest.resume()
-        controllerTest.say(if (changed) "Saved. Try it: the controller lights up with the new mapping." else "Nothing was pressed, so nothing changed.")
+        controllerTest.say(
+            if (changed) {
+                "Saved. Try it: the controller lights up with the new mapping."
+            } else {
+                "Nothing was pressed, so nothing changed."
+            },
+        )
     }
 
     /**
@@ -207,11 +218,12 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
             // Off the main thread: establishing this costs a binder transact the first time, and on
             // a device that publishes PServerBinder without answering it that transact hangs until it
             // fails.
-            val support = withContext(Dispatchers.IO) {
-                (graph.settingsRepository as? com.odininputmirror.data.AndroidMirrorSettingsRepository)
-                    ?.persistMigrations()
-                graph.isSupportedDevice to graph.isServiceUnresponsive
-            }
+            val support =
+                withContext(Dispatchers.IO) {
+                    (graph.settingsRepository as? com.odininputmirror.data.AndroidMirrorSettingsRepository)
+                        ?.persistMigrations()
+                    graph.isSupportedDevice to graph.isServiceUnresponsive
+                }
             if (!support.first) {
                 _state.update {
                     it.copy(loading = false, unsupported = true, serviceUnresponsive = support.second)
@@ -267,23 +279,28 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
     // The use case does not know pad mode or slot lines. Copy them from the supervisor snapshot,
     // read again after the privileged calls so a publish that landed during the read wins.
     private suspend fun readDevicesAndStatus(): Pair<List<ControllerDevice>, MirrorStatus> {
-        val (devices, status) = withContext(Dispatchers.IO) {
-            val published = MirrorStateStore.snapshot.value?.status
-            graph.getConnectedDevices() to graph.getMirrorStatus(published)
-        }
+        val (devices, status) =
+            withContext(Dispatchers.IO) {
+                val published = MirrorStateStore.snapshot.value?.status
+                graph.getConnectedDevices() to graph.getMirrorStatus(published)
+            }
         return devices to status.retainingPresentation(MirrorStateStore.snapshot.value?.status)
     }
 
-    private suspend fun applyStatus(status: MirrorStatus, available: List<ControllerDevice>) {
+    private suspend fun applyStatus(
+        status: MirrorStatus,
+        available: List<ControllerDevice>,
+    ) {
         val (localDevice, externalDevice) = displayedControllers(status, available)
         val mappingKey = externalDevice?.mappingKey
-        val (hasCustomizations, profileSource, migrationLost) = withContext(Dispatchers.IO) {
-            Triple(
-                mappingKey?.let(::hasCustomizationsFor) ?: false,
-                mappingKey?.let(graph::profileSource),
-                mappingKey?.let(graph.profileRepository::migrationLost) ?: 0,
-            )
-        }
+        val (hasCustomizations, profileSource, migrationLost) =
+            withContext(Dispatchers.IO) {
+                Triple(
+                    mappingKey?.let(::hasCustomizationsFor) ?: false,
+                    mappingKey?.let(graph::profileSource),
+                    mappingKey?.let(graph.profileRepository::migrationLost) ?: 0,
+                )
+            }
 
         _state.update {
             it.copy(
@@ -337,9 +354,14 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
     fun refreshMappingBadges() {
         viewModelScope.launch {
             val key = _state.value.externalDevice?.mappingKey ?: return@launch
-            val (custom, source, lost) = withContext(Dispatchers.IO) {
-                Triple(hasCustomizationsFor(key), graph.profileSource(key), graph.profileRepository.migrationLost(key))
-            }
+            val (custom, source, lost) =
+                withContext(Dispatchers.IO) {
+                    Triple(
+                        hasCustomizationsFor(key),
+                        graph.profileSource(key),
+                        graph.profileRepository.migrationLost(key),
+                    )
+                }
             _state.update { it.copy(hasCustomizations = custom, profileSource = source, migrationLost = lost) }
         }
     }
@@ -396,11 +418,12 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
             try {
                 withContext(Dispatchers.IO) {
                     AppLog.i(TAG, "User: set TV pad mode $wantTv")
-                    val action = if (wantTv) {
-                        com.odininputmirror.InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD
-                    } else {
-                        com.odininputmirror.InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD
-                    }
+                    val action =
+                        if (wantTv) {
+                            com.odininputmirror.InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD
+                        } else {
+                            com.odininputmirror.InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD
+                        }
                     appContext.startForegroundService(
                         com.odininputmirror.InputMirrorSupervisorIntents.supervisorIntent(appContext, action),
                     )
@@ -432,7 +455,7 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
                 _state.update {
                     it.copy(
                         enabled = if (nextValue) it.enabled else false,
-                        message = if (nextValue) "Automatic forwarding is enabled." else "Automatic forwarding is disabled.",
+                        message = "Automatic forwarding is ${if (nextValue) "enabled" else "disabled"}.",
                     )
                 }
             } catch (error: Exception) {
@@ -492,38 +515,46 @@ class MirrorViewModel(private val appContext: Context) : ViewModel() {
         }
     }
 
-    private fun buildStatusMessage(status: MirrorStatus, devices: List<ControllerDevice>): String = when {
-        status.running -> "Forwarding is active."
-        !status.autoMirrorEnabled -> "Automatic forwarding is disabled."
-        devices.none { it.isInternal } -> "Waiting for the built-in controller."
-        devices.selectPlayerOne(
-            devices.firstOrNull { it.isInternal },
-            status.controllerSlotIds,
-            status.manualExternalGuid,
-            status.manualExternalName,
-            status.favoriteExternalId,
-            status.manualExternalId,
-        ) == null ->
-            if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
-                "Waiting for controller 1."
-            } else if (status.manualExternalGuid != null &&
-                !ControllerSlots.isConfigured(status.controllerSlotIds)
-            ) {
-                "Waiting for the selected external controller."
-            } else {
-                "Waiting for an external controller."
-            }
-        status.expectedRunning -> "Controller detected. Forwarding will start automatically."
-        else -> "Automatic forwarding is ready."
-    }
+    private fun buildStatusMessage(
+        status: MirrorStatus,
+        devices: List<ControllerDevice>,
+    ): String =
+        when {
+            status.daemonIncompatible ->
+                "This build's forwarding daemon does not match the app, so forwarding is off. Reinstall RP6 Dock Doctor."
+            status.running -> "Forwarding is active."
+            !status.autoMirrorEnabled -> "Automatic forwarding is disabled."
+            devices.none { it.isInternal } -> "Waiting for the built-in controller."
+            devices.selectPlayerOne(
+                devices.firstOrNull { it.isInternal },
+                status.controllerSlotIds,
+                status.manualExternalGuid,
+                status.manualExternalName,
+                status.favoriteExternalId,
+                status.manualExternalId,
+            ) == null ->
+                if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
+                    "Waiting for controller 1."
+                } else if (status.manualExternalGuid != null &&
+                    !ControllerSlots.isConfigured(status.controllerSlotIds)
+                ) {
+                    "Waiting for the selected external controller."
+                } else {
+                    "Waiting for an external controller."
+                }
+            status.expectedRunning -> "Controller detected. Forwarding will start automatically."
+            else -> "Automatic forwarding is ready."
+        }
 
     companion object {
         private const val TAG = "MirrorUi"
-        fun factory(context: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                MirrorViewModel(context.applicationContext) as T
-        }
+
+        fun factory(context: Context): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    MirrorViewModel(context.applicationContext) as T
+            }
     }
 }
 
@@ -540,55 +571,61 @@ internal fun displayedControllers(
     available: List<ControllerDevice>,
 ): Pair<ControllerDevice?, ControllerDevice?> {
     val autoLocal = available.firstOrNull { it.isInternal }
-    val autoExternal = available.selectPlayerOne(
-        autoLocal,
-        status.controllerSlotIds,
-        status.manualExternalGuid,
-        status.manualExternalName,
-        status.favoriteExternalId,
-        status.manualExternalId,
-    )
+    val autoExternal =
+        available.selectPlayerOne(
+            autoLocal,
+            status.controllerSlotIds,
+            status.manualExternalGuid,
+            status.manualExternalName,
+            status.favoriteExternalId,
+            status.manualExternalId,
+        )
     val savedExternalIsLocal =
         autoLocal != null && savedIdentityMatches(status.source, status.sourceGuid, autoLocal)
-    val localDevice = autoLocal
-        ?: deviceFromSavedIdentity(
-            status.target,
-            status.targetGuid,
-            available,
-            "Saved built-in controller",
-            stableId = null,
-            matchPath = true,
-        )
-    val externalDevice = autoExternal
-        ?: if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
-            ControllerDevice(
-                name = status.favoriteExternalName ?: "Controller 1",
-                path = "",
-                guid = "",
-                controllerNumber = 0,
-                stableId = ControllerSlots.playerOneId(status.controllerSlotIds),
-            )
-        } else if (savedExternalIsLocal ||
-            (status.manualExternalGuid != null && !ControllerSlots.isConfigured(status.controllerSlotIds))
-        ) {
-            // With a manual pick that is absent, the last-mirrored identity may be the very
-            // device the user picked away from; showing it would claim it is still the source.
-            null
-        } else {
-            deviceFromSavedIdentity(
-                status.source,
-                status.sourceGuid,
+    val localDevice =
+        autoLocal
+            ?: deviceFromSavedIdentity(
+                status.target,
+                status.targetGuid,
                 available,
-                "Waiting for external controller",
-                stableId = status.manualExternalId,
-                matchPath = false,
+                "Saved built-in controller",
+                stableId = null,
+                matchPath = true,
             )
-        }
+    val externalDevice =
+        autoExternal
+            ?: if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
+                ControllerDevice(
+                    name = status.favoriteExternalName ?: "Controller 1",
+                    path = "",
+                    guid = "",
+                    controllerNumber = 0,
+                    stableId = ControllerSlots.playerOneId(status.controllerSlotIds),
+                )
+            } else if (savedExternalIsLocal ||
+                (status.manualExternalGuid != null && !ControllerSlots.isConfigured(status.controllerSlotIds))
+            ) {
+                // With a manual pick that is absent, the last-mirrored identity may be the very
+                // device the user picked away from; showing it would claim it is still the source.
+                null
+            } else {
+                deviceFromSavedIdentity(
+                    status.source,
+                    status.sourceGuid,
+                    available,
+                    "Waiting for external controller",
+                    stableId = status.manualExternalId,
+                    matchPath = false,
+                )
+            }
     return localDevice to externalDevice
 }
 
-private fun savedIdentityMatches(path: String?, guid: String?, device: ControllerDevice): Boolean =
-    (guid != null && device.guid == guid) || (path != null && device.path == path)
+private fun savedIdentityMatches(
+    path: String?,
+    guid: String?,
+    device: ControllerDevice,
+): Boolean = (guid != null && device.guid == guid) || (path != null && device.path == path)
 
 private fun deviceFromSavedIdentity(
     path: String?,

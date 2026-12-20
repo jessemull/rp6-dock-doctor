@@ -1,7 +1,5 @@
 package com.odininputmirror.domain.model
 
-
-
 data class MirrorStatus(
     val running: Boolean,
     val expectedRunning: Boolean,
@@ -27,6 +25,8 @@ data class MirrorStatus(
     val slotSummary: List<String> = emptyList(),
     val hookEventLog: List<String> = emptyList(),
     val masterEnabled: Boolean = true,
+    /** The bundled daemon itself reports another protocol: forwarding is held until the app is reinstalled. */
+    val daemonIncompatible: Boolean = false,
 )
 
 /**
@@ -43,5 +43,6 @@ fun MirrorStatus.retainingPresentation(published: MirrorStatus?): MirrorStatus {
         manualModeOverride = published.manualModeOverride,
         slotSummary = published.slotSummary,
         hookEventLog = published.hookEventLog,
+        daemonIncompatible = published.daemonIncompatible,
     )
 }

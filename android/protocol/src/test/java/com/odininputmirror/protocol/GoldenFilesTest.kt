@@ -1,7 +1,9 @@
 package com.odininputmirror.protocol
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The same files `daemon_test.c` reads: what the app writes is what the daemon parses. */
@@ -80,8 +82,35 @@ class GoldenFilesTest {
     @Test
     fun heartbeatMatchesTheGolden() {
         val text = golden("heartbeat.txt")
-        assertEquals(Heartbeat(generation = 7), Heartbeat.decode(text))
-        assertEquals(text, Heartbeat(generation = 7).encode(timestampMs = 123456))
+        val heartbeat =
+            Heartbeat(
+                generation = 7,
+                protocol = PROTOCOL_VERSION,
+                format = HEARTBEAT_FORMAT,
+                capabilities = setOf(Capability.CAPTURE, Capability.MONITOR),
+            )
+        assertEquals(heartbeat, Heartbeat.decode(text))
+        assertEquals(text, heartbeat.encode(timestampMs = 123456))
+        assertTrue(heartbeat.speaksOurProtocol)
+    }
+
+    @Test
+    fun aHeartbeatFromBeforeTheHandshakeIsAMismatch() {
+        val heartbeat = Heartbeat.decode(golden("heartbeat-v1.txt"))
+        assertEquals(7L, heartbeat.generation)
+        assertNull(heartbeat.protocol)
+        assertFalse(heartbeat.speaksOurProtocol)
+    }
+
+    @Test
+    fun anotherProtocolOrFormatIsAMismatch() {
+        assertFalse(Heartbeat.decode("1\nformat 1\nprotocol 3\n").speaksOurProtocol)
+        assertFalse(Heartbeat.decode("1\nformat 2\nprotocol $PROTOCOL_VERSION\n").speaksOurProtocol)
+    }
+
+    @Test
+    fun anEmptyCapabilityListDecodesToNothing() {
+        assertEquals(emptySet<String>(), Heartbeat.decode("1\nprotocol 2\ncapabilities\n").capabilities)
     }
 
     @Test

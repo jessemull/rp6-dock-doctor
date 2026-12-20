@@ -1,2 +1,5 @@
 123456
+format 1
+protocol 2
 generation 7
+capabilities capture monitor
