@@ -520,6 +520,7 @@ private fun WizardNotifBadge(
     }
     val (toneColor, toneSoft) = when (tone) {
         StatusTone.Good -> Palette.statusGood to Palette.statusGoodSoft
+        StatusTone.Busy -> Palette.statusBusy to Palette.statusBusySoft
         StatusTone.Wait -> Palette.statusWait to Palette.statusWaitSoft
         StatusTone.Bad -> Palette.statusBad to Palette.statusBadSoft
         StatusTone.Off -> Palette.statusOff to Palette.statusOffSoft

@@ -27,6 +27,8 @@ object Palette {
     /** Neon stoplights for Dock status — pair with text, never color alone. */
     val statusGood = Color(0xFF39FF14) // acid lime
     val statusGoodSoft = Color(0xFF0C2410)
+    val statusBusy = accent
+    val statusBusySoft = accentSoft
     val statusWait = Color(0xFFFFC857) // brass amber
     val statusWaitSoft = Color(0xFF2A1E08)
     val statusBad = Color(0xFFFF2A6D) // hot magenta-red

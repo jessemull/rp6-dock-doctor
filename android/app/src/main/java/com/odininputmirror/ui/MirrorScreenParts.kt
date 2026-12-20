@@ -55,7 +55,7 @@ internal fun SectionHeader(title: String, description: String? = null) {
 }
 
 /** Compact health tone for Dock status rows (dot + label; never color alone). */
-internal enum class StatusTone { Good, Wait, Off, Bad }
+internal enum class StatusTone { Good, Busy, Wait, Off, Bad }
 
 internal data class StatusItem(
     val title: String,
@@ -97,6 +97,7 @@ internal fun DockStatusCard(
         items.forEach { item ->
             val (toneColor, toneSoft) = when (item.tone) {
                 StatusTone.Good -> Palette.statusGood to Palette.statusGoodSoft
+                StatusTone.Busy -> Palette.statusBusy to Palette.statusBusySoft
                 StatusTone.Wait -> Palette.statusWait to Palette.statusWaitSoft
                 StatusTone.Bad -> Palette.statusBad to Palette.statusBadSoft
                 StatusTone.Off -> Palette.statusOff to Palette.statusOffSoft

@@ -97,22 +97,22 @@ internal fun DockPane(
     val displayItem = if (mirror.docked) {
         StatusItem("Display", "Docked", StatusTone.Good)
     } else {
-        StatusItem("Display", "Undocked", StatusTone.Off)
+        StatusItem("Display", "Undocked", StatusTone.Bad)
     }
     val mirrorItem = when {
-        !dockPad.masterEnabled -> StatusItem("Forwarding", "Off", StatusTone.Off)
+        !dockPad.masterEnabled -> StatusItem("Forwarding", "Off", StatusTone.Bad)
         mirror.enabled -> StatusItem("Forwarding", "On", StatusTone.Good)
-        mirror.restartWaiting -> StatusItem("Forwarding", "Starting…", StatusTone.Wait)
-        !mirror.autoMirrorEnabled -> StatusItem("Forwarding", "Off", StatusTone.Off)
-        mirror.loading -> StatusItem("Forwarding", "Scanning…", StatusTone.Wait)
-        else -> StatusItem("Forwarding", "Standby", StatusTone.Wait)
+        mirror.restartWaiting -> StatusItem("Forwarding", "Starting…", StatusTone.Busy)
+        !mirror.autoMirrorEnabled -> StatusItem("Forwarding", "Off", StatusTone.Bad)
+        mirror.loading -> StatusItem("Forwarding", "Scanning…", StatusTone.Busy)
+        else -> StatusItem("Forwarding", "Standby", StatusTone.Off)
     }
     val externalPresent = !mirror.externalDevice?.path.isNullOrBlank()
     val padsItem = when {
         mirror.enabled -> StatusItem("Controllers", "Ready", StatusTone.Good)
         mirror.localDevice == null -> StatusItem("Controllers", "Need Built-In", StatusTone.Wait)
         !externalPresent -> StatusItem("Controllers", "Need External", StatusTone.Wait)
-        mirror.restartWaiting -> StatusItem("Controllers", "Starting…", StatusTone.Wait)
+        mirror.restartWaiting -> StatusItem("Controllers", "Starting…", StatusTone.Busy)
         else -> StatusItem("Controllers", "Ready", StatusTone.Good)
     }
     val statusHint = when {
