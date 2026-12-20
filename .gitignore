@@ -57,7 +57,9 @@ Thumbs.db
 # ==============================================================================
 .agents/
 .claude/
-.cursor/
+.cursor/*
+!.cursor/skills/
+!.cursor/review/
 .review/
 skills-lock.json
 
