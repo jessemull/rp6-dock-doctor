@@ -1,7 +1,7 @@
-package com.odininputmirror
+package com.odininputmirror.domain.supervisor
 
-import com.odininputmirror.DaemonProtocolGuard.Verdict
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.supervisor.DaemonProtocolGuard.Verdict
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

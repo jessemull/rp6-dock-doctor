@@ -9,7 +9,9 @@ Android multi-module project under `android/`:
 
 - **`:app`** — Compose UI, the foreground supervisor service, the boot receiver
 - **`:data`** — repositories, the privileged shell (`PServerShell`/`PServerExec`), device resolution
-- **`:domain`** — pure Kotlin use cases, models, interfaces
+- **`:domain`** — pure Kotlin use cases, models, interfaces, and the supervisor state machine
+  (`domain/supervisor`). `InputMirrorSupervisorService` is only its Android shell: notification,
+  toasts, the listeners that wake it, and one coroutine scope for all of it.
 
 Dependency direction is `app -> data -> domain`.
 

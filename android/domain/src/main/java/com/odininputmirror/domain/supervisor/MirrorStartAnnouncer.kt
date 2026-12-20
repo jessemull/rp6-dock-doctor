@@ -1,4 +1,4 @@
-package com.odininputmirror
+package com.odininputmirror.domain.supervisor
 
 /**
  * Decides when the supervisor tells the user the mirror went on or off.

@@ -1,17 +1,17 @@
-package com.odininputmirror
+package com.odininputmirror.domain.supervisor
 
-import com.odininputmirror.MirrorStartAnnouncer.Notice
+import com.odininputmirror.domain.supervisor.MirrorStartAnnouncer.Notice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MirrorStartAnnouncerTest {
-
     /** An announcer that has already said "on". */
-    private fun announcedOn() = MirrorStartAnnouncer().also {
-        it.onLaunch(delivered = true)
-        assertEquals(Notice.On, it.next(mirrorRunning = true))
-    }
+    private fun announcedOn() =
+        MirrorStartAnnouncer().also {
+            it.onLaunch(delivered = true)
+            assertEquals(Notice.On, it.next(mirrorRunning = true))
+        }
 
     @Test
     fun `a mirror found running without a launch is not announced`() {

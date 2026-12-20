@@ -1,0 +1,441 @@
+package com.odininputmirror.domain.supervisor
+
+import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.MirrorRuntimeState
+import com.odininputmirror.domain.model.MirrorSettings
+import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.model.PadMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SupervisorTest {
+    private val env = FakeEnvironment()
+    private val supervisor = Supervisor(env)
+
+    @Test
+    fun `docked with a pad starts forwarding once boot grace is over`() {
+        env.dockWithPad()
+
+        val sleep = supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.starts.size)
+        assertEquals(SupervisorState.Active, supervisor.state)
+        assertEquals(PadMode.TvPad, supervisor.padMode)
+        assertEquals(SupervisorTiming().postLaunchCheckMs, sleep)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+    }
+
+    @Test
+    fun `boot grace defers the start`() {
+        env.dockWithPad()
+
+        supervisor.tick(SupervisorBootGrace.MS - 1, uiVisible = false)
+
+        assertTrue(env.starts.isEmpty())
+        assertEquals(SupervisorState.WaitingForExternalController, supervisor.state)
+        assertTrue("BootGrace" in env.decisions)
+    }
+
+    @Test
+    fun `the first tick reconciles extras a previous process left applied`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(listOf(PadMode.Handheld), env.reconciled)
+        assertEquals(listOf<Pair<PadMode?, PadMode>>(null to PadMode.Handheld), env.transitions)
+        assertEquals(SupervisorState.WaitingForDock, supervisor.state)
+    }
+
+    @Test
+    fun `master off after TV pad mode leaves TV pad and restores extras`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.settings = env.settings.copy(masterEnabled = false)
+
+        supervisor.tick(AFTER_GRACE + 10_000, uiVisible = false)
+
+        assertEquals(PadMode.TvPad to PadMode.Handheld, env.transitions.last())
+        assertEquals(1, env.masterDisabledRestores)
+        assertEquals(1, env.stops)
+        assertEquals(SupervisorState.Disabled, supervisor.state)
+        assertEquals(MirrorStartAnnouncer.Notice.Off, env.notices.last())
+    }
+
+    @Test
+    fun `starting with the master off reconciles instead of transitioning`() {
+        env.settings = env.settings.copy(masterEnabled = false)
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(0, env.masterDisabledRestores)
+        assertEquals(listOf(PadMode.Handheld), env.reconciled)
+        assertEquals(SupervisorState.Disabled, supervisor.state)
+    }
+
+    @Test
+    fun `settings from a newer version stop forwarding and touch nothing else`() {
+        env.dockWithPad()
+        env.running = true
+        env.schemaSupported = false
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.stops)
+        assertEquals(SupervisorState.SettingsTooNew, supervisor.state)
+        assertTrue(env.starts.isEmpty())
+        assertTrue(env.reconciled.isEmpty())
+        assertEquals(0, env.pendingEnables)
+        assertTrue(env.remembered.isEmpty())
+        assertTrue(env.notices.isEmpty())
+    }
+
+    @Test
+    fun `a pending Bluetooth enable is finished on every tick`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.settings = env.settings.copy(masterEnabled = false)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(2, env.pendingEnables)
+    }
+
+    @Test
+    fun `undocked ends the dock session and does not enumerate with the screen hidden`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.dockSessionsEnded)
+        assertEquals(0, env.listings)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = true)
+        assertEquals(1, env.listings)
+    }
+
+    @Test
+    fun `a failed start is reported and backs off`() {
+        env.dockWithPad()
+        env.startFails = true
+
+        val sleep = supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(SupervisorState.MirrorStartFailed, supervisor.state)
+        assertEquals(SupervisorTiming().intervalMs, sleep)
+    }
+
+    @Test
+    fun `a reset during the tick skips the start without a failure`() {
+        env.dockWithPad()
+        env.onListControllers = { env.resetGeneration++ }
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertTrue(env.starts.isEmpty())
+        assertTrue(env.remembered.isEmpty())
+        assertEquals(SupervisorState.Starting, supervisor.state)
+    }
+
+    @Test
+    fun `a daemon of another protocol is relaunched once, then held`() {
+        env.dockWithPad()
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        env.handshake = DaemonHandshake(compatible = false, supportsRumble = false)
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertEquals(1, env.starts.size)
+        assertEquals(1, env.stops)
+
+        supervisor.tick(AFTER_GRACE + 60_000, uiVisible = false)
+
+        assertEquals(SupervisorState.DaemonIncompatible, supervisor.state)
+        assertTrue(supervisor.daemonIncompatible)
+        assertEquals(1, env.starts.size)
+        assertEquals(2, env.stops)
+        assertTrue(env.published.last().daemonIncompatible)
+    }
+
+    @Test
+    fun `automatic forwarding off stands down and resets nothing else`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(autoMirrorEnabled = false)
+        env.running = true
+
+        val sleep = supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.stops)
+        assertEquals(SupervisorState.Disabled, supervisor.state)
+        assertEquals(SupervisorTiming().idleIntervalMs, sleep)
+        assertTrue("AutoMirrorDisabled" in env.decisions)
+    }
+
+    @Test
+    fun `docked with no pad waits and tells the user once`() {
+        env.docked = true
+        env.devices = listOf(INTERNAL)
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(SupervisorState.WaitingForExternalController, supervisor.state)
+        assertEquals(1, env.noPadNotices)
+    }
+
+    @Test
+    fun `a toggle flips the manual override from the effective mode`() {
+        env.dockWithPad()
+        supervisor.requestModeToggle()
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(PadMode.Handheld, env.settings.manualModeOverride)
+        assertEquals(PadMode.Handheld, supervisor.padMode)
+        assertTrue(env.starts.isEmpty())
+    }
+
+    @Test
+    fun `a failing docked listing is a tick error`() {
+        env.docked = true
+        env.listFails = true
+
+        val sleep = supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(SupervisorState.Error, supervisor.state)
+        assertEquals(SupervisorTiming().errorIntervalMs, sleep)
+    }
+
+    @Test
+    fun `an undelivered live setting stops the daemon for a fresh start`() {
+        env.dockWithPad()
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        env.settings = env.settings.copy(configGeneration = 2)
+        env.appliedGeneration = 1
+        env.liveDelivered = false
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.stops)
+        assertEquals(SupervisorState.Restarting, supervisor.state)
+    }
+
+    @Test
+    fun `the watchdog reports a stall once and its end once`() {
+        val watchdog = SupervisorWatchdog(stallMs = 100)
+
+        assertEquals(SupervisorWatchdog.Event.Stalled(0), watchdog.check(nowMs = 101, tickStartedAtMs = 0))
+        assertEquals(null, watchdog.check(nowMs = 500, tickStartedAtMs = 0))
+        assertEquals(SupervisorWatchdog.Event.Resumed, watchdog.check(nowMs = 600, tickStartedAtMs = 550))
+        assertFalse(watchdog.check(nowMs = 601, tickStartedAtMs = 550) is SupervisorWatchdog.Event.Resumed)
+    }
+
+    private fun runtimeFor(settings: MirrorSettings) =
+        MirrorRuntimeState(
+            source = PAD.path,
+            target = INTERNAL.path,
+            sourceGuid = PAD.guid,
+            targetGuid = INTERNAL.guid,
+            expectedRunning = true,
+            startedHideNodes = emptyList(),
+        ).also { check(settings.masterEnabled) }
+
+    private class Published(
+        val mirrorRunning: Boolean,
+        val padMode: PadMode,
+        val daemonIncompatible: Boolean,
+    )
+
+    private class FakeEnvironment : SupervisorEnvironment {
+        var settings = MirrorSettings()
+        var schemaSupported = true
+        var docked = false
+        var devices: List<ControllerDevice> = emptyList()
+        var running = false
+        var runtime = MirrorRuntimeState()
+        var handshake: DaemonHandshake? = null
+        var appliedGeneration: Long? = 0
+        var startFails = false
+        var listFails = false
+        var liveDelivered = true
+        var resetGeneration = 0L
+        var onListControllers: () -> Unit = {}
+
+        val starts = mutableListOf<MirrorStartRequest>()
+        var stops = 0
+        var listings = 0
+        var pendingEnables = 0
+        var dockSessionsEnded = 0
+        var masterDisabledRestores = 0
+        var noPadNotices = 0
+        val remembered = mutableListOf<List<String>>()
+        val reconciled = mutableListOf<PadMode>()
+        val transitions = mutableListOf<Pair<PadMode?, PadMode>>()
+        val notices = mutableListOf<MirrorStartAnnouncer.Notice>()
+        val decisions = mutableListOf<String>()
+        val published = mutableListOf<Published>()
+
+        fun dockWithPad() {
+            docked = true
+            devices = listOf(INTERNAL, PAD)
+        }
+
+        override fun settings() = settings
+
+        override fun isSchemaSupported() = schemaSupported
+
+        override fun isDocked() = docked
+
+        override fun listControllers(): List<ControllerDevice> {
+            listings++
+            onListControllers()
+            if (listFails) error("listing failed")
+            return devices
+        }
+
+        override fun runtime() = runtime
+
+        override fun isMirrorRunning() = running
+
+        override fun daemonHandshake() = handshake
+
+        override fun appliedConfigGeneration() = appliedGeneration
+
+        override fun isRunningBinaryCurrent() = true
+
+        override fun mappingFor(
+            devices: List<ControllerDevice>,
+            sourcePath: String?,
+        ) = ControllerMapping()
+
+        override fun setManualModeOverride(mode: PadMode) {
+            settings = settings.copy(manualModeOverride = mode)
+        }
+
+        override fun applyLiveSettings(
+            settings: MirrorSettings,
+            mapping: ControllerMapping,
+        ) = liveDelivered
+
+        override fun startMirror(request: MirrorStartRequest) {
+            if (startFails) error("not delivered")
+            starts += request
+            running = true
+            runtime =
+                MirrorRuntimeState(
+                    source = request.source,
+                    target = request.target,
+                    sourceGuid = request.sourceGuid,
+                    targetGuid = request.targetGuid,
+                    expectedRunning = true,
+                )
+        }
+
+        override fun stopMirror() {
+            stops++
+            running = false
+            runtime = runtime.copy(expectedRunning = false)
+        }
+
+        override fun healOrphanedHideNodes() = Unit
+
+        override fun resetGeneration() = resetGeneration
+
+        override fun <T> withDaemonLock(block: () -> T): T = block()
+
+        override fun rememberBondedPads(stableIds: List<String>) {
+            remembered += stableIds
+        }
+
+        override fun finishPendingBluetoothEnable() {
+            pendingEnables++
+        }
+
+        override fun reconnectBondedPads() = Unit
+
+        override fun endDockSession() {
+            dockSessionsEnded++
+        }
+
+        override fun onPadModeChanged(
+            previous: PadMode?,
+            current: PadMode,
+            settings: MirrorSettings,
+        ) {
+            transitions += previous to current
+        }
+
+        override fun onMasterDisabled(settings: MirrorSettings) {
+            masterDisabledRestores++
+        }
+
+        override fun reconcileExtras(
+            mode: PadMode,
+            nowMs: Long,
+        ) {
+            reconciled += mode
+        }
+
+        override fun setRumble(
+            enabled: Boolean,
+            strength: Int,
+        ) = Unit
+
+        override fun publish(
+            docked: Boolean,
+            devices: List<ControllerDevice>,
+            mirrorRunning: Boolean,
+            padMode: PadMode,
+            daemonIncompatible: Boolean,
+        ) {
+            published += Published(mirrorRunning, padMode, daemonIncompatible)
+        }
+
+        override fun observed(
+            docked: Boolean,
+            devices: List<ControllerDevice>,
+            enumerated: Boolean,
+        ) = Unit
+
+        override fun showState(state: SupervisorState) = Unit
+
+        override fun announce(notice: MirrorStartAnnouncer.Notice) {
+            notices += notice
+        }
+
+        override fun announceNoPad() {
+            noPadNotices++
+        }
+
+        override fun logDecision(decision: String) {
+            decisions += decision
+        }
+
+        override fun log(message: String) = Unit
+
+        override fun warn(
+            message: String,
+            error: Throwable?,
+        ) = Unit
+    }
+
+    private companion object {
+        const val AFTER_GRACE = SupervisorBootGrace.MS + 1_000L
+
+        val INTERNAL =
+            ControllerDevice(
+                name = "Retroid Pocket Controller",
+                path = "/dev/input/event3",
+                guid = "2022:3001",
+                controllerNumber = 1,
+                isInternal = true,
+                isKnownInternal = true,
+            )
+        val PAD =
+            ControllerDevice(
+                name = "8BitDo Pro 2",
+                path = "/dev/input/event9",
+                guid = "2dc8:6003",
+                controllerNumber = 2,
+                stableId = "uniq/e4:17:d8:00:00:01",
+            )
+    }
+}

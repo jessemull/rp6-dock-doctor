@@ -1,0 +1,117 @@
+package com.odininputmirror.domain.supervisor
+
+import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.MirrorRuntimeState
+import com.odininputmirror.domain.model.MirrorSettings
+import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.model.PadMode
+
+/**
+ * Everything [Supervisor] reads from or does to the device. Every call BLOCKS and may throw; the
+ * supervisor decides which failures end a tick.
+ */
+interface SupervisorEnvironment {
+    fun settings(): MirrorSettings
+
+    fun isSchemaSupported(): Boolean
+
+    fun isDocked(): Boolean
+
+    fun listControllers(): List<ControllerDevice>
+
+    fun runtime(): MirrorRuntimeState
+
+    fun isMirrorRunning(): Boolean
+
+    fun daemonHandshake(): DaemonHandshake?
+
+    fun appliedConfigGeneration(): Long?
+
+    fun isRunningBinaryCurrent(): Boolean
+
+    /** The binding table for the device behind [sourcePath]; empty when none applies. */
+    fun mappingFor(
+        devices: List<ControllerDevice>,
+        sourcePath: String?,
+    ): ControllerMapping
+
+    fun setManualModeOverride(mode: PadMode)
+
+    fun applyLiveSettings(
+        settings: MirrorSettings,
+        mapping: ControllerMapping,
+    ): Boolean
+
+    /** Throws when the launch was not delivered. */
+    fun startMirror(request: MirrorStartRequest)
+
+    fun stopMirror()
+
+    fun healOrphanedHideNodes()
+
+    /** Bumped by every reset; read at the start of a tick. */
+    fun resetGeneration(): Long
+
+    /** Daemon start, stop and heal, the Bluetooth allowlist write, and a reset never interleave. */
+    fun <T> withDaemonLock(block: () -> T): T
+
+    fun rememberBondedPads(stableIds: List<String>)
+
+    fun finishPendingBluetoothEnable()
+
+    fun reconnectBondedPads()
+
+    fun endDockSession()
+
+    fun onPadModeChanged(
+        previous: PadMode?,
+        current: PadMode,
+        settings: MirrorSettings,
+    )
+
+    fun onMasterDisabled(settings: MirrorSettings)
+
+    fun reconcileExtras(
+        mode: PadMode,
+        nowMs: Long,
+    )
+
+    fun setRumble(
+        enabled: Boolean,
+        strength: Int,
+    )
+
+    /** Publish what the screen shows. [devices] is empty when this tick did not enumerate. */
+    fun publish(
+        docked: Boolean,
+        devices: List<ControllerDevice>,
+        mirrorRunning: Boolean,
+        padMode: PadMode,
+        daemonIncompatible: Boolean,
+    )
+
+    /** What this tick saw, for the log. [enumerated] is false when [devices] means "did not look". */
+    fun observed(
+        docked: Boolean,
+        devices: List<ControllerDevice>,
+        enumerated: Boolean,
+    )
+
+    fun showState(state: SupervisorState)
+
+    fun announce(notice: MirrorStartAnnouncer.Notice)
+
+    fun announceNoPad()
+
+    /** Called only when the decision changed since the last one. */
+    fun logDecision(decision: String)
+
+    fun log(message: String)
+
+    fun warn(
+        message: String,
+        error: Throwable? = null,
+    )
+}

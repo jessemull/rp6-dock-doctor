@@ -1,11 +1,10 @@
-package com.odininputmirror
+package com.odininputmirror.domain.supervisor
 
-import com.odininputmirror.LiveSettingsWatch.Action
+import com.odininputmirror.domain.supervisor.LiveSettingsWatch.Action
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LiveSettingsWatchTest {
-
     @Test
     fun `a generation is pushed a few times before anything drastic`() {
         val watch = LiveSettingsWatch(maxPushes = 3)
