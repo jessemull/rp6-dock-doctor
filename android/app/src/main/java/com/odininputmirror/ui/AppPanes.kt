@@ -128,7 +128,7 @@ internal fun DockPane(
     }
 
     PaneColumn {
-        SectionHeader("Dock Setup", "First-run walkthrough for docking, notifications, and controllers.")
+        SectionHeader("Dock Setup", "Step-by-step setup for docking, notifications, and controllers.")
         ActionRow(
             title = "RP6 Dock Doctor Setup",
             description = "Re-open the guided setup anytime.",
