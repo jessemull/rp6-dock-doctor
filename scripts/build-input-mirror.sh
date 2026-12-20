@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NATIVE_DIR="$ROOT/android/app/src/main/native"
 ASSET_DIR="$ROOT/android/app/src/main/assets/input_mirror"
-OUTPUT="$ASSET_DIR/input_mirror"
+OUTPUT="${OUTPUT_PATH:-$ASSET_DIR/input_mirror}"
 
 SOURCES=()
 while IFS= read -r line; do
