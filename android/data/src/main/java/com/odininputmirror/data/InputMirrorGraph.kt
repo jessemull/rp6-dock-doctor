@@ -8,6 +8,7 @@ import com.odininputmirror.data.pack.RumbleBridge
 import com.odininputmirror.data.pack.SystemExtrasRestoreStore
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.profile.ProfileSource
 import com.odininputmirror.domain.profile.ResolvedProfile
 import com.odininputmirror.domain.repository.DockStateRepository
@@ -60,6 +61,9 @@ class InputMirrorGraph(
 
     /** True when the firmware publishes PServerBinder but it does not answer (Odin 2 Mini). */
     val isServiceUnresponsive: Boolean get() = shell.isRegisteredButUnresponsive
+
+    /** Why [isSupportedDevice] is false, or Available. Blocks on the same probe. */
+    val privilegedStatus: PrivilegedServiceStatus get() = shell.status
 
     val settingsRepository: MirrorSettingsRepository = AndroidMirrorSettingsRepository(appContext)
     val runtimeRepository: MirrorRuntimeRepository = AndroidMirrorRuntimeRepository(appContext)
@@ -192,7 +196,7 @@ class InputMirrorGraph(
             settings = settingsRepository,
             restore =
                 RestoreStock(
-                    privilegedAvailable = { shell.isAvailable },
+                    serviceStatus = { shell.status },
                     stopDaemon = {
                         stopMirror()
                         rootProcess.isDaemonGone()

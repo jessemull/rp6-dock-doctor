@@ -655,7 +655,7 @@ internal fun SettingsPane(
                 ) {
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
-                    openAppNotificationSettings(context, "SettingsPane")?.let {
+                    if (!openAppNotificationSettings(context, "SettingsPane")) {
                         settingsViewModel.noteFailure(
                             "Could not open notification settings. Open the system settings app and allow notifications for RP6 Dock Doctor.",
                         )

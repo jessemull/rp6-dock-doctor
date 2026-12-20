@@ -184,7 +184,7 @@ class ControllersViewModel(
                 AppLog.w(TAG, "Could not save controller slots", error)
                 _state.update {
                     it.copy(
-                        error = "Could not save. Try again, or reopen Controllers. ${error.message ?: error}",
+                        error = "Could not save. Try again, or reopen Controllers.",
                     )
                 }
             } finally {

@@ -4,6 +4,8 @@ import android.content.Context
 import com.odininputmirror.data.pack.RumbleBridge
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.PrivilegedError
+import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.usecase.RestoreStock
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +52,10 @@ class SettingsViewModelTest {
     private fun viewModel(
         report: String = "diag",
         onClear: () -> Unit = {},
-        onReset: () -> Unit = { settings.resetToDefaults() },
+        onReset: () -> PrivilegedResult<Unit> = {
+            settings.resetToDefaults()
+            PrivilegedResult.Ok(Unit)
+        },
         onRestore: () -> RestoreStock.Report = { RestoreStock.Report(emptyList()) },
     ): Pair<SettingsViewModel, AtomicInteger> {
         val wakeCount = AtomicInteger(0)
@@ -126,7 +131,7 @@ class SettingsViewModelTest {
         runTest(dispatcher) {
             val (vm, wakes) =
                 viewModel(
-                    onReset = { error("A dock extra could not be restored. Nothing was reset. Try again.") },
+                    onReset = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")) },
                 )
             advanceUntilIdle()
 
@@ -137,9 +142,10 @@ class SettingsViewModelTest {
             assertFalse(dialogClosed)
             assertEquals(0, wakes.get())
             assertTrue(vm.state.value.resultIsError)
-            assertTrue(
-                vm.state.value.result!!
-                    .startsWith("Could not reset RP6 Dock Doctor"),
+            assertEquals(
+                "Could not reset RP6 Dock Doctor: Dock extras could not be undone, so settings were not reset. " +
+                    "Forwarding is off. Try again.",
+                vm.state.value.result,
             )
         }
 
@@ -182,6 +188,19 @@ class SettingsViewModelTest {
 
             assertEquals(450L, settings.state.connectDebounceMs)
             assertEquals(1, wakes.get())
+        }
+
+    @Test
+    fun anUnexpectedFailureShowsFixedWordsNotTheExceptionText() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel(onClear = { error("rm: /data/local/tmp/x: Permission denied") })
+            advanceUntilIdle()
+
+            vm.clearLogs()
+            advanceUntilIdle()
+
+            assertTrue(vm.state.value.resultIsError)
+            assertEquals("Could not clear the logs. Try again; the app log has the details.", vm.state.value.result)
         }
 
     private class FakeSettingsRepository(
