@@ -1,0 +1,39 @@
+# On-device checklist (DEV)
+
+**Review kinds:** pr, repo
+**Applies when:** the inventory says "Device gate: required", meaning a file that ships in the APK is in scope. When the device gate is `not-applicable`, mark every DEV criterion `not-applicable` with the same reason.
+**Policy:** `docs/TECHNICAL.md` (Testing).
+
+## How to review
+
+Run this on the Retroid Pocket 6 over wireless debugging (`adb pair`, then `adb connect` to the port `adb mdns services` shows). Install over the existing app; do not uninstall first, because update continuity is part of what is tested.
+
+```bash
+cd android && ./gradlew assembleDebug -PforceDock=false
+adb -s <ip:port> install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s <ip:port> logcat -c
+```
+
+Some steps need the owner's hands (plugging the display, turning pads on and off). Ask for them and record what was observed; do not mark a step passed that was not done. Record the `device` gate as `passed` (exit code 0) only when every MUST below passed, `failed` (exit code 1) when one failed, and `not-run` when the device or the owner was unavailable.
+
+## Criteria
+
+- **DEV-01** (MUST) The build installs over the previous version and launches, and the app reports PServer as available. Verify: the install output and the app's status screen.
+- **DEV-02** (MUST) With a display connected, the external pad drives P1 as the built-in controller, and with no display the built-in controls are untouched. Verify: owner observation plus `adb shell getevent -i`.
+- **DEV-03** (MUST) Extra pads appear as `Dock Pad 2`–`4` and map one to one in a multiplayer game or the app's controller test. Verify: owner observation.
+- **DEV-04** (MUST) Unplugging the display stops mirroring and every external pad is visible to Android again, with no node left hidden. Verify: `adb shell ls -l /dev/input` before and after.
+- **DEV-05** (MUST) After a reboot with one pad on and one off, both pads reconnect without opening Settings, and Bluetooth bounced at most three times. Verify: owner observation and `adb logcat -d | rg -i "BondedGamepad|bounce"`.
+- **DEV-06** (MUST) Killing the daemon mid-session (force-stopping the app) leaves no controller hidden after the next supervisor tick or app start. Verify: `adb shell ls -l /dev/input` and the hidden-state file.
+- **DEV-07** (SHOULD) Changing a live setting applies without a daemon restart: the heartbeat's generation advances. Verify: `adb shell run-as com.jessemull.rp6dockdoctor cat files/input_mirror.heartbeat`.
+- **DEV-08** (SHOULD) No new errors appear in logcat or the daemon log during the run. Verify: `adb logcat -d` filtered to the app, and `files/input_mirror.log`.
+- **DEV-09** (SHOULD) When GATE-11 applies, the release build installs and PServer still works after R8. Verify: install the release APK and repeat DEV-01.
+- **DEV-10** (SHOULD) Within ~20s after reboot with the dock attached and auto-mirror on, the supervisor does not auto-start mirroring while pads are still reconnecting (`BootGrace` in logcat). Verify: reboot, leave the app closed, `adb logcat -d | rg 'BootGrace|Supervisor'`.
+- **DEV-11** (SHOULD) With the master switch off, mirroring stays off after undock and the Quick Settings tile is inactive and ignores taps. Verify: owner observation; `InputMirrorBootReceiver` and supervisor need no open app (see DEV-05).
+- **DEV-12** (SHOULD) Quick Settings tile toggles TV pad / handheld when docked and master is on; label matches the effective mode. Verify: owner observation (see `Rp6DockDoctorTileService` DEVICE-CHECK).
+- **DEV-13** (SHOULD) Settings screen: toggles and steppers apply without restarting the app; master-off greys dock-pad controls; Share / Save diagnostics and Clear logs complete or show an error line. Verify: owner observation; focus moves predictably on D-pad between controls.
+- **DEV-14** (SHOULD) Opening the app after boot refreshes the device list without waiting a full supervisor idle interval (`MirrorStateStore` wake on Activity visible). Verify: reboot, open app, list populates within one tick.
+
+## Automatic-fail signals
+
+- Any MUST step marked passed without the owner's observation or a command result.
+- A controller left hidden after undock or a daemon kill.
