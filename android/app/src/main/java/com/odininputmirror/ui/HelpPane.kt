@@ -69,7 +69,7 @@ private val helpGroups = listOf(
             HelpTopic("controllers", "Controllers"),
             HelpTopic("gestures", "Gestures"),
             HelpTopic("extras", "Extras"),
-            HelpTopic("emulators", "Emulators"),
+            HelpTopic("emulators", "Auto-Restart"),
             HelpTopic("settings", "Settings"),
         ),
     ),
@@ -395,7 +395,7 @@ private fun ExtrasTopic() {
 
 @Composable
 private fun EmulatorsTopic() {
-    HelpBody("These live on the Emulators tab.")
+    HelpBody("These live on the Auto-Restart tab.")
     HelpBody(
         "Turn on an emulator if you want RP6 Dock Doctor to restart it when you dock or undock. " +
             "A restart lets that emulator pick up the new controller layout. The restart force-stops the app. " +

@@ -256,7 +256,7 @@ internal fun EmulatorsPane(
 ) {
     PaneColumn {
         SectionHeader(
-            "Emulators",
+            "Auto-Restart",
             "Restart chosen emulators when you dock or undock so they pick up the new controller layout. On force-stops the app. Off leaves it alone.",
         )
         if (dockPad.installedEmulators.isEmpty()) {

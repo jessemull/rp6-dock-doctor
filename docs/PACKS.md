@@ -68,9 +68,9 @@ reported as above).
 | Field | Meaning |
 |---|---|
 | `version` | Required, `1`. |
-| `id`, `displayName`, `packageName` | Identity; the Emulators tab lists the pack only when `packageName` is installed (subject to Android package visibility). |
-| `platforms` | Optional subtitle on the Emulators tab. Blank or missing values display as `Multi-system`. |
-| `restartOnDock` / `restartOnUndock` | **Required gating.** Defaults to `false`. Emulator `dockHooks` / `undockHooks` run only when the matching flag is true **and** the user enabled that package under Emulators. |
+| `id`, `displayName`, `packageName` | Identity; the Auto-Restart tab lists the pack only when `packageName` is installed (subject to Android package visibility). |
+| `platforms` | Optional subtitle on the Auto-Restart tab. Blank or missing values display as `Multi-system`. |
+| `restartOnDock` / `restartOnUndock` | **Required gating.** Defaults to `false`. Emulator `dockHooks` / `undockHooks` run only when the matching flag is true **and** the user enabled that package on the Auto-Restart tab. |
 | `dockHooks[]` / `undockHooks[]` | Usually `forceStop` with `"package": "@package"`. |
 
 ## Adding an emulator
@@ -79,7 +79,7 @@ reported as above).
 2. Set `packageName` to the Play/sideload package.
 3. Set `restartOnDock` / `restartOnUndock` to `true` if hooks should run.
 4. Set `dockHooks` / `undockHooks` (usually `forceStop` with `"package": "@package"`).
-5. Run `./scripts/validate-packs.sh`, then rebuild/install — the Emulators tab lists the pack only when the package is installed and visible to the app.
+5. Run `./scripts/validate-packs.sh`, then rebuild/install — the Auto-Restart tab lists the pack only when the package is installed and visible to the app.
 
 ## Adding a device (e.g. RP5)
 
