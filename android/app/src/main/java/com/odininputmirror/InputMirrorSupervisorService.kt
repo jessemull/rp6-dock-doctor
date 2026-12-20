@@ -15,14 +15,12 @@ import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BondedGamepadReconnecter
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
-import com.odininputmirror.data.pack.HookEventLog
-import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
-import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.supervisor.MirrorStartAnnouncer
 import com.odininputmirror.domain.supervisor.Supervisor
 import com.odininputmirror.domain.supervisor.SupervisorBootGrace
@@ -126,7 +124,7 @@ class InputMirrorSupervisorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        graph = InputMirrorGraph.of(this, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV)
+        graph = appGraph
         notificationManager = getSystemService(NotificationManager::class.java)
         supervisor = Supervisor(Environment())
         ensureNotificationChannel()
@@ -345,9 +343,9 @@ class InputMirrorSupervisorService : Service() {
 
         override fun healOrphanedHideNodes() = graph.processRepository.healOrphanedHideNodes()
 
-        override fun resetGeneration() = graph.resetGeneration
+        override fun resetGeneration() = graph.daemonLock.resetGeneration
 
-        override fun <T> withDaemonLock(block: () -> T): T = graph.withDaemonLock(block)
+        override fun <T> withDaemonLock(block: () -> T): T = graph.daemonLock.withLock(block)
 
         override fun rememberBondedPads(stableIds: List<String>) = graph.bondedGamepadReconnecter.remember(stableIds)
 
@@ -384,37 +382,13 @@ class InputMirrorSupervisorService : Service() {
             padMode: PadMode,
             daemonIncompatible: Boolean,
         ) {
-            val settings = graph.settingsRepository.getSettings()
-            val runtime = graph.runtimeRepository.getRuntime()
             MirrorStateStore.publish(
                 devices = devices,
                 status =
-                    MirrorStatus(
+                    graph.getMirrorStatus(
                         running = mirrorRunning,
-                        expectedRunning = runtime.expectedRunning,
-                        source = runtime.source,
-                        target = runtime.target,
-                        sourceGuid = runtime.sourceGuid,
-                        targetGuid = runtime.targetGuid,
-                        homeAsBack = settings.homeAsBack,
-                        comboHoldKillApp = settings.comboHoldKillApp,
-                        virtualMouse = settings.virtualMouse,
-                        autoMirrorEnabled = settings.autoMirrorEnabled,
                         docked = docked,
-                        manualInternalGuid = settings.manualInternalGuid,
-                        manualExternalGuid = settings.manualExternalGuid,
-                        manualExternalName = settings.manualExternalName,
-                        manualExternalId = settings.manualExternalId,
-                        favoriteExternalId = settings.favoriteExternalId,
-                        favoriteExternalName = settings.favoriteExternalName,
-                        controllerSlotIds = settings.controllerSlotIds,
-                        padMode = padMode.name,
-                        manualModeOverride = settings.manualModeOverride?.name,
-                        slotSummary = buildSlotSummary(devices, settings, runtime.startedExtraPads),
-                        hookEventLog = HookEventLog.snapshot(),
-                        masterEnabled = settings.masterEnabled,
-                        daemonIncompatible = daemonIncompatible,
-                        settingsTooNew = !graph.settingsRepository.isSchemaSupported(),
+                        supervisor = SupervisorView(padMode, daemonIncompatible),
                     ),
             )
         }

@@ -17,9 +17,13 @@ import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.repository.ProfileRepository
+import com.odininputmirror.domain.usecase.DaemonLock
 import com.odininputmirror.domain.usecase.GetConnectedDevicesUseCase
 import com.odininputmirror.domain.usecase.GetMirrorStatusUseCase
+import com.odininputmirror.domain.usecase.ResetProductUseCase
 import com.odininputmirror.domain.usecase.ResolveAutoMirrorDecisionUseCase
+import com.odininputmirror.domain.usecase.RestoreStock
+import com.odininputmirror.domain.usecase.RestoreStockUseCase
 import com.odininputmirror.domain.usecase.SetAutoMirrorEnabledUseCase
 import com.odininputmirror.domain.usecase.SetComboHoldKillAppEnabledUseCase
 import com.odininputmirror.domain.usecase.SetHomeAsBackEnabledUseCase
@@ -28,10 +32,16 @@ import com.odininputmirror.domain.usecase.SetManualInternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetVirtualMouseEnabledUseCase
 import com.odininputmirror.domain.usecase.StartMirrorUseCase
 import com.odininputmirror.domain.usecase.StopMirrorUseCase
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
+import java.io.File
 
-class InputMirrorGraph private constructor(
+/**
+ * Everything the app's screens and its supervisor share, built once per process by the
+ * application and handed to each of them.
+ *
+ * One graph pays each costly thing once: a single [PServerExec] verdict (a blocking transact to
+ * establish), one [ControllerProfiles] cache, one extras baseline store, and one [DaemonLock].
+ */
+class InputMirrorGraph(
     context: Context,
     forceDockMode: Boolean,
 ) {
@@ -125,7 +135,15 @@ class InputMirrorGraph private constructor(
      * The shareable diagnostics text: device, status, every input device, the kernel's view, the
      * daemon's output and the app log. BLOCKS on privileged reads, so never on the main thread.
      */
-    fun buildDiagnosticsReport(appSummary: String): String = DiagnosticsReport(this, shell, files).build(appSummary)
+    fun buildDiagnosticsReport(appSummary: String): String =
+        DiagnosticsReport(
+            shell = shell,
+            files = files,
+            settings = settingsRepository,
+            dock = dockStateRepository,
+            process = processRepository,
+            devices = inputDeviceRepository,
+        ).build(appSummary)
 
     /** Forget the app log and the daemon output, for a clean capture of the next attempt. */
     fun clearLogs() {
@@ -159,48 +177,45 @@ class InputMirrorGraph private constructor(
     val rumbleBridge = RumbleBridge(processRepository)
     val bondedGamepadReconnecter = BondedGamepadReconnecter(appContext, shell)
 
+    private val extrasStore by lazy {
+        SystemExtrasRestoreStore(File(appContext.filesDir, "system_extras_baselines.json"))
+    }
+
     fun dockPadHookOrchestrator(callbacks: DockPadHookOrchestrator.Callbacks): DockPadHookOrchestrator =
-        DockPadHookOrchestrator(appContext, shell, callbacks)
+        DockPadHookOrchestrator(appContext, shell, extrasStore, callbacks)
 
-    // Daemon start, stop and heal, the Bluetooth allowlist write, and a product reset all take this,
-    // so a supervisor tick and a reset never interleave.
-    private val daemonLock = ReentrantLock()
+    val daemonLock = DaemonLock()
 
-    /**
-     * Bumped by every product reset and Restore stock. A supervisor tick that read settings before
-     * either must not start the daemon or rewrite the allowlist from what it read.
-     */
-    @Volatile
-    var resetGeneration = 0L
-        private set
+    val restoreStock =
+        RestoreStockUseCase(
+            lock = daemonLock,
+            settings = settingsRepository,
+            restore =
+                RestoreStock(
+                    privilegedAvailable = { shell.isAvailable },
+                    stopDaemon = {
+                        stopMirror()
+                        rootProcess.isDaemonGone()
+                    },
+                    healHiddenNodes = rootProcess::healNow,
+                    restoreExtras = ::restoreExtrasForStock,
+                    finishBluetooth = { bondedGamepadReconnecter.completePendingEnable() },
+                    warn = { message, error -> AppLog.w(RESTORE_TAG, message, error) },
+                ),
+            log = { AppLog.i(RESTORE_TAG, it) },
+        )
 
-    fun <T> withDaemonLock(block: () -> T): T = daemonLock.withLock(block)
-
-    /**
-     * Undo every system change: stop the daemon, put hidden nodes back, restore and verify dock
-     * extras, and finish an interrupted Bluetooth bounce. Turns the master switch off first, or the
-     * supervisor would start forwarding and reapply extras on its next docked tick. Other settings
-     * are kept. BLOCKS on privileged calls, Bluetooth for up to ten seconds.
-     */
-    fun restoreStock(): RestoreStock.Report =
-        withDaemonLock {
-            settingsRepository.setMasterEnabled(false)
-            resetGeneration += 1
-            RestoreStock(
-                privilegedAvailable = { shell.isAvailable },
-                stopDaemon = {
-                    stopMirror()
-                    rootProcess.isDaemonGone()
-                },
-                healHiddenNodes = rootProcess::healNow,
-                restoreExtras = ::restoreExtrasForStock,
-                finishBluetooth = bondedGamepadReconnecter::completePendingEnable,
-            ).run().also { report ->
-                report.steps.forEach { step ->
-                    AppLog.i("RestoreStock", "${if (step.ok) "OK" else "FAIL"} ${step.name}: ${step.detail}")
-                }
-            }
-        }
+    val resetProduct =
+        ResetProductUseCase(
+            lock = daemonLock,
+            restoreStock = restoreStock,
+            settings = settingsRepository,
+            runtime = runtimeRepository,
+            forgetLearned = {
+                controllerProfiles.forgetResolved()
+                bondedGamepadReconnecter.forgetPads()
+            },
+        )
 
     private fun restoreExtrasForStock(): RestoreStock.ExtrasOutcome {
         val hooks =
@@ -217,7 +232,7 @@ class InputMirrorGraph private constructor(
         if (!hooks.hasPendingRestores()) return RestoreStock.ExtrasOutcome.NothingSaved
         if (hooks.devicePack() == null) return RestoreStock.ExtrasOutcome.NoDevicePack
         hooks.onMasterDisabled(settingsRepository.getSettings())
-        val remaining = SystemExtrasRestoreStore.trackedExtraIds()
+        val remaining = hooks.pendingRestoreIds()
         return if (remaining.isEmpty()) {
             RestoreStock.ExtrasOutcome.Restored
         } else {
@@ -225,59 +240,7 @@ class InputMirrorGraph private constructor(
         }
     }
 
-    /**
-     * Restore stock, then return settings, controller slots, mappings, and the Bluetooth pad list to
-     * defaults. Setup stays done, so the wizard does not reopen on the next launch. BLOCKS on
-     * privileged calls.
-     *
-     * Throws before anything is cleared when a system change could not be undone: clearing would,
-     * for one, turn the extras toggle off while the extra is still applied.
-     */
-    fun resetProduct(): Unit =
-        withDaemonLock {
-            restoreStock().firstResetBlocker?.let { step ->
-                error("${step.name}: ${step.detail} Forwarding is off; settings were not reset. Try again.")
-            }
-            settingsRepository.resetToDefaults()
-            runtimeRepository.clear()
-            settingsRepository.setSetupCompleted(true)
-            controllerProfiles.forgetResolved()
-            bondedGamepadReconnecter.forgetPads()
-            resetGeneration += 1
-        }
-
-    companion object {
-        @Volatile
-        private var shared: InputMirrorGraph? = null
-
-        /**
-         * The one graph for this process.
-         *
-         * The supervisor service and the screen both need it, and building two was not free: each
-         * carried its own [PServerExec] — hence its own cached binder and its own "does this device
-         * answer" verdict, which costs a blocking transact to establish — and its own
-         * [ControllerProfiles], whose database cache and last resolved sources could then disagree
-         * with the other's. One graph pays each of those once.
-         *
-         * [forceDockMode] is honoured from whoever builds it first. That is not a race in practice:
-         * both callers pass the same build flag, and the screen already depends on agreeing with the
-         * supervisor about whether a dock is present.
-         */
-        fun of(
-            context: Context,
-            forceDockMode: Boolean,
-        ): InputMirrorGraph =
-            shared ?: synchronized(this) {
-                shared ?: InputMirrorGraph(context, forceDockMode).also { shared = it }
-            }
+    private companion object {
+        const val RESTORE_TAG = "RestoreStock"
     }
 }
-
-/**
- * True when this device ships the PServerBinder service the mirror needs (no root).
- *
- * Answering costs a real transact the first time, so it goes through the shared [PServerExec] and is
- * cached from then on. It also BLOCKS, which is why nothing on the main thread should ask: the
- * supervisor establishes this on its worker and the screen on an IO dispatcher.
- */
-fun isPServerSupported(): Boolean = PServerExec.shared.isAvailable

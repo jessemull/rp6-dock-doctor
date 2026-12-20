@@ -1,17 +1,31 @@
 package com.odininputmirror
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.data.InputMirrorGraph
 import java.io.File
 
 class MainApplication : Application() {
+    /**
+     * The one graph for this process, shared by the supervisor, the tile and every screen. They
+     * have to agree about whether a dock is present, and one graph also means one cached PServer
+     * verdict. Built on first use, off the paths that run before anything needs it.
+     */
+    val graph: InputMirrorGraph by lazy {
+        InputMirrorGraph(this, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV)
+    }
+
     override fun onCreate() {
         super.onCreate()
         // First, so the supervisor's start and everything after it is on record.
         AppLog.init(File(filesDir, "logs"))
-        AppLog.i(TAG, "App started: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}")
+        AppLog.i(
+            TAG,
+            "App started: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}",
+        )
         // Started unconditionally, and the service decides. Asking here whether the device ships
         // PServerBinder meant a BLOCKING binder transact on the main thread at process start — and on
         // hardware that publishes the service without answering it (the Odin 2 Mini) that is a
@@ -38,3 +52,7 @@ class MainApplication : Application() {
         const val TAG = "MainApplication"
     }
 }
+
+/** The process's [InputMirrorGraph], for the Android entry points that cannot take constructor arguments. */
+internal val Context.appGraph: InputMirrorGraph
+    get() = (applicationContext as MainApplication).graph

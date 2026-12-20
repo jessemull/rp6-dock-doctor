@@ -22,6 +22,11 @@ class HookRunnerTest {
             HookRunner(
                 HookActionCatalog(1, setOf("notify", "setprop", "forceStop")),
                 PrivilegedHookShell(shell),
+                SystemExtrasRestoreStore(
+                    kotlin.io.path
+                        .createTempFile()
+                        .toFile(),
+                ),
                 object : HookRunner.Callbacks {
                     override fun postNotification(
                         title: String,

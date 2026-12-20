@@ -6,9 +6,10 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.odininputmirror.BuildConfig
+import com.odininputmirror.InputMirrorSupervisorIntents
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
@@ -16,8 +17,8 @@ import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorStatus
+import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.isFavorite
-import com.odininputmirror.domain.model.retainingPresentation
 import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.profile.ProfileSource
 import com.odininputmirror.domain.profile.Remaps
@@ -65,13 +66,14 @@ data class MirrorUiState(
     // telling that owner their device "doesn't have it" would be flatly wrong.
     val serviceUnresponsive: Boolean = false,
     val virtualMouse: Boolean = false,
-    val padMode: String? = null,
-    val manualModeOverride: String? = null,
-    val slotSummary: List<String> = emptyList(),
-    val hookEventLog: List<String> = emptyList(),
+    val padMode: PadMode? = null,
+    val manualModeOverride: PadMode? = null,
     val masterEnabled: Boolean = true,
     // Settings stamped with a newer schema than this build knows: nothing privileged runs until reset.
     val settingsTooNew: Boolean = false,
+    // Null until read: the first-run wizard opens only once this says setup never finished.
+    val setupCompleted: Boolean? = null,
+    val setupSaveError: String? = null,
 ) {
     // On a recognised handheld (e.g. Odin) the native layer flags the internal controller by
     // hardware signature and locks it. Otherwise the internal defaults to the first detected
@@ -80,16 +82,11 @@ data class MirrorUiState(
         get() = devices.any { it.isKnownInternal }
 }
 
+// [graph] is the same one the supervisor uses: they have to agree about whether a dock is present.
 class MirrorViewModel(
     private val appContext: Context,
+    private val graph: InputMirrorGraph,
 ) : ViewModel() {
-    // Literally the same graph the supervisor uses, not a second one configured to match. They have
-    // to agree about whether a dock is present — when only one was told to force dock mode the screen
-    // flipped to "undocked" the moment anything made it re-read, telling the user the dock had gone
-    // while the supervisor happily went on mirroring — and sharing it also means one cached PServer
-    // verdict and one seeding cache instead of two that can disagree.
-    private val graph = InputMirrorGraph.of(appContext, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV)
-
     private val _state = MutableStateFlow(MirrorUiState())
     val state: StateFlow<MirrorUiState> = _state.asStateFlow()
 
@@ -218,6 +215,12 @@ class MirrorViewModel(
 
     init {
         viewModelScope.launch {
+            val completed =
+                withContext(Dispatchers.IO) { runCatching { graph.settingsRepository.getSettings().setupCompleted } }
+            completed.onFailure { AppLog.w(TAG, "Could not read setup completion", it) }
+            _state.update { it.copy(setupCompleted = completed.getOrDefault(true)) }
+        }
+        viewModelScope.launch {
             // Off the main thread: establishing this costs a binder transact the first time, and on
             // a device that publishes PServerBinder without answering it that transact hangs until it
             // fails.
@@ -277,15 +280,32 @@ class MirrorViewModel(
         }
     }
 
-    // The use case does not know pad mode or slot lines. Copy them from the supervisor snapshot,
-    // read again after the privileged calls so a publish that landed during the read wins.
+    // Only the supervisor knows the pad mode. Its view is taken from the snapshot after the
+    // privileged reads, so a publish that landed during them wins.
     private suspend fun readDevicesAndStatus(): Pair<List<ControllerDevice>, MirrorStatus> {
         val (devices, status) =
-            withContext(Dispatchers.IO) {
-                val published = MirrorStateStore.snapshot.value?.status
-                graph.getConnectedDevices() to graph.getMirrorStatus(published)
+            withContext(Dispatchers.IO) { graph.getConnectedDevices() to graph.getMirrorStatus() }
+        return devices to
+            status.copy(
+                supervisor =
+                    MirrorStateStore.snapshot.value
+                        ?.status
+                        ?.supervisor,
+            )
+    }
+
+    /** The setup wizard finished or was skipped; [onSaved] runs once that is stored. */
+    fun markSetupDone(onSaved: () -> Unit) {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) { runCatching { graph.settingsRepository.setSetupCompleted(true) } }
+            saved.onFailure { AppLog.w(TAG, "Could not save setup completion", it) }
+            if (saved.isSuccess) {
+                _state.update { it.copy(setupCompleted = true, setupSaveError = null) }
+                onSaved()
+            } else {
+                _state.update { it.copy(setupSaveError = "Could not save setup. Try Done again.") }
             }
-        return devices to status.retainingPresentation(MirrorStateStore.snapshot.value?.status)
+        }
     }
 
     private suspend fun applyStatus(
@@ -328,13 +348,9 @@ class MirrorViewModel(
                 profileSource = profileSource,
                 migrationLost = migrationLost,
                 message = buildStatusMessage(status, available),
-                // A status with no pad mode came from a refresh that had nothing to copy. Keep the
-                // lines the supervisor already published; wiping them sticks until some other field
-                // changes, because an equal snapshot does not emit again.
-                padMode = status.padMode ?: it.padMode,
-                manualModeOverride = status.manualModeOverride ?: it.manualModeOverride,
-                slotSummary = if (status.padMode == null) it.slotSummary else status.slotSummary,
-                hookEventLog = if (status.padMode == null) it.hookEventLog else status.hookEventLog,
+                // Before the supervisor's first publish there is no pad mode; keep the last one.
+                padMode = status.supervisor?.padMode ?: it.padMode,
+                manualModeOverride = status.manualModeOverride,
                 masterEnabled = status.masterEnabled,
                 settingsTooNew = status.settingsTooNew,
             )
@@ -436,7 +452,7 @@ class MirrorViewModel(
         _state.update {
             it.copy(
                 busy = true,
-                manualModeOverride = if (wantTv) "TvPad" else "Handheld",
+                manualModeOverride = if (wantTv) PadMode.TvPad else PadMode.Handheld,
             )
         }
         viewModelScope.launch {
@@ -445,13 +461,11 @@ class MirrorViewModel(
                     AppLog.i(TAG, "User: set TV pad mode $wantTv")
                     val action =
                         if (wantTv) {
-                            com.odininputmirror.InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD
+                            InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD
                         } else {
-                            com.odininputmirror.InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD
+                            InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD
                         }
-                    appContext.startForegroundService(
-                        com.odininputmirror.InputMirrorSupervisorIntents.supervisorIntent(appContext, action),
-                    )
+                    appContext.startForegroundService(InputMirrorSupervisorIntents.supervisorIntent(appContext, action))
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
@@ -547,7 +561,7 @@ class MirrorViewModel(
         when {
             status.settingsTooNew ->
                 "These settings were saved by a newer version of RP6 Dock Doctor. Reset them to use this one."
-            status.daemonIncompatible ->
+            status.supervisor?.daemonIncompatible == true ->
                 "This build's forwarding daemon does not match the app, so forwarding is off. Reinstall RP6 Dock Doctor."
             status.running -> "Forwarding is active."
             !status.autoMirrorEnabled -> "Automatic forwarding is disabled."
@@ -580,7 +594,7 @@ class MirrorViewModel(
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    MirrorViewModel(context.applicationContext) as T
+                    MirrorViewModel(context.applicationContext, context.appGraph) as T
             }
     }
 }
