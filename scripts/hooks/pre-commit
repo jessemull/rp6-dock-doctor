@@ -1,5 +1,6 @@
 #!/bin/sh
-# Refuse two kinds of commit that compile fine and are wrong on the device:
+# 0. Kotlin / Gradle style on files changed since origin/main (Spotless ratchet).
+# 1. Refuse two kinds of commit that compile fine and are wrong on the device:
 #   1. one that leaves FORCE_DOCK_MODE_FOR_DEV on — every debug build then reports "docked" with
 #      nothing attached, and nothing short of using the app reveals it;
 #   2. one that changes the daemon's sources without the rebuilt binary alongside it.
@@ -8,7 +9,34 @@
 # daemon and shipping another — and nothing downstream would notice, because Gradle never compiles
 # the C. docs/TECHNICAL.md states the rule; this enforces it.
 #
-# Install with: scripts/install-hooks.ps1  (or: git config core.hooksPath scripts/hooks)
+# Install with: scripts/install-hooks.sh | scripts/install-hooks.ps1
+# (or: git config core.hooksPath scripts/hooks)
+
+spotless_java_home() {
+    if [ -n "${JAVA_HOME:-}" ] && [ -x "${JAVA_HOME}/bin/java" ]; then
+        return 0
+    fi
+    case "$(uname -s)" in
+        Darwin)
+            for jhome in "$HOME/Library/Java/JavaVirtualMachines/"*/Contents/Home; do
+                [ -x "$jhome/bin/java" ] || continue
+                if "$jhome/bin/java" -version 2>&1 | grep -Eq 'version "1[78]\.'; then
+                    JAVA_HOME=$jhome
+                    export JAVA_HOME
+                    return 0
+                fi
+            done
+            ;;
+    esac
+    command -v java >/dev/null 2>&1
+}
+
+if spotless_java_home; then
+    if ! (cd android && ./gradlew spotlessCheck --no-daemon -q); then
+        echo "pre-commit: spotlessCheck failed (run: cd android && ./gradlew spotlessApply)" >&2
+        exit 1
+    fi
+fi
 
 # Include deletes/renames so removing or renaming a native source still requires a rebuilt binary.
 staged=$(git diff --cached --name-only --diff-filter=ACMRD)
