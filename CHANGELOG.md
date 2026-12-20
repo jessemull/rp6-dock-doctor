@@ -42,7 +42,7 @@ First release of the RP6 Dock Doctor fork.
 - Settings > Test rumble says rumble is not supported yet, because the daemon's rumble command is still a stub.
 - Failures on screen are worded for the user. Exception text goes to the app log only.
 - The supervisor's decisions are a state machine in `:domain` with unit tests, run on one coroutine scope instead of threads and a `Handler`. Its behaviour is unchanged.
-- Build toolchain: Gradle 9.9.4, AGP 9.5.3 with built-in Kotlin, Kotlin 2.5.0, Compose BOM 2026.12.00, compileSdk 37.1 (targetSdk stays 35). Shared build settings live in convention plugins under `android/build-logic/`.
+- Build toolchain: Gradle 9.9.4, AGP 9.5.3 with built-in Kotlin, Kotlin 2.4.21 (the newest CodeQL can analyze), Compose BOM 2026.12.00, compileSdk 37.1 (targetSdk stays 35). Shared build settings live in convention plugins under `android/build-logic/`.
 - The app ↔ daemon protocol specification moved from `docs/TECHNICAL.md` to [docs/PROTOCOL.md](docs/PROTOCOL.md).
 - Debug builds install as `com.jessemull.rp6dockdoctor.debug` ("RP6 Dock Doctor Debug"), beside a release. `scripts/device-check.sh` checks that id by default.
 - The supervisor is started by the activity, the boot and update broadcasts, and the Quick Settings tile, no longer from the application's start, where a background start was refused.
