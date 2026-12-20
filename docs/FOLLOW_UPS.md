@@ -115,6 +115,23 @@ redesign).
 
 ## Behavior fixes
 
+### Daemon restores dock extras on uninstall (release blocker)
+
+Uninstalling while docked with extras on leaves them applied: the saved originals live in the app's
+data, which the uninstall deletes. `persist.sys.retroid.gamepad_takeover` and
+`persist.vendor.fan.mode` survive reboots and cannot be written from `adb shell`, so the user has no
+way back. Today `docs/RECOVERY.md` asks users to run Restore Stock first. Android gives apps no
+uninstall callback, so the app cannot do this itself.
+
+- The daemon already outlives the app and exits within a few seconds when its heartbeat file
+  disappears. Make that exit the last cleanup.
+- Keep a copy of the extras baselines where the uninstall does not delete them (a root-owned file the
+  daemon can read), written whenever an extra is applied and cleared when it is restored.
+- On the heartbeat-gone exit, the daemon writes each baseline back, then deletes the copy.
+- Reinstall: if the copy is still there (for example the daemon was killed before it ran), the app
+  restores from it on first start.
+- Then drop the manual step from `docs/RECOVERY.md`, `RELEASING.md` and any in-app copy.
+
 ### Quick Settings tile and notification buttons while undocked
 
 Undocked, a tile tap silently saves "use the external controller" for the next dock, and the tile
