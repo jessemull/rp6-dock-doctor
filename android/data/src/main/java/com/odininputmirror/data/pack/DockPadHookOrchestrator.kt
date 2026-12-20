@@ -10,9 +10,10 @@ import com.odininputmirror.domain.pack.DevicePack
  * Loads packs and runs [HookRunner] on TvPad enter/exit. A `mirror.stop` action is forwarded to the
  * supervisor via [Callbacks]; hooks cannot start forwarding, which ModeController owns.
  */
-class DockPadHookOrchestrator(
+class DockPadHookOrchestrator internal constructor(
     context: Context,
     shell: MirrorShell,
+    private val extras: SystemExtrasRestoreStore,
     private val callbacks: Callbacks,
 ) {
     /** Public seam for the supervisor — mirrors HookRunner.Callbacks without exposing it. */
@@ -33,6 +34,7 @@ class DockPadHookOrchestrator(
         HookRunner(
             catalog,
             privileged,
+            extras,
             object : HookRunner.Callbacks {
                 override fun postNotification(
                     title: String,
@@ -49,8 +51,7 @@ class DockPadHookOrchestrator(
     private var lastReconcileAtMs: Long? = null
 
     init {
-        SystemExtrasRestoreStore.attach(java.io.File(appContext.filesDir, "system_extras_baselines.json"))
-        SystemExtrasRestoreStore.loadProblem()?.let { problem ->
+        extras.loadProblem()?.let { problem ->
             callbacks.postNotification("System extras need attention", problem)
         }
         loader.loadDevicePack()
@@ -61,7 +62,10 @@ class DockPadHookOrchestrator(
     }
 
     /** True while a dock left extras applied that have not been restored and verified. */
-    fun hasPendingRestores(): Boolean = SystemExtrasRestoreStore.trackedExtraIds().isNotEmpty()
+    fun hasPendingRestores(): Boolean = extras.trackedExtraIds().isNotEmpty()
+
+    /** Extras whose baselines are still saved, i.e. not yet restored and verified. */
+    fun pendingRestoreIds(): Set<String> = extras.trackedExtraIds()
 
     /**
      * Restore extras left applied while the device is not in TV-pad mode: after a process death,

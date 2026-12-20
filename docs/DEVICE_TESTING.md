@@ -2,7 +2,7 @@
 
 ## Automated
 
-With a debug build installed on the handheld:
+With a debug build (`com.jessemull.rp6dockdoctor.debug`) installed on the handheld:
 
 ```bash
 scripts/device-check.sh all
@@ -27,3 +27,9 @@ controller, so the script cannot do them.
 | M8 | Upgrade over a running daemon | Docked and forwarding on 0.1.x (or any build before protocol 2), install this build over it without undocking. | Within a few seconds the old daemon is replaced once and forwarding continues. No "daemon incompatible" notification. |
 | M9 | Settings from a newer version | Install a newer build, open it once, then downgrade to this one (`adb install -r -d`). Open the app. | Forwarding is off, the notification says settings are from a newer version, and a dialog offers only Reset. After Reset the app works normally. |
 | M10 | Upgrade keeps settings | With slots, options and extras set on 0.1.x, install this build. | The same Player slots, options and extras are still selected. |
+| M11 | No privileged service | Install on a handheld or ROM without `PServerBinder` (a custom ROM, or an emulator image), and if one is available, on firmware that refuses the app access. Open the app. | Without the service the dialog is titled "Unsupported Device" and mentions custom ROMs. On refusing firmware it is titled "Access Denied" and points at the compatibility list. Neither shows exception text. |
+| M12 | Diagnostics contents | Docked and forwarding with a Bluetooth pad, Settings > Share Report. | The report has the firmware build, SELinux mode, "Privileged service: Available", a heartbeat a few seconds old with a generation, the hidden node for the pad, the extras baselines, the Bluetooth bounce counters and the hook events. No Bluetooth address appears unmasked. |
+| M13 | Reboot while docked | Reboot with the dock, display and an assigned pad attached. Wait a minute, then undock. | Forwarding starts once after boot settles, with no "stalled" notification. After undock the built-in controls work and no input device stays hidden. |
+| M14 | Debug beside release | Install the release and a debug build. Turn the master switch off in the debug build, then dock with a pad. Undock, swap which copy is off, and dock again. | Only the copy that is on forwards each time, and the Select+Start hold never closes either copy. After each undock the built-in controls work and no input device stays hidden. |
+| M15 | Pad change keeps the screen | Docked, move focus to a control on Settings with the built-in pad, then connect a Bluetooth pad and switch it off again. | The app stays on Settings with focus where it was; the screen is not rebuilt. |
+| M16 | TalkBack on the panes | Turn on TalkBack. Walk the rail tabs, then the Gestures and Extras toggles, then the controller menu on Controllers. | Each tab is read as a tab and says when it is selected. Each toggle is read once as a switch with its title and On or Off. The menu arrow is read as "Choose a controller". |

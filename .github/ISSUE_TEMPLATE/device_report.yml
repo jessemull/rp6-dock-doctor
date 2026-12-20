@@ -7,7 +7,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use this when the app mostly works or fails in a device-specific way (PServer, docking detection, pads). For clear regressions, the bug template may be enough.
+        Use this when the app mostly works or fails in a device-specific way (PServer, docking detection, pads). For clear regressions, the bug template may be enough. Confirmed builds are listed in [docs/COMPATIBILITY.md](https://github.com/jessemull/rp6-dock-doctor/blob/main/docs/COMPATIBILITY.md).
+
+        Attach a diagnostics report (Settings > Share Diagnostics) if you can: it has the firmware build, the SELinux mode and the privileged service's status, with Bluetooth addresses masked.
 
   - type: input
     id: device_model

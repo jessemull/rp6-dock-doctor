@@ -26,7 +26,8 @@ APK. App data does not carry across a downgrade.
 
 ## Cutting a release
 
-0. Run the automated and manual checks in [DEVICE_TESTING.md](DEVICE_TESTING.md).
+0. Run the automated and manual checks in [DEVICE_TESTING.md](DEVICE_TESTING.md), and check the
+   [firmware canaries](#firmware-canaries).
 1. Fill in the version's section in [CHANGELOG.md](../CHANGELOG.md). A candidate may keep the
    heading `## [X.Y.Z] - Unreleased`; the final release needs a date.
 2. Tag `main` and push the tag: `git tag vX.Y.Z-rc1 && git push origin vX.Y.Z-rc1`.
@@ -34,6 +35,21 @@ APK. App data does not carry across a downgrade.
 4. After the final release, bump `appVersion` for the next one.
 
 The release notes are that version's CHANGELOG section plus the signer certificate.
+
+## Firmware canaries
+
+The app depends on `PServerBinder`, which Retroid can change or remove in any OTA. Other apps depend
+on the same service and hear about a change first. Before a release, and whenever an OTA ships,
+check:
+
+- [PULSE](https://github.com/keiretrogaming/pulse) issues and releases: the same PServer technique.
+- ClusterTune: the performance tool PULSE took the technique from.
+- HandyTuner: another PServer-based tuning app.
+- [r/retroid](https://www.reddit.com/r/retroid/) OTA threads: reports of tools that stopped working
+  after an update.
+
+If any of them reports PServer missing or refusing access on a new build, test that build on a device
+before releasing, and record the result in [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Repository configuration
 

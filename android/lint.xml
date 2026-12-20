@@ -3,5 +3,6 @@
     <!-- Project uses minSdk 28 everywhere; Older* lint IDs are noise for this floor. -->
     <issue id="OldTargetApi" severity="warning" />
     <issue id="GradleDependency" severity="informational" />
+    <issue id="NewerVersionAvailable" severity="informational" />
     <issue id="AndroidGradlePluginVersion" severity="informational" />
 </lint>

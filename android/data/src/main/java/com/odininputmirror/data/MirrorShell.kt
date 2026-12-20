@@ -1,5 +1,8 @@
 package com.odininputmirror.data
 
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import java.io.File
+
 /**
  * Runs privileged shell commands for the mirror, implemented by [PServerShell] (the stock
  * firmware's PServerBinder service — root without Magisk or su).
@@ -16,6 +19,15 @@ interface MirrorShell {
 
     /** True when the privileged service exists but will not answer (see [PServerExec]). */
     val isRegisteredButUnresponsive: Boolean get() = false
+
+    /** [isAvailable], and when it is false, why. Blocks on the same probe. */
+    val status: PrivilegedServiceStatus
+        get() =
+            when {
+                isAvailable -> PrivilegedServiceStatus.Available
+                isRegisteredButUnresponsive -> PrivilegedServiceStatus.Unresponsive
+                else -> PrivilegedServiceStatus.Absent
+            }
 
     /**
      * Run [command] as root; stdout is ignored. Returns true when the command was DELIVERED to the
@@ -44,9 +56,13 @@ interface MirrorShell {
      * on-device). The daemon is expected to write its own pid/heartbeat files.
      *
      * Returns true when the launch was delivered (same delivery-only semantics as [exec]: whether
-     * the daemon then stayed alive is tracked separately via its pid/heartbeat files).
+     * the daemon then stayed alive is tracked separately via its pid/heartbeat files). [binary] is
+     * the executable [command] runs, so a backend can tell this app's daemon from another's.
      */
-    fun launchDaemon(command: String): Boolean
+    fun launchDaemon(
+        command: String,
+        binary: File,
+    ): Boolean
 
     /** Remove leftover PServer read-staging files. No-op on backends that do not stage. */
     fun sweepReadStaging() {}
@@ -58,7 +74,13 @@ interface MirrorShell {
  */
 object UnavailableShell : MirrorShell {
     override val isAvailable: Boolean = false
+
     override fun exec(command: String): Boolean = false
+
     override fun read(command: String): String = ""
-    override fun launchDaemon(command: String): Boolean = false
+
+    override fun launchDaemon(
+        command: String,
+        binary: File,
+    ): Boolean = false
 }

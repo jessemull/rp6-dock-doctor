@@ -1,12 +1,13 @@
 package com.odininputmirror.domain.usecase
 
 import com.odininputmirror.domain.model.MirrorStatus
-import com.odininputmirror.domain.model.retainingPresentation
+import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 
+/** The one place a [MirrorStatus] is built, for the supervisor's publish and the screen's refresh. */
 class GetMirrorStatusUseCase(
     private val mirrorProcessRepository: MirrorProcessRepository,
     private val mirrorSettingsRepository: MirrorSettingsRepository,
@@ -14,15 +15,19 @@ class GetMirrorStatusUseCase(
     private val dockStateRepository: DockStateRepository,
 ) {
     /**
-     * [published] is the supervisor's last snapshot, when the caller has one. Pad mode, slot lines,
-     * and the hook log are filled from it so a refresh does not replace them with empty defaults.
+     * [running] and [docked] are read when the caller has not just read them itself. [supervisor] is
+     * the supervisor's own view: its own verdict when it publishes, the last published one otherwise.
      */
-    operator fun invoke(published: MirrorStatus? = null): MirrorStatus {
-        val running = mirrorProcessRepository.isRunning()
+    operator fun invoke(
+        running: Boolean? = null,
+        docked: Boolean? = null,
+        supervisor: SupervisorView? = null,
+    ): MirrorStatus {
+        val isRunning = running ?: mirrorProcessRepository.isRunning()
         val settings = mirrorSettingsRepository.getSettings()
         val runtime = mirrorRuntimeRepository.getRuntime()
         return MirrorStatus(
-            running = running,
+            running = isRunning,
             expectedRunning = runtime.expectedRunning,
             source = runtime.source,
             target = runtime.target,
@@ -32,7 +37,7 @@ class GetMirrorStatusUseCase(
             comboHoldKillApp = settings.comboHoldKillApp,
             virtualMouse = settings.virtualMouse,
             autoMirrorEnabled = settings.autoMirrorEnabled,
-            docked = dockStateRepository.isDockActive(),
+            docked = docked ?: dockStateRepository.isDockActive(),
             manualInternalGuid = settings.manualInternalGuid,
             manualExternalGuid = settings.manualExternalGuid,
             manualExternalName = settings.manualExternalName,
@@ -40,8 +45,10 @@ class GetMirrorStatusUseCase(
             favoriteExternalId = settings.favoriteExternalId,
             favoriteExternalName = settings.favoriteExternalName,
             controllerSlotIds = settings.controllerSlotIds,
+            manualModeOverride = settings.manualModeOverride,
             masterEnabled = settings.masterEnabled,
             settingsTooNew = !mirrorSettingsRepository.isSchemaSupported(),
-        ).retainingPresentation(published)
+            supervisor = supervisor,
+        )
     }
 }

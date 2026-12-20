@@ -1,10 +1,13 @@
 package com.odininputmirror.ui
 
 import android.content.Context
-import com.odininputmirror.data.RestoreStock
+import com.odininputmirror.data.pack.RumbleBridge
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.PrivilegedError
+import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import com.odininputmirror.domain.usecase.RestoreStock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -49,15 +52,18 @@ class SettingsViewModelTest {
     private fun viewModel(
         report: String = "diag",
         onClear: () -> Unit = {},
-        onReset: () -> Unit = { settings.resetToDefaults() },
+        onReset: () -> PrivilegedResult<Unit> = {
+            settings.resetToDefaults()
+            PrivilegedResult.Ok(Unit)
+        },
         onRestore: () -> RestoreStock.Report = { RestoreStock.Report(emptyList()) },
     ): Pair<SettingsViewModel, AtomicInteger> {
         val wakeCount = AtomicInteger(0)
         val vm =
             SettingsViewModel(
                 appContext = context,
-                testHooks =
-                    SettingsViewModel.TestHooks(
+                deps =
+                    SettingsDependencies(
                         settingsRepository = settings,
                         buildReport = { report },
                         clearLogs = onClear,
@@ -66,6 +72,7 @@ class SettingsViewModelTest {
                         restoreStock = onRestore,
                         loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
                         diagnosticsCacheDir = cacheDir,
+                        testRumble = { RumbleBridge.Result.NotRunning },
                         ioDispatcher = dispatcher,
                     ),
             )
@@ -115,7 +122,7 @@ class SettingsViewModelTest {
             assertTrue(dialogClosed)
             assertTrue(settings.state.rumbleEnabled)
             assertEquals(1, wakes.get())
-            assertEquals("RP6 Dock Doctor was reset.", vm.state.value.result)
+            assertEquals("RP6 Dock Doctor was reset. Forwarding is off until you turn it on.", vm.state.value.result)
             assertFalse(vm.state.value.resultIsError)
         }
 
@@ -124,7 +131,7 @@ class SettingsViewModelTest {
         runTest(dispatcher) {
             val (vm, wakes) =
                 viewModel(
-                    onReset = { error("A dock extra could not be restored. Nothing was reset. Try again.") },
+                    onReset = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")) },
                 )
             advanceUntilIdle()
 
@@ -135,9 +142,10 @@ class SettingsViewModelTest {
             assertFalse(dialogClosed)
             assertEquals(0, wakes.get())
             assertTrue(vm.state.value.resultIsError)
-            assertTrue(
-                vm.state.value.result!!
-                    .startsWith("Could not reset RP6 Dock Doctor"),
+            assertEquals(
+                "Could not reset RP6 Dock Doctor: Dock extras could not be undone, so settings were not reset. " +
+                    "Forwarding is off. Try again.",
+                vm.state.value.result,
             )
         }
 
@@ -180,6 +188,19 @@ class SettingsViewModelTest {
 
             assertEquals(450L, settings.state.connectDebounceMs)
             assertEquals(1, wakes.get())
+        }
+
+    @Test
+    fun anUnexpectedFailureShowsFixedWordsNotTheExceptionText() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel(onClear = { error("rm: /data/local/tmp/x: Permission denied") })
+            advanceUntilIdle()
+
+            vm.clearLogs()
+            advanceUntilIdle()
+
+            assertTrue(vm.state.value.resultIsError)
+            assertEquals("Could not clear the logs. Try again; the app log has the details.", vm.state.value.result)
         }
 
     private class FakeSettingsRepository(

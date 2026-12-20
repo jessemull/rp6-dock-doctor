@@ -1,34 +1,20 @@
 package com.odininputmirror.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,53 +22,56 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.odininputmirror.BuildConfig
+import com.odininputmirror.R
 import com.odininputmirror.ui.profile.AnchorFocus
 import com.odininputmirror.ui.profile.FocusAnchor
-import com.odininputmirror.ui.profile.anchoredBy
-import com.odininputmirror.ui.theme.Palette
 
-private data class HelpTopic(val id: String, val label: String)
-
-private data class HelpGroup(val label: String, val topics: List<HelpTopic>)
-
-private val helpGroups = listOf(
-    HelpGroup(
-        "Getting Started",
-        listOf(
-            HelpTopic("about-app", "What Dock Doctor Does"),
-            HelpTopic("first-session", "Set Up for the First Time"),
-            HelpTopic("forwarding", "How Forwarding Works"),
-        ),
-    ),
-    HelpGroup(
-        "Tabs",
-        listOf(
-            HelpTopic("dock", "Dock"),
-            HelpTopic("gestures", "Gestures"),
-            HelpTopic("controllers", "Controllers"),
-            HelpTopic("extras", "Extras"),
-            HelpTopic("emulators", "Auto-Close"),
-            HelpTopic("settings", "Settings"),
-        ),
-    ),
-    HelpGroup(
-        "Get Help",
-        listOf(
-            HelpTopic("tasks", "How To…"),
-            HelpTopic("problems", "Fix a Problem"),
-            HelpTopic("recovery", "Undo Changes and Uninstall"),
-            HelpTopic("support", "Version and Support"),
-        ),
-    ),
+private data class HelpTopic(
+    val id: String,
+    @param:StringRes val label: Int,
 )
+
+private data class HelpGroup(
+    @param:StringRes val label: Int,
+    val topics: List<HelpTopic>,
+)
+
+private val helpGroups =
+    listOf(
+        HelpGroup(
+            R.string.help_start,
+            listOf(
+                HelpTopic("about-app", R.string.help_what_this_app_is),
+                HelpTopic("first-session", R.string.help_first_session),
+                HelpTopic("forwarding", R.string.help_how_forwarding_works),
+            ),
+        ),
+        HelpGroup(
+            R.string.help_tabs,
+            listOf(
+                HelpTopic("dock", R.string.help_dock_settings),
+                HelpTopic("gestures", R.string.app_rail_gestures),
+                HelpTopic("controllers", R.string.app_rail_controllers),
+                HelpTopic("extras", R.string.app_rail_extras),
+                HelpTopic("emulators", R.string.app_rail_emulators),
+                HelpTopic("settings", R.string.app_rail_settings),
+            ),
+        ),
+        HelpGroup(
+            R.string.help_use,
+            listOf(
+                HelpTopic("tasks", R.string.help_common_tasks),
+                HelpTopic("problems", R.string.help_if_something_is_wrong),
+                HelpTopic("recovery", R.string.help_recovery_and_uninstall),
+                HelpTopic("support", R.string.help_about_and_support),
+            ),
+        ),
+    )
 
 private val helpTopics = helpGroups.flatMap { it.topics }.associateBy { it.id }
 
@@ -116,8 +105,8 @@ private fun HelpContents(
     AnchorFocus(restoreAnchor, key = restoreTopicId, enabled = restoreTopicId != null)
     HelpScrollColumn(spacing = 4.dp) {
         Text(
-            "Help",
-            color = Palette.textPrimary,
+            stringResource(R.string.app_rail_help),
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
         )
@@ -131,15 +120,16 @@ private fun HelpContents(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(1.5.dp))
-                            .background(Palette.accent),
+                        modifier =
+                            Modifier
+                                .width(3.dp)
+                                .height(16.dp)
+                                .clip(RoundedCornerShape(1.5.dp))
+                                .background(MaterialTheme.colorScheme.primary),
                     )
                     Text(
-                        group.label,
-                        color = Palette.textPrimary,
+                        stringResource(group.label),
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -147,7 +137,7 @@ private fun HelpContents(
                 group.topics.forEach { topic ->
                     val restore = topic.id == restoreTopicId
                     HelpTopicRow(
-                        label = topic.label,
+                        label = stringResource(topic.label),
                         anchor = if (restore) restoreAnchor else null,
                         onFocused = if (restore) onRestored else null,
                     ) { onOpen(topic.id) }
@@ -158,7 +148,10 @@ private fun HelpContents(
 }
 
 @Composable
-private fun HelpTopicPage(topic: HelpTopic, onBack: () -> Unit) {
+private fun HelpTopicPage(
+    topic: HelpTopic,
+    onBack: () -> Unit,
+) {
     val backAnchor = remember { FocusAnchor() }
     AnchorFocus(backAnchor, key = topic.id)
     BackHandler(onBack = onBack)
@@ -170,8 +163,8 @@ private fun HelpTopicPage(topic: HelpTopic, onBack: () -> Unit) {
         ) {
             HelpBackArrow(onClick = onBack, anchor = backAnchor)
             Text(
-                topic.label,
-                color = Palette.textPrimary,
+                stringResource(topic.label),
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
@@ -193,472 +186,4 @@ private fun HelpTopicPage(topic: HelpTopic, onBack: () -> Unit) {
             "support" -> SupportTopic()
         }
     }
-}
-
-@Composable
-private fun HelpScrollColumn(
-    spacing: Dp = 10.dp,
-    content: @Composable () -> Unit,
-) {
-    val scroll = rememberScrollState()
-    val context = LocalContext.current
-    DisposableEffect(scroll) {
-        val activity = context.findMainActivity()
-        activity?.scrollConsumer = { delta -> scroll.dispatchRawDelta(delta) }
-        onDispose {
-            if (activity?.scrollConsumer != null) activity.scrollConsumer = null
-        }
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .focusGroup()
-            .verticalScroll(scroll)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(spacing),
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun AboutAppTopic() {
-    HelpBody(
-        "Dock your Retroid Pocket 6, pick up a Bluetooth or USB controller, and play on the TV " +
-            "without remapping anything.",
-    )
-    HelpBody(
-        "Without Dock Doctor, many games and emulators ignore an external controller and keep listening " +
-            "to the Retroid's own buttons. Dock Doctor makes your controller act as the Retroid's built-in " +
-            "controller, so your games already know it.",
-    )
-    HelpBody(
-        "Up to three more controllers can join for multiplayer. They show up in your emulator's controller " +
-            "settings as Dock Pad 2, 3, and 4.",
-    )
-    HelpBody(
-        "Dock Doctor is free, open-source software (GPL-2.0), based on Docking Enhancer by Ezequiel-CE. " +
-            "It works on the stock Retroid firmware with no rooting.",
-    )
-}
-
-@Composable
-private fun FirstSessionTopic() {
-    HelpBody("You only need to do this once. After that, just dock and play.")
-    HelpStep(1, "Pair your controllers in Bluetooth settings, or plug in a USB controller.")
-    HelpStep(2, "On the Controllers tab, choose a controller for each player.")
-    HelpStep(3, "Allow the notification when the app asks.")
-    HelpStep(4, "Dock your Retroid.")
-    HelpStep(5, "On the Dock tab, check that Forwarding says On.")
-    HelpBody("To run guided setup again, open the Dock tab and choose Setup.")
-}
-
-@Composable
-private fun ForwardingTopic() {
-    HelpBody(
-        "When you dock with Controller 1 connected, Dock Doctor sends its buttons and sticks to the " +
-            "Retroid's built-in controller. Games think you're using the Retroid's own controls.",
-    )
-    HelpBody(
-        "In each emulator, set Player 1 to Retroid Pocket Controller if it isn't already. " +
-            "You don't need to change anything else.",
-    )
-    HelpBody(
-        "Controllers 2–4 show up in your emulator's controller settings as Dock Pad 2, 3, and 4. " +
-            "Set them once as players 2–4 in each emulator you use for multiplayer. " +
-            "They only appear while you're docked with those controllers connected.",
-    )
-    HelpBody(
-        "While forwarding is on, other apps can't see your external controller directly. " +
-            "It stays paired, but only Dock Doctor reads it.",
-    )
-    HelpBody(
-        "To play with the Retroid's own buttons while docked, turn on Use Built-In Controller While Docked " +
-            "on the Dock tab. While docked, you can also switch from the notification, or from the " +
-            "RP6 Dock Doctor button in Quick Settings, the panel you get when you swipe down from the top " +
-            "of the screen. To add that button, swipe down, tap the pencil icon, and drag RP6 Dock Doctor " +
-            "into your buttons.",
-    )
-    HelpBody(
-        "If your controllers disconnect while you're docked, Dock Doctor may restart Bluetooth to reconnect " +
-            "them. Headphones and other Bluetooth devices drop for a moment. To stop this, turn off " +
-            "Automatic Forwarding on the Dock tab.",
-    )
-}
-
-@Composable
-private fun DockSettingsTopic() {
-    HelpBody("These live on the Dock tab.")
-    HelpSetting(
-        "RP6 Dock Doctor Setup",
-        "Opens the guided setup. Use it to allow the notification, choose Automatic Forwarding, and assign pads.",
-    )
-    HelpSetting(
-        "Dock Status",
-        "Display shows Docked or Undocked. Forwarding shows On, Off, Starting, Scanning, or Standby. " +
-            "Controllers shows Controller Connected, Connecting, No Built-In Controller Detected, or " +
-            "No External Controller Detected. The line under the heading names the next thing to fix.",
-    )
-    HelpSetting(
-        "Enable RP6 Dock Doctor",
-        "Turns the whole app on or off. Default is on. Off stops forwarding, extras, and closing emulators.",
-    )
-    HelpSetting(
-        "Automatic Forwarding",
-        "When this is on, docking starts forwarding as soon as an assigned pad is present. Default is on. " +
-            "Turn it off if you want to dock and keep the handheld in charge until you start forwarding yourself.",
-    )
-    HelpSetting(
-        "Use Built-In Controller While Docked",
-        "On plays with the Retroid's own buttons and sticks while the picture is on the TV. Off uses your external " +
-            "controller. The choice stays set after you undock, so you can pick it before the next dock.",
-    )
-}
-
-@Composable
-private fun ControllersTopic() {
-    HelpBody("These live on the Controllers tab.")
-    HelpSetting(
-        "Connect Controllers",
-        "Opens system Bluetooth settings. Pair or power on the pad there. The pad then appears in the slot menus.",
-    )
-    HelpSetting(
-        "Controller 1",
-        "This pad becomes Player 1. The app forwards it onto the built-in controller. " +
-            "If Controller 1 is empty and another slot is filled, the app uses the first connected pad that those other slots do not reserve. " +
-            "If Controller 1 is assigned, Player 1 waits until that pad is present.",
-    )
-    HelpSetting(
-        "Controllers 2, 3, and 4",
-        "Each filled slot becomes a Dock Pad while that pad is connected. Only assigned pads fill these slots. " +
-            "Move a pad to another slot to change its player number.",
-    )
-    HelpSetting(
-        "Empty Slots",
-        "Clearing every slot returns the app to using any connected pad. Assign slots again when you want a fixed player order.",
-    )
-}
-
-@Composable
-private fun GesturesTopic() {
-    HelpBody("These shortcuts work on the forwarded pad while forwarding is running. All three start off.")
-    HelpSetting(
-        "Home As Back",
-        "A short Home press on the external pad sends Back. A press shorter than 700 milliseconds counts. " +
-            "A longer hold sends nothing. Many pads use a long Home hold to power off. " +
-            "Some emulators read the pad directly and ignore this Back key.",
-    )
-    HelpSetting(
-        "Select + Start Exit",
-        "Hold Select and Start for 3 seconds to close the app in front. " +
-            "The combo reads the physical buttons, so a remap of A or B leaves this shortcut in place.",
-    )
-    HelpSetting(
-        "Virtual Mouse",
-        "Select + R3 turns cursor mode on or off. The stick moves the pointer. A left-clicks. B right-clicks. " +
-            "R1 opens or closes the notification shade. These mouse buttons also read the physical pad.",
-    )
-}
-
-@Composable
-private fun ExtrasTopic() {
-    HelpBody(
-        "These live on the Extras tab. They're optional tweaks for when you're docked. " +
-            "Everything goes back to how it was when you undock.",
-    )
-    HelpSetting(
-        "Use Extras",
-        "Turns the extras below on or off as a group. Default is off. You can pick extras while this is off; " +
-            "they apply once you turn it on and dock.",
-    )
-    HelpSetting(
-        "Retroid Gamepad Takeover",
-        "Turns on Retroid's gamepad takeover setting while docked.",
-    )
-    HelpSetting(
-        "Lock to Landscape",
-        "Stops the screen from rotating while docked. Undocking puts your rotation setting back.",
-    )
-    HelpSetting(
-        "Turn Off Handheld Screen Sooner",
-        "The handheld's screen sleeps after 15 seconds while you play on the TV. " +
-            "Undocking puts your screen timeout back.",
-    )
-    HelpSetting(
-        "Run Fan Faster",
-        "Switches the fan to performance mode while docked. Some firmware versions ignore this.",
-    )
-}
-
-@Composable
-private fun EmulatorsTopic() {
-    HelpBody("These live on the Auto-Close tab.")
-    HelpBody(
-        "Close the emulators you pick when you dock or undock, so they use the right controllers when you " +
-            "open them again. Save your game first, because unsaved progress is lost. " +
-            "Leave an emulator off if you want it to stay open.",
-    )
-    HelpSetting(
-        "Wait After Connecting",
-        "How long to wait after the TV connects before switching over. Default is 300 ms. " +
-            "Raise this if your TV takes a while to show a picture.",
-    )
-    HelpSetting(
-        "Wait After Disconnecting",
-        "How long to wait after the TV disconnects before switching over. Default is 750 ms. " +
-            "Raise this if a loose cable makes the app undock by mistake.",
-    )
-}
-
-@Composable
-private fun SettingsTopic() {
-    HelpBody("These live on the Settings tab.")
-    HelpSetting(
-        "Fix Button Mapping",
-        "Change what each button and stick does on Controller 1. Choose Controller 1 on the Controllers tab first.",
-    )
-    HelpSetting(
-        "Built-In Controller",
-        "Pick the Retroid's own controller if the app detected the wrong one. " +
-            "Turn off Automatic Forwarding on the Dock tab first.",
-    )
-    HelpSetting(
-        "Show Status Notification",
-        "The app needs its notification to keep working in the background. The notification shows whether your " +
-            "controller is connected, and lets you switch controllers from there. " +
-            "You can also change this in the system notification settings.",
-    )
-    HelpSetting(
-        "Share Report",
-        "Send a report of what the app has been doing. Attach it when you ask for help.",
-    )
-    HelpSetting(
-        "Save Report",
-        "Save the same report to your Downloads folder.",
-    )
-    HelpSetting(
-        "Clear Logs",
-        "Start a fresh log. Clear it, make the problem happen again, then share the report.",
-    )
-    HelpSetting(
-        "Restore Stock",
-        "Turn the app off and undo every change it made to your Retroid: stops forwarding, brings back hidden controllers, " +
-            "puts the extras back, and turns Bluetooth back on if it was left off. Your settings stay. " +
-            "A report lists each step. Do this before uninstalling.",
-    )
-    HelpSetting(
-        "Reset Everything",
-        "Restore stock, then erase all settings, controller choices, button mappings, and saved Bluetooth controllers. " +
-            "If Restore Stock cannot undo something, nothing is erased. " +
-            "Confirm in the dialog. You stay on Settings. Open Setup from Dock when you want the wizard again.",
-    )
-}
-
-@Composable
-private fun RecoveryTopic() {
-    HelpSetting(
-        "Before You Uninstall",
-        "Run Restore Stock in Settings first. Uninstalling deletes the record of what dock extras replaced, " +
-            "so an extra applied at that moment would stay applied.",
-    )
-    HelpSetting(
-        "Force Stop",
-        "Force stop closes the app but not forwarding, which keeps running with the pad hidden from other apps. " +
-            "Open the app again, or run Restore Stock to stop it.",
-    )
-    HelpSetting(
-        "Go Back to an Older Version",
-        "Android will not install an older version over a newer one. Run Restore Stock, uninstall, then install the older version.",
-    )
-    HelpSetting(
-        "If the App Will Not Open",
-        "Reboot. That stops forwarding and brings back hidden controllers. Rotation and screen timeout can be changed in Display settings. " +
-            "Run Fan Faster and Retroid Gamepad Takeover need the app: open it and run Restore Stock.",
-    )
-}
-
-@Composable
-private fun TasksTopic() {
-    HelpSetting(
-        "Play Docked with One Pad",
-        "Assign Controller 1. Turn on Enable RP6 Dock Doctor and Automatic Forwarding. Dock the handheld. Turn the pad on.",
-    )
-    HelpSetting(
-        "Set Up Local Multiplayer",
-        "Assign Controllers 2, 3, and 4. Dock, then map Dock Pad 2, Dock Pad 3, and Dock Pad 4 in the emulator.",
-    )
-    HelpSetting(
-        "Leave a Game",
-        "Turn on Select + Start Exit in Gestures. Hold Select and Start for 3 seconds.",
-    )
-    HelpSetting(
-        "Use the Built-In Controller on the TV",
-        "Turn on Use Built-In Controller While Docked on Dock, or choose Use built-in controller on the notification " +
-            "or the Quick Settings tile.",
-    )
-    HelpSetting(
-        "Fix a Pad Whose Buttons Are Wrong",
-        "Choose the pad as Controller 1. Open Settings, choose Fix Button Mapping, and map the controls that land wrong.",
-    )
-    HelpSetting(
-        "Reopen Setup",
-        "Open Dock and choose Setup.",
-    )
-    HelpSetting(
-        "Collect a Report",
-        "Make the problem happen again. Open Settings, then choose Share Report or Save Report.",
-    )
-}
-
-@Composable
-private fun ProblemsTopic() {
-    HelpBody("Start from what you see.")
-    HelpSetting(
-        "The TV Stays Black",
-        "Check the dock cable and the TV input. If HDMI stays dead after you undock, reboot with the dock attached.",
-    )
-    HelpSetting(
-        "Forwarding Stays on Standby",
-        "Read the Dock Status line. Dock the handheld, turn on Automatic Forwarding, and wake the assigned pad. " +
-            "Confirm that Enable RP6 Dock Doctor is on.",
-    )
-    HelpSetting(
-        "The Pad Does Nothing in the Game",
-        "Confirm Forwarding is On and Controllers is Ready. Map the emulator to Retroid Pocket Controller. " +
-            "For players 2 through 4, map the matching Dock Pad.",
-    )
-    HelpSetting(
-        "Both Players Move as Player 1",
-        "Assign each pad to its own slot. Map the second emulator seat to Dock Pad 2.",
-    )
-    HelpSetting(
-        "Two Controllers Have the Same Name",
-        "Each gets a short tag, such as the end of its Bluetooth address. Open Controllers and press a button on a pad: its controller lights up.",
-    )
-    HelpSetting(
-        "The Emulator Still Sees the Bluetooth Pad",
-        "Forwarding hides that pad from other apps while it runs. Confirm Forwarding is On, then restart the emulator.",
-    )
-    HelpSetting(
-        "Rumble Stays on the Handheld",
-        "That is expected. Game rumble plays on the handheld, not your external controller.",
-    )
-    HelpSetting(
-        "Select + Start Does Nothing",
-        "Turn on Select + Start Exit in Gestures. Hold both buttons for a full 3 seconds while forwarding is running.",
-    )
-    HelpSetting(
-        "Reset Left the Wizard Closed",
-        "That is expected. Reset stays on Settings. Open Dock and choose Setup when you want the wizard.",
-    )
-}
-
-@Composable
-private fun SupportTopic() {
-    HelpBody("Version ${BuildConfig.VERSION_NAME}.")
-    HelpBody(
-        "RP6 Dock Doctor is free software under the GNU General Public License v2.0. " +
-            "It is a fork of Docking Enhancer by Ezequiel-CE.",
-    )
-    HelpBody(
-        "If something breaks, clear the logs, make the problem happen again, then share the report from Settings.",
-    )
-}
-
-@Composable
-private fun HelpBackArrow(onClick: () -> Unit, anchor: FocusAnchor) {
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .anchoredBy(anchor)
-            .clip(CircleShape)
-            .background(if (focused) Palette.focusBg else Palette.surface)
-            .border(1.dp, if (focused) Palette.focus else Palette.border, CircleShape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .focusable(interactionSource = interaction),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-            contentDescription = "Back",
-            tint = if (focused) Palette.focus else Palette.textPrimary,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-@Composable
-private fun HelpTopicRow(
-    label: String,
-    anchor: FocusAnchor? = null,
-    onFocused: (() -> Unit)? = null,
-    onClick: () -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (anchor != null) Modifier.anchoredBy(anchor) else Modifier)
-            .clip(shape)
-            .background(if (focused) Palette.focusBg else Palette.surface)
-            .border(1.dp, if (focused) Palette.focus else Palette.border, shape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .focusable(interactionSource = interaction)
-            .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label,
-            color = if (focused) Palette.focus else Palette.textPrimary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
-            contentDescription = null,
-            tint = if (focused) Palette.focus else Palette.textMuted,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-@Composable
-private fun HelpBody(text: String) {
-    Text(
-        text,
-        color = Palette.textSecondary,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-    )
-}
-
-@Composable
-private fun HelpSetting(title: String, body: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-    ) {
-        Spacer(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(Palette.border),
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(title, color = Palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(3.dp))
-        HelpBody(body)
-    }
-}
-
-@Composable
-private fun HelpStep(number: Int, text: String) {
-    HelpBody("$number. $text")
 }

@@ -1,17 +1,5 @@
 plugins {
-    id "org.jetbrains.kotlin.jvm"
-    id "com.android.lint"
-}
-
-detekt {
-    config.setFrom("${rootProject.projectDir}/detekt.yml")
-    buildUponDefaultConfig = true
-}
-
-lint {
-    lintConfig = file("${rootProject.projectDir}/lint.xml")
-    abortOnError = true
-    warningsAsErrors = true
+    alias(libs.plugins.rp6.jvm.library)
 }
 
 dependencies {

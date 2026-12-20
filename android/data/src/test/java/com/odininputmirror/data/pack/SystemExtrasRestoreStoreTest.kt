@@ -23,12 +23,12 @@ class SystemExtrasRestoreStoreTest {
     private val shell = ScriptedShell()
     private val privileged = PrivilegedHookShell(shell)
     private lateinit var baselineFile: File
+    private lateinit var store: SystemExtrasRestoreStore
 
     @Before
     fun setUp() {
-        SystemExtrasRestoreStore.clearAll()
         baselineFile = temp.newFile("baselines.json")
-        SystemExtrasRestoreStore.attach(baselineFile)
+        store = SystemExtrasRestoreStore(baselineFile)
         shell.reset()
     }
 
@@ -54,10 +54,10 @@ class SystemExtrasRestoreStoreTest {
                     ),
             )
         val extra = device.systemExtras.first()
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, device)
-        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
+        store.captureUndockBaseline(privileged, extra, device)
+        assertTrue("tv_landscape" in store.trackedExtraIds())
 
-        SystemExtrasRestoreStore.restore(privileged, device, "tv_landscape")
+        store.restore(privileged, device, "tv_landscape")
         assertTrue(
             shell.execCommands.any {
                 it.contains("settings put") &&
@@ -65,7 +65,7 @@ class SystemExtrasRestoreStoreTest {
                     it.contains("0")
             },
         )
-        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+        assertTrue(store.trackedExtraIds().isEmpty())
     }
 
     @Test
@@ -89,12 +89,12 @@ class SystemExtrasRestoreStoreTest {
                         ),
                     ),
             )
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
+        store.captureUndockBaseline(privileged, device.systemExtras.first(), device)
         val lockedDown = device.copy(permittedSettings = emptySet())
-        SystemExtrasRestoreStore.restore(privileged, lockedDown, "tv_landscape")
+        store.restore(privileged, lockedDown, "tv_landscape")
         assertFalse(shell.execCommands.any { it.contains("settings put") })
         // The write never happened, so the captured value has to stay for a later undock.
-        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
+        assertTrue("tv_landscape" in store.trackedExtraIds())
     }
 
     @Test
@@ -118,15 +118,15 @@ class SystemExtrasRestoreStoreTest {
                         ),
                     ),
             )
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
-        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
+        store.captureUndockBaseline(privileged, device.systemExtras.first(), device)
+        assertTrue("tv_landscape" in store.trackedExtraIds())
 
-        SystemExtrasRestoreStore.restore(privileged, device, "tv_landscape")
+        store.restore(privileged, device, "tv_landscape")
         assertTrue(
             shell.execCommands.any { it.contains("settings delete") && it.contains("user_rotation") },
         )
         assertFalse(shell.execCommands.any { it.contains("settings put") })
-        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+        assertTrue(store.trackedExtraIds().isEmpty())
     }
 
     @Test
@@ -150,10 +150,10 @@ class SystemExtrasRestoreStoreTest {
                     ),
             )
         shell.readFails = true
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
-        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
+        store.captureUndockBaseline(privileged, device.systemExtras.first(), device)
+        assertTrue("tv_landscape" in store.trackedExtraIds())
         shell.readFails = false
-        SystemExtrasRestoreStore.restore(privileged, device, "tv_landscape")
+        store.restore(privileged, device, "tv_landscape")
         assertTrue(shell.execCommands.any { it.contains("settings delete") && it.contains("user_rotation") })
     }
 
@@ -191,8 +191,8 @@ class SystemExtrasRestoreStoreTest {
                         ),
                     ),
             )
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, device.systemExtras.first(), device)
-        SystemExtrasRestoreStore.restore(privileged, device, "tv_landscape")
+        store.captureUndockBaseline(privileged, device.systemExtras.first(), device)
+        store.restore(privileged, device, "tv_landscape")
         assertTrue(
             shell.execCommands.any {
                 it.contains("settings put") && it.contains("accelerometer_rotation") && it.contains("'1'")
@@ -205,12 +205,12 @@ class SystemExtrasRestoreStoreTest {
         val pack = shippedRp6()
         val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
         shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
-        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+        store.captureUndockBaseline(privileged, extra, pack)
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
 
         // Dock would have written "1"; undock must put the captured "0" back.
         shell.props["persist.sys.retroid.gamepad_takeover"] = "1"
-        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        store.restore(privileged, pack, "gamepad_takeover")
         assertTrue(
             shell.execCommands.any {
                 it.contains("setprop") &&
@@ -218,7 +218,7 @@ class SystemExtrasRestoreStoreTest {
                     it.contains("0")
             },
         )
-        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+        assertTrue(store.trackedExtraIds().isEmpty())
     }
 
     @Test
@@ -227,12 +227,12 @@ class SystemExtrasRestoreStoreTest {
         val extra = pack.systemExtras.first { it.id == "tv_landscape" }
         shell.settingsValues[SettingsPermit("system", "accelerometer_rotation")] = "1"
         shell.settingsValues[SettingsPermit("system", "user_rotation")] = "0"
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
-        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
+        store.captureUndockBaseline(privileged, extra, pack)
+        assertTrue("tv_landscape" in store.trackedExtraIds())
 
         shell.settingsValues[SettingsPermit("system", "accelerometer_rotation")] = "0"
         shell.settingsValues[SettingsPermit("system", "user_rotation")] = "1"
-        SystemExtrasRestoreStore.restoreAll(privileged, pack)
+        store.restoreAll(privileged, pack)
         assertTrue(
             shell.execCommands.any {
                 it.contains("settings put") && it.contains("accelerometer_rotation") && it.contains("1")
@@ -243,21 +243,21 @@ class SystemExtrasRestoreStoreTest {
                 it.contains("settings put") && it.contains("user_rotation") && it.contains("0")
             },
         )
-        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+        assertTrue(store.trackedExtraIds().isEmpty())
     }
 
     @Test
     fun unsetGamepadTakeoverIsRestoredAsUnset() {
         val pack = shippedRp6()
         val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
-        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+        store.captureUndockBaseline(privileged, extra, pack)
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
 
         shell.props["persist.sys.retroid.gamepad_takeover"] = "1"
-        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        store.restore(privileged, pack, "gamepad_takeover")
         assertTrue(shell.execCommands.contains("setprop 'persist.sys.retroid.gamepad_takeover' ''"))
         assertFalse("persist.sys.retroid.gamepad_takeover" in shell.props)
-        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+        assertTrue(store.trackedExtraIds().isEmpty())
     }
 
     @Test
@@ -265,13 +265,13 @@ class SystemExtrasRestoreStoreTest {
         val pack = shippedRp6()
         val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
         shell.readFails = true
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
-        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+        store.captureUndockBaseline(privileged, extra, pack)
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
 
         shell.readFails = false
-        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        store.restore(privileged, pack, "gamepad_takeover")
         assertTrue(shell.execCommands.contains("setprop 'persist.sys.retroid.gamepad_takeover' '0'"))
-        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+        assertTrue(store.trackedExtraIds().isEmpty())
     }
 
     @Test
@@ -279,16 +279,16 @@ class SystemExtrasRestoreStoreTest {
         val pack = shippedRp6()
         val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
         shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
+        store.captureUndockBaseline(privileged, extra, pack)
         shell.props["persist.sys.retroid.gamepad_takeover"] = "1"
 
         shell.writesApply = false
-        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
-        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+        store.restore(privileged, pack, "gamepad_takeover")
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
 
         shell.writesApply = true
-        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
-        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+        store.restore(privileged, pack, "gamepad_takeover")
+        assertTrue(store.trackedExtraIds().isEmpty())
     }
 
     @Test
@@ -296,11 +296,11 @@ class SystemExtrasRestoreStoreTest {
         val pack = shippedRp6()
         val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
         shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
+        store.captureUndockBaseline(privileged, extra, pack)
 
         shell.readFails = true
-        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
-        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+        store.restore(privileged, pack, "gamepad_takeover")
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
     }
 
     @Test
@@ -309,19 +309,19 @@ class SystemExtrasRestoreStoreTest {
         val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
         shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
         val missingDir = File(temp.root, "gone/baselines.json")
-        SystemExtrasRestoreStore.attach(missingDir)
+        store = SystemExtrasRestoreStore(missingDir)
 
-        assertFalse(SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack))
-        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+        assertFalse(store.captureUndockBaseline(privileged, extra, pack))
+        assertTrue(store.trackedExtraIds().isEmpty())
     }
 
     @Test
     fun corruptBaselinesFileIsKeptAndReported() {
         baselineFile.writeText("{\"extras\": {\"gamepad_takeover\": [{\"kind\": \"setprop\"")
-        SystemExtrasRestoreStore.attach(baselineFile)
+        store = SystemExtrasRestoreStore(baselineFile)
 
-        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
-        val problem = SystemExtrasRestoreStore.loadProblem()
+        assertTrue(store.trackedExtraIds().isEmpty())
+        val problem = store.loadProblem()
         assertTrue(problem != null && problem.contains("corrupt-"))
         val kept =
             temp.root
@@ -335,7 +335,7 @@ class SystemExtrasRestoreStoreTest {
     fun savedBaselinesCarryAVersion() {
         val pack = shippedRp6()
         shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
-        SystemExtrasRestoreStore.captureUndockBaseline(
+        store.captureUndockBaseline(
             privileged,
             pack.systemExtras.first { it.id == "gamepad_takeover" },
             pack,
@@ -350,10 +350,10 @@ class SystemExtrasRestoreStoreTest {
             "{\"extras\": {\"gamepad_takeover\": [{\"kind\": \"setprop\", " +
                 "\"key\": \"persist.sys.retroid.gamepad_takeover\", \"value\": \"0\"}]}}",
         )
-        SystemExtrasRestoreStore.attach(baselineFile)
+        store = SystemExtrasRestoreStore(baselineFile)
 
-        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
-        assertNull(SystemExtrasRestoreStore.loadProblem())
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
+        assertNull(store.loadProblem())
         val stamped = JSONObject(baselineFile.readText())
         assertEquals(1, stamped.getInt("version"))
         assertTrue(stamped.getJSONObject("extras").has("gamepad_takeover"))
@@ -365,21 +365,20 @@ class SystemExtrasRestoreStoreTest {
             "{\"version\": 2, \"extras\": {\"gamepad_takeover\": [{\"kind\": \"setprop\", " +
                 "\"key\": \"persist.sys.retroid.gamepad_takeover\", \"value\": \"0\"}]}}"
         baselineFile.writeText(future)
-        SystemExtrasRestoreStore.attach(baselineFile)
+        store = SystemExtrasRestoreStore(baselineFile)
         val pack = shippedRp6()
         shell.props["persist.sys.retroid.gamepad_takeover"] = "1"
 
-        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
-        assertTrue(SystemExtrasRestoreStore.loadProblem().orEmpty().contains("newer version"))
+        assertTrue(store.trackedExtraIds().isEmpty())
+        assertTrue(store.loadProblem().orEmpty().contains("newer version"))
         assertFalse(
-            SystemExtrasRestoreStore.captureUndockBaseline(
+            store.captureUndockBaseline(
                 privileged,
                 pack.systemExtras.first { it.id == "gamepad_takeover" },
                 pack,
             ),
         )
-        SystemExtrasRestoreStore.restoreAll(privileged, pack)
-        SystemExtrasRestoreStore.clearAll()
+        store.restoreAll(privileged, pack)
         assertTrue(shell.execCommands.none { it.contains("setprop") })
         assertEquals(future, baselineFile.readText())
     }
@@ -387,8 +386,8 @@ class SystemExtrasRestoreStoreTest {
     @Test
     fun unknownBaselineKindIsTreatedAsCorrupt() {
         baselineFile.writeText("{\"extras\": {\"x\": [{\"kind\": \"future\", \"key\": \"k\"}]}}")
-        SystemExtrasRestoreStore.attach(baselineFile)
-        assertTrue(SystemExtrasRestoreStore.loadProblem() != null)
+        store = SystemExtrasRestoreStore(baselineFile)
+        assertTrue(store.loadProblem() != null)
     }
 
     @Test
@@ -396,25 +395,25 @@ class SystemExtrasRestoreStoreTest {
         val pack = shippedRp6()
         val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
         shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
+        store.captureUndockBaseline(privileged, extra, pack)
 
         shell.execSucceeds = false
-        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
-        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+        store.restore(privileged, pack, "gamepad_takeover")
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
         assertTrue(baselineFile.readText().contains("gamepad_takeover"))
 
-        SystemExtrasRestoreStore.attach(baselineFile)
-        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
+        store = SystemExtrasRestoreStore(baselineFile)
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
 
         shell.execSucceeds = true
         shell.execCommands.clear()
-        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        store.restore(privileged, pack, "gamepad_takeover")
         assertTrue(
             shell.execCommands.any {
                 it.contains("setprop") && it.contains("persist.sys.retroid.gamepad_takeover") && it.contains("'0'")
             },
         )
-        assertTrue(SystemExtrasRestoreStore.trackedExtraIds().isEmpty())
+        assertTrue(store.trackedExtraIds().isEmpty())
     }
 
     @Test
@@ -423,25 +422,25 @@ class SystemExtrasRestoreStoreTest {
         shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
         shell.settingsValues[SettingsPermit("system", "accelerometer_rotation")] = "1"
         shell.settingsValues[SettingsPermit("system", "user_rotation")] = "0"
-        SystemExtrasRestoreStore.captureUndockBaseline(
+        store.captureUndockBaseline(
             privileged,
             pack.systemExtras.first { it.id == "gamepad_takeover" },
             pack,
         )
-        SystemExtrasRestoreStore.captureUndockBaseline(
+        store.captureUndockBaseline(
             privileged,
             pack.systemExtras.first { it.id == "tv_landscape" },
             pack,
         )
 
         shell.execSucceeds = false
-        SystemExtrasRestoreStore.restoreAll(privileged, pack)
-        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
-        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
+        store.restoreAll(privileged, pack)
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
+        assertTrue("tv_landscape" in store.trackedExtraIds())
 
-        SystemExtrasRestoreStore.attach(baselineFile)
-        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
-        assertTrue("tv_landscape" in SystemExtrasRestoreStore.trackedExtraIds())
+        store = SystemExtrasRestoreStore(baselineFile)
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
+        assertTrue("tv_landscape" in store.trackedExtraIds())
     }
 
     @Test
@@ -449,12 +448,12 @@ class SystemExtrasRestoreStoreTest {
         val pack = shippedRp6()
         val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
         shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
-        SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, pack)
+        store.captureUndockBaseline(privileged, extra, pack)
 
         // Re-attach the same file as a fresh process would: undock after a kill must still restore.
-        SystemExtrasRestoreStore.attach(baselineFile)
-        assertTrue("gamepad_takeover" in SystemExtrasRestoreStore.trackedExtraIds())
-        SystemExtrasRestoreStore.restore(privileged, pack, "gamepad_takeover")
+        store = SystemExtrasRestoreStore(baselineFile)
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
+        store.restore(privileged, pack, "gamepad_takeover")
         assertTrue(
             shell.execCommands.any {
                 it.contains("setprop") && it.contains("persist.sys.retroid.gamepad_takeover") && it.contains("0")
@@ -545,5 +544,8 @@ private class ScriptedShell : MirrorShell {
         return ""
     }
 
-    override fun launchDaemon(command: String): Boolean = true
+    override fun launchDaemon(
+        command: String,
+        binary: File,
+    ): Boolean = true
 }

@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import com.odininputmirror.domain.usecase.RestoreStock
 
 /**
  * Host-initiated reconnect for pads this app already knows.
@@ -35,8 +36,10 @@ class BondedGamepadReconnecter(
     private var lastAttemptElapsedMs = 0L
     private var bouncesThisBoot = 0
     private val currentBoot = readBootCount()
+
     // Allowlisted MACs seen connected since the dock session began. Worker thread only.
     private val seenThisSession = mutableSetOf<String>()
+
     // Also written by Restore stock on another thread; only throttles a retry.
     @Volatile
     private var lastPendingEnableMs = 0L
@@ -119,13 +122,15 @@ class BondedGamepadReconnecter(
         var connectedOrConnecting = 0
         var droppedSeen = 0
         for (mac in allowlist) {
-            val device = runCatching { adapter.getRemoteDevice(mac) }
-                .onFailure { AppLog.w(TAG, "Could not resolve an allowlisted Bluetooth device", it) }
-                .getOrNull() ?: continue
+            val device =
+                runCatching { adapter.getRemoteDevice(mac) }
+                    .onFailure { AppLog.w(TAG, "Could not resolve an allowlisted Bluetooth device", it) }
+                    .getOrNull() ?: continue
             if (!isBonded(device)) continue
-            val state = runCatching { host.getConnectionState(device) }
-                .onFailure { AppLog.w(TAG, "Could not read HID connection state", it) }
-                .getOrNull() ?: continue
+            val state =
+                runCatching { host.getConnectionState(device) }
+                    .onFailure { AppLog.w(TAG, "Could not read HID connection state", it) }
+                    .getOrNull() ?: continue
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     connectedOrConnecting++
@@ -163,9 +168,10 @@ class BondedGamepadReconnecter(
                 "attempt $bouncesThisBoot/${BluetoothBouncePolicy.MAX_BOUNCES_PER_BOOT})",
         )
         // One PServer transaction: disable, wait for pads that are already on to be pageable, enable.
-        val ok = shell.exec(
-            "cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable",
-        )
+        val ok =
+            shell.exec(
+                "cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable",
+            )
         if (!ok) {
             AppLog.w(TAG, "PServer Bluetooth bounce failed to deliver")
             return 0
@@ -219,17 +225,28 @@ class BondedGamepadReconnecter(
         return RestoreStock.BluetoothOutcome.Enabled
     }
 
+    /** The persisted bounce state as one line, for the diagnostics report. No addresses. */
+    fun bounceSummary(): String {
+        val last = prefs.getLong(KEY_LAST_ATTEMPT_ELAPSED, 0L)
+        val sinceLast = if (last > 0L) "${(SystemClock.elapsedRealtime() - last) / 1000}s ago" else "never"
+        return "Bounces this boot: ${prefs.getInt(KEY_BOUNCES_THIS_BOOT, 0)}, last bounce: $sinceLast, " +
+            "recorded boot: ${prefs.getInt(KEY_BOOT_COUNT, BluetoothBouncePolicy.UNKNOWN_BOOT)} " +
+            "(now $currentBoot), pending enable: ${prefs.getBoolean(KEY_PENDING_ENABLE, false)}, " +
+            "allowlisted pads: ${loadAllowlist().size}"
+    }
+
     private fun restoreBounceCounters(nowElapsedMs: Long) {
         val storedLast = prefs.getLong(KEY_LAST_ATTEMPT_ELAPSED, 0L)
         val storedBounces = prefs.getInt(KEY_BOUNCES_THIS_BOOT, 0)
         val storedBoot = prefs.getInt(KEY_BOOT_COUNT, BluetoothBouncePolicy.UNKNOWN_BOOT)
-        val (last, bounces) = BluetoothBouncePolicy.resolveCounters(
-            nowElapsedMs,
-            storedLast,
-            storedBounces,
-            storedBoot,
-            currentBoot,
-        )
+        val (last, bounces) =
+            BluetoothBouncePolicy.resolveCounters(
+                nowElapsedMs,
+                storedLast,
+                storedBounces,
+                storedBoot,
+                currentBoot,
+            )
         if (last != lastAttemptElapsedMs || bounces != bouncesThisBoot || storedBoot != currentBoot) {
             lastAttemptElapsedMs = last
             bouncesThisBoot = bounces
@@ -240,7 +257,8 @@ class BondedGamepadReconnecter(
     // Synchronous: a bounce restarts the Bluetooth stack, and a counter lost to a process death
     // right after it would hand out another bounce.
     private fun persistBounceCounters() {
-        prefs.edit()
+        prefs
+            .edit()
             .putLong(KEY_LAST_ATTEMPT_ELAPSED, lastAttemptElapsedMs)
             .putInt(KEY_BOUNCES_THIS_BOOT, bouncesThisBoot)
             .putInt(KEY_BOOT_COUNT, currentBoot)
@@ -261,34 +279,38 @@ class BondedGamepadReconnecter(
             session = hidSession
         }
         // HID_HOST is not in the public SDK stubs; AOSP value is 4.
-        val ok = runCatching {
-            adapter.getProfileProxy(
-                appContext,
-                object : BluetoothProfile.ServiceListener {
-                    override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
-                        if (profile != PROFILE_HID_HOST) return
-                        synchronized(hidLock) {
-                            if (session != hidSession) {
-                                runCatching { adapter.closeProfileProxy(PROFILE_HID_HOST, proxy) }
-                                return
-                            }
-                            hidHost = proxy
-                        }
-                        AppLog.i(TAG, "HID Host profile ready")
-                    }
-
-                    override fun onServiceDisconnected(profile: Int) {
-                        if (profile == PROFILE_HID_HOST) {
+        val ok =
+            runCatching {
+                adapter.getProfileProxy(
+                    appContext,
+                    object : BluetoothProfile.ServiceListener {
+                        override fun onServiceConnected(
+                            profile: Int,
+                            proxy: BluetoothProfile,
+                        ) {
+                            if (profile != PROFILE_HID_HOST) return
                             synchronized(hidLock) {
-                                hidHost = null
-                                hidProxyRequested = false
+                                if (session != hidSession) {
+                                    runCatching { adapter.closeProfileProxy(PROFILE_HID_HOST, proxy) }
+                                    return
+                                }
+                                hidHost = proxy
+                            }
+                            AppLog.i(TAG, "HID Host profile ready")
+                        }
+
+                        override fun onServiceDisconnected(profile: Int) {
+                            if (profile == PROFILE_HID_HOST) {
+                                synchronized(hidLock) {
+                                    hidHost = null
+                                    hidProxyRequested = false
+                                }
                             }
                         }
-                    }
-                },
-                PROFILE_HID_HOST,
-            )
-        }.getOrDefault(false)
+                    },
+                    PROFILE_HID_HOST,
+                )
+            }.getOrDefault(false)
         if (!ok) {
             synchronized(hidLock) {
                 if (session == hidSession) hidProxyRequested = false
@@ -307,8 +329,12 @@ class BondedGamepadReconnecter(
         if (!hasConnectPermission()) return null
         val adapter = adapterOrNull() ?: return null
         if (!adapter.isEnabled) return null
-        return runCatching { adapter.bondedDevices.orEmpty().mapNotNull { normalizeMac(it.address) }.toSet() }
-            .onFailure { AppLog.w(TAG, "Could not read paired Bluetooth devices", it) }
+        return runCatching {
+            adapter.bondedDevices
+                .orEmpty()
+                .mapNotNull { normalizeMac(it.address) }
+                .toSet()
+        }.onFailure { AppLog.w(TAG, "Could not read paired Bluetooth devices", it) }
             .getOrNull()
             ?.takeIf { it.isNotEmpty() }
     }
@@ -333,8 +359,7 @@ class BondedGamepadReconnecter(
             .getOrNull() == BluetoothDevice.BOND_BONDED
     }
 
-    private fun adapterOrNull(): BluetoothAdapter? =
-        appContext.getSystemService(BluetoothManager::class.java)?.adapter
+    private fun adapterOrNull(): BluetoothAdapter? = appContext.getSystemService(BluetoothManager::class.java)?.adapter
 
     fun close() {
         val proxy: BluetoothProfile?

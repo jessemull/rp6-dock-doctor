@@ -260,7 +260,7 @@ static void force_stop_foreground_app(void) {
         "if [ -z \"$pkg\" ] || [ -z \"$task\" ]; then win=$(dumpsys window 2>/dev/null); fi; "
         "[ -z \"$pkg\" ] && pkg=$(printf '%s\\n' \"$win\" | sed -n 's/.*mFocusedApp=ActivityRecord{[^ ]* [^ ]* \\([^/ ]*\\)\\/.*/\\1/p' | head -n 1); "
         "[ -z \"$task\" ] && task=$(printf '%s\\n' \"$win\" | sed -n 's/.*mFocusedApp=ActivityRecord{.* t\\([0-9][0-9]*\\)}.*/\\1/p' | head -n 1); "
-        "case \"$pkg\" in ''|com.jessemull.rp6dockdoctor|com.odininputmirror|com.android.systemui|com.android.launcher*|*launcher*) ;; *) [ -n \"$task\" ] && cmd activity stack remove \"$task\" 2>/dev/null; am force-stop \"$pkg\" ;; esac"
+        "case \"$pkg\" in ''|com.jessemull.rp6dockdoctor|com.jessemull.rp6dockdoctor.debug|com.odininputmirror|com.android.systemui|com.android.launcher*|*launcher*) ;; *) [ -n \"$task\" ] && cmd activity stack remove \"$task\" 2>/dev/null; am force-stop \"$pkg\" ;; esac"
     );
 }
 

@@ -43,7 +43,7 @@ jobs:
         # android-actions/setup-android@v4.0.4
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
-          packages: platform-tools
+          packages: platform-tools platforms;android-37.1
 
       - name: Set up Gradle
         # gradle/actions/setup-gradle@v6.5.0. Validates the wrapper jar. The cache is read-only:

@@ -1,19 +1,6 @@
 plugins {
-    id "org.jetbrains.kotlin.jvm"
+    alias(libs.plugins.rp6.jvm.library)
     id "java-test-fixtures"
-    id "com.android.lint"
-}
-
-detekt {
-    config.setFrom("${rootProject.projectDir}/detekt.yml")
-    buildUponDefaultConfig = true
-}
-
-lint {
-    lintConfig = file("${rootProject.projectDir}/lint.xml")
-    baseline = file("lint-baseline.xml")
-    abortOnError = true
-    warningsAsErrors = true
 }
 
 dependencies {

@@ -1,7 +1,6 @@
 package com.odininputmirror.ui
 
 import android.Manifest
-import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -30,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
@@ -64,7 +65,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.odininputmirror.R
-import com.odininputmirror.ui.theme.Palette
+import com.odininputmirror.ui.theme.dockColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -81,18 +82,32 @@ fun SetupWizardScreen(
 ) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     var confirmLeave by remember { mutableStateOf(false) }
-    val leaveLabel = if (returningUser) "Cancel" else "Skip"
+    val leaveLabel =
+        if (returningUser) {
+            stringResource(
+                R.string.settings_cancel,
+            )
+        } else {
+            stringResource(R.string.setup_wizard_skip)
+        }
     val requestLeave = { confirmLeave = true }
     BackHandler {
         if (step > 0) step-- else requestLeave()
     }
 
-    val titles = listOf(
-        if (returningUser) "Review Setup" else "Welcome",
-        "Notifications",
-        "Automatic Forwarding",
-        "Controllers",
-    )
+    val titles =
+        listOf(
+            if (returningUser) {
+                stringResource(
+                    R.string.setup_wizard_review_setup,
+                )
+            } else {
+                stringResource(R.string.setup_wizard_welcome)
+            },
+            stringResource(R.string.settings_notifications),
+            stringResource(R.string.dock_automatic_forwarding),
+            stringResource(R.string.app_rail_controllers),
+        )
     val stepCount = titles.size
     val controllersStep = stepCount - 1
     if (step >= stepCount) step = controllersStep
@@ -100,14 +115,16 @@ fun SetupWizardScreen(
     val context = LocalContext.current
     var notifState by remember { mutableStateOf<AppNotificationState?>(null) }
     var notifRead by remember { mutableIntStateOf(0) }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { notifRead++ }
+    val permissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { notifRead++ }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) notifRead++
-        }
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) notifRead++
+            }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
@@ -119,11 +136,12 @@ fun SetupWizardScreen(
     LaunchedEffect(step) { scroll.scrollTo(0) }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Palette.screen)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         WizardStepHeader(
             title = titles[step],
@@ -140,38 +158,42 @@ fun SetupWizardScreen(
                 viewModel = controllersViewModel,
                 embedded = true,
                 showHeader = false,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
             )
         } else {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(scroll),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(scroll),
             ) {
                 when (step) {
                     0 -> WelcomeStep()
-                    1 -> NotificationsStep(
-                        state = notifState,
-                        onEnable = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                                PackageManager.PERMISSION_GRANTED
-                            ) {
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                openAppNotificationSettings(context, "SetupWizard")
-                            }
-                        },
-                    )
-                    else -> AutomaticMirrorStep(
-                        autoMirrorEnabled = autoMirrorEnabled,
-                        busy = busy,
-                        onAutoMirrorChange = onAutoMirrorChange,
-                    )
+                    1 ->
+                        NotificationsStep(
+                            state = notifState,
+                            onEnable = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                    PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    openAppNotificationSettings(context, "SetupWizard")
+                                }
+                            },
+                        )
+                    else ->
+                        AutomaticMirrorStep(
+                            autoMirrorEnabled = autoMirrorEnabled,
+                            busy = busy,
+                            onAutoMirrorChange = onAutoMirrorChange,
+                        )
                 }
                 Spacer(Modifier.height(20.dp))
             }
@@ -182,15 +204,42 @@ fun SetupWizardScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SettingsButton(leaveLabel, Palette.surface, onClick = requestLeave)
+            SettingsButton(leaveLabel, MaterialTheme.colorScheme.surface, onClick = requestLeave)
             Spacer(Modifier.weight(1f))
             if (step > 0) {
-                SettingsButton("Back", Palette.surface, onClick = { step-- })
+                SettingsButton(
+                    stringResource(R.string.help_back),
+                    MaterialTheme.colorScheme.surface,
+                    onClick = { step-- },
+                )
             }
             when (step) {
-                stepCount - 1 -> SettingsButton("Done", Palette.accentSoft, onClick = onFinished)
-                0 -> SettingsButton("Get Started", Palette.accentSoft, onClick = { step++ })
-                else -> SettingsButton("Next", Palette.accentSoft, onClick = { step++ })
+                stepCount - 1 ->
+                    SettingsButton(
+                        stringResource(R.string.settings_done),
+                        MaterialTheme.colorScheme.primaryContainer,
+                        onClick = onFinished,
+                    )
+                0 ->
+                    SettingsButton(
+                        stringResource(
+                            R.string.setup_wizard_get_started,
+                        ),
+                        MaterialTheme.colorScheme.primaryContainer,
+                        onClick = {
+                            step++
+                        },
+                    )
+                else ->
+                    SettingsButton(
+                        stringResource(
+                            R.string.setup_wizard_next,
+                        ),
+                        MaterialTheme.colorScheme.primaryContainer,
+                        onClick = {
+                            step++
+                        },
+                    )
             }
         }
     }
@@ -215,23 +264,24 @@ private fun WizardLeaveConfirmDialog(
 ) {
     Dialog(onDismissRequest = onStay) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Palette.surface)
-                .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
-                .padding(horizontal = 24.dp, vertical = 22.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
             Text(
-                "Leave setup?",
-                color = Palette.textPrimary,
+                stringResource(R.string.setup_wizard_leave_setup),
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "Settings you already changed are still applied.",
-                color = Palette.textSecondary,
+                stringResource(R.string.setup_wizard_settings_you_already_changed_are),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
             )
@@ -241,8 +291,12 @@ private fun WizardLeaveConfirmDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
             ) {
                 // Same order as the wizard footer: leave action, then continue.
-                SettingsButton(leaveLabel, Palette.surface, onClick = onLeave)
-                SettingsButton("Stay", Palette.accentSoft, onClick = onStay)
+                SettingsButton(leaveLabel, MaterialTheme.colorScheme.surface, onClick = onLeave)
+                SettingsButton(
+                    stringResource(R.string.setup_wizard_stay),
+                    MaterialTheme.colorScheme.primaryContainer,
+                    onClick = onStay,
+                )
             }
         }
     }
@@ -269,15 +323,17 @@ private fun WizardStepHeader(
                 painter = painterResource(R.drawable.ic_launcher_mark),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .height(markHeight)
-                    .aspectRatio(512f / 478f, matchHeightConstraintsFirst = true),
+                modifier =
+                    Modifier
+                        .height(markHeight)
+                        .aspectRatio(512f / 478f, matchHeightConstraintsFirst = true),
             )
         }
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .onSizeChanged { titleBlockHeightPx = it.height },
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .onSizeChanged { titleBlockHeightPx = it.height },
         ) {
             Row(
                 verticalAlignment = Alignment.Bottom,
@@ -285,17 +341,19 @@ private fun WizardStepHeader(
             ) {
                 Text(
                     title,
-                    color = Palette.textPrimary,
-                    style = TextStyle(
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 26.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style =
+                        TextStyle(
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 26.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            lineHeightStyle =
+                                LineHeightStyle(
+                                    alignment = LineHeightStyle.Alignment.Center,
+                                    trim = LineHeightStyle.Trim.Both,
+                                ),
                         ),
-                    ),
                 )
                 if (step == 1) {
                     WizardNotifBadge(
@@ -305,21 +363,24 @@ private fun WizardStepHeader(
                 }
             }
             Text(
-                "Step ${step + 1} of $stepCount",
-                color = Palette.textMuted,
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 14.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both,
+                stringResource(R.string.setup_wizard_step_of, step + 1, stepCount),
+                color = MaterialTheme.dockColors.textMuted,
+                style =
+                    TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 14.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle =
+                            LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.Both,
+                            ),
                     ),
-                ),
-                modifier = Modifier.offset(
-                    y = with(density) { (-2).dp + 1.toDp() },
-                ),
+                modifier =
+                    Modifier.offset(
+                        y = with(density) { (-2).dp + 1.toDp() },
+                    ),
             )
         }
         WizardProgressDots(
@@ -331,7 +392,11 @@ private fun WizardStepHeader(
 }
 
 @Composable
-private fun WizardProgressDots(step: Int, total: Int, modifier: Modifier = Modifier) {
+private fun WizardProgressDots(
+    step: Int,
+    total: Int,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -341,17 +406,18 @@ private fun WizardProgressDots(step: Int, total: Int, modifier: Modifier = Modif
             val active = i == step
             val done = i < step
             Box(
-                modifier = Modifier
-                    .height(6.dp)
-                    .width(if (active) 18.dp else 6.dp)
-                    .clip(CircleShape)
-                    .background(
-                        when {
-                            active -> Palette.accent
-                            done -> Palette.accent.copy(alpha = 0.45f)
-                            else -> Palette.border
-                        },
-                    ),
+                modifier =
+                    Modifier
+                        .height(6.dp)
+                        .width(if (active) 18.dp else 6.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                active -> MaterialTheme.colorScheme.primary
+                                done -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                else -> MaterialTheme.colorScheme.outline
+                            },
+                        ),
             )
         }
     }
@@ -360,30 +426,31 @@ private fun WizardProgressDots(step: Int, total: Int, modifier: Modifier = Modif
 @Composable
 private fun WelcomeStep() {
     Text(
-        "Dock a display and keep playing like a console. RP6 Dock Doctor handles mode swap, " +
-            "controller forwarding, gestures, and optional dock extras. Assign your controllers once and " +
-            "auto-connect on dock.",
-        color = Palette.textSecondary,
+        stringResource(R.string.setup_wizard_dock_a_display_and_keep),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 15.sp,
         lineHeight = 21.sp,
     )
     Spacer(Modifier.height(12.dp))
     WizardCard {
         Text(
-            "The setup wizard will help you:",
-            color = Palette.textPrimary,
+            stringResource(R.string.setup_wizard_the_setup_wizard_will_help),
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 14.sp,
             fontWeight = FontWeight.ExtraBold,
         )
         Spacer(Modifier.height(10.dp))
-        WizardBullet("Set the required permissions for RP6 Dock Doctor including notifications.")
-        WizardBullet("Choose whether automatic forwarding starts when you dock.")
-        WizardBullet("Assign any connected controllers to slots 1-4.")
+        WizardBullet(stringResource(R.string.setup_wizard_set_the_required_permissions_for))
+        WizardBullet(stringResource(R.string.setup_wizard_choose_whether_automatic_forwarding_starts))
+        WizardBullet(stringResource(R.string.setup_wizard_assign_any_connected_controllers_to))
     }
     Spacer(Modifier.height(14.dp))
     Text(
-        dockToSetupLine("You can skip and reopen anytime from Dock ", " Setup."),
-        color = Palette.textMuted,
+        dockToSetupLine(
+            stringResource(R.string.setup_wizard_you_can_skip_and_reopen),
+            stringResource(R.string.setup_wizard_setup),
+        ),
+        color = MaterialTheme.dockColors.textMuted,
         fontSize = 13.sp,
         lineHeight = 18.sp,
     )
@@ -395,22 +462,23 @@ private fun NotificationsStep(
     onEnable: () -> Unit,
 ) {
     Text(
-        "RP6 Dock Doctor uses a status notification to tell you when forwarding is waiting, active, or failed.",
-        color = Palette.textSecondary,
+        stringResource(R.string.setup_wizard_rp6_dock_doctor_uses_a),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 15.sp,
         lineHeight = 21.sp,
     )
     Spacer(Modifier.height(16.dp))
-    val buttonLabel = if (state == AppNotificationState.Allowed) {
-        "Disable Notifications"
-    } else {
-        "Enable Notifications"
-    }
-    SettingsButton(buttonLabel, Palette.accentSoft, onEnable)
+    val buttonLabel =
+        if (state == AppNotificationState.Allowed) {
+            stringResource(R.string.setup_wizard_disable_notifications)
+        } else {
+            stringResource(R.string.setup_wizard_enable_notifications)
+        }
+    SettingsButton(buttonLabel, MaterialTheme.colorScheme.primaryContainer, onEnable)
     Spacer(Modifier.height(12.dp))
     Text(
-        "Or tap Next to continue without them.",
-        color = Palette.textMuted,
+        stringResource(R.string.setup_wizard_or_tap_next_to_continue),
+        color = MaterialTheme.dockColors.textMuted,
         fontSize = 13.sp,
     )
 }
@@ -422,23 +490,23 @@ private fun AutomaticMirrorStep(
     onAutoMirrorChange: (Boolean) -> Unit,
 ) {
     Text(
-        "When an HDMI display connects, RP6 Dock Doctor can enter TV-controller mode and forward assigned controllers to the built-in pad. Leave this on unless you want to drive everything by hand.",
-        color = Palette.textSecondary,
+        stringResource(R.string.setup_wizard_when_an_hdmi_display_connects),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 15.sp,
         lineHeight = 21.sp,
     )
     Spacer(Modifier.height(16.dp))
     SettingRow(
-        title = "Automatic Forwarding",
-        description = "When docked, forward the assigned controller to the built-in pad.",
+        title = stringResource(R.string.dock_automatic_forwarding),
+        description = stringResource(R.string.dock_when_docked_forward_the_assigned),
         checked = autoMirrorEnabled,
         enabled = !busy,
         onCheckedChange = onAutoMirrorChange,
     )
     Spacer(Modifier.height(12.dp))
     Text(
-        "Or tap Next to leave this as-is.",
-        color = Palette.textMuted,
+        stringResource(R.string.setup_wizard_or_tap_next_to_leave),
+        color = MaterialTheme.dockColors.textMuted,
         fontSize = 13.sp,
     )
 }
@@ -446,9 +514,8 @@ private fun AutomaticMirrorStep(
 @Composable
 private fun ControllersStepIntro() {
     Text(
-        "Assign connected controllers to controller 1–4. " +
-            "Controller 1 is forwarded to the built-in pad; 2–4 become dock controllers.",
-        color = Palette.textSecondary,
+        stringResource(R.string.setup_wizard_assign_connected_controllers_to_controller),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 15.sp,
         lineHeight = 21.sp,
     )
@@ -457,12 +524,13 @@ private fun ControllersStepIntro() {
 @Composable
 private fun WizardCard(content: @Composable () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Palette.surface)
-            .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         content()
     }
@@ -476,21 +544,23 @@ private fun WizardBullet(text: String) {
 @Composable
 private fun WizardBulletAnnotated(text: AnnotatedString) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
-            modifier = Modifier
-                .padding(top = 7.dp)
-                .size(5.dp)
-                .clip(CircleShape)
-                .background(Palette.accent),
+            modifier =
+                Modifier
+                    .padding(top = 7.dp)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
         )
         Text(
             text,
-            color = Palette.textSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 14.sp,
             lineHeight = 19.sp,
             modifier = Modifier.weight(1f),
@@ -499,7 +569,10 @@ private fun WizardBulletAnnotated(text: AnnotatedString) {
 }
 
 /** Unicode → sits low on the Latin baseline; nudge it up to optical middle. */
-private fun dockToSetupLine(before: String, after: String) = buildAnnotatedString {
+private fun dockToSetupLine(
+    before: String,
+    after: String,
+) = buildAnnotatedString {
     append(before)
     withStyle(SpanStyle(baselineShift = BaselineShift(0.12f))) {
         append("→")
@@ -512,19 +585,21 @@ private fun WizardNotifBadge(
     state: AppNotificationState?,
     modifier: Modifier = Modifier,
 ) {
-    val (label, tone) = when (state) {
-        null -> "Checking…" to StatusTone.Off
-        AppNotificationState.Allowed -> "Allowed" to StatusTone.Good
-        AppNotificationState.NotGranted -> "Not Allowed" to StatusTone.Wait
-        AppNotificationState.TurnedOff -> "Turned Off" to StatusTone.Wait
-    }
-    val (toneColor, toneSoft) = when (tone) {
-        StatusTone.Good -> Palette.statusGood to Palette.statusGoodSoft
-        StatusTone.Busy -> Palette.statusBusy to Palette.statusBusySoft
-        StatusTone.Wait -> Palette.statusWait to Palette.statusWaitSoft
-        StatusTone.Bad -> Palette.statusBad to Palette.statusBadSoft
-        StatusTone.Off -> Palette.statusOff to Palette.statusOffSoft
-    }
+    val (label, tone) =
+        when (state) {
+            null -> stringResource(R.string.setup_wizard_checking) to StatusTone.Off
+            AppNotificationState.Allowed -> stringResource(R.string.setup_wizard_allowed) to StatusTone.Good
+            AppNotificationState.NotGranted -> stringResource(R.string.setup_wizard_not_allowed) to StatusTone.Wait
+            AppNotificationState.TurnedOff -> stringResource(R.string.setup_wizard_turned_off) to StatusTone.Wait
+        }
+    val (toneColor, toneSoft) =
+        when (tone) {
+            StatusTone.Good -> MaterialTheme.dockColors.statusGood to MaterialTheme.dockColors.statusGoodSoft
+            StatusTone.Busy -> MaterialTheme.dockColors.statusBusy to MaterialTheme.dockColors.statusBusySoft
+            StatusTone.Wait -> MaterialTheme.dockColors.statusWait to MaterialTheme.dockColors.statusWaitSoft
+            StatusTone.Bad -> MaterialTheme.dockColors.statusBad to MaterialTheme.dockColors.statusBadSoft
+            StatusTone.Off -> MaterialTheme.dockColors.statusOff to MaterialTheme.dockColors.statusOffSoft
+        }
     Text(
         label,
         color = toneColor,
@@ -532,11 +607,11 @@ private fun WizardNotifBadge(
         fontWeight = FontWeight.SemiBold,
         lineHeight = 11.sp,
         maxLines = 1,
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(toneSoft.copy(alpha = 0.55f))
-            .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(toneSoft.copy(alpha = 0.55f))
+                .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
-

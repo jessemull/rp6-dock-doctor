@@ -9,16 +9,47 @@ Android multi-module project under `android/`:
 
 - **`:app`** — Compose UI, the foreground supervisor service, the boot receiver
 - **`:data`** — repositories, the privileged shell (`PServerShell`/`PServerExec`), device resolution
-- **`:domain`** — pure Kotlin use cases, models, interfaces
+- **`:domain`** — pure Kotlin use cases, models, interfaces, and the supervisor state machine
+  (`domain/supervisor`). `InputMirrorSupervisorService` is only its Android shell: notification,
+  toasts, the listeners that wake it, and one coroutine scope for all of it.
 - **`:protocol`** — pure Kotlin app ↔ daemon contract (flags, config, heartbeat, control commands,
   hidden-state), pinned by golden files the native tests also read
 
 Dependency direction is `app -> data -> domain`, with `data -> protocol`. `:domain` and `:protocol`
 depend on nothing else in the project.
 
-The rail rewrite left large Compose files: `AppPanes.kt`, `ControllersScreen.kt`, and
-`SetupWizardScreen.kt`. Slot labels and Controllers name backfill live in pure helpers so they
-can be tested on the JVM.
+`MainApplication` owns the one `InputMirrorGraph` for the process. The service, the tile and the
+view-model factories take it from there and pass it through constructors; composables never touch
+it. Restore stock, Reset and the daemon lock they share with the supervisor tick are use cases in
+`domain/usecase`.
+
+Each rail pane has its own file (`DockPane.kt`, `SettingsPane.kt`, …); Help is split into the
+navigation in `HelpPane.kt`, shared parts in `HelpParts.kt`, and one file per topic group.
+`ControllersScreen.kt` and `SetupWizardScreen.kt` are still large. Slot labels and Controllers
+name backfill live in pure helpers so they can be tested on the JVM.
+
+Colours come from `MaterialTheme.colorScheme`, plus `MaterialTheme.dockColors` for the status and
+focus tokens Material has no slot for; only `ui/theme/Theme.kt` sees the raw palette. Gamepad
+plumbing between `MainActivity` and composables (right-stick scroll, window focus, pad presses)
+goes through `LocalGamepadBridge`. View models are built with `viewModelFactory` and take their
+dispatchers as constructor parameters so tests can swap them.
+
+On-screen and notification text lives in `app/src/main/res/values/strings.xml`, including the
+failure wording in `UserMessages.kt`. Diagnostics reports and logs stay English in code, and so do
+the button names from `:domain` (`roleLabel`), which has no Android resources. Settings rows
+announce as switches with their on/off state; icons that sit beside their own text label have no
+content description, so a screen reader does not say the label twice.
+
+Shared test fakes live in test fixtures: `domain/src/testFixtures` (`java-test-fixtures`) and
+`data/src/testFixtures` (AGP `testFixtures`), for example `RecordingShell`,
+`MemorySharedPreferences` and `FakeMirrorRuntimeRepository`. Fakes that model one test's device
+behaviour, such as `ScriptedShell`, stay with that test.
+
+`PanePreviews.kt` holds `@Preview`s of the main panes. `PaneScreenshotTest` renders them with
+Roborazzi under Robolectric native graphics at 640×360 mdpi; the goldens live in
+`android/app/src/test/screenshots/`. `./gradlew test` only renders them;
+`./gradlew :app:recordRoborazziDebug` rewrites the goldens and `:app:verifyRoborazziDebug` compares.
+CI runs the compare in the non-blocking job because the goldens are recorded on macOS.
 
 The mirroring itself is a small native C binary, [`input_mirror.c`](../android/app/src/main/native/input_mirror.c),
 shipped as an app asset:
@@ -129,100 +160,8 @@ The one thing that still restarts the daemon is changing **which devices** are m
 
 ## App ↔ daemon protocol
 
-Everything the app and the daemon exchange, in one place. All files live in the app's `filesDir`;
-the app chooses every path and passes it on the command line, so none of these names is baked into
-the daemon.
-
-The contract is defined once, in the `:protocol` Gradle module (Kotlin), and pinned by golden files in
-`android/protocol/src/test/resources/golden/` that both the Kotlin tests and the native tests read
-byte for byte. `PROTOCOL_VERSION` is 2; a daemon that writes no `protocol` line is treated as
-version 1. The daemon refuses any flag it does not know with exit status 2 (heal mode too), and the app
-only ever builds flags of its own protocol version and launches the binary it bundles.
-
-**Handshake.** The heartbeat names the daemon's protocol, heartbeat format, and capabilities. If they
-do not match the app, the supervisor relaunches the bundled daemon once; if the relaunched one still
-does not match, it stops forwarding and holds, with a notification and a status message, for the rest
-of the process. Optional commands are only sent when the matching capability is advertised:
-`capture` and `monitor` today. `rumble` is not advertised while the fifo command is a stub, and the
-Rumble section is hidden from Settings until it works.
-
-**Command line.** `input_mirror SOURCE TARGET [options]`, where `SOURCE` and `TARGET` are
-`/dev/input/eventN` paths. Options:
-
-| Option | Meaning |
-|---|---|
-| `--home-as-back`, `--combo-hold-kill-app`, `--virtual-mouse` | Starting values of the live options. Used until a config is adopted, and as the fallback when it is unusable. |
-| `--nintendo-layout` | The built-in pad is in a Nintendo-layout mode: swap A/B and X/Y on unmapped buttons. Fixed for the daemon's lifetime. |
-| `--hide-node PATH` (repeatable) | A node to unlink while running and recreate on exit. |
-| `--hidden-state-file PATH` | Where the daemon records what it hid (`input_mirror.hidden`), so a crash can be healed. |
-| `--config-file PATH` | The live config (`input_mirror.config.json`). |
-| `--control-fifo PATH` | The command channel (`input_mirror.ctl`). |
-| `--capture-file PATH` | Where capture results are appended (`input_mirror.capture`). |
-| `--pid-file PATH`, `--heartbeat-file PATH` | Liveness files (`input_mirror.pid`, `input_mirror.heartbeat`). |
-| `--extra-source PATH` | Evdev source for an extra player (P2–P4). Up to three extras. |
-| `--slot N` | Slot number (2–4) for the preceding `--extra-source`. Creates virtual **Dock Pad N**. |
-| `--extra-hide-node PATH` | Node to hide for that extra slot (repeatable; follows the latest `--extra-source`). |
-
-`input_mirror --heal --hidden-state-file PATH` is a separate mode: it recreates whatever a dead
-daemon left hidden and exits.
-
-**Hidden-state file.** A header line `# input_mirror hidden-state 1`, then one line per still-hidden
-node: `path maj min twin_vendor_hex mode_octal uid gid selinux_or_-`. Only `/dev/input/eventN` with
-input major 13 is restorable. A file with no header is from an older daemon: it is healed as version 1
-and rewritten with the header if anything is left. A file whose header names another version is not
-healed; it is kept as `input_mirror.hidden.future-<time>` and nothing is restored from it.
-
-**Config file.** JSON, written with temp-file-and-rename:
-
-```json
-{
-  "generation": 7,
-  "home_as_back": true,
-  "combo_hold_kill_app": false,
-  "virtual_mouse": false,
-  "mapping": {
-    "bindings": [[0, 304, 0, 0, 305, 0], [1, 0, 1, 1, 3, 1]]
-  }
-}
-```
-
-`generation` is required; a document without a non-negative one is ignored. A missing boolean keeps
-its running value; a missing `bindings` clears the mapping (see Known limitations). Each binding is
-`[source_kind, source_code, source_dir, target_kind, target_code, target_dir]`, where kind is `0` a
-button, `1` a whole axis and `2` one half of an axis, codes are evdev `KEY_*`/`ABS_*` numbers, and dir
-is `1` or `-1` (ignored for buttons). A row with an unknown kind or an out-of-range code is dropped
-on its own.
-
-**Control fifo.** The app creates it with `Os.mkfifo` and writes one command per line, non-blocking:
-
-| Command | Effect |
-|---|---|
-| `reload` | Re-read the config file. |
-| `capture button` | Stop forwarding and report the next button press (or trigger pull). |
-| `capture stick` | Stop forwarding and report the next two axes moved. |
-| `capture off` | End the capture step and resume forwarding. |
-| `monitor on` / `monitor off` | Echo forwarded events into the capture file for the on-device live view. |
-| `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). Only sent when the heartbeat advertises `rumble`, which it does not yet. |
-
-A capture or monitor session with no command for 30 s ends on its own, so a crashed wizard or test
-view cannot leave the pad mute or keep growing the capture file.
-
-**Heartbeat.** Rewritten in place while the daemon runs so the file's **mtime** advances. The app
-judges liveness by non-empty file + mtime freshness (stale after 5 s), not by parsing line 1. Line 1
-is a `CLOCK_MONOTONIC` timestamp in milliseconds (`now_ms()` in `evdev.c`);
-the lines after it are `key value` pairs: `format 1`, `protocol 2`, `generation N` (the config the
-daemon is actually running, used for the live-option ack), and `capabilities capture monitor`. The
-whole file is at most 160 bytes. Unknown keys are ignored. The
-pid file holds the daemon's pid. The daemon deletes both on exit only if they are still its own. If the
-heartbeat **path** stays missing for several beats, the daemon shuts itself down (restoring hidden
-nodes) — deleting the file is how the owner asks a live daemon to leave.
-
-**Capture file.** Append-only, one result per line:
-
-- `button CODE` — a key press.
-- `axis_button CODE SIGN` — an axis pushed past the threshold in a button step (an analog trigger).
-- `stick FIRST SECOND FIRST_SIGN SECOND_SIGN` — the two axes moved in a stick step, in order.
-- `out TYPE CODE VALUE` — a forwarded event while monitor mode is on (decimal evdev fields).
+The command line, hidden-state file, config file, control fifo, heartbeat and capture file are
+specified in [PROTOCOL.md](PROTOCOL.md).
 
 ## Stored state and versions
 
@@ -305,7 +244,7 @@ numbers as historical. Re-measure on device if you need a fresh figure.
 
 ## Building from source
 
-**Prerequisites:** JDK 17, Android SDK (compileSdk 35), and an NDK only if you intend to change the C
+**Prerequisites:** JDK 17, Android SDK (compileSdk 37.1), and an NDK only if you intend to change the C
 core — a prebuilt binary is committed. The committed daemon was built with **NDK 28.2.13676358
 (r28c)** (clang 19.0.1 / `r530567e`). When `ANDROID_NDK_HOME` is unset, `scripts/build-input-mirror.sh`
 and `scripts/build-input-mirror.ps1` select the directory named `28.2.13676358` if it is installed,
@@ -350,8 +289,12 @@ It targets `arm64-v8a` and drops the result into
 don't need an NDK. **Rebuild and commit it in the same commit as any native source change**, or the
 repo describes one daemon and ships another.
 
-Stack: Kotlin 2.0.21 · Compose + Material 3 (BOM 2024.10.01) · Gradle 8.11.1 · AGP 8.7.3 · JVM 17 ·
-minSdk 28 · target/compileSdk 35.
+Stack: Kotlin 2.4.21 · Compose + Material 3 (BOM 2026.12.00) · Gradle 9.9.4 · AGP 9.5.3 (built-in
+Kotlin) · JVM toolchain 17 · minSdk 28 · targetSdk 35 · compileSdk 37.1. The Compose BOM and
+`core-ktx` require compileSdk 37.1; targetSdk stays at 35 so runtime behaviour does not change with
+the toolchain. Versions live in `android/gradle/libs.versions.toml`. SDK levels, the JVM toolchain,
+Lint, Detekt and Kover are set once in the convention plugins in `android/build-logic/`
+(`rp6.android.application`, `rp6.android.library`, `rp6.jvm.library`).
 
 ## Retroid Pocket 6 notes
 
@@ -367,8 +310,14 @@ minSdk 28 · target/compileSdk 35.
 - On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect
   of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
   which drops every Bluetooth device briefly.
-- Application id: `com.jessemull.rp6dockdoctor` (Kotlin package namespace remains `com.odininputmirror`
-  from the upstream fork).
+- Application id: `com.jessemull.rp6dockdoctor`, and `com.jessemull.rp6dockdoctor.debug` for debug
+  builds (Kotlin package namespace remains `com.odininputmirror` from the upstream fork). The two
+  install side by side. Paths such as the daemon binary and its files come from the running app's
+  `filesDir`, and the daemon is matched by that binary's path, so neither app stops or waits on
+  the other's daemon; PServer read staging files carry the app's uid.
+- Two installed copies with forwarding on would both grab the same external pad, write to the same
+  built-in pad and hide the same nodes. Nothing arbitrates between them, so keep only one enabled
+  (see [CONTRIBUTING.md](../CONTRIBUTING.md#device-testing)).
 
 ### Root / PServer command surface
 

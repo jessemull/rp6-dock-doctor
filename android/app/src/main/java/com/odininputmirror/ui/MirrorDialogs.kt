@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,20 +28,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.odininputmirror.R
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.selectExternalController
-import com.odininputmirror.ui.theme.Palette
+import com.odininputmirror.ui.theme.dockColors
 
 // The two modal surfaces of the mirror screen: the dead end for an unsupported device, and the
 // picker for telling the app which pad is the built-in one when it cannot tell.
 
 @Composable
-internal fun UnsupportedDeviceDialog(serviceUnresponsive: Boolean) {
+internal fun UnsupportedDeviceDialog(status: PrivilegedServiceStatus) {
     // No dismiss handler: the mirror cannot run here, so the notice stays put.
     Dialog(onDismissRequest = {}) {
         Column(
@@ -49,23 +54,22 @@ internal fun UnsupportedDeviceDialog(serviceUnresponsive: Boolean) {
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color(0xFF1A2230))
-                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                     .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
-            Text("Unsupported Device", color = Palette.danger, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            val title =
+                when (status) {
+                    PrivilegedServiceStatus.AccessDenied -> stringResource(R.string.mirror_access_denied)
+                    PrivilegedServiceStatus.Unresponsive -> stringResource(R.string.mirror_service_not_responding)
+                    else -> stringResource(R.string.mirror_unsupported_device)
+                }
+            Text(title, color = MaterialTheme.colorScheme.error, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(12.dp))
+            // "Your device doesn't have it" is plainly wrong on hardware that ships the service, so
+            // each reason gets its own words.
             Text(
-                if (serviceUnresponsive) {
-                    // Some firmware publishes the service while the process behind it is dead.
-                    // Saying "your device doesn't have it" would be plainly wrong on hardware that
-                    // ships it, so this case gets its own wording.
-                    "Your device ships the PServer service controller forwarding needs, but it isn't " +
-                        "responding. This can happen on some firmware versions."
-                } else {
-                    "This app needs the built-in PServer service that ships on handhelds like the AYN " +
-                        "Retroid Pocket 6 (stock PServerBinder). Your device doesn't have it, so controller forwarding can't run here."
-                },
-                color = Palette.textSecondary,
+                status.userMessage(LocalContext.current),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
             )
         }
@@ -85,22 +89,19 @@ internal fun SettingsTooNewDialog(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color(0xFF1A2230))
-                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                     .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
             Text(
-                "Settings From A Newer Version",
-                color = Palette.danger,
+                stringResource(R.string.mirror_settings_from_a_newer_version),
+                color = MaterialTheme.colorScheme.error,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "A newer version of RP6 Dock Doctor saved these settings, and this version can't read them " +
-                    "safely. Forwarding and dock extras are off. Reinstall the newer version, or reset to " +
-                    "start over here: forwarding stops, dock extras are restored, and settings, controller " +
-                    "slots and mappings go back to defaults.",
-                color = Palette.textSecondary,
+                stringResource(R.string.mirror_a_newer_version_of_rp6),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
             )
             Spacer(Modifier.height(18.dp))
@@ -109,13 +110,19 @@ internal fun SettingsTooNewDialog(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Palette.danger)
+                        .background(MaterialTheme.colorScheme.error)
                         .clickable(enabled = !busy, onClick = onReset)
                         .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (busy) "Resetting…" else "Reset settings",
+                    if (busy) {
+                        stringResource(
+                            R.string.mirror_resetting,
+                        )
+                    } else {
+                        stringResource(R.string.mirror_reset_settings)
+                    },
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -151,10 +158,15 @@ internal fun ControllerPicker(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color(0xFF1A2230))
-                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                     .padding(horizontal = 24.dp, vertical = 20.dp),
         ) {
-            Text(title, color = Palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                title,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
             Spacer(Modifier.height(14.dp))
             Column(
                 modifier =
@@ -162,11 +174,13 @@ internal fun ControllerPicker(
                         .heightIn(max = 280.dp)
                         .verticalScroll(rememberScrollState()),
             ) {
-                PickerOption(name = "Automatic (Detect)", selected = selectedGuid == null) { onSelect(null) }
+                PickerOption(name = stringResource(R.string.mirror_automatic_detect), selected = selectedGuid == null) {
+                    onSelect(null)
+                }
                 if (devices.isEmpty()) {
                     Text(
                         emptyMessage,
-                        color = Palette.textSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
@@ -207,7 +221,7 @@ internal fun PickerOption(
                 .fillMaxWidth()
                 .heightIn(min = 58.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(if (focused) Palette.focusBg else Color.Transparent)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else Color.Transparent)
                 .clickable(interactionSource = interaction, indication = null) { onClick() }
                 .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -217,17 +231,17 @@ internal fun PickerOption(
                 Modifier
                     .size(20.dp)
                     .clip(CircleShape)
-                    .border(2.dp, if (selected) Palette.accent else Color(0xFF5B6175), CircleShape),
+                    .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color(0xFF5B6175), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {
-                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(Palette.accent))
+                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
             }
         }
         Spacer(Modifier.width(12.dp))
         Text(
             name,
-            color = Palette.textPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,

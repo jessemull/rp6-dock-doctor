@@ -1,0 +1,319 @@
+package com.odininputmirror.ui
+
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.odininputmirror.ui.theme.dockColors
+
+/**
+ * ActionRow-aligned number field: title (+ unit in parens) left, naked EditText right.
+ * Platform EditText for Retroid DummyIme. D-pad focuses the card; Select/Enter opens the field + IME.
+ * EditText stays non-focusable for D-pad until activated so Left/Right never walk the caret.
+ */
+@Composable
+internal fun NumberValueRow(
+    title: String,
+    description: String,
+    value: Long,
+    disabled: Boolean,
+    onChange: (Long) -> Unit,
+    maxDigits: Int = 6,
+    maxValue: Long? = null,
+) {
+    var localText by remember { mutableStateOf(value.toString()) }
+    var fieldFocused by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val editRef = remember { mutableStateOf<EditText?>(null) }
+    val valueRef = rememberUpdatedState(value)
+    val onChangeRef = rememberUpdatedState(onChange)
+    val committing = remember { mutableStateOf(false) }
+    val rowInteraction = remember { MutableInteractionSource() }
+    val rowFocused by rowInteraction.collectIsFocusedAsState()
+
+    fun hideIme(edit: EditText) {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(edit.windowToken, 0)
+    }
+
+    fun openEditor() {
+        if (disabled) return
+        val edit = editRef.value ?: return
+        edit.isFocusable = true
+        edit.isFocusableInTouchMode = true
+        edit.requestFocus()
+        edit.setSelection(edit.text?.length ?: 0)
+        edit.post {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    fun commitFrom(
+        raw: String,
+        reason: String,
+    ): Boolean {
+        val current = valueRef.value
+        var parsed = raw.toLongOrNull()
+        if (parsed == null) {
+            localText = current.toString()
+            editRef.value?.let { e -> if (e.text.toString() != localText) e.setText(localText) }
+            return false
+        }
+        if (maxValue != null) parsed = parsed.coerceIn(0L, maxValue)
+        if (parsed == current) {
+            localText = parsed.toString()
+            return false
+        }
+        localText = parsed.toString()
+        onChangeRef.value(parsed)
+        return true
+    }
+
+    LaunchedEffect(value) {
+        if (!fieldFocused && localText.toLongOrNull() != value) {
+            localText = value.toString()
+            editRef.value?.let { edit ->
+                if (edit.text.toString() != localText) {
+                    edit.setText(localText)
+                    edit.setSelection(localText.length)
+                }
+            }
+        }
+    }
+
+    val gamepad = LocalGamepadBridge.current
+    DisposableEffect(gamepad) {
+        onDispose { gamepad.suppressFocusAnchor = false }
+    }
+
+    val shape = RoundedCornerShape(14.dp)
+    val borderColor = if (fieldFocused) MaterialTheme.colorScheme.primary else MaterialTheme.dockColors.borderStrong
+    val padH = with(density) { 8.dp.roundToPx() }
+    val padV = with(density) { 6.dp.roundToPx() }
+    val radius = with(density) { 6.dp.toPx() }
+    val fieldText = MaterialTheme.colorScheme.onSurface.toArgb()
+    val fieldHint = MaterialTheme.dockColors.textMuted.toArgb()
+    val fieldFill = MaterialTheme.colorScheme.surfaceVariant.toArgb()
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 74.dp)
+                .clip(shape)
+                .background(
+                    if (rowFocused || fieldFocused) {
+                        MaterialTheme.dockColors.focusBg
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                ).border(
+                    width = if (rowFocused || fieldFocused) 2.dp else 1.dp,
+                    color =
+                        if (rowFocused || fieldFocused) {
+                            MaterialTheme.dockColors.focus
+                        } else {
+                            MaterialTheme.colorScheme.outline
+                        },
+                    shape = shape,
+                ).focusable(enabled = !disabled, interactionSource = rowInteraction)
+                .onKeyEvent { event ->
+                    if (disabled || event.type != KeyEventType.KeyUp) return@onKeyEvent false
+                    when (event.key) {
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            openEditor()
+                            true
+                        }
+                        else -> false
+                    }
+                }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                title,
+                color = if (disabled) MaterialTheme.dockColors.textMuted else MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                description,
+                color =
+                    if (disabled) {
+                        MaterialTheme.dockColors.textMuted
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+            )
+        }
+        AndroidView(
+            factory = { ctx ->
+                EditText(ctx).apply {
+                    setText(localText)
+                    setSelection(localText.length)
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    imeOptions = EditorInfo.IME_ACTION_DONE
+                    isSingleLine = true
+                    filters = arrayOf(InputFilter.LengthFilter(maxDigits))
+                    gravity = Gravity.CENTER
+                    setTextColor(fieldText)
+                    setHintTextColor(fieldHint)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    // D-pad must not land here; Select/touch temporarily enables focus via openEditor().
+                    isFocusable = false
+                    isFocusableInTouchMode = true
+                    background =
+                        GradientDrawable().apply {
+                            setShape(GradientDrawable.RECTANGLE)
+                            cornerRadius = radius
+                            setColor(fieldFill)
+                            setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
+                        }
+                    setPadding(padH, padV, padH, padV)
+                    isEnabled = !disabled
+                    setOnTouchListener { v, _ ->
+                        if (!disabled) {
+                            (v as EditText).isFocusable = true
+                            v.isFocusableInTouchMode = true
+                            v.requestFocus()
+                            v.post {
+                                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                imm?.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
+                            }
+                        }
+                        false
+                    }
+                    addTextChangedListener(
+                        object : TextWatcher {
+                            override fun beforeTextChanged(
+                                s: CharSequence?,
+                                start: Int,
+                                count: Int,
+                                after: Int,
+                            ) = Unit
+
+                            override fun onTextChanged(
+                                s: CharSequence?,
+                                start: Int,
+                                before: Int,
+                                count: Int,
+                            ) = Unit
+
+                            override fun afterTextChanged(s: Editable?) {
+                                val t = s?.toString().orEmpty()
+                                val digits = t.filter { it.isDigit() }.take(maxDigits)
+                                if (digits != t) {
+                                    s?.replace(0, s.length, digits)
+                                    return
+                                }
+                                localText = t
+                            }
+                        },
+                    )
+                    setOnFocusChangeListener { _, hasFocus ->
+                        fieldFocused = hasFocus
+                        gamepad.suppressFocusAnchor = hasFocus
+                        if (hasFocus) {
+                            committing.value = false
+                        } else {
+                            isFocusable = false
+                            if (!committing.value) {
+                                commitFrom(text.toString(), "focusLost")
+                            } else {
+                                committing.value = false
+                            }
+                        }
+                    }
+                    setOnEditorActionListener { v, actionId, _ ->
+                        if (actionId != EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
+                        if (committing.value || !v.isFocused) {
+                            hideIme(this)
+                            return@setOnEditorActionListener true
+                        }
+                        committing.value = true
+                        commitFrom(text.toString(), "imeDone")
+                        hideIme(this)
+                        clearFocus()
+                        true
+                    }
+                    editRef.value = this
+                }
+            },
+            update = { edit ->
+                edit.isEnabled = !disabled
+                // Never strip focusability while the field is active — that kills IME mid-type.
+                if (!edit.isFocused) {
+                    edit.isFocusable = false
+                    edit.isFocusableInTouchMode = true
+                }
+                val bg = edit.background
+                if (bg is GradientDrawable) {
+                    bg.setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
+                }
+                if (!edit.isFocused && edit.text.toString() != localText) {
+                    edit.setText(localText)
+                    edit.setSelection(localText.length)
+                }
+            },
+            modifier =
+                Modifier
+                    .width(72.dp)
+                    .focusProperties { canFocus = false },
+        )
+    }
+}
