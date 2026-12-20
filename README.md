@@ -8,7 +8,7 @@ Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL
 - Quick switch between the built-in and external controller while docked (notification, Quick Settings tile, and Dock tab)
 - Players 1–4 (P1 forwarded to the built-in pad; P2–P4 as stable virtual pads)
 - Rumble on the daemon control fifo is a stub (parsed and logged; no `EV_FF` upload). The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
-- Allowlisted emulator restart hooks and optional Retroid system extras
+- Allowlisted emulator close hooks and optional Retroid system extras
 - Data packs for devices / emulators (device and emulator lists live in JSON packs)
 
 ## What this is not
@@ -46,7 +46,7 @@ Nothing else is sent as free-form shell from pack JSON.
 1. Download the APK from [Releases](../../releases).
 2. Install, open once, allow notifications.
 3. Run **RP6 Dock Doctor setup** from Dock (or complete the first-launch wizard): assign Controller 1–4. Assigned Controllers 2–4 are the only extras used. If Controller 1 is empty, the first connected pad that is not reserved for Controllers 2–4 becomes Player 1. Clearing every slot returns to using any connected pad.
-4. Dock + HDMI; assigned pads take their slots. Optionally enable emulator restart hooks on the Auto-Restart tab.
+4. Dock + HDMI; assigned pads take their slots. Optionally pick emulators to close on dock and undock on the Auto-Close tab.
 
 ## Development
 

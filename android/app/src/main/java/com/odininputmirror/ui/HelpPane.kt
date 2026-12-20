@@ -69,7 +69,7 @@ private val helpGroups = listOf(
             HelpTopic("controllers", "Controllers"),
             HelpTopic("gestures", "Gestures"),
             HelpTopic("extras", "Extras"),
-            HelpTopic("emulators", "Auto-Restart"),
+            HelpTopic("emulators", "Auto-Close"),
             HelpTopic("settings", "Settings"),
         ),
     ),
@@ -304,7 +304,7 @@ private fun DockSettingsTopic() {
     )
     HelpSetting(
         "Enable RP6 Dock Doctor",
-        "Turns the whole app on or off. Default is on. Off stops forwarding, extras, and emulator restarts.",
+        "Turns the whole app on or off. Default is on. Off stops forwarding, extras, and closing emulators.",
     )
     HelpSetting(
         "Automatic Forwarding",
@@ -395,19 +395,21 @@ private fun ExtrasTopic() {
 
 @Composable
 private fun EmulatorsTopic() {
-    HelpBody("These live on the Auto-Restart tab.")
+    HelpBody("These live on the Auto-Close tab.")
     HelpBody(
-        "Turn on an emulator if you want RP6 Dock Doctor to restart it when you dock or undock. " +
-            "A restart lets that emulator pick up the new controller layout. The restart force-stops the app. " +
-            "Leave the switch off if you want the emulator to stay open.",
+        "Close the emulators you pick when you dock or undock, so they use the right controllers when you " +
+            "open them again. Save your game first, because unsaved progress is lost. " +
+            "Leave an emulator off if you want it to stay open.",
     )
     HelpSetting(
-        "On Connect",
-        "Milliseconds to wait after the display connects before restarting the chosen emulators. Default is 300.",
+        "Wait After Connecting",
+        "How long to wait after the TV connects before switching over. Default is 300 ms. " +
+            "Raise this if your TV takes a while to show a picture.",
     )
     HelpSetting(
-        "On Disconnect",
-        "Milliseconds to wait after the display disconnects before restarting the chosen emulators. Default is 750.",
+        "Wait After Disconnecting",
+        "How long to wait after the TV disconnects before switching over. Default is 750 ms. " +
+            "Raise this if a loose cable makes the app undock by mistake.",
     )
 }
 

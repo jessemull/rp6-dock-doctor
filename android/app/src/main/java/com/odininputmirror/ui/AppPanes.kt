@@ -256,11 +256,12 @@ internal fun EmulatorsPane(
 ) {
     PaneColumn {
         SectionHeader(
-            "Auto-Restart",
-            "Restart chosen emulators when you dock or undock so they pick up the new controller layout. On force-stops the app. Off leaves it alone.",
+            "Auto-Close",
+            "Close the emulators you pick when you dock or undock, so they use the right controllers when you " +
+                "open them again. Save your game first, because unsaved progress is lost.",
         )
         if (dockPad.installedEmulators.isEmpty()) {
-            QuietStatus("No known emulators installed.")
+            QuietStatus("None of the supported emulators are installed.")
         } else {
             dockPad.installedEmulators.forEach { emu ->
                 SettingRow(
@@ -272,17 +273,20 @@ internal fun EmulatorsPane(
                 )
             }
         }
-        SectionHeader("Timing", "Wait after the display connects or disconnects before restarting emulators.")
+        SectionHeader(
+            "TV Connection Delay",
+            "How long to wait after the TV connects or disconnects before switching over.",
+        )
         NumberValueRow(
-            title = "On Connect (ms)",
-            description = "Delay after the display connects.",
+            title = "Wait After Connecting (ms)",
+            description = "Default is 300. Raise this if your TV takes a while to show a picture.",
             value = dockPad.connectDebounceMs,
             disabled = !dockPad.masterEnabled || busy,
             onChange = onConnectDebounce,
         )
         NumberValueRow(
-            title = "On Disconnect (ms)",
-            description = "Delay after the display disconnects.",
+            title = "Wait After Disconnecting (ms)",
+            description = "Default is 750. Raise this if a loose cable makes the app undock by mistake.",
             value = dockPad.disconnectDebounceMs,
             disabled = !dockPad.masterEnabled || busy,
             onChange = onDisconnectDebounce,
