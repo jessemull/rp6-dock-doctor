@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,11 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -179,45 +178,35 @@ internal data class HelpBadge(
     val meaning: String,
 )
 
-/** One status heading and its badges, each beside what it means. Badges share one start column. */
+/** One status heading and a bullet per state: the state's name in its tone color, then what it means. */
 @Composable
 internal fun HelpBadgeGroup(
     title: String,
     badges: List<HelpBadge>,
 ) {
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
-    val badgeStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-    // Badge text plus its 8dp side padding and 1dp border on each side.
-    val badgeColWidth =
-        remember(badges, textMeasurer, density) {
-            with(density) {
-                badges
-                    .maxOf { textMeasurer.measure(text = it.label, style = badgeStyle).size.width }
-                    .toDp() + 20.dp
-            }
-        }
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         badges.forEach { badge ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(modifier = Modifier.width(badgeColWidth).padding(top = 1.dp)) {
-                    StatusBadge(badge.label, badge.tone)
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    HelpBody(badge.meaning)
-                }
-            }
+            val toneColor = statusToneColor(badge.tone)
+            Text(
+                buildAnnotatedString {
+                    append("•  ")
+                    withStyle(SpanStyle(color = toneColor, fontWeight = FontWeight.SemiBold)) {
+                        append(badge.label)
+                    }
+                    append(" — ")
+                    append(badge.meaning)
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
         }
     }
 }

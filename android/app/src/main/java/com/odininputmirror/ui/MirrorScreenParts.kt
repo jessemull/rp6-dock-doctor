@@ -131,6 +131,16 @@ internal fun DockStatusCard(
 }
 
 @Composable
+internal fun statusToneColor(tone: StatusTone): Color =
+    when (tone) {
+        StatusTone.Good -> MaterialTheme.dockColors.statusGood
+        StatusTone.Busy -> MaterialTheme.dockColors.statusBusy
+        StatusTone.Wait -> MaterialTheme.dockColors.statusWait
+        StatusTone.Bad -> MaterialTheme.dockColors.statusBad
+        StatusTone.Off -> MaterialTheme.dockColors.statusOff
+    }
+
+@Composable
 internal fun StatusBadge(
     label: String,
     tone: StatusTone,
