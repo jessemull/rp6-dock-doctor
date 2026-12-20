@@ -72,6 +72,23 @@ jobs:
         # Same image digest as the review native-test gate (.cursor/review/scripts/review-lib.js).
         run: docker run --rm -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
 
+  native-fuzz:
+    name: Native fuzz (60s)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        # actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Install clang
+        run: sudo apt-get update && sudo apt-get install -y clang
+
+      - name: libFuzzer harnesses
+        run: CC=clang ./android/app/src/test/native/fuzz/run.sh 60
+
   clang-tidy:
     name: clang-tidy (native)
     runs-on: ubuntu-latest
