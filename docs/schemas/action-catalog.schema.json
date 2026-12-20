@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://rp6dockdoctor.local/schemas/action-catalog.schema.json",
+  "title": "Hook action catalog",
+  "type": "object",
+  "required": ["version", "allowedActionTypes"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "allowedActionTypes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["notify", "mirror.stop", "forceStop", "launch", "setprop", "settings"] }
+    }
+  }
+}

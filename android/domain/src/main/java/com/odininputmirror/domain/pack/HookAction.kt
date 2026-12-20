@@ -28,16 +28,13 @@ data class SystemExtraPack(
 )
 
 /**
- * Device pack loaded from assets/packs/devices/.
- *
- * [vendorId] and [builtInProductId] are documentation only — handheld detection uses the hard-coded
- * HANDHELD_PROFILES table, not these fields.
+ * Device pack loaded from assets/packs/devices/. It applies on a handheld whose `Build.MODEL` is one
+ * of [models]; handheld detection itself is the HANDHELD_PROFILES table, not packs.
  */
 data class DevicePack(
     val id: String,
     val displayName: String,
-    val vendorId: Int,
-    val builtInProductId: Int,
+    val models: Set<String>,
     val permittedSetprops: Set<String>,
     val permittedSettings: Set<SettingsPermit>,
     val systemExtras: List<SystemExtraPack>,

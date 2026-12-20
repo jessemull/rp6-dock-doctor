@@ -29,6 +29,11 @@ android {
         unitTests.returnDefaultValues = true
     }
 
+    // Pack tests read the packs the app ships, not a copy that can drift from them.
+    sourceSets {
+        test.resources.srcDirs += "$rootDir/app/src/main/assets"
+    }
+
     lint {
         lintConfig file("$rootDir/lint.xml")
         baseline file("lint-baseline.xml")

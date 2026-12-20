@@ -1,8 +1,10 @@
 {
+  "version": 1,
   "id": "rp6",
   "displayName": "Retroid Pocket 6",
-  "vendorId": 8226,
-  "builtInProductId": 12289,
+  "models": [
+    "Retroid Pocket 6"
+  ],
   "permittedSetprops": [
     "persist.sys.retroid.gamepad_takeover",
     "persist.sys.hdmi.resolution",

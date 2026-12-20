@@ -296,10 +296,6 @@ class InputMirrorSupervisorService : Service() {
                         eventHandler.post { postHookNotification(title, text) }
                     }
 
-                    override fun requestMirrorStart() {
-                        // Mirror start is owned by ModeController + ResolveAutoMirrorDecisionUseCase.
-                    }
-
                     override fun requestMirrorStop() {
                         stopMirror("hook requested stop")
                     }

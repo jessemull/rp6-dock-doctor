@@ -321,8 +321,8 @@ minSdk 28 · target/compileSdk 35.
 ## Retroid Pocket 6 notes
 
 - Handheld detection uses the hard-coded `HANDHELD_PROFILES` table (vendor `0x2022`, built-in product
-  `0x3001` for RP6). The device pack's `vendorId` / `builtInProductId` are documentation / future
-  wiring; they do not drive detection today.
+  `0x3001` for RP6). The device pack (hooks, permit lists, system extras) is picked separately, by
+  matching `Build.MODEL` (`Retroid Pocket 6`) against each pack's `models` list.
 - Built-in `/dev/input` node has no `EV_FF`; game rumble still reaches the handheld motor via
   Android’s vibrator path. The control-fifo `rumble …` command is a **stub** today (parsed and
   logged; no `EV_FF` upload yet). Settings “Test rumble” only proves the fifo path.

@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://rp6dockdoctor.local/schemas/device-pack.schema.json",
+  "title": "Device pack",
+  "type": "object",
+  "required": ["version", "id", "models"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+    "displayName": { "type": "string", "minLength": 1 },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "permittedSetprops": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "permittedSettings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["namespace", "key"],
+        "additionalProperties": false,
+        "properties": {
+          "namespace": { "enum": ["system", "secure", "global"] },
+          "key": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "systemExtras": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "dockActions"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_]*$" },
+          "label": { "type": "string", "minLength": 1 },
+          "description": { "type": "string" },
+          "dockActions": { "type": "array", "minItems": 1, "items": { "$ref": "hook-action.schema.json" } },
+          "undockActions": { "type": "array", "items": { "$ref": "hook-action.schema.json" } }
+        }
+      }
+    },
+    "dockHooks": { "type": "array", "items": { "$ref": "hook-action.schema.json" } },
+    "undockHooks": { "type": "array", "items": { "$ref": "hook-action.schema.json" } }
+  }
+}

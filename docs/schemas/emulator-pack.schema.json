@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://rp6dockdoctor.local/schemas/emulator-pack.schema.json",
+  "title": "Emulator pack",
+  "type": "object",
+  "required": ["version", "id", "packageName"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+    "displayName": { "type": "string", "minLength": 1 },
+    "packageName": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$" },
+    "platforms": { "type": "string" },
+    "restartOnDock": { "type": "boolean" },
+    "restartOnUndock": { "type": "boolean" },
+    "dockHooks": { "type": "array", "items": { "$ref": "hook-action.schema.json" } },
+    "undockHooks": { "type": "array", "items": { "$ref": "hook-action.schema.json" } }
+  }
+}

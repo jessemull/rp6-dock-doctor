@@ -57,6 +57,27 @@ jobs:
           export ANDROID_NDK_HOME="$ndk_root"
           ./scripts/verify-input-mirror-linux-ndk.sh
 
+  pack-schemas:
+    name: Pack schemas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        # actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        # actions/setup-node@v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+
+      - name: Validate packs against docs/schemas
+        # The validator version is pinned inside the script (ajv-cli@5.0.0).
+        run: ./scripts/validate-packs.sh
+
   native-tests:
     name: Native tests
     runs-on: ubuntu-latest
