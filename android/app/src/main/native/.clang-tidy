@@ -1,0 +1,13 @@
+---
+Checks: >
+  -*,
+  bugprone-reserved-identifier,
+  bugprone-sizeof-expression,
+  bugprone-switch-missing-default-case,
+  clang-analyzer-core.*,
+  clang-analyzer-security.*,
+  clang-analyzer-unix.*,
+  performance-no-int-to-ptr,
+  readability-simplify-boolean-expr,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+HeaderFilterRegex: '.*'
