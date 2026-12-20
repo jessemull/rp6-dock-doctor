@@ -1,7 +1,5 @@
 package com.odininputmirror.ui
 
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -10,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,29 +21,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.odininputmirror.MainActivity
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.profile.describeProfileSource
 import com.odininputmirror.ui.profile.ControllerSetupActions
 import com.odininputmirror.ui.profile.ControllerSetupScreen
-import com.odininputmirror.ui.theme.Palette
 import kotlinx.coroutines.delay
-
-internal fun Context.findMainActivity(): MainActivity? {
-    var current: Context? = this
-    while (current is ContextWrapper) {
-        if (current is MainActivity) return current
-        current = current.baseContext
-    }
-    return null
-}
 
 /** RP6 Dock Doctor shell: left rail + right pane. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -70,14 +57,13 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         remember {
             RailTab.entries.associateWith { FocusRequester() }
         }
-    val context = LocalContext.current
 
     val settingsViewModel: SettingsViewModel =
-        viewModel(factory = SettingsViewModel.factory(LocalContext.current))
+        viewModel(factory = SettingsViewModel.factory)
     val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
 
     val controllersViewModel: ControllersViewModel =
-        viewModel(factory = ControllersViewModel.factory(LocalContext.current))
+        viewModel(factory = ControllersViewModel.factory)
 
     val setupCompleted = state.setupCompleted
     LaunchedEffect(setupCompleted) {
@@ -171,17 +157,17 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         }
     // Restore gamepad focus seeding on window focus, but MainActivity skips while a text field edits
     // (suppressFocusAnchor) so IME open/close does not yank focus back to the rail.
-    DisposableEffect(context, anchorFocus) {
-        val activity = context.findMainActivity()
+    val gamepad = LocalGamepadBridge.current
+    DisposableEffect(gamepad, anchorFocus) {
         // Only seed the rail when the pane has no focus. Re-anchoring on every window-focus flicker
         // (common when a Bluetooth pad disconnects) yanks focus out of Controllers onto the rail,
         // where a stale button KeyUp can activate Dock.
-        activity?.onWindowFocused = {
+        gamepad.onWindowFocused = {
             if (!screenHasFocus) {
                 anchorFocus()
             }
         }
-        onDispose { activity?.onWindowFocused = null }
+        onDispose { gamepad.onWindowFocused = null }
     }
     val editorOpen = wizardState.open || remapState.open || testState.open
     LaunchedEffect(editorOpen) {
@@ -198,7 +184,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(Palette.screen)
+                .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .onFocusChanged { screenHasFocus = it.hasFocus },
     ) {
@@ -213,7 +199,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .background(Palette.screen),
+                        .background(MaterialTheme.colorScheme.background),
             ) {
                 when (selectedTab) {
                     RailTab.Dock ->

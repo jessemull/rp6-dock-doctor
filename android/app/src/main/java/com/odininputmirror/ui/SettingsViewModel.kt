@@ -10,7 +10,10 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.odininputmirror.BuildConfig
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
@@ -88,6 +91,7 @@ class SettingsDependencies(
     val restoreStock: () -> RestoreStock.Report,
     val testRumble: (strengthPercent: Int) -> RumbleBridge.Result,
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
     companion object {
         fun from(
@@ -278,7 +282,7 @@ class SettingsViewModel(
         run("Could not share the report") {
             val file = writeReportToCache()
             val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.diagnostics", file)
-            val opened = withContext(Dispatchers.Main) { onReady(uri) }
+            val opened = withContext(deps.mainDispatcher) { onReady(uri) }
             if (!opened) {
                 throw UserFacingException("Could not open the share sheet. Try save to downloads instead.")
             }
@@ -352,7 +356,7 @@ class SettingsViewModel(
             val result = settingsWrite.withLock { deps.resetProduct() }
             if (result is PrivilegedResult.Failed) throw UserFacingException(result.error.userMessage())
             wakeSupervisor()
-            withContext(Dispatchers.Main) { onReset() }
+            withContext(deps.mainDispatcher) { onReset() }
             "RP6 Dock Doctor was reset. Forwarding is off until you turn it on."
         }
 
@@ -418,13 +422,12 @@ class SettingsViewModel(
         private const val TAG = "Settings"
         private const val DOWNLOAD_FOLDER = "Rp6DockDoctor"
 
-        fun factory(context: Context): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    context.applicationContext.let {
-                        SettingsViewModel(it, SettingsDependencies.from(it, it.appGraph))
-                    } as T
+        val factory: ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    val app = checkNotNull(this[APPLICATION_KEY])
+                    SettingsViewModel(app, SettingsDependencies.from(app, app.appGraph))
+                }
             }
     }
 }

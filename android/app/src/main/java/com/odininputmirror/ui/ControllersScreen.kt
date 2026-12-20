@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -64,12 +65,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.sameStableId
-import com.odininputmirror.ui.theme.Palette
+import com.odininputmirror.ui.theme.dockColors
 
 /** Where D-pad focus should land after a reorder recomposes the slot list. */
 private enum class SlotFocusTarget { Select, Up, Down }
 
-private data class PendingSlotFocus(val index: Int, val target: SlotFocusTarget)
+private data class PendingSlotFocus(
+    val index: Int,
+    val target: SlotFocusTarget,
+)
 
 /** Controller 1–4 assignment. Inline in the Controllers rail tab. */
 @Composable
@@ -88,40 +92,40 @@ fun ControllersScreen(
     val scroll = rememberScrollState()
     val context = LocalContext.current
     var pendingFocus by remember { mutableStateOf<PendingSlotFocus?>(null) }
-    DisposableEffect(scroll) {
-        val activity = context.findMainActivity()
-        activity?.scrollConsumer = { delta -> scroll.dispatchRawDelta(delta) }
-        onDispose {
-            if (activity?.scrollConsumer != null) activity.scrollConsumer = null
-        }
-    }
-    DisposableEffect(viewModel) {
-        val activity = context.findMainActivity()
-        activity?.padPressListener = { device ->
+    val gamepad = LocalGamepadBridge.current
+    RightStickScroll(gamepad, scroll)
+    DisposableEffect(gamepad, viewModel) {
+        gamepad.padPressListener = { device ->
             viewModel.identify(PressedPad(device.name, device.controllerNumber))
         }
-        onDispose { activity?.padPressListener = null }
+        onDispose { gamepad.padPressListener = null }
     }
-    val pressedUnassigned = state.pressedId?.takeIf { id ->
-        state.rows.none { it.stableId.isNotBlank() && sameStableId(it.stableId, id) }
-    }?.let { id -> state.connectedExternals.firstOrNull { it.isFavorite(id) } }
+    val pressedUnassigned =
+        state.pressedId
+            ?.takeIf { id ->
+                state.rows.none { it.stableId.isNotBlank() && sameStableId(it.stableId, id) }
+            }?.let { id -> state.connectedExternals.firstOrNull { it.isFavorite(id) } }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .then(if (embedded) Modifier else Modifier.background(Palette.screen))
-            .then(
-                if (embedded) Modifier
-                else Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
-            )
-            .padding(
-                horizontal = if (showHeader) 16.dp else 0.dp,
-                vertical = when {
-                    !showHeader -> 0.dp
-                    embedded -> 14.dp
-                    else -> 12.dp
-                },
-            ),
+        modifier =
+            modifier
+                .fillMaxSize()
+                .then(if (embedded) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
+                .then(
+                    if (embedded) {
+                        Modifier
+                    } else {
+                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                    },
+                ).padding(
+                    horizontal = if (showHeader) 16.dp else 0.dp,
+                    vertical =
+                        when {
+                            !showHeader -> 0.dp
+                            embedded -> 14.dp
+                            else -> 12.dp
+                        },
+                ),
     ) {
         if (!embedded) {
             Row(
@@ -130,13 +134,13 @@ fun ControllersScreen(
             ) {
                 Text(
                     "Controllers",
-                    color = Palette.textPrimary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
                 if (onClose != null) {
-                    SettingsButton("Back", Palette.surface, onClose)
+                    SettingsButton("Back", MaterialTheme.colorScheme.surface, onClose)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -152,24 +156,26 @@ fun ControllersScreen(
 
         if (state.error != null) {
             Spacer(Modifier.height(8.dp))
-            Text(state.error!!, color = Palette.danger, fontSize = 13.sp)
+            Text(state.error!!, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
         }
         if (showHeader) {
             Spacer(Modifier.height(10.dp))
         }
 
         Column(
-            modifier = Modifier
-                .weight(1f, fill = true)
-                .focusGroup()
-                .verticalScroll(scroll),
+            modifier =
+                Modifier
+                    .weight(1f, fill = true)
+                    .focusGroup()
+                    .verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ActionRow(
                 title = "Connect Controllers",
-                description = "Pair or power them on in system Bluetooth first. " +
-                    "They show up in the menus below when online. " +
-                    "Press any button on a controller to see which one it is.",
+                description =
+                    "Pair or power them on in system Bluetooth first. " +
+                        "They show up in the menus below when online. " +
+                        "Press any button on a controller to see which one it is.",
             ) {
                 RowAction(
                     label = "Bluetooth",
@@ -191,7 +197,7 @@ fun ControllersScreen(
                 Text(
                     "You pressed ${state.padLabels[pressedUnassigned.stableId] ?: pressedUnassigned.name}. " +
                         "It is not assigned yet. Choose it in a controller menu below.",
-                    color = Palette.accent,
+                    color = MaterialTheme.colorScheme.primary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -212,8 +218,11 @@ fun ControllersScreen(
                         onPendingFocusConsumed = { pendingFocus = null },
                         onSelectDevice = { device ->
                             if (!state.busy) {
-                                if (device == null) viewModel.clear(row.index)
-                                else viewModel.assign(row.index, device)
+                                if (device == null) {
+                                    viewModel.clear(row.index)
+                                } else {
+                                    viewModel.assign(row.index, device)
+                                }
                             }
                         },
                         onMoveUp = {
@@ -240,10 +249,11 @@ private fun choicesForSlot(
     rows: List<ControllerSlotRow>,
     connected: List<ControllerDevice>,
 ): List<ControllerDevice> {
-    val usedElsewhere = rows
-        .filter { it.index != slotIndex && it.stableId.isNotBlank() }
-        .map { it.stableId }
-        .toSet()
+    val usedElsewhere =
+        rows
+            .filter { it.index != slotIndex && it.stableId.isNotBlank() }
+            .map { it.stableId }
+            .toSet()
     return connected.filter { device ->
         usedElsewhere.none { device.isFavorite(it) }
     }
@@ -284,13 +294,14 @@ private fun ControllerSlotCard(
         if (busy) return@LaunchedEffect
         val target = pendingFocus ?: return@LaunchedEffect
         if (target.index != row.index) return@LaunchedEffect
-        val ok = runCatching {
-            when (target.target) {
-                SlotFocusTarget.Select -> selectFocus.requestFocus()
-                SlotFocusTarget.Up -> upFocus.requestFocus()
-                SlotFocusTarget.Down -> downFocus.requestFocus()
-            }
-        }.isSuccess
+        val ok =
+            runCatching {
+                when (target.target) {
+                    SlotFocusTarget.Select -> selectFocus.requestFocus()
+                    SlotFocusTarget.Up -> upFocus.requestFocus()
+                    SlotFocusTarget.Down -> downFocus.requestFocus()
+                }
+            }.isSuccess
         if (ok) onPendingFocusConsumed()
     }
 
@@ -298,47 +309,57 @@ private fun ControllerSlotCard(
     // away (amber): the slot still remembers that pad until the user clears it.
     val away = !empty && !row.connected
     val showPresence = !empty
-    val valueLabel = when {
-        empty && !canOpenSelect -> "Connect a controller to your device first..."
-        empty -> null
-        else -> row.displayName
-    }
+    val valueLabel =
+        when {
+            empty && !canOpenSelect -> "Connect a controller to your device first..."
+            empty -> null
+            else -> row.displayName
+        }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 74.dp)
-            .clip(shape)
-            .background(if (rowChromeFocused) Palette.focusBg else Palette.surface)
-            .border(
-                width = if (rowChromeFocused || pressed) 2.dp else 1.dp,
-                color = when {
-                    rowChromeFocused -> Palette.focus
-                    pressed -> Palette.accent
-                    else -> Palette.border
-                },
-                shape = shape,
-            )
-            // Top is a hair tighter than bottom: title text still carries ascent
-            // metrics even with includeFontPadding off.
-            .padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 13.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 74.dp)
+                .clip(shape)
+                .background(
+                    if (rowChromeFocused) {
+                        MaterialTheme.dockColors.focusBg
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                ).border(
+                    width = if (rowChromeFocused || pressed) 2.dp else 1.dp,
+                    color =
+                        when {
+                            rowChromeFocused -> MaterialTheme.dockColors.focus
+                            pressed -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.outline
+                        },
+                    shape = shape,
+                )
+                // Top is a hair tighter than bottom: title text still carries ascent
+                // metrics even with includeFontPadding off.
+                .padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 13.dp),
     ) {
-        val titleStyle = TextStyle(
-            fontSize = 14.sp,
-            fontWeight = FontWeight.ExtraBold,
-            lineHeight = 16.sp,
-            platformStyle = PlatformTextStyle(includeFontPadding = false),
-            lineHeightStyle = LineHeightStyle(
-                alignment = LineHeightStyle.Alignment.Center,
-                trim = LineHeightStyle.Trim.Both,
-            ),
-        )
+        val titleStyle =
+            TextStyle(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = 16.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle =
+                    LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both,
+                    ),
+            )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = row.playerLabel, color = Palette.textPrimary, style = titleStyle)
+            Text(text = row.playerLabel, color = MaterialTheme.colorScheme.onSurface, style = titleStyle)
             if (pressed) {
                 Text(
                     text = "  You pressed this controller",
-                    color = Palette.accent,
+                    color = MaterialTheme.colorScheme.primary,
                     style = titleStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                 )
             }
@@ -352,26 +373,36 @@ private fun ControllerSlotCard(
             Box(modifier = Modifier.weight(1f)) {
                 val selectShape = RoundedCornerShape(8.dp)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .onSizeChanged { selectWidthPx = it.width }
-                        .focusRequester(selectFocus)
-                        .clip(selectShape)
-                        .background(if (selectFocused) Palette.focusBg else Palette.surfaceRaised)
-                        .border(
-                            width = if (selectFocused) 2.dp else 1.dp,
-                            color = if (selectFocused) Palette.focus else Palette.borderStrong,
-                            shape = selectShape,
-                        )
-                        // Always focusable (SettingRow pattern). Gate open in onClick.
-                        .clickable(
-                            indication = null,
-                            interactionSource = selectInteraction,
-                        ) {
-                            if (!busy && canOpenSelect) menuOpen = true
-                        }
-                        .padding(horizontal = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .onSizeChanged { selectWidthPx = it.width }
+                            .focusRequester(selectFocus)
+                            .clip(selectShape)
+                            .background(
+                                if (selectFocused) {
+                                    MaterialTheme.dockColors.focusBg
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                            ).border(
+                                width = if (selectFocused) 2.dp else 1.dp,
+                                color =
+                                    if (selectFocused) {
+                                        MaterialTheme.dockColors.focus
+                                    } else {
+                                        MaterialTheme.dockColors.borderStrong
+                                    },
+                                shape = selectShape,
+                            )
+                            // Always focusable (SettingRow pattern). Gate open in onClick.
+                            .clickable(
+                                indication = null,
+                                interactionSource = selectInteraction,
+                            ) {
+                                if (!busy && canOpenSelect) menuOpen = true
+                            }.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showPresence) {
@@ -382,11 +413,12 @@ private fun ControllerSlotCard(
                     }
                     Text(
                         text = valueLabel ?: "Choose a controller...",
-                        color = when {
-                            !canOpenSelect -> Palette.textMuted
-                            valueLabel == null -> Palette.textMuted
-                            else -> Palette.textPrimary
-                        },
+                        color =
+                            when {
+                                !canOpenSelect -> MaterialTheme.dockColors.textMuted
+                                valueLabel == null -> MaterialTheme.dockColors.textMuted
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -396,31 +428,36 @@ private fun ControllerSlotCard(
                     Icon(
                         imageVector = Icons.Filled.ArrowDropDown,
                         contentDescription = null,
-                        tint = if (canOpenSelect) {
-                            if (selectFocused) Palette.focus else Palette.textSecondary
-                        } else {
-                            Palette.textMuted
-                        },
+                        tint =
+                            if (canOpenSelect) {
+                                if (selectFocused) {
+                                    MaterialTheme.dockColors.focus
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            } else {
+                                MaterialTheme.dockColors.textMuted
+                            },
                         modifier = Modifier.size(28.dp),
                     )
                 }
                 DropdownMenu(
                     expanded = menuOpen && canOpenSelect && !busy,
                     onDismissRequest = { menuOpen = false },
-                    modifier = Modifier
-                        .then(
-                            if (selectWidthPx > 0) {
-                                Modifier.width(with(density) { selectWidthPx.toDp() })
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .background(Palette.surfaceRaised, RoundedCornerShape(8.dp))
-                        .border(1.dp, Palette.borderStrong, RoundedCornerShape(8.dp)),
+                    modifier =
+                        Modifier
+                            .then(
+                                if (selectWidthPx > 0) {
+                                    Modifier.width(with(density) { selectWidthPx.toDp() })
+                                } else {
+                                    Modifier
+                                },
+                            ).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.dockColors.borderStrong, RoundedCornerShape(8.dp)),
                 ) {
                     DropdownMenuItem(
                         text = {
-                            Text("None", color = Palette.textSecondary, fontSize = 13.sp)
+                            Text("None", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         },
                         onClick = {
                             menuOpen = false
@@ -496,7 +533,7 @@ private fun ControllerMenuLabel(
         PresenceIndicator(away = presence == Presence.Away)
         Text(
             name,
-            color = if (selected) Palette.accent else Palette.textPrimary,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
@@ -504,21 +541,25 @@ private fun ControllerMenuLabel(
             modifier = Modifier.weight(1f),
         )
         if (pressed) {
-            Text("Pressed", color = Palette.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Pressed", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 /** Green = assigned and online. Amber = assigned but offline (slot still remembers it). */
 @Composable
-private fun PresenceIndicator(away: Boolean, modifier: Modifier = Modifier) {
-    val color = if (away) Palette.statusWait else Palette.statusGood
+private fun PresenceIndicator(
+    away: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val color = if (away) MaterialTheme.dockColors.statusWait else MaterialTheme.dockColors.statusGood
     Box(
-        modifier = modifier
-            .size(8.dp)
-            .clip(CircleShape)
-            .background(color)
-            .border(1.dp, color.copy(alpha = 0.45f), CircleShape),
+        modifier =
+            modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+                .border(1.dp, color.copy(alpha = 0.45f), CircleShape),
     )
 }
 
@@ -536,28 +577,29 @@ private fun ReorderArrow(
     onClick: () -> Unit,
 ) {
     val focused by interaction.collectIsFocusedAsState()
-    val color = when {
-        !active -> Palette.textMuted.copy(alpha = 0.35f)
-        focused -> Palette.focus
-        else -> Palette.textPrimary
-    }
+    val color =
+        when {
+            !active -> MaterialTheme.dockColors.textMuted.copy(alpha = 0.35f)
+            focused -> MaterialTheme.dockColors.focus
+            else -> MaterialTheme.colorScheme.onSurface
+        }
     val shape = RoundedCornerShape(8.dp)
     Box(
-        modifier = Modifier
-            .size(44.dp)
-            .focusRequester(focusRequester)
-            .clip(shape)
-            .background(if (focused) Palette.focusBg else Palette.surfaceRaised)
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Palette.focus else Palette.borderStrong,
-                shape = shape,
-            )
-            .clickable(
-                indication = null,
-                interactionSource = interaction,
-                onClick = onClick,
-            ),
+        modifier =
+            Modifier
+                .size(44.dp)
+                .focusRequester(focusRequester)
+                .clip(shape)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.dockColors.borderStrong,
+                    shape = shape,
+                ).clickable(
+                    indication = null,
+                    interactionSource = interaction,
+                    onClick = onClick,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         FilledBlockArrow(up = up, color = color, modifier = Modifier.size(18.dp))
@@ -574,27 +616,28 @@ private fun FilledBlockArrow(
         val w = size.width
         val h = size.height
         // Fill nearly edge-to-edge so the hit box doesn't look padded around the glyph.
-        val path = Path().apply {
-            if (up) {
-                moveTo(w * 0.50f, h * 0.02f)
-                lineTo(w * 0.98f, h * 0.44f)
-                lineTo(w * 0.66f, h * 0.44f)
-                lineTo(w * 0.66f, h * 0.98f)
-                lineTo(w * 0.34f, h * 0.98f)
-                lineTo(w * 0.34f, h * 0.44f)
-                lineTo(w * 0.02f, h * 0.44f)
-                close()
-            } else {
-                moveTo(w * 0.50f, h * 0.98f)
-                lineTo(w * 0.98f, h * 0.56f)
-                lineTo(w * 0.66f, h * 0.56f)
-                lineTo(w * 0.66f, h * 0.02f)
-                lineTo(w * 0.34f, h * 0.02f)
-                lineTo(w * 0.34f, h * 0.56f)
-                lineTo(w * 0.02f, h * 0.56f)
-                close()
+        val path =
+            Path().apply {
+                if (up) {
+                    moveTo(w * 0.50f, h * 0.02f)
+                    lineTo(w * 0.98f, h * 0.44f)
+                    lineTo(w * 0.66f, h * 0.44f)
+                    lineTo(w * 0.66f, h * 0.98f)
+                    lineTo(w * 0.34f, h * 0.98f)
+                    lineTo(w * 0.34f, h * 0.44f)
+                    lineTo(w * 0.02f, h * 0.44f)
+                    close()
+                } else {
+                    moveTo(w * 0.50f, h * 0.98f)
+                    lineTo(w * 0.98f, h * 0.56f)
+                    lineTo(w * 0.66f, h * 0.56f)
+                    lineTo(w * 0.66f, h * 0.02f)
+                    lineTo(w * 0.34f, h * 0.02f)
+                    lineTo(w * 0.34f, h * 0.56f)
+                    lineTo(w * 0.02f, h * 0.56f)
+                    close()
+                }
             }
-        }
         drawPath(path, color = color)
     }
 }

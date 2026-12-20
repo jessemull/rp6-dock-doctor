@@ -611,8 +611,8 @@
         errorLine1="                    setOnTouchListener { v, _ ->"
         errorLine2="                                       ^">
         <location
-            file="src/main/java/com/odininputmirror/ui/AppPanes.kt"
-            line="440"
+            file="src/main/java/com/odininputmirror/ui/NumberValueRow.kt"
+            line="229"
             column="40"/>
     </issue>
 

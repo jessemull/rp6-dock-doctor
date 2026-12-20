@@ -4,7 +4,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.odininputmirror.InputMirrorSupervisorIntents
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
@@ -29,6 +32,7 @@ import com.odininputmirror.ui.profile.ControllerTestController
 import com.odininputmirror.ui.profile.MappingWizardController
 import com.odininputmirror.ui.profile.RemapController
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -88,6 +92,7 @@ data class MirrorUiState(
 class MirrorViewModel(
     private val appContext: Context,
     private val graph: InputMirrorGraph,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MirrorUiState())
     val state: StateFlow<MirrorUiState> = _state.asStateFlow()
@@ -151,7 +156,7 @@ class MirrorViewModel(
         if (mappingWizard.state.value.open) return
         viewModelScope.launch {
             val current =
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     // Only the supervisor's pushes record what is in force; right after the app starts
                     // there may not have been one yet. Resolve now rather than guess, because guessing
                     // "a profile applies" on a pad the console translates would save one that never does.
@@ -204,7 +209,7 @@ class MirrorViewModel(
     fun resetToDefault() {
         val key = _state.value.externalDevice?.mappingKey ?: return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            withContext(io) {
                 graph.profileRepository.clearUsers(key)
                 graph.profileRepository.saveRemaps(key, Remaps())
                 graph.settingsRepository.bumpConfigGeneration()
@@ -218,7 +223,7 @@ class MirrorViewModel(
     init {
         viewModelScope.launch {
             val completed =
-                withContext(Dispatchers.IO) { runCatching { graph.settingsRepository.getSettings().setupCompleted } }
+                withContext(io) { runCatching { graph.settingsRepository.getSettings().setupCompleted } }
             completed.onFailure { AppLog.w(TAG, "Could not read setup completion", it) }
             _state.update { it.copy(setupCompleted = completed.getOrDefault(true)) }
         }
@@ -226,13 +231,13 @@ class MirrorViewModel(
             // Off the main thread: establishing this costs a binder transact the first time, and on
             // a device that publishes PServerBinder without answering it that transact hangs until it
             // fails.
-            val service = withContext(Dispatchers.IO) { graph.privilegedStatus }
+            val service = withContext(io) { graph.privilegedStatus }
             if (service != PrivilegedServiceStatus.Available) {
                 _state.update { it.copy(loading = false, unsupported = true, serviceStatus = service) }
                 return@launch
             }
 
-            withContext(Dispatchers.IO) { startSupervisor() }
+            withContext(io) { startSupervisor() }
             // Cold start: the supervisor may not have published a snapshot yet, so read once
             // directly to fill the screen immediately. Then observe the shared snapshot the
             // supervisor keeps fresh — the UI no longer runs its own PServer poll loop in
@@ -281,7 +286,7 @@ class MirrorViewModel(
     // privileged reads, so a publish that landed during them wins.
     private suspend fun readDevicesAndStatus(): Pair<List<ControllerDevice>, MirrorStatus> {
         val (devices, status) =
-            withContext(Dispatchers.IO) { graph.getConnectedDevices() to graph.getMirrorStatus() }
+            withContext(io) { graph.getConnectedDevices() to graph.getMirrorStatus() }
         return devices to
             status.copy(
                 supervisor =
@@ -294,7 +299,7 @@ class MirrorViewModel(
     /** The setup wizard finished or was skipped; [onSaved] runs once that is stored. */
     fun markSetupDone(onSaved: () -> Unit) {
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) { runCatching { graph.settingsRepository.setSetupCompleted(true) } }
+            val saved = withContext(io) { runCatching { graph.settingsRepository.setSetupCompleted(true) } }
             saved.onFailure { AppLog.w(TAG, "Could not save setup completion", it) }
             if (saved.isSuccess) {
                 _state.update { it.copy(setupCompleted = true, setupSaveError = null) }
@@ -312,7 +317,7 @@ class MirrorViewModel(
         val (localDevice, externalDevice) = displayedControllers(status, available)
         val mappingKey = externalDevice?.mappingKey
         val (hasCustomizations, profileSource, migrationLost) =
-            withContext(Dispatchers.IO) {
+            withContext(io) {
                 Triple(
                     mappingKey?.let(::hasCustomizationsFor) ?: false,
                     mappingKey?.let(graph::profileSource),
@@ -363,7 +368,7 @@ class MirrorViewModel(
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
-                when (val result = withContext(Dispatchers.IO) { graph.resetProduct() }) {
+                when (val result = withContext(io) { graph.resetProduct() }) {
                     is PrivilegedResult.Ok -> {
                         _state.update {
                             it.copy(
@@ -405,7 +410,7 @@ class MirrorViewModel(
         viewModelScope.launch {
             val key = _state.value.externalDevice?.mappingKey ?: return@launch
             val (custom, source, lost) =
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     Triple(
                         hasCustomizationsFor(key),
                         graph.profileSource(key),
@@ -425,7 +430,7 @@ class MirrorViewModel(
         _state.update { it.copy(homeAsBack = nextValue) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: Home as Back $nextValue")
                     graph.setHomeAsBackEnabled(nextValue)
                 }
@@ -443,7 +448,7 @@ class MirrorViewModel(
         _state.update { it.copy(comboHoldKillApp = nextValue) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: Select+Start closes app $nextValue")
                     graph.setComboHoldKillAppEnabled(nextValue)
                 }
@@ -466,7 +471,7 @@ class MirrorViewModel(
         }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: set TV pad mode $wantTv")
                     val action =
                         if (wantTv) {
@@ -491,7 +496,7 @@ class MirrorViewModel(
         _state.update { it.copy(busy = true, autoMirrorEnabled = nextValue) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: automatic mirror $nextValue")
                     graph.setAutoMirrorEnabled(nextValue)
                     // Stop is owned by InputMirrorSupervisorService (AutoMirrorDisabled); persist
@@ -520,7 +525,7 @@ class MirrorViewModel(
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: internal controller ${guid ?: "automatic"}")
                     graph.setManualInternalController(guid)
                 }
@@ -542,7 +547,7 @@ class MirrorViewModel(
         _state.update { it.copy(virtualMouse = nextValue) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     AppLog.i(TAG, "User: virtual mouse $nextValue")
                     graph.setVirtualMouseEnabled(nextValue)
                 }
@@ -604,11 +609,12 @@ class MirrorViewModel(
         private const val TAG = "MirrorUi"
         private const val SAVE_FAILED = "Could not save that setting. Try again."
 
-        fun factory(context: Context): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    MirrorViewModel(context.applicationContext, context.appGraph) as T
+        val factory: ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    val app = checkNotNull(this[APPLICATION_KEY])
+                    MirrorViewModel(app, app.appGraph)
+                }
             }
     }
 }
