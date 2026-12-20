@@ -266,7 +266,7 @@
     <string name="setup_wizard_allowed">Allowed</string>
     <string name="setup_wizard_not_allowed">Not Allowed</string>
     <string name="setup_wizard_turned_off">Turned Off</string>
-    <string name="controllers_pair_or_power_them_on">Pair and turn on your controllers in Bluetooth settings, then choose them below. Press a button on a controller to see which one it is.</string>
+    <string name="controllers_pair_or_power_them_on">Pair and turn on your controllers in Bluetooth settings, then assign each one to a player below. Pressing a button on a controller highlights its row.</string>
     <string name="controllers_bluetooth">Bluetooth</string>
     <string name="controllers_you_pressed_it_is_not">You pressed %1$s. It is not assigned yet. Choose it in a controller menu below.</string>
     <string name="controllers_connect_a_controller_to_your">Connect a controller to your device first…</string>
@@ -379,7 +379,7 @@
     <string name="settings_troubleshooting">Troubleshooting</string>
     <string name="help_tabs">Tabs</string>
     <string name="controllers_choose_a_controller_for_each">Choose a controller for each player.</string>
-    <string name="controllers_plays_as_the_built_in">  Plays as the built-in controller</string>
-    <string name="controllers_shows_up_in_games_as">  Shows up in games as Dock Pad %1$d</string>
+    <string name="controllers_plays_as_the_built_in">Plays as the built-in controller</string>
+    <string name="controllers_shows_up_in_emulators_as">Shows up in emulators as Dock Pad %1$d</string>
     <string name="help_start_controllers_2_3_and_4_intro">Up to three more controllers can join for multiplayer. They show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4.</string>
 </resources>
