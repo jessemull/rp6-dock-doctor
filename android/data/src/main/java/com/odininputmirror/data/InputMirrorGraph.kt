@@ -37,7 +37,8 @@ class InputMirrorGraph private constructor(
 ) {
     private val appContext = context.applicationContext
 
-    // The mirror runs entirely through the stock firmware's PServerBinder service (no root). On a
+    // The mirror runs entirely through the stock firmware's PServerBinder service, which runs
+    // commands as root without Magisk or su. On a
     // device that doesn't ship it, [isSupportedDevice] is false and the app surfaces that instead
     // of running.
     private val shell: MirrorShell =
@@ -274,7 +275,7 @@ class InputMirrorGraph private constructor(
 }
 
 /**
- * True when this device ships the PServerBinder service the mirror needs (no root).
+ * True when this device ships the PServerBinder service the mirror needs (root without Magisk or su).
  *
  * Answering costs a real transact the first time, so it goes through the shared [PServerExec] and is
  * cached from then on. It also BLOCKS, which is why nothing on the main thread should ask: the

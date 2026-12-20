@@ -2,7 +2,7 @@ package com.odininputmirror.data
 
 /**
  * Runs privileged shell commands for the mirror, implemented by [PServerShell] (the stock
- * firmware's PServerBinder service — no root required).
+ * firmware's PServerBinder service — root without Magisk or su).
  *
  * The methods are shaped around what PServer can honor: it cannot report an exit code and returns
  * only the first line of stdout, so callers must not rely on either. Use [exec] when the result is
