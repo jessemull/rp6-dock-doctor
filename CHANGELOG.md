@@ -42,10 +42,14 @@ First release of the RP6 Dock Doctor fork.
 - The supervisor's decisions are a state machine in `:domain` with unit tests, run on one coroutine scope instead of threads and a `Handler`. Its behaviour is unchanged.
 - Build toolchain: Gradle 9.9.4, AGP 9.5.3 with built-in Kotlin, Kotlin 2.5.0, Compose BOM 2026.12.00, compileSdk 37.1 (targetSdk stays 35). Shared build settings live in convention plugins under `android/build-logic/`.
 - The app ↔ daemon protocol specification moved from `docs/TECHNICAL.md` to [docs/PROTOCOL.md](docs/PROTOCOL.md).
+- Debug builds install as `com.jessemull.rp6dockdoctor.debug` ("RP6 Dock Doctor Debug"), beside a release. `scripts/device-check.sh` checks that id by default.
+- The supervisor is started by the activity, the boot and update broadcasts, and the Quick Settings tile, no longer from the application's start, where a background start was refused.
+- Backups and device-to-device transfers exclude all of the app's data.
 
 ### Fixed
 
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
 - Pack problems are no longer dropped silently: a hook with no type or a bad list entry used to vanish from its pack without a word.
 - The old favourite and priority-list settings are no longer written alongside the slots, so they cannot drift from them.
+- With two copies of the app installed, one no longer deletes the other's privileged read files or ends its daemon-start wait early, and the Select+Start hold skips both.
 - Reset no longer starts forwarding straight away on a docked handheld. RP6 Dock Doctor stays off after a reset until you turn it on.

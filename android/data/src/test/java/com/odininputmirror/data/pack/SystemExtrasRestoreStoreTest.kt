@@ -544,5 +544,8 @@ private class ScriptedShell : MirrorShell {
         return ""
     }
 
-    override fun launchDaemon(command: String): Boolean = true
+    override fun launchDaemon(
+        command: String,
+        binary: File,
+    ): Boolean = true
 }

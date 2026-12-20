@@ -41,7 +41,9 @@ Pack authoring: [docs/PACKS.md](docs/PACKS.md). Release process: [docs/RELEASING
 
 ## Device testing
 
-Many behaviours only show up on a Retroid Pocket 6 with stock `PServerBinder`. After installing a **debug** build (`adb install -r` on the APK from `assembleDebug`), run:
+Many behaviours only show up on a Retroid Pocket 6 with stock `PServerBinder`. Debug builds use the application id `com.jessemull.rp6dockdoctor.debug` and the name "RP6 Dock Doctor Debug", so they install beside a release. Each copy runs its own supervisor and daemon, and nothing stops two daemons from grabbing the same pad and hiding the same `/dev/input` nodes. Before docking, uninstall one copy or turn off its master switch. A debug build from before the suffix shares the release id; uninstall it once (`adb uninstall com.jessemull.rp6dockdoctor`) before installing a release.
+
+After installing a **debug** build (`adb install -r` on the APK from `assembleDebug`), run:
 
 ```bash
 ./scripts/device-check.sh all

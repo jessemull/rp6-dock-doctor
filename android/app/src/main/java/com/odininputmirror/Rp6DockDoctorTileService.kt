@@ -47,7 +47,8 @@ class Rp6DockDoctorTileService : TileService() {
     override fun onClick() {
         if (!toggleEnabled) return
         unlockAndRun {
-            startForegroundService(
+            startSupervisor(
+                TAG,
                 InputMirrorSupervisorIntents.supervisorIntent(this, InputMirrorSupervisorIntents.ACTION_TOGGLE_MODE),
             )
             worker?.postDelayed({ refreshTileAsync() }, 250L)

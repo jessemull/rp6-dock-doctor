@@ -130,7 +130,7 @@ class InputMirrorSupervisorService : Service() {
         ensureNotificationChannel()
         // Guarded because this is a hard crash otherwise: a foreground start the framework refuses
         // (ForegroundServiceStartNotAllowedException) throws right here, and the runCatching around
-        // startForegroundService in MainApplication is on the caller's side of the binder — it never
+        // startForegroundService in startSupervisor is on the caller's side of the binder — it never
         // sees this. Taking the process down over a notification we could not post is the worse
         // outcome of the two, since everything the supervisor does still works without it.
         runCatching { startForeground(NOTIFICATION_ID, buildNotification(supervisor.state)) }

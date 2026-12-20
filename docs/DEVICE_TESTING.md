@@ -2,7 +2,7 @@
 
 ## Automated
 
-With a debug build installed on the handheld:
+With a debug build (`com.jessemull.rp6dockdoctor.debug`) installed on the handheld:
 
 ```bash
 scripts/device-check.sh all
@@ -31,3 +31,5 @@ controller, so the script cannot do them.
 | M12 | No privileged service | Install on a handheld or ROM without `PServerBinder` (a custom ROM, or an emulator image), and if one is available, on firmware that refuses the app access. Open the app. | Without the service the dialog is titled "Unsupported Device" and mentions custom ROMs. On refusing firmware it is titled "Access Denied" and points at the compatibility list. Neither shows exception text. |
 | M13 | Diagnostics contents | Docked and forwarding with a Bluetooth pad, Settings > Share Diagnostics. | The report has the firmware build, SELinux mode, "Privileged service: Available", a heartbeat a few seconds old with a generation, the hidden node for the pad, the extras baselines, the Bluetooth bounce counters and the hook events. No Bluetooth address appears unmasked. |
 | M14 | Reboot while docked | Reboot with the dock, display and an assigned pad attached. Wait a minute, then undock. | Forwarding starts once after boot settles, with no "stalled" notification. After undock the built-in controls work and no input device stays hidden. |
+| M15 | Debug beside release | Install the release and a debug build. Turn the master switch off in the debug build, then dock with a pad. Undock, swap which copy is off, and dock again. | Only the copy that is on forwards each time, and the Select+Start hold never closes either copy. After each undock the built-in controls work and no input device stays hidden. |
+| M16 | Pad change keeps the screen | Docked, move focus to a control on Settings with the built-in pad, then connect a Bluetooth pad and switch it off again. | The app stays on Settings with focus where it was; the screen is not rebuilt. |

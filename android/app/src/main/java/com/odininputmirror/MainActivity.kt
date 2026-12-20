@@ -2,12 +2,12 @@ package com.odininputmirror
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -44,24 +44,26 @@ class MainActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
 
     private var stickY = 0f
-    private val scrollRunnable = object : Runnable {
-        override fun run() {
-            if (abs(stickY) >= STICK_DEADZONE) {
-                scrollConsumer?.invoke(stickY * SCROLL_SPEED_PX)
-                handler.postDelayed(this, SCROLL_FRAME_MS)
+    private val scrollRunnable =
+        object : Runnable {
+            override fun run() {
+                if (abs(stickY) >= STICK_DEADZONE) {
+                    scrollConsumer?.invoke(stickY * SCROLL_SPEED_PX)
+                    handler.postDelayed(this, SCROLL_FRAME_MS)
+                }
             }
         }
-    }
 
     private var hatDirection = 0
-    private val hatRepeat = object : Runnable {
-        override fun run() {
-            if (hatDirection != 0) {
-                sendDpadTap(hatDirection)
-                handler.postDelayed(this, HAT_REPEAT_MS)
+    private val hatRepeat =
+        object : Runnable {
+            override fun run() {
+                if (hatDirection != 0) {
+                    sendDpadTap(hatDirection)
+                    handler.postDelayed(this, HAT_REPEAT_MS)
+                }
             }
         }
-    }
 
     /**
      * After a pad disconnects, Android often delivers a stale button KeyUp (and axis noise) onto
@@ -71,17 +73,20 @@ class MainActivity : ComponentActivity() {
     @Volatile
     private var ignoreActivationUntilElapsed = 0L
 
-    private val inputDeviceListener = object : InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) = Unit
-        override fun onInputDeviceChanged(deviceId: Int) = Unit
-        override fun onInputDeviceRemoved(deviceId: Int) {
-            ignoreActivationUntilElapsed = SystemClock.elapsedRealtime() + INPUT_REMOVE_GUARD_MS
-            handler.removeCallbacks(hatRepeat)
-            handler.removeCallbacks(scrollRunnable)
-            hatDirection = 0
-            stickY = 0f
+    private val inputDeviceListener =
+        object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) = Unit
+
+            override fun onInputDeviceChanged(deviceId: Int) = Unit
+
+            override fun onInputDeviceRemoved(deviceId: Int) {
+                ignoreActivationUntilElapsed = SystemClock.elapsedRealtime() + INPUT_REMOVE_GUARD_MS
+                handler.removeCallbacks(hatRepeat)
+                handler.removeCallbacks(scrollRunnable)
+                hatDirection = 0
+                stickY = 0f
+            }
         }
-    }
 
     private val requestStartupPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -106,6 +111,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // A started activity may start a foreground service; Application.onCreate may not, because
+        // the process is also spawned in the background.
+        startSupervisor(TAG)
         MirrorStateStore.setUiVisible(true)
         val inputManager = getSystemService(INPUT_SERVICE) as InputManager
         inputManager.registerInputDeviceListener(inputDeviceListener, handler)
@@ -197,13 +205,14 @@ class MainActivity : ComponentActivity() {
         // Prefer the hat when it is engaged; otherwise read the left stick past its threshold.
         val x = if (abs(hatX) >= 0.5f) hatX else leftX.takeIf { abs(it) >= STICK_FOCUS_THRESHOLD } ?: 0f
         val y = if (abs(hatY) >= 0.5f) hatY else leftY.takeIf { abs(it) >= STICK_FOCUS_THRESHOLD } ?: 0f
-        val direction = when {
-            y <= -0.5f -> KeyEvent.KEYCODE_DPAD_UP
-            y >= 0.5f -> KeyEvent.KEYCODE_DPAD_DOWN
-            x <= -0.5f -> KeyEvent.KEYCODE_DPAD_LEFT
-            x >= 0.5f -> KeyEvent.KEYCODE_DPAD_RIGHT
-            else -> 0
-        }
+        val direction =
+            when {
+                y <= -0.5f -> KeyEvent.KEYCODE_DPAD_UP
+                y >= 0.5f -> KeyEvent.KEYCODE_DPAD_DOWN
+                x <= -0.5f -> KeyEvent.KEYCODE_DPAD_LEFT
+                x >= 0.5f -> KeyEvent.KEYCODE_DPAD_RIGHT
+                else -> 0
+            }
         if (direction == hatDirection) return
         handler.removeCallbacks(hatRepeat)
         hatDirection = direction
@@ -234,7 +243,6 @@ class MainActivity : ComponentActivity() {
         if (hasFocus && !suppressFocusAnchor) onWindowFocused?.invoke()
     }
 
-
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(scrollRunnable)
@@ -246,6 +254,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "MainActivity"
         private const val STICK_DEADZONE = 0.25f
+
         // Focus navigation needs a firmer push than scrolling so a resting/drifting stick can't
         // skip focus between controls; the scroll deadzone stays loose for smooth scrolling.
         private const val STICK_FOCUS_THRESHOLD = 0.6f
@@ -259,14 +268,15 @@ class MainActivity : ComponentActivity() {
         private fun isFromPad(event: KeyEvent): Boolean =
             event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_JOYSTICK)
 
-        private fun isActivationKey(keyCode: Int): Boolean = when (keyCode) {
-            KeyEvent.KEYCODE_ENTER,
-            KeyEvent.KEYCODE_DPAD_CENTER,
-            KeyEvent.KEYCODE_BUTTON_A,
-            KeyEvent.KEYCODE_BUTTON_B,
-            KeyEvent.KEYCODE_SPACE,
-            -> true
-            else -> false
-        }
+        private fun isActivationKey(keyCode: Int): Boolean =
+            when (keyCode) {
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_BUTTON_A,
+                KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_SPACE,
+                -> true
+                else -> false
+            }
     }
 }

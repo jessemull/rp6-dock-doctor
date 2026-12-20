@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class PrivilegedHookShellTest {
     @Test
@@ -63,9 +64,12 @@ class PrivilegedHookShellTest {
     }
 }
 
-private class RecordingShell(private val readResult: String = "") : MirrorShell {
+private class RecordingShell(
+    private val readResult: String = "",
+) : MirrorShell {
     val commands = mutableListOf<String>()
     override val isAvailable: Boolean = true
+
     override fun exec(command: String): Boolean {
         commands.add(command)
         return true
@@ -76,5 +80,8 @@ private class RecordingShell(private val readResult: String = "") : MirrorShell 
         return readResult
     }
 
-    override fun launchDaemon(command: String): Boolean = true
+    override fun launchDaemon(
+        command: String,
+        binary: File,
+    ): Boolean = true
 }

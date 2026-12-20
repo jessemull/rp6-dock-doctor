@@ -2,7 +2,6 @@ package com.odininputmirror.ui
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -556,12 +555,7 @@ class MirrorViewModel(
     }
 
     private fun startSupervisor() {
-        val intent = Intent(appContext, InputMirrorSupervisorService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            appContext.startForegroundService(intent)
-        } else {
-            appContext.startService(intent)
-        }
+        appContext.startForegroundService(Intent(appContext, InputMirrorSupervisorService::class.java))
     }
 
     private fun buildStatusMessage(

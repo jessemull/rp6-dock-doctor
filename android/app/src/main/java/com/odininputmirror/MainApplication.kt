@@ -3,7 +3,6 @@ package com.odininputmirror
 import android.app.Application
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import java.io.File
@@ -20,32 +19,12 @@ class MainApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // First, so the supervisor's start and everything after it is on record.
+        // First, so everything after it is on record.
         AppLog.init(File(filesDir, "logs"))
         AppLog.i(
             TAG,
             "App started: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}",
         )
-        // Started unconditionally, and the service decides. Asking here whether the device ships
-        // PServerBinder meant a BLOCKING binder transact on the main thread at process start — and on
-        // hardware that publishes the service without answering it (the Odin 2 Mini) that is a
-        // synchronous call to something dead, on the thread that draws. The supervisor makes the same
-        // check on its worker and stands itself down if there is nothing to drive.
-        startSupervisor()
-    }
-
-    private fun startSupervisor() {
-        // Application.onCreate also runs when the process is spawned in the background (e.g. for a
-        // broadcast); if that context isn't exempt from the FGS-from-background restriction the
-        // start throws — never crash the whole app over it, the next foreground entry retries.
-        runCatching {
-            val intent = Intent(this, InputMirrorSupervisorService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
-            }
-        }.onFailure { AppLog.w(TAG, "Could not start supervisor from Application.onCreate", it) }
     }
 
     private companion object {
@@ -56,3 +35,18 @@ class MainApplication : Application() {
 /** The process's [InputMirrorGraph], for the Android entry points that cannot take constructor arguments. */
 internal val Context.appGraph: InputMirrorGraph
     get() = (applicationContext as MainApplication).graph
+
+/**
+ * Starts the supervisor from an entry point that may start a foreground service: the activity, the
+ * boot and package-replaced broadcasts, or a tile tap. A process spawned in the background for
+ * anything else (another broadcast, the device-check receiver) must not, because Android refuses it
+ * with ForegroundServiceStartNotAllowedException. The service itself decides whether there is
+ * anything to supervise, so no PServer probe runs on the caller's thread.
+ */
+internal fun Context.startSupervisor(
+    tag: String,
+    intent: Intent = Intent(this, InputMirrorSupervisorService::class.java),
+): Boolean =
+    runCatching { startForegroundService(intent) }
+        .onFailure { AppLog.w(tag, "Could not start the supervisor", it) }
+        .isSuccess

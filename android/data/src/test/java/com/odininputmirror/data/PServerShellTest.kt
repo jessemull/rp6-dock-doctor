@@ -13,8 +13,10 @@ class PServerShellTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private fun testShell(pserver: PServerTransactor) =
-        PServerShell(filesDir = temp.root, pserver = pserver, readStagingDir = temp.root)
+    private fun testShell(
+        pserver: PServerTransactor,
+        appUid: Int = APP_UID,
+    ) = PServerShell(filesDir = temp.root, pserver = pserver, readStagingDir = temp.root, appUid = appUid)
 
     @Test
     fun everyCommandRunsUnderTimeout() {
@@ -23,7 +25,7 @@ class PServerShellTest {
         shell.exec("true")
         shell.readFirstLine("echo hi")
         shell.read("echo hi")
-        shell.launchDaemon("/bin/input_mirror")
+        shell.launchDaemon("/bin/input_mirror", File("/bin/input_mirror"))
         assertTrue(fake.commands.isNotEmpty())
         fake.commands.forEach { assertTrue(it, it.startsWith("/system/bin/timeout -s KILL 20 sh ")) }
     }
@@ -120,11 +122,22 @@ class PServerShellTest {
 
     @Test
     fun sweepRemovesALeftoverStagingFile() {
-        File(temp.root, "rp6dockdoctor_pserver_99.out").writeText("stale")
+        File(temp.root, "rp6dockdoctor_pserver_${APP_UID}_99.out").writeText("stale")
 
         testShell(FakeTransactor { "data" }).sweepReadStaging()
 
-        assertFalse(File(temp.root, "rp6dockdoctor_pserver_99.out").exists())
+        assertFalse(File(temp.root, "rp6dockdoctor_pserver_${APP_UID}_99.out").exists())
+    }
+
+    @Test
+    fun sweepLeavesTheOtherInstalledAppsStagingFiles() {
+        val other = File(temp.root, "rp6dockdoctor_pserver_${APP_UID + 1}_3.out").apply { writeText("in flight") }
+        val fake = FakeTransactor { "data" }
+
+        testShell(fake).sweepReadStaging()
+
+        assertTrue(other.exists())
+        assertTrue(fake.unwrapped.single().contains("rp6dockdoctor_pserver_${APP_UID}_*"))
     }
 
     @Test
@@ -132,12 +145,14 @@ class PServerShellTest {
         val fake = FakeTransactor { "" }
         val shell = testShell(fake)
 
-        assertTrue(shell.launchDaemon("nice -n -20 /data/bin/input_mirror /dev/input/event9 /dev/input/event2"))
+        val binary = File("/data/bin/input_mirror")
+        assertTrue(shell.launchDaemon("nice -n -20 /data/bin/input_mirror /dev/input/event9 /dev/input/event2", binary))
 
         val command = fake.unwrapped.single()
         assertTrue(command.contains("sh "))
         assertTrue(command.contains(" </dev/null >/dev/null 2>&1 & "))
-        assertTrue(command.contains("pidof input_mirror"))
+        assertTrue(command.contains(ownDaemonPids(binary)))
+        assertFalse(command.contains("! pidof input_mirror"))
         val script = File(temp.root, "pserver_daemon.sh")
         assertTrue(script.readText().contains("nice -n -20 /data/bin/input_mirror"))
         assertFalse(File(temp.root, "pserver_daemon.sh.tmp").exists())
@@ -166,6 +181,8 @@ class PServerShellTest {
     }
 }
 
+private const val APP_UID = 10234
+
 /**
  * Simulates PServerBinder: on success, parses the `> '<path>'` redirect out of the wrapped command
  * and writes the (simulated) command output there, exactly as the real service's shell would.
@@ -192,12 +209,12 @@ private class FakeTransactor(
             writtenPaths += path
             File(path).writeText(output(inner))
         }
-        Regex("rm -f '([^']+)'(/\\S+)?").find(command)?.let { match ->
+        Regex("rm -f '([^']+)'(/(\\S+)\\*\\S*)?").find(command)?.let { match ->
             val target = match.groupValues[1]
             val suffix = match.groupValues[2]
             if (suffix.contains('*')) {
                 File(target).listFiles()?.forEach { file ->
-                    if (file.name.startsWith("rp6dockdoctor_pserver_") && file.name.endsWith(".out")) {
+                    if (file.name.startsWith(match.groupValues[3]) && file.name.endsWith(".out")) {
                         file.delete()
                     }
                 }

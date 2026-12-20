@@ -1,6 +1,7 @@
 package com.odininputmirror.data
 
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import java.io.File
 
 /**
  * Runs privileged shell commands for the mirror, implemented by [PServerShell] (the stock
@@ -55,9 +56,13 @@ interface MirrorShell {
      * on-device). The daemon is expected to write its own pid/heartbeat files.
      *
      * Returns true when the launch was delivered (same delivery-only semantics as [exec]: whether
-     * the daemon then stayed alive is tracked separately via its pid/heartbeat files).
+     * the daemon then stayed alive is tracked separately via its pid/heartbeat files). [binary] is
+     * the executable [command] runs, so a backend can tell this app's daemon from another's.
      */
-    fun launchDaemon(command: String): Boolean
+    fun launchDaemon(
+        command: String,
+        binary: File,
+    ): Boolean
 
     /** Remove leftover PServer read-staging files. No-op on backends that do not stage. */
     fun sweepReadStaging() {}
@@ -74,5 +79,8 @@ object UnavailableShell : MirrorShell {
 
     override fun read(command: String): String = ""
 
-    override fun launchDaemon(command: String): Boolean = false
+    override fun launchDaemon(
+        command: String,
+        binary: File,
+    ): Boolean = false
 }

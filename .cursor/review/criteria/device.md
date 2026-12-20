@@ -24,7 +24,7 @@ Some steps need the owner's hands (plugging the display, turning pads on and off
 - **DEV-04** (MUST) Unplugging the display stops mirroring and every external pad is visible to Android again, with no node left hidden. Verify: `adb shell ls -l /dev/input` before and after.
 - **DEV-05** (MUST) After a reboot with one pad on and one off, both pads reconnect without opening Settings, and Bluetooth bounced at most three times. Verify: owner observation and `adb logcat -d | rg -i "BondedGamepad|bounce"`.
 - **DEV-06** (MUST) Killing the daemon mid-session (force-stopping the app) leaves no controller hidden after the next supervisor tick or app start. Verify: `adb shell ls -l /dev/input` and the hidden-state file.
-- **DEV-07** (SHOULD) Changing a live setting applies without a daemon restart: the heartbeat's generation advances. Verify: `adb shell run-as com.jessemull.rp6dockdoctor cat files/input_mirror.heartbeat`.
+- **DEV-07** (SHOULD) Changing a live setting applies without a daemon restart: the heartbeat's generation advances. Verify: `adb shell run-as com.jessemull.rp6dockdoctor.debug cat files/input_mirror.heartbeat`.
 - **DEV-08** (SHOULD) No new errors appear in logcat or the daemon log during the run. Verify: `adb logcat -d` filtered to the app, and `files/input_mirror.log`.
 - **DEV-09** (SHOULD) When GATE-11 applies, the release build installs and PServer still works after R8. Verify: install the release APK and repeat DEV-01.
 - **DEV-10** (SHOULD) Within ~20s after reboot with the dock attached and auto-mirror on, the supervisor does not auto-start mirroring while pads are still reconnecting (`BootGrace` in logcat). Verify: reboot, leave the app closed, `adb logcat -d | rg 'BootGrace|Supervisor'`.

@@ -282,8 +282,14 @@ Lint, Detekt and Kover are set once in the convention plugins in `android/build-
 - On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect
   of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
   which drops every Bluetooth device briefly.
-- Application id: `com.jessemull.rp6dockdoctor` (Kotlin package namespace remains `com.odininputmirror`
-  from the upstream fork).
+- Application id: `com.jessemull.rp6dockdoctor`, and `com.jessemull.rp6dockdoctor.debug` for debug
+  builds (Kotlin package namespace remains `com.odininputmirror` from the upstream fork). The two
+  install side by side. Paths such as the daemon binary and its files come from the running app's
+  `filesDir`, and the daemon is matched by that binary's path, so neither app stops or waits on
+  the other's daemon; PServer read staging files carry the app's uid.
+- Two installed copies with forwarding on would both grab the same external pad, write to the same
+  built-in pad and hide the same nodes. Nothing arbitrates between them, so keep only one enabled
+  (see [CONTRIBUTING.md](../CONTRIBUTING.md#device-testing)).
 
 ### Root / PServer command surface
 

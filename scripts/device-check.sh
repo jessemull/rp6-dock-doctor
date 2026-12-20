@@ -7,10 +7,11 @@
 #
 # Checks: reads, probe, update, reconcile, btflag. None of them docks, bounces Bluetooth, or
 # touches a controller. Uses $ANDROID_SERIAL when set. Needs a debug build (run-as and the
-# DeviceCheckReceiver), installed or given as [apk].
+# DeviceCheckReceiver), installed or given as [apk]. The debug build's id carries a .debug suffix;
+# set $PKG to check another id.
 set -uo pipefail
 
-PKG=com.jessemull.rp6dockdoctor
+PKG=${PKG:-com.jessemull.rp6dockdoctor.debug}
 RECEIVER=$PKG/com.odininputmirror.data.DeviceCheckReceiver
 ACTIVITY=$PKG/com.odininputmirror.MainActivity
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
