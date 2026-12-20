@@ -1,6 +1,7 @@
 package com.odininputmirror.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,50 +23,52 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.odininputmirror.R
 import com.odininputmirror.ui.profile.AnchorFocus
 import com.odininputmirror.ui.profile.FocusAnchor
 
 private data class HelpTopic(
     val id: String,
-    val label: String,
+    @param:StringRes val label: Int,
 )
 
 private data class HelpGroup(
-    val label: String,
+    @param:StringRes val label: Int,
     val topics: List<HelpTopic>,
 )
 
 private val helpGroups =
     listOf(
         HelpGroup(
-            "Start",
+            R.string.help_start,
             listOf(
-                HelpTopic("about-app", "What This App Is"),
-                HelpTopic("first-session", "First Session"),
-                HelpTopic("forwarding", "How Forwarding Works"),
+                HelpTopic("about-app", R.string.help_what_this_app_is),
+                HelpTopic("first-session", R.string.help_first_session),
+                HelpTopic("forwarding", R.string.help_how_forwarding_works),
             ),
         ),
         HelpGroup(
-            "Settings",
+            R.string.app_rail_settings,
             listOf(
-                HelpTopic("dock", "Dock Settings"),
-                HelpTopic("controllers", "Controllers"),
-                HelpTopic("gestures", "Gestures"),
-                HelpTopic("extras", "Extras"),
-                HelpTopic("emulators", "Emulators"),
-                HelpTopic("settings", "Settings"),
+                HelpTopic("dock", R.string.help_dock_settings),
+                HelpTopic("controllers", R.string.app_rail_controllers),
+                HelpTopic("gestures", R.string.app_rail_gestures),
+                HelpTopic("extras", R.string.app_rail_extras),
+                HelpTopic("emulators", R.string.app_rail_emulators),
+                HelpTopic("settings", R.string.app_rail_settings),
             ),
         ),
         HelpGroup(
-            "Use",
+            R.string.help_use,
             listOf(
-                HelpTopic("tasks", "Common Tasks"),
-                HelpTopic("problems", "If Something Is Wrong"),
-                HelpTopic("recovery", "Recovery and Uninstall"),
-                HelpTopic("support", "About and Support"),
+                HelpTopic("tasks", R.string.help_common_tasks),
+                HelpTopic("problems", R.string.help_if_something_is_wrong),
+                HelpTopic("recovery", R.string.help_recovery_and_uninstall),
+                HelpTopic("support", R.string.help_about_and_support),
             ),
         ),
     )
@@ -102,7 +105,7 @@ private fun HelpContents(
     AnchorFocus(restoreAnchor, key = restoreTopicId, enabled = restoreTopicId != null)
     HelpScrollColumn(spacing = 4.dp) {
         Text(
-            "Help",
+            stringResource(R.string.app_rail_help),
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
@@ -125,7 +128,7 @@ private fun HelpContents(
                                 .background(MaterialTheme.colorScheme.primary),
                     )
                     Text(
-                        group.label,
+                        stringResource(group.label),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -134,7 +137,7 @@ private fun HelpContents(
                 group.topics.forEach { topic ->
                     val restore = topic.id == restoreTopicId
                     HelpTopicRow(
-                        label = topic.label,
+                        label = stringResource(topic.label),
                         anchor = if (restore) restoreAnchor else null,
                         onFocused = if (restore) onRestored else null,
                     ) { onOpen(topic.id) }
@@ -160,7 +163,7 @@ private fun HelpTopicPage(
         ) {
             HelpBackArrow(onClick = onBack, anchor = backAnchor)
             Text(
-                topic.label,
+                stringResource(topic.label),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,

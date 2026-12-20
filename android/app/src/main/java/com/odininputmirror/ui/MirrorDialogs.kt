@@ -28,11 +28,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.odininputmirror.R
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.selectExternalController
@@ -56,16 +59,16 @@ internal fun UnsupportedDeviceDialog(status: PrivilegedServiceStatus) {
         ) {
             val title =
                 when (status) {
-                    PrivilegedServiceStatus.AccessDenied -> "Access Denied"
-                    PrivilegedServiceStatus.Unresponsive -> "Service Not Responding"
-                    else -> "Unsupported Device"
+                    PrivilegedServiceStatus.AccessDenied -> stringResource(R.string.mirror_access_denied)
+                    PrivilegedServiceStatus.Unresponsive -> stringResource(R.string.mirror_service_not_responding)
+                    else -> stringResource(R.string.mirror_unsupported_device)
                 }
             Text(title, color = MaterialTheme.colorScheme.error, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(12.dp))
             // "Your device doesn't have it" is plainly wrong on hardware that ships the service, so
             // each reason gets its own words.
             Text(
-                status.userMessage(),
+                status.userMessage(LocalContext.current),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
             )
@@ -90,17 +93,14 @@ internal fun SettingsTooNewDialog(
                     .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
             Text(
-                "Settings From A Newer Version",
+                stringResource(R.string.mirror_settings_from_a_newer_version),
                 color = MaterialTheme.colorScheme.error,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "A newer version of RP6 Dock Doctor saved these settings, and this version can't read them " +
-                    "safely. Forwarding and dock extras are off. Reinstall the newer version, or reset to " +
-                    "start over here: forwarding stops, dock extras are restored, and settings, controller " +
-                    "slots and mappings go back to defaults. Forwarding stays off until you turn it on.",
+                stringResource(R.string.mirror_a_newer_version_of_rp6),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
             )
@@ -116,7 +116,13 @@ internal fun SettingsTooNewDialog(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (busy) "Resetting…" else "Reset settings",
+                    if (busy) {
+                        stringResource(
+                            R.string.mirror_resetting,
+                        )
+                    } else {
+                        stringResource(R.string.mirror_reset_settings)
+                    },
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -168,7 +174,9 @@ internal fun ControllerPicker(
                         .heightIn(max = 280.dp)
                         .verticalScroll(rememberScrollState()),
             ) {
-                PickerOption(name = "Automatic (Detect)", selected = selectedGuid == null) { onSelect(null) }
+                PickerOption(name = stringResource(R.string.mirror_automatic_detect), selected = selectedGuid == null) {
+                    onSelect(null)
+                }
                 if (devices.isEmpty()) {
                     Text(
                         emptyMessage,

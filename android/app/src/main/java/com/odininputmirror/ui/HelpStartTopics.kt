@@ -3,71 +3,56 @@ package com.odininputmirror.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.odininputmirror.R
 
 @Composable
 internal fun AboutAppTopic() {
     HelpBody(
-        "RP6 Dock Doctor lets a Retroid Pocket 6 play like a console. Dock the handheld, " +
-            "turn on a controller, and play. Player 1 is forwarded onto the built-in pad, so " +
-            "games and emulators see the Retroid controller. Controllers 2, 3, and 4 become " +
-            "Dock Pads for local multiplayer.",
+        stringResource(R.string.help_start_rp6_dock_doctor_lets_a),
     )
     HelpBody(
-        "The app exists because a docked RP6 does not hand an external pad to every game " +
-            "the way a console does. Many games and emulators keep listening to the built-in " +
-            "controls. This app takes the assigned pad and replays it where those games already look.",
+        stringResource(R.string.help_start_the_app_exists_because_a),
     )
     HelpBody(
-        "RP6 Dock Doctor is a GPL-2.0 fork of Docking Enhancer by Ezequiel-CE, " +
-            "extended for the Retroid Pocket 6. It runs on the stock firmware.",
+        stringResource(R.string.help_start_rp6_dock_doctor_is_a),
     )
     HelpBody(
-        "If the TV stays black after you undock, reboot with the dock attached. " +
-            "That HDMI failure is a firmware bug.",
+        stringResource(R.string.help_start_if_the_tv_stays_black),
     )
 }
 
 @Composable
 internal fun FirstSessionTopic() {
-    HelpBody("Do these steps once. After that, dock and play.")
-    HelpStep(1, "Pair each pad in the system Bluetooth settings, or plug in a USB pad.")
-    HelpStep(2, "Open Controllers and assign Controller 1 through Controller 4.")
-    HelpStep(3, "Allow the status notification when setup asks for it.")
-    HelpStep(4, "Dock the handheld to the TV.")
-    HelpStep(5, "Confirm that Dock Status shows Forwarding as On.")
+    HelpBody(stringResource(R.string.help_start_do_these_steps_once_after))
+    HelpStep(1, stringResource(R.string.help_start_pair_each_pad_in_the))
+    HelpStep(2, stringResource(R.string.help_start_open_controllers_and_assign_controller))
+    HelpStep(3, stringResource(R.string.help_start_allow_the_status_notification_when))
+    HelpStep(4, stringResource(R.string.help_start_dock_the_handheld_to_the))
+    HelpStep(5, stringResource(R.string.help_start_confirm_that_dock_status_shows))
     HelpBody(
-        "You can reopen the guided setup later from Dock. Setup asks for the notification, " +
-            "Automatic Forwarding, and the controller slots.",
+        stringResource(R.string.help_start_you_can_reopen_the_guided),
     )
 }
 
 @Composable
 internal fun ForwardingTopic() {
     HelpBody(
-        "Automatic Forwarding starts when a display is connected and an assigned pad is present. " +
-            "The app takes that pad and replays its buttons onto the built-in controller. " +
-            "The game sees the Retroid pad.",
+        stringResource(R.string.help_start_automatic_forwarding_starts_when_a),
     )
     HelpBody(
-        "Controllers 2, 3, and 4 appear as Dock Pad 2, Dock Pad 3, and Dock Pad 4. " +
-            "Map those devices once in each emulator that you use for multiplayer.",
+        stringResource(R.string.help_start_controllers_2_3_and_4),
     )
     HelpBody(
-        "TV Controller Mode chooses the layout while the picture is on the TV. " +
-            "On uses the external pad. Off leaves the handheld buttons in control while the picture stays on the TV. " +
-            "The same choice is on the status notification and the Quick Settings tile.",
+        stringResource(R.string.help_start_tv_controller_mode_chooses_the),
     )
     HelpBody(
-        "Map each emulator once to Retroid Pocket Controller for Player 1. " +
-            "RP6 Dock Doctor forwards the pad. Emulator maps stay as you left them.",
+        stringResource(R.string.help_start_map_each_emulator_once_to),
     )
     HelpBody(
-        "If every assigned pad disconnects while you are docked, the app may turn Bluetooth off and on. " +
-            "Headphones and other pads drop for a moment. Turn off Enable RP6 Dock Doctor, " +
-            "or turn off Automatic Forwarding, to stop that.",
+        stringResource(R.string.help_start_if_every_assigned_pad_disconnects),
     )
     HelpBody(
-        "While forwarding is running, the external pad stays paired. Other apps stop seeing it as an input device. " +
-            "That is how the game keeps listening to the built-in pad.",
+        stringResource(R.string.help_start_while_forwarding_is_running_the),
     )
 }

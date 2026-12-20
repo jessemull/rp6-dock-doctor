@@ -39,10 +39,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.odininputmirror.R
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingSlot
 import com.odininputmirror.domain.model.SlotIcon
@@ -168,7 +170,13 @@ fun ControllerSetupScreen(
                         Text(profileStatus, color = MaterialTheme.dockColors.textMuted, fontSize = 13.sp, maxLines = 2)
                     }
                 }
-                if (!mapping) ProfileButton("Close", MaterialTheme.colorScheme.surface, actions.onClose)
+                if (!mapping) {
+                    ProfileButton(
+                        stringResource(R.string.controller_setup_close),
+                        MaterialTheme.colorScheme.surface,
+                        actions.onClose,
+                    )
+                }
             }
             Spacer(Modifier.height(12.dp))
 
@@ -179,7 +187,7 @@ fun ControllerSetupScreen(
                 ) {
                     if (test.slots.isEmpty()) {
                         Text(
-                            test.blocker ?: "Reading the controller…",
+                            test.blocker ?: stringResource(R.string.controller_setup_reading_the_controller),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 15.sp,
                         )
@@ -243,11 +251,27 @@ fun ControllerSetupScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ProfileButton("Map All Buttons", MaterialTheme.colorScheme.surface, actions.onMapAll)
-                    ProfileButton("Test", MaterialTheme.colorScheme.surface, { testing = true })
-                    ProfileButton("Presets", MaterialTheme.colorScheme.surface, { panel = Panel.PRESETS })
                     ProfileButton(
-                        "Reset to Defaults",
+                        stringResource(R.string.controller_setup_map_all_buttons),
+                        MaterialTheme.colorScheme.surface,
+                        actions.onMapAll,
+                    )
+                    ProfileButton(stringResource(R.string.settings_test), MaterialTheme.colorScheme.surface, {
+                        testing =
+                            true
+                    })
+                    ProfileButton(
+                        stringResource(
+                            R.string.controller_setup_presets,
+                        ),
+                        MaterialTheme.colorScheme.surface,
+                        {
+                            panel =
+                                Panel.PRESETS
+                        },
+                    )
+                    ProfileButton(
+                        stringResource(R.string.controller_setup_reset_to_defaults),
                         MaterialTheme.colorScheme.errorContainer,
                         actions.onResetToDefault,
                     )
@@ -271,12 +295,12 @@ private fun ControlList(
     onOpen: (SlotIcon) -> Unit,
 ) {
     if (test.slots.isEmpty()) {
-        PanelNote(test.blocker ?: "Reading the controller…")
+        PanelNote(test.blocker ?: stringResource(R.string.controller_setup_reading_the_controller))
         return
     }
     PanelNote(
         test.blocker ?: test.message
-            ?: "Pick a control to change it. Use test to try the controller.",
+            ?: stringResource(R.string.controller_setup_pick_a_control_to_change),
     )
     Spacer(Modifier.height(12.dp))
     val anchor = if (test.slots.any { it.icon == selected }) selected else test.slots.first().icon
@@ -286,7 +310,15 @@ private fun ControlList(
             val remapped = target != RoleTarget(slot.role)
             ControlRow(
                 slot = slot,
-                detail = if (remapped) "Acts as ${describeChoice(target)}" else null,
+                detail =
+                    if (remapped) {
+                        stringResource(
+                            R.string.controller_setup_acts_as,
+                            describeChoice(target),
+                        )
+                    } else {
+                        null
+                    },
                 onFocus = { onSelect(slot.icon) },
                 onClick = { onOpen(slot.icon) },
                 modifier = if (slot.icon == anchor) Modifier.anchoredBy(focus) else Modifier,
@@ -395,7 +427,14 @@ private fun ActionsPanel(
         Column {
             PanelTitle(slot.label)
             Text(
-                if (remapped) "Acts as ${describeChoice(target)}" else "Acts as itself",
+                if (remapped) {
+                    stringResource(
+                        R.string.controller_setup_acts_as,
+                        describeChoice(target),
+                    )
+                } else {
+                    stringResource(R.string.controller_setup_acts_as_itself)
+                },
                 color = if (remapped) MaterialTheme.dockColors.custom else MaterialTheme.dockColors.textMuted,
                 fontSize = 14.sp,
             )
@@ -408,20 +447,29 @@ private fun ActionsPanel(
                 if (!role.isStick &&
                     remap.rows.contains(role)
                 ) {
-                    add(GridButton("Change", MaterialTheme.colorScheme.background) { actions.onPickRow(role) })
+                    add(
+                        GridButton(
+                            stringResource(R.string.controller_setup_change),
+                            MaterialTheme.colorScheme.background,
+                        ) {
+                            actions.onPickRow(role)
+                        },
+                    )
                 }
                 if (remapped) {
                     add(
-                        GridButton("Reset", MaterialTheme.colorScheme.background) { actions.onClearRemap(role) },
+                        GridButton(stringResource(R.string.settings_reset), MaterialTheme.colorScheme.background) {
+                            actions.onClearRemap(role)
+                        },
                     )
                 }
-                add(GridButton("Back", MaterialTheme.colorScheme.background, onDone))
+                add(GridButton(stringResource(R.string.help_back), MaterialTheme.colorScheme.background, onDone))
             },
         focus = focus,
     )
     if (role.isStick) {
         Spacer(Modifier.height(10.dp))
-        PanelNote("Sticks swap with a preset.")
+        PanelNote(stringResource(R.string.controller_setup_sticks_swap_with_a_preset))
     }
     test.message?.let {
         Spacer(Modifier.height(10.dp))
@@ -442,16 +490,36 @@ private fun MappingPanel(
     if (blocker != null) {
         PanelNote(blocker)
         Spacer(Modifier.height(16.dp))
-        ButtonGrid(listOf(GridButton("Close", MaterialTheme.colorScheme.background, actions.onCancelMapping)), focus)
+        ButtonGrid(
+            listOf(
+                GridButton(
+                    stringResource(R.string.controller_setup_close),
+                    MaterialTheme.colorScheme.background,
+                    actions.onCancelMapping,
+                ),
+            ),
+            focus,
+        )
         return
     }
     if (step == null) {
-        PanelNote("Saving…")
+        PanelNote(stringResource(R.string.controller_setup_saving))
         return
     }
     val label = slots.firstOrNull { it.icon == step.icon }?.label ?: roleLabel(step.role)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { PanelTitle(if (wizard.single) "Map $label" else "Map All Buttons") }
+        Box(Modifier.weight(1f)) {
+            PanelTitle(
+                if (wizard.single) {
+                    stringResource(
+                        R.string.controller_setup_map,
+                        label,
+                    )
+                } else {
+                    stringResource(R.string.controller_setup_map_all_buttons)
+                },
+            )
+        }
         if (!wizard.single) {
             Text(
                 "${wizard.wizard.index + 1} / ${wizard.steps.size}",
@@ -492,7 +560,13 @@ private fun MappingPanel(
             }
             Spacer(Modifier.width(14.dp))
             Text(
-                if (wizard.settlingSkip) "Skipped. Let go…" else "Got it. Let go…",
+                if (wizard.settlingSkip) {
+                    stringResource(
+                        R.string.controller_setup_skipped_let_go,
+                    )
+                } else {
+                    stringResource(R.string.controller_setup_got_it_let_go)
+                },
                 color = MaterialTheme.dockColors.custom,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -511,9 +585,13 @@ private fun MappingPanel(
                 )
                 Text(
                     when {
-                        step.role in wizard.wizard.captured -> "Set. Next in ${wizard.secondsLeft} s"
-                        wizard.single -> "Stops in ${wizard.secondsLeft} s"
-                        else -> "Skips in ${wizard.secondsLeft} s"
+                        step.role in wizard.wizard.captured ->
+                            stringResource(
+                                R.string.controller_setup_set_next_in_s,
+                                wizard.secondsLeft,
+                            )
+                        wizard.single -> stringResource(R.string.controller_setup_stops_in_s, wizard.secondsLeft)
+                        else -> stringResource(R.string.controller_setup_skips_in_s, wizard.secondsLeft)
                     },
                     color = MaterialTheme.dockColors.textMuted,
                     fontSize = 13.sp,
@@ -528,14 +606,20 @@ private fun MappingPanel(
     Spacer(Modifier.height(16.dp))
     if (wizard.single) {
         ButtonGrid(
-            listOf(GridButton("Cancel", MaterialTheme.colorScheme.errorContainer, actions.onCancelMapping)),
+            listOf(
+                GridButton(
+                    stringResource(R.string.settings_cancel),
+                    MaterialTheme.colorScheme.errorContainer,
+                    actions.onCancelMapping,
+                ),
+            ),
             focus,
         )
     } else {
         // No buttons here: while mapping, every press on the controller is an answer, so it could
         // never reach one. The controller drives it instead, and it saves on its own at the end.
         Text(
-            "To skip, press a button you already set, or wait. Saves by itself after the last one.",
+            stringResource(R.string.controller_setup_to_skip_press_a_button),
             color = MaterialTheme.dockColors.textMuted,
             fontSize = 13.sp,
             lineHeight = 17.sp,
@@ -559,10 +643,14 @@ private fun ChoicePanel(
     // Cancel sits beside the title: below the grid it fell off the bottom of the screen.
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            PanelTitle("${roleLabel(role)} acts as")
+            PanelTitle(stringResource(R.string.controller_setup_role_acts_as, roleLabel(role)))
             Text(describeChoice(current), color = MaterialTheme.dockColors.custom, fontSize = 13.sp, maxLines = 1)
         }
-        ProfileButton("Cancel", MaterialTheme.colorScheme.background, actions.onCancelPick)
+        ProfileButton(
+            stringResource(R.string.settings_cancel),
+            MaterialTheme.colorScheme.background,
+            actions.onCancelPick,
+        )
     }
     Spacer(Modifier.height(10.dp))
     val choices =
@@ -633,22 +721,28 @@ private fun PresetsPanel(
     focus: FocusAnchor,
     onDone: () -> Unit,
 ) {
-    PanelTitle("Presets")
+    PanelTitle(stringResource(R.string.controller_setup_presets))
     Spacer(Modifier.height(4.dp))
-    PanelNote("Each one replaces your remaps.")
+    PanelNote(stringResource(R.string.controller_setup_each_one_replaces_your_remaps))
     Spacer(Modifier.height(14.dp))
     ButtonGrid(
         buttons =
             listOf(
-                GridButton("Swap A/B, X/Y", MaterialTheme.colorScheme.background) {
+                GridButton(
+                    stringResource(R.string.controller_setup_swap_a_b_x_y),
+                    MaterialTheme.colorScheme.background,
+                ) {
                     actions.onPreset(Remaps.swapFaceButtons())
                     onDone()
                 },
-                GridButton("D-Pad as Stick", MaterialTheme.colorScheme.background) {
+                GridButton(
+                    stringResource(R.string.controller_setup_d_pad_as_stick),
+                    MaterialTheme.colorScheme.background,
+                ) {
                     actions.onPreset(Remaps.dpadAsLeftStick())
                     onDone()
                 },
-                GridButton("Back", MaterialTheme.colorScheme.background, onDone),
+                GridButton(stringResource(R.string.help_back), MaterialTheme.colorScheme.background, onDone),
             ),
         focus = focus,
     )
@@ -693,7 +787,7 @@ private fun PadTestView(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                "Press L3 and R3 together to leave",
+                stringResource(R.string.controller_setup_press_l3_and_r3_together),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 15.sp,
             )
@@ -702,10 +796,14 @@ private fun PadTestView(
                 val blocker = test.blocker
                 if (blocker != null || test.slots.isEmpty()) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        PanelNote(blocker ?: "Reading the controller…")
+                        PanelNote(blocker ?: stringResource(R.string.controller_setup_reading_the_controller))
                         Spacer(Modifier.height(12.dp))
                         // Nothing lights without the mirror, so the chord can't be seen either.
-                        ProfileButton("Close", MaterialTheme.colorScheme.surface, onLeave)
+                        ProfileButton(
+                            stringResource(R.string.controller_setup_close),
+                            MaterialTheme.colorScheme.surface,
+                            onLeave,
+                        )
                     }
                 } else {
                     PadDiagram(

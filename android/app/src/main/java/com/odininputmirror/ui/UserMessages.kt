@@ -1,31 +1,29 @@
 package com.odininputmirror.ui
 
+import android.content.Context
+import com.odininputmirror.R
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 
 // Every failure the screen shows is worded here. Exception text is for the log: it names files,
 // commands and binder internals, and it changes with the firmware.
 
-internal fun PrivilegedServiceStatus.userMessage(): String =
-    when (this) {
-        PrivilegedServiceStatus.Available -> "The privileged service is working."
-        PrivilegedServiceStatus.Absent ->
-            "This firmware does not include the PServer service RP6 Dock Doctor needs. Custom ROMs " +
-                "remove it; stock Retroid firmware has it."
-        PrivilegedServiceStatus.AccessDenied ->
-            "The PServer service is on this device, but the firmware refused RP6 Dock Doctor access. A " +
-                "firmware update may have locked it down. Check the compatibility list before updating further."
-        PrivilegedServiceStatus.Unresponsive ->
-            "The PServer service is on this device but is not answering. Reboot the handheld and try again."
-    }
+internal fun PrivilegedServiceStatus.userMessage(context: Context): String =
+    context.getString(
+        when (this) {
+            PrivilegedServiceStatus.Available -> R.string.privileged_service_available
+            PrivilegedServiceStatus.Absent -> R.string.privileged_service_absent
+            PrivilegedServiceStatus.AccessDenied -> R.string.privileged_service_access_denied
+            PrivilegedServiceStatus.Unresponsive -> R.string.privileged_service_unresponsive
+        },
+    )
 
-internal fun PrivilegedError.userMessage(): String =
+internal fun PrivilegedError.userMessage(context: Context): String =
     when (this) {
-        is PrivilegedError.ServiceUnavailable -> status.userMessage()
-        is PrivilegedError.ResetBlocked ->
-            "$step could not be undone, so settings were not reset. Forwarding is off. Try again."
-        PrivilegedError.NotDelivered -> "The privileged service did not take the command. Try again."
-        is PrivilegedError.Unexpected -> "Something went wrong. Try again; the app log has the details."
+        is PrivilegedError.ServiceUnavailable -> status.userMessage(context)
+        is PrivilegedError.ResetBlocked -> context.getString(R.string.privileged_error_reset_blocked, step)
+        PrivilegedError.NotDelivered -> context.getString(R.string.privileged_error_not_delivered)
+        is PrivilegedError.Unexpected -> context.getString(R.string.privileged_error_unexpected)
     }
 
 /** A failure whose [message] was written for the user, not taken from an exception. */

@@ -9,11 +9,16 @@ android {
     sourceSets {
         test.resources.srcDirs += "$rootDir/app/src/main/assets"
     }
+
+    testFixtures {
+        enable = true
+    }
 }
 
 dependencies {
     implementation project(":domain")
     implementation project(":protocol")
+    testFixturesImplementation project(":domain")
     testImplementation libs.junit
     testImplementation testFixtures(project(":domain"))
     // Real org.json for JVM unit tests (android.jar stubs return null under returnDefaultValues).

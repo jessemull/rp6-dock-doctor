@@ -34,10 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.odininputmirror.R
 import com.odininputmirror.ui.profile.FocusAnchor
 import com.odininputmirror.ui.profile.anchoredBy
 import com.odininputmirror.ui.theme.dockColors
@@ -86,7 +88,7 @@ internal fun HelpBackArrow(
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-            contentDescription = "Back",
+            contentDescription = stringResource(R.string.help_back),
             tint = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(18.dp),
         )

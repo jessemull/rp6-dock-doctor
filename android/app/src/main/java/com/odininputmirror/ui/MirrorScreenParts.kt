@@ -30,12 +30,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.odininputmirror.R
 import com.odininputmirror.ui.theme.dockColors
 
 @Composable
@@ -155,6 +163,7 @@ internal fun SettingRow(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(14.dp)
+    val toggleState = stringResource(if (checked) R.string.toggle_on else R.string.toggle_off)
     // Always focusable so D-pad can walk greyed rows (e.g. Extras children when master is off).
     Row(
         modifier =
@@ -167,7 +176,11 @@ internal fun SettingRow(
                     width = if (focused) 2.dp else 1.dp,
                     color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
                     shape = shape,
-                ).clickable(interactionSource = interaction, indication = null) {
+                ).semantics {
+                    toggleableState = ToggleableState(checked)
+                    stateDescription = toggleState
+                    if (!enabled) disabled()
+                }.clickable(interactionSource = interaction, indication = null, role = Role.Switch) {
                     if (enabled) onCheckedChange(!checked)
                 }.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

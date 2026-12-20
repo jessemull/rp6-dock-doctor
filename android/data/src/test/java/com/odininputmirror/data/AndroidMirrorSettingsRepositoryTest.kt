@@ -1,5 +1,6 @@
 package com.odininputmirror.data
 
+import com.odininputmirror.data.fixtures.MemorySharedPreferences
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PadMode

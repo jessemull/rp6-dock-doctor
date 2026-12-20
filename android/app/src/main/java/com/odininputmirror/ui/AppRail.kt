@@ -1,5 +1,6 @@
 package com.odininputmirror.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,6 +47,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -56,16 +62,16 @@ import com.odininputmirror.R
 import com.odininputmirror.ui.theme.dockColors
 
 enum class RailTab(
-    val label: String,
+    @param:StringRes val label: Int,
     val icon: ImageVector,
 ) {
-    Dock("Dock", Icons.Outlined.Monitor),
-    Gestures("Gestures", Icons.Outlined.Gesture),
-    Controllers("Controllers", Icons.Outlined.SportsEsports),
-    Extras("Extras", Icons.Outlined.Tune),
-    Emulators("Emulators", Icons.Outlined.VideogameAsset),
-    Settings("Settings", Icons.Outlined.Settings),
-    Help("Help", Icons.AutoMirrored.Outlined.HelpOutline),
+    Dock(R.string.app_rail_dock, Icons.Outlined.Monitor),
+    Gestures(R.string.app_rail_gestures, Icons.Outlined.Gesture),
+    Controllers(R.string.app_rail_controllers, Icons.Outlined.SportsEsports),
+    Extras(R.string.app_rail_extras, Icons.Outlined.Tune),
+    Emulators(R.string.app_rail_emulators, Icons.Outlined.VideogameAsset),
+    Settings(R.string.app_rail_settings, Icons.Outlined.Settings),
+    Help(R.string.app_rail_help, Icons.AutoMirrored.Outlined.HelpOutline),
 }
 
 @Composable
@@ -98,7 +104,7 @@ internal fun LeftRail(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "RP6 DOCK\nDOCTOR",
+                stringResource(R.string.app_rail_rp6_dock_ndoctor),
                 color = MaterialTheme.colorScheme.onSurface,
                 style =
                     TextStyle(
@@ -167,7 +173,8 @@ internal fun LeftRail(
                                     focused -> MaterialTheme.dockColors.focusBg
                                     else -> MaterialTheme.colorScheme.surface
                                 },
-                            ).clickable(interactionSource = interaction, indication = null) {
+                            ).semantics { this.selected = active }
+                            .clickable(interactionSource = interaction, indication = null, role = Role.Tab) {
                                 onSelect(tab)
                                 requester?.let { runCatching { it.requestFocus() } }
                             },
@@ -203,7 +210,7 @@ internal fun LeftRail(
                                 .size(20.dp),
                     )
                     Text(
-                        tab.label,
+                        stringResource(tab.label),
                         color = tabColor,
                         fontSize = 15.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
@@ -259,6 +266,7 @@ internal fun FixedToggle(
                 .background(if (enabled) track else track.copy(alpha = 0.4f))
                 // Decorative only: the SettingRow owns focus so D-pad Down walks rows, not the thumb.
                 .focusProperties { canFocus = false }
+                .clearAndSetSemantics {}
                 .clickable(
                     enabled = enabled,
                     indication = null,

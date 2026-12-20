@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,6 +60,7 @@ internal fun SettingsPane(
     val state by settingsViewModel.state.collectAsStateWithLifecycle()
     val dockPad = state.dockPad
     val context = LocalContext.current
+    val notificationSettingsFailed = stringResource(R.string.settings_could_not_open_notification_settings)
 
     var notifications by remember { mutableStateOf<AppNotificationState?>(null) }
     var notificationRead by remember { mutableIntStateOf(0) }
@@ -97,41 +100,52 @@ internal fun SettingsPane(
     val notifAllowed = notifications == AppNotificationState.Allowed
 
     PaneColumn {
-        SectionHeader("Controls", "Mapping and built-in controller detection.")
+        SectionHeader(
+            stringResource(R.string.settings_controls),
+            stringResource(R.string.settings_mapping_and_built_in_controller),
+        )
         ActionRow(
-            title = "Map Controls",
+            title = stringResource(R.string.settings_map_controls),
             description =
                 if (canMap) {
-                    "Change button mapping for the assigned controller."
+                    stringResource(R.string.settings_change_button_mapping_for_the)
                 } else {
-                    "Please assign a controller first using the Controllers tab."
+                    stringResource(R.string.settings_please_assign_a_controller_first)
                 },
         ) {
-            RowAction("Set Up", onClick = onOpenMapping, enabled = canMap, accent = true)
+            RowAction(
+                stringResource(R.string.settings_set_up),
+                onClick = onOpenMapping,
+                enabled = canMap,
+                accent = true,
+            )
         }
         ActionRow(
-            title = "Built-In Controller",
+            title = stringResource(R.string.settings_built_in_controller),
             description =
                 if (mirror.autoMirrorEnabled) {
-                    "Turn off automatic forwarding on the dock tab first."
+                    stringResource(R.string.settings_turn_off_automatic_forwarding_on)
                 } else {
-                    "Choose this handheld's default controller if the wrong one was detected."
+                    stringResource(R.string.settings_choose_this_handheld_s_default)
                 },
         ) {
-            RowAction("Choose", onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
+            RowAction(stringResource(R.string.settings_choose), onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
         }
 
-        SectionHeader("Rumble", "Vibration while the assigned controller is forwarded.")
+        SectionHeader(
+            stringResource(R.string.settings_rumble),
+            stringResource(R.string.settings_vibration_while_the_assigned_controller),
+        )
         SettingRow(
-            title = "Forward Rumble",
-            description = "Send vibration to the external controller while forwarding.",
+            title = stringResource(R.string.settings_forward_rumble),
+            description = stringResource(R.string.settings_send_vibration_to_the_external),
             checked = dockPad.rumbleEnabled,
             enabled = dockPad.masterEnabled,
             onCheckedChange = settingsViewModel::setRumbleEnabled,
         )
         NumberValueRow(
-            title = "Strength (%)",
-            description = "How hard the pulse is.",
+            title = stringResource(R.string.settings_strength),
+            description = stringResource(R.string.settings_how_hard_the_pulse_is),
             value = dockPad.rumbleStrength.toLong(),
             disabled = !dockPad.masterEnabled,
             onChange = { settingsViewModel.setRumbleStrength(it.toInt().coerceIn(0, 100)) },
@@ -139,25 +153,30 @@ internal fun SettingsPane(
             maxValue = 100L,
         )
         ActionRow(
-            title = "Test Rumble",
+            title = stringResource(R.string.settings_test_rumble),
             description =
                 if (canTestRumble) {
-                    "Send a short pulse to the source controller."
+                    stringResource(R.string.settings_send_a_short_pulse_to)
                 } else if (!rumblePrefOn) {
-                    "Turn on forward rumble first."
+                    stringResource(R.string.settings_turn_on_forward_rumble_first)
                 } else if (!mirror.enabled) {
-                    "Works while forwarding is running."
+                    stringResource(R.string.settings_works_while_forwarding_is_running)
                 } else {
-                    "Turn on RP6 Dock Doctor first."
+                    stringResource(R.string.settings_turn_on_rp6_dock_doctor)
                 },
         ) {
-            RowAction("Test", onClick = { settingsViewModel.testRumble() }, enabled = canTestRumble, accent = true)
+            RowAction(stringResource(R.string.settings_test), onClick = {
+                settingsViewModel.testRumble()
+            }, enabled = canTestRumble, accent = true)
         }
 
-        SectionHeader("Notifications", "Keeps the supervisor alive in the background.")
+        SectionHeader(
+            stringResource(R.string.settings_notifications),
+            stringResource(R.string.settings_keeps_the_supervisor_alive_in),
+        )
         SettingRow(
-            title = "Status Notification",
-            description = "Allow the status notification, or change it in system settings.",
+            title = stringResource(R.string.settings_status_notification),
+            description = stringResource(R.string.settings_allow_the_status_notification_or),
             checked = notifAllowed,
             enabled = notifications != null,
             onCheckedChange = {
@@ -168,21 +187,22 @@ internal fun SettingsPane(
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
                     if (!openAppNotificationSettings(context, "SettingsPane")) {
-                        settingsViewModel.noteFailure(
-                            "Could not open notification settings. Open the system settings app and allow notifications for RP6 Dock Doctor.",
-                        )
+                        settingsViewModel.noteFailure(notificationSettingsFailed)
                     }
                 }
             },
         )
 
-        SectionHeader("Help", "Export logs if something breaks.")
+        SectionHeader(
+            stringResource(R.string.app_rail_help),
+            stringResource(R.string.settings_export_logs_if_something_breaks),
+        )
         ActionRow(
-            title = "Share Diagnostics",
-            description = "Package a report to attach when you ask for help.",
+            title = stringResource(R.string.settings_share_diagnostics),
+            description = stringResource(R.string.settings_package_a_report_to_attach),
         ) {
             RowAction(
-                "Share",
+                stringResource(R.string.settings_share),
                 onClick = {
                     helpAction = "share"
                     settingsViewModel.prepareShare { uri -> shareSettingsReport(context, uri) }
@@ -194,11 +214,11 @@ internal fun SettingsPane(
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ActionRow(
-                title = "Save Diagnostics",
-                description = "Save the report under downloads.",
+                title = stringResource(R.string.settings_save_diagnostics),
+                description = stringResource(R.string.settings_save_the_report_under_downloads),
             ) {
                 RowAction(
-                    "Save",
+                    stringResource(R.string.settings_save),
                     onClick = {
                         helpAction = "save"
                         settingsViewModel.saveToDownloads()
@@ -209,11 +229,11 @@ internal fun SettingsPane(
             }
         }
         ActionRow(
-            title = "Clear Logs",
-            description = "Empty the log before reproducing a bug.",
+            title = stringResource(R.string.settings_clear_logs),
+            description = stringResource(R.string.settings_empty_the_log_before_reproducing),
         ) {
             RowAction(
-                "Clear",
+                stringResource(R.string.settings_clear),
                 onClick = {
                     helpAction = "clear"
                     settingsViewModel.clearLogs()
@@ -224,26 +244,28 @@ internal fun SettingsPane(
             )
         }
 
-        SectionHeader("Maintenance", "Undo system changes, or return to first-run defaults.")
+        SectionHeader(
+            stringResource(R.string.settings_maintenance),
+            stringResource(R.string.settings_undo_system_changes_or_return),
+        )
         ActionRow(
-            title = "Restore Stock",
-            description = "Turn off and undo every system change. Do this before uninstalling.",
+            title = stringResource(R.string.settings_restore_stock),
+            description = stringResource(R.string.settings_turn_off_and_undo_every),
         ) {
             RowAction(
-                "Restore",
+                stringResource(R.string.settings_restore),
                 onClick = { confirmRestore = true },
                 enabled = !state.working,
                 loading = state.working && helpAction == "restore",
             )
         }
         ActionRow(
-            title = "Reset RP6 Dock Doctor",
+            title = stringResource(R.string.settings_reset_rp6_dock_doctor),
             description =
-                "Restore stock, then clear settings, controller slots, mappings, and the Bluetooth pad list. " +
-                    "Forwarding stays off.",
+                stringResource(R.string.settings_restore_stock_then_clear_settings),
         ) {
             RowAction(
-                "Reset",
+                stringResource(R.string.settings_reset),
                 onClick = { confirmReset = true },
                 danger = true,
                 enabled = !state.working,
@@ -254,15 +276,17 @@ internal fun SettingsPane(
 
     if (confirmRestore) {
         SettingsDialog(
-            title = "Restore stock?",
+            title = stringResource(R.string.settings_restore_stock_confirm_title),
             body =
-                "This turns RP6 Dock Doctor off, stops forwarding, brings back hidden controllers, " +
-                    "and writes back dock extras. Your settings stay. Turn it back on from the dock tab.",
+                stringResource(R.string.settings_this_turns_rp6_dock_doctor),
             onDismiss = { if (!state.working) confirmRestore = false },
         ) {
-            SettingsButton("Cancel", MaterialTheme.colorScheme.surface, onClick = { confirmRestore = false })
+            SettingsButton(stringResource(R.string.settings_cancel), MaterialTheme.colorScheme.surface, onClick = {
+                confirmRestore =
+                    false
+            })
             SettingsButton(
-                "Restore",
+                stringResource(R.string.settings_restore),
                 MaterialTheme.colorScheme.errorContainer,
                 onClick = {
                     helpAction = "restore"
@@ -274,29 +298,45 @@ internal fun SettingsPane(
     }
 
     state.restoreReport?.let { report ->
+        val stepDone = stringResource(R.string.settings_restore_step_done)
+        val stepFailed = stringResource(R.string.settings_restore_step_failed)
+        val runAgain = stringResource(R.string.settings_restore_run_again)
         SettingsDialog(
-            title = if (report.ok) "Stock restored" else "Restore stock did not finish",
+            title =
+                if (report.ok) {
+                    stringResource(
+                        R.string.settings_stock_restored,
+                    )
+                } else {
+                    stringResource(R.string.settings_restore_stock_did_not_finish)
+                },
             body =
                 report.steps.joinToString("\n") { step ->
-                    "${if (step.ok) "Done" else "Failed"} · ${step.name}: ${step.detail}"
-                } + if (report.ok) "" else "\n\nRun it again, or see Recovery in Help for manual steps.",
+                    (if (step.ok) stepDone else stepFailed).format(step.name, step.detail)
+                } + if (report.ok) "" else "\n\n$runAgain",
             onDismiss = settingsViewModel::dismissRestoreReport,
         ) {
-            SettingsButton("Done", MaterialTheme.colorScheme.surface, onClick = settingsViewModel::dismissRestoreReport)
+            SettingsButton(
+                stringResource(R.string.settings_done),
+                MaterialTheme.colorScheme.surface,
+                onClick = settingsViewModel::dismissRestoreReport,
+            )
         }
     }
 
     if (confirmReset) {
         SettingsDialog(
-            title = "Reset RP6 Dock Doctor?",
+            title = stringResource(R.string.settings_reset_confirm_title),
             body =
-                "This restores stock, then restores defaults and clears controller slots and mappings. " +
-                    "Forwarding stays off until you turn on Enable RP6 Dock Doctor in Dock.",
+                stringResource(R.string.settings_this_restores_stock_then_restores),
             onDismiss = { if (!state.working) confirmReset = false },
         ) {
-            SettingsButton("Cancel", MaterialTheme.colorScheme.surface, onClick = { confirmReset = false })
+            SettingsButton(stringResource(R.string.settings_cancel), MaterialTheme.colorScheme.surface, onClick = {
+                confirmReset =
+                    false
+            })
             SettingsButton(
-                "Reset",
+                stringResource(R.string.settings_reset),
                 MaterialTheme.colorScheme.errorContainer,
                 onClick = {
                     helpAction = "reset"
@@ -355,12 +395,13 @@ private fun shareSettingsReport(
         Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "RP6 Dock Doctor diagnostics")
+            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.settings_diagnostics_subject))
             clipData = ClipData.newRawUri("", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-    return runCatching { context.startActivity(Intent.createChooser(send, "Share Diagnostics")) }
-        .onFailure { AppLog.w(SETTINGS_PANE_TAG, "Could not open the share sheet", it) }
+    return runCatching {
+        context.startActivity(Intent.createChooser(send, context.getString(R.string.settings_share_diagnostics)))
+    }.onFailure { AppLog.w(SETTINGS_PANE_TAG, "Could not open the share sheet", it) }
         .isSuccess
 }
 
