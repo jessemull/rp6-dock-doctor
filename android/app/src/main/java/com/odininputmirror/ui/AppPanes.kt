@@ -174,24 +174,24 @@ internal fun GesturesPane(
     onVirtualMouse: (Boolean) -> Unit,
 ) {
     PaneColumn {
-        SectionHeader("Gestures", "Shortcuts on the forwarded controller while forwarding is running.")
+        SectionHeader("Gestures", "Button shortcuts on your external controller while docked.")
         SettingRow(
             title = "Home As Back",
-            description = "External home is used as a back button.",
+            description = "Press Home on your external controller to go back.",
             checked = mirror.homeAsBack,
             enabled = !mirror.busy,
             onCheckedChange = onHomeAsBack,
         )
         SettingRow(
             title = "Select + Start Exit",
-            description = "Hold select and start for 3 seconds to close an app.",
+            description = "Hold Select and Start for 3 seconds to close an app.",
             checked = mirror.comboHoldKillApp,
             enabled = !mirror.busy,
             onCheckedChange = onComboKill,
         )
         SettingRow(
             title = "Virtual Mouse",
-            description = "Select + R3 toggles cursor mode. Use the joystick to navigate and A/B to click.",
+            description = "Press Select + R3 to turn the left stick into a mouse. A clicks, B right-clicks, R1 opens notifications.",
             checked = mirror.virtualMouse,
             enabled = !mirror.busy,
             onCheckedChange = onVirtualMouse,
