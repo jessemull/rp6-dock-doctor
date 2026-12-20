@@ -57,7 +57,7 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 # App
 ./android/gradlew -p android :app:assembleDebug
 adb install -r ./android/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.jessemull.rp6dockdoctor/com.odininputmirror.MainActivity
+adb shell am start -n com.jessemull.rp6dockdoctor.debug/com.odininputmirror.MainActivity
 
 # Native daemon (only when android/app/src/main/native/*.c changes)
 ./scripts/build-input-mirror.sh

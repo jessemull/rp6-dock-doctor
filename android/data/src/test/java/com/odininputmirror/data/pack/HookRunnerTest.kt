@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 
 class HookRunnerTest {
     private val shell = RecordingHookShell()
@@ -151,5 +152,8 @@ private class RecordingHookShell : com.odininputmirror.data.MirrorShell {
 
     override fun read(command: String): String = ""
 
-    override fun launchDaemon(command: String): Boolean = true
+    override fun launchDaemon(
+        command: String,
+        binary: File,
+    ): Boolean = true
 }

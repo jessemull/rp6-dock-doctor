@@ -20,13 +20,11 @@ internal fun readAppNotificationState(context: Context): AppNotificationState {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     if (!granted) return AppNotificationState.NotGranted
     if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return AppNotificationState.TurnedOff
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val channel =
-            context
-                .getSystemService(NotificationManager::class.java)
-                ?.getNotificationChannel(InputMirrorSupervisorService.NOTIFICATION_CHANNEL_ID)
-        if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return AppNotificationState.TurnedOff
-    }
+    val channel =
+        context
+            .getSystemService(NotificationManager::class.java)
+            ?.getNotificationChannel(InputMirrorSupervisorService.NOTIFICATION_CHANNEL_ID)
+    if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return AppNotificationState.TurnedOff
     return AppNotificationState.Allowed
 }
 

@@ -68,6 +68,9 @@ android {
 
     buildTypes {
         debug {
+            // Installs beside the release app. Each runs its own supervisor and daemon; see
+            // CONTRIBUTING.md before keeping both enabled on a handheld.
+            applicationIdSuffix = ".debug"
             // `-PforceDock=true` builds a debug APK that behaves as docked, for development
             // installs on a handheld with no display attached. Off unless asked, so the file never
             // has to be edited (and reverted) to get one.
@@ -84,7 +87,7 @@ android {
             }
             minifyEnabled = true
             shrinkResources = true
-            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
         }
     }
 }

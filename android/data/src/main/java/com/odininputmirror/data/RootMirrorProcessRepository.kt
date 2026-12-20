@@ -128,7 +128,7 @@ internal class RootMirrorProcessRepository(
         ) {
             AppLog.w("RootMirrorProcess", "Could not clear previous pid/heartbeat before launch")
         }
-        if (!shell.launchDaemon(launch)) {
+        if (!shell.launchDaemon(launch, binary)) {
             throw IllegalStateException("PServer could not deliver the mirror launch command")
         }
     }

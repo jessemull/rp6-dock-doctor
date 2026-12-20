@@ -696,7 +696,10 @@ private class RecordingShell : MirrorShell {
         return readResult(command)
     }
 
-    override fun launchDaemon(command: String): Boolean {
+    override fun launchDaemon(
+        command: String,
+        binary: File,
+    ): Boolean {
         launchedDaemons += command
         return deliver
     }
