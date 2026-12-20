@@ -155,7 +155,7 @@ internal fun DockPane(
         SettingRow(
             title = "Use Built-In Controller While Docked",
             description = "Play on the TV with the Retroid's own buttons and sticks instead of your external " +
-                "controller. Also on the notification and Quick Settings tile.",
+                "controller. Also on the notification and in Quick Settings.",
             checked = !preferTv,
             enabled = dockPad.masterEnabled && !mirror.busy,
             onCheckedChange = { wantBuiltIn ->

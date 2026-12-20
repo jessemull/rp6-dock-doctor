@@ -224,68 +224,65 @@ private fun HelpScrollColumn(
 @Composable
 private fun AboutAppTopic() {
     HelpBody(
-        "RP6 Dock Doctor lets a Retroid Pocket 6 play like a console. Dock the handheld, " +
-            "turn on a controller, and play. Player 1 is forwarded onto the built-in pad, so " +
-            "games and emulators see the Retroid controller. Controllers 2, 3, and 4 become " +
-            "Dock Pads for local multiplayer.",
+        "Dock your Retroid Pocket 6, pick up a Bluetooth or USB controller, and play on the TV " +
+            "without remapping anything.",
     )
     HelpBody(
-        "The app exists because a docked RP6 does not hand an external pad to every game " +
-            "the way a console does. Many games and emulators keep listening to the built-in " +
-            "controls. This app takes the assigned pad and replays it where those games already look.",
+        "Without Dock Doctor, many games and emulators ignore an external controller and keep listening " +
+            "to the Retroid's own buttons. Dock Doctor makes your controller act as the Retroid's built-in " +
+            "controller, so your games already know it.",
     )
     HelpBody(
-        "RP6 Dock Doctor is a GPL-2.0 fork of Docking Enhancer by Ezequiel-CE, " +
-            "extended for the Retroid Pocket 6. It runs on the stock firmware.",
+        "Up to three more controllers can join for multiplayer. They show up in your emulator's controller " +
+            "settings as Dock Pad 2, 3, and 4.",
     )
     HelpBody(
-        "If the TV stays black after you undock, reboot with the dock attached. " +
-            "That HDMI failure is a firmware bug.",
+        "Dock Doctor is free, open-source software (GPL-2.0), based on Docking Enhancer by Ezequiel-CE. " +
+            "It works on the stock Retroid firmware with no rooting.",
     )
 }
 
 @Composable
 private fun FirstSessionTopic() {
-    HelpBody("Do these steps once. After that, dock and play.")
-    HelpStep(1, "Pair each pad in the system Bluetooth settings, or plug in a USB pad.")
-    HelpStep(2, "Open Controllers and assign Controller 1 through Controller 4.")
-    HelpStep(3, "Allow the status notification when setup asks for it.")
-    HelpStep(4, "Dock the handheld to the TV.")
-    HelpStep(5, "Confirm that Dock Status shows Forwarding as On.")
-    HelpBody(
-        "You can reopen the guided setup later from Dock. Setup asks for the notification, " +
-            "Automatic Forwarding, and the controller slots.",
-    )
+    HelpBody("You only need to do this once. After that, just dock and play.")
+    HelpStep(1, "Pair your controllers in Bluetooth settings, or plug in a USB controller.")
+    HelpStep(2, "On the Controllers tab, choose a controller for each player.")
+    HelpStep(3, "Allow the notification when the app asks.")
+    HelpStep(4, "Dock your Retroid.")
+    HelpStep(5, "On the Dock tab, check that Forwarding says On.")
+    HelpBody("To run guided setup again, open the Dock tab and choose Setup.")
 }
 
 @Composable
 private fun ForwardingTopic() {
     HelpBody(
-        "Automatic Forwarding starts when a display is connected and an assigned pad is present. " +
-            "The app takes that pad and replays its buttons onto the built-in controller. " +
-            "The game sees the Retroid pad.",
+        "When you dock with Controller 1 connected, Dock Doctor sends its buttons and sticks to the " +
+            "Retroid's built-in controller. Games think you're using the Retroid's own controls.",
     )
     HelpBody(
-        "Controllers 2, 3, and 4 appear as Dock Pad 2, Dock Pad 3, and Dock Pad 4. " +
-            "Map those devices once in each emulator that you use for multiplayer.",
+        "In each emulator, set Player 1 to Retroid Pocket Controller if it isn't already. " +
+            "You don't need to change anything else.",
     )
     HelpBody(
-        "Use Built-In Controller While Docked keeps the picture on the TV but lets you play with the Retroid's own " +
-            "buttons and sticks instead of your external controller. " +
-            "The same switch is on the status notification and the Quick Settings tile.",
+        "Controllers 2–4 show up in your emulator's controller settings as Dock Pad 2, 3, and 4. " +
+            "Set them once as players 2–4 in each emulator you use for multiplayer. " +
+            "They only appear while you're docked with those controllers connected.",
     )
     HelpBody(
-        "Map each emulator once to Retroid Pocket Controller for Player 1. " +
-            "RP6 Dock Doctor forwards the pad. Emulator maps stay as you left them.",
+        "While forwarding is on, other apps can't see your external controller directly. " +
+            "It stays paired, but only Dock Doctor reads it.",
     )
     HelpBody(
-        "If every assigned pad disconnects while you are docked, the app may turn Bluetooth off and on. " +
-            "Headphones and other pads drop for a moment. Turn off Enable RP6 Dock Doctor, " +
-            "or turn off Automatic Forwarding, to stop that.",
+        "To play with the Retroid's own buttons while docked, turn on Use Built-In Controller While Docked " +
+            "on the Dock tab. While docked, you can also switch from the notification, or from the " +
+            "RP6 Dock Doctor button in Quick Settings, the panel you get when you swipe down from the top " +
+            "of the screen. To add that button, swipe down, tap the pencil icon, and drag RP6 Dock Doctor " +
+            "into your buttons.",
     )
     HelpBody(
-        "While forwarding is running, the external pad stays paired. Other apps stop seeing it as an input device. " +
-            "That is how the game keeps listening to the built-in pad.",
+        "If your controllers disconnect while you're docked, Dock Doctor may restart Bluetooth to reconnect " +
+            "them. Headphones and other Bluetooth devices drop for a moment. To stop this, turn off " +
+            "Automatic Forwarding on the Dock tab.",
     )
 }
 
