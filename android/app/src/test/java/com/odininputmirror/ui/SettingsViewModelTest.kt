@@ -1,10 +1,11 @@
 package com.odininputmirror.ui
 
 import android.content.Context
-import com.odininputmirror.data.RestoreStock
+import com.odininputmirror.data.pack.RumbleBridge
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import com.odininputmirror.domain.usecase.RestoreStock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -56,8 +57,8 @@ class SettingsViewModelTest {
         val vm =
             SettingsViewModel(
                 appContext = context,
-                testHooks =
-                    SettingsViewModel.TestHooks(
+                deps =
+                    SettingsDependencies(
                         settingsRepository = settings,
                         buildReport = { report },
                         clearLogs = onClear,
@@ -66,6 +67,7 @@ class SettingsViewModelTest {
                         restoreStock = onRestore,
                         loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
                         diagnosticsCacheDir = cacheDir,
+                        testRumble = { RumbleBridge.Result.NotRunning },
                         ioDispatcher = dispatcher,
                     ),
             )

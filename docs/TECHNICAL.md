@@ -15,6 +15,11 @@ Android multi-module project under `android/`:
 
 Dependency direction is `app -> data -> domain`.
 
+`MainApplication` owns the one `InputMirrorGraph` for the process. The service, the tile and the
+view-model factories take it from there and pass it through constructors; composables never touch
+it. Restore stock, Reset and the daemon lock they share with the supervisor tick are use cases in
+`domain/usecase`.
+
 The rail rewrite left large Compose files: `AppPanes.kt`, `ControllersScreen.kt`, and
 `SetupWizardScreen.kt`. Slot labels and Controllers name backfill live in pure helpers so they
 can be tested on the JVM.

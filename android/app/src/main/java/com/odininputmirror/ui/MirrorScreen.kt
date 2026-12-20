@@ -16,7 +16,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -35,10 +34,7 @@ import com.odininputmirror.domain.profile.describeProfileSource
 import com.odininputmirror.ui.profile.ControllerSetupActions
 import com.odininputmirror.ui.profile.ControllerSetupScreen
 import com.odininputmirror.ui.theme.Palette
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal fun Context.findMainActivity(): MainActivity? {
     var current: Context? = this
@@ -67,15 +63,12 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
 
     var wizardOpen by rememberSaveable { mutableStateOf(false) }
     var wizardPromptChecked by rememberSaveable { mutableStateOf(false) }
-    var setupCompleted by remember { mutableStateOf<Boolean?>(null) }
-    var setupSaveError by remember { mutableStateOf<String?>(null) }
     var builtInPickerOpen by remember { mutableStateOf(false) }
     var screenHasFocus by remember { mutableStateOf(false) }
     val tabFocus =
         remember {
             RailTab.entries.associateWith { FocusRequester() }
         }
-    val appContext = LocalContext.current.applicationContext
     val context = LocalContext.current
 
     val settingsViewModel: SettingsViewModel =
@@ -84,49 +77,13 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
 
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory(LocalContext.current))
-    val setupScope = rememberCoroutineScope()
 
-    fun markSetupDone() {
-        setupScope.launch(Dispatchers.IO) {
-            val graph =
-                com.odininputmirror.data.InputMirrorGraph.of(
-                    appContext,
-                    forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
-                )
-            val saved = runCatching { graph.settingsRepository.setSetupCompleted(true) }
-            withContext(Dispatchers.Main) {
-                saved
-                    .onSuccess {
-                        setupSaveError = null
-                        setupCompleted = true
-                        wizardOpen = false
-                    }.onFailure { error ->
-                        com.odininputmirror.data.AppLog
-                            .w("MirrorScreen", "Could not save setup completion", error)
-                        setupSaveError = "Could not save setup. Try Done again."
-                    }
-            }
-        }
+    val setupCompleted = state.setupCompleted
+    LaunchedEffect(setupCompleted) {
+        if (setupCompleted == null || wizardPromptChecked) return@LaunchedEffect
+        wizardPromptChecked = true
+        if (!setupCompleted) wizardOpen = true
     }
-
-    LaunchedEffect(Unit) {
-        if (setupCompleted != null) return@LaunchedEffect
-        val graph =
-            com.odininputmirror.data.InputMirrorGraph.of(
-                appContext,
-                forceDockMode = com.odininputmirror.BuildConfig.FORCE_DOCK_MODE_FOR_DEV,
-            )
-        val completed =
-            withContext(Dispatchers.IO) {
-                graph.settingsRepository.getSettings().setupCompleted
-            }
-        setupCompleted = completed
-        if (!wizardPromptChecked) {
-            wizardPromptChecked = true
-            if (!completed) wizardOpen = true
-        }
-    }
-
     if (setupCompleted == null) {
         if (state.unsupported) {
             UnsupportedDeviceDialog(serviceUnresponsive = state.serviceUnresponsive)
@@ -144,12 +101,10 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             busy = state.busy,
             onAutoMirrorChange = viewModel::toggleAutoMirrorEnabled,
             controllersViewModel = controllersViewModel,
-            onFinished = { markSetupDone() },
-            onSkip = { markSetupDone() },
+            onFinished = { viewModel.markSetupDone { wizardOpen = false } },
+            onSkip = { viewModel.markSetupDone { wizardOpen = false } },
         )
-        if (setupSaveError != null) {
-            androidx.compose.material3.Text(setupSaveError!!)
-        }
+        state.setupSaveError?.let { androidx.compose.material3.Text(it) }
         if (state.unsupported) {
             UnsupportedDeviceDialog(serviceUnresponsive = state.serviceUnresponsive)
         }

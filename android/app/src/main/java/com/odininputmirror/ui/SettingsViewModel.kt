@@ -2,6 +2,7 @@ package com.odininputmirror.ui
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -13,13 +14,17 @@ import androidx.lifecycle.viewModelScope
 import com.odininputmirror.BuildConfig
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
-import com.odininputmirror.data.RestoreStock
+import com.odininputmirror.data.pack.HookEventLog
 import com.odininputmirror.data.pack.RumbleBridge
 import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.data.pack.installedEmulatorPacks
+import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.pack.SystemExtraPack
+import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import com.odininputmirror.domain.usecase.RestoreStock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +52,7 @@ data class DockPadSettingsUiState(
     val rumbleStrength: Int = 100,
     val hookPackageNames: Set<String> = emptySet(),
     val installedEmulators: List<EmulatorHookRow> = emptyList(),
-    val padMode: String? = null,
+    val padMode: PadMode? = null,
     val slotSummary: List<String> = emptyList(),
     val hookEventLog: List<String> = emptyList(),
     val busy: Boolean = false,
@@ -70,44 +75,91 @@ data class SettingsUiState(
     val restoreReport: RestoreStock.Report? = null,
 )
 
+/** What [SettingsViewModel] needs from the graph, as plain functions so a test can supply each one. */
+class SettingsDependencies(
+    val settingsRepository: MirrorSettingsRepository,
+    val buildReport: () -> String,
+    val clearLogs: () -> Unit,
+    val wakeSupervisor: () -> Unit,
+    val loadDockPad: suspend () -> DockPadSettingsUiState,
+    val diagnosticsCacheDir: File,
+    val resetProduct: () -> Unit,
+    val restoreStock: () -> RestoreStock.Report,
+    val testRumble: (strengthPercent: Int) -> RumbleBridge.Result,
+    val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    companion object {
+        fun from(
+            appContext: Context,
+            graph: InputMirrorGraph,
+        ) = SettingsDependencies(
+            settingsRepository = graph.settingsRepository,
+            buildReport = {
+                graph.buildDiagnosticsReport(
+                    "App: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}, ${appContext.packageName}",
+                )
+            },
+            clearLogs = graph::clearLogs,
+            wakeSupervisor = {
+                appContext.startForegroundService(Intent(appContext, InputMirrorSupervisorService::class.java))
+                MirrorStateStore.wake()
+            },
+            loadDockPad = { loadDockPad(appContext, graph) },
+            diagnosticsCacheDir = File(appContext.cacheDir, CACHE_FOLDER),
+            resetProduct = { graph.resetProduct() },
+            restoreStock = { graph.restoreStock() },
+            testRumble = { graph.rumbleBridge.triggerTestRumble(strengthPercent = it) },
+        )
+
+        // Must match res/xml/diagnostics_paths.xml.
+        private const val CACHE_FOLDER = "diagnostics"
+
+        private fun loadDockPad(
+            appContext: Context,
+            graph: InputMirrorGraph,
+        ): DockPadSettingsUiState {
+            val settings = graph.settingsRepository.getSettings()
+            val devicePack = graph.packLoader.loadDevicePack()
+            val installed = installedEmulatorPacks(appContext.packageManager, graph.packLoader)
+            val snapshot = MirrorStateStore.snapshot.value
+            return DockPadSettingsUiState(
+                masterEnabled = settings.masterEnabled,
+                systemExtrasEnabled = settings.systemExtrasEnabled,
+                enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
+                systemExtras = devicePack?.systemExtras.orEmpty(),
+                connectDebounceMs = settings.connectDebounceMs,
+                disconnectDebounceMs = settings.disconnectDebounceMs,
+                rumbleEnabled = settings.rumbleEnabled,
+                rumbleStrength = settings.rumbleStrength,
+                hookPackageNames = settings.hookPackageNames.toSet(),
+                installedEmulators = installed.map { EmulatorHookRow(it.displayName, it.packageName, it.platforms) },
+                padMode = snapshot?.status?.supervisor?.padMode,
+                slotSummary =
+                    buildSlotSummary(
+                        snapshot?.devices.orEmpty(),
+                        settings,
+                        graph.runtimeRepository.getRuntime().startedExtraPads,
+                    ),
+                hookEventLog = HookEventLog.snapshot(),
+                busy = false,
+            )
+        }
+    }
+}
+
 /**
  * Settings and diagnostics actions for the rail panes.
  *
  * Gathering blocks on privileged reads, so it runs on the IO dispatcher and the screen only ever sees
  * "working" and then a result.
  */
-class SettingsViewModel internal constructor(
+class SettingsViewModel(
     private val appContext: Context,
-    private val graph: InputMirrorGraph?,
-    private val testHooks: TestHooks?,
+    private val deps: SettingsDependencies,
 ) : ViewModel() {
-    constructor(appContext: Context) : this(
-        appContext = appContext.applicationContext,
-        graph = InputMirrorGraph.of(appContext, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV),
-        testHooks = null,
-    )
+    private val settingsRepo get() = deps.settingsRepository
 
-    internal constructor(
-        appContext: Context,
-        testHooks: TestHooks,
-    ) : this(appContext = appContext.applicationContext, graph = null, testHooks = testHooks)
-
-    internal data class TestHooks(
-        val settingsRepository: com.odininputmirror.domain.repository.MirrorSettingsRepository,
-        val buildReport: () -> String,
-        val clearLogs: () -> Unit,
-        val wakeSupervisor: () -> Unit,
-        val loadDockPad: suspend () -> DockPadSettingsUiState,
-        val diagnosticsCacheDir: File? = null,
-        val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        val resetProduct: (() -> Unit)? = null,
-        val restoreStock: (() -> RestoreStock.Report)? = null,
-    )
-
-    private val settingsRepo get() =
-        checkNotNull(testHooks?.settingsRepository ?: graph?.settingsRepository)
-
-    private val ioDispatcher get() = testHooks?.ioDispatcher ?: Dispatchers.IO
+    private val ioDispatcher get() = deps.ioDispatcher
 
     // Dock-pad toggles read a list, change one entry, and write it back. Two of those at once both
     // read the same list and the slower write drops the other change.
@@ -170,13 +222,13 @@ class SettingsViewModel internal constructor(
     fun testRumble() =
         run("Rumble test failed") {
             val settings = settingsRepo.getSettings()
-            val result = graph?.rumbleBridge?.triggerTestRumble(strengthPercent = settings.rumbleStrength)
+            val result = deps.testRumble(settings.rumbleStrength)
             wakeSupervisor()
             when (result) {
                 RumbleBridge.Result.Sent -> "Sent test rumble command."
                 RumbleBridge.Result.Disabled -> "Rumble strength is set to 0."
                 RumbleBridge.Result.Unsupported -> "The forwarding daemon in this build does not support rumble yet."
-                RumbleBridge.Result.NotRunning, null -> "Forwarding is not running."
+                RumbleBridge.Result.NotRunning -> "Forwarding is not running."
                 RumbleBridge.Result.NotDelivered -> "The controller channel is unavailable."
             }
         }
@@ -209,54 +261,11 @@ class SettingsViewModel internal constructor(
     }
 
     private suspend fun refreshDockPad() {
-        val dock =
-            withContext(ioDispatcher) {
-                testHooks?.loadDockPad?.invoke() ?: loadDockPadFromGraph()
-            }
+        val dock = withContext(ioDispatcher) { deps.loadDockPad() }
         _state.update { it.copy(dockPad = dock.copy(busy = it.working)) }
     }
 
-    private suspend fun loadDockPadFromGraph(): DockPadSettingsUiState {
-        val graph = checkNotNull(this.graph)
-        return withContext(ioDispatcher) {
-            val settings = graph.settingsRepository.getSettings()
-            val devicePack = graph.packLoader.loadDevicePack()
-            val installed = installedEmulatorPacks(appContext.packageManager, graph.packLoader)
-            val snapshot = MirrorStateStore.snapshot.value
-            val devices = snapshot?.devices ?: emptyList()
-            val status = snapshot?.status
-            DockPadSettingsUiState(
-                masterEnabled = settings.masterEnabled,
-                systemExtrasEnabled = settings.systemExtrasEnabled,
-                enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
-                systemExtras = devicePack?.systemExtras.orEmpty(),
-                connectDebounceMs = settings.connectDebounceMs,
-                disconnectDebounceMs = settings.disconnectDebounceMs,
-                rumbleEnabled = settings.rumbleEnabled,
-                rumbleStrength = settings.rumbleStrength,
-                hookPackageNames = settings.hookPackageNames.toSet(),
-                installedEmulators =
-                    installed.map {
-                        EmulatorHookRow(it.displayName, it.packageName, it.platforms)
-                    },
-                padMode = status?.padMode,
-                slotSummary = status?.slotSummary ?: buildSlotSummary(devices, settings),
-                hookEventLog = status?.hookEventLog.orEmpty(),
-                busy = false,
-            )
-        }
-    }
-
-    private fun wakeSupervisor() {
-        val custom = testHooks?.wakeSupervisor
-        if (custom != null) {
-            custom()
-            return
-        }
-        val intent = android.content.Intent(appContext, InputMirrorSupervisorService::class.java)
-        appContext.startForegroundService(intent)
-        MirrorStateStore.wake()
-    }
+    private fun wakeSupervisor() = deps.wakeSupervisor()
 
     /**
      * Write a fresh report to the cache and hand back a shareable uri for it.
@@ -316,7 +325,7 @@ class SettingsViewModel internal constructor(
         run("Could not restore stock") {
             val report =
                 settingsWrite.withLock {
-                    testHooks?.restoreStock?.invoke() ?: checkNotNull(graph).restoreStock()
+                    deps.restoreStock()
                 }
             wakeSupervisor()
             refreshDockPad()
@@ -334,13 +343,7 @@ class SettingsViewModel internal constructor(
      */
     fun resetProduct(onReset: () -> Unit) =
         run("Could not reset RP6 Dock Doctor") {
-            settingsWrite.withLock {
-                if (testHooks?.resetProduct != null) {
-                    testHooks.resetProduct.invoke()
-                } else {
-                    checkNotNull(graph).resetProduct()
-                }
-            }
+            settingsWrite.withLock { deps.resetProduct() }
             wakeSupervisor()
             withContext(Dispatchers.Main) { onReset() }
             "RP6 Dock Doctor was reset."
@@ -348,11 +351,7 @@ class SettingsViewModel internal constructor(
 
     fun clearLogs() =
         run("Could not clear the logs") {
-            if (testHooks != null) {
-                testHooks.clearLogs()
-            } else {
-                checkNotNull(graph).clearLogs()
-            }
+            deps.clearLogs()
             cacheDir().listFiles()?.forEach { it.delete() }
             AppLog.i(TAG, "Logs cleared by the user")
             "Logs cleared. Reproduce the problem, then export again."
@@ -387,11 +386,7 @@ class SettingsViewModel internal constructor(
         }
     }
 
-    private fun buildReport(): String =
-        testHooks?.buildReport?.invoke()
-            ?: checkNotNull(graph).buildDiagnosticsReport(
-                "App: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}, ${appContext.packageName}",
-            )
+    private fun buildReport(): String = deps.buildReport()
 
     private fun writeReportToCache(): File {
         val dir = cacheDir()
@@ -402,24 +397,22 @@ class SettingsViewModel internal constructor(
         return file
     }
 
-    private fun cacheDir(): File =
-        (testHooks?.diagnosticsCacheDir ?: File(appContext.cacheDir, CACHE_FOLDER)).apply { mkdirs() }
+    private fun cacheDir(): File = deps.diagnosticsCacheDir.apply { mkdirs() }
 
     private fun reportFileName(): String =
         "rp6-dock-doctor-diagnostics-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
 
     companion object {
         private const val TAG = "Settings"
-
-        // Must match res/xml/diagnostics_paths.xml.
-        private const val CACHE_FOLDER = "diagnostics"
         private const val DOWNLOAD_FOLDER = "Rp6DockDoctor"
 
         fun factory(context: Context): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    SettingsViewModel(context.applicationContext) as T
+                    context.applicationContext.let {
+                        SettingsViewModel(it, SettingsDependencies.from(it, it.appGraph))
+                    } as T
             }
     }
 }

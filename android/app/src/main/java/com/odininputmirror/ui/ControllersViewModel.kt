@@ -9,9 +9,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.odininputmirror.BuildConfig
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BondedGamepadReconnecter
 import com.odininputmirror.data.InputMirrorGraph
@@ -269,8 +269,7 @@ class ControllersViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     val app = context.applicationContext
-                    val graph = InputMirrorGraph.of(app, forceDockMode = BuildConfig.FORCE_DOCK_MODE_FOR_DEV)
-                    return ControllersViewModel(app, graph) as T
+                    return ControllersViewModel(app, app.appGraph) as T
                 }
             }
     }

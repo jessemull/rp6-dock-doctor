@@ -23,7 +23,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -36,11 +35,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -66,11 +63,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.ui.theme.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -84,48 +83,49 @@ internal fun DockPane(
     onTvPadMode: (Boolean) -> Unit,
     onOpenSetup: () -> Unit,
 ) {
-    val preferTv = when (mirror.manualModeOverride) {
-        "TvPad" -> true
-        "Handheld" -> false
-        else -> when (mirror.padMode) {
-            "TvPad", "Pending" -> true
-            "Handheld" -> false
-            else -> mirror.docked
+    val preferTv =
+        when (mirror.manualModeOverride ?: mirror.padMode) {
+            PadMode.TvPad, PadMode.Pending -> true
+            PadMode.Handheld -> false
+            null -> mirror.docked
         }
-    }
 
-    val displayItem = if (mirror.docked) {
-        StatusItem("Display", "Docked", StatusTone.Good)
-    } else {
-        StatusItem("Display", "Undocked", StatusTone.Off)
-    }
-    val mirrorItem = when {
-        !dockPad.masterEnabled -> StatusItem("Forwarding", "Off", StatusTone.Off)
-        mirror.enabled -> StatusItem("Forwarding", "On", StatusTone.Good)
-        mirror.restartWaiting -> StatusItem("Forwarding", "Starting…", StatusTone.Wait)
-        !mirror.autoMirrorEnabled -> StatusItem("Forwarding", "Off", StatusTone.Off)
-        mirror.loading -> StatusItem("Forwarding", "Scanning…", StatusTone.Wait)
-        else -> StatusItem("Forwarding", "Standby", StatusTone.Wait)
-    }
+    val displayItem =
+        if (mirror.docked) {
+            StatusItem("Display", "Docked", StatusTone.Good)
+        } else {
+            StatusItem("Display", "Undocked", StatusTone.Off)
+        }
+    val mirrorItem =
+        when {
+            !dockPad.masterEnabled -> StatusItem("Forwarding", "Off", StatusTone.Off)
+            mirror.enabled -> StatusItem("Forwarding", "On", StatusTone.Good)
+            mirror.restartWaiting -> StatusItem("Forwarding", "Starting…", StatusTone.Wait)
+            !mirror.autoMirrorEnabled -> StatusItem("Forwarding", "Off", StatusTone.Off)
+            mirror.loading -> StatusItem("Forwarding", "Scanning…", StatusTone.Wait)
+            else -> StatusItem("Forwarding", "Standby", StatusTone.Wait)
+        }
     val externalPresent = !mirror.externalDevice?.path.isNullOrBlank()
-    val padsItem = when {
-        mirror.enabled -> StatusItem("Controllers", "Ready", StatusTone.Good)
-        mirror.localDevice == null -> StatusItem("Controllers", "Need Built-In", StatusTone.Wait)
-        !externalPresent -> StatusItem("Controllers", "Need External", StatusTone.Wait)
-        mirror.restartWaiting -> StatusItem("Controllers", "Starting…", StatusTone.Wait)
-        else -> StatusItem("Controllers", "Ready", StatusTone.Good)
-    }
-    val statusHint = when {
-        mirror.loading -> "Scanning for controllers…"
-        !dockPad.masterEnabled -> "Turn on RP6 Dock Doctor to run."
-        mirror.enabled -> null
-        mirror.restartWaiting -> "Forwarding will start automatically."
-        mirror.localDevice == null -> "Connect or wake the built-in controller."
-        !externalPresent -> "Assign or connect an external controller."
-        !mirror.autoMirrorEnabled -> "Turn on automatic forwarding to start when docked."
-        !mirror.docked -> "Dock to an external display when you are ready."
-        else -> null
-    }
+    val padsItem =
+        when {
+            mirror.enabled -> StatusItem("Controllers", "Ready", StatusTone.Good)
+            mirror.localDevice == null -> StatusItem("Controllers", "Need Built-In", StatusTone.Wait)
+            !externalPresent -> StatusItem("Controllers", "Need External", StatusTone.Wait)
+            mirror.restartWaiting -> StatusItem("Controllers", "Starting…", StatusTone.Wait)
+            else -> StatusItem("Controllers", "Ready", StatusTone.Good)
+        }
+    val statusHint =
+        when {
+            mirror.loading -> "Scanning for controllers…"
+            !dockPad.masterEnabled -> "Turn on RP6 Dock Doctor to run."
+            mirror.enabled -> null
+            mirror.restartWaiting -> "Forwarding will start automatically."
+            mirror.localDevice == null -> "Connect or wake the built-in controller."
+            !externalPresent -> "Assign or connect an external controller."
+            !mirror.autoMirrorEnabled -> "Turn on automatic forwarding to start when docked."
+            !mirror.docked -> "Dock to an external display when you are ready."
+            else -> null
+        }
 
     PaneColumn {
         SectionHeader("Setup", "First-run walkthrough for docking, notifications, and controllers.")
@@ -227,7 +227,11 @@ internal fun ExtrasPane(
     }
 }
 
-private fun extrasCopy(id: String, fallbackLabel: String, fallbackDescription: String): Pair<String, String> =
+private fun extrasCopy(
+    id: String,
+    fallbackLabel: String,
+    fallbackDescription: String,
+): Pair<String, String> =
     when (id) {
         "gamepad_takeover" ->
             "Gamepad Takeover" to "Use external controllers on TV instead of the built-in controls."
@@ -328,7 +332,10 @@ private fun NumberValueRow(
         }
     }
 
-    fun commitFrom(raw: String, reason: String): Boolean {
+    fun commitFrom(
+        raw: String,
+        reason: String,
+    ): Boolean {
         val current = valueRef.value
         var parsed = raw.toLongOrNull()
         if (parsed == null) {
@@ -372,28 +379,27 @@ private fun NumberValueRow(
     val padV = with(density) { 6.dp.roundToPx() }
     val radius = with(density) { 6.dp.toPx() }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 74.dp)
-            .clip(shape)
-            .background(if (rowFocused || fieldFocused) Palette.focusBg else Palette.surface)
-            .border(
-                width = if (rowFocused || fieldFocused) 2.dp else 1.dp,
-                color = if (rowFocused || fieldFocused) Palette.focus else Palette.border,
-                shape = shape,
-            )
-            .focusable(enabled = !disabled, interactionSource = rowInteraction)
-            .onKeyEvent { event ->
-                if (disabled || event.type != KeyEventType.KeyUp) return@onKeyEvent false
-                when (event.key) {
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        openEditor()
-                        true
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 74.dp)
+                .clip(shape)
+                .background(if (rowFocused || fieldFocused) Palette.focusBg else Palette.surface)
+                .border(
+                    width = if (rowFocused || fieldFocused) 2.dp else 1.dp,
+                    color = if (rowFocused || fieldFocused) Palette.focus else Palette.border,
+                    shape = shape,
+                ).focusable(enabled = !disabled, interactionSource = rowInteraction)
+                .onKeyEvent { event ->
+                    if (disabled || event.type != KeyEventType.KeyUp) return@onKeyEvent false
+                    when (event.key) {
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            openEditor()
+                            true
+                        }
+                        else -> false
                     }
-                    else -> false
-                }
-            }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+                }.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -429,12 +435,13 @@ private fun NumberValueRow(
                     // D-pad must not land here; Select/touch temporarily enables focus via openEditor().
                     isFocusable = false
                     isFocusableInTouchMode = true
-                    background = GradientDrawable().apply {
-                        setShape(GradientDrawable.RECTANGLE)
-                        cornerRadius = radius
-                        setColor(Palette.surfaceRaised.toArgb())
-                        setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
-                    }
+                    background =
+                        GradientDrawable().apply {
+                            setShape(GradientDrawable.RECTANGLE)
+                            cornerRadius = radius
+                            setColor(Palette.surfaceRaised.toArgb())
+                            setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
+                        }
                     setPadding(padH, padV, padH, padV)
                     isEnabled = !disabled
                     setOnTouchListener { v, _ ->
@@ -449,19 +456,33 @@ private fun NumberValueRow(
                         }
                         false
                     }
-                    addTextChangedListener(object : TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                        override fun afterTextChanged(s: Editable?) {
-                            val t = s?.toString().orEmpty()
-                            val digits = t.filter { it.isDigit() }.take(maxDigits)
-                            if (digits != t) {
-                                s?.replace(0, s.length, digits)
-                                return
+                    addTextChangedListener(
+                        object : TextWatcher {
+                            override fun beforeTextChanged(
+                                s: CharSequence?,
+                                start: Int,
+                                count: Int,
+                                after: Int,
+                            ) = Unit
+
+                            override fun onTextChanged(
+                                s: CharSequence?,
+                                start: Int,
+                                before: Int,
+                                count: Int,
+                            ) = Unit
+
+                            override fun afterTextChanged(s: Editable?) {
+                                val t = s?.toString().orEmpty()
+                                val digits = t.filter { it.isDigit() }.take(maxDigits)
+                                if (digits != t) {
+                                    s?.replace(0, s.length, digits)
+                                    return
+                                }
+                                localText = t
                             }
-                            localText = t
-                        }
-                    })
+                        },
+                    )
                     setOnFocusChangeListener { _, hasFocus ->
                         fieldFocused = hasFocus
                         context.findMainActivity()?.suppressFocusAnchor = hasFocus
@@ -507,9 +528,10 @@ private fun NumberValueRow(
                     edit.setSelection(localText.length)
                 }
             },
-            modifier = Modifier
-                .width(72.dp)
-                .focusProperties { canFocus = false },
+            modifier =
+                Modifier
+                    .width(72.dp)
+                    .focusProperties { canFocus = false },
         )
     }
 }
@@ -527,14 +549,16 @@ internal fun SettingsPane(
 
     var notifications by remember { mutableStateOf<AppNotificationState?>(null) }
     var notificationRead by remember { mutableIntStateOf(0) }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { notificationRead++ }
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { notificationRead++ }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) notificationRead++
-        }
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) notificationRead++
+            }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
@@ -564,21 +588,23 @@ internal fun SettingsPane(
         SectionHeader("Controls", "Mapping and built-in controller detection.")
         ActionRow(
             title = "Map Controls",
-            description = if (canMap) {
-                "Change button mapping for the assigned controller."
-            } else {
-                "Please assign a controller first using the Controllers tab."
-            },
+            description =
+                if (canMap) {
+                    "Change button mapping for the assigned controller."
+                } else {
+                    "Please assign a controller first using the Controllers tab."
+                },
         ) {
             RowAction("Set Up", onClick = onOpenMapping, enabled = canMap, accent = true)
         }
         ActionRow(
             title = "Built-In Controller",
-            description = if (mirror.autoMirrorEnabled) {
-                "Turn off automatic forwarding on the dock tab first."
-            } else {
-                "Choose this handheld's default controller if the wrong one was detected."
-            },
+            description =
+                if (mirror.autoMirrorEnabled) {
+                    "Turn off automatic forwarding on the dock tab first."
+                } else {
+                    "Choose this handheld's default controller if the wrong one was detected."
+                },
         ) {
             RowAction("Choose", onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
         }
@@ -602,15 +628,16 @@ internal fun SettingsPane(
         )
         ActionRow(
             title = "Test Rumble",
-            description = if (canTestRumble) {
-                "Send a short pulse to the source controller."
-            } else if (!rumblePrefOn) {
-                "Turn on forward rumble first."
-            } else if (!mirror.enabled) {
-                "Works while forwarding is running."
-            } else {
-                "Turn on RP6 Dock Doctor first."
-            },
+            description =
+                if (canTestRumble) {
+                    "Send a short pulse to the source controller."
+                } else if (!rumblePrefOn) {
+                    "Turn on forward rumble first."
+                } else if (!mirror.enabled) {
+                    "Works while forwarding is running."
+                } else {
+                    "Turn on RP6 Dock Doctor first."
+                },
         ) {
             RowAction("Test", onClick = { settingsViewModel.testRumble() }, enabled = canTestRumble, accent = true)
         }
@@ -714,8 +741,9 @@ internal fun SettingsPane(
     if (confirmRestore) {
         SettingsDialog(
             title = "Restore stock?",
-            body = "This turns RP6 Dock Doctor off, stops forwarding, brings back hidden controllers, " +
-                "and writes back dock extras. Your settings stay. Turn it back on from the dock tab.",
+            body =
+                "This turns RP6 Dock Doctor off, stops forwarding, brings back hidden controllers, " +
+                    "and writes back dock extras. Your settings stay. Turn it back on from the dock tab.",
             onDismiss = { if (!state.working) confirmRestore = false },
         ) {
             SettingsButton("Cancel", Palette.surface, onClick = { confirmRestore = false })
@@ -734,9 +762,10 @@ internal fun SettingsPane(
     state.restoreReport?.let { report ->
         SettingsDialog(
             title = if (report.ok) "Stock restored" else "Restore stock did not finish",
-            body = report.steps.joinToString("\n") { step ->
-                "${if (step.ok) "Done" else "Failed"} · ${step.name}: ${step.detail}"
-            } + if (report.ok) "" else "\n\nRun it again, or see Recovery in Help for manual steps.",
+            body =
+                report.steps.joinToString("\n") { step ->
+                    "${if (step.ok) "Done" else "Failed"} · ${step.name}: ${step.detail}"
+                } + if (report.ok) "" else "\n\nRun it again, or see Recovery in Help for manual steps.",
             onDismiss = settingsViewModel::dismissRestoreReport,
         ) {
             SettingsButton("Done", Palette.surface, onClick = settingsViewModel::dismissRestoreReport)
@@ -771,12 +800,13 @@ private fun SettingsDialog(
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Palette.surface)
-                .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
-                .padding(horizontal = 24.dp, vertical = 22.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Palette.surface)
+                    .border(1.dp, Palette.border, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
             Text(
                 title,
@@ -801,14 +831,18 @@ private fun SettingsDialog(
     }
 }
 
-private fun shareSettingsReport(context: Context, uri: Uri): Boolean {
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_SUBJECT, "RP6 Dock Doctor diagnostics")
-        clipData = ClipData.newRawUri("", uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
+private fun shareSettingsReport(
+    context: Context,
+    uri: Uri,
+): Boolean {
+    val send =
+        Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "RP6 Dock Doctor diagnostics")
+            clipData = ClipData.newRawUri("", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
     return runCatching { context.startActivity(Intent.createChooser(send, "Share Diagnostics")) }
         .onFailure { AppLog.w(SETTINGS_PANE_TAG, "Could not open the share sheet", it) }
         .isSuccess

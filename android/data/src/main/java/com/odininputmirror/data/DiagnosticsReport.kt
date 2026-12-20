@@ -4,6 +4,10 @@ import android.os.Build
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.odininputmirror.domain.repository.DockStateRepository
+import com.odininputmirror.domain.repository.InputDeviceRepository
+import com.odininputmirror.domain.repository.MirrorProcessRepository
+import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import java.io.File
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -23,73 +27,84 @@ import java.util.Locale
  * into a public issue. See [maskAddresses].
  */
 internal class DiagnosticsReport(
-    private val graph: InputMirrorGraph,
     private val shell: MirrorShell,
     private val files: InputMirrorFiles,
+    private val settings: MirrorSettingsRepository,
+    private val dock: DockStateRepository,
+    private val process: MirrorProcessRepository,
+    private val devices: InputDeviceRepository,
 ) {
     fun build(appSummary: String): String {
-        val report = buildString {
-            line("RP6 Dock Doctor diagnostics")
-            line("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
-            line(appSummary)
-            section("Device") { deviceInfo() }
-            section("Status") { status() }
-            section("Controllers the app resolved") { resolvedControllers() }
-            section("Android input devices") { androidInputDevices() }
-            section("/proc/bus/input/devices") { procInputDevices() }
-            section("Daemon output") { daemonLog() }
-            section("App log") { AppLog.read().ifBlank { "(Empty)" } }
-        }
+        val report =
+            buildString {
+                line("RP6 Dock Doctor diagnostics")
+                line("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
+                line(appSummary)
+                section("Device") { deviceInfo() }
+                section("Status") { status() }
+                section("Controllers the app resolved") { resolvedControllers() }
+                section("Android input devices") { androidInputDevices() }
+                section("/proc/bus/input/devices") { procInputDevices() }
+                section("Daemon output") { daemonLog() }
+                section("App log") { AppLog.read().ifBlank { "(Empty)" } }
+            }
         return maskAddresses(report)
     }
 
-    private fun deviceInfo(): String = buildString {
-        line("Manufacturer: ${Build.MANUFACTURER}")
-        line("Brand: ${Build.BRAND}")
-        line("Model: ${Build.MODEL}")
-        line("Device: ${Build.DEVICE}")
-        line("Product: ${Build.PRODUCT}")
-        line("Hardware: ${Build.HARDWARE}")
-        line("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-        line("Build: ${Build.DISPLAY}")
-        line("Fingerprint: ${Build.FINGERPRINT}")
-    }
+    private fun deviceInfo(): String =
+        buildString {
+            line("Manufacturer: ${Build.MANUFACTURER}")
+            line("Brand: ${Build.BRAND}")
+            line("Model: ${Build.MODEL}")
+            line("Device: ${Build.DEVICE}")
+            line("Product: ${Build.PRODUCT}")
+            line("Hardware: ${Build.HARDWARE}")
+            line("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+            line("Build: ${Build.DISPLAY}")
+            line("Fingerprint: ${Build.FINGERPRINT}")
+        }
 
-    private fun status(): String = buildString {
-        line("PServer available: ${graph.isSupportedDevice}")
-        line("PServer registered but unresponsive: ${graph.isServiceUnresponsive}")
-        line("Docked: ${runCatching { graph.dockStateRepository.isDockActive() }.getOrElse { "error: $it" }}")
-        line("Forwarding running: ${runCatching { graph.processRepository.isRunning() }.getOrElse { "error: $it" }}")
-        line("Settings: ${graph.settingsRepository.getSettings()}")
-    }
+    private fun status(): String =
+        buildString {
+            line("PServer available: ${shell.isAvailable}")
+            line("PServer registered but unresponsive: ${shell.isRegisteredButUnresponsive}")
+            line("Docked: ${runCatching { dock.isDockActive() }.getOrElse { "error: $it" }}")
+            line("Forwarding running: ${runCatching { process.isRunning() }.getOrElse { "error: $it" }}")
+            line("Settings: ${settings.getSettings()}")
+        }
 
     private fun resolvedControllers(): String {
-        val devices = graph.inputDeviceRepository.getConnectedControllers()
-        if (devices.isEmpty()) return "(None)"
-        return devices.joinToString("\n") { it.toString() }
+        val resolved = devices.getConnectedControllers()
+        if (resolved.isEmpty()) return "(None)"
+        return resolved.joinToString("\n") { it.toString() }
     }
 
     // Every device, gamepad or not, kept or not: a pad the app ignored shows up here and nowhere
     // else, along with the sources and key/axis support that decided its fate.
-    private fun androidInputDevices(): String = buildString {
-        InputDevice.getDeviceIds().forEach { id ->
-            val device = InputDevice.getDevice(id) ?: return@forEach
-            line(
-                "#$id \"${device.name}\" vendor=0x%04x product=0x%04x sources=0x%08x virtual=%s controllerNumber=%d".format(
-                    device.vendorId,
-                    device.productId,
-                    device.sources,
-                    device.isVirtual,
-                    device.controllerNumber,
-                ) + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) " external=${device.isExternal}" else "",
-            )
-            val axes = device.motionRanges.map { MotionEvent.axisToString(it.axis).removePrefix("AXIS_") }.distinct()
-            if (axes.isNotEmpty()) line("    axes: ${axes.joinToString(" ")}")
-            val supported = device.hasKeys(*PROBE_KEYS.map { it.first }.toIntArray())
-            val keys = PROBE_KEYS.filterIndexed { index, _ -> supported.getOrElse(index) { false } }
-            if (keys.isNotEmpty()) line("    keys: ${keys.joinToString(" ") { it.second }}")
+    private fun androidInputDevices(): String =
+        buildString {
+            InputDevice.getDeviceIds().forEach { id ->
+                val device = InputDevice.getDevice(id) ?: return@forEach
+                val ids = "vendor=0x%04x product=0x%04x".format(device.vendorId, device.productId)
+                val sources = "sources=0x%08x".format(device.sources)
+                val external =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        " external=${device.isExternal}"
+                    } else {
+                        ""
+                    }
+                val flags = "virtual=${device.isVirtual} controllerNumber=${device.controllerNumber}$external"
+                line("#$id \"${device.name}\" $ids $sources $flags")
+                val axes =
+                    device.motionRanges
+                        .map { MotionEvent.axisToString(it.axis).removePrefix("AXIS_") }
+                        .distinct()
+                if (axes.isNotEmpty()) line("    axes: ${axes.joinToString(" ")}")
+                val supported = device.hasKeys(*PROBE_KEYS.map { it.first }.toIntArray())
+                val keys = PROBE_KEYS.filterIndexed { index, _ -> supported.getOrElse(index) { false } }
+                if (keys.isNotEmpty()) line("    keys: ${keys.joinToString(" ") { it.second }}")
+            }
         }
-    }
 
     private fun procInputDevices(): String {
         // Through the privileged shell when there is one, since the app's own domain may not be
@@ -101,13 +116,17 @@ internal class DiagnosticsReport(
     }
 
     private fun daemonLog(): String {
-        val text = listOf(files.previousDaemonLogFile, files.daemonLogFile)
-            .filter { it.exists() }
-            .joinToString("") { runCatching { it.readText() }.getOrDefault("") }
+        val text =
+            listOf(files.previousDaemonLogFile, files.daemonLogFile)
+                .filter { it.exists() }
+                .joinToString("") { runCatching { it.readText() }.getOrDefault("") }
         return text.trimEnd().ifBlank { "(empty: forwarding has not been started since logging began)" }
     }
 
-    private inline fun StringBuilder.section(title: String, body: () -> String) {
+    private inline fun StringBuilder.section(
+        title: String,
+        body: () -> String,
+    ) {
         line("")
         line("===== $title =====")
         line(runCatching(body).getOrElse { "(could not collect: $it)" }.trimEnd())
@@ -120,6 +139,7 @@ internal class DiagnosticsReport(
     companion object {
         private val MAC = Regex("(?i)\\b([0-9a-f]{2}:){5}[0-9a-f]{2}\\b")
         private val UNIQ = Regex("(?i)\\b(Uniq|Phys)=([^\\s]+)")
+
         // stableId form printed in the resolved-controller and settings sections (`uniq/<serial>`).
         private val STABLE_UNIQ = Regex("(?i)\\buniq/([^\\s,)\\]}]+)")
 
@@ -132,12 +152,14 @@ internal class DiagnosticsReport(
          */
         internal fun maskAddresses(text: String): String {
             fun token(raw: String): String = "#${shortHash(raw.trim().lowercase())}"
-            var out = UNIQ.replace(text) { match ->
-                "${match.groupValues[1]}=${token(match.groupValues[2])}"
-            }
-            out = STABLE_UNIQ.replace(out) { match ->
-                "uniq/${token(match.groupValues[1])}"
-            }
+            var out =
+                UNIQ.replace(text) { match ->
+                    "${match.groupValues[1]}=${token(match.groupValues[2])}"
+                }
+            out =
+                STABLE_UNIQ.replace(out) { match ->
+                    "uniq/${token(match.groupValues[1])}"
+                }
             out = MAC.replace(out) { match -> token(match.value) }
             return out
         }
@@ -147,24 +169,25 @@ internal class DiagnosticsReport(
             return digest.take(4).joinToString("") { "%02x".format(it) }
         }
 
-        private val PROBE_KEYS = listOf(
-            KeyEvent.KEYCODE_BUTTON_A to "A",
-            KeyEvent.KEYCODE_BUTTON_B to "B",
-            KeyEvent.KEYCODE_BUTTON_X to "X",
-            KeyEvent.KEYCODE_BUTTON_Y to "Y",
-            KeyEvent.KEYCODE_BUTTON_L1 to "L1",
-            KeyEvent.KEYCODE_BUTTON_R1 to "R1",
-            KeyEvent.KEYCODE_BUTTON_L2 to "L2",
-            KeyEvent.KEYCODE_BUTTON_R2 to "R2",
-            KeyEvent.KEYCODE_BUTTON_THUMBL to "L3",
-            KeyEvent.KEYCODE_BUTTON_THUMBR to "R3",
-            KeyEvent.KEYCODE_BUTTON_START to "START",
-            KeyEvent.KEYCODE_BUTTON_SELECT to "SELECT",
-            KeyEvent.KEYCODE_BUTTON_MODE to "MODE",
-            KeyEvent.KEYCODE_BUTTON_1 to "BTN1",
-            KeyEvent.KEYCODE_BUTTON_2 to "BTN2",
-            KeyEvent.KEYCODE_DPAD_UP to "DPAD_UP",
-            KeyEvent.KEYCODE_BACK to "BACK",
-        )
+        private val PROBE_KEYS =
+            listOf(
+                KeyEvent.KEYCODE_BUTTON_A to "A",
+                KeyEvent.KEYCODE_BUTTON_B to "B",
+                KeyEvent.KEYCODE_BUTTON_X to "X",
+                KeyEvent.KEYCODE_BUTTON_Y to "Y",
+                KeyEvent.KEYCODE_BUTTON_L1 to "L1",
+                KeyEvent.KEYCODE_BUTTON_R1 to "R1",
+                KeyEvent.KEYCODE_BUTTON_L2 to "L2",
+                KeyEvent.KEYCODE_BUTTON_R2 to "R2",
+                KeyEvent.KEYCODE_BUTTON_THUMBL to "L3",
+                KeyEvent.KEYCODE_BUTTON_THUMBR to "R3",
+                KeyEvent.KEYCODE_BUTTON_START to "START",
+                KeyEvent.KEYCODE_BUTTON_SELECT to "SELECT",
+                KeyEvent.KEYCODE_BUTTON_MODE to "MODE",
+                KeyEvent.KEYCODE_BUTTON_1 to "BTN1",
+                KeyEvent.KEYCODE_BUTTON_2 to "BTN2",
+                KeyEvent.KEYCODE_DPAD_UP to "DPAD_UP",
+                KeyEvent.KEYCODE_BACK to "BACK",
+            )
     }
 }

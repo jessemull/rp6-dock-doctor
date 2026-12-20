@@ -13,6 +13,7 @@ import com.odininputmirror.domain.pack.SettingsPermit
 internal class HookRunner(
     private val catalog: HookActionCatalog,
     private val privileged: PrivilegedHookShell,
+    private val extras: SystemExtrasRestoreStore,
     private val callbacks: Callbacks,
 ) {
     private var allowedPackages: Set<String> = emptySet()
@@ -40,7 +41,7 @@ internal class HookRunner(
                 .filter { it.id in enabledSystemExtraIds }
                 .forEach { extra ->
                     runCatchingLog("systemExtra dock ${extra.id}") {
-                        if (SystemExtrasRestoreStore.captureUndockBaseline(privileged, extra, device)) {
+                        if (extras.captureUndockBaseline(privileged, extra, device)) {
                             runActions(extra.dockActions, device, null)
                         } else {
                             HookEventLog.record("SKIP systemExtra ${extra.id}: baseline not saved")
@@ -72,13 +73,13 @@ internal class HookRunner(
         // Restore every applied extra regardless of current toggles (toggles only gate dock apply).
         // Do not re-run fixed undockActions — those pack values would overwrite the baseline.
         runCatchingLog("systemExtra undock restoreAll") {
-            SystemExtrasRestoreStore.restoreAll(privileged, device)
+            extras.restoreAll(privileged, device)
         }
         runActions(device.undockHooks, device, null)
     }
 
     fun restoreAllSystemExtras(device: DevicePack) {
-        SystemExtrasRestoreStore.restoreAll(privileged, device)
+        extras.restoreAll(privileged, device)
     }
 
     private fun runActions(

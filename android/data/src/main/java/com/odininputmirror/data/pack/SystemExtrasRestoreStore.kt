@@ -13,31 +13,25 @@ import java.io.FileOutputStream
 /**
  * Captures prop/settings values before dock extras run so undock can restore them.
  * Baselines are file-backed so a process kill while docked still restores on the next undock.
+ *
+ * One per process, owned by the graph: every hook orchestrator shares it, so a restore run by one
+ * is seen by the others. Baselines left by a previous process are loaded on construction; a file
+ * that cannot be parsed is moved aside, never overwritten, and reported by [loadProblem].
  */
-internal object SystemExtrasRestoreStore {
-    private const val TAG = "SystemExtrasRestore"
-    private const val BASELINES_VERSION = 1
+internal class SystemExtrasRestoreStore(
+    private val storageFile: File,
+) {
     private val lock = Any()
     private val baselines = mutableMapOf<String, List<RestoredValue>>()
-    private var storageFile: File? = null
     private var loadProblem: String? = null
 
     // Set when the file on disk is from a newer app: it is kept as it is, so nothing is written over it.
     private var frozen = false
     private var stampVersion = false
 
-    /**
-     * Bind durable storage and reload any baselines left from a previous process. A file that
-     * cannot be parsed is moved aside, never overwritten, and reported by [loadProblem].
-     */
-    fun attach(file: File) {
+    init {
         synchronized(lock) {
-            storageFile = file
-            baselines.clear()
-            loadProblem = null
-            frozen = false
-            stampVersion = false
-            baselines.putAll(loadFromDisk(file))
+            baselines.putAll(loadFromDisk(storageFile))
             // A file from before the version field reads as version 1, and is rewritten with it once.
             if (stampVersion) persistLocked()
         }
@@ -238,7 +232,7 @@ internal object SystemExtrasRestoreStore {
 
     /** Write the baselines durably. False when they are not safely on disk. */
     private fun persistLocked(): Boolean {
-        val file = storageFile ?: return false
+        val file = storageFile
         if (frozen) return false
         return runCatching {
             val root = JSONObject().put("version", BASELINES_VERSION)
@@ -346,6 +340,9 @@ internal object SystemExtrasRestoreStore {
         return SettingsPermit(ns, key)
     }
 
+    /** The baselines file as it is on disk, for diagnostics; null when there is none. */
+    fun rawFile(): String? = synchronized(lock) { storageFile.takeIf { it.exists() }?.readText() }
+
     private sealed interface RestoredValue {
         data class Setprop(
             val key: String,
@@ -360,5 +357,10 @@ internal object SystemExtrasRestoreStore {
         data class DeleteSetting(
             val permit: SettingsPermit,
         ) : RestoredValue
+    }
+
+    private companion object {
+        const val TAG = "SystemExtrasRestore"
+        const val BASELINES_VERSION = 1
     }
 }

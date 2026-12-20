@@ -1,7 +1,7 @@
-package com.odininputmirror.data
+package com.odininputmirror.domain.usecase
 
-import com.odininputmirror.data.RestoreStock.BluetoothOutcome
-import com.odininputmirror.data.RestoreStock.ExtrasOutcome
+import com.odininputmirror.domain.usecase.RestoreStock.BluetoothOutcome
+import com.odininputmirror.domain.usecase.RestoreStock.ExtrasOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -19,10 +19,22 @@ class RestoreStockTest {
         bluetooth: () -> BluetoothOutcome = { BluetoothOutcome.NothingPending },
     ) = RestoreStock(
         privilegedAvailable = { privileged },
-        stopDaemon = { calls += "stop"; stopped() },
-        healHiddenNodes = { calls += "heal"; healed() },
-        restoreExtras = { calls += "extras"; extras() },
-        finishBluetooth = { calls += "bluetooth"; bluetooth() },
+        stopDaemon = {
+            calls += "stop"
+            stopped()
+        },
+        healHiddenNodes = {
+            calls += "heal"
+            healed()
+        },
+        restoreExtras = {
+            calls += "extras"
+            extras()
+        },
+        finishBluetooth = {
+            calls += "bluetooth"
+            bluetooth()
+        },
     ).run()
 
     @Test
@@ -45,10 +57,11 @@ class RestoreStockTest {
 
     @Test
     fun keepsGoingAfterAFailedOrThrowingStep() {
-        val report = restore(
-            stopped = { error("PServer could not deliver the mirror stop command") },
-            healed = { false },
-        )
+        val report =
+            restore(
+                stopped = { error("PServer could not deliver the mirror stop command") },
+                healed = { false },
+            )
 
         assertEquals(listOf("stop", "heal", "extras", "bluetooth"), calls)
         assertEquals(listOf(false, false, true, true), report.steps.map { it.ok })
@@ -68,10 +81,11 @@ class RestoreStockTest {
 
     @Test
     fun aMissingDevicePackOrBluetoothStillOffFailsWithoutBlockingReset() {
-        val report = restore(
-            extras = { ExtrasOutcome.NoDevicePack },
-            bluetooth = { BluetoothOutcome.StillOff },
-        )
+        val report =
+            restore(
+                extras = { ExtrasOutcome.NoDevicePack },
+                bluetooth = { BluetoothOutcome.StillOff },
+            )
 
         assertFalse(report.ok)
         assertNull(report.firstResetBlocker)
