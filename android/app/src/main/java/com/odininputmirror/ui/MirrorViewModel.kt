@@ -19,6 +19,7 @@ import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedResult
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.profile.ProfileSource
@@ -65,7 +66,8 @@ data class MirrorUiState(
     val migrationLost: Int = 0,
     // The service is published but never answers (Odin 2 Mini). Distinct from absent, because
     // telling that owner their device "doesn't have it" would be flatly wrong.
-    val serviceUnresponsive: Boolean = false,
+    // Why [unsupported] is true.
+    val serviceStatus: PrivilegedServiceStatus? = null,
     val virtualMouse: Boolean = false,
     val padMode: PadMode? = null,
     val manualModeOverride: PadMode? = null,
@@ -225,14 +227,9 @@ class MirrorViewModel(
             // Off the main thread: establishing this costs a binder transact the first time, and on
             // a device that publishes PServerBinder without answering it that transact hangs until it
             // fails.
-            val support =
-                withContext(Dispatchers.IO) {
-                    graph.isSupportedDevice to graph.isServiceUnresponsive
-                }
-            if (!support.first) {
-                _state.update {
-                    it.copy(loading = false, unsupported = true, serviceUnresponsive = support.second)
-                }
+            val service = withContext(Dispatchers.IO) { graph.privilegedStatus }
+            if (service != PrivilegedServiceStatus.Available) {
+                _state.update { it.copy(loading = false, unsupported = true, serviceStatus = service) }
                 return@launch
             }
 

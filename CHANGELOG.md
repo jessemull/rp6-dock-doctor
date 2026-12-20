@@ -25,6 +25,8 @@ First release of the RP6 Dock Doctor fork.
 - Settings carry a schema version. Settings from a newer version of the app are never overwritten: forwarding and extras stay off, and the app offers Reset.
 - JSON Schemas for packs in `docs/schemas/`, checked in CI.
 - Version headers on the hidden-state and extras baselines files.
+- [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) lists checked firmware builds, and [docs/RELEASING.md](docs/RELEASING.md) lists firmware canaries to watch before a release.
+- The first screen tells a firmware that refuses the privileged service apart from one without it (a custom ROM) and from one where it does not answer, with advice for each.
 - The diagnostics report adds the hidden-node file, the extras baselines, the heartbeat's age and generation, the Bluetooth bounce counters, the hook event log, the firmware build (`ro.build.display.id`), the SELinux mode, and the privileged service's status. Bluetooth addresses stay masked.
 
 ### Changed

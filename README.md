@@ -17,7 +17,7 @@ It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after u
 
 ## Requirements
 
-- Retroid Pocket 6 (Android 13) with stock `PServerBinder` (no Magisk / root)
+- Retroid Pocket 6 (Android 13) with stock `PServerBinder` (no Magisk / root). Checked firmware builds are in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
 - External display (USB-C hub / dock + HDMI)
 - Bluetooth or USB gamepads
 
@@ -64,7 +64,7 @@ adb shell am start -n com.jessemull.rp6dockdoctor/com.odininputmirror.MainActivi
 ./scripts/check-input-mirror-sync.sh
 ```
 
-Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](docs/TECHNICAL.md). Releasing: [docs/RELEASING.md](docs/RELEASING.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](docs/TECHNICAL.md). Compatibility: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Releasing: [docs/RELEASING.md](docs/RELEASING.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 Release: push a `v*` tag. GitHub Actions assumes the AWS OIDC role in repository variable `AWS_ROLE_ARN`, reads the keystore from Secrets Manager (see [docs/RELEASING.md](docs/RELEASING.md)), then checks the signer against `ANDROID_CERT_SHA256` (colon-separated or bare hex). Published cert SHA-256: `A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14`. Pull requests run [.github/workflows/ci.yml](.github/workflows/ci.yml).
 

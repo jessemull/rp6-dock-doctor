@@ -59,9 +59,6 @@ class InputMirrorGraph(
     /** True when this device ships the PServerBinder service the mirror needs. */
     val isSupportedDevice: Boolean get() = shell.isAvailable
 
-    /** True when the firmware publishes PServerBinder but it does not answer (Odin 2 Mini). */
-    val isServiceUnresponsive: Boolean get() = shell.isRegisteredButUnresponsive
-
     /** Why [isSupportedDevice] is false, or Available. Blocks on the same probe. */
     val privilegedStatus: PrivilegedServiceStatus get() = shell.status
 

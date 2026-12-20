@@ -1,12 +1,13 @@
 package com.odininputmirror.data
 
-import java.io.File
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class PServerShellTest {
     @get:Rule
@@ -65,7 +66,9 @@ class PServerShellTest {
         val fake = FakeTransactor { "x" }
         val shell = testShell(fake)
 
-        shell.read("a"); shell.read("b"); shell.read("c")
+        shell.read("a")
+        shell.read("b")
+        shell.read("c")
 
         // The core fix: no shared file, so concurrent callers can't clobber one another.
         assertEquals(3, fake.writtenPaths.size)
@@ -138,6 +141,28 @@ class PServerShellTest {
         val script = File(temp.root, "pserver_daemon.sh")
         assertTrue(script.readText().contains("nice -n -20 /data/bin/input_mirror"))
         assertFalse(File(temp.root, "pserver_daemon.sh.tmp").exists())
+    }
+
+    @Test
+    fun statusComesFromTheTransactorSoAccessDeniedIsNotReportedAsAbsent() {
+        val denied =
+            object : PServerTransactor {
+                override val isAvailable = false
+                override val status = PrivilegedServiceStatus.AccessDenied
+
+                override fun executeAsRoot(command: String): Result<String?> = Result.failure(SecurityException())
+            }
+        val unresponsive =
+            object : PServerTransactor {
+                override val isAvailable = false
+                override val isRegisteredButUnresponsive = true
+
+                override fun executeAsRoot(command: String): Result<String?> = Result.failure(SecurityException())
+            }
+
+        assertEquals(PrivilegedServiceStatus.AccessDenied, testShell(denied).status)
+        assertEquals(PrivilegedServiceStatus.Unresponsive, testShell(unresponsive).status)
+        assertEquals(PrivilegedServiceStatus.Available, testShell(FakeTransactor { "" }).status)
     }
 }
 

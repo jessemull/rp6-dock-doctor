@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.MainActivity
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.profile.describeProfileSource
 import com.odininputmirror.ui.profile.ControllerSetupActions
 import com.odininputmirror.ui.profile.ControllerSetupScreen
@@ -86,7 +87,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     }
     if (setupCompleted == null) {
         if (state.unsupported) {
-            UnsupportedDeviceDialog(serviceUnresponsive = state.serviceUnresponsive)
+            UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)
         }
         if (state.settingsTooNew) {
             SettingsTooNewDialog(busy = state.busy, onReset = viewModel::resetTooNewSettings)
@@ -106,7 +107,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         )
         state.setupSaveError?.let { androidx.compose.material3.Text(it) }
         if (state.unsupported) {
-            UnsupportedDeviceDialog(serviceUnresponsive = state.serviceUnresponsive)
+            UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)
         }
         if (state.settingsTooNew) {
             SettingsTooNewDialog(busy = state.busy, onReset = viewModel::resetTooNewSettings)
@@ -284,7 +285,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     }
 
     if (state.unsupported) {
-        UnsupportedDeviceDialog(serviceUnresponsive = state.serviceUnresponsive)
+        UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)
     }
 
     if (state.settingsTooNew) {
