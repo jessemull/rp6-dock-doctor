@@ -379,7 +379,7 @@
     <string name="settings_troubleshooting">Troubleshooting</string>
     <string name="help_tabs">Tabs</string>
     <string name="controllers_choose_a_controller_for_each">Choose a controller for each player.</string>
-    <string name="controllers_plays_as_the_built_in">Plays as the built-in controller</string>
-    <string name="controllers_shows_up_in_emulators_as">Shows up in emulators as Dock Pad %1$d</string>
+    <string name="controllers_plays_as_the_built_in">Plays as the built-in controller.</string>
+    <string name="controllers_shows_up_in_emulators_as">Shows up in emulators as Dock Pad %1$d.</string>
     <string name="help_start_controllers_2_3_and_4_intro">Up to three more controllers can join for multiplayer. They show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4.</string>
 </resources>
