@@ -145,8 +145,7 @@ fun ControllersScreen(
         if (showHeader) {
             SectionHeader(
                 "Controllers",
-                "Assign connected controllers to controller 1–4. " +
-                    "Controller 1 is forwarded to the built-in pad; 2–4 become dock controllers.",
+                "Choose a controller for each player.",
             )
         }
 
@@ -167,9 +166,8 @@ fun ControllersScreen(
         ) {
             ActionRow(
                 title = "Connect Controllers",
-                description = "Pair or power them on in system Bluetooth first. " +
-                    "They show up in the menus below when online. " +
-                    "Press any button on a controller to see which one it is.",
+                description = "Pair and turn on your controllers in Bluetooth settings, then choose them below. " +
+                    "Press a button on a controller to see which one it is.",
             ) {
                 RowAction(
                     label = "Bluetooth",
@@ -340,6 +338,16 @@ private fun ControllerSlotCard(
                     text = "  You pressed this controller",
                     color = Palette.accent,
                     style = titleStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                )
+            } else {
+                Text(
+                    text = if (row.index == 0) {
+                        "  Plays as the built-in controller"
+                    } else {
+                        "  Shows up in games as Dock Pad ${row.index + 1}"
+                    },
+                    color = Palette.textMuted,
+                    style = titleStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                 )
             }
         }
