@@ -14,6 +14,8 @@ lifecycle = "2.11.1"
 spotless = "8.12.0"
 detekt = "1.23.8"
 kover = "0.9.11"
+# Pinned so a Spotless upgrade does not change the style rules under existing files.
+ktlint = "1.5.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
