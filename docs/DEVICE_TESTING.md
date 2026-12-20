@@ -24,3 +24,7 @@ controller, so the script cannot do them.
 | M5 | `gamepad_takeover` | Docked, turn the extra that sets it on, then off. | Note whether the pad behaves differently. Decides whether the extra stays. |
 | M6 | Bluetooth re-enable | Docked with a pad that drops, let the app bounce Bluetooth, and force stop it mid-bounce. Reopen. | Bluetooth comes back on by itself. |
 | M7 | Reset while docked | Docked, Settings > Reset. | Forwarding stays off until you turn it on. |
+| M8 | Upgrade over a running daemon | Docked and forwarding on 0.1.x (or any build before protocol 2), install this build over it without undocking. | Within a few seconds the old daemon is replaced once and forwarding continues. No "daemon incompatible" notification. |
+| M9 | Test rumble | Settings > Test rumble with a pad on Player 1. | The message says rumble is not supported yet. Nothing else happens. |
+| M10 | Settings from a newer version | Install a newer build, open it once, then downgrade to this one (`adb install -r -d`). Open the app. | Forwarding is off, the notification says settings are from a newer version, and a dialog offers only Reset. After Reset the app works normally. |
+| M11 | Upgrade keeps settings | With slots, options and extras set on 0.1.x, install this build. | The same Player slots, options and extras are still selected. |
