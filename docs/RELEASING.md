@@ -25,8 +25,7 @@ APK. App data does not carry across a downgrade.
 
 ## Cutting a release
 
-0. On a handheld with a debug build installed, `scripts/device-check.sh all` prints PASS for
-   every check. The checks do not dock or touch Bluetooth.
+0. Run the automated and manual checks in [DEVICE_TESTING.md](DEVICE_TESTING.md).
 1. Fill in the version's section in [CHANGELOG.md](../CHANGELOG.md). A candidate may keep the
    heading `## [X.Y.Z] - Unreleased`; the final release needs a date.
 2. Tag `main` and push the tag: `git tag vX.Y.Z-rc1 && git push origin vX.Y.Z-rc1`.
