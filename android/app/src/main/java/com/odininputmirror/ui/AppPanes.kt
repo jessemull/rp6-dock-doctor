@@ -566,18 +566,16 @@ internal fun SettingsPane(
 
     val canMap = mirror.externalDevice?.mappingKey != null
     val canPickBuiltIn = !mirror.busy && !mirror.autoMirrorEnabled
-    val rumblePrefOn = dockPad.rumbleEnabled
-    val canTestRumble = dockPad.masterEnabled && rumblePrefOn && mirror.enabled
     val notifAllowed = notifications == AppNotificationState.Allowed
 
     PaneColumn {
-        SectionHeader("Controls", "Mapping and built-in controller detection.")
+        SectionHeader("Controllers", "Fix buttons, or pick which controller is the Retroid's own.")
         ActionRow(
-            title = "Map Controls",
+            title = "Fix Button Mapping",
             description = if (canMap) {
-                "Change button mapping for the assigned controller."
+                "Change what each button and stick does on Controller 1."
             } else {
-                "Please assign a controller first using the Controllers tab."
+                "Choose Controller 1 on the Controllers tab first."
             },
         ) {
             RowAction("Set Up", onClick = onOpenMapping, enabled = canMap, accent = true)
@@ -585,50 +583,18 @@ internal fun SettingsPane(
         ActionRow(
             title = "Built-In Controller",
             description = if (mirror.autoMirrorEnabled) {
-                "Turn off automatic forwarding on the dock tab first."
+                "Turn off Automatic Forwarding on the Dock tab first."
             } else {
-                "Choose this handheld's default controller if the wrong one was detected."
+                "Pick the Retroid's own controller if the app detected the wrong one."
             },
         ) {
             RowAction("Choose", onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
         }
 
-        SectionHeader("Rumble", "Vibration while the assigned controller is forwarded.")
+        SectionHeader("Notifications", "The app needs its notification to keep working in the background.")
         SettingRow(
-            title = "Forward Rumble",
-            description = "Arms Test Rumble. Game rumble stays on the handheld motor.",
-            checked = dockPad.rumbleEnabled,
-            enabled = dockPad.masterEnabled,
-            onCheckedChange = settingsViewModel::setRumbleEnabled,
-        )
-        NumberValueRow(
-            title = "Strength (%)",
-            description = "How hard the pulse is.",
-            value = dockPad.rumbleStrength.toLong(),
-            disabled = !dockPad.masterEnabled,
-            onChange = { settingsViewModel.setRumbleStrength(it.toInt().coerceIn(0, 100)) },
-            maxDigits = 3,
-            maxValue = 100L,
-        )
-        ActionRow(
-            title = "Test Rumble",
-            description = if (canTestRumble) {
-                "Checks whether the forwarding daemon supports rumble."
-            } else if (!rumblePrefOn) {
-                "Turn on forward rumble first."
-            } else if (!mirror.enabled) {
-                "Works while forwarding is running."
-            } else {
-                "Turn on RP6 Dock Doctor first."
-            },
-        ) {
-            RowAction("Test", onClick = { settingsViewModel.testRumble() }, enabled = canTestRumble, accent = true)
-        }
-
-        SectionHeader("Notifications", "Keeps the supervisor alive in the background.")
-        SettingRow(
-            title = "Status Notification",
-            description = "Allow the status notification, or change it in system settings.",
+            title = "Show Status Notification",
+            description = "Shows whether your controller is connected, and lets you switch controllers from there.",
             checked = notifAllowed,
             enabled = notifications != null,
             onCheckedChange = {
@@ -647,10 +613,10 @@ internal fun SettingsPane(
             },
         )
 
-        SectionHeader("Help", "Export logs if something breaks.")
+        SectionHeader("Troubleshooting", "Send a report if something isn't working.")
         ActionRow(
-            title = "Share Diagnostics",
-            description = "Package a report to attach when you ask for help.",
+            title = "Share Report",
+            description = "Send a report of what the app has been doing.",
         ) {
             RowAction(
                 "Share",
@@ -665,8 +631,8 @@ internal fun SettingsPane(
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ActionRow(
-                title = "Save Diagnostics",
-                description = "Save the report under downloads.",
+                title = "Save Report",
+                description = "Save the report to your Downloads folder.",
             ) {
                 RowAction(
                     "Save",
@@ -681,7 +647,7 @@ internal fun SettingsPane(
         }
         ActionRow(
             title = "Clear Logs",
-            description = "Empty the log before reproducing a bug.",
+            description = "Start a fresh log. Clear it, make the problem happen again, then share the report.",
         ) {
             RowAction(
                 "Clear",
@@ -695,10 +661,11 @@ internal fun SettingsPane(
             )
         }
 
-        SectionHeader("Maintenance", "Undo system changes, or return to first-run defaults.")
+        SectionHeader("Restore and Reset", "Undo the app's changes, or start over.")
         ActionRow(
             title = "Restore Stock",
-            description = "Turn off and undo every system change. Do this before uninstalling.",
+            description = "Turn the app off and undo every change it made to your Retroid. Your settings stay. " +
+                "Do this before uninstalling.",
         ) {
             RowAction(
                 "Restore",
@@ -708,8 +675,8 @@ internal fun SettingsPane(
             )
         }
         ActionRow(
-            title = "Reset RP6 Dock Doctor",
-            description = "Restore stock, then clear settings, controller slots, mappings, and the Bluetooth pad list.",
+            title = "Reset Everything",
+            description = "Restore stock, then erase all settings, controller choices, and button mappings.",
         ) {
             RowAction(
                 "Reset",
@@ -725,7 +692,8 @@ internal fun SettingsPane(
         SettingsDialog(
             title = "Restore stock?",
             body = "This turns RP6 Dock Doctor off, stops forwarding, brings back hidden controllers, " +
-                "and writes back dock extras. Your settings stay. Turn it back on from the dock tab.",
+                "and writes back dock extras. Your settings stay. " +
+                "Turn it back on with Enable RP6 Dock Doctor on the Dock tab.",
             onDismiss = { if (!state.working) confirmRestore = false },
         ) {
             SettingsButton("Cancel", Palette.surface, onClick = { confirmRestore = false })
@@ -755,8 +723,9 @@ internal fun SettingsPane(
 
     if (confirmReset) {
         SettingsDialog(
-            title = "Reset RP6 Dock Doctor?",
-            body = "This restores stock, then restores defaults and clears controller slots and mappings.",
+            title = "Reset everything?",
+            body = "This restores stock, then erases all settings, controller choices, button mappings, " +
+                "and saved Bluetooth controllers.",
             onDismiss = { if (!state.working) confirmReset = false },
         ) {
             SettingsButton("Cancel", Palette.surface, onClick = { confirmReset = false })
@@ -819,7 +788,7 @@ private fun shareSettingsReport(context: Context, uri: Uri): Boolean {
         clipData = ClipData.newRawUri("", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    return runCatching { context.startActivity(Intent.createChooser(send, "Share Diagnostics")) }
+    return runCatching { context.startActivity(Intent.createChooser(send, "Share Report")) }
         .onFailure { AppLog.w(SETTINGS_PANE_TAG, "Could not open the share sheet", it) }
         .isSuccess
 }

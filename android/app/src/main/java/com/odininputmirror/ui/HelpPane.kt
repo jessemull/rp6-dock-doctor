@@ -417,56 +417,42 @@ private fun EmulatorsTopic() {
 private fun SettingsTopic() {
     HelpBody("These live on the Settings tab.")
     HelpSetting(
-        "Map Controls",
-        "Opens mapping for the assigned controller. Assign a pad on the Controllers tab first. " +
-            "Use this when a button, stick, or trigger lands on the wrong control.",
+        "Fix Button Mapping",
+        "Change what each button and stick does on Controller 1. Choose Controller 1 on the Controllers tab first.",
     )
     HelpSetting(
         "Built-In Controller",
-        "Chooses which controller is the handheld pad if detection picked the wrong one. " +
-            "Turn off Automatic Forwarding on the Dock tab before you change this.",
+        "Pick the Retroid's own controller if the app detected the wrong one. " +
+            "Turn off Automatic Forwarding on the Dock tab first.",
     )
     HelpSetting(
-        "Forward Rumble",
-        "Default is on. The RP6 built-in pad has no force feedback channel, so game rumble still reaches the handheld motor. " +
-            "The daemon rumble command is a stub today. This switch records the choice and arms Test Rumble.",
-    )
-    HelpSetting(
-        "Strength (%)",
-        "Sets how hard a test pulse is, from 0 to 100. Default is 100. The value is saved while RP6 Dock Doctor is on.",
-    )
-    HelpSetting(
-        "Test Rumble",
-        "Checks whether the running forwarding daemon supports rumble. The daemon in this build does not, " +
-            "so the test reports that rumble is not supported yet.",
-    )
-    HelpSetting(
-        "Status Notification",
-        "Allows the status notification. The notification reports when forwarding is waiting, active, or failed. " +
+        "Show Status Notification",
+        "The app needs its notification to keep working in the background. The notification shows whether your " +
+            "controller is connected, and lets you switch controllers from there. " +
             "You can also change this in the system notification settings.",
     )
     HelpSetting(
-        "Share Diagnostics",
-        "Packages a report you can attach when you ask for help.",
+        "Share Report",
+        "Send a report of what the app has been doing. Attach it when you ask for help.",
     )
     HelpSetting(
-        "Save Diagnostics",
-        "Saves that same report under Downloads.",
+        "Save Report",
+        "Save the same report to your Downloads folder.",
     )
     HelpSetting(
         "Clear Logs",
-        "Empties the log. Clear it before you reproduce a bug, then save or share a fresh report.",
+        "Start a fresh log. Clear it, make the problem happen again, then share the report.",
     )
     HelpSetting(
         "Restore Stock",
-        "Turns RP6 Dock Doctor off and undoes every system change: stops forwarding, brings back hidden controllers, " +
-            "writes back dock extras, and turns Bluetooth back on after an interrupted bounce. Your settings stay. " +
-            "A report lists each step.",
+        "Turn the app off and undo every change it made to your Retroid: stops forwarding, brings back hidden controllers, " +
+            "puts the extras back, and turns Bluetooth back on if it was left off. Your settings stay. " +
+            "A report lists each step. Do this before uninstalling.",
     )
     HelpSetting(
-        "Reset RP6 Dock Doctor",
-        "Runs Restore Stock, then returns settings, controller slots, mappings, and the Bluetooth pad list to first-run defaults. " +
-            "If Restore Stock cannot undo something, nothing is cleared. " +
+        "Reset Everything",
+        "Restore stock, then erase all settings, controller choices, button mappings, and saved Bluetooth controllers. " +
+            "If Restore Stock cannot undo something, nothing is erased. " +
             "Confirm in the dialog. You stay on Settings. Open Setup from Dock when you want the wizard again.",
     )
 }
@@ -515,7 +501,7 @@ private fun TasksTopic() {
     )
     HelpSetting(
         "Fix a Pad Whose Buttons Are Wrong",
-        "Assign the pad. Open Settings, choose Map Controls, and map the controls that land wrong.",
+        "Choose the pad as Controller 1. Open Settings, choose Fix Button Mapping, and map the controls that land wrong.",
     )
     HelpSetting(
         "Reopen Setup",
@@ -523,7 +509,7 @@ private fun TasksTopic() {
     )
     HelpSetting(
         "Collect a Report",
-        "Reproduce the problem. Open Settings. Save Diagnostics or Share Diagnostics.",
+        "Make the problem happen again. Open Settings, then choose Share Report or Save Report.",
     )
 }
 
@@ -558,7 +544,7 @@ private fun ProblemsTopic() {
     )
     HelpSetting(
         "Rumble Stays on the Handheld",
-        "That is the current RP6 path. Game rumble uses the handheld motor. Test Rumble only checks whether the daemon supports rumble.",
+        "That is expected. Game rumble plays on the handheld, not your external controller.",
     )
     HelpSetting(
         "Select + Start Does Nothing",
@@ -578,7 +564,7 @@ private fun SupportTopic() {
             "It is a fork of Docking Enhancer by Ezequiel-CE.",
     )
     HelpBody(
-        "If something breaks, clear the logs, reproduce the problem, then save or share diagnostics from Settings.",
+        "If something breaks, clear the logs, make the problem happen again, then share the report from Settings.",
     )
 }
 

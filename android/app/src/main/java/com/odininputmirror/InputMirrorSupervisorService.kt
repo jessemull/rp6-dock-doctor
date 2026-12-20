@@ -131,7 +131,7 @@ class InputMirrorSupervisorService : Service() {
                     postHookNotification(
                         "RP6 Dock Doctor is stuck",
                         "A system call has not returned for ${stalledMs / 1000} s. Undock, then reopen the app; " +
-                            "if this keeps happening, share diagnostics from Settings.",
+                            "if this keeps happening, share a report from Settings.",
                     )
                 } else if (stalledMs <= WATCHDOG_STALL_MS && stallReported) {
                     stallReported = false
@@ -1139,9 +1139,9 @@ class InputMirrorSupervisorService : Service() {
         Active("Controller forwarding active"),
         Restarting("Restarting controller forwarding"),
         MirrorStartFailed(
-            "Could not start forwarding — reconnect the controller or open the app and share diagnostics",
+            "Could not start forwarding — reconnect the controller or open the app and share a report",
         ),
-        Error("Forwarding error — open the app and share diagnostics"),
+        Error("Forwarding error — open the app and share a report"),
         DaemonIncompatible("Forwarding is off: this build's daemon does not match the app — reinstall it"),
         SettingsTooNew("Forwarding is off: settings are from a newer version — open the app to reset them"),
     }

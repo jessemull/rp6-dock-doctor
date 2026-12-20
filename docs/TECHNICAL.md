@@ -143,8 +143,8 @@ only ever builds flags of its own protocol version and launches the binary it bu
 do not match the app, the supervisor relaunches the bundled daemon once; if the relaunched one still
 does not match, it stops forwarding and holds, with a notification and a status message, for the rest
 of the process. Optional commands are only sent when the matching capability is advertised:
-`capture` and `monitor` today. `rumble` is not advertised while the fifo command is a stub, so
-Settings > Test rumble reports it as not supported yet.
+`capture` and `monitor` today. `rumble` is not advertised while the fifo command is a stub, and the
+Rumble section is hidden from Settings until it works.
 
 **Command line.** `input_mirror SOURCE TARGET [options]`, where `SOURCE` and `TARGET` are
 `/dev/input/eventN` paths. Options:
@@ -360,8 +360,8 @@ minSdk 28 · target/compileSdk 35.
   matching `Build.MODEL` (`Retroid Pocket 6`) against each pack's `models` list.
 - Built-in `/dev/input` node has no `EV_FF`; game rumble still reaches the handheld motor via
   Android’s vibrator path. The control-fifo `rumble …` command is a **stub** today (parsed and
-  logged; no `EV_FF` upload yet), so the daemon does not advertise `rumble` and Settings “Test
-  rumble” says rumble is not supported yet.
+  logged; no `EV_FF` upload yet), so the daemon does not advertise `rumble` and the Rumble section
+  is hidden from Settings.
 - Virtual extras are named **Dock Pad 2/3/4** (vendor `0x2323`, products `0x0003`–`0x0005`,
   i.e. `0x0001 + slot`). The virtual mouse is product `0x0001`; its touch helper is `0x0002`.
 - On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect

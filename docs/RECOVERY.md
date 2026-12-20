@@ -18,7 +18,7 @@ Dock extras survive a reboot. Everything else does not.
 
 ## Restore stock
 
-**Settings → Maintenance → Restore stock** undoes all four, working only from what the app saved:
+**Settings → Restore and Reset → Restore Stock** undoes all four, working only from what the app saved:
 
 1. Turns the master switch off, so the supervisor does not start forwarding again.
 2. Stops the daemon and confirms no `input_mirror` process is left.
@@ -79,5 +79,5 @@ When the app cannot be opened or PServer does not answer:
   them back through PServer.
 - **Bluetooth** left off: turn it on from quick settings.
 
-To see what the app thinks is still applied, share a diagnostics report from Settings. The hook event
+To see what the app thinks is still applied, share a report from Settings (Troubleshooting → Share Report). The hook event
 log lists each extra applied and restored.
