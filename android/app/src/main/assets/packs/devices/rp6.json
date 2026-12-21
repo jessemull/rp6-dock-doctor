@@ -7,11 +7,7 @@
   ],
   "permittedSetprops": [
     "persist.sys.retroid.gamepad_takeover",
-    "persist.sys.hdmi.resolution",
-    "persist.sys.hdmi.orientation",
-    "persist.vendor.fan.mode",
-    "persist.sys.performance.mode",
-    "persist.sys.hdmi.screen_off"
+    "persist.vendor.fan.mode"
   ],
   "permittedSettings": [
     {

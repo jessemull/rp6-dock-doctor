@@ -22,7 +22,6 @@ import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.HookEventLog
-import com.odininputmirror.data.pack.RumbleBridge
 import com.odininputmirror.data.pack.buildSlotSummary
 import com.odininputmirror.data.pack.installedEmulatorPacks
 import com.odininputmirror.domain.model.PadMode
@@ -53,8 +52,6 @@ data class DockPadSettingsUiState(
     val systemExtras: List<SystemExtraPack> = emptyList(),
     val connectDebounceMs: Long = 300L,
     val disconnectDebounceMs: Long = 750L,
-    val rumbleEnabled: Boolean = true,
-    val rumbleStrength: Int = 100,
     val hookPackageNames: Set<String> = emptySet(),
     val installedEmulators: List<EmulatorHookRow> = emptyList(),
     val padMode: PadMode? = null,
@@ -90,7 +87,6 @@ class SettingsDependencies(
     val diagnosticsCacheDir: File,
     val resetProduct: () -> PrivilegedResult<Unit>,
     val restoreStock: () -> RestoreStock.Report,
-    val testRumble: (strengthPercent: Int) -> RumbleBridge.Result,
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
@@ -114,7 +110,6 @@ class SettingsDependencies(
             diagnosticsCacheDir = File(appContext.cacheDir, CACHE_FOLDER),
             resetProduct = { graph.resetProduct() },
             restoreStock = { graph.restoreStock() },
-            testRumble = { graph.rumbleBridge.triggerTestRumble(strengthPercent = it) },
         )
 
         // Must match res/xml/diagnostics_paths.xml.
@@ -135,8 +130,6 @@ class SettingsDependencies(
                 systemExtras = devicePack?.systemExtras.orEmpty(),
                 connectDebounceMs = settings.connectDebounceMs,
                 disconnectDebounceMs = settings.disconnectDebounceMs,
-                rumbleEnabled = settings.rumbleEnabled,
-                rumbleStrength = settings.rumbleStrength,
                 hookPackageNames = settings.hookPackageNames.toSet(),
                 installedEmulators = installed.map { EmulatorHookRow(it.displayName, it.packageName, it.platforms) },
                 padMode = snapshot?.status?.supervisor?.padMode,
@@ -207,10 +200,6 @@ class SettingsViewModel(
         persist { settingsRepo.setDisconnectDebounceMs(ms) }
     }
 
-    fun setRumbleEnabled(enabled: Boolean) = persist { settingsRepo.setRumbleEnabled(enabled) }
-
-    fun setRumbleStrength(strength: Int) = persist { settingsRepo.setRumbleStrength(strength) }
-
     fun toggleEmulatorHook(
         packageName: String,
         enabled: Boolean,
@@ -224,29 +213,6 @@ class SettingsViewModel(
             }
         settingsRepo.setHookPackageNames(next)
     }
-
-    fun testRumble() =
-        run(appContext.getString(R.string.settings_result_rumble_test_failed)) {
-            val settings = settingsRepo.getSettings()
-            val result = deps.testRumble(settings.rumbleStrength)
-            wakeSupervisor()
-            when (result) {
-                RumbleBridge.Result.Sent -> appContext.getString(R.string.settings_result_sent_test_rumble_command)
-                RumbleBridge.Result.Disabled -> appContext.getString(R.string.settings_result_rumble_strength_is_set_to)
-                RumbleBridge.Result.Unsupported ->
-                    appContext.getString(
-                        R.string.settings_result_the_forwarding_daemon_in_this,
-                    )
-                RumbleBridge.Result.NotRunning ->
-                    appContext.getString(
-                        R.string.settings_result_forwarding_is_not_running,
-                    )
-                RumbleBridge.Result.NotDelivered ->
-                    appContext.getString(
-                        R.string.settings_result_the_controller_channel_is_unavailable,
-                    )
-            }
-        }
 
     private fun persist(action: () -> Unit) {
         viewModelScope.launch {

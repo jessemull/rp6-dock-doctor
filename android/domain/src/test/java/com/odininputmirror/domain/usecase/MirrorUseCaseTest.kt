@@ -1315,13 +1315,6 @@ private class FakeMirrorProcessRepository(
     override fun clearCaptures() {
         captureCommands += "clear"
     }
-
-    override fun sendRumble(
-        slot: Int,
-        strong: Int,
-        weak: Int,
-        durationMs: Int,
-    ): Boolean = true
 }
 
 internal class FakeMirrorSettingsRepository(
@@ -1439,14 +1432,6 @@ internal class FakeMirrorSettingsRepository(
 
     override fun setDisconnectDebounceMs(ms: Long) {
         state = state.copy(disconnectDebounceMs = ms)
-    }
-
-    override fun setRumbleEnabled(enabled: Boolean) {
-        state = state.copy(rumbleEnabled = enabled)
-    }
-
-    override fun setRumbleStrength(strength: Int) {
-        state = state.copy(rumbleStrength = strength)
     }
 
     override fun setHookPackageNames(packages: List<String>) {

@@ -15,7 +15,7 @@ do not match the app, the supervisor relaunches the bundled daemon once; if the 
 does not match, it stops forwarding and holds, with a notification and a status message, for the rest
 of the process. Optional commands are only sent when the matching capability is advertised:
 `capture` and `monitor` today. `rumble` is not advertised while the fifo command is a stub, and the
-Rumble section is hidden from Settings until it works.
+app sends no rumble commands.
 
 **Command line.** `input_mirror SOURCE TARGET [options]`, where `SOURCE` and `TARGET` are
 `/dev/input/eventN` paths. Options:
@@ -73,7 +73,7 @@ on its own.
 | `capture stick` | Stop forwarding and report the next two axes moved. |
 | `capture off` | End the capture step and resume forwarding. |
 | `monitor on` / `monitor off` | Echo forwarded events into the capture file for the on-device live view. |
-| `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). Only sent when the heartbeat advertises `rumble`, which it does not yet. |
+| `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). The app does not send it today. |
 
 A capture or monitor session with no command for 30 s ends on its own, so a crashed wizard or test
 view cannot leave the pad mute or keep growing the capture file.

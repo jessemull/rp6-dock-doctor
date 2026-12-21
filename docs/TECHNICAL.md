@@ -303,8 +303,8 @@ Lint, Detekt and Kover are set once in the convention plugins in `android/build-
   matching `Build.MODEL` (`Retroid Pocket 6`) against each pack's `models` list.
 - Built-in `/dev/input` node has no `EV_FF`; game rumble still reaches the handheld motor via
   Android’s vibrator path. The control-fifo `rumble …` command is a **stub** today (parsed and
-  logged; no `EV_FF` upload yet), so the daemon does not advertise `rumble` and the Rumble section
-  is hidden from Settings.
+  logged; no `EV_FF` upload yet), so the daemon does not advertise `rumble` and the app has no
+  rumble settings.
 - Virtual extras are named **Dock Pad 2/3/4** (vendor `0x2323`, products `0x0003`–`0x0005`,
   i.e. `0x0001 + slot`). The virtual mouse is product `0x0001`; its touch helper is `0x0002`.
 - On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect

@@ -2,7 +2,7 @@
   "version": 1,
   "id": "armsx2",
   "displayName": "ARMSX2",
-  "packageName": "xyz.aethersx2.android",
+  "packageNames": ["come.nanodata.armsx2", "com.armsx2"],
   "platforms": "PlayStation 2",
   "restartOnDock": true,
   "restartOnUndock": true,

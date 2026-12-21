@@ -56,7 +56,7 @@
     <string name="gestures_select_start_exit">Select + Start Exit</string>
     <string name="gestures_hold_select_and_start_for">Hold Select and Start for 3 seconds to close an app.</string>
     <string name="gestures_virtual_mouse">Virtual Mouse</string>
-    <string name="gestures_select_r3_toggles_cursor_mode">Press Select + R3 to turn the left stick into a mouse. A clicks, B right-clicks, R1 opens notifications.</string>
+    <string name="gestures_select_r3_toggles_cursor_mode">Hold Select + R3 for half a second to turn the left stick into a mouse. The right stick scrolls, A clicks, B right-clicks, and R1 opens notifications.</string>
     <string name="extras_changes_while_docked_restored_when">Optional tweaks for when you\'re docked. Everything goes back to how it was when you undock.</string>
     <string name="extras_enable_extras">Use Extras</string>
     <string name="extras_off_ignores_every_option_below">Turn this on to apply the extras you pick below.</string>
@@ -163,7 +163,7 @@
     <string name="help_settings_these_shortcuts_work_on_the">Button shortcuts on Controller 1 while you\'re docked and forwarding is running. All three start off.</string>
     <string name="help_settings_a_short_home_press_on">Press Home quickly to go back. Holding Home does nothing, so you can still hold it to turn the controller off. A few emulators ignore it.</string>
     <string name="help_settings_hold_select_and_start_for">Hold Select and Start for 3 seconds to close the app you\'re in. Save your game first. It always uses the physical buttons, so it keeps working after you fix your button mapping.</string>
-    <string name="help_settings_select_r3_turns_cursor_mode">Press Select + R3 to turn the left stick into a mouse, and again to turn it off. The right stick scrolls. A clicks, B right-clicks, and R1 opens or closes notifications. These buttons stay the same after you fix your button mapping.</string>
+    <string name="help_settings_select_r3_turns_cursor_mode">Hold Select + R3 for half a second to turn the left stick into a mouse, and again to turn it off. The right stick scrolls. A clicks, B right-clicks, and R1 opens or closes notifications. These buttons stay the same after you fix your button mapping.</string>
     <string name="help_settings_these_live_on_the_extras">Optional tweaks for when you\'re docked. Everything goes back to how it was when you undock.</string>
     <string name="help_settings_turns_the_extras_below_on">Turns the extras below on or off together. It starts off. You can pick extras while it\'s off, and they apply the next time you dock with it on.</string>
     <string name="help_settings_lets_the_docked_tv_path">Turns on Retroid\'s own gamepad takeover setting while docked.</string>
@@ -328,12 +328,6 @@
     <string name="mirror_automatic_forwarding_is_ready">Automatic forwarding is ready.</string>
     <string name="mirror_saved_built_in_controller">Saved built-in controller</string>
     <string name="mirror_waiting_for_external_controller">Waiting for external controller</string>
-    <string name="settings_result_rumble_test_failed">Rumble test failed</string>
-    <string name="settings_result_sent_test_rumble_command">Sent test rumble command.</string>
-    <string name="settings_result_rumble_strength_is_set_to">Rumble strength is set to 0.</string>
-    <string name="settings_result_the_forwarding_daemon_in_this">The forwarding daemon in this build does not support rumble yet.</string>
-    <string name="settings_result_forwarding_is_not_running">Forwarding is not running.</string>
-    <string name="settings_result_the_controller_channel_is_unavailable">The controller channel is unavailable.</string>
     <string name="settings_result_could_not_save_that_setting">Could not save that setting. Try again.</string>
     <string name="settings_result_could_not_share_the_report">Could not share the report</string>
     <string name="settings_result_could_not_open_the_share">Could not open the share sheet. Try save to downloads instead.</string>
@@ -393,4 +387,12 @@
     <string name="help_status_connecting">Reconnecting your controller.</string>
     <string name="help_status_no_external">Turn on your controller or choose one on the Controllers tab.</string>
     <string name="help_status_no_built_in">The app can\'t find the Retroid\'s own controller. Restart the Retroid or choose it under Built-In Controller in Settings.</string>
+    <string name="mirror_automatic_forwarding_on">Automatic forwarding is on.</string>
+    <string name="mirror_automatic_forwarding_off">Automatic forwarding is off.</string>
+    <string name="mirror_part_of_your_old_mapping_was_lost">Part of your old mapping couldn\'t be carried over. Map again to fix it.</string>
+    <string name="mapping_blocker_test_needs_forwarding">Forwarding isn\'t running, so nothing lights up and controls can\'t be mapped. Dock with the controller connected.</string>
+    <string name="mapping_blocker_wizard_needs_forwarding">Forwarding isn\'t running, so the controller can\'t be read. Dock with the controller connected and try again.</string>
+    <string name="mapping_blocker_not_mappable">This control can\'t be mapped on its own.</string>
+    <string name="mapping_blocker_controllers_unreadable">The controllers can\'t be read right now. Make sure forwarding is running with this controller, then try again.</string>
+    <string name="mapping_blocker_built_in_unreadable">The built-in controller can\'t be read right now.</string>
 </resources>

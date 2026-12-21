@@ -587,7 +587,7 @@ private fun WizardNotifBadge(
 ) {
     val (label, tone) =
         when (state) {
-            null -> stringResource(R.string.setup_wizard_checking) to StatusTone.Off
+            null -> stringResource(R.string.setup_wizard_checking) to StatusTone.Busy
             AppNotificationState.Allowed -> stringResource(R.string.setup_wizard_allowed) to StatusTone.Good
             AppNotificationState.NotGranted -> stringResource(R.string.setup_wizard_not_allowed) to StatusTone.Wait
             AppNotificationState.TurnedOff -> stringResource(R.string.setup_wizard_turned_off) to StatusTone.Wait

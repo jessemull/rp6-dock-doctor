@@ -440,49 +440,20 @@ class RootMirrorProcessRepositoryTest {
         files.heartbeatFile.writeText("$now\ngeneration 12\n")
         files.heartbeatFile.setLastModified(now)
 
-        assertEquals(DaemonHandshake(compatible = false, supportsRumble = false), repository.daemonHandshake())
+        assertEquals(DaemonHandshake(compatible = false), repository.daemonHandshake())
     }
 
     @Test
-    fun theHandshakeReportsProtocolAndCapabilities() {
+    fun theHandshakeReportsAMatchingProtocol() {
         files.heartbeatFile.writeText("$now\nformat 1\nprotocol 2\ngeneration 3\ncapabilities capture monitor rumble\n")
         files.heartbeatFile.setLastModified(now)
 
-        assertEquals(DaemonHandshake(compatible = true, supportsRumble = true), repository.daemonHandshake())
+        assertEquals(DaemonHandshake(compatible = true), repository.daemonHandshake())
     }
 
     @Test
     fun noFreshHeartbeatMeansNoHandshakeYet() {
         assertNull(repository.daemonHandshake())
-    }
-
-    @Test
-    fun rumbleIsNotSentToADaemonThatDidNotAdvertiseIt() {
-        var sent: String? = null
-        val rumbling =
-            RootMirrorProcessRepository(
-                mirrorRuntimeRepository = runtime,
-                files = files,
-                shell = shell,
-                nowMillis = { now },
-                monoNow = { now },
-                procRoot = procRoot,
-                sendCommand = { _, line ->
-                    sent = line
-                    true
-                },
-            )
-        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 2\ngeneration 3\ncapabilities capture monitor\n")
-        files.heartbeatFile.setLastModified(now)
-
-        assertFalse(rumbling.sendRumble(1, 100, 0, 250))
-        assertNull(sent)
-
-        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 2\ngeneration 3\ncapabilities rumble\n")
-        files.heartbeatFile.setLastModified(now)
-
-        assertTrue(rumbling.sendRumble(1, 100, 0, 250))
-        assertEquals("rumble 1 100 0 250\n", sent)
     }
 
     @Test

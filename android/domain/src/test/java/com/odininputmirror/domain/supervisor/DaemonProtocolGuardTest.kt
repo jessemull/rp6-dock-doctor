@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DaemonProtocolGuardTest {
-    private val compatible = DaemonHandshake(compatible = true, supportsRumble = false)
-    private val mismatched = DaemonHandshake(compatible = false, supportsRumble = false)
+    private val compatible = DaemonHandshake(compatible = true)
+    private val mismatched = DaemonHandshake(compatible = false)
 
     @Test
     fun aDaemonLeftOverFromAnUpdateGetsOneRelaunch() {

@@ -549,7 +549,14 @@ class MirrorViewModel(
                 _state.update {
                     it.copy(
                         enabled = if (nextValue) it.enabled else false,
-                        message = "Automatic forwarding is ${if (nextValue) "enabled" else "disabled"}.",
+                        message =
+                            appContext.getString(
+                                if (nextValue) {
+                                    R.string.mirror_automatic_forwarding_on
+                                } else {
+                                    R.string.mirror_automatic_forwarding_off
+                                },
+                            ),
                     )
                 }
             } catch (error: Exception) {

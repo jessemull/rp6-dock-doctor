@@ -7,12 +7,12 @@ Each item is meant for its own MR unless noted.
 
 ### Rumble on external controllers
 
-The Rumble section is hidden in Settings because nothing works end to end:
+Rumble was removed from the app in 0.2.0 (settings, `RumbleBridge`, the test pulse) because nothing
+worked end to end. The daemon still parses the protocol's `rumble` command so the protocol is unchanged:
 
 - The daemon's `rumble` command is parsed and logged, then dropped (`apply_rumble_command` in
   `input_mirror.c` has a TODO).
-- Nothing picks up a game's rumble. Android sends it to the handheld motor, and `RumbleBridge` only
-  sends a test pulse.
+- Nothing picks up a game's rumble. Android sends it to the handheld motor.
 
 Plan:
 
@@ -24,10 +24,8 @@ Plan:
   no FF. Rumble goes to the handheld motor through Android's vibrator. Needs an on-device spike to
   see whether the vibrator path can be hooked. Making Player 1 virtual would break the "no
   remapping" promise.
-- Then bring back a simpler Rumble section, shown only when it works (the daemon's `rumble`
-  capability alone is not enough).
-- Decide whether to keep or delete the unused rumble settings (`setRumbleEnabled`,
-  `setRumbleStrength`, `testRumble`) until then.
+- Then add a Rumble section, shown only when it works (the daemon's `rumble` capability alone is
+  not enough).
 
 ### Button remapping for all four controllers
 

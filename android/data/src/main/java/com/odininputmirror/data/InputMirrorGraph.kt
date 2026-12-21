@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.SystemClock
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.data.pack.PackLoader
-import com.odininputmirror.data.pack.RumbleBridge
 import com.odininputmirror.data.pack.SystemExtrasRestoreStore
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.MappingKey
@@ -178,7 +177,6 @@ class InputMirrorGraph(
     val resolveAutoMirrorDecision = ResolveAutoMirrorDecisionUseCase()
 
     val packLoader = PackLoader(appContext)
-    val rumbleBridge = RumbleBridge(processRepository)
     val bondedGamepadReconnecter = BondedGamepadReconnecter(appContext, shell)
 
     private val extrasStore by lazy {
@@ -226,6 +224,7 @@ class InputMirrorGraph(
             dockPadHookOrchestrator(
                 object : DockPadHookOrchestrator.Callbacks {
                     override fun postNotification(
+                        kind: DockPadHookOrchestrator.NoticeKind,
                         title: String,
                         text: String,
                     ) = Unit

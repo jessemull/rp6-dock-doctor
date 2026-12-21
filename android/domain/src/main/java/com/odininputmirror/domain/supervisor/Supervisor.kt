@@ -156,7 +156,6 @@ class Supervisor(
                 // previous process left applied are restored here.
                 env.reconcileExtras(PadMode.Handheld, now)
             }
-            env.setRumble(false, active.rumbleStrength)
             padMode = desiredMode(seen, active)
             return standDown(seen, StandDown.MasterOff)
         }
@@ -175,7 +174,6 @@ class Supervisor(
         // The first tick after a start is (null -> Handheld), which is no transition, so extras left
         // applied by a killed, stopped, or replaced process are put back here.
         env.reconcileExtras(mode, now)
-        env.setRumble(active.rumbleEnabled && mode == PadMode.TvPad && mirrorRunning, active.rumbleStrength)
 
         if (!active.autoMirrorEnabled && active.manualModeOverride == null) {
             return standDown(seen, StandDown.AutoMirrorOff)

@@ -27,7 +27,7 @@ data class TestUiState(
     val controllerName: String = "",
     val slots: List<MappingSlot> = emptyList(),
     val lit: Set<SlotIcon> = emptySet(),
-    val blocker: String? = null,
+    val blocker: MappingBlocker? = null,
     /** A one-line result of the last copy/paste, shown under the controls. */
     val message: String? = null,
 )
@@ -55,7 +55,10 @@ class ControllerTestController(
      * Load slots for [controllerName]. Monitor stays off unless [startMonitor] is true (setup screen);
      * tests leave it false and call [resume] explicitly.
      */
-    fun open(controllerName: String, startMonitor: Boolean = false) {
+    fun open(
+        controllerName: String,
+        startMonitor: Boolean = false,
+    ) {
         if (_state.value.open) return
         poller?.cancel()
         poller = null
@@ -63,7 +66,12 @@ class ControllerTestController(
             val traits = devices.targetTraits()
             if (traits == null) {
                 withContext(mainDispatcher) {
-                    _state.value = TestUiState(open = true, controllerName = controllerName, blocker = NOT_READABLE)
+                    _state.value =
+                        TestUiState(
+                            open = true,
+                            controllerName = controllerName,
+                            blocker = MappingBlocker.BuiltInUnreadable,
+                        )
                 }
                 return@launch
             }
@@ -84,9 +92,10 @@ class ControllerTestController(
      * capture can start without the two fighting over the log.
      */
     suspend fun pause() {
-        val job = withContext(mainDispatcher) {
-            poller.also { poller = null }
-        }
+        val job =
+            withContext(mainDispatcher) {
+                poller.also { poller = null }
+            }
         // Cancel, then yield until the watch loop has left. Joining on the same dispatcher the
         // watch uses (a test dispatcher, or a caller already on it) never runs the cancellation.
         job?.cancel()
@@ -120,7 +129,9 @@ class ControllerTestController(
                 val now = System.currentTimeMillis()
                 if (now - lastKeepAlive >= KEEP_ALIVE_MS) {
                     if (!process.beginMonitor()) {
-                        withContext(mainDispatcher) { _state.update { it.copy(blocker = MIRROR_NOT_RUNNING) } }
+                        withContext(
+                            mainDispatcher,
+                        ) { _state.update { it.copy(blocker = MappingBlocker.TestNeedsForwarding) } }
                         return
                     }
                     lastKeepAlive = now
@@ -128,7 +139,13 @@ class ControllerTestController(
                 val log = process.readCaptures(offset)
                 offset = log.offset
                 if (log.results.isNotEmpty()) {
-                    log.results.filterIsInstance<CaptureResult.Forwarded>().forEach { tracker.feed(it.type, it.code, it.value) }
+                    log.results.filterIsInstance<CaptureResult.Forwarded>().forEach {
+                        tracker.feed(
+                            it.type,
+                            it.code,
+                            it.value,
+                        )
+                    }
                     val lit = tracker.lit()
                     withContext(mainDispatcher) { _state.update { it.copy(lit = lit) } }
                 }
@@ -156,8 +173,5 @@ class ControllerTestController(
     private companion object {
         const val POLL_INTERVAL_MS = 50L
         const val KEEP_ALIVE_MS = 10_000L
-        const val MIRROR_NOT_RUNNING =
-            "Forwarding isn't running, so nothing lights up and controls can't be mapped. Dock with the controller connected."
-        const val NOT_READABLE = "The built-in controller can't be read right now."
     }
 }

@@ -193,7 +193,6 @@ class AndroidMirrorSettingsRepositoryTest {
         repo.setSetupCompleted(true)
         repo.setManualModeOverride(PadMode.Handheld)
         repo.setControllerSlotIds(listOf("uniq/aa", "", "", ""), listOf("Pad", "", "", ""))
-        repo.setRumbleEnabled(false)
         repo.setHomeAsBackEnabled(true)
         prefs.edit().putString("profile_v1_045e:02e0", "v1").apply()
 

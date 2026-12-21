@@ -187,7 +187,7 @@ fun ControllerSetupScreen(
                 ) {
                     if (test.slots.isEmpty()) {
                         Text(
-                            test.blocker ?: stringResource(R.string.controller_setup_reading_the_controller),
+                            test.blocker?.label() ?: stringResource(R.string.controller_setup_reading_the_controller),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 15.sp,
                         )
@@ -295,11 +295,11 @@ private fun ControlList(
     onOpen: (SlotIcon) -> Unit,
 ) {
     if (test.slots.isEmpty()) {
-        PanelNote(test.blocker ?: stringResource(R.string.controller_setup_reading_the_controller))
+        PanelNote(test.blocker?.label() ?: stringResource(R.string.controller_setup_reading_the_controller))
         return
     }
     PanelNote(
-        test.blocker ?: test.message
+        test.blocker?.label() ?: remap.blocker?.label() ?: test.message
             ?: stringResource(R.string.controller_setup_pick_a_control_to_change),
     )
     Spacer(Modifier.height(12.dp))
@@ -488,7 +488,7 @@ private fun MappingPanel(
     val blocker = wizard.blocker
     val step = wizard.current
     if (blocker != null) {
-        PanelNote(blocker)
+        PanelNote(blocker.label())
         Spacer(Modifier.height(16.dp))
         ButtonGrid(
             listOf(
@@ -796,7 +796,7 @@ private fun PadTestView(
                 val blocker = test.blocker
                 if (blocker != null || test.slots.isEmpty()) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        PanelNote(blocker ?: stringResource(R.string.controller_setup_reading_the_controller))
+                        PanelNote(blocker?.label() ?: stringResource(R.string.controller_setup_reading_the_controller))
                         Spacer(Modifier.height(12.dp))
                         // Nothing lights without the mirror, so the chord can't be seen either.
                         ProfileButton(

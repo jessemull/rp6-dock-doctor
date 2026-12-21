@@ -60,8 +60,6 @@ class AndroidMirrorSettingsRepository internal constructor(
             disconnectDebounceMs = prefs.getLong(KEY_DISCONNECT_DEBOUNCE_MS, 750L),
             manualModeOverride = PadMode.fromStorage(prefs.getString(KEY_MANUAL_MODE_OVERRIDE, null)),
             padPriorityIds = ControllerSlots.extraIds(controllerSlotIds).filter { it.isNotBlank() },
-            rumbleEnabled = prefs.getBoolean(KEY_RUMBLE_ENABLED, true),
-            rumbleStrength = prefs.getInt(KEY_RUMBLE_STRENGTH, 100).coerceIn(0, 100),
             hookPackageNames = prefs.lines(KEY_HOOK_PACKAGE_NAMES),
             systemExtrasEnabled = prefs.getBoolean(KEY_SYSTEM_EXTRAS_ENABLED, false),
             enabledSystemExtraIds = prefs.lines(KEY_ENABLED_SYSTEM_EXTRA_IDS),
@@ -252,10 +250,6 @@ class AndroidMirrorSettingsRepository internal constructor(
     override fun setConnectDebounceMs(ms: Long) = write { putLong(KEY_CONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
 
     override fun setDisconnectDebounceMs(ms: Long) = write { putLong(KEY_DISCONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
-
-    override fun setRumbleEnabled(enabled: Boolean) = write { putBoolean(KEY_RUMBLE_ENABLED, enabled) }
-
-    override fun setRumbleStrength(strength: Int) = write { putInt(KEY_RUMBLE_STRENGTH, strength.coerceIn(0, 100)) }
 
     override fun setHookPackageNames(packages: List<String>) =
         write { putString(KEY_HOOK_PACKAGE_NAMES, packages.joinToString("\n")) }
