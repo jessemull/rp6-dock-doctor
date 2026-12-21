@@ -83,12 +83,6 @@ internal fun SettingsPane(
 
     var helpAction by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
-    var confirmRestore by remember { mutableStateOf(false) }
-    // Toast once per result — same pattern as MainActivity / supervisor; no notification permission.
-    LaunchedEffect(state.result) {
-        val result = state.result ?: return@LaunchedEffect
-        Toast.makeText(context, result, Toast.LENGTH_SHORT).show()
-    }
     LaunchedEffect(state.working) {
         if (!state.working) helpAction = null
     }
@@ -204,17 +198,6 @@ internal fun SettingsPane(
             stringResource(R.string.settings_undo_system_changes_or_return),
         )
         ActionRow(
-            title = stringResource(R.string.settings_restore_stock),
-            description = stringResource(R.string.settings_turn_off_and_undo_every),
-        ) {
-            RowAction(
-                stringResource(R.string.settings_restore),
-                onClick = { confirmRestore = true },
-                enabled = !state.working,
-                loading = state.working && helpAction == "restore",
-            )
-        }
-        ActionRow(
             title = stringResource(R.string.settings_reset_rp6_dock_doctor),
             description =
                 stringResource(R.string.settings_restore_stock_then_clear_settings),
@@ -225,56 +208,6 @@ internal fun SettingsPane(
                 danger = true,
                 enabled = !state.working,
                 loading = state.working && helpAction == "reset",
-            )
-        }
-    }
-
-    if (confirmRestore) {
-        SettingsDialog(
-            title = stringResource(R.string.settings_restore_stock_confirm_title),
-            body =
-                stringResource(R.string.settings_this_turns_rp6_dock_doctor),
-            onDismiss = { if (!state.working) confirmRestore = false },
-        ) {
-            SettingsButton(stringResource(R.string.settings_cancel), MaterialTheme.colorScheme.surface, onClick = {
-                confirmRestore =
-                    false
-            })
-            SettingsButton(
-                stringResource(R.string.settings_restore),
-                MaterialTheme.colorScheme.errorContainer,
-                onClick = {
-                    helpAction = "restore"
-                    confirmRestore = false
-                    settingsViewModel.restoreStock()
-                },
-            )
-        }
-    }
-
-    state.restoreReport?.let { report ->
-        val stepDone = stringResource(R.string.settings_restore_step_done)
-        val stepFailed = stringResource(R.string.settings_restore_step_failed)
-        val runAgain = stringResource(R.string.settings_restore_run_again)
-        SettingsDialog(
-            title =
-                if (report.ok) {
-                    stringResource(
-                        R.string.settings_stock_restored,
-                    )
-                } else {
-                    stringResource(R.string.settings_restore_stock_did_not_finish)
-                },
-            body =
-                report.steps.joinToString("\n") { step ->
-                    (if (step.ok) stepDone else stepFailed).format(step.name, step.detail)
-                } + if (report.ok) "" else "\n\n$runAgain",
-            onDismiss = settingsViewModel::dismissRestoreReport,
-        ) {
-            SettingsButton(
-                stringResource(R.string.settings_done),
-                MaterialTheme.colorScheme.surface,
-                onClick = settingsViewModel::dismissRestoreReport,
             )
         }
     }
@@ -297,6 +230,40 @@ internal fun SettingsPane(
                     helpAction = "reset"
                     settingsViewModel.resetProduct { confirmReset = false }
                 },
+            )
+        }
+    }
+}
+
+/**
+ * What a Settings action reports, on whichever tab is showing: the result line, and the steps of a
+ * Turn Off that did not finish. The master switch lives on the Dock tab.
+ */
+@Composable
+internal fun SettingsFeedback(settingsViewModel: SettingsViewModel) {
+    val state by settingsViewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // Toast once per result — same pattern as MainActivity / supervisor; no notification permission.
+    LaunchedEffect(state.result) {
+        val result = state.result ?: return@LaunchedEffect
+        Toast.makeText(context, result, Toast.LENGTH_SHORT).show()
+    }
+    state.undoReport?.let { report ->
+        val stepDone = stringResource(R.string.settings_restore_step_done)
+        val stepFailed = stringResource(R.string.settings_restore_step_failed)
+        val runAgain = stringResource(R.string.settings_restore_run_again)
+        SettingsDialog(
+            title = stringResource(R.string.settings_turn_off_did_not_finish),
+            body =
+                report.steps.joinToString("\n") { step ->
+                    (if (step.ok) stepDone else stepFailed).format(step.name, step.detail)
+                } + "\n\n$runAgain",
+            onDismiss = settingsViewModel::dismissUndoReport,
+        ) {
+            SettingsButton(
+                stringResource(R.string.settings_done),
+                MaterialTheme.colorScheme.surface,
+                onClick = settingsViewModel::dismissUndoReport,
             )
         }
     }

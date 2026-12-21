@@ -20,7 +20,7 @@ depend on nothing else in the project.
 
 `MainApplication` owns the one `InputMirrorGraph` for the process. The service, the tile and the
 view-model factories take it from there and pass it through constructors; composables never touch
-it. Restore stock, Reset and the daemon lock they share with the supervisor tick are use cases in
+it. Turn Off, Reset and the daemon lock they share with the supervisor tick are use cases in
 `domain/usecase`.
 
 Each rail pane has its own file (`DockPane.kt`, `SettingsPane.kt`, …); Help is split into the

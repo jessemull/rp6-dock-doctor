@@ -5,7 +5,7 @@ import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
-import com.odininputmirror.domain.usecase.RestoreStock
+import com.odininputmirror.domain.usecase.UndoSystemChanges
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -54,7 +54,10 @@ class SettingsViewModelTest {
             settings.resetToDefaults()
             PrivilegedResult.Ok(Unit)
         },
-        onRestore: () -> RestoreStock.Report = { RestoreStock.Report(emptyList()) },
+        onTurnOff: () -> UndoSystemChanges.Report = {
+            settings.setMasterEnabled(false)
+            UndoSystemChanges.Report(emptyList())
+        },
     ): Pair<SettingsViewModel, AtomicInteger> {
         val wakeCount = AtomicInteger(0)
         val vm =
@@ -67,7 +70,7 @@ class SettingsViewModelTest {
                         clearLogs = onClear,
                         wakeSupervisor = { wakeCount.incrementAndGet() },
                         resetProduct = onReset,
-                        restoreStock = onRestore,
+                        turnOff = onTurnOff,
                         loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
                         diagnosticsCacheDir = cacheDir,
                         ioDispatcher = dispatcher,
@@ -147,31 +150,79 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun restoreStockPublishesTheStepReportUntilDismissed() =
+    fun turningOffRunsTheUndoAndReportsSuccessWithoutSteps() =
+        runTest(dispatcher) {
+            var undos = 0
+            val (vm, wakes) =
+                viewModel(onTurnOff = {
+                    undos++
+                    settings.setMasterEnabled(false)
+                    UndoSystemChanges.Report(emptyList())
+                })
+            advanceUntilIdle()
+
+            vm.setMasterEnabled(false)
+            advanceUntilIdle()
+
+            assertEquals(1, undos)
+            assertFalse(vm.state.value.dockPad.masterEnabled)
+            assertNull(vm.state.value.undoReport)
+            assertEquals(1, wakes.get())
+            assertEquals("RP6 Dock Doctor is off. Everything it changed is back.", vm.state.value.result)
+        }
+
+    @Test
+    fun turningOnOnlySavesTheSwitch() =
+        runTest(dispatcher) {
+            var undos = 0
+            settings.setMasterEnabled(false)
+            val (vm, _) =
+                viewModel(onTurnOff = {
+                    undos++
+                    UndoSystemChanges.Report(emptyList())
+                })
+            advanceUntilIdle()
+
+            vm.setMasterEnabled(true)
+            advanceUntilIdle()
+
+            assertEquals(0, undos)
+            assertTrue(settings.state.masterEnabled)
+        }
+
+    @Test
+    fun aTurnOffThatDidNotFinishPublishesTheStepReportUntilDismissed() =
         runTest(dispatcher) {
             val failed =
-                RestoreStock.Report(
+                UndoSystemChanges.Report(
                     listOf(
-                        RestoreStock.Step("Stop forwarding", ok = true, detail = "No forwarding process is running."),
-                        RestoreStock.Step(
+                        UndoSystemChanges.Step(
+                            "Stop forwarding",
+                            ok = true,
+                            detail = "No forwarding process is running.",
+                        ),
+                        UndoSystemChanges.Step(
                             "Hidden controllers",
                             ok = false,
                             detail = "Some controller nodes are still hidden.",
                         ),
                     ),
                 )
-            val (vm, wakes) = viewModel(onRestore = { failed })
+            val (vm, wakes) = viewModel(onTurnOff = { failed })
             advanceUntilIdle()
 
-            vm.restoreStock()
+            vm.setMasterEnabled(false)
             advanceUntilIdle()
 
-            assertEquals(failed, vm.state.value.restoreReport)
+            assertEquals(failed, vm.state.value.undoReport)
             assertEquals(1, wakes.get())
-            assertEquals("Restore stock did not finish. See the steps.", vm.state.value.result)
+            assertEquals(
+                "RP6 Dock Doctor is off, but something could not be undone. See the steps.",
+                vm.state.value.result,
+            )
 
-            vm.dismissRestoreReport()
-            assertNull(vm.state.value.restoreReport)
+            vm.dismissUndoReport()
+            assertNull(vm.state.value.undoReport)
         }
 
     @Test

@@ -1,15 +1,15 @@
 package com.odininputmirror.domain.usecase
 
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
-import com.odininputmirror.domain.usecase.RestoreStock.BluetoothOutcome
-import com.odininputmirror.domain.usecase.RestoreStock.ExtrasOutcome
+import com.odininputmirror.domain.usecase.UndoSystemChanges.BluetoothOutcome
+import com.odininputmirror.domain.usecase.UndoSystemChanges.ExtrasOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class RestoreStockTest {
+class UndoSystemChangesTest {
     private val calls = mutableListOf<String>()
 
     private fun restore(
@@ -18,7 +18,7 @@ class RestoreStockTest {
         healed: () -> Boolean = { true },
         extras: () -> ExtrasOutcome = { ExtrasOutcome.NothingSaved },
         bluetooth: () -> BluetoothOutcome = { BluetoothOutcome.NothingPending },
-    ) = RestoreStock(
+    ) = UndoSystemChanges(
         serviceStatus = { status },
         stopDaemon = {
             calls += "stop"
