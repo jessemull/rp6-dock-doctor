@@ -1,0 +1,305 @@
+package com.odininputmirror.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.odininputmirror.R
+import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.ui.theme.dockColors
+
+internal data class DockStatusRow(
+    @StringRes val title: Int,
+    @StringRes val label: Int,
+    val tone: StatusTone,
+    @StringRes val detail: Int,
+    // Shown instead of [detail] when set, such as the controller's name.
+    val detailText: String? = null,
+)
+
+/** The Dock tab's overall status, its one-sentence summary, and the Display, Forwarding and Controller rows. */
+internal data class DockStatus(
+    @StringRes val headline: Int,
+    @StringRes val summary: Int,
+    val tone: StatusTone,
+    val display: DockStatusRow,
+    val forwarding: DockStatusRow,
+    val controller: DockStatusRow,
+) {
+    val rows get() = listOf(display, forwarding, controller)
+}
+
+internal fun dockStatus(
+    mirror: MirrorUiState,
+    masterEnabled: Boolean,
+): DockStatus {
+    val playing = mirror.sessionChoice.takeIf { mirror.inDockSession } ?: mirror.dockController
+    val playingBuiltIn = playing == DockController.BuiltIn
+    val externalName = mirror.externalDevice?.takeUnless { it.path.isBlank() }?.name
+    val externalPresent = externalName != null
+
+    val display =
+        if (mirror.docked) {
+            DockStatusRow(
+                R.string.dock_display,
+                R.string.dock_docked,
+                StatusTone.Good,
+                R.string.dock_detail_tv_connected,
+            )
+        } else {
+            DockStatusRow(R.string.dock_display, R.string.dock_undocked, StatusTone.Off, R.string.dock_detail_no_tv)
+        }
+    val forwarding =
+        when {
+            !masterEnabled ->
+                DockStatusRow(R.string.dock_forwarding, R.string.dock_off, StatusTone.Bad, R.string.dock_detail_app_off)
+            mirror.daemonIncompatible ->
+                DockStatusRow(
+                    R.string.dock_forwarding,
+                    R.string.dock_off,
+                    StatusTone.Bad,
+                    R.string.dock_detail_cant_start,
+                )
+            mirror.enabled ->
+                DockStatusRow(R.string.dock_forwarding, R.string.dock_on, StatusTone.Good, R.string.dock_detail_in_use)
+            mirror.restartWaiting ->
+                DockStatusRow(
+                    R.string.dock_forwarding,
+                    R.string.dock_starting,
+                    StatusTone.Busy,
+                    R.string.dock_detail_starting,
+                )
+            playingBuiltIn ->
+                DockStatusRow(
+                    R.string.dock_forwarding,
+                    R.string.dock_off,
+                    StatusTone.Off,
+                    R.string.dock_detail_retroid_controls,
+                )
+            mirror.loading ->
+                DockStatusRow(
+                    R.string.dock_forwarding,
+                    R.string.dock_scanning,
+                    StatusTone.Busy,
+                    R.string.dock_detail_scanning,
+                )
+            else ->
+                DockStatusRow(
+                    R.string.dock_forwarding,
+                    R.string.dock_standby,
+                    StatusTone.Off,
+                    R.string.dock_detail_starts_when_docked,
+                )
+        }
+    val controller =
+        when {
+            mirror.enabled ->
+                DockStatusRow(
+                    R.string.dock_controller,
+                    R.string.dock_controller_connected,
+                    StatusTone.Good,
+                    R.string.dock_detail_your_controller,
+                    externalName,
+                )
+            mirror.localDevice == null ->
+                DockStatusRow(
+                    R.string.dock_controller,
+                    R.string.dock_no_built_in_controller_detected,
+                    StatusTone.Bad,
+                    R.string.dock_detail_retroid_not_found,
+                )
+            !externalPresent ->
+                DockStatusRow(
+                    R.string.dock_controller,
+                    R.string.dock_no_external_controller_detected,
+                    StatusTone.Wait,
+                    R.string.dock_detail_turn_on_controller,
+                )
+            mirror.restartWaiting ->
+                DockStatusRow(
+                    R.string.dock_controller,
+                    R.string.dock_connecting,
+                    StatusTone.Busy,
+                    R.string.dock_detail_your_controller,
+                    externalName,
+                )
+            else ->
+                DockStatusRow(
+                    R.string.dock_controller,
+                    R.string.dock_controller_connected,
+                    StatusTone.Good,
+                    R.string.dock_detail_your_controller,
+                    externalName,
+                )
+        }
+    val (headline, summary, tone) =
+        when {
+            mirror.loading -> Triple(R.string.dock_overall_checking, R.string.dock_summary_checking, StatusTone.Busy)
+            !masterEnabled -> Triple(R.string.dock_overall_off, R.string.dock_summary_off, StatusTone.Off)
+            mirror.daemonIncompatible ->
+                Triple(R.string.dock_overall_problem, R.string.mirror_this_build_s_forwarding_daemon, StatusTone.Bad)
+            mirror.enabled && mirror.playersTwoToFourOnly ->
+                Triple(
+                    R.string.dock_overall_players_two_to_four,
+                    R.string.dock_summary_players_two_to_four,
+                    StatusTone.Good,
+                )
+            mirror.enabled ->
+                Triple(R.string.dock_overall_playing, R.string.dock_summary_playing, StatusTone.Good)
+            mirror.restartWaiting ->
+                Triple(R.string.dock_overall_starting, R.string.dock_summary_starting, StatusTone.Busy)
+            playingBuiltIn && mirror.docked ->
+                Triple(R.string.dock_overall_retroid_controls, R.string.dock_summary_retroid_controls, StatusTone.Good)
+            playingBuiltIn ->
+                Triple(R.string.dock_overall_ready, R.string.dock_summary_ready_retroid, StatusTone.Off)
+            mirror.localDevice == null ->
+                Triple(R.string.dock_overall_retroid_not_found, R.string.dock_summary_retroid_not_found, StatusTone.Bad)
+            !externalPresent ->
+                Triple(R.string.dock_overall_no_controller, R.string.dock_summary_no_controller, StatusTone.Wait)
+            !mirror.docked -> Triple(R.string.dock_overall_ready, R.string.dock_summary_ready, StatusTone.Off)
+            else -> Triple(R.string.dock_overall_starting, R.string.dock_summary_starting, StatusTone.Busy)
+        }
+    return DockStatus(headline, summary, tone, display, forwarding, controller)
+}
+
+// Below this width the detail column moves under each status.
+private val WideTable = 460.dp
+private val TitleColumn = 96.dp
+private val StatusColumn = 130.dp
+
+@Composable
+internal fun DockStatusTable(status: DockStatus) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(status.tone, 10.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    stringResource(status.headline),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 20.sp,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(status.summary),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(start = 20.dp),
+            )
+        }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val wide = maxWidth >= WideTable
+            Column {
+                status.rows.forEach { row ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    StatusTableRow(row, wide)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusTableRow(
+    row: DockStatusRow,
+    wide: Boolean,
+) {
+    val detail = row.detailText ?: stringResource(row.detail)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = if (wide) Alignment.CenterVertically else Alignment.Top,
+    ) {
+        Text(
+            stringResource(row.title),
+            color = MaterialTheme.dockColors.textMuted,
+            fontSize = 13.sp,
+            modifier = Modifier.width(TitleColumn),
+        )
+        if (wide) {
+            StatusValue(row, Modifier.width(StatusColumn))
+            Text(
+                detail,
+                color = MaterialTheme.dockColors.textMuted,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Column(modifier = Modifier.weight(1f)) {
+                StatusValue(row)
+                Text(
+                    detail,
+                    color = MaterialTheme.dockColors.textMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(start = 16.dp, top = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusValue(
+    row: DockStatusRow,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        StatusDot(row.tone, 8.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(row.label),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun StatusDot(
+    tone: StatusTone,
+    size: Dp,
+) {
+    Box(
+        modifier =
+            Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(statusToneColor(tone)),
+    )
+}

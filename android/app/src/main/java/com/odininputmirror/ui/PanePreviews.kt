@@ -27,7 +27,6 @@ internal fun DockPanePreview() {
             dockPad = DockPadSettingsUiState(),
             onMaster = {},
             onDockController = {},
-            onBackToMySetting = {},
             onOpenSetup = {},
         )
     }

@@ -229,7 +229,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                             dockPad = settingsState.dockPad,
                             onMaster = settingsViewModel::setMasterEnabled,
                             onDockController = viewModel::setDockController,
-                            onBackToMySetting = viewModel::backToMySetting,
                             onOpenSetup = { wizardOpen = true },
                             onAddTile =
                                 if (canAskToAddTile) {
