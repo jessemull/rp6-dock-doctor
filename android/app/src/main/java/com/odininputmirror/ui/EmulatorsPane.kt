@@ -1,61 +1,309 @@
 package com.odininputmirror.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.drawable.toBitmap
 import com.odininputmirror.R
+import com.odininputmirror.data.pack.AutoCloseApp
 
 @Composable
 internal fun EmulatorsPane(
     dockPad: DockPadSettingsUiState,
     busy: Boolean,
-    onToggleEmulatorHook: (String, Boolean) -> Unit,
-    onToggleRelaunch: (String, Boolean) -> Unit = { _, _ -> },
+    onAddApp: (String) -> Unit,
+    onToggleApp: (String, Boolean) -> Unit,
+    onRemoveApp: (String) -> Unit,
 ) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var turningOff by rememberSaveable { mutableStateOf<String?>(null) }
+    val enabled = dockPad.masterEnabled && !busy
+    val labels = dockPad.installedApps.associate { it.packageName to it.label }
+    val available = dockPad.installedApps.filter { it.packageName !in dockPad.autoCloseAppNames }
     PaneColumn {
         SectionHeader(
             stringResource(R.string.app_rail_emulators),
             stringResource(R.string.emulators_restart_chosen_emulators_when_you),
         )
-        val (suggested, others) = dockPad.installedEmulators.partition { it.suggested }
-        if (suggested.isEmpty()) {
-            QuietStatus(stringResource(R.string.emulators_no_known_emulators_installed))
-        } else {
-            suggested.forEach { AutoCloseRows(it, dockPad, busy, onToggleEmulatorHook, onToggleRelaunch) }
-        }
-        if (others.isNotEmpty()) {
-            SectionHeader(
-                stringResource(R.string.emulators_other_apps),
-                stringResource(R.string.emulators_other_apps_description),
+        ActionRow(
+            title = stringResource(R.string.emulators_add_app),
+            description = stringResource(R.string.emulators_add_app_description),
+        ) {
+            RowAction(
+                stringResource(R.string.emulators_add),
+                onClick = { picking = true },
+                enabled = enabled && available.isNotEmpty(),
+                accent = true,
             )
-            others.forEach { AutoCloseRows(it, dockPad, busy, onToggleEmulatorHook, onToggleRelaunch) }
+        }
+        dockPad.autoCloseAppNames.sortedBy { (labels[it] ?: it).lowercase() }.forEach { pkg ->
+            AppCard(pkg, labels[pkg] ?: pkg) {
+                FixedToggle(
+                    checked = pkg in dockPad.hookPackageNames,
+                    enabled = enabled,
+                    onCheckedChange = { on -> if (on) onToggleApp(pkg, true) else turningOff = pkg },
+                )
+            }
+        }
+    }
+    turningOff?.let { pkg ->
+        TurnOffAppDialog(
+            name = labels[pkg] ?: pkg,
+            onKeepOff = {
+                onToggleApp(pkg, false)
+                turningOff = null
+            },
+            onRemove = {
+                onRemoveApp(pkg)
+                turningOff = null
+            },
+            onClose = { turningOff = null },
+        )
+    }
+    if (picking) {
+        AppPicker(
+            available = available,
+            added = dockPad.autoCloseAppNames.toSet(),
+            onAdd = onAddApp,
+            onUndo = onRemoveApp,
+            onClose = { picking = false },
+        )
+    }
+}
+
+@Composable
+private fun AppCard(
+    packageName: String,
+    name: String,
+    trailing: @Composable RowScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        AppIcon(packageName)
+        AppName(name, Modifier.weight(1f))
+        trailing()
+    }
+}
+
+@Composable
+private fun AppPicker(
+    available: List<AutoCloseApp>,
+    added: Set<String>,
+    onAdd: (String) -> Unit,
+    onUndo: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    // The list is fixed while the picker is open: an added app stays put, offering Undo, so the rows
+    // never shift under the controller's focus.
+    val apps = remember { available }
+    // Capped so Cancel always fits on the short landscape screen; the list scrolls instead.
+    val maxHeight =
+        with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * PICKER_HEIGHT_FRACTION).toDp() }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth(PICKER_WIDTH_FRACTION)
+                    .widthIn(max = 640.dp)
+                    .heightIn(max = maxHeight)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+        ) {
+            Text(
+                stringResource(R.string.emulators_add_an_app),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.emulators_picker_message),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+            )
+            Spacer(Modifier.height(12.dp))
+            Column(
+                modifier =
+                    Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                apps.forEach { app ->
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 40.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        AppIcon(app.packageName, size = 28.dp)
+                        AppName(app.label, Modifier.weight(1f))
+                        val isAdded = app.packageName in added
+                        RowAction(
+                            stringResource(if (isAdded) R.string.emulators_undo else R.string.emulators_add),
+                            onClick = { if (isAdded) onUndo(app.packageName) else onAdd(app.packageName) },
+                            accent = !isAdded,
+                            danger = isAdded,
+                            compact = true,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                SettingsButton(stringResource(R.string.settings_done), MaterialTheme.colorScheme.surface, onClose)
+            }
         }
     }
 }
 
 @Composable
-private fun AutoCloseRows(
-    app: EmulatorHookRow,
-    dockPad: DockPadSettingsUiState,
-    busy: Boolean,
-    onToggleEmulatorHook: (String, Boolean) -> Unit,
-    onToggleRelaunch: (String, Boolean) -> Unit,
+private fun AppIcon(
+    packageName: String,
+    size: Dp = 40.dp,
 ) {
-    val closing = app.packageName in dockPad.hookPackageNames
-    val enabled = dockPad.masterEnabled && !busy
-    SettingRow(
-        title = app.displayName,
-        description = app.platforms.ifBlank { app.packageName },
-        checked = closing,
-        enabled = enabled,
-        onCheckedChange = { onToggleEmulatorHook(app.packageName, it) },
-    )
-    if (closing) {
-        SettingRow(
-            title = stringResource(R.string.emulators_reopen_after_closing, app.displayName),
-            description = stringResource(R.string.emulators_reopen_after_closing_description),
-            checked = app.packageName in dockPad.relaunchPackageNames,
-            enabled = enabled,
-            onCheckedChange = { onToggleRelaunch(app.packageName, it) },
+    val packageManager = LocalContext.current.packageManager
+    val icon =
+        remember(packageName) {
+            runCatching {
+                packageManager.getApplicationIcon(packageName).toBitmap(ICON_PX, ICON_PX).asImageBitmap()
+            }.getOrNull()
+        }
+    if (icon != null) {
+        Image(icon, contentDescription = null, modifier = Modifier.size(size))
+    } else {
+        Box(
+            Modifier
+                .size(size)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         )
     }
 }
+
+@Composable
+private fun AppName(
+    name: String,
+    modifier: Modifier,
+) {
+    Text(
+        name,
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.onSurface,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun TurnOffAppDialog(
+    name: String,
+    onKeepOff: () -> Unit,
+    onRemove: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Dialog(onDismissRequest = onClose) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
+        ) {
+            Text(
+                stringResource(R.string.emulators_turn_off_title, name),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.emulators_turn_off_body),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            ) {
+                SettingsButton(
+                    stringResource(R.string.emulators_keep_it_off),
+                    MaterialTheme.colorScheme.surface,
+                    onKeepOff,
+                )
+                SettingsButton(
+                    stringResource(R.string.emulators_remove),
+                    MaterialTheme.colorScheme.errorContainer,
+                    onRemove,
+                )
+            }
+        }
+    }
+}
+
+private const val ICON_PX = 96
+private const val PICKER_HEIGHT_FRACTION = 0.9f
+private const val PICKER_WIDTH_FRACTION = 0.7f

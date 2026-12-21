@@ -99,7 +99,7 @@ internal const val KEY_CONTROLLER_SLOT_IDS = "controller_slot_ids"
 internal const val KEY_CONTROLLER_SLOT_NAMES = "controller_slot_names"
 internal const val KEY_SETUP_COMPLETED = "setup_completed"
 internal const val KEY_HOOK_PACKAGE_NAMES = "hook_package_names"
-internal const val KEY_RELAUNCH_PACKAGE_NAMES = "relaunch_package_names"
+internal const val KEY_AUTO_CLOSE_APP_NAMES = "auto_close_app_names"
 internal const val KEY_SYSTEM_EXTRAS_ENABLED = "system_extras_enabled"
 internal const val KEY_ENABLED_SYSTEM_EXTRA_IDS = "enabled_system_extra_ids"
 

@@ -8,23 +8,38 @@ import com.odininputmirror.domain.pack.SettingsPermit
  * Builds fixed privileged commands for [HookRunner]. No caller-supplied shell fragments — only
  * discrete parameters that are validated against pack permit lists before execution.
  */
-internal class PrivilegedHookShell(private val shell: MirrorShell) {
-    fun forceStop(packageName: String): Boolean =
-        shell.exec("am force-stop ${packageName.shellQuote()}")
+internal class PrivilegedHookShell(
+    private val shell: MirrorShell,
+) {
+    fun forceStop(packageName: String): Boolean = shell.exec("am force-stop ${packageName.shellQuote()}")
 
     fun launch(packageName: String): Boolean =
         shell.exec(
             "monkey -p ${packageName.shellQuote()} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1",
         )
 
+    /** The package of the app on screen, or null when the read fails. */
+    fun foregroundPackage(): String? {
+        val line = shell.read("dumpsys activity activities | grep -m 1 ResumedActivity")
+        return RESUMED_PACKAGE.find(line)?.groupValues?.get(1)
+    }
+
     /** Returns false when [key] is not on the device pack permit list. */
-    fun setprop(key: String, value: String, permitted: Set<String>): Boolean {
+    fun setprop(
+        key: String,
+        value: String,
+        permitted: Set<String>,
+    ): Boolean {
         if (key !in permitted) return false
         return shell.exec("setprop ${key.shellQuote()} ${value.shellQuote()}")
     }
 
     /** Returns false when [permit] is not on the device pack permit list. */
-    fun settingsPut(permit: SettingsPermit, value: String, permitted: Set<SettingsPermit>): Boolean {
+    fun settingsPut(
+        permit: SettingsPermit,
+        value: String,
+        permitted: Set<SettingsPermit>,
+    ): Boolean {
         if (permit !in permitted) return false
         return shell.exec(
             "settings put ${permit.namespace.shellQuote()} ${permit.key.shellQuote()} ${value.shellQuote()}",
@@ -32,7 +47,10 @@ internal class PrivilegedHookShell(private val shell: MirrorShell) {
     }
 
     /** Remove a settings key. Returns false when [permit] is not on the device pack permit list. */
-    fun settingsDelete(permit: SettingsPermit, permitted: Set<SettingsPermit>): Boolean {
+    fun settingsDelete(
+        permit: SettingsPermit,
+        permitted: Set<SettingsPermit>,
+    ): Boolean {
         if (permit !in permitted) return false
         return shell.exec(
             "settings delete ${permit.namespace.shellQuote()} ${permit.key.shellQuote()}",
@@ -63,19 +81,30 @@ internal class PrivilegedHookShell(private val shell: MirrorShell) {
 
     private companion object {
         const val SETPROP_MARKER = "v="
+
+        // "ResumedActivity: ActivityRecord{e4ec43f u0 com.example.app/.MainActivity t597}"
+        val RESUMED_PACKAGE = Regex("""\su\d+\s([A-Za-z][A-Za-z0-9_.]*)/""")
     }
 }
 
 /** Result of [PrivilegedHookShell.readSetprop]. */
 internal sealed interface SetpropRead {
-    data class Value(val value: String) : SetpropRead
+    data class Value(
+        val value: String,
+    ) : SetpropRead
+
     data object Unset : SetpropRead
+
     data object Failed : SetpropRead
 }
 
 /** Result of [PrivilegedHookShell.readSettings]. */
 internal sealed interface SettingsRead {
-    data class Value(val value: String) : SettingsRead
+    data class Value(
+        val value: String,
+    ) : SettingsRead
+
     data object Unset : SettingsRead
+
     data object Failed : SettingsRead
 }

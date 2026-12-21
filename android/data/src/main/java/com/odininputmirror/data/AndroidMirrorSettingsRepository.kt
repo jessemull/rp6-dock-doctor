@@ -61,7 +61,13 @@ class AndroidMirrorSettingsRepository internal constructor(
             disconnectDebounceMs = prefs.getLong(KEY_DISCONNECT_DEBOUNCE_MS, 750L),
             padPriorityIds = ControllerSlots.extraIds(controllerSlotIds).filter { it.isNotBlank() },
             hookPackageNames = prefs.lines(KEY_HOOK_PACKAGE_NAMES),
-            relaunchPackageNames = prefs.lines(KEY_RELAUNCH_PACKAGE_NAMES),
+            // Before the list was its own setting, every app on Auto-Close was a turned-on one.
+            autoCloseAppNames =
+                if (prefs.contains(KEY_AUTO_CLOSE_APP_NAMES)) {
+                    prefs.lines(KEY_AUTO_CLOSE_APP_NAMES)
+                } else {
+                    prefs.lines(KEY_HOOK_PACKAGE_NAMES)
+                },
             systemExtrasEnabled = prefs.getBoolean(KEY_SYSTEM_EXTRAS_ENABLED, false),
             enabledSystemExtraIds = prefs.lines(KEY_ENABLED_SYSTEM_EXTRA_IDS),
             setupCompleted = prefs.getBoolean(KEY_SETUP_COMPLETED, false),
@@ -276,8 +282,8 @@ class AndroidMirrorSettingsRepository internal constructor(
     override fun setHookPackageNames(packages: List<String>) =
         write { putString(KEY_HOOK_PACKAGE_NAMES, packages.joinToString("\n")) }
 
-    override fun setRelaunchPackageNames(packages: List<String>) =
-        write { putString(KEY_RELAUNCH_PACKAGE_NAMES, packages.joinToString("\n")) }
+    override fun setAutoCloseAppNames(packages: List<String>) =
+        write { putString(KEY_AUTO_CLOSE_APP_NAMES, packages.joinToString("\n")) }
 
     override fun setSystemExtrasEnabled(enabled: Boolean) = write { putBoolean(KEY_SYSTEM_EXTRAS_ENABLED, enabled) }
 

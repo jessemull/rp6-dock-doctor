@@ -1535,8 +1535,8 @@ internal class FakeMirrorSettingsRepository(
         state = state.copy(hookPackageNames = packages)
     }
 
-    override fun setRelaunchPackageNames(packages: List<String>) {
-        state = state.copy(relaunchPackageNames = packages)
+    override fun setAutoCloseAppNames(packages: List<String>) {
+        state = state.copy(autoCloseAppNames = packages)
     }
 
     override fun setSystemExtrasEnabled(enabled: Boolean) {

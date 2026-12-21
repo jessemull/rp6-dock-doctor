@@ -4,13 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import com.odininputmirror.domain.pack.EmulatorPack
-import com.odininputmirror.domain.pack.HookAction
 
-/** An app the Auto-Close tab offers. [suggested] apps come from a bundled emulator pack. */
+/** An installed app the user can add to Auto-Close. */
 data class AutoCloseApp(
-    val pack: EmulatorPack,
-    val suggested: Boolean,
+    val packageName: String,
+    val label: String,
 )
 
 /** A launchable app as the package manager reports it. */
@@ -23,59 +21,32 @@ internal data class LaunchableApp(
 private val PACKAGE_NAME = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
 
 /**
- * Bundled packs whose app is launchable come first, as suggestions. Every other user-installed
- * launchable app gets a pack that only closes it. System apps without a pack, the home screen and
- * [excluded] packages (this app) are never offered, so they can never be force-stopped.
+ * User-installed launchable apps, by name. System apps, the home screen and [excluded] packages
+ * (this app) are never offered, so they can never be force-stopped.
  */
 internal fun autoCloseCandidates(
     launchable: List<LaunchableApp>,
-    packs: List<EmulatorPack>,
     homePackages: Set<String>,
     excluded: (String) -> Boolean,
-): List<AutoCloseApp> {
-    val byPackage = launchable.associateBy { it.packageName }
-    val suggested =
-        packs
-            .filter { it.packageName in byPackage && it.packageName !in homePackages && !excluded(it.packageName) }
-            .sortedBy { it.displayName.lowercase() }
-            .map { AutoCloseApp(it, suggested = true) }
-    val packed = suggested.map { it.pack.packageName }.toSet()
-    val others =
-        launchable
-            .asSequence()
-            .filter { it.packageName !in packed && !it.isSystem }
-            .filter { it.packageName !in homePackages && !excluded(it.packageName) }
-            .filter { PACKAGE_NAME.matches(it.packageName) }
-            .distinctBy { it.packageName }
-            .sortedBy { it.label.lowercase() }
-            .map { AutoCloseApp(closeOnlyPack(it), suggested = false) }
-            .toList()
-    return suggested + others
-}
-
-internal fun closeOnlyPack(app: LaunchableApp): EmulatorPack {
-    val close = listOf(HookAction("forceStop", packageName = "@package"))
-    return EmulatorPack(
-        id = "app:${app.packageName}",
-        displayName = app.label.ifBlank { app.packageName },
-        packageName = app.packageName,
-        platforms = "",
-        restartOnDock = true,
-        restartOnUndock = true,
-        dockHooks = close,
-        undockHooks = close,
-    )
-}
+): List<AutoCloseApp> =
+    launchable
+        .asSequence()
+        .filter { !it.isSystem }
+        .filter { it.packageName !in homePackages && !excluded(it.packageName) }
+        .filter { PACKAGE_NAME.matches(it.packageName) }
+        .distinctBy { it.packageName }
+        .map { AutoCloseApp(it.packageName, it.label.ifBlank { it.packageName }) }
+        .sortedBy { it.label.lowercase() }
+        .toList()
 
 /**
- * Launchable apps (one `<queries>` intent entry in the manifest, no QUERY_ALL_PACKAGES) matched
- * against the bundled emulator packs. Never lists this app or the home screen. The `<queries>` entries
- * are in the app module's manifest, which this module's lint cannot see.
+ * Launchable apps (one `<queries>` intent entry in the manifest, no QUERY_ALL_PACKAGES). Never lists
+ * this app or the home screen. The `<queries>` entries are in the app module's manifest, which this
+ * module's lint cannot see.
  */
 @SuppressLint("QueryPermissionsNeeded")
 fun autoCloseApps(
     packageManager: PackageManager,
-    loader: PackLoader,
     ownPackage: String,
 ): List<AutoCloseApp> {
     val launchable =
@@ -96,7 +67,7 @@ fun autoCloseApps(
             .map { it.activityInfo.packageName }
             .toSet()
     val ownFamily = ownPackage.removeSuffix(".debug")
-    return autoCloseCandidates(launchable, loader.loadEmulatorPacks(), home) {
+    return autoCloseCandidates(launchable, home) {
         it == ownFamily || it.startsWith("$ownFamily.")
     }
 }
