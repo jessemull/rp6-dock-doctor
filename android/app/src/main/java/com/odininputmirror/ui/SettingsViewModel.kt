@@ -182,6 +182,36 @@ class SettingsViewModel(
         if (enabled) persist { settingsRepo.setMasterEnabled(true) } else turnOff()
     }
 
+    /**
+     * Setup's finish step: store that setup is done and turn RP6 Dock Doctor on, in one write. Setup
+     * is how a user comes back from Reset (which leaves it off), so finishing it must leave it on.
+     */
+    fun finishSetup(onSaved: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) {
+                    settingsWrite.withLock {
+                        settingsRepo.setSetupCompleted(true)
+                        settingsRepo.setMasterEnabled(true)
+                    }
+                    wakeSupervisor()
+                }
+                refreshDockPad()
+                onSaved()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLog.w(TAG, "Could not finish setup", error)
+                _state.update {
+                    it.copy(
+                        result = appContext.getString(R.string.mirror_could_not_save_setup_try),
+                        resultIsError = true,
+                    )
+                }
+            }
+        }
+    }
+
     fun setSystemExtrasEnabled(enabled: Boolean) = persist { settingsRepo.setSystemExtrasEnabled(enabled) }
 
     fun toggleSystemExtra(
@@ -240,6 +270,14 @@ class SettingsViewModel(
                 }
             }
         }
+    }
+
+    /** Surface the outcome of something the screen did itself, such as a system prompt. */
+    fun noteResult(
+        message: String,
+        isError: Boolean = false,
+    ) {
+        _state.update { it.copy(result = message, resultIsError = isError) }
     }
 
     /** Surface a failure that happened on the screen itself (a chooser or settings page that would not open). */

@@ -13,6 +13,8 @@ internal fun DockPane(
     onDockController: (DockController) -> Unit,
     onBackToMySetting: () -> Unit,
     onOpenSetup: () -> Unit,
+    // Null where there is no system prompt to ask with (before Android 13, and in previews).
+    onAddTile: (() -> Unit)? = null,
 ) {
     val sessionChoice = mirror.sessionChoice.takeIf { mirror.inDockSession }
     val playingBuiltIn = (sessionChoice ?: mirror.dockController) == DockController.BuiltIn
@@ -119,6 +121,14 @@ internal fun DockPane(
             description = stringResource(R.string.dock_re_open_the_guided_setup),
         ) {
             RowAction(stringResource(R.string.dock_setup), onClick = onOpenSetup, accent = true)
+        }
+        if (onAddTile != null) {
+            ActionRow(
+                title = stringResource(R.string.dock_quick_settings_tile),
+                description = stringResource(R.string.dock_quick_settings_tile_description),
+            ) {
+                RowAction(stringResource(R.string.dock_add_tile), onClick = onAddTile)
+            }
         }
         SectionHeader(stringResource(R.string.dock_dock_status), statusHint)
         DockStatusCard(items = listOf(displayItem, mirrorItem, padsItem))

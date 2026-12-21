@@ -247,6 +247,7 @@ class MirrorViewModel(
                 _state.update { it.copy(loading = false, unsupported = true, serviceStatus = service) }
                 return@launch
             }
+            _state.update { it.copy(serviceStatus = service) }
 
             withContext(io) { startSupervisor() }
             // Cold start: the supervisor may not have published a snapshot yet, so read once
@@ -311,7 +312,12 @@ class MirrorViewModel(
             )
     }
 
-    /** The setup wizard finished or was skipped; [onSaved] runs once that is stored. */
+    /** Setup's finish step already stored completion (with the master switch); show it here. */
+    fun setupFinished() {
+        _state.update { it.copy(setupCompleted = true, setupSaveError = null) }
+    }
+
+    /** The setup wizard was skipped; [onSaved] runs once that is stored. */
     fun markSetupDone(onSaved: () -> Unit) {
         viewModelScope.launch {
             val saved = withContext(io) { runCatching { graph.settingsRepository.setSetupCompleted(true) } }

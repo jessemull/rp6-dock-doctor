@@ -127,6 +127,34 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun setupAfterAResetEndsWithRp6DockDoctorOn() =
+        runTest(dispatcher) {
+            settings.state = settings.state.copy(setupCompleted = true, masterEnabled = true)
+            // As the real reset does: defaults, but off until the user turns it on.
+            val (vm, wakes) =
+                viewModel(onReset = {
+                    settings.state = MirrorSettings(masterEnabled = false)
+                    PrivilegedResult.Ok(Unit)
+                })
+            advanceUntilIdle()
+
+            vm.resetProduct {}
+            advanceUntilIdle()
+            assertFalse(settings.state.masterEnabled)
+            assertFalse(settings.state.setupCompleted)
+
+            var saved = false
+            vm.finishSetup { saved = true }
+            advanceUntilIdle()
+
+            assertTrue(saved)
+            assertTrue(settings.state.setupCompleted)
+            assertTrue(settings.state.masterEnabled)
+            assertTrue(vm.state.value.dockPad.masterEnabled)
+            assertEquals(2, wakes.get())
+        }
+
+    @Test
     fun resetProductFailureReportsTheErrorAndLeavesTheDialogOpen() =
         runTest(dispatcher) {
             val (vm, wakes) =
@@ -297,7 +325,9 @@ class SettingsViewModelTest {
 
         override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
 
-        override fun setSetupCompleted(completed: Boolean) = Unit
+        override fun setSetupCompleted(completed: Boolean) {
+            state = state.copy(setupCompleted = completed)
+        }
 
         override fun resetToDefaults() {
             state = MirrorSettings()

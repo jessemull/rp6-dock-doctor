@@ -66,14 +66,19 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.ui.theme.dockColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Skippable first-run setup. Reuses the same notification and play-with settings as the rail. */
+/**
+ * Skippable first-run setup. Reuses the same notification and play-with settings as the rail.
+ * [onFinished] is the finish step's Done, which turns RP6 Dock Doctor on; [onSkip] changes nothing.
+ */
 @Composable
 fun SetupWizardScreen(
     returningUser: Boolean,
+    serviceStatus: PrivilegedServiceStatus?,
     dockController: DockController,
     busy: Boolean,
     onDockController: (DockController) -> Unit,
@@ -108,10 +113,12 @@ fun SetupWizardScreen(
             stringResource(R.string.settings_notifications),
             stringResource(R.string.dock_when_docked_play_with),
             stringResource(R.string.app_rail_controllers),
+            stringResource(R.string.setup_wizard_you_are_set),
         )
     val stepCount = titles.size
-    val controllersStep = stepCount - 1
-    if (step >= stepCount) step = controllersStep
+    val controllersStep = stepCount - 2
+    val finishStep = stepCount - 1
+    if (step >= stepCount) step = finishStep
 
     val context = LocalContext.current
     var notifState by remember { mutableStateOf<AppNotificationState?>(null) }
@@ -174,7 +181,8 @@ fun SetupWizardScreen(
                         .verticalScroll(scroll),
             ) {
                 when (step) {
-                    0 -> WelcomeStep()
+                    0 -> WelcomeStep(serviceStatus)
+                    finishStep -> FinishStep()
                     1 ->
                         NotificationsStep(
                             state = notifState,
@@ -215,22 +223,25 @@ fun SetupWizardScreen(
                 )
             }
             when (step) {
-                stepCount - 1 ->
+                finishStep ->
                     SettingsButton(
                         stringResource(R.string.settings_done),
                         MaterialTheme.colorScheme.primaryContainer,
                         onClick = onFinished,
                     )
+                // Nothing works without the privileged service, so setup does not go on past it.
                 0 ->
-                    SettingsButton(
-                        stringResource(
-                            R.string.setup_wizard_get_started,
-                        ),
-                        MaterialTheme.colorScheme.primaryContainer,
-                        onClick = {
-                            step++
-                        },
-                    )
+                    if (serviceStatus == PrivilegedServiceStatus.Available) {
+                        SettingsButton(
+                            stringResource(
+                                R.string.setup_wizard_get_started,
+                            ),
+                            MaterialTheme.colorScheme.primaryContainer,
+                            onClick = {
+                                step++
+                            },
+                        )
+                    }
                 else ->
                     SettingsButton(
                         stringResource(
@@ -425,7 +436,9 @@ private fun WizardProgressDots(
 }
 
 @Composable
-private fun WelcomeStep() {
+private fun WelcomeStep(serviceStatus: PrivilegedServiceStatus?) {
+    DeviceCheckCard(serviceStatus)
+    Spacer(Modifier.height(14.dp))
     Text(
         stringResource(R.string.setup_wizard_dock_a_display_and_keep),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -527,6 +540,88 @@ private fun PlayWithStep(
         color = MaterialTheme.dockColors.textMuted,
         fontSize = 13.sp,
     )
+}
+
+/** The first screen's probe: whether the firmware's privileged service works for this app. */
+@Composable
+private fun DeviceCheckCard(status: PrivilegedServiceStatus?) {
+    val (title, body, tone) =
+        when (status) {
+            null ->
+                Triple(
+                    stringResource(R.string.setup_wizard_checking_this_device),
+                    stringResource(R.string.setup_wizard_checking_this_device_body),
+                    StatusTone.Busy,
+                )
+            PrivilegedServiceStatus.Available ->
+                Triple(
+                    stringResource(R.string.setup_wizard_device_ready),
+                    stringResource(R.string.setup_wizard_device_ready_body),
+                    StatusTone.Good,
+                )
+            PrivilegedServiceStatus.AccessDenied ->
+                Triple(
+                    stringResource(R.string.mirror_access_denied),
+                    status.userMessage(LocalContext.current),
+                    StatusTone.Bad,
+                )
+            PrivilegedServiceStatus.Unresponsive ->
+                Triple(
+                    stringResource(R.string.mirror_service_not_responding),
+                    status.userMessage(LocalContext.current),
+                    StatusTone.Bad,
+                )
+            PrivilegedServiceStatus.Absent ->
+                Triple(
+                    stringResource(R.string.mirror_unsupported_device),
+                    status.userMessage(LocalContext.current),
+                    StatusTone.Bad,
+                )
+        }
+    val toneColor =
+        when (tone) {
+            StatusTone.Good -> MaterialTheme.dockColors.statusGood
+            StatusTone.Bad -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.dockColors.statusBusy
+        }
+    WizardCard {
+        Text(title, color = toneColor, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(6.dp))
+        Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp)
+    }
+}
+
+@Composable
+private fun FinishStep() {
+    val context = LocalContext.current
+    var tileAnswer by remember { mutableStateOf<Boolean?>(null) }
+    Text(
+        stringResource(R.string.setup_wizard_finish_body),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+    )
+    Spacer(Modifier.height(12.dp))
+    WizardCard {
+        WizardBullet(stringResource(R.string.setup_wizard_finish_players_note))
+        WizardBullet(stringResource(R.string.setup_wizard_finish_switch_note))
+    }
+    if (canAskToAddTile) {
+        Spacer(Modifier.height(16.dp))
+        SettingsButton(
+            stringResource(R.string.dock_add_to_quick_settings),
+            MaterialTheme.colorScheme.surface,
+            onClick = { askToAddTile(context) { tileAnswer = it } },
+        )
+        tileAnswer?.let { added ->
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(if (added) R.string.dock_tile_added else R.string.dock_tile_not_added),
+                color = MaterialTheme.dockColors.textMuted,
+                fontSize = 13.sp,
+            )
+        }
+    }
 }
 
 @Composable
