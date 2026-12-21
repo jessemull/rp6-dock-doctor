@@ -126,6 +126,16 @@ class InputMirrorGraph(
             ControllerMapping()
         }
 
+    /** [bindingsFor], compiled for a Dock Pad (Players 2–4). Never throws. */
+    fun dockPadBindingsFor(
+        key: MappingKey,
+        sourcePath: String,
+    ): ControllerMapping =
+        runCatching { controllerProfiles.dockPadBindingsFor(key, sourcePath) }.getOrElse { failure ->
+            AppLog.w("ControllerProfiles", "Could not resolve a Dock Pad profile for ${key.value}", failure)
+            ControllerMapping()
+        }
+
     /** Where the profile the last push used for [key] came from; null before any push. */
     fun profileSource(key: MappingKey): ProfileSource? = controllerProfiles.lastSource(key)
 

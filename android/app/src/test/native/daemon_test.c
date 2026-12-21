@@ -988,6 +988,7 @@ static void golden_pads_only_args_parse(void) {
     CHECK(strcmp(args.target_path, "/dev/input/event2") == 0);
     CHECK(args.extra_source_count == 1 && args.extra_sources[0].slot == 2);
     CHECK(args.heartbeat_file_path != NULL && args.pid_file_path != NULL && args.control_fifo_path != NULL);
+    CHECK(args.capture_file_path != NULL && strstr(args.capture_file_path, "input_mirror.capture") != NULL);
 }
 
 static void pads_only_refuses_player_one_options(void) {
@@ -999,7 +1000,7 @@ static void pads_only_refuses_player_one_options(void) {
     char *mouse[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--virtual-mouse"};
     CHECK(parse_args(4, mouse, &args) != 0);
     char *capture[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--capture-file", "/tmp/c"};
-    CHECK(parse_args(5, capture, &args) != 0);
+    CHECK(parse_args(5, capture, &args) == 0 && strcmp(args.capture_file_path, "/tmp/c") == 0);
 }
 
 static void add_extra_requests_are_checked(void) {
@@ -1089,6 +1090,7 @@ static void golden_control_commands_parse(void) {
     static const enum control_command expected[] = {
         CONTROL_RELOAD, CONTROL_CAPTURE_BUTTON, CONTROL_CAPTURE_STICK, CONTROL_CAPTURE_OFF,
         CONTROL_MONITOR_ON, CONTROL_MONITOR_OFF, CONTROL_RUMBLE, CONTROL_ADD_EXTRA,
+        CONTROL_SLOT_CAPTURE, CONTROL_SLOT_MONITOR,
     };
     CHECK(count == (int)(sizeof(expected) / sizeof(expected[0])));
     for (int i = 0; i < count && i < (int)(sizeof(expected) / sizeof(expected[0])); i++) {
@@ -1114,6 +1116,10 @@ static void golden_config_parses(void) {
     CHECK(out.bindings[0].target_code == 305);
     CHECK(out.bindings[1].source_kind == BIND_AXIS && out.bindings[1].target_code == 3);
     CHECK(out.bindings[1].target_dir == -1);
+    CHECK(out.extra_binding_count[0] == 1 && out.extra_bindings[0][0].source_kind == BIND_AXIS);
+    CHECK(out.extra_bindings[0][0].source_code == 3 && out.extra_bindings[0][0].target_code == 2);
+    CHECK(out.extra_binding_count[1] == 0);
+    CHECK(out.extra_binding_count[2] == 1 && out.extra_bindings[2][0].target_code == 308);
     unlink(path);
 }
 
@@ -1359,6 +1365,147 @@ static void the_keeper_replays_nothing_while_the_app_is_alive(void) {
     CHECK(run_keeper_until(STOPPED_BY_SIGNAL) == 0);
 }
 
+// A Dock Pad slot fed from one pipe and writing into another, with a kernel-layout source.
+struct dock_pad_rig {
+    struct multi_pad_state state;
+    int source[2];
+    int sink[2];
+};
+
+static void dock_pad_rig_open(struct dock_pad_rig *rig, const char *log_path) {
+    multi_pad_init(&rig->state, 0x18d1, 0);
+    CHECK(pipe(rig->source) == 0 && pipe(rig->sink) == 0);
+    fcntl(rig->sink[0], F_SETFL, O_NONBLOCK);
+    rig->state.capture_log_path = log_path;
+    struct extra_pad_slot *slot = &rig->state.slots[0];
+    slot->slot = 2;
+    slot->active = 1;
+    slot->source_fd = rig->source[0];
+    slot->uinput_fd = rig->sink[1];
+    slot->capture.log_path = log_path;
+    rig->state.configured_count = 1;
+    static const unsigned short sticks[] = {ABS_X, ABS_Y, ABS_RX, ABS_RY};
+    for (size_t i = 0; i < sizeof(sticks) / sizeof(sticks[0]); i++) {
+        slot->source_axes[sticks[i]] = (struct axis_range){1, -32768, 32767, 0};
+    }
+    slot->source_axes[ABS_Z] = (struct axis_range){1, 0, 255, 0};
+    slot->source_axes[ABS_RZ] = (struct axis_range){1, 0, 255, 0};
+    dock_pad_target_axes(slot->target_axes, -32768, 32767);
+    for (int code = 0; code < ABS_CNT; code++) {
+        slot->neutral[code] = slot->source_axes[code].rest;
+        slot->abs_last[code] = slot->target_axes[code].rest;
+    }
+}
+
+static void dock_pad_rig_close(struct dock_pad_rig *rig) {
+    close(rig->source[0]);
+    close(rig->source[1]);
+    close(rig->sink[0]);
+    close(rig->sink[1]);
+}
+
+static void dock_pad_feed(struct dock_pad_rig *rig, unsigned short type, unsigned short code, int value) {
+    struct input_event ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = type;
+    ev.code = code;
+    ev.value = value;
+    CHECK(write(rig->source[1], &ev, sizeof(ev)) == (ssize_t)sizeof(ev));
+    CHECK(multi_pad_on_source_revents(&rig->state, 0, POLLIN) == 0);
+}
+
+static int dock_pad_drain(struct dock_pad_rig *rig, struct input_event *out, int max) {
+    ssize_t got = read(rig->sink[0], out, sizeof(struct input_event) * (size_t)max);
+    return got <= 0 ? 0 : (int)(got / (ssize_t)sizeof(struct input_event));
+}
+
+static void a_dock_pad_applies_its_own_table(void) {
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, NULL);
+    struct binding swap = {BIND_KEY, BTN_SOUTH, 0, BIND_KEY, BTN_EAST, 0};
+    multi_pad_set_mapping(&rig.state, 2, &swap, 1);
+    multi_pad_set_mapping(&rig.state, 3, NULL, 0);
+
+    dock_pad_feed(&rig, EV_KEY, BTN_SOUTH, 1);
+    struct input_event out[8];
+    int n = dock_pad_drain(&rig, out, 8);
+    CHECK(n == 1 && out[0].type == EV_KEY && out[0].code == BTN_EAST && out[0].value == 1);
+
+    dock_pad_feed(&rig, EV_KEY, BTN_NORTH, 1);
+    n = dock_pad_drain(&rig, out, 8);
+    CHECK(n == 1 && out[0].code == BTN_NORTH);
+    dock_pad_rig_close(&rig);
+}
+
+static void a_kernel_layout_pad_reaches_a_dock_pad_in_its_layout(void) {
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, NULL);
+    dock_pad_feed(&rig, EV_ABS, ABS_RX, 1000);
+    dock_pad_feed(&rig, EV_ABS, ABS_Z, 255);
+    struct input_event out[8];
+    int n = dock_pad_drain(&rig, out, 8);
+    CHECK(n == 2);
+    CHECK(out[0].type == EV_ABS && out[0].code == ABS_Z && out[0].value == 1000);
+    CHECK(out[1].type == EV_ABS && out[1].code == ABS_BRAKE && out[1].value == 1023);
+    dock_pad_rig_close(&rig);
+}
+
+static void a_new_dock_pad_table_lets_go_of_held_buttons(void) {
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, NULL);
+    dock_pad_feed(&rig, EV_KEY, BTN_SOUTH, 1);
+    struct input_event out[8];
+    CHECK(dock_pad_drain(&rig, out, 8) == 1);
+
+    struct binding swap = {BIND_KEY, BTN_SOUTH, 0, BIND_KEY, BTN_EAST, 0};
+    multi_pad_set_mapping(&rig.state, 2, &swap, 1);
+    int n = dock_pad_drain(&rig, out, 8);
+    CHECK(n == 2 && out[0].code == BTN_SOUTH && out[0].value == 0 && out[1].type == EV_SYN);
+
+    multi_pad_set_mapping(&rig.state, 2, &swap, 1);
+    CHECK(dock_pad_drain(&rig, out, 8) == 0);
+    dock_pad_rig_close(&rig);
+}
+
+static void a_dock_pad_capture_swallows_and_records_the_press(void) {
+    char log_path[] = "/tmp/dock_pad_capture_XXXXXX";
+    int fd = mkstemp(log_path);
+    CHECK(fd >= 0);
+    close(fd);
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, log_path);
+
+    multi_pad_capture(&rig.state, 2, CAPTURE_BUTTON, now_ms());
+    dock_pad_feed(&rig, EV_KEY, BTN_WEST, 1);
+    struct input_event out[8];
+    CHECK(dock_pad_drain(&rig, out, 8) == 0);
+    char text[128] = {0};
+    FILE *log = fopen(log_path, "r");
+    CHECK(log != NULL);
+    if (log != NULL) {
+        CHECK(fread(text, 1, sizeof(text) - 1, log) > 0);
+        fclose(log);
+    }
+    CHECK(strstr(text, "button 308") != NULL);
+
+    multi_pad_capture(&rig.state, 2, CAPTURE_OFF, now_ms());
+    multi_pad_monitor(&rig.state, 2, 1, now_ms());
+    dock_pad_feed(&rig, EV_KEY, BTN_WEST, 0);
+    CHECK(dock_pad_drain(&rig, out, 8) == 1);
+    log = fopen(log_path, "r");
+    memset(text, 0, sizeof(text));
+    if (log != NULL) {
+        CHECK(fread(text, 1, sizeof(text) - 1, log) > 0);
+        fclose(log);
+    }
+    CHECK(strstr(text, "out 1 308 0") != NULL);
+
+    multi_pad_capture(&rig.state, 3, CAPTURE_BUTTON, now_ms());
+    CHECK(rig.state.slots[0].capture.want == CAPTURE_OFF);
+    dock_pad_rig_close(&rig);
+    unlink(log_path);
+}
+
 static void pads_only_runs_and_stops_cleanly_without_player_one(void) {
     char dir[] = "/tmp/pads_only_XXXXXX";
     CHECK(mkdtemp(dir) != NULL);
@@ -1441,6 +1588,10 @@ int main(void) {
         {"add-extra requests are checked", add_extra_requests_are_checked},
         {"a dropped slot can start again once restored", a_dropped_slot_can_start_again_once_restored},
         {"pads-only runs and stops cleanly without Player 1", pads_only_runs_and_stops_cleanly_without_player_one},
+        {"a Dock Pad applies its own table", a_dock_pad_applies_its_own_table},
+        {"a kernel-layout pad reaches a Dock Pad in its layout", a_kernel_layout_pad_reaches_a_dock_pad_in_its_layout},
+        {"a new Dock Pad table lets go of held buttons", a_new_dock_pad_table_lets_go_of_held_buttons},
+        {"a Dock Pad capture swallows and records the press", a_dock_pad_capture_swallows_and_records_the_press},
         {"heal sweeps only staging nodes of dead processes", heal_sweeps_only_staging_nodes_of_dead_processes},
         {"heal keeps a file it could not read", heal_keeps_a_file_it_could_not_read},
         {"heal keeps lines past the cap", heal_keeps_lines_past_the_cap},

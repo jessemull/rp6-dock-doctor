@@ -60,7 +60,13 @@ shipped as an app asset:
    whole system sees the external pad as the internal one.
 3. Unlinks the external controller's `/dev/input` node, which makes Android drop it from the device
    list. The node is recreated on exit. Extra players (P2–P4) each get a virtual Dock Pad uinput
-   device fed from their own `--extra-source`, with their own hide nodes.
+   device fed from their own `--extra-source`, with their own hide nodes. Each Dock Pad has the
+   standard HID gamepad layout and its own binding table (`bindings_2` to `bindings_4` in the
+   config), built the same way as Player 1's: the SDL_GameControllerDB profile, then the user's
+   fixes, resolved against the Dock Pad's codes. A pad whose kernel driver uses the other layout
+   (right stick on `ABS_RX`/`ABS_RY`, triggers on `ABS_Z`/`ABS_RZ`) lands on the Dock Pad's right
+   stick and triggers, with trigger travel rescaled. Test Buttons and Fix work per slot through the
+   `slot-capture` and `slot-monitor` commands.
 4. Writes `pid` and `heartbeat` files the app polls to track liveness.
 
 ## Running without root

@@ -37,6 +37,7 @@
     <string name="dock_status_playing_with">Playing with %1$s</string>
     <string name="dock_status_playing_with_your_controller">Playing with your controller</string>
     <string name="dock_status_playing_with_retroid">Playing with the Retroid\'s buttons</string>
+    <string name="mirror_turn_this_controller_on_while_docked">Turn this controller on while docked and playing with My Controller, then test it.</string>
     <string name="dock_status_players_two_to_four_only">Players 2–4 are playing. Turn on Controller 1 to join as Player 1.</string>
     <string name="dock_status_starting">Starting your controller…</string>
     <string name="dock_status_ready">Ready. Plug in your TV.</string>
@@ -82,15 +83,8 @@
     <string name="emulators_delay_after_the_display_connects">Default is 300. Raise this if your TV takes a while to show a picture.</string>
     <string name="emulators_on_disconnect_ms">Wait After Disconnecting (ms)</string>
     <string name="emulators_delay_after_the_display_disconnects">Default is 750. Raise this if a loose cable makes the app undock by mistake.</string>
-    <string name="settings_controls">Controllers</string>
-    <string name="settings_mapping_and_built_in_controller">Fix what each button does on Controller 1.</string>
-    <string name="settings_map_controls">Fix Button Mapping</string>
-    <string name="settings_change_button_mapping_for_the">Change what each button and stick does on Controller 1.</string>
-    <string name="settings_please_assign_a_controller_first">Choose Controller 1 on the Controllers tab first.</string>
-    <string name="settings_dock_with_controller_1_to_fix">Dock with Controller 1 connected to fix its buttons.</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_advanced_description">Most people never need these.</string>
-    <string name="settings_set_up">Set Up</string>
     <string name="settings_built_in_controller">Built-In Controller</string>
     <string name="settings_choose_this_handheld_s_default">Pick the Retroid\'s own controller if the app detected the wrong one.</string>
     <string name="settings_choose">Choose</string>
@@ -178,8 +172,8 @@
     <string name="help_settings_milliseconds_to_wait_after_the">How long to wait after the TV connects before switching to your controllers. Default is 300 ms. Raise it if your TV takes a while to show a picture.</string>
     <string name="help_settings_on_disconnect">Wait After Disconnecting</string>
     <string name="help_settings_disconnect_debounce">How long to wait after the TV disconnects before switching back to the handheld. Default is 750 ms. Raise it if a loose cable makes the app think you undocked.</string>
-    <string name="help_settings_these_live_on_the_settings">Settings holds button fixes, notifications, an Advanced section (TV Connection Delay and Retroid Gamepad Takeover), and Troubleshooting (the built-in controller, reports, and Reset).</string>
-    <string name="help_settings_opens_mapping_for_the_assigned">Fixes buttons that come out wrong on Controller 1. Choose Controller 1 on the Controllers tab first, then dock with it connected: fixing reads its buttons live. Controllers 2–4 can be remapped in your emulator\'s controller settings.</string>
+    <string name="help_settings_these_live_on_the_settings">Settings holds notifications, an Advanced section (TV Connection Delay and Retroid Gamepad Takeover), and Troubleshooting (the built-in controller, reports, and Reset).</string>
+    <string name="help_settings_opens_mapping_for_the_assigned">On each controller that is playing. Press buttons and watch them light up with what games see. If one is wrong, choose Map All Buttons, or Map just that one. A fix follows the controller into any slot. Known controllers are corrected automatically.</string>
     <string name="help_settings_chooses_which_controller_is_the">Only needed if the app picked the wrong device as the Retroid\'s own controller.</string>
     <string name="help_settings_allows_the_status_notification_the">Keeps the app running in the background. The notification shows whether your controller is connected and lets you switch controllers. You can also change this in Android\'s notification settings.</string>
     <string name="help_settings_packages_a_report_you_can">Sends a report of what the app has been doing. Attach it when you ask for help.</string>
@@ -202,8 +196,8 @@
     <string name="help_use_turn_on_select_start_exit">Turn on Select + Start Exit on the Gestures tab. Then hold Select and Start on Controller 1 for 3 seconds. Save your game first.</string>
     <string name="help_use_use_the_handheld_buttons_on">Use the Built-In Controller on the TV</string>
     <string name="help_use_turn_off_tv_controller_mode">Pick Retroid\'s Buttons under When Docked, Play With on the Dock tab. To switch for one dock only, use the notification or the RP6 Dock Doctor button in Quick Settings. Your controller stays usable as a separate controller in games that support one.</string>
-    <string name="help_use_fix_a_pad_whose_buttons">Fix Buttons That Come Out Wrong</string>
-    <string name="help_use_assign_the_pad_open_settings">If a controller\'s buttons are wrong in every game, choose it as Controller 1, then open Settings and choose Fix Button Mapping. If they\'re only wrong in one emulator, change them in that emulator\'s controller settings.</string>
+    <string name="help_use_fix_a_pad_whose_buttons">Buttons Are Wrong in a Game</string>
+    <string name="help_use_assign_the_pad_open_settings">Wrong in every game: open the Controllers tab, choose Test Buttons on that controller and fix what is wrong. Wrong in one emulator only: change it in that emulator\'s controller settings. The Retroid\'s Xbox or Nintendo button layout setting is handled for you.</string>
     <string name="help_use_reopen_setup">Run Setup Again</string>
     <string name="help_use_open_dock_and_choose_setup">Open the Dock tab and choose Setup.</string>
     <string name="help_use_collect_a_report">Send a Report</string>
@@ -272,6 +266,7 @@
     <string name="setup_wizard_device_ready">This Device Is Ready</string>
     <string name="setup_wizard_device_ready_body">The firmware\'s PServer service is working, so RP6 Dock Doctor can swap controllers when you dock.</string>
     <string name="setup_wizard_finish_body">Tap Done to turn on RP6 Dock Doctor. Next time you dock, it does the rest.</string>
+    <string name="setup_wizard_finish_test_buttons_note">If a controller\'s buttons come out wrong, open the Controllers tab and choose Test Buttons on it.</string>
     <string name="setup_wizard_finish_switch_note">To switch controllers for one dock, use the notification or the Quick Settings tile.</string>
     <string name="setup_wizard_allowed">Allowed</string>
     <string name="setup_wizard_not_allowed">Not Allowed</string>
@@ -371,8 +366,11 @@
     <string name="settings_troubleshooting">Troubleshooting</string>
     <string name="help_tabs">Tabs</string>
     <string name="controllers_choose_a_controller_for_each">Choose a controller for each player. Players 2–4 can play even when Controller 1 is off.</string>
-    <string name="controllers_plays_as_the_built_in">Plays as the built-in controller.</string>
-    <string name="controllers_shows_up_in_emulators_as">Shows up in emulators as Dock Pad %1$d.</string>
+    <string name="controllers_plays_as_the_built_in">Works in every emulator with no setup.</string>
+    <string name="controllers_shows_up_in_emulators_as">Set it up once in each emulator as Player %1$d. It shows up there as Dock Pad %1$d.</string>
+    <string name="controllers_test_buttons">Test Buttons</string>
+    <string name="controllers_test_buttons_hint">Check that each button does what it says, and fix any that don\'t.</string>
+    <string name="controllers_test_buttons_off">Turn this controller on to test its buttons.</string>
     <string name="help_start_controllers_2_3_and_4_intro">Up to three more controllers can join for multiplayer. They show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4.</string>
     <string name="mirror_play_with_external_saved">When docked, you\'ll play with your controller.</string>
     <string name="mirror_play_with_built_in_saved">When docked, you\'ll play with the Retroid\'s buttons. Your controller stays usable in apps that read it directly.</string>

@@ -27,43 +27,6 @@ Plan:
 - Then add a Rumble section, shown only when it works (the daemon's `rumble` capability alone is
   not enough).
 
-### Button remapping for all four controllers
-
-Fix Button Mapping (Settings) only applies to Controller 1. Controllers 2–4 are passed through
-untouched (`multi_pad.c`) and can only be remapped in each emulator. Users see four identical
-controller rows and cannot guess why one is special.
-
-Why Controller 1 needs it: its input is replayed into the built-in controller's node, so Android
-reads it with the Retroid's key layout instead of the pad's own, and a pad that numbers its buttons
-differently comes out wrong. Dock Pads 2–4 are generic virtual devices and likely have the same
-problem.
-
-- Apply a per-slot binding table in the Dock Pad forwarding path (`forward_source_batch`), reusing
-  `mapping.c`. Config and protocol need one table per slot.
-- Move remapping onto each row in the Controllers tab ("Fix buttons"), the same flow for all four.
-  Retire the Settings entry.
-- Messaging: two places to change buttons. Dock Doctor makes each controller's buttons come out
-  right, once per pad. The emulator decides what each button does in a game. The Retroid's
-  Xbox/Nintendo layout setting is compensated by the daemon; mention it in Help only.
-- Revisit the Built-In Controller picker in the same Settings section; it is the same kind of
-  special case.
-- Apply the automatic SDL_GameControllerDB profile (`ControllerProfiles`) to Controllers 2–4 too, so
-  known pads need no remapping on any slot. Manual remapping stays the fallback.
-
-## Making controllers and mapping intuitive
-
-The goal is one model for all four controllers, hiding internals wherever possible.
-
-- **Test first.** Replace "Fix buttons" with "Test buttons": a controller picture that lights up on
-  press, labelled with what the game sees. A "Fix" step appears only if something is wrong.
-- **One plain line per slot.** Player 1: "Works in every emulator automatically." Players 2–4: "Set
-  up once in each emulator as Player 2" (3, 4). No "built-in" wording.
-- **Help page "Buttons are wrong in a game."** A short flowchart: wrong everywhere means test and fix
-  in Dock Doctor; wrong in one emulator means change it in that emulator. One line about the
-  Retroid's Xbox/Nintendo layout setting being handled automatically.
-- The one difference that cannot be hidden: Player 1 needs no emulator setup, Players 2–4 need it
-  once. Explain it once in Controllers and Help, never the mechanism.
-
 ## Simplifying the model (internals leaking into the UI)
 
 - Add "does this expose an internal concept the user doesn't have?" to the audit alongside the
@@ -74,8 +37,6 @@ The goal is one model for all four controllers, hiding internals wherever possib
 The flow is done: a device check first, notifications, one play-with question, controllers, and a
 finish step that turns the app on and offers Add to Quick Settings. Still open:
 
-- **Teach button testing.** After assigning controllers, show the "Test buttons" screen once so users
-  know where remapping lives (0.3.0, with mapping for all four controllers).
 - **Visual redesign** of the wizard layout.
 
 ## Checks on device
@@ -83,6 +44,9 @@ finish step that turns the app on and offers Add to Quick Settings. Still open:
 Before 0.2.0 ships, run the manual list in [DEVICE_TESTING.md](DEVICE_TESTING.md) on hardware,
 including M5 (fan and takeover extras) and M17–M24, and record the results in
 [COMPATIBILITY.md](COMPATIBILITY.md).
+
+Before 0.3.0 ships, also run M2b (Players 2–4 without Controller 1), M2c (Test Buttons on Player 2)
+and M2d (an Xbox-style pad as Player 2).
 
 ## Small cleanups
 

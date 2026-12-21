@@ -332,10 +332,21 @@ class InputMirrorSupervisorService : Service() {
             return graph.bindingsFor(key, sourcePath)
         }
 
+        override fun extraMappingsFor(
+            devices: List<ControllerDevice>,
+            extras: List<ExtraPadSlot>,
+        ): Map<Int, ControllerMapping> =
+            extras
+                .mapNotNull { extra ->
+                    val key = devices.firstOrNull { it.path == extra.source }?.mappingKey ?: return@mapNotNull null
+                    extra.slot to graph.dockPadBindingsFor(key, extra.source)
+                }.toMap()
+
         override fun applyLiveSettings(
             settings: MirrorSettings,
             mapping: ControllerMapping,
-        ) = graph.processRepository.applyLiveSettings(settings, mapping)
+            extraMappings: Map<Int, ControllerMapping>,
+        ) = graph.processRepository.applyLiveSettings(settings, mapping, extraMappings)
 
         override fun addExtraPads(
             joined: List<ExtraPadSlot>,

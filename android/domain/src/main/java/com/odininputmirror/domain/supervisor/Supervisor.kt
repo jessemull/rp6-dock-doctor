@@ -3,6 +3,7 @@ package com.odininputmirror.domain.supervisor
 import com.odininputmirror.domain.mode.ModeController
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
@@ -264,12 +265,15 @@ class Supervisor(
                     timing.intervalMs
                 }
                 AutoMirrorDecision.ApplyLiveSettings -> {
-                    stoppedForLiveSettings = applyLiveSettings(settings, devices, runtime.source)
+                    stoppedForLiveSettings = applyLiveSettings(settings, devices, runtime)
                     setState(if (stoppedForLiveSettings) SupervisorState.Restarting else SupervisorState.Active)
                     timing.intervalMs
                 }
                 is AutoMirrorDecision.AddExtraPads -> {
-                    if (!env.addExtraPads(decision.joined, decision.all)) {
+                    // The joining pad's table goes into the config first, so its Dock Pad starts mapped.
+                    val tablesSent =
+                        runCatching { pushConfig(settings, devices, runtime.source, decision.all) }.getOrDefault(false)
+                    if (!tablesSent || !env.addExtraPads(decision.joined, decision.all)) {
                         stopMirror("could not add a joining pad")
                         stoppedForLiveSettings = true
                     }
@@ -290,16 +294,28 @@ class Supervisor(
     }
 
     /** True when the daemon was stopped so the next tick starts a fresh one with the new options. */
-    private fun applyLiveSettings(
+    private fun pushConfig(
         settings: MirrorSettings,
         devices: List<ControllerDevice>,
         source: String?,
+        extras: List<ExtraPadSlot>,
+    ): Boolean =
+        env.applyLiveSettings(
+            settings,
+            env.mappingFor(devices, source?.ifEmpty { null }),
+            env.extraMappingsFor(devices, extras),
+        )
+
+    private fun applyLiveSettings(
+        settings: MirrorSettings,
+        devices: List<ControllerDevice>,
+        runtime: MirrorRuntimeState,
     ): Boolean =
         when (liveSettingsWatch.next(settings.configGeneration)) {
             LiveSettingsWatch.Action.Push -> {
                 var deliveryError: Throwable? = null
                 val delivered =
-                    runCatching { env.applyLiveSettings(settings, env.mappingFor(devices, source)) }
+                    runCatching { pushConfig(settings, devices, runtime.source, runtime.startedExtraPads) }
                         .onFailure { deliveryError = it }
                         .getOrDefault(false)
                 if (!delivered) {
@@ -340,7 +356,11 @@ class Supervisor(
             setState(SupervisorState.WaitingForExternalController)
             return timing.intervalMs
         }
-        val request = planned.copy(mapping = env.mappingFor(devices, planned.source))
+        val request =
+            planned.copy(
+                mapping = env.mappingFor(devices, planned.source.ifEmpty { null }),
+                extraMappings = env.extraMappingsFor(devices, planned.extraPads),
+            )
         if (restart) {
             setState(SupervisorState.Restarting)
             stopMirror("restart")

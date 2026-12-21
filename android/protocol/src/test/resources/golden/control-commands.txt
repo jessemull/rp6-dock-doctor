@@ -6,3 +6,5 @@ monitor on
 monitor off
 rumble 1 65535 0 250
 add-extra 3 /dev/input/event14 /dev/input/event15
+slot-capture 2 button
+slot-monitor 3 on

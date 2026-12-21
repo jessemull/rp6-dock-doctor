@@ -41,4 +41,19 @@ sealed class ControlCommand(
     ) : ControlCommand(
             (listOf("add-extra", source.slot.toString(), source.path) + source.hideNodes).joinToString(" "),
         )
+
+    /**
+     * Open or close a capture step on Dock Pad [slot] (2–4); needs [Capability.SLOT_CAPTURE].
+     * [want] is `button`, `stick` or `off`.
+     */
+    data class SlotCapture(
+        val slot: Int,
+        val want: String,
+    ) : ControlCommand("slot-capture $slot $want")
+
+    /** Echo what Dock Pad [slot] receives into the capture file, or stop; needs [Capability.SLOT_CAPTURE]. */
+    data class SlotMonitor(
+        val slot: Int,
+        val on: Boolean,
+    ) : ControlCommand("slot-monitor $slot ${if (on) "on" else "off"}")
 }

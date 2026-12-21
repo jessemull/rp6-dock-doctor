@@ -54,7 +54,6 @@ import kotlinx.coroutines.withContext
 internal fun SettingsPane(
     mirror: MirrorUiState,
     settingsViewModel: SettingsViewModel,
-    onOpenMapping: () -> Unit,
     onOpenBuiltInPicker: () -> Unit,
 ) {
     val state by settingsViewModel.state.collectAsStateWithLifecycle()
@@ -87,34 +86,10 @@ internal fun SettingsPane(
         if (!state.working) helpAction = null
     }
 
-    val hasController = mirror.externalDevice?.mappingKey != null
-    // Fixing buttons reads live input from Controller 1, which only reaches the app while forwarding.
-    val canMap = hasController && mirror.enabled
     val canPickBuiltIn = !mirror.busy
     val notifAllowed = notifications == AppNotificationState.Allowed
 
     PaneColumn {
-        SectionHeader(
-            stringResource(R.string.settings_controls),
-            stringResource(R.string.settings_mapping_and_built_in_controller),
-        )
-        ActionRow(
-            title = stringResource(R.string.settings_map_controls),
-            description =
-                when {
-                    canMap -> stringResource(R.string.settings_change_button_mapping_for_the)
-                    hasController -> stringResource(R.string.settings_dock_with_controller_1_to_fix)
-                    else -> stringResource(R.string.settings_please_assign_a_controller_first)
-                },
-        ) {
-            RowAction(
-                stringResource(R.string.settings_set_up),
-                onClick = onOpenMapping,
-                enabled = canMap,
-                accent = true,
-            )
-        }
-
         SectionHeader(
             stringResource(R.string.settings_notifications),
             stringResource(R.string.settings_keeps_the_supervisor_alive_in),

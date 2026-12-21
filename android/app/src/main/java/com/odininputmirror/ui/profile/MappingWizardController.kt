@@ -1,6 +1,7 @@
 package com.odininputmirror.ui.profile
 
 import com.odininputmirror.domain.model.CaptureKind
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MappingSlot
@@ -90,6 +91,7 @@ class MappingWizardController(
     private var poller: Job? = null
     private var asRemaps = false
     private var slots: List<MappingSlot> = emptyList()
+    private var player = 1
 
     /**
      * Start mapping. With [only], just that role is asked for, and its first accepted press saves.
@@ -101,15 +103,20 @@ class MappingWizardController(
         only: GamepadRole? = null,
         /** The console already translates this pad: save what is pressed as remaps, not a profile. */
         asRemaps: Boolean = false,
+        /** 1 for Player 1; 2–4 maps the pad behind that Dock Pad, read through [sourcePath]. */
+        player: Int = 1,
+        sourcePath: String? = null,
     ) {
         if (_state.value.open) return
         this.key = key
         this.asRemaps = asRemaps
+        this.player = player
         scope.launch {
             val (traits, layout) =
                 withContext(ioDispatcher) {
-                    val source = runtime.getRuntime().source
-                    devices.targetTraits() to source?.let { runCatching { devices.readNodeLayout(it) }.getOrNull() }
+                    val source = if (player > 1) sourcePath else runtime.getRuntime().source
+                    val target = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
+                    target to source?.let { runCatching { devices.readNodeLayout(it) }.getOrNull() }
                 }
             if (traits == null || layout == null) {
                 _state.value =
@@ -163,8 +170,9 @@ class MappingWizardController(
         val mapping = built.finish(finished)
         val remapMode = asRemaps
         val padSlots = slots
+        val capturing = player
         scope.launch(ioDispatcher) {
-            process.endCapture()
+            process.endCapture(capturing)
             // One unit: a cancel between the save and the bump would store a profile the daemon never
             // hears about until something unrelated restarts it.
             withContext(NonCancellable) {
@@ -192,7 +200,8 @@ class MappingWizardController(
     /** Leave without writing anything. */
     fun cancel() {
         stopListening()
-        scope.launch(ioDispatcher) { process.endCapture() }
+        val capturing = player
+        scope.launch(ioDispatcher) { process.endCapture(capturing) }
         reset()
     }
 
@@ -200,7 +209,7 @@ class MappingWizardController(
     suspend fun cancelAndWait() {
         stopListening()
         reset()
-        withContext(ioDispatcher) { process.endCapture() }
+        withContext(ioDispatcher) { process.endCapture(player) }
     }
 
     /** Close after a save (the screen has moved on). */
@@ -236,7 +245,7 @@ class MappingWizardController(
             scope.launch(ioDispatcher) {
                 process.clearCaptures()
                 var offset = 0L
-                if (!process.beginCapture(CaptureKind.BUTTON)) {
+                if (!process.beginCapture(CaptureKind.BUTTON, player)) {
                     withContext(
                         mainDispatcher,
                     ) { _state.update { it.copy(blocker = MappingBlocker.WizardNeedsForwarding) } }
@@ -322,7 +331,7 @@ class MappingWizardController(
     /** Clear the log and open a fresh capture. False means the mirror is not listening. */
     private suspend fun reopenCapture(): Boolean {
         process.clearCaptures()
-        if (process.beginCapture(CaptureKind.BUTTON)) return true
+        if (process.beginCapture(CaptureKind.BUTTON, player)) return true
         withContext(mainDispatcher) { _state.update { it.copy(blocker = MappingBlocker.WizardNeedsForwarding) } }
         return false
     }

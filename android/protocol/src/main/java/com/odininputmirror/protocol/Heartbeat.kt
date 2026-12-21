@@ -17,6 +17,12 @@ object Capability {
 
     /** The daemon takes [ControlCommand.AddExtra], so a joining pad needs no restart. */
     const val ADD_EXTRA = "add-extra"
+
+    /** The daemon takes [ControlCommand.SlotCapture] and [ControlCommand.SlotMonitor] for Players 2–4. */
+    const val SLOT_CAPTURE = "slot-capture"
+
+    /** The daemon applies [DaemonConfig.extraBindings] to Dock Pads 2–4. */
+    const val SLOT_MAPPING = "slot-mapping"
 }
 
 /**
