@@ -129,18 +129,25 @@ internal fun parseDevicePack(json: JSONObject): DevicePack {
             .mapObjects(::parseSettingsPermit)
             .toSet()
 
+    val permittedSetprops =
+        json
+            .optJSONArray("permittedSetprops")
+            .orEmptyJsonArray()
+            .toStringList()
+            .toSet()
+    val systemExtras = json.optJSONArray("systemExtras").orEmptyJsonArray().mapObjects(::parseSystemExtra)
+    systemExtras.forEach { extra ->
+        val prop = extra.requiresPresentProp ?: return@forEach
+        require(prop in permittedSetprops) { "extra ${extra.id} requires a property not in permittedSetprops" }
+    }
+
     return DevicePack(
         id = json.getString("id"),
         displayName = json.optString("displayName", json.getString("id")),
         models = models,
-        permittedSetprops =
-            json
-                .optJSONArray("permittedSetprops")
-                .orEmptyJsonArray()
-                .toStringList()
-                .toSet(),
+        permittedSetprops = permittedSetprops,
         permittedSettings = settingsPermits,
-        systemExtras = json.optJSONArray("systemExtras").orEmptyJsonArray().mapObjects(::parseSystemExtra),
+        systemExtras = systemExtras,
         dockHooks = json.optJSONArray("dockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
         undockHooks = json.optJSONArray("undockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
     )
@@ -185,6 +192,7 @@ private fun parseSystemExtra(json: JSONObject): SystemExtraPack =
         dockActions = json.optJSONArray("dockActions").orEmptyJsonArray().mapObjects(::parseHookAction),
         undockActions = json.optJSONArray("undockActions").orEmptyJsonArray().mapObjects(::parseHookAction),
         advanced = json.optBoolean("advanced", false),
+        requiresPresentProp = json.optString("requiresPresentProp").ifBlank { null },
     )
 
 private fun parseHookAction(json: JSONObject): HookAction {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.data.pack.PackLoader
+import com.odininputmirror.data.pack.SystemExtraSupport
 import com.odininputmirror.data.pack.SystemExtrasRestoreStore
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.MappingKey
@@ -188,8 +189,10 @@ class InputMirrorGraph(
 
     private val extrasKeeper by lazy { ExtrasKeeper(files, shell) }
 
+    val systemExtraSupport = SystemExtraSupport(shell)
+
     fun dockPadHookOrchestrator(callbacks: DockPadHookOrchestrator.Callbacks): DockPadHookOrchestrator =
-        DockPadHookOrchestrator(appContext, shell, extrasStore, callbacks, extrasKeeper)
+        DockPadHookOrchestrator(appContext, shell, extrasStore, callbacks, extrasKeeper, systemExtraSupport)
 
     val daemonLock = DaemonLock()
 

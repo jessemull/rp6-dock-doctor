@@ -54,6 +54,26 @@ class HookRunnerTest {
     }
 
     @Test
+    fun anExtraWhosePropertyThisFirmwareLacksIsNeverApplied() {
+        shell.readResult = { "v=" }
+        val fan =
+            SystemExtraPack(
+                id = "fan",
+                label = "Fan",
+                description = "",
+                dockActions = listOf(HookAction("setprop", key = "persist.vendor.fan.mode", value = "performance")),
+                undockActions = emptyList(),
+                requiresPresentProp = "persist.vendor.fan.mode",
+            )
+        val device = devicePack(permitted = setOf("persist.vendor.fan.mode"), extras = listOf(fan))
+
+        runner.runDockStart(device, emptyList(), emptySet(), setOf("fan"), true, realDock = true)
+
+        assertTrue(shell.executed.none { it.contains("setprop") })
+        assertTrue(HookEventLog.snapshot().any { it.contains("SKIP systemExtra fan") })
+    }
+
+    @Test
     fun forceStopOutsideTheEnabledSetDoesNotRun() {
         val device =
             devicePack(
@@ -184,13 +204,14 @@ class HookRunnerTest {
     private fun devicePack(
         permitted: Set<String> = emptySet(),
         dockHooks: List<HookAction> = emptyList(),
+        extras: List<SystemExtraPack> = emptyList(),
     ) = DevicePack(
         id = "test",
         displayName = "test",
         models = setOf("Test"),
         permittedSetprops = permitted,
         permittedSettings = emptySet(),
-        systemExtras = emptyList(),
+        systemExtras = extras,
         dockHooks = dockHooks,
         undockHooks = emptyList(),
     )

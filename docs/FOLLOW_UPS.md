@@ -97,8 +97,8 @@ finish step that turns the app on and offers Add to Quick Settings. Still open:
 
 ## Checks on device
 
-- Retroid Gamepad Takeover: confirm what `persist.sys.retroid.gamepad_takeover` does (device test
-  M5) before shipping.
+- Retroid Gamepad Takeover and Run Fan Faster: confirm what each does on hardware (device test M5)
+  and record it in COMPATIBILITY before shipping. Remove an extra that does nothing.
 - Quick Settings: confirm the steps to add the tile match Retroid's firmware (Help describes them).
 - The longest Dock status line ("Connect your controller, then plug in your TV." and "Playing with" plus a long
   controller name) fits on screen.

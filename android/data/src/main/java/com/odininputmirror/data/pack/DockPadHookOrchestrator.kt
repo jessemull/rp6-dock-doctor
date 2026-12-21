@@ -18,6 +18,7 @@ class DockPadHookOrchestrator internal constructor(
     private val extras: SystemExtrasRestoreStore,
     private val callbacks: Callbacks,
     private val keeper: ExtrasKeeper? = null,
+    support: SystemExtraSupport? = null,
 ) {
     /** Public seam for the supervisor — mirrors HookRunner.Callbacks without exposing it. */
     interface Callbacks {
@@ -53,6 +54,7 @@ class DockPadHookOrchestrator internal constructor(
 
                 override fun requestMirrorStop() = callbacks.requestMirrorStop()
             },
+            support ?: SystemExtraSupport(privileged),
         )
     private val packageManager = appContext.packageManager
 

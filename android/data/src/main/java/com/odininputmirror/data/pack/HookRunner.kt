@@ -15,6 +15,7 @@ internal class HookRunner(
     private val privileged: PrivilegedHookShell,
     private val extras: SystemExtrasRestoreStore,
     private val callbacks: Callbacks,
+    private val support: SystemExtraSupport = SystemExtraSupport(privileged),
 ) {
     private var allowedPackages: Set<String> = emptySet()
 
@@ -45,6 +46,12 @@ internal class HookRunner(
             device.systemExtras
                 .filter { it.id in enabledSystemExtraIds }
                 .forEach { extra ->
+                    if (!support.isSupported(extra)) {
+                        HookEventLog.record(
+                            "SKIP systemExtra ${extra.id}: ${extra.requiresPresentProp} not on this firmware",
+                        )
+                        return@forEach
+                    }
                     runCatchingLog("systemExtra dock ${extra.id}") {
                         if (extras.captureUndockBaseline(privileged, extra, device)) {
                             runActions(extra.dockActions, device, null)

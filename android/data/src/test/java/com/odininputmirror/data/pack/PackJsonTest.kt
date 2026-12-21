@@ -22,6 +22,10 @@ class PackJsonTest {
         assertTrue(pack.systemExtras.any { it.id == "gamepad_takeover" })
         assertTrue(pack.systemExtras.any { it.id == "tv_landscape" })
         assertTrue(pack.systemExtras.all { it.dockActions.isNotEmpty() })
+        assertEquals(
+            "persist.vendor.fan.mode",
+            pack.systemExtras.single { it.id == "fan_performance" }.requiresPresentProp,
+        )
         assertTrue(pack.dockHooks.any { it.type == "notify" })
         assertTrue(pack.undockHooks.any { it.type == "notify" })
     }
@@ -121,6 +125,23 @@ class PackJsonTest {
 
         assertTrue(loader.loadEmulatorPacks().isEmpty())
         assertTrue(loader.problems().any { it.contains("typeless.json") })
+    }
+
+    @Test
+    fun anExtraRequiringAnUnlistedPropertyRejectsThePack() {
+        val loader =
+            PackLoader(
+                MapPackSource(
+                    "packs/devices/d.json" to
+                        """{"version":1,"id":"d","models":["x"],"permittedSetprops":["a.b"],
+                        "systemExtras":[{"id":"e","requiresPresentProp":"ro.secret",
+                        "dockActions":[{"type":"setprop","key":"a.b","value":"1"}]}]}""",
+                ),
+                model = "x",
+            )
+
+        assertNull(loader.loadDevicePack())
+        assertTrue(loader.problems().any { it.contains("d.json") && it.contains("permittedSetprops") })
     }
 
     @Test
