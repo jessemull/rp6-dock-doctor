@@ -50,7 +50,8 @@ data class MirrorUiState(
     val enabled: Boolean = false,
     val loading: Boolean = true,
     val busy: Boolean = false,
-    val message: String = "",
+    // One thing an action wants to tell the user, shown once in a snackbar, then cleared.
+    val message: String? = null,
     val homeAsBack: Boolean = false,
     val comboHoldKillApp: Boolean = false,
     val dockController: DockController = DockController.External,
@@ -82,6 +83,8 @@ data class MirrorUiState(
     val masterEnabled: Boolean = true,
     // Settings stamped with a newer schema than this build knows: nothing privileged runs until reset.
     val settingsTooNew: Boolean = false,
+    // The running daemon does not speak this build's protocol, and a relaunch did not fix it.
+    val daemonIncompatible: Boolean = false,
     // Null until read: the first-run wizard opens only once this says setup never finished.
     val setupCompleted: Boolean? = null,
     val setupSaveError: String? = null,
@@ -312,6 +315,11 @@ class MirrorViewModel(
             )
     }
 
+    /** The snackbar showed [message]. */
+    fun messageShown() {
+        _state.update { it.copy(message = null) }
+    }
+
     /** Setup's finish step already stored completion (with the master switch); show it here. */
     fun setupFinished() {
         _state.update { it.copy(setupCompleted = true, setupSaveError = null) }
@@ -374,7 +382,7 @@ class MirrorViewModel(
                 hasCustomizations = hasCustomizations,
                 profileSource = profileSource,
                 migrationLost = migrationLost,
-                message = buildStatusMessage(status, available),
+                daemonIncompatible = status.supervisor?.daemonIncompatible == true,
                 // Before the supervisor's first publish there is no pad mode; keep the last one.
                 padMode = status.supervisor?.padMode ?: it.padMode,
                 inDockSession = status.supervisor?.inDockSession ?: it.inDockSession,
@@ -644,40 +652,6 @@ class MirrorViewModel(
     private fun startSupervisor() {
         appContext.startForegroundService(Intent(appContext, InputMirrorSupervisorService::class.java))
     }
-
-    private fun buildStatusMessage(
-        status: MirrorStatus,
-        devices: List<ControllerDevice>,
-    ): String =
-        when {
-            status.settingsTooNew ->
-                appContext.getString(R.string.mirror_these_settings_were_saved_by)
-            status.supervisor?.daemonIncompatible == true ->
-                appContext.getString(R.string.mirror_this_build_s_forwarding_daemon)
-            status.running -> appContext.getString(R.string.mirror_forwarding_is_active)
-            (status.supervisor?.sessionChoice ?: status.dockController) == DockController.BuiltIn ->
-                appContext.getString(R.string.mirror_playing_with_built_in)
-            devices.none { it.isInternal } -> appContext.getString(R.string.mirror_waiting_for_the_built_in)
-            devices.selectPlayerOne(
-                devices.firstOrNull { it.isInternal },
-                status.controllerSlotIds,
-                status.manualExternalGuid,
-                status.manualExternalName,
-                status.favoriteExternalId,
-                status.manualExternalId,
-            ) == null ->
-                if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
-                    appContext.getString(R.string.mirror_waiting_for_controller_1)
-                } else if (status.manualExternalGuid != null &&
-                    !ControllerSlots.isConfigured(status.controllerSlotIds)
-                ) {
-                    appContext.getString(R.string.mirror_waiting_for_the_selected_external)
-                } else {
-                    appContext.getString(R.string.mirror_waiting_for_an_external_controller)
-                }
-            status.expectedRunning -> appContext.getString(R.string.mirror_controller_detected_forwarding_will_start)
-            else -> appContext.getString(R.string.mirror_automatic_forwarding_is_ready)
-        }
 
     // The user sees [message]; the exception goes to the log only.
     private fun failed(

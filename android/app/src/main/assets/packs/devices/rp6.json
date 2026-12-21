@@ -28,6 +28,7 @@
       "id": "gamepad_takeover",
       "label": "Retroid Gamepad Takeover",
       "description": "Turns on Retroid's gamepad takeover setting while docked.",
+      "advanced": true,
       "dockActions": [
         {
           "type": "setprop",

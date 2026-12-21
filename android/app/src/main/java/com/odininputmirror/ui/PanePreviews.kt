@@ -67,8 +67,6 @@ internal fun EmulatorsPanePreview() {
             dockPad = DockPadSettingsUiState(),
             busy = false,
             onToggleEmulatorHook = { _, _ -> },
-            onConnectDebounce = {},
-            onDisconnectDebounce = {},
         )
     }
 }
@@ -80,4 +78,6 @@ internal fun HelpPanePreview() {
 }
 
 private const val PREVIEW_WIDTH_DP = 640
-private const val PREVIEW_HEIGHT_DP = 360
+
+// Tall enough that a pane is never cut off: the goldens show every row.
+private const val PREVIEW_HEIGHT_DP = 1000

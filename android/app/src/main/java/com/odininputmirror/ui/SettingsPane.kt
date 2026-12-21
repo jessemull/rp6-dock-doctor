@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -87,7 +87,9 @@ internal fun SettingsPane(
         if (!state.working) helpAction = null
     }
 
-    val canMap = mirror.externalDevice?.mappingKey != null
+    val hasController = mirror.externalDevice?.mappingKey != null
+    // Fixing buttons reads live input from Controller 1, which only reaches the app while forwarding.
+    val canMap = hasController && mirror.enabled
     val canPickBuiltIn = !mirror.busy
     val notifAllowed = notifications == AppNotificationState.Allowed
 
@@ -99,10 +101,10 @@ internal fun SettingsPane(
         ActionRow(
             title = stringResource(R.string.settings_map_controls),
             description =
-                if (canMap) {
-                    stringResource(R.string.settings_change_button_mapping_for_the)
-                } else {
-                    stringResource(R.string.settings_please_assign_a_controller_first)
+                when {
+                    canMap -> stringResource(R.string.settings_change_button_mapping_for_the)
+                    hasController -> stringResource(R.string.settings_dock_with_controller_1_to_fix)
+                    else -> stringResource(R.string.settings_please_assign_a_controller_first)
                 },
         ) {
             RowAction(
@@ -111,12 +113,6 @@ internal fun SettingsPane(
                 enabled = canMap,
                 accent = true,
             )
-        }
-        ActionRow(
-            title = stringResource(R.string.settings_built_in_controller),
-            description = stringResource(R.string.settings_choose_this_handheld_s_default),
-        ) {
-            RowAction(stringResource(R.string.settings_choose), onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
         }
 
         SectionHeader(
@@ -143,9 +139,44 @@ internal fun SettingsPane(
         )
 
         SectionHeader(
+            stringResource(R.string.settings_advanced),
+            stringResource(R.string.settings_advanced_description),
+        )
+        NumberValueRow(
+            title = stringResource(R.string.emulators_on_connect_ms),
+            description = stringResource(R.string.emulators_delay_after_the_display_connects),
+            value = dockPad.connectDebounceMs,
+            disabled = !dockPad.masterEnabled || mirror.busy,
+            onChange = settingsViewModel::setConnectDebounceMs,
+        )
+        NumberValueRow(
+            title = stringResource(R.string.emulators_on_disconnect_ms),
+            description = stringResource(R.string.emulators_delay_after_the_display_disconnects),
+            value = dockPad.disconnectDebounceMs,
+            disabled = !dockPad.masterEnabled || mirror.busy,
+            onChange = settingsViewModel::setDisconnectDebounceMs,
+        )
+        dockPad.systemExtras.filter { it.advanced }.forEach { extra ->
+            val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
+            SettingRow(
+                title = title,
+                description = description,
+                checked = extra.id in dockPad.enabledSystemExtraIds,
+                enabled = dockPad.masterEnabled && !mirror.busy,
+                onCheckedChange = { settingsViewModel.toggleSystemExtra(extra.id, it) },
+            )
+        }
+
+        SectionHeader(
             stringResource(R.string.settings_troubleshooting),
             stringResource(R.string.settings_export_logs_if_something_breaks),
         )
+        ActionRow(
+            title = stringResource(R.string.settings_built_in_controller),
+            description = stringResource(R.string.settings_choose_this_handheld_s_default),
+        ) {
+            RowAction(stringResource(R.string.settings_choose), onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
+        }
         ActionRow(
             title = stringResource(R.string.settings_share_diagnostics),
             description = stringResource(R.string.settings_package_a_report_to_attach),
@@ -193,10 +224,6 @@ internal fun SettingsPane(
             )
         }
 
-        SectionHeader(
-            stringResource(R.string.settings_maintenance),
-            stringResource(R.string.settings_undo_system_changes_or_return),
-        )
         ActionRow(
             title = stringResource(R.string.settings_reset_rp6_dock_doctor),
             description =
@@ -240,14 +267,12 @@ internal fun SettingsPane(
  * Turn Off that did not finish. The master switch lives on the Dock tab.
  */
 @Composable
-internal fun SettingsFeedback(settingsViewModel: SettingsViewModel) {
+internal fun SettingsFeedback(
+    settingsViewModel: SettingsViewModel,
+    snackbar: SnackbarHostState,
+) {
     val state by settingsViewModel.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    // Toast once per result — same pattern as MainActivity / supervisor; no notification permission.
-    LaunchedEffect(state.result) {
-        val result = state.result ?: return@LaunchedEffect
-        Toast.makeText(context, result, Toast.LENGTH_SHORT).show()
-    }
+    ShowOnce(state.result, snackbar, settingsViewModel::resultShown)
     state.undoReport?.let { report ->
         val stepDone = stringResource(R.string.settings_restore_step_done)
         val stepFailed = stringResource(R.string.settings_restore_step_failed)

@@ -272,6 +272,11 @@ class SettingsViewModel(
         }
     }
 
+    /** The snackbar showed [SettingsUiState.result]. */
+    fun resultShown() {
+        _state.update { it.copy(result = null, resultIsError = false) }
+    }
+
     /** Surface the outcome of something the screen did itself, such as a system prompt. */
     fun noteResult(
         message: String,

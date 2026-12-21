@@ -66,16 +66,6 @@ The goal is one model for all four controllers, hiding internals wherever possib
 
 ## Simplifying the model (internals leaking into the UI)
 
-- **Three switches for one question.** Enable RP6 Dock Doctor, Automatic Forwarding and Use Built-In
-  Controller While Docked all decide which controller you play with when docked. Collapse into one
-  choice if the behavior allows it.
-- **Three status pills.** Display, Forwarding and Controllers (with Standby, Scanning). Replace with
-  one status line in user terms, for example "Ready, plug in your TV" or "Playing with 8BitDo Pro 2".
-- **Built-In Controller picker.** Asks users to identify a hardware node. Make it automatic and move
-  the picker under Troubleshooting.
-- **Three exits.** Turn Off, Restore Stock and Reset Everything sound alike. Two are probably enough.
-- **Tuning knobs in the main flow.** TV Connection Delay and Retroid Gamepad Takeover belong under
-  an Advanced heading.
 - Add "does this expose an internal concept the user doesn't have?" to the audit alongside the
   dead-feature checks.
 
@@ -105,44 +95,18 @@ finish step that turns the app on and offers Add to Quick Settings. Still open:
   know where remapping lives (0.3.0, with mapping for all four controllers).
 - **Visual redesign** of the wizard layout.
 
-## Behavior fixes
-
-### Quick Settings tile and notification buttons while undocked
-
-Undocked, a tile tap silently saves "use the external controller" for the next dock, and the tile
-does not change, so it looks like nothing happened. A second tap saves the same choice again. The
-notification's controller buttons do the same.
-
-- Make the tile unavailable while undocked, with a "Not docked" subtitle. Do the same for the
-  notification buttons (hide them or make them no-ops while undocked).
-- Add an "Add to Quick Settings" button (Android 13 `StatusBarManager.requestAddTileService`) on
-  the Dock tab or in setup, so users can find the tile.
-
-### Controller choice override
-
-- The manual choice (Dock switch, notification, tile) sticks until Reset and overrides Automatic
-  Forwarding. After one tap, turning Automatic Forwarding off stops having any effect.
-- Choosing the built-in controller while docked does not disable the external pad.
-- The Bluetooth reconnect still runs while the built-in controller is chosen.
-
-### TV Connection Delay placement
-
-The two delays on the Auto-Close tab apply to every dock and undock, not only to closing
-emulators. Move the section to the Dock tab or Settings.
-
 ## Checks on device
 
 - Retroid Gamepad Takeover: confirm what `persist.sys.retroid.gamepad_takeover` does (device test
   M5) before shipping.
 - Quick Settings: confirm the steps to add the tile match Retroid's firmware (Help describes them).
-- Long Controllers status pill labels ("No Built-In Controller Detected", "No External Controller
-  Detected") fit on screen.
+- The longest Dock status line ("Connect your controller, then plug in your TV." and "Playing with" plus a long
+  controller name) fits on screen.
 - The "Choose a controller for each player" hints and "You pressed this controller" fit on the
   Controller row titles.
 
 ## Small cleanups
 
-- Setup wizard "Checking…" pill uses the `Off` tone; it should probably be `Busy`.
 - `RumbleBridge.kt` comment about verifying the EV_FF path is out of date.
 - `ForwardedTracker` comment says "a third" while the code uses 0.3.
 - `input_mirror.c` rumble comment (changing it means rebuilding the daemon binary).

@@ -184,6 +184,7 @@ private fun parseSystemExtra(json: JSONObject): SystemExtraPack =
         description = json.optString("description", ""),
         dockActions = json.optJSONArray("dockActions").orEmptyJsonArray().mapObjects(::parseHookAction),
         undockActions = json.optJSONArray("undockActions").orEmptyJsonArray().mapObjects(::parseHookAction),
+        advanced = json.optBoolean("advanced", false),
     )
 
 private fun parseHookAction(json: JSONObject): HookAction {

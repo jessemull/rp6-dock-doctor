@@ -25,6 +25,8 @@ data class SystemExtraPack(
     val description: String,
     val dockActions: List<HookAction>,
     val undockActions: List<HookAction>,
+    // Shown under Settings > Advanced instead of the Extras tab: for settings most people never need.
+    val advanced: Boolean = false,
 )
 
 /**

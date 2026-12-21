@@ -53,6 +53,10 @@ First release of the RP6 Dock Doctor fork.
 - UI code: one file per pane, colours from Material theme tokens, gamepad plumbing through a `CompositionLocal` instead of the activity, view-model factories built with `viewModelFactory` and injected dispatchers, and `@Preview`s plus Roborazzi screenshot tests of the main panes.
 - On-screen and notification text moved to string resources. Settings toggles announce as switches with their state, rail tabs as tabs, and the controller menu arrow has a label.
 - Shared test fakes moved to `testFixtures` in `:domain` and `:data`.
+- The Dock tab's Display, Forwarding and Controllers pills are one Dock Status line in plain words, such as "Ready. Plug in your TV." or "Playing with 8BitDo Pro 2".
+- Settings is grouped as Controllers, Notifications, Advanced and Troubleshooting. Advanced holds the TV connect and disconnect delays (moved from the Auto-Close tab, since they apply to every dock) and Retroid Gamepad Takeover (moved from Extras). Troubleshooting holds the Built-In Controller picker, logs and Reset.
+- Packs can mark an extra `"advanced": true` to list it under Settings → Advanced instead of the Extras tab.
+- Screenshot tests capture whole panes instead of cropping them.
 
 ### Fixed
 
@@ -70,4 +74,6 @@ First release of the RP6 Dock Doctor fork.
 - The app log no longer fills with a rumble line on every supervisor tick, which pushed useful history out of shared reports.
 - Dock notices, pack problems and the "stuck" warning no longer replace each other in the notification shade.
 - Errors on the controller setup screens and the Automatic Forwarding message are translatable strings instead of hardcoded English.
+- Messages from the main screen (for example a failed switch or save) now appear as a snackbar. They were set but never shown. Settings results use the same snackbar instead of a toast, and each message shows once.
+- Map Controls is only enabled while your controller is forwarding, and says why when it is not.
 - Virtual Mouse copy says to hold Select + R3 for half a second, which the daemon requires, and mentions right-stick scrolling.
