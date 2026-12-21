@@ -4,5 +4,4 @@ package com.odininputmirror.domain.model
 data class DaemonHandshake(
     /** False for a daemon of another protocol, including one from before the handshake. */
     val compatible: Boolean,
-    val supportsRumble: Boolean,
 )

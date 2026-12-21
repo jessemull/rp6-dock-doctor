@@ -52,7 +52,8 @@ class PackLoader internal constructor(
             ?: null.also { report("no device pack names model \"$model\"; device hooks and extras are off") }
     }
 
-    fun loadEmulatorPacks(): List<EmulatorPack> = loadAll(EMULATORS_DIR, ::parseEmulatorPack)
+    /** One entry per package ID: a pack naming several IDs (store and sideload builds) yields several. */
+    fun loadEmulatorPacks(): List<EmulatorPack> = loadAll(EMULATORS_DIR, ::parseEmulatorPacks).flatten()
 
     /** Every rejection reported so far in this process, oldest first. */
     fun problems(): List<String> = synchronized(reported) { reported.toList() }
@@ -145,19 +146,29 @@ internal fun parseDevicePack(json: JSONObject): DevicePack {
     )
 }
 
-internal fun parseEmulatorPack(json: JSONObject): EmulatorPack {
+internal fun parseEmulatorPacks(json: JSONObject): List<EmulatorPack> {
     requireVersion(json)
-    return EmulatorPack(
+    val packageNames =
+        json.optJSONArray("packageNames")?.toStringList()
+            ?: listOf(json.getString("packageName").also { require(it.isNotBlank()) { "a blank packageName" } })
+    require(packageNames.isNotEmpty()) { "no packageNames" }
+    return packageNames.distinct().map { packageName -> parseEmulatorPack(json, packageName) }
+}
+
+private fun parseEmulatorPack(
+    json: JSONObject,
+    packageName: String,
+): EmulatorPack =
+    EmulatorPack(
         id = json.getString("id"),
         displayName = json.optString("displayName", json.getString("id")),
-        packageName = json.getString("packageName"),
+        packageName = packageName,
         platforms = json.optString("platforms", "").ifBlank { "Multi-system" },
         restartOnDock = json.optBoolean("restartOnDock", false),
         restartOnUndock = json.optBoolean("restartOnUndock", false),
         dockHooks = json.optJSONArray("dockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
         undockHooks = json.optJSONArray("undockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
     )
-}
 
 private fun parseSettingsPermit(json: JSONObject): SettingsPermit {
     val namespace = json.getString("namespace")

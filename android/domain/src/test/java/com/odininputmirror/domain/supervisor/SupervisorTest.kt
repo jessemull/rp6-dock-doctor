@@ -139,7 +139,7 @@ class SupervisorTest {
         env.dockWithPad()
         env.running = true
         env.runtime = runtimeFor(env.settings)
-        env.handshake = DaemonHandshake(compatible = false, supportsRumble = false)
+        env.handshake = DaemonHandshake(compatible = false)
 
         supervisor.tick(AFTER_GRACE, uiVisible = false)
         assertEquals(1, env.starts.size)
@@ -373,11 +373,6 @@ class SupervisorTest {
         ) {
             reconciled += mode
         }
-
-        override fun setRumble(
-            enabled: Boolean,
-            strength: Int,
-        ) = Unit
 
         override fun publish(
             docked: Boolean,

@@ -39,7 +39,7 @@ data class WizardUiState(
     val steps: List<WizardStep> = emptyList(),
     val wizard: WizardState = WizardState(),
     /** Shown instead of the steps when the wizard cannot run (no mirror, unreadable pads). */
-    val blocker: String? = null,
+    val blocker: MappingBlocker? = null,
     /** Set once the profile has been written, so the screen can move on to the test view. */
     val saved: Boolean = false,
     /** Mapping one control only: one press saves, and Skip leaves. */
@@ -112,7 +112,12 @@ class MappingWizardController(
                     devices.targetTraits() to source?.let { runCatching { devices.readNodeLayout(it) }.getOrNull() }
                 }
             if (traits == null || layout == null) {
-                _state.value = WizardUiState(open = true, controllerName = controllerName, blocker = NOT_READABLE)
+                _state.value =
+                    WizardUiState(
+                        open = true,
+                        controllerName = controllerName,
+                        blocker = MappingBlocker.ControllersUnreadable,
+                    )
                 return@launch
             }
             val slots = mappingSlots(traits)
@@ -122,7 +127,8 @@ class MappingWizardController(
             val built = MappingWizard(steps, layout, startFrom)
             val index = if (only == null) 0 else steps.indexOfFirst { it.role == only }
             if (index < 0) {
-                _state.value = WizardUiState(open = true, controllerName = controllerName, blocker = NOT_MAPPABLE)
+                _state.value =
+                    WizardUiState(open = true, controllerName = controllerName, blocker = MappingBlocker.NotMappable)
                 return@launch
             }
             wizard = built
@@ -231,7 +237,9 @@ class MappingWizardController(
                 process.clearCaptures()
                 var offset = 0L
                 if (!process.beginCapture(CaptureKind.BUTTON)) {
-                    withContext(mainDispatcher) { _state.update { it.copy(blocker = MIRROR_NOT_RUNNING) } }
+                    withContext(
+                        mainDispatcher,
+                    ) { _state.update { it.copy(blocker = MappingBlocker.WizardNeedsForwarding) } }
                     return@launch
                 }
                 var stepStarted = nowMs()
@@ -315,7 +323,7 @@ class MappingWizardController(
     private suspend fun reopenCapture(): Boolean {
         process.clearCaptures()
         if (process.beginCapture(CaptureKind.BUTTON)) return true
-        withContext(mainDispatcher) { _state.update { it.copy(blocker = MIRROR_NOT_RUNNING) } }
+        withContext(mainDispatcher) { _state.update { it.copy(blocker = MappingBlocker.WizardNeedsForwarding) } }
         return false
     }
 
@@ -328,10 +336,5 @@ class MappingWizardController(
         const val POLL_INTERVAL_MS = 80L
         const val STEP_TIMEOUT_MS = 8_000L
         const val SETTLE_MS = 1_000L
-        const val MIRROR_NOT_RUNNING =
-            "Forwarding isn't running, so the controller can't be read. Dock with the controller connected and try again."
-        const val NOT_MAPPABLE = "This control can't be mapped on its own."
-        const val NOT_READABLE =
-            "The controllers can't be read right now. Make sure forwarding is running with this controller, then try again."
     }
 }

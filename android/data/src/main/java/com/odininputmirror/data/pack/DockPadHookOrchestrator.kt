@@ -19,11 +19,18 @@ class DockPadHookOrchestrator internal constructor(
     /** Public seam for the supervisor — mirrors HookRunner.Callbacks without exposing it. */
     interface Callbacks {
         fun postNotification(
+            kind: NoticeKind,
             title: String,
             text: String,
         )
 
         fun requestMirrorStop()
+    }
+
+    /** Each kind is its own notification, so a dock notice never replaces a problem report. */
+    enum class NoticeKind {
+        PackNotice,
+        PackProblem,
     }
 
     private val appContext = context.applicationContext
@@ -39,7 +46,7 @@ class DockPadHookOrchestrator internal constructor(
                 override fun postNotification(
                     title: String,
                     text: String,
-                ) = callbacks.postNotification(title, text)
+                ) = callbacks.postNotification(NoticeKind.PackNotice, title, text)
 
                 override fun requestMirrorStop() = callbacks.requestMirrorStop()
             },
@@ -52,12 +59,16 @@ class DockPadHookOrchestrator internal constructor(
 
     init {
         extras.loadProblem()?.let { problem ->
-            callbacks.postNotification("System extras need attention", problem)
+            callbacks.postNotification(NoticeKind.PackProblem, "System extras need attention", problem)
         }
         loader.loadDevicePack()
         loader.loadEmulatorPacks()
         loader.problems().takeIf { it.isNotEmpty() }?.let { problems ->
-            callbacks.postNotification("Some packs were not loaded", problems.joinToString("\n"))
+            callbacks.postNotification(
+                NoticeKind.PackProblem,
+                "Some packs were not loaded",
+                problems.joinToString("\n"),
+            )
         }
     }
 

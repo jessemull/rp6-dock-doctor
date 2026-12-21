@@ -250,13 +250,6 @@ class ControllerTestControllerTest {
         ) = true
 
         override fun appliedConfigGeneration(): Long? = 0L
-
-        override fun sendRumble(
-            slot: Int,
-            strong: Int,
-            weak: Int,
-            durationMs: Int,
-        ) = true
     }
 
     private companion object {

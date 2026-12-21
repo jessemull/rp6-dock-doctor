@@ -11,7 +11,6 @@ import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
-import com.odininputmirror.protocol.Capability
 import com.odininputmirror.protocol.ControlCommand
 import com.odininputmirror.protocol.DaemonConfig
 import com.odininputmirror.protocol.DaemonHeal
@@ -268,14 +267,6 @@ internal class RootMirrorProcessRepository(
         files.captureFile.delete()
     }
 
-    override fun sendRumble(
-        slot: Int,
-        strong: Int,
-        weak: Int,
-        durationMs: Int,
-    ): Boolean =
-        daemonHandshake()?.supportsRumble == true && send(ControlCommand.Rumble(slot, strong, weak, durationMs))
-
     private fun send(command: ControlCommand): Boolean = sendCommand(files.ensureControlFifo(), command.line)
 
     // The log is append-only and the caller carries the offset, so two presses in quick succession
@@ -324,10 +315,7 @@ internal class RootMirrorProcessRepository(
 
     override fun daemonHandshake(): DaemonHandshake? =
         freshHeartbeat()?.let { heartbeat ->
-            DaemonHandshake(
-                compatible = heartbeat.speaksOurProtocol,
-                supportsRumble = heartbeat.speaksOurProtocol && Capability.RUMBLE in heartbeat.capabilities,
-            )
+            DaemonHandshake(compatible = heartbeat.speaksOurProtocol)
         }
 
     private fun freshHeartbeat(): Heartbeat? {

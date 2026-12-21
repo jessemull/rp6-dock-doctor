@@ -250,10 +250,6 @@ class RemapControllerTest {
 
         override fun setDisconnectDebounceMs(ms: Long) = Unit
 
-        override fun setRumbleEnabled(enabled: Boolean) = Unit
-
-        override fun setRumbleStrength(strength: Int) = Unit
-
         override fun setHookPackageNames(packages: List<String>) = Unit
 
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit

@@ -15,7 +15,7 @@ import org.junit.Test
 
 class ResetUseCasesTest {
     private val lock = DaemonLock()
-    private val settings = FakeMirrorSettingsRepository(MirrorSettings(rumbleEnabled = false, setupCompleted = true))
+    private val settings = FakeMirrorSettingsRepository(MirrorSettings(homeAsBack = true, setupCompleted = true))
     private val runtime = FakeMirrorRuntimeRepository(MirrorRuntimeState(source = "/dev/input/event9"))
     private var forgot = false
 
@@ -63,7 +63,7 @@ class ResetUseCasesTest {
         val result = reset()
 
         assertEquals(PrivilegedResult.Ok(Unit), result)
-        assertTrue(settings.state.rumbleEnabled)
+        assertFalse(settings.state.homeAsBack)
         assertTrue(settings.state.setupCompleted)
         assertFalse(settings.state.masterEnabled)
         assertEquals(MirrorRuntimeState(), runtime.state)
@@ -79,7 +79,7 @@ class ResetUseCasesTest {
             PrivilegedResult.Failed(PrivilegedError.ServiceUnavailable(PrivilegedServiceStatus.Absent)),
             result,
         )
-        assertFalse(settings.state.rumbleEnabled)
+        assertTrue(settings.state.homeAsBack)
         assertFalse(forgot)
     }
 
@@ -88,7 +88,7 @@ class ResetUseCasesTest {
         val result = reset(extras = ExtrasOutcome.Remaining(setOf("fan")))
 
         assertEquals(PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")), result)
-        assertFalse(settings.state.rumbleEnabled)
+        assertTrue(settings.state.homeAsBack)
         assertEquals("/dev/input/event9", runtime.state.source)
     }
 }

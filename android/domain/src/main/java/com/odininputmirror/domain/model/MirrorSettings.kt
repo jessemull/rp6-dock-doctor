@@ -44,8 +44,6 @@ data class MirrorSettings(
     val manualModeOverride: PadMode? = null,
     // Derived: slots 2–4 that are assigned, in order. No longer stored on its own.
     val padPriorityIds: List<String> = emptyList(),
-    val rumbleEnabled: Boolean = true,
-    val rumbleStrength: Int = 100,
     // Packages DockPadHookOrchestrator allows HookRunner to force-stop or launch.
     val hookPackageNames: List<String> = emptyList(),
     val systemExtrasEnabled: Boolean = false,

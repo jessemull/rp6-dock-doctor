@@ -114,7 +114,13 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             profileStatus =
                 listOfNotNull(
                     state.profileSource?.let(::describeProfileSource),
-                    if (state.migrationLost > 0) MIGRATION_LOST_NOTE else null,
+                    if (state.migrationLost >
+                        0
+                    ) {
+                        stringResource(R.string.mirror_part_of_your_old_mapping_was_lost)
+                    } else {
+                        null
+                    },
                 ).joinToString("\n").ifEmpty { null },
             actions =
                 remember(viewModel) {
@@ -280,5 +286,3 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         SettingsTooNewDialog(busy = state.busy, onReset = viewModel::resetTooNewSettings)
     }
 }
-
-private const val MIGRATION_LOST_NOTE = "Part of your old mapping couldn't be carried over. Map again to fix it."

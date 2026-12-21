@@ -65,10 +65,16 @@ class InputMirrorSupervisorService : Service() {
         graph.dockPadHookOrchestrator(
             object : DockPadHookOrchestrator.Callbacks {
                 override fun postNotification(
+                    kind: DockPadHookOrchestrator.NoticeKind,
                     title: String,
                     text: String,
                 ) {
-                    scope.launch { postHookNotification(title, text) }
+                    val id =
+                        when (kind) {
+                            DockPadHookOrchestrator.NoticeKind.PackNotice -> PACK_NOTICE_NOTIFICATION_ID
+                            DockPadHookOrchestrator.NoticeKind.PackProblem -> PACK_PROBLEM_NOTIFICATION_ID
+                        }
+                    scope.launch { postNotice(id, title, text) }
                 }
 
                 override fun requestMirrorStop() = supervisor.stopMirror("hook requested stop")
@@ -272,7 +278,8 @@ class InputMirrorSupervisorService : Service() {
                 is SupervisorWatchdog.Event.Stalled -> {
                     AppLog.w(TAG, "Supervisor tick has not finished for ${event.seconds}s")
                     supervisor.reportStall()
-                    postHookNotification(
+                    postNotice(
+                        STALL_NOTIFICATION_ID,
                         getString(R.string.notification_rp6_dock_doctor_is_stuck),
                         getString(R.string.notification_a_system_call_has_not, event.seconds),
                     )
@@ -369,11 +376,6 @@ class InputMirrorSupervisorService : Service() {
             mode: PadMode,
             nowMs: Long,
         ) = hooks.reconcile(mode, nowMs)
-
-        override fun setRumble(
-            enabled: Boolean,
-            strength: Int,
-        ) = graph.rumbleBridge.setEnabled(enabled, strength)
 
         override fun publish(
             docked: Boolean,
@@ -479,7 +481,8 @@ class InputMirrorSupervisorService : Service() {
     private fun maskDecisionForLog(decision: String): String =
         Regex("uniq/[^,\\s)\\]]+").replace(decision) { match -> maskStableIdForLog(match.value) }
 
-    private fun postHookNotification(
+    private fun postNotice(
+        id: Int,
         title: String,
         text: String,
     ) {
@@ -492,8 +495,8 @@ class InputMirrorSupervisorService : Service() {
                     .setContentText(text)
                     .setAutoCancel(true)
                     .build()
-            notificationManager.notify(HOOK_NOTIFICATION_ID, notification)
-        }.onFailure { AppLog.w(TAG, "Hook notify failed", it) }
+            notificationManager.notify(id, notification)
+        }.onFailure { AppLog.w(TAG, "Notice $id failed", it) }
     }
 
     /**
@@ -593,7 +596,9 @@ class InputMirrorSupervisorService : Service() {
     companion object {
         private const val TAG = "InputMirrorSupervisor"
         private const val NOTIFICATION_ID = 1001
-        private const val HOOK_NOTIFICATION_ID = 1002
+        private const val PACK_NOTICE_NOTIFICATION_ID = 1002
+        private const val PACK_PROBLEM_NOTIFICATION_ID = 1003
+        private const val STALL_NOTIFICATION_ID = 1004
         const val NOTIFICATION_CHANNEL_ID = "input_mirror_supervisor"
 
         // Quiet period after the last controller event before the supervisor decides.

@@ -78,11 +78,6 @@ interface SupervisorEnvironment {
         nowMs: Long,
     )
 
-    fun setRumble(
-        enabled: Boolean,
-        strength: Int,
-    )
-
     /** Publish what the screen shows. [devices] is empty when this tick did not enumerate. */
     fun publish(
         docked: Boolean,

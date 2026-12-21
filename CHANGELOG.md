@@ -39,7 +39,9 @@ First release of the RP6 Dock Doctor fork.
 - The device pack is chosen by the handheld's model name instead of always using the RP6 pack. The unused `vendorId` and `builtInProductId` fields and the `mirror.start` hook action are gone.
 - Every pack must declare `"version": 1`. A pack that does not, or that has a malformed entry, is rejected whole and reported in a notification, not partly loaded.
 - Checking whether the daemon is running no longer writes settings. The launch record lives in its own file.
-- The Rumble section is hidden from Settings until rumble works, because the daemon's rumble command is still a stub.
+- Rumble is removed from the app (its settings, the test pulse and `RumbleBridge`) until it works end to end. The daemon still parses the protocol's `rumble` command, so the protocol is unchanged.
+- The RP6 device pack only permits the system properties its extras actually write.
+- Emulator packs can list several package IDs (`packageNames`) for apps that ship under more than one.
 - Failures on screen are worded for the user. Exception text goes to the app log only.
 - The supervisor's decisions are a state machine in `:domain` with unit tests, run on one coroutine scope instead of threads and a `Handler`. Its behaviour is unchanged.
 - Build toolchain: Gradle 9.9.4, AGP 9.5.3 with built-in Kotlin, Kotlin 2.4.21 (the newest CodeQL can analyze), Compose BOM 2026.12.00, compileSdk 37.1 (targetSdk stays 35). Shared build settings live in convention plugins under `android/build-logic/`.
@@ -58,3 +60,8 @@ First release of the RP6 Dock Doctor fork.
 - The old favourite and priority-list settings are no longer written alongside the slots, so they cannot drift from them.
 - With two copies of the app installed, one no longer deletes the other's privileged read files or ends its daemon-start wait early, and the Select+Start hold skips both.
 - Reset no longer starts forwarding straight away on a docked handheld. RP6 Dock Doctor stays off after a reset until you turn it on.
+- ARMSX2 now appears on the Auto-Close tab. Its pack named AetherSX2's package; it now matches the Play Store (`come.nanodata.armsx2`) and GitHub (`com.armsx2`) builds, and AetherSX2 / NetherSX2 has its own entry.
+- The app log no longer fills with a rumble line on every supervisor tick, which pushed useful history out of shared reports.
+- Dock notices, pack problems and the "stuck" warning no longer replace each other in the notification shade.
+- Errors on the controller setup screens and the Automatic Forwarding message are translatable strings instead of hardcoded English.
+- Virtual Mouse copy says to hold Select + R3 for half a second, which the daemon requires, and mentions right-stick scrolling.

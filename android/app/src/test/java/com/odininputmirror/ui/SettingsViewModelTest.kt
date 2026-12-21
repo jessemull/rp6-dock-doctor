@@ -1,7 +1,6 @@
 package com.odininputmirror.ui
 
 import android.content.Context
-import com.odininputmirror.data.pack.RumbleBridge
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedError
@@ -72,7 +71,6 @@ class SettingsViewModelTest {
                         restoreStock = onRestore,
                         loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
                         diagnosticsCacheDir = cacheDir,
-                        testRumble = { RumbleBridge.Result.NotRunning },
                         ioDispatcher = dispatcher,
                     ),
             )
@@ -111,7 +109,7 @@ class SettingsViewModelTest {
     @Test
     fun resetProductRestoresDefaultsAndReportsSuccess() =
         runTest(dispatcher) {
-            settings.state = settings.state.copy(setupCompleted = true, rumbleEnabled = false)
+            settings.state = settings.state.copy(setupCompleted = true, homeAsBack = true)
             val (vm, wakes) = viewModel()
             advanceUntilIdle()
 
@@ -120,7 +118,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertTrue(dialogClosed)
-            assertTrue(settings.state.rumbleEnabled)
+            assertFalse(settings.state.homeAsBack)
             assertEquals(1, wakes.get())
             assertEquals("RP6 Dock Doctor was reset. Forwarding is off until you turn it on.", vm.state.value.result)
             assertFalse(vm.state.value.resultIsError)
@@ -242,10 +240,6 @@ class SettingsViewModelTest {
         ) = Unit
 
         override fun setDisconnectDebounceMs(ms: Long) = Unit
-
-        override fun setRumbleEnabled(enabled: Boolean) = Unit
-
-        override fun setRumbleStrength(strength: Int) = Unit
 
         override fun setHookPackageNames(packages: List<String>) = Unit
 

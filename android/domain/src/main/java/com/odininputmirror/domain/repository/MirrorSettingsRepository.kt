@@ -63,10 +63,6 @@ interface MirrorSettingsRepository {
 
     fun setDisconnectDebounceMs(ms: Long)
 
-    fun setRumbleEnabled(enabled: Boolean)
-
-    fun setRumbleStrength(strength: Int)
-
     fun setHookPackageNames(packages: List<String>)
 
     fun setSystemExtrasEnabled(enabled: Boolean)

@@ -90,12 +90,4 @@ interface MirrorProcessRepository {
 
     /** Drop anything left in the capture log, so a new wizard run starts from a clean slate. */
     fun clearCaptures()
-
-    /** Ask the running daemon to rumble a slot. Returns whether the request was delivered. */
-    fun sendRumble(
-        slot: Int,
-        strong: Int,
-        weak: Int,
-        durationMs: Int,
-    ): Boolean
 }

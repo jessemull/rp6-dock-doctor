@@ -30,7 +30,7 @@ data class RemapUiState(
     val remaps: Remaps = Remaps(),
     /** The row whose choice list is open. */
     val picking: GamepadRole? = null,
-    val blocker: String? = null,
+    val blocker: MappingBlocker? = null,
 )
 
 /**
@@ -51,25 +51,34 @@ class RemapController(
     private var key: MappingKey? = null
     private var openedWith = Remaps()
 
-    fun open(controllerName: String, key: MappingKey) {
+    fun open(
+        controllerName: String,
+        key: MappingKey,
+    ) {
         if (_state.value.open) return
         this.key = key
         scope.launch {
             val (traits, remaps) = withContext(ioDispatcher) { devices.targetTraits() to profiles.remaps(key) }
             if (traits == null) {
                 AppLog.w(TAG, "Remap could not start for $controllerName: target traits unreadable")
-                _state.value = RemapUiState(open = true, controllerName = controllerName, blocker = NOT_READABLE)
+                _state.value =
+                    RemapUiState(
+                        open = true,
+                        controllerName = controllerName,
+                        blocker = MappingBlocker.BuiltInUnreadable,
+                    )
                 return@launch
             }
             val slots = mappingSlots(traits)
             openedWith = remaps
-            _state.value = RemapUiState(
-                open = true,
-                controllerName = controllerName,
-                rows = remapRows(slots),
-                choices = remapChoices(slots),
-                remaps = remaps,
-            )
+            _state.value =
+                RemapUiState(
+                    open = true,
+                    controllerName = controllerName,
+                    rows = remapRows(slots),
+                    choices = remapChoices(slots),
+                    remaps = remaps,
+                )
         }
     }
 
@@ -138,6 +147,5 @@ class RemapController(
 
     private companion object {
         const val TAG = "RemapController"
-        const val NOT_READABLE = "The built-in controller can't be read right now."
     }
 }
