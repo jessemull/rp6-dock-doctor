@@ -19,8 +19,11 @@
 #include "mapping.h"
 #include "mouse.h"
 #include "multi_pad.h"
+#include "restore_plan.h"
 
 static volatile sig_atomic_t keep_running = 1;
+// Set when the heartbeat watchdog ended the run, as opposed to a signal: only then is the app gone.
+static volatile sig_atomic_t owner_gone = 0;
 static const long long COMBO_HOLD_KILL_APP_MS = 3000;
 static const long long HEARTBEAT_INTERVAL_MS = 1000;
 // Consecutive beats the heartbeat path may stay missing before we conclude this daemon has no owner
@@ -54,6 +57,8 @@ struct extra_source_arg {
 
 struct daemon_args {
     int heal;
+    int keeper;
+    const char *restore_file_path;
     const char *source_path;
     const char *target_path;
     const char *pid_file_path;
@@ -511,6 +516,7 @@ static void write_heartbeat(struct mirror_state *s) {
         if (++s->heartbeat_missing_beats >= HEARTBEAT_MISSING_LIMIT) {
             fprintf(stderr, "heartbeat file %s missing for %d beats; shutting down\n",
                     s->heartbeat_file_path, s->heartbeat_missing_beats);
+            owner_gone = 1;
             keep_running = 0;
         }
         return;
@@ -798,9 +804,8 @@ static int drain_control(int fd, struct control_event *out, int max) {
     return count;
 }
 
-// Forward rumble requested by the app onto the grabbed source node (EV_FF). The RP6 built-in pad has
-// no FF channel; games drive the handheld motor through higher layers instead — this path is for
-// test/injected rumble until RumbleBridge learns to hook the vibrator HAL.
+// A stub: it only logs. Rumble is not a shipped feature, `rumble` is not advertised in the
+// capabilities, and the app never sends it; EV_FF forwarding is planned work.
 static void apply_rumble_command(struct mirror_state *s, const char *buffer) {
     int slot = 0;
     int strong = 0;
@@ -1008,8 +1013,9 @@ static void print_usage(FILE *out, const char *program) {
             "[--extra-source PATH --slot N [--extra-hide-node PATH]...]... "
             "[--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--capture-file PATH] "
             "[--pid-file PATH] [--heartbeat-file PATH]\n"
-            "       %s --heal --hidden-state-file PATH\n",
-            program, program);
+            "       %s --heal --hidden-state-file PATH\n"
+            "       %s --keeper --restore-file PATH --pid-file PATH --heartbeat-file PATH\n",
+            program, program, program);
 }
 
 // The option at argv[*index] when it is `name` and has a value after it; advances past the value.
@@ -1050,6 +1056,27 @@ static int parse_args(int argc, char **argv, struct daemon_args *out) {
             return -1;
         }
         return out->hidden_state_path != NULL ? 0 : -1;
+    }
+
+    if (argc > 1 && strcmp(argv[1], "--keeper") == 0) {
+        out->keeper = 1;
+        for (int i = 2; i < argc; i++) {
+            const char *value = NULL;
+            if ((value = option_value(argc, argv, &i, "--restore-file")) != NULL) {
+                out->restore_file_path = value;
+            } else if ((value = option_value(argc, argv, &i, "--pid-file")) != NULL) {
+                out->pid_file_path = value;
+            } else if ((value = option_value(argc, argv, &i, "--heartbeat-file")) != NULL) {
+                out->heartbeat_file_path = value;
+            } else {
+                fprintf(stderr, "Unknown argument: %s\n", argv[i]);
+                return -1;
+            }
+        }
+        // Without its heartbeat the keeper could never tell that the app is gone.
+        return out->restore_file_path != NULL && out->pid_file_path != NULL && out->heartbeat_file_path != NULL
+                   ? 0
+                   : -1;
     }
 
     if (argc < 3 || argv[1][0] == '-' || argv[2][0] == '-') {
@@ -1114,6 +1141,63 @@ static int parse_args(int argc, char **argv, struct daemon_args *out) {
     return 0;
 }
 
+// Pointers only so the host tests can record the replay and run the keeper at test speed.
+static int (*restore_runner)(char *const argv[]) = restore_run_command;
+static useconds_t keeper_beat_us = 1000000;
+
+/*
+ * Keeper mode: hold no devices, just beat and watch the app's restore plan. If the app's data
+ * disappears (uninstall, Clear storage) the heartbeat goes with it, and the keeper puts back the
+ * dock extras the app had changed — the one cleanup an uninstalled app cannot do for itself.
+ *
+ * A signal is the app stopping us on purpose, so it never replays. Neither does a watchdog exit
+ * while the plan file is still there: the app is alive and restores its own extras.
+ */
+static int run_keeper(const struct daemon_args *args) {
+    signal(SIGINT, handle_signal);
+    signal(SIGTERM, handle_signal);
+    signal(SIGHUP, handle_signal);
+
+    if (write_pid_file(args->pid_file_path) != 0) {
+        return EXIT_FAILURE;
+    }
+    struct restore_watch watch;
+    restore_watch_init(&watch, args->restore_file_path);
+    restore_watch_poll(&watch);
+
+    struct mirror_state s;
+    memset(&s, 0, sizeof(s));
+    s.source_fd = -1;
+    s.target_fd = -1;
+    s.control_fd = -1;
+    s.heartbeat_fd = -1;
+    s.heartbeat_file_path = args->heartbeat_file_path;
+
+    while (keep_running) {
+        restore_watch_poll(&watch);
+        write_heartbeat(&s);
+        if (keep_running) {
+            usleep(keeper_beat_us);
+        }
+    }
+
+    if (owner_gone && access(args->restore_file_path, F_OK) != 0 && watch.plan.count > 0) {
+        fprintf(stderr, "app data is gone; putting back %d dock extra value(s)\n", watch.plan.count);
+        restore_plan_replay(&watch.plan, restore_runner);
+    }
+
+    if (pid_file_is_ours(args->pid_file_path)) {
+        unlink(args->pid_file_path);
+    }
+    if (s.heartbeat_fd >= 0) {
+        if (same_file(s.heartbeat_fd, args->heartbeat_file_path)) {
+            unlink(args->heartbeat_file_path);
+        }
+        close(s.heartbeat_fd);
+    }
+    return EXIT_SUCCESS;
+}
+
 int main(int argc, char **argv) {
     struct daemon_args args;
     if (parse_args(argc, argv, &args) != 0) {
@@ -1131,6 +1215,9 @@ int main(int argc, char **argv) {
         signal(SIGHUP, SIG_IGN);
         restore_from_state_file(args.hidden_state_path);
         return EXIT_SUCCESS;
+    }
+    if (args.keeper) {
+        return run_keeper(&args);
     }
 
     const char *source_path = args.source_path;

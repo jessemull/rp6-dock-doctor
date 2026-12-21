@@ -17,6 +17,8 @@ object DaemonFlag {
     const val PID_FILE = "--pid-file"
     const val HEARTBEAT_FILE = "--heartbeat-file"
     const val HEAL = "--heal"
+    const val KEEPER = "--keeper"
+    const val RESTORE_FILE = "--restore-file"
 
     val ALL: Set<String> =
         setOf(
@@ -35,6 +37,8 @@ object DaemonFlag {
             PID_FILE,
             HEARTBEAT_FILE,
             HEAL,
+            KEEPER,
+            RESTORE_FILE,
         )
 }
 
@@ -100,4 +104,26 @@ data class DaemonHeal(
     val hiddenStateFile: String,
 ) {
     fun argv(): List<String> = listOf(DaemonFlag.HEAL, DaemonFlag.HIDDEN_STATE_FILE, hiddenStateFile)
+}
+
+/**
+ * `input_mirror --keeper ...`: holds no devices, and puts the dock extras in [restoreFile] back if
+ * the app's data disappears while they are applied. Its own pid and heartbeat files, so it is never
+ * mistaken for a running mirror.
+ */
+data class DaemonKeeper(
+    val restoreFile: String,
+    val pidFile: String,
+    val heartbeatFile: String,
+) {
+    fun argv(): List<String> =
+        listOf(
+            DaemonFlag.KEEPER,
+            DaemonFlag.RESTORE_FILE,
+            restoreFile,
+            DaemonFlag.PID_FILE,
+            pidFile,
+            DaemonFlag.HEARTBEAT_FILE,
+            heartbeatFile,
+        )
 }

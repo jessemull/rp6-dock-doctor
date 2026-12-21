@@ -21,8 +21,8 @@ for a release candidate; the workflow and the Gradle build both reject any other
 `versionCode` is derived as `MMmmpprr`: major, minor and patch, then the rc number, or 99 for the
 final release. Untagged builds use 00 and report `<appVersion>-dev`. So `0.2.0-rc1` is 20001 and
 `0.2.0` is 20099. Codes only increase, and Android refuses to install a lower one over a higher
-one. To go back to an older release: turn the app off, uninstall, then install the older
-APK. App data does not carry across a downgrade.
+one. To go back to an older release: uninstall, then install the older APK. App data does not
+carry across a downgrade.
 
 ## Cutting a release
 
