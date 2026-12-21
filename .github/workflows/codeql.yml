@@ -25,9 +25,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language:
-          - java-kotlin
-          - cpp
+        include:
+          - language: java-kotlin
+            suppressions: codeql/java-queries:AlertSuppression.ql
+          - language: cpp
+            suppressions: codeql/cpp-queries:AlertSuppression.ql
     steps:
       - name: Checkout
         # actions/checkout@v7.0.1
@@ -41,6 +43,8 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           queries: security-and-quality
+          # Reads `// codeql[rule-id]` comments so the Dismiss step below can act on them.
+          packs: ${{ matrix.suppressions }}
 
       - name: Set up JDK 17
         if: matrix.language == 'java-kotlin'
@@ -67,7 +71,19 @@ jobs:
         run: ./scripts/codeql-build-native.sh
 
       - name: Perform CodeQL Analysis
+        id: analyze
         # github/codeql-action/analyze@v3
         uses: github/codeql-action/analyze@6c5e0c29fc5fd9142d11e4ec66d615dd8aeeb0fc
         with:
           category: /language:${{ matrix.language }}
+          output: sarif-results
+
+      - name: Dismiss alerts marked with codeql comments
+        if: github.ref == 'refs/heads/main'
+        # advanced-security/dismiss-alerts@v2.0.3
+        uses: advanced-security/dismiss-alerts@a18f986bdb40edba0dd7a74382c15d4a3d50a1c8
+        with:
+          sarif-id: ${{ steps.analyze.outputs.sarif-id }}
+          sarif-file: sarif-results
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

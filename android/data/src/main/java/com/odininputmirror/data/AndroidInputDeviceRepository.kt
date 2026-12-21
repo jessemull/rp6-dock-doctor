@@ -3,8 +3,8 @@ package com.odininputmirror.data
 import android.view.InputDevice
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.MappingKey
-import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.model.TargetTraits
+import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.profile.ControllerIdentity
 import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.repository.InputDeviceRepository
@@ -61,11 +61,12 @@ internal class AndroidInputDeviceRepository(
     override fun sourceTraits(key: MappingKey): TargetTraits? {
         val entries = readProcEntries()
         val firmwareVendors = handheldSnapshot(entries).firmwareVendors
-        val entry = entries.firstOrNull {
-            it.vendorId !in firmwareVendors &&
-                it.vendorId != 0 &&
-                MappingKey.of(it.vendorId, it.productId) == key
-        } ?: return null
+        val entry =
+            entries.firstOrNull {
+                it.vendorId !in firmwareVendors &&
+                    it.vendorId != 0 &&
+                    MappingKey.of(it.vendorId, it.productId) == key
+            } ?: return null
         if (entry.keyBits.isEmpty() && entry.absBits.isEmpty()) {
             return null
         }
@@ -78,9 +79,10 @@ internal class AndroidInputDeviceRepository(
     override fun identity(key: MappingKey): ControllerIdentity? {
         val entries = readProcEntries()
         val firmwareVendors = handheldSnapshot(entries).firmwareVendors
-        val entry = entries.firstOrNull {
-            it.vendorId !in firmwareVendors && it.vendorId != 0 && MappingKey.of(it.vendorId, it.productId) == key
-        } ?: return null
+        val entry =
+            entries.firstOrNull {
+                it.vendorId !in firmwareVendors && it.vendorId != 0 && MappingKey.of(it.vendorId, it.productId) == key
+            } ?: return null
         return ControllerIdentity(entry.bus, entry.vendorId, entry.productId, entry.version, entry.name)
     }
 
@@ -93,19 +95,24 @@ internal class AndroidInputDeviceRepository(
 
     // The twin is a firmware-vendor node under the real pad's name, and not the built-in pad. With
     // two pads of one name, the pairing by creation order says which twin is this pad's.
-    internal fun twinTraits(key: MappingKey, entries: List<ProcInputEntry>): TargetTraits? {
+    internal fun twinTraits(
+        key: MappingKey,
+        entries: List<ProcInputEntry>,
+    ): TargetTraits? {
         val handheld = handheldSnapshot(entries)
-        val real = entries.firstOrNull {
-            !handheld.isFirmwareVendor(it.vendorId) &&
-                it.vendorId != 0 &&
-                MappingKey.of(it.vendorId, it.productId) == key
-        } ?: return null
-        val twin = entries.firstOrNull { entry ->
-            handheld.isFirmwareVendor(entry.vendorId) &&
-                handheld.builtInProfile(entry.vendorId, entry.productId)?.builtInIdIsReserved != true &&
-                entry.name.equals(real.name, ignoreCase = true) &&
-                pairedRealEntry(entry, entries)?.path == real.path
-        } ?: return null
+        val real =
+            entries.firstOrNull {
+                !handheld.isFirmwareVendor(it.vendorId) &&
+                    it.vendorId != 0 &&
+                    MappingKey.of(it.vendorId, it.productId) == key
+            } ?: return null
+        val twin =
+            entries.firstOrNull { entry ->
+                handheld.isFirmwareVendor(entry.vendorId) &&
+                    handheld.builtInProfile(entry.vendorId, entry.productId)?.builtInIdIsReserved != true &&
+                    entry.name.equals(real.name, ignoreCase = true) &&
+                    pairedRealEntry(entry, entries)?.path == real.path
+            } ?: return null
         if (twin.keyBits.isEmpty() && twin.absBits.isEmpty()) {
             return null
         }
@@ -117,9 +124,10 @@ internal class AndroidInputDeviceRepository(
         // on-device as empty/ENOENT while Controllers stayed "(none)" with pads clearly present —
         // fall back to a direct app read; /proc/bus/input/devices is world-readable on RP6.
         val viaShell = shell.read("cat /proc/bus/input/devices")
-        val raw = viaShell.ifBlank {
-            runCatching { File("/proc/bus/input/devices").readText() }.getOrDefault("")
-        }
+        val raw =
+            viaShell.ifBlank {
+                runCatching { File("/proc/bus/input/devices").readText() }.getOrDefault("")
+            }
         return raw.split(Regex("\\n\\s*\\n")).mapNotNull { parseProcInputBlock(it) }
     }
 
@@ -129,18 +137,21 @@ internal class AndroidInputDeviceRepository(
 
         val mirroredNames = computeMirroredNames(procEntries)
 
-        val candidates = InputDevice.getDeviceIds()
-            .asSequence()
-            .mapNotNull { id -> InputDevice.getDevice(id) }
-            .filter { device -> isPhysicalGameController(device) }
-            .map { it.toCandidate() }
-            .toList()
+        val candidates =
+            InputDevice
+                .getDeviceIds()
+                .asSequence()
+                .mapNotNull { id -> InputDevice.getDevice(id) }
+                .filter { device -> isPhysicalGameController(device) }
+                .map { it.toCandidate() }
+                .toList()
         val framework = resolveControllerDevices(candidates, procEntries, mirroredNames)
 
-        val devices = disambiguateStableIds(
-            framework + hiddenSourceDevice(framework, procEntries),
-            procEntries,
-        ).sortedBy { it.controllerNumber }
+        val devices =
+            disambiguateStableIds(
+                framework + hiddenSourceDevice(framework, procEntries),
+                procEntries,
+            ).sortedBy { it.controllerNumber }
 
         return resolveInternalController(devices, manualInternalGuidProvider())
     }
@@ -160,6 +171,7 @@ internal class AndroidInputDeviceRepository(
     // the external is still shown and still treated as present (it hides itself, so hideNodePath is
     // its own path). Returns empty when the source isn't hidden (present in /dev, already resolved)
     // or its /proc entry is gone (controller actually disconnected).
+
     /**
      * Pads the running daemon forwards and has hidden from Android: Controller 1's source and the
      * Controllers 2–4 extra sources. Android no longer lists them, but they are connected and in use,
@@ -259,13 +271,17 @@ internal class AndroidInputDeviceRepository(
      * true vendor:product. Returns null when no such entry exists, which is the normal case for the
      * internal controller.
      */
-    internal fun resolveMappingKey(name: String, entries: List<ProcInputEntry>): MappingKey? {
+    internal fun resolveMappingKey(
+        name: String,
+        entries: List<ProcInputEntry>,
+    ): MappingKey? {
         val firmwareVendors = handheldSnapshot(entries).firmwareVendors
-        val real = entries.firstOrNull { entry ->
-            entry.vendorId !in firmwareVendors &&
-                entry.vendorId != 0 &&
-                entry.name.lowercase() == name.lowercase()
-        } ?: return null
+        val real =
+            entries.firstOrNull { entry ->
+                entry.vendorId !in firmwareVendors &&
+                    entry.vendorId != 0 &&
+                    entry.name.lowercase() == name.lowercase()
+            } ?: return null
         return MappingKey.of(real.vendorId, real.productId)
     }
 
@@ -282,10 +298,11 @@ internal class AndroidInputDeviceRepository(
         mirroredNames: Set<String>,
     ): List<ControllerDevice> {
         val taken = mutableSetOf<String>()
-        val devices = candidates.mapNotNull { candidate ->
-            resolveControllerDevice(candidate, entries, mirroredNames, taken)
-                ?.also { taken += it.path }
-        }
+        val devices =
+            candidates.mapNotNull { candidate ->
+                resolveControllerDevice(candidate, entries, mirroredNames, taken)
+                    ?.also { taken += it.path }
+            }
         return disambiguateStableIds(devices, entries)
     }
 
@@ -309,12 +326,14 @@ internal class AndroidInputDeviceRepository(
         val renamed = mutableMapOf<String, String>()
         groups.values.filter { it.size > 1 }.forEach { members ->
             val id = members.first().stableId!!
-            val withEntries = members
-                .mapNotNull { device -> entries.firstOrNull { it.path == device.path }?.let { device to it } }
-                .sortedBy { (_, entry) -> entry.inputNumber }
-            val keeper = withEntries.firstOrNull { (_, entry) ->
-                entry.uniq.isNotBlank() && sameStableId(id, "uniq/${entry.uniq.lowercase()}")
-            } ?: withEntries.firstOrNull() ?: return@forEach
+            val withEntries =
+                members
+                    .mapNotNull { device -> entries.firstOrNull { it.path == device.path }?.let { device to it } }
+                    .sortedBy { (_, entry) -> entry.inputNumber }
+            val keeper =
+                withEntries.firstOrNull { (_, entry) ->
+                    entry.uniq.isNotBlank() && sameStableId(id, "uniq/${entry.uniq.lowercase()}")
+                } ?: withEntries.firstOrNull() ?: return@forEach
             var ordinal = 2
             withEntries.filter { it !== keeper }.forEach { (device, entry) ->
                 val model = String.format("%04x:%04x", entry.vendorId, entry.productId)
@@ -336,12 +355,16 @@ internal class AndroidInputDeviceRepository(
      *    identical dongles apart, but moves with the port: plugged in elsewhere, it is a new pad.
      *  - the model and name: says nothing two identical pads would not share.
      */
-    internal fun resolveStableId(source: ProcInputEntry, entries: List<ProcInputEntry>): String {
-        val real = if (handheldSnapshot(entries).isFirmwareVendor(source.vendorId)) {
-            pairedRealEntry(source, entries) ?: source
-        } else {
-            source
-        }
+    internal fun resolveStableId(
+        source: ProcInputEntry,
+        entries: List<ProcInputEntry>,
+    ): String {
+        val real =
+            if (handheldSnapshot(entries).isFirmwareVendor(source.vendorId)) {
+                pairedRealEntry(source, entries) ?: source
+            } else {
+                source
+            }
         val model = String.format("%04x:%04x", real.vendorId, real.productId)
         return when {
             real.uniq.isNotBlank() -> "uniq/${real.uniq.lowercase()}"
@@ -357,19 +380,23 @@ internal class AndroidInputDeviceRepository(
      * which is which; what can is that the firmware publishes a twin right after the pad it copies
      * (input69 -> input70), so each twin is paired with the latest real entry created before it.
      */
-    internal fun pairedRealEntry(twin: ProcInputEntry, entries: List<ProcInputEntry>): ProcInputEntry? {
+    internal fun pairedRealEntry(
+        twin: ProcInputEntry,
+        entries: List<ProcInputEntry>,
+    ): ProcInputEntry? {
         val name = twin.name.lowercase()
         val handheld = handheldSnapshot(entries)
-        val reals = entries.filter {
-            !handheld.isFirmwareVendor(it.vendorId) && it.vendorId != 0 && it.name.lowercase() == name
-        }
-        val twins = entries
-            .filter {
-                handheld.isFirmwareVendor(it.vendorId) &&
-                    handheld.builtInProfile(it.vendorId, it.productId)?.builtInIdIsReserved != true &&
-                    it.name.lowercase() == name
+        val reals =
+            entries.filter {
+                !handheld.isFirmwareVendor(it.vendorId) && it.vendorId != 0 && it.name.lowercase() == name
             }
-            .sortedBy { it.inputNumber }
+        val twins =
+            entries
+                .filter {
+                    handheld.isFirmwareVendor(it.vendorId) &&
+                        handheld.builtInProfile(it.vendorId, it.productId)?.builtInIdIsReserved != true &&
+                        it.name.lowercase() == name
+                }.sortedBy { it.inputNumber }
         // One real and one twin is the ordinary pairing, even when that real's node is still up.
         // Two twins must not both inherit the only remaining real.
         if (reals.size <= 1 && twins.size <= 1) {
@@ -400,32 +427,35 @@ internal class AndroidInputDeviceRepository(
         val normalizedName = candidate.name.lowercase()
         val handheld = handheldSnapshot(entries)
         val firmwareVendors = handheld.firmwareVendors
+
         fun ProcInputEntry.builtInProfile() = handheld.builtInProfile(vendorId, productId)
         // A reserved built-in id is never given to a twin by any listed handheld, so the candidate
         // carrying one is that built-in pad even if this /proc read raced its entry.
-        val candidateHasDistinctInternalId = HANDHELD_PROFILES.any {
-            it.builtInIdIsReserved && it.matchesBuiltInPad(candidate.vendorId, candidate.productId)
-        }
-        val candidates = entries.filter { entry ->
-            if (entry.path in taken || !pathExists(entry.path)) {
-                return@filter false
+        val candidateHasDistinctInternalId =
+            HANDHELD_PROFILES.any {
+                it.builtInIdIsReserved && it.matchesBuiltInPad(candidate.vendorId, candidate.productId)
             }
+        val candidates =
+            entries.filter { entry ->
+                if (entry.path in taken || !pathExists(entry.path)) {
+                    return@filter false
+                }
 
-            val sameIds = entry.vendorId == candidate.vendorId && entry.productId == candidate.productId
-            // A reserved built-in ID identifies its node even when an external pad shares its name.
-            if (candidateHasDistinctInternalId || entry.builtInProfile()?.builtInIdIsReserved == true) {
-                return@filter sameIds
+                val sameIds = entry.vendorId == candidate.vendorId && entry.productId == candidate.productId
+                // A reserved built-in ID identifies its node even when an external pad shares its name.
+                if (candidateHasDistinctInternalId || entry.builtInProfile()?.builtInIdIsReserved == true) {
+                    return@filter sameIds
+                }
+
+                val sameVendorProduct =
+                    sameIds &&
+                        candidate.vendorId != 0 &&
+                        candidate.productId != 0 &&
+                        candidate.vendorId !in firmwareVendors &&
+                        entry.vendorId !in firmwareVendors
+                val sameName = entry.name.lowercase() == normalizedName
+                sameVendorProduct || sameName
             }
-
-            val sameVendorProduct =
-                sameIds &&
-                    candidate.vendorId != 0 &&
-                    candidate.productId != 0 &&
-                    candidate.vendorId !in firmwareVendors &&
-                    entry.vendorId !in firmwareVendors
-            val sameName = entry.name.lowercase() == normalizedName
-            sameVendorProduct || sameName
-        }
 
         return candidates
             .sortedWith(
@@ -433,17 +463,16 @@ internal class AndroidInputDeviceRepository(
                     candidate.vendorId !in firmwareVendors &&
                         it.vendorId == candidate.vendorId &&
                         it.productId == candidate.productId
-                }
-                    .thenByDescending { it.bus == BUS_BLUETOOTH }
+                }.thenByDescending { it.bus == BUS_BLUETOOTH }
                     .thenByDescending { it.bus == BUS_USB && it.vendorId !in firmwareVendors }
                     .thenBy { it.builtInProfile() != null }
-                    .thenBy { it.eventNumber }
-            )
-            .firstOrNull()
+                    .thenBy { it.eventNumber },
+            ).firstOrNull()
             ?.let { entry ->
                 val profile = entry.builtInProfile()
-                val isInternal = profile != null &&
-                    (profile.builtInIdIsReserved || entry.name.lowercase() !in mirroredNames)
+                val isInternal =
+                    profile != null &&
+                        (profile.builtInIdIsReserved || entry.name.lowercase() !in mirroredNames)
                 ControllerDevice(
                     name = entry.name,
                     path = entry.path,
@@ -452,8 +481,18 @@ internal class AndroidInputDeviceRepository(
                     handlers = entry.handlers,
                     isInternal = isInternal,
                     isKnownInternal = isInternal,
-                    nintendoLayout = isInternal && profile?.nintendoLayoutProductIds?.contains(entry.productId) == true,
-                    hideNodePath = if (isInternal) null else resolveHideNodePath(entry, normalizedName, entries, handheld),
+                    nintendoLayout = isInternal && entry.productId in profile.nintendoLayoutProductIds,
+                    hideNodePath =
+                        if (isInternal) {
+                            null
+                        } else {
+                            resolveHideNodePath(
+                                entry,
+                                normalizedName,
+                                entries,
+                                handheld,
+                            )
+                        },
                     // Only an external controller gets one: the internal pad IS the quirk vendor, so
                     // it has no separate real entry to point at, and it is never the one remapped.
                     mappingKey = if (isInternal) null else resolveMappingKey(entry.name, entries),
@@ -472,11 +511,12 @@ internal class AndroidInputDeviceRepository(
         if (handheld.isFirmwareVendor(source.vendorId)) {
             return source.path
         }
-        val twins = entries.filter { entry ->
-            handheld.isFirmwareVendor(entry.vendorId) &&
-                handheld.builtInProfile(entry.vendorId, entry.productId)?.builtInIdIsReserved != true &&
-                entry.name.lowercase() == normalizedName
-        }
+        val twins =
+            entries.filter { entry ->
+                handheld.isFirmwareVendor(entry.vendorId) &&
+                    handheld.builtInProfile(entry.vendorId, entry.productId)?.builtInIdIsReserved != true &&
+                    entry.name.lowercase() == normalizedName
+            }
         twins.firstOrNull { pathExists(it.path) }?.let { return it.path }
         // A twin still in /proc but out of /dev is one the running mirror hid: it is still the node to
         // hide, and answering anything else would read as "hide something new" and restart the mirror.
@@ -491,18 +531,35 @@ internal class AndroidInputDeviceRepository(
     }
 
     internal fun parseProcInputBlock(block: String): ProcInputEntry? {
-        val identityMatch = Regex("I: Bus=([0-9A-Fa-f]+) Vendor=([0-9A-Fa-f]+) Product=([0-9A-Fa-f]+)(?: Version=([0-9A-Fa-f]+))?")
-            .find(block)
-            ?: return null
+        val identityMatch =
+            Regex("I: Bus=([0-9A-Fa-f]+) Vendor=([0-9A-Fa-f]+) Product=([0-9A-Fa-f]+)(?: Version=([0-9A-Fa-f]+))?")
+                .find(block)
+                ?: return null
         val name = Regex("N: Name=\"([^\"]+)\"").find(block)?.groupValues?.getOrNull(1) ?: return null
         val handlersLine = Regex("H: Handlers=(.+)").find(block)?.groupValues?.getOrNull(1) ?: return null
         val eventName = Regex("\\bevent\\d+\\b").find(handlersLine)?.value ?: return null
         // `[^\n]*`, not `.+`: an empty value is the normal case, and `\s*` would run on into the
         // next line and read that as the value.
-        val phys = Regex("P: Phys=([^\\n]*)").find(block)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-        val uniq = Regex("U: Uniq=([^\\n]*)").find(block)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-        val inputNumber = Regex("S: Sysfs=\\S*/input(\\d+)\\s*$", RegexOption.MULTILINE).find(block)
-            ?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val phys =
+            Regex("P: Phys=([^\\n]*)")
+                .find(block)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.trim()
+                .orEmpty()
+        val uniq =
+            Regex("U: Uniq=([^\\n]*)")
+                .find(block)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.trim()
+                .orEmpty()
+        val inputNumber =
+            Regex("S: Sysfs=\\S*/input(\\d+)\\s*$", RegexOption.MULTILINE)
+                .find(block)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull()
 
         return ProcInputEntry(
             name = name,
@@ -521,8 +578,14 @@ internal class AndroidInputDeviceRepository(
         )
     }
 
-    private fun capabilityBits(block: String, kind: String): Set<Int> =
-        Regex("B: $kind=(.+)").find(block)?.groupValues?.getOrNull(1)
+    private fun capabilityBits(
+        block: String,
+        kind: String,
+    ): Set<Int> =
+        Regex("B: $kind=(.+)")
+            .find(block)
+            ?.groupValues
+            ?.getOrNull(1)
             ?.let(::parseCapabilityBits)
             ?: emptySet()
 
@@ -537,9 +600,10 @@ internal class AndroidInputDeviceRepository(
         if (!hasControllerSource) return false
 
         val hasControllerButtons = device.hasKeys(*CONTROLLER_BUTTONS).any { it }
-        val hasControllerAxes = device.motionRanges.any { range ->
-            CONTROLLER_AXES.contains(range.axis)
-        }
+        val hasControllerAxes =
+            device.motionRanges.any { range ->
+                CONTROLLER_AXES.contains(range.axis)
+            }
         return hasControllerButtons || hasControllerAxes
     }
 
@@ -572,18 +636,22 @@ internal data class ControllerCandidate(
     val guid: String,
 )
 
-private fun InputDevice.toCandidate(): ControllerCandidate = ControllerCandidate(
-    name = name,
-    vendorId = vendorId,
-    productId = productId,
-    controllerNumber = controllerNumber,
-    guid = getGuid(),
-)
+private fun InputDevice.toCandidate(): ControllerCandidate =
+    ControllerCandidate(
+        name = name,
+        vendorId = vendorId,
+        productId = productId,
+        controllerNumber = controllerNumber,
+        guid = getGuid(),
+    )
 
 private fun InputDevice.getGuid(): String = guidOf(vendorId, productId)
 
 // Controller GUID from vendor + product only — matches InputDevice.getGuid() so a device
 // re-materialised from /proc keeps the same identity the framework had assigned it.
-internal fun guidOf(vendorId: Int, productId: Int): String = String.format("%016x%016x", productId, vendorId)
+internal fun guidOf(
+    vendorId: Int,
+    productId: Int,
+): String = String.format("%016x%016x", productId, vendorId)
 
-private fun Int.hasSource(source: Int): Boolean = this and source == source
+private fun Int.hasSource(source: Int): Boolean = (this and source) == source
