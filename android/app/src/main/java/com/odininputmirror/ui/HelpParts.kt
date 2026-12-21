@@ -35,7 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -175,7 +178,7 @@ internal data class HelpBadge(
     val meaning: String,
 )
 
-/** One status heading and a bullet per state: the state's name in its tone color, then its meaning, which wraps in its own column. */
+/** One status heading and a bullet per state: one block of text that starts with the state's name in its tone color. */
 @Composable
 internal fun HelpBadgeGroup(
     title: String,
@@ -198,19 +201,21 @@ internal fun HelpBadgeGroup(
                     lineHeight = 20.sp,
                     modifier = Modifier.padding(end = 10.dp),
                 )
-                // Progress states end in an ellipsis on the Dock tab; in a list it reads as cut-off text.
+                val toneColor = statusToneColor(badge.tone)
                 Text(
-                    badge.label.removeSuffix("…"),
-                    color = statusToneColor(badge.tone),
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = toneColor, fontWeight = FontWeight.SemiBold)) {
+                            // Progress states end in an ellipsis on the Dock tab; in a list it reads as cut-off text.
+                            append(badge.label.removeSuffix("…"))
+                        }
+                        append(" ")
+                        append(badge.meaning)
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
                     lineHeight = 20.sp,
-                    softWrap = false,
-                    modifier = Modifier.padding(end = 8.dp),
+                    modifier = Modifier.weight(1f),
                 )
-                Box(modifier = Modifier.weight(1f)) {
-                    HelpBody(badge.meaning)
-                }
             }
         }
     }
