@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.pack.DevicePack
-import com.odininputmirror.domain.pack.EmulatorPack
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.HookActionCatalog
 import com.odininputmirror.domain.pack.SettingsPermit
@@ -24,8 +23,7 @@ internal interface PackSource {
 }
 
 /**
- * Loads JSON packs shipped under `assets/packs/`. Emulator lists are not hardcoded in Kotlin —
- * call [loadEmulatorPacks] and intersect with installed packages at the call site.
+ * Loads JSON packs shipped under `assets/packs/`.
  *
  * A pack that fails to parse, or carries a version other than [PACK_VERSION], is rejected whole and
  * reported through [problems], the hook event log, and logcat.
@@ -51,9 +49,6 @@ class PackLoader internal constructor(
         return matching.firstOrNull()
             ?: null.also { report("no device pack names model \"$model\"; device hooks and extras are off") }
     }
-
-    /** One entry per package ID: a pack naming several IDs (store and sideload builds) yields several. */
-    fun loadEmulatorPacks(): List<EmulatorPack> = loadAll(EMULATORS_DIR, ::parseEmulatorPacks).flatten()
 
     /** Every rejection reported so far in this process, oldest first. */
     fun problems(): List<String> = synchronized(reported) { reported.toList() }
@@ -85,7 +80,6 @@ class PackLoader internal constructor(
         const val TAG = "PackLoader"
         const val ACTIONS_PATH = "packs/hooks/actions.json"
         const val DEVICES_DIR = "packs/devices"
-        const val EMULATORS_DIR = "packs/emulators"
 
         val reported = LinkedHashSet<String>()
     }
@@ -152,30 +146,6 @@ internal fun parseDevicePack(json: JSONObject): DevicePack {
         undockHooks = json.optJSONArray("undockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
     )
 }
-
-internal fun parseEmulatorPacks(json: JSONObject): List<EmulatorPack> {
-    requireVersion(json)
-    val packageNames =
-        json.optJSONArray("packageNames")?.toStringList()
-            ?: listOf(json.getString("packageName").also { require(it.isNotBlank()) { "a blank packageName" } })
-    require(packageNames.isNotEmpty()) { "no packageNames" }
-    return packageNames.distinct().map { packageName -> parseEmulatorPack(json, packageName) }
-}
-
-private fun parseEmulatorPack(
-    json: JSONObject,
-    packageName: String,
-): EmulatorPack =
-    EmulatorPack(
-        id = json.getString("id"),
-        displayName = json.optString("displayName", json.getString("id")),
-        packageName = packageName,
-        platforms = json.optString("platforms", "").ifBlank { "Multi-system" },
-        restartOnDock = json.optBoolean("restartOnDock", false),
-        restartOnUndock = json.optBoolean("restartOnUndock", false),
-        dockHooks = json.optJSONArray("dockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
-        undockHooks = json.optJSONArray("undockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
-    )
 
 private fun parseSettingsPermit(json: JSONObject): SettingsPermit {
     val namespace = json.getString("namespace")

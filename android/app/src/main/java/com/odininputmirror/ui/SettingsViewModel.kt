@@ -21,6 +21,7 @@ import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.data.pack.HookEventLog
 import com.odininputmirror.data.pack.autoCloseApps
 import com.odininputmirror.data.pack.buildSlotSummary
@@ -53,19 +54,12 @@ data class DockPadSettingsUiState(
     val connectDebounceMs: Long = 300L,
     val disconnectDebounceMs: Long = 750L,
     val hookPackageNames: Set<String> = emptySet(),
-    val relaunchPackageNames: Set<String> = emptySet(),
-    val installedEmulators: List<EmulatorHookRow> = emptyList(),
+    val autoCloseAppNames: List<String> = emptyList(),
+    val installedApps: List<AutoCloseApp> = emptyList(),
     val padMode: PadMode? = null,
     val slotSummary: List<String> = emptyList(),
     val hookEventLog: List<String> = emptyList(),
     val busy: Boolean = false,
-)
-
-data class EmulatorHookRow(
-    val displayName: String,
-    val packageName: String,
-    val platforms: String,
-    val suggested: Boolean = true,
 )
 
 data class SettingsUiState(
@@ -123,7 +117,7 @@ class SettingsDependencies(
         ): DockPadSettingsUiState {
             val settings = graph.settingsRepository.getSettings()
             val devicePack = graph.packLoader.loadDevicePack()
-            val installed = autoCloseApps(appContext.packageManager, graph.packLoader, appContext.packageName)
+            val installed = autoCloseApps(appContext.packageManager, appContext.packageName)
             val snapshot = MirrorStateStore.snapshot.value
             return DockPadSettingsUiState(
                 masterEnabled = settings.masterEnabled,
@@ -133,16 +127,8 @@ class SettingsDependencies(
                 connectDebounceMs = settings.connectDebounceMs,
                 disconnectDebounceMs = settings.disconnectDebounceMs,
                 hookPackageNames = settings.hookPackageNames.toSet(),
-                relaunchPackageNames = settings.relaunchPackageNames.toSet(),
-                installedEmulators =
-                    installed.map {
-                        EmulatorHookRow(
-                            it.pack.displayName,
-                            it.pack.packageName,
-                            it.pack.platforms,
-                            it.suggested,
-                        )
-                    },
+                autoCloseAppNames = settings.autoCloseAppNames,
+                installedApps = installed,
                 padMode = snapshot?.status?.supervisor?.padMode,
                 slotSummary =
                     buildSlotSummary(
@@ -247,7 +233,27 @@ class SettingsViewModel(
         persist { settingsRepo.setDisconnectDebounceMs(ms) }
     }
 
-    fun toggleEmulatorHook(
+    /** Only apps [autoCloseApps] offers can be added: never a system app, the home screen or this app. */
+    fun addAutoCloseApp(packageName: String) {
+        if (_state.value.dockPad.installedApps
+                .none { it.packageName == packageName }
+        ) {
+            _state.update {
+                it.copy(
+                    result = appContext.getString(R.string.emulators_cannot_add_that_app),
+                    resultIsError = true,
+                )
+            }
+            return
+        }
+        persist {
+            val settings = settingsRepo.getSettings()
+            settingsRepo.setAutoCloseAppNames((settings.autoCloseAppNames + packageName).distinct())
+            settingsRepo.setHookPackageNames((settings.hookPackageNames + packageName).distinct())
+        }
+    }
+
+    fun toggleAutoCloseApp(
         packageName: String,
         enabled: Boolean,
     ) = persist {
@@ -261,19 +267,12 @@ class SettingsViewModel(
         settingsRepo.setHookPackageNames(next)
     }
 
-    fun toggleRelaunch(
-        packageName: String,
-        enabled: Boolean,
-    ) = persist {
-        val settings = settingsRepo.getSettings()
-        val next =
-            if (enabled) {
-                (settings.relaunchPackageNames + packageName).distinct()
-            } else {
-                settings.relaunchPackageNames.filter { it != packageName }
-            }
-        settingsRepo.setRelaunchPackageNames(next)
-    }
+    fun removeAutoCloseApp(packageName: String) =
+        persist {
+            val settings = settingsRepo.getSettings()
+            settingsRepo.setAutoCloseAppNames(settings.autoCloseAppNames.filter { it != packageName })
+            settingsRepo.setHookPackageNames(settings.hookPackageNames.filter { it != packageName })
+        }
 
     private fun persist(action: () -> Unit) {
         viewModelScope.launch {

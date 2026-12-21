@@ -59,7 +59,7 @@ interface MirrorSettingsRepository {
 
     fun setHookPackageNames(packages: List<String>)
 
-    fun setRelaunchPackageNames(packages: List<String>)
+    fun setAutoCloseAppNames(packages: List<String>)
 
     fun setSystemExtrasEnabled(enabled: Boolean)
 

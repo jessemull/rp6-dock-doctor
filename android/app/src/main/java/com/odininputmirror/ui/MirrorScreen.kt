@@ -268,8 +268,9 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         EmulatorsPane(
                             dockPad = settingsState.dockPad,
                             busy = state.busy,
-                            onToggleEmulatorHook = settingsViewModel::toggleEmulatorHook,
-                            onToggleRelaunch = settingsViewModel::toggleRelaunch,
+                            onAddApp = settingsViewModel::addAutoCloseApp,
+                            onToggleApp = settingsViewModel::toggleAutoCloseApp,
+                            onRemoveApp = settingsViewModel::removeAutoCloseApp,
                         )
                     RailTab.Settings ->
                         SettingsPane(

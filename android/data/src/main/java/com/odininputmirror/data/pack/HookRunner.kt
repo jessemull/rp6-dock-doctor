@@ -2,7 +2,6 @@ package com.odininputmirror.data.pack
 
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.pack.DevicePack
-import com.odininputmirror.domain.pack.EmulatorPack
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.HookActionCatalog
 import com.odininputmirror.domain.pack.SettingsPermit
@@ -29,17 +28,17 @@ internal class HookRunner(
     }
 
     /**
-     * Start of a dock session. Extras apply on every start; the device's dock hooks and the emulator
+     * Start of a dock session. Extras apply on every start; the device's dock hooks and the app
      * closes run only when [realDock] (the display was just docked), never on turning on or resuming.
+     * [offeredApps] are the apps Auto-Close may close; of those, the ones in [enabledHookPackages] are.
      */
     fun runDockStart(
         device: DevicePack,
-        emulators: List<EmulatorPack>,
+        offeredApps: List<String>,
         enabledHookPackages: Set<String>,
         enabledSystemExtraIds: Set<String>,
         systemExtrasMaster: Boolean,
         realDock: Boolean,
-        relaunchPackages: Set<String> = emptySet(),
     ) {
         allowedPackages = enabledHookPackages
         if (realDock) runActions(device.dockHooks, device, null)
@@ -62,35 +61,21 @@ internal class HookRunner(
                     }
                 }
         }
-        if (!realDock) return
-        emulators
-            .filter { it.packageName in enabledHookPackages && it.restartOnDock }
-            .forEach { pack ->
-                runActions(pack.dockHooks, device, pack)
-                relaunchIfChosen(pack, device, relaunchPackages)
-            }
+        if (realDock) restartApps(offeredApps, enabledHookPackages, device)
     }
 
     /**
-     * End of a dock session. Every applied extra goes back; emulators are closed and the device's
+     * End of a dock session. Every applied extra goes back; apps are closed and the device's
      * undock hooks run only when [realUndock] (the display was undocked), never on turning off.
      */
     fun runDockEnd(
         device: DevicePack,
-        emulators: List<EmulatorPack>,
+        offeredApps: List<String>,
         enabledHookPackages: Set<String>,
         realUndock: Boolean,
-        relaunchPackages: Set<String> = emptySet(),
     ) {
         allowedPackages = enabledHookPackages
-        if (realUndock) {
-            emulators
-                .filter { it.packageName in enabledHookPackages && it.restartOnUndock }
-                .forEach { pack ->
-                    runActions(pack.undockHooks, device, pack)
-                    relaunchIfChosen(pack, device, relaunchPackages)
-                }
-        }
+        if (realUndock) restartApps(offeredApps, enabledHookPackages, device)
         // Restore every applied extra regardless of current toggles (toggles only gate dock apply).
         // Do not re-run fixed undockActions — those pack values would overwrite the baseline.
         runCatchingLog("systemExtra undock restoreAll") {
@@ -103,23 +88,30 @@ internal class HookRunner(
         extras.restoreAll(privileged, device)
     }
 
-    private fun relaunchIfChosen(
-        pack: EmulatorPack,
+    // Closes each chosen app. The one on screen is opened again, so docking or undocking mid-game
+    // lands back in it; an app in the background stays closed and is not pushed in front.
+    private fun restartApps(
+        offeredApps: List<String>,
+        enabledHookPackages: Set<String>,
         device: DevicePack,
-        relaunchPackages: Set<String>,
     ) {
-        if (pack.packageName !in relaunchPackages) return
-        runActions(listOf(HookAction("launch", packageName = "@package")), device, pack)
+        val chosen = offeredApps.filter { it in enabledHookPackages }
+        if (chosen.isEmpty()) return
+        val onScreen = privileged.foregroundPackage()
+        chosen.forEach { app ->
+            runActions(listOf(CLOSE), device, app)
+            if (app == onScreen) runActions(listOf(OPEN), device, app)
+        }
     }
 
     private fun runActions(
         actions: List<HookAction>,
         device: DevicePack,
-        emulator: EmulatorPack?,
+        app: String?,
     ) {
         for (action in actions) {
             runCatching {
-                runOne(action, device, emulator)
+                runOne(action, device, app)
             }.onFailure { failure ->
                 val msg = "FAIL ${action.type}: ${failure.message}"
                 HookEventLog.record(msg)
@@ -131,7 +123,7 @@ internal class HookRunner(
     private fun runOne(
         action: HookAction,
         device: DevicePack,
-        emulator: EmulatorPack?,
+        app: String?,
     ) {
         if (action.type !in catalog.allowedTypes) {
             HookEventLog.record("SKIP unknown type ${action.type}")
@@ -149,8 +141,8 @@ internal class HookRunner(
                 HookEventLog.record("mirror.stop")
             }
             "forceStop" -> {
-                val pkg = resolvePackage(action.packageName, emulator) ?: return
-                if (!isPackageAllowed(pkg, emulator)) return
+                val pkg = resolvePackage(action.packageName, app) ?: return
+                if (!isPackageAllowed(pkg, app)) return
                 if (privileged.forceStop(pkg)) {
                     HookEventLog.record("forceStop $pkg")
                 } else {
@@ -158,8 +150,8 @@ internal class HookRunner(
                 }
             }
             "launch" -> {
-                val pkg = resolvePackage(action.packageName, emulator) ?: return
-                if (!isPackageAllowed(pkg, emulator)) return
+                val pkg = resolvePackage(action.packageName, app) ?: return
+                if (!isPackageAllowed(pkg, app)) return
                 if (privileged.launch(pkg)) {
                     HookEventLog.record("launch $pkg")
                 } else {
@@ -192,24 +184,26 @@ internal class HookRunner(
 
     private fun resolvePackage(
         raw: String?,
-        emulator: EmulatorPack?,
+        app: String?,
     ): String? {
         if (raw == null) return null
-        if (raw == "@package" || raw == "@self") return emulator?.packageName
+        if (raw == "@package" || raw == "@self") return app
         return raw
     }
 
     private fun isPackageAllowed(
         pkg: String,
-        emulator: EmulatorPack?,
+        app: String?,
     ): Boolean =
         when {
-            emulator != null -> pkg == emulator.packageName
+            app != null -> pkg == app
             else -> pkg in allowedPackages
         }
 
     private companion object {
         const val TAG = "HookRunner"
+        val CLOSE = HookAction("forceStop", packageName = "@package")
+        val OPEN = HookAction("launch", packageName = "@package")
     }
 }
 

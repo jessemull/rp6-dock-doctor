@@ -214,6 +214,8 @@ internal fun RowAction(
     loading: Boolean = false,
     // Non-null makes this one option of a choice: selected options are drawn as accent.
     selected: Boolean? = null,
+    // Shorter and one fixed width, for dense lists where buttons swap labels.
+    compact: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -249,13 +251,13 @@ internal fun RowAction(
     Box(
         modifier =
             Modifier
-                .widthIn(min = 72.dp)
-                .heightIn(min = 40.dp)
+                .then(if (compact) Modifier.width(64.dp) else Modifier.widthIn(min = 72.dp))
+                .heightIn(min = if (compact) 30.dp else 40.dp)
                 .clip(shape)
                 .background(if (focused) MaterialTheme.dockColors.focusBg else bg)
                 .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
                 .then(action)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = if (compact) 4.dp else 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         // Keep label in composition (invisible) so width stays stable while the spinner shows.
@@ -269,7 +271,7 @@ internal fun RowAction(
                     accented -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_TEXT_ALPHA)
                     else -> MaterialTheme.colorScheme.onSurface
                 },
-            fontSize = 13.sp,
+            fontSize = if (compact) 12.sp else 13.sp,
             fontWeight = FontWeight.SemiBold,
         )
         if (loading) {
