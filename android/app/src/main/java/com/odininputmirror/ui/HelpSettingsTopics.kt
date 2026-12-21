@@ -15,19 +15,85 @@ internal fun DockSettingsTopic() {
     )
     HelpSetting(
         stringResource(R.string.dock_dock_status),
-        stringResource(R.string.help_settings_dock_status_line),
+        stringResource(R.string.help_settings_display_shows_docked_or_undocked),
+    )
+    HelpBadgeGroup(
+        stringResource(R.string.dock_display),
+        listOf(
+            HelpBadge(
+                stringResource(R.string.dock_docked),
+                StatusTone.Good,
+                stringResource(R.string.help_status_docked),
+            ),
+            HelpBadge(
+                stringResource(R.string.dock_undocked),
+                StatusTone.Off,
+                stringResource(R.string.help_status_undocked),
+            ),
+        ),
+    )
+    HelpBadgeGroup(
+        stringResource(R.string.dock_forwarding),
+        listOf(
+            HelpBadge(
+                stringResource(R.string.dock_on),
+                StatusTone.Good,
+                stringResource(R.string.help_status_forwarding_on),
+            ),
+            HelpBadge(
+                stringResource(R.string.dock_starting),
+                StatusTone.Busy,
+                stringResource(R.string.help_status_starting),
+            ),
+            HelpBadge(
+                stringResource(R.string.dock_scanning),
+                StatusTone.Busy,
+                stringResource(R.string.help_status_scanning),
+            ),
+            HelpBadge(
+                stringResource(R.string.dock_standby),
+                StatusTone.Off,
+                stringResource(R.string.help_status_standby),
+            ),
+            HelpBadge(
+                stringResource(R.string.dock_off),
+                StatusTone.Bad,
+                stringResource(R.string.help_status_forwarding_off),
+            ),
+        ),
+    )
+    HelpBadgeGroup(
+        stringResource(R.string.app_rail_controllers),
+        listOf(
+            HelpBadge(
+                stringResource(R.string.dock_controller_connected),
+                StatusTone.Good,
+                stringResource(R.string.help_status_controller_connected),
+            ),
+            HelpBadge(
+                stringResource(R.string.dock_connecting),
+                StatusTone.Busy,
+                stringResource(R.string.help_status_connecting),
+            ),
+            HelpBadge(
+                stringResource(R.string.dock_no_external_controller_detected),
+                StatusTone.Wait,
+                stringResource(R.string.help_status_no_external),
+            ),
+            HelpBadge(
+                stringResource(R.string.dock_no_built_in_controller_detected),
+                StatusTone.Bad,
+                stringResource(R.string.help_status_no_built_in),
+            ),
+        ),
     )
     HelpSetting(
         stringResource(R.string.dock_enable_rp6_dock_doctor),
         stringResource(R.string.help_settings_turns_the_whole_app_on),
     )
     HelpSetting(
-        stringResource(R.string.dock_when_docked_play_with),
+        stringResource(R.string.dock_use_retroid_controls_when_docked),
         stringResource(R.string.help_settings_when_this_is_on_docking),
-    )
-    HelpSetting(
-        stringResource(R.string.dock_back_to_my_setting),
-        stringResource(R.string.help_settings_on_uses_the_external_pad),
     )
 }
 

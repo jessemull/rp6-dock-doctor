@@ -389,7 +389,7 @@ class SettingsViewModel(
             if (!report.ok) _state.update { it.copy(undoReport = report) }
             val unavailable = report.unavailable
             when {
-                report.ok -> appContext.getString(R.string.settings_result_turned_off)
+                report.ok -> null
                 unavailable != null -> unavailable.userMessage(appContext)
                 else -> appContext.getString(R.string.settings_result_turn_off_did_not_finish)
             }
@@ -423,7 +423,7 @@ class SettingsViewModel(
 
     private fun run(
         failure: String,
-        action: suspend () -> String,
+        action: suspend () -> String?,
     ) {
         if (_state.value.working) return
         // Do not flip dockPad.busy — that recomposes every settings-derived pane and flashes the UI.

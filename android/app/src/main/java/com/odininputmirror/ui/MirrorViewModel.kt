@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.odininputmirror.InputMirrorSupervisorIntents
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
@@ -597,18 +596,6 @@ class MirrorViewModel(
                 }
                 MirrorStateStore.wake()
                 startSupervisor()
-                _state.update {
-                    it.copy(
-                        message =
-                            appContext.getString(
-                                if (choice == DockController.External) {
-                                    R.string.mirror_play_with_external_saved
-                                } else {
-                                    R.string.mirror_play_with_built_in_saved
-                                },
-                            ),
-                    )
-                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 _state.update {
@@ -623,31 +610,6 @@ class MirrorViewModel(
                 }
             } finally {
                 _state.update { it.copy(busy = false) }
-            }
-        }
-    }
-
-    /** Ends this dock's switch from the notification or tile: back to [MirrorUiState.dockController]. */
-    fun backToMySetting() {
-        val current = _state.value
-        if (current.busy || current.sessionChoice == null) return
-        _state.update { it.copy(sessionChoice = null) }
-        viewModelScope.launch {
-            try {
-                withContext(io) {
-                    AppLog.i(TAG, "User: back to my dock setting")
-                    appContext.startForegroundService(
-                        InputMirrorSupervisorIntents.sessionChoiceIntent(appContext, current.dockController),
-                    )
-                }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                _state.update {
-                    it.copy(
-                        sessionChoice = current.sessionChoice,
-                        message = failed(appContext.getString(R.string.mirror_could_not_switch_the_pad), error),
-                    )
-                }
             }
         }
     }
