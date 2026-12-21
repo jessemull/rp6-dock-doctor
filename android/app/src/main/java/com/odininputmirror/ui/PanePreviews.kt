@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.ui.theme.DockDoctorTheme
 
 @Composable
@@ -66,16 +67,18 @@ internal fun EmulatorsPanePreview() {
             dockPad =
                 DockPadSettingsUiState(
                     hookPackageNames = setOf("com.retroarch.aarch64"),
-                    relaunchPackageNames = setOf("com.retroarch.aarch64"),
-                    installedEmulators =
+                    autoCloseAppNames = listOf("com.retroarch.aarch64", "org.dolphinemu.dolphinemu"),
+                    installedApps =
                         listOf(
-                            EmulatorHookRow("RetroArch", "com.retroarch.aarch64", "Multi-system"),
-                            EmulatorHookRow("Dolphin", "org.dolphinemu.dolphinemu", "GameCube, Wii"),
-                            EmulatorHookRow("Daijishō", "com.magneticchen.daijishou", "", suggested = false),
+                            AutoCloseApp("com.retroarch.aarch64", "RetroArch"),
+                            AutoCloseApp("org.dolphinemu.dolphinemu", "Dolphin"),
+                            AutoCloseApp("org.ppsspp.ppsspp", "PPSSPP"),
                         ),
                 ),
             busy = false,
-            onToggleEmulatorHook = { _, _ -> },
+            onAddApp = {},
+            onToggleApp = { _, _ -> },
+            onRemoveApp = {},
         )
     }
 }

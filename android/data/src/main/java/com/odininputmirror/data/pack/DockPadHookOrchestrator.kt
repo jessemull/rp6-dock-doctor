@@ -67,7 +67,6 @@ class DockPadHookOrchestrator internal constructor(
             callbacks.postNotification(NoticeKind.PackProblem, "System extras need attention", problem)
         }
         loader.loadDevicePack()
-        loader.loadEmulatorPacks()
         loader.problems().takeIf { it.isNotEmpty() }?.let { problems ->
             callbacks.postNotification(
                 NoticeKind.PackProblem,
@@ -104,7 +103,7 @@ class DockPadHookOrchestrator internal constructor(
 
     fun devicePack(): DevicePack? = loader.loadDevicePack()
 
-    fun installedEmulators() = autoCloseApps(packageManager, loader, appContext.packageName).map { it.pack }
+    private fun offeredApps() = autoCloseApps(packageManager, appContext.packageName).map { it.packageName }
 
     fun onDockSessionStarted(
         reason: DockSessionStart,
@@ -114,12 +113,11 @@ class DockPadHookOrchestrator internal constructor(
         HookEventLog.record("dock session start ($reason)")
         runner.runDockStart(
             device = device,
-            emulators = installedEmulators(),
+            offeredApps = offeredApps(),
             enabledHookPackages = settings.hookPackageNames.toSet(),
             enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
             systemExtrasMaster = settings.systemExtrasEnabled,
             realDock = reason == DockSessionStart.Docked,
-            relaunchPackages = settings.relaunchPackageNames.toSet(),
         )
         syncKeeper()
     }
@@ -132,10 +130,9 @@ class DockPadHookOrchestrator internal constructor(
         HookEventLog.record("dock session end ($reason)")
         runner.runDockEnd(
             device = device,
-            emulators = installedEmulators(),
+            offeredApps = offeredApps(),
             enabledHookPackages = settings.hookPackageNames.toSet(),
             realUndock = reason == DockSessionEnd.Undocked,
-            relaunchPackages = settings.relaunchPackageNames.toSet(),
         )
         syncKeeper()
     }

@@ -78,7 +78,7 @@
     <string name="dock_summary_retroid_not_found">Press a button on the Retroid to wake them, or restart it.</string>
     <string name="dock_overall_no_controller">Waiting for Your Controller</string>
     <string name="dock_summary_no_controller">Turn on your controller, or choose one on the Controllers tab.</string>
-    <string name="mirror_turn_this_controller_on_while_docked">Turn this controller on while docked and playing with My Controller, then test it.</string>
+    <string name="mirror_turn_this_controller_on_while_docked">Dock with this controller turned on to test its buttons.</string>
     <string name="dock_dock_options">Dock Options</string>
     <string name="dock_core_controls_for_docked_play">Core controls for docked play.</string>
     <string name="dock_enable_rp6_dock_doctor">Enable RP6 Dock Doctor</string>
@@ -91,7 +91,7 @@
     <string name="gestures_select_start_exit">Select + Start Exit</string>
     <string name="gestures_hold_select_and_start_for">Hold Select and Start for 3 seconds to close an app.</string>
     <string name="gestures_virtual_mouse">Virtual Mouse</string>
-    <string name="gestures_select_r3_toggles_cursor_mode">Hold Select + R3 for half a second to turn the left stick into a mouse. The right stick scrolls, A clicks, B right-clicks, and R1 opens notifications.</string>
+    <string name="gestures_select_r3_toggles_cursor_mode">While docked with your controller, hold Select + R3 for half a second to turn the left stick into a mouse. The right stick scrolls, A clicks, B right-clicks, and R1 opens notifications.</string>
     <string name="extras_changes_while_docked_restored_when">Optional tweaks for when you\'re docked. Everything goes back to how it was when you undock.</string>
     <string name="extras_enable_extras">Use Extras</string>
     <string name="extras_off_ignores_every_option_below">Turn this on to apply the extras you pick below.</string>
@@ -103,12 +103,17 @@
     <string name="extras_shorter_timeout_on_the_pocket">The handheld\'s screen sleeps after 15 seconds while you play on the TV.</string>
     <string name="extras_performance_fan_mode">Run Fan Faster</string>
     <string name="extras_increase_fan_speed_while_docked">Switches the fan to performance mode while docked. Some firmware versions ignore this.</string>
-    <string name="emulators_restart_chosen_emulators_when_you">Close the emulators you pick when you dock or undock, so they use the right controllers when you open them again. Save your game first, because unsaved progress is lost. Turning the app on or off while docked never closes them.</string>
-    <string name="emulators_no_known_emulators_installed">None of the supported emulators are installed. You can pick any other app below.</string>
-    <string name="emulators_other_apps">Other Apps</string>
-    <string name="emulators_other_apps_description">Any app you installed. Turn one on only if it needs a fresh start to see the right controllers.</string>
-    <string name="emulators_reopen_after_closing">Reopen %1$s After Closing</string>
-    <string name="emulators_reopen_after_closing_description">Opens it again right away, so it starts with the right controllers.</string>
+    <string name="emulators_restart_chosen_emulators_when_you">Apps switched on below restart when you dock or undock, so they pick up the right controllers. Save first.</string>
+    <string name="emulators_add_app">Add App</string>
+    <string name="emulators_add_app_description">Pick an installed app to restart on dock and undock.</string>
+    <string name="emulators_add">Add</string>
+    <string name="emulators_undo">Undo</string>    <string name="emulators_cannot_add_that_app">Apps that came with the handheld, the home screen and Dock Doctor can\'t be added.</string>
+    <string name="emulators_add_an_app">Add an App</string>
+    <string name="emulators_picker_message">Only apps you installed are listed. Apps that came with the handheld, the home screen and Dock Doctor can\'t be added.</string>
+    <string name="emulators_turn_off_title">Turn Off %1$s</string>
+    <string name="emulators_turn_off_body">Keep it in the list switched off, or remove it. It stays installed either way.</string>
+    <string name="emulators_keep_it_off">Keep It Off</string>
+    <string name="emulators_remove">Remove</string>
     <string name="emulators_on_connect_ms">Wait After Connecting (ms)</string>
     <string name="emulators_delay_after_the_display_connects">Default is 300. Raise this if your TV takes a while to show a picture.</string>
     <string name="emulators_on_disconnect_ms">Wait After Disconnecting (ms)</string>
@@ -203,11 +208,8 @@
     <string name="help_settings_locks_the_display_to_landscape">Stops the screen from rotating while docked. Undocking puts your rotation setting back.</string>
     <string name="help_settings_shortens_the_pocket_screen_timeout">The handheld\'s screen turns off after 15 seconds while you play on the TV. Undocking puts your screen timeout back.</string>
     <string name="help_settings_raises_the_fan_profile_while">Switches the fan to performance mode while docked, and back when you undock. Some firmware versions ignore this.</string>
-    <string name="help_settings_auto_close_other_apps">Emulators Dock Doctor knows are listed first. Any other app you installed is listed under Other Apps, and closes the same way once you turn it on. Apps that came with the handheld and the home screen are never listed.</string>
-    <string name="help_settings_reopen_after_closing">Reopen After Closing</string>
-    <string name="help_settings_reopen_after_closing_body">Appears under each app you turn on. The app opens again right after it is closed, on dock and on undock, so you go straight back to it.</string>
-    <string name="help_settings_these_live_on_the_emulators">Auto-Close closes the emulators you pick when you dock or undock, so they pick up the right controllers when you open them again. Switching controllers or turning the app on or off while docked never closes them.</string>
-    <string name="help_settings_turn_on_an_emulator_if">Save your game first, because unsaved progress is lost. Leave an emulator off if you want it to stay open.</string>
+    <string name="help_settings_these_live_on_the_emulators">Auto-Close restarts the apps you add when you dock or undock, so they pick up the right controllers. The app on screen opens again; apps in the background stay closed. Switching controllers or turning the app on or off while docked never restarts them.</string>
+    <string name="help_settings_turn_on_an_emulator_if">Save your game first, because unsaved progress is lost. Apps that came with the handheld and the home screen can\'t be added.</string>
     <string name="help_settings_on_connect">Wait After Connecting</string>
     <string name="help_settings_milliseconds_to_wait_after_the">How long to wait after the TV connects before switching to your controllers. Default is 300 ms. Raise it if your TV takes a while to show a picture.</string>
     <string name="help_settings_on_disconnect">Wait After Disconnecting</string>
