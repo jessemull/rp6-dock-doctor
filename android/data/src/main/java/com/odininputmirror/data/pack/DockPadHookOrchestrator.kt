@@ -3,11 +3,12 @@ package com.odininputmirror.data.pack
 import android.content.Context
 import com.odininputmirror.data.MirrorShell
 import com.odininputmirror.domain.model.MirrorSettings
-import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.pack.DevicePack
+import com.odininputmirror.domain.supervisor.DockSessionEnd
+import com.odininputmirror.domain.supervisor.DockSessionStart
 
 /**
- * Loads packs and runs [HookRunner] on TvPad enter/exit. A `mirror.stop` action is forwarded to the
+ * Loads packs and runs [HookRunner] when a dock session starts or ends. A `mirror.stop` action is forwarded to the
  * supervisor via [Callbacks]; hooks cannot start forwarding, which ModeController owns.
  */
 class DockPadHookOrchestrator internal constructor(
@@ -79,16 +80,15 @@ class DockPadHookOrchestrator internal constructor(
     fun pendingRestoreIds(): Set<String> = extras.trackedExtraIds()
 
     /**
-     * Restore extras left applied while the device is not in TV-pad mode: after a process death,
-     * Force stop, reboot, or update while docked, no undock transition ever runs, and the first
-     * tick after a start sees no transition either. Retries a failed restore every
+     * Restore extras left applied while no dock session is active: after a process death, Force
+     * stop, reboot, or update while docked, no session end ever runs. Retries a failed restore every
      * [RECONCILE_RETRY_MS] while baselines remain.
      */
     fun reconcile(
-        current: PadMode,
+        sessionActive: Boolean,
         nowMs: Long,
     ) {
-        if (current == PadMode.TvPad || !hasPendingRestores()) return
+        if (sessionActive || !hasPendingRestores()) return
         val last = lastReconcileAtMs
         if (last != null && nowMs - last < RECONCILE_RETRY_MS) return
         lastReconcileAtMs = nowMs
@@ -101,45 +101,44 @@ class DockPadHookOrchestrator internal constructor(
 
     fun installedEmulators() = installedEmulatorPacks(packageManager, loader)
 
-    fun onPadModeChanged(
-        previous: PadMode?,
-        current: PadMode,
+    fun onDockSessionStarted(
+        reason: DockSessionStart,
         settings: MirrorSettings,
     ) {
         val device = devicePack() ?: return
-        val emulators = installedEmulators()
-        val hookPackages = settings.hookPackageNames.toSet()
-        val extraIds = settings.enabledSystemExtraIds.toSet()
-        when {
-            previous != PadMode.TvPad && current == PadMode.TvPad -> {
-                HookEventLog.record("transition → TvPad")
-                runner.runDockTransition(
-                    device = device,
-                    emulators = emulators,
-                    enabledHookPackages = hookPackages,
-                    enabledSystemExtraIds = extraIds,
-                    systemExtrasMaster = settings.systemExtrasEnabled,
-                )
-            }
-            previous == PadMode.TvPad && current != PadMode.TvPad -> {
-                HookEventLog.record("transition ← TvPad")
-                runner.runUndockTransition(
-                    device = device,
-                    emulators = emulators,
-                    enabledHookPackages = hookPackages,
-                    enabledSystemExtraIds = extraIds,
-                    systemExtrasMaster = settings.systemExtrasEnabled,
-                )
-            }
-        }
+        HookEventLog.record("dock session start ($reason)")
+        runner.runDockStart(
+            device = device,
+            emulators = installedEmulators(),
+            enabledHookPackages = settings.hookPackageNames.toSet(),
+            enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
+            systemExtrasMaster = settings.systemExtrasEnabled,
+            realDock = reason == DockSessionStart.Docked,
+        )
     }
 
-    fun onMasterDisabled(settings: MirrorSettings) {
+    fun onDockSessionEnded(
+        reason: DockSessionEnd,
+        settings: MirrorSettings,
+    ) {
         val device = devicePack() ?: return
-        HookEventLog.record("master off — restore")
-        // Restore every applied baseline regardless of current toggles. restoreAll already
-        // drops only extras that wrote successfully and keeps the rest for a later retry —
-        // do not clearAll() here or a failed write loses the only copy of the baseline.
+        HookEventLog.record("dock session end ($reason)")
+        runner.runDockEnd(
+            device = device,
+            emulators = installedEmulators(),
+            enabledHookPackages = settings.hookPackageNames.toSet(),
+            realUndock = reason == DockSessionEnd.Undocked,
+        )
+    }
+
+    /**
+     * Restore every applied baseline regardless of current toggles. restoreAll drops only extras
+     * that wrote successfully and keeps the rest for a later retry, so a failed write never loses
+     * the only copy of a baseline.
+     */
+    fun restoreAllExtras() {
+        val device = devicePack() ?: return
+        HookEventLog.record("restore all extras")
         runner.restoreAllSystemExtras(device)
     }
 

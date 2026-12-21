@@ -65,16 +65,20 @@ interface SupervisorEnvironment {
 
     fun endDockSession()
 
-    fun onPadModeChanged(
-        previous: PadMode?,
-        current: PadMode,
+    /** Extras, Auto-Close and the dock notice; see [DockSessionStart] for what each start runs. */
+    fun onDockSessionStarted(
+        reason: DockSessionStart,
         settings: MirrorSettings,
     )
 
-    fun onMasterDisabled(settings: MirrorSettings)
+    fun onDockSessionEnded(
+        reason: DockSessionEnd,
+        settings: MirrorSettings,
+    )
 
+    /** Put back extras left applied while no session is active; called every tick. */
     fun reconcileExtras(
-        mode: PadMode,
+        sessionActive: Boolean,
         nowMs: Long,
     )
 
