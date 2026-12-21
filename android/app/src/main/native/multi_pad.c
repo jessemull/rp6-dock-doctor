@@ -37,6 +37,31 @@ static unsigned short dock_pad_product_for_slot(int slot) {
     return (unsigned short)(0x0001u + (unsigned)slot);
 }
 
+// Trigger travel the Dock Pad declares. Matches create_uinput_gamepad.
+#define DOCK_PAD_TRIGGER_MAX 1023
+
+static void set_target_axis(struct axis_range *axes, int code, int minimum, int maximum, int rest) {
+    axes[code].present = 1;
+    axes[code].minimum = minimum;
+    axes[code].maximum = maximum;
+    axes[code].rest = rest;
+}
+
+// RX/RY are declared on the device but left out here, so the mapping code sees a HID-layout target
+// and moves a kernel-layout pad's right stick and triggers onto Z/RZ and BRAKE/GAS.
+static void dock_pad_target_axes(struct axis_range *axes, int abs_min, int abs_max) {
+    memset(axes, 0, sizeof(struct axis_range) * ABS_CNT);
+    int middle = (int)(((long long)abs_min + (long long)abs_max) / 2);
+    set_target_axis(axes, ABS_X, abs_min, abs_max, middle);
+    set_target_axis(axes, ABS_Y, abs_min, abs_max, middle);
+    set_target_axis(axes, ABS_Z, abs_min, abs_max, middle);
+    set_target_axis(axes, ABS_RZ, abs_min, abs_max, middle);
+    set_target_axis(axes, ABS_HAT0X, -1, 1, 0);
+    set_target_axis(axes, ABS_HAT0Y, -1, 1, 0);
+    set_target_axis(axes, ABS_BRAKE, 0, DOCK_PAD_TRIGGER_MAX, 0);
+    set_target_axis(axes, ABS_GAS, 0, DOCK_PAD_TRIGGER_MAX, 0);
+}
+
 static int create_uinput_gamepad(int slot, int abs_min, int abs_max) {
     int fd = open("/dev/uinput", O_RDWR | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0) {
@@ -74,7 +99,7 @@ static int create_uinput_gamepad(int slot, int abs_min, int abs_max) {
             abs_setup.absinfo.value = 0;
         } else if (KERNEL_AXES[i] == ABS_BRAKE || KERNEL_AXES[i] == ABS_GAS) {
             abs_setup.absinfo.minimum = 0;
-            abs_setup.absinfo.maximum = 1023;
+            abs_setup.absinfo.maximum = DOCK_PAD_TRIGGER_MAX;
             abs_setup.absinfo.value = 0;
         } else {
             abs_setup.absinfo.minimum = abs_min;
@@ -128,6 +153,36 @@ static struct extra_pad_slot *slot_by_number(struct multi_pad_state *state, int 
     return NULL;
 }
 
+static struct mapping_table *table_for(struct multi_pad_state *state, int slot) {
+    return &state->mapping[slot - EXTRA_SLOT_MIN];
+}
+
+// Put Dock Pad [slot] back at rest: every button it holds up, every axis at its resting value.
+static void release_slot_holds(struct extra_pad_slot *slot) {
+    if (slot->uinput_fd < 0) {
+        return;
+    }
+    int wrote = 0;
+    for (int code = 0; code < KEY_CNT; code++) {
+        if (slot->key_down[code]) {
+            slot->key_down[code] = 0;
+            emit_event(slot->uinput_fd, EV_KEY, (unsigned short)code, 0);
+            wrote = 1;
+        }
+    }
+    for (int code = 0; code < ABS_CNT; code++) {
+        const struct axis_range *axis = &slot->target_axes[code];
+        if (axis->present && slot->abs_last[code] != axis->rest) {
+            slot->abs_last[code] = axis->rest;
+            emit_event(slot->uinput_fd, EV_ABS, (unsigned short)code, axis->rest);
+            wrote = 1;
+        }
+    }
+    if (wrote) {
+        emit_event(slot->uinput_fd, EV_SYN, SYN_REPORT, 0);
+    }
+}
+
 static void teardown_slot(struct extra_pad_slot *slot) {
     if (slot->source_fd >= 0) {
         if (ioctl(slot->source_fd, EVIOCGRAB, 0) < 0) {
@@ -159,6 +214,76 @@ void multi_pad_init(struct multi_pad_state *state, unsigned short hide_vendor, d
     }
 }
 
+void multi_pad_set_mapping(struct multi_pad_state *state, int slot, const struct binding *entries, int count) {
+    if (slot < EXTRA_SLOT_MIN || slot > EXTRA_SLOT_MAX) {
+        return;
+    }
+    struct mapping_table *table = table_for(state, slot);
+    if (mapping_same_table(table, entries, count)) {
+        return;
+    }
+    struct extra_pad_slot *entry = slot_by_number(state, slot);
+    if (entry != NULL && entry->active) {
+        release_slot_holds(entry);
+    }
+    mapping_load(table, entries, count);
+}
+
+static struct extra_pad_slot *session_slot(struct multi_pad_state *state, int slot) {
+    struct extra_pad_slot *entry = slot_by_number(state, slot);
+    if (entry == NULL || !entry->active || state->capture_log_path == NULL) {
+        return NULL;
+    }
+    return entry;
+}
+
+void multi_pad_capture(struct multi_pad_state *state, int slot, enum capture_want want, long long now) {
+    struct extra_pad_slot *entry = session_slot(state, slot);
+    if (entry == NULL) {
+        return;
+    }
+    if (want == CAPTURE_OFF) {
+        capture_end(&entry->capture);
+        return;
+    }
+    // The pad stops reaching the Dock Pad while a step is open, so nothing may stay held on it.
+    release_slot_holds(entry);
+    capture_begin(&entry->capture, want, now);
+}
+
+void multi_pad_monitor(struct multi_pad_state *state, int slot, int on, long long now) {
+    struct extra_pad_slot *entry = session_slot(state, slot);
+    if (entry == NULL) {
+        return;
+    }
+    if (on) {
+        monitor_begin(&entry->capture, now);
+    } else {
+        monitor_end(&entry->capture);
+    }
+}
+
+void multi_pad_expire_sessions(struct multi_pad_state *state, long long now) {
+    for (int i = 0; i < state->configured_count; i++) {
+        struct capture *c = &state->slots[i].capture;
+        if (capture_expired(c, now)) {
+            fprintf(stderr, "extra slot %d: capture idle, resuming\n", state->slots[i].slot);
+            capture_end(c);
+        }
+        if (monitor_expired(c, now)) {
+            monitor_end(c);
+        }
+    }
+}
+
+int multi_pad_slot_available(struct multi_pad_state *state, int slot) {
+    struct extra_pad_slot *existing = slot_by_number(state, slot);
+    if (existing != NULL) {
+        return !existing->active && count_active_hidden(existing->hidden, existing->hide_count) == 0;
+    }
+    return state->configured_count < MAX_EXTRA_PAD_SLOTS;
+}
+
 int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *source_path,
                          const char *const *hide_paths, int hide_count, hide_persist_fn persist,
                          void *persist_ctx) {
@@ -166,14 +291,11 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
         fprintf(stderr, "extra slot %d: invalid slot number\n", slot);
         return -1;
     }
-    if (state->configured_count >= MAX_EXTRA_PAD_SLOTS) {
-        fprintf(stderr, "extra slot %d: at most %d extra pads\n", slot, MAX_EXTRA_PAD_SLOTS);
+    if (!multi_pad_slot_available(state, slot)) {
+        fprintf(stderr, "extra slot %d: in use or still restoring\n", slot);
         return -1;
     }
-    if (slot_by_number(state, slot) != NULL) {
-        fprintf(stderr, "extra slot %d: duplicate slot\n", slot);
-        return -1;
-    }
+    struct extra_pad_slot *reuse = slot_by_number(state, slot);
 
     int source_fd = open(source_path, O_RDONLY | O_CLOEXEC);
     if (source_fd < 0) {
@@ -216,12 +338,25 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
         return -1;
     }
 
-    struct extra_pad_slot *entry = &state->slots[state->configured_count++];
+    struct extra_pad_slot *entry = reuse != NULL ? reuse : &state->slots[state->configured_count++];
     memset(entry, 0, sizeof(*entry));
     entry->slot = slot;
     entry->source_fd = source_fd;
     entry->uinput_fd = uinput_fd;
     entry->active = 1;
+    query_axis_ranges(source_fd, entry->source_axes);
+    dock_pad_target_axes(entry->target_axes, abs_min, abs_max);
+    for (int code = 0; code < ABS_CNT; code++) {
+        entry->neutral[code] = entry->source_axes[code].rest;
+        entry->abs_last[code] = entry->target_axes[code].rest;
+    }
+    entry->capture.log_path = state->capture_log_path;
+    // A returning pad starts from rest: drop whatever the table remembered from its last session.
+    struct mapping_table *table = table_for(state, slot);
+    struct binding kept[MAX_BINDINGS];
+    int kept_count = table->count;
+    memcpy(kept, table->entries, sizeof(kept));
+    mapping_load(table, kept, kept_count);
 
     dev_t source_rdev = source_st.st_rdev;
     if (hide_count > MAX_HIDE_NODES) {
@@ -265,7 +400,20 @@ int multi_pad_collect_hidden(const struct multi_pad_state *state, struct hidden_
     return total;
 }
 
-static int forward_source_batch(struct extra_pad_slot *slot) {
+static int write_to_dock_pad(struct extra_pad_slot *slot, const struct input_event *out) {
+    if (out->type == EV_KEY && out->code < KEY_CNT) {
+        slot->key_down[out->code] = out->value != 0;
+    } else if (out->type == EV_ABS && out->code < ABS_CNT) {
+        slot->abs_last[out->code] = out->value;
+    }
+    if (write_event_tolerant(slot->uinput_fd, out) != 0) {
+        return -1;
+    }
+    monitor_note(&slot->capture, out);
+    return 0;
+}
+
+static int forward_source_batch(struct multi_pad_state *state, struct extra_pad_slot *slot) {
     struct input_event events[32];
     ssize_t bytes_read = read(slot->source_fd, events, sizeof(events));
     if (bytes_read == 0) {
@@ -278,14 +426,24 @@ static int forward_source_batch(struct extra_pad_slot *slot) {
         return -1;
     }
     size_t count = (size_t)bytes_read / sizeof(struct input_event);
+    struct mapping_table *table = table_for(state, slot->slot);
+    long long now = now_ms();
     for (size_t i = 0; i < count; i++) {
         const struct input_event *event = &events[i];
         if (event->type != EV_KEY && event->type != EV_ABS && event->type != EV_SYN) {
             continue;
         }
-        if (write_event_tolerant(slot->uinput_fd, event) != 0) {
-            fprintf(stderr, "extra slot %d: write to uinput failed\n", slot->slot);
-            return -1;
+        if (capture_feed(&slot->capture, event, slot->source_axes, slot->neutral, now)) {
+            continue;
+        }
+        struct input_event mapped[MAX_MAPPED_EVENTS];
+        int produced = mapping_apply(table, slot->source_axes, slot->target_axes, event, mapped,
+                                     MAX_MAPPED_EVENTS, NULL);
+        for (int j = 0; j < produced; j++) {
+            if (write_to_dock_pad(slot, &mapped[j]) != 0) {
+                fprintf(stderr, "extra slot %d: write to uinput failed\n", slot->slot);
+                return -1;
+            }
         }
     }
     return 0;
@@ -307,7 +465,7 @@ int multi_pad_on_source_revents(struct multi_pad_state *state, int slot_array_in
         return 1;
     }
     if (revents & POLLIN) {
-        if (forward_source_batch(slot) != 0) {
+        if (forward_source_batch(state, slot) != 0) {
             teardown_slot(slot);
             return 1;
         }

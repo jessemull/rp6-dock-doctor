@@ -3,13 +3,23 @@
   "$id": "https://rp6dockdoctor.local/schemas/emulator-pack.schema.json",
   "title": "Emulator pack",
   "type": "object",
-  "required": ["version", "id", "packageName"],
+  "required": ["version", "id"],
+  "oneOf": [{ "required": ["packageName"] }, { "required": ["packageNames"] }],
   "additionalProperties": false,
+  "definitions": {
+    "package": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$" }
+  },
   "properties": {
     "version": { "const": 1 },
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
     "displayName": { "type": "string", "minLength": 1 },
-    "packageName": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$" },
+    "packageName": { "$ref": "#/definitions/package" },
+    "packageNames": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/definitions/package" }
+    },
     "platforms": { "type": "string" },
     "restartOnDock": { "type": "boolean" },
     "restartOnUndock": { "type": "boolean" },

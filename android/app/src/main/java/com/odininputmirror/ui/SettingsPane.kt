@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -54,7 +54,6 @@ import kotlinx.coroutines.withContext
 internal fun SettingsPane(
     mirror: MirrorUiState,
     settingsViewModel: SettingsViewModel,
-    onOpenMapping: () -> Unit,
     onOpenBuiltInPicker: () -> Unit,
 ) {
     val state by settingsViewModel.state.collectAsStateWithLifecycle()
@@ -83,53 +82,14 @@ internal fun SettingsPane(
 
     var helpAction by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
-    var confirmRestore by remember { mutableStateOf(false) }
-    // Toast once per result — same pattern as MainActivity / supervisor; no notification permission.
-    LaunchedEffect(state.result) {
-        val result = state.result ?: return@LaunchedEffect
-        Toast.makeText(context, result, Toast.LENGTH_SHORT).show()
-    }
     LaunchedEffect(state.working) {
         if (!state.working) helpAction = null
     }
 
-    val canMap = mirror.externalDevice?.mappingKey != null
-    val canPickBuiltIn = !mirror.busy && !mirror.autoMirrorEnabled
+    val canPickBuiltIn = !mirror.busy
     val notifAllowed = notifications == AppNotificationState.Allowed
 
     PaneColumn {
-        SectionHeader(
-            stringResource(R.string.settings_controls),
-            stringResource(R.string.settings_mapping_and_built_in_controller),
-        )
-        ActionRow(
-            title = stringResource(R.string.settings_map_controls),
-            description =
-                if (canMap) {
-                    stringResource(R.string.settings_change_button_mapping_for_the)
-                } else {
-                    stringResource(R.string.settings_please_assign_a_controller_first)
-                },
-        ) {
-            RowAction(
-                stringResource(R.string.settings_set_up),
-                onClick = onOpenMapping,
-                enabled = canMap,
-                accent = true,
-            )
-        }
-        ActionRow(
-            title = stringResource(R.string.settings_built_in_controller),
-            description =
-                if (mirror.autoMirrorEnabled) {
-                    stringResource(R.string.settings_turn_off_automatic_forwarding_on)
-                } else {
-                    stringResource(R.string.settings_choose_this_handheld_s_default)
-                },
-        ) {
-            RowAction(stringResource(R.string.settings_choose), onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
-        }
-
         SectionHeader(
             stringResource(R.string.settings_notifications),
             stringResource(R.string.settings_keeps_the_supervisor_alive_in),
@@ -154,9 +114,44 @@ internal fun SettingsPane(
         )
 
         SectionHeader(
+            stringResource(R.string.settings_advanced),
+            stringResource(R.string.settings_advanced_description),
+        )
+        NumberValueRow(
+            title = stringResource(R.string.emulators_on_connect_ms),
+            description = stringResource(R.string.emulators_delay_after_the_display_connects),
+            value = dockPad.connectDebounceMs,
+            disabled = !dockPad.masterEnabled || mirror.busy,
+            onChange = settingsViewModel::setConnectDebounceMs,
+        )
+        NumberValueRow(
+            title = stringResource(R.string.emulators_on_disconnect_ms),
+            description = stringResource(R.string.emulators_delay_after_the_display_disconnects),
+            value = dockPad.disconnectDebounceMs,
+            disabled = !dockPad.masterEnabled || mirror.busy,
+            onChange = settingsViewModel::setDisconnectDebounceMs,
+        )
+        dockPad.systemExtras.filter { it.advanced }.forEach { extra ->
+            val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
+            SettingRow(
+                title = title,
+                description = description,
+                checked = extra.id in dockPad.enabledSystemExtraIds,
+                enabled = dockPad.masterEnabled && !mirror.busy,
+                onCheckedChange = { settingsViewModel.toggleSystemExtra(extra.id, it) },
+            )
+        }
+
+        SectionHeader(
             stringResource(R.string.settings_troubleshooting),
             stringResource(R.string.settings_export_logs_if_something_breaks),
         )
+        ActionRow(
+            title = stringResource(R.string.settings_built_in_controller),
+            description = stringResource(R.string.settings_choose_this_handheld_s_default),
+        ) {
+            RowAction(stringResource(R.string.settings_choose), onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
+        }
         ActionRow(
             title = stringResource(R.string.settings_share_diagnostics),
             description = stringResource(R.string.settings_package_a_report_to_attach),
@@ -204,21 +199,6 @@ internal fun SettingsPane(
             )
         }
 
-        SectionHeader(
-            stringResource(R.string.settings_maintenance),
-            stringResource(R.string.settings_undo_system_changes_or_return),
-        )
-        ActionRow(
-            title = stringResource(R.string.settings_restore_stock),
-            description = stringResource(R.string.settings_turn_off_and_undo_every),
-        ) {
-            RowAction(
-                stringResource(R.string.settings_restore),
-                onClick = { confirmRestore = true },
-                enabled = !state.working,
-                loading = state.working && helpAction == "restore",
-            )
-        }
         ActionRow(
             title = stringResource(R.string.settings_reset_rp6_dock_doctor),
             description =
@@ -230,56 +210,6 @@ internal fun SettingsPane(
                 danger = true,
                 enabled = !state.working,
                 loading = state.working && helpAction == "reset",
-            )
-        }
-    }
-
-    if (confirmRestore) {
-        SettingsDialog(
-            title = stringResource(R.string.settings_restore_stock_confirm_title),
-            body =
-                stringResource(R.string.settings_this_turns_rp6_dock_doctor),
-            onDismiss = { if (!state.working) confirmRestore = false },
-        ) {
-            SettingsButton(stringResource(R.string.settings_cancel), MaterialTheme.colorScheme.surface, onClick = {
-                confirmRestore =
-                    false
-            })
-            SettingsButton(
-                stringResource(R.string.settings_restore),
-                MaterialTheme.colorScheme.errorContainer,
-                onClick = {
-                    helpAction = "restore"
-                    confirmRestore = false
-                    settingsViewModel.restoreStock()
-                },
-            )
-        }
-    }
-
-    state.restoreReport?.let { report ->
-        val stepDone = stringResource(R.string.settings_restore_step_done)
-        val stepFailed = stringResource(R.string.settings_restore_step_failed)
-        val runAgain = stringResource(R.string.settings_restore_run_again)
-        SettingsDialog(
-            title =
-                if (report.ok) {
-                    stringResource(
-                        R.string.settings_stock_restored,
-                    )
-                } else {
-                    stringResource(R.string.settings_restore_stock_did_not_finish)
-                },
-            body =
-                report.steps.joinToString("\n") { step ->
-                    (if (step.ok) stepDone else stepFailed).format(step.name, step.detail)
-                } + if (report.ok) "" else "\n\n$runAgain",
-            onDismiss = settingsViewModel::dismissRestoreReport,
-        ) {
-            SettingsButton(
-                stringResource(R.string.settings_done),
-                MaterialTheme.colorScheme.surface,
-                onClick = settingsViewModel::dismissRestoreReport,
             )
         }
     }
@@ -302,6 +232,38 @@ internal fun SettingsPane(
                     helpAction = "reset"
                     settingsViewModel.resetProduct { confirmReset = false }
                 },
+            )
+        }
+    }
+}
+
+/**
+ * What a Settings action reports, on whichever tab is showing: the result line, and the steps of a
+ * Turn Off that did not finish. The master switch lives on the Dock tab.
+ */
+@Composable
+internal fun SettingsFeedback(
+    settingsViewModel: SettingsViewModel,
+    snackbar: SnackbarHostState,
+) {
+    val state by settingsViewModel.state.collectAsStateWithLifecycle()
+    ShowOnce(state.result, snackbar, settingsViewModel::resultShown)
+    state.undoReport?.let { report ->
+        val stepDone = stringResource(R.string.settings_restore_step_done)
+        val stepFailed = stringResource(R.string.settings_restore_step_failed)
+        val runAgain = stringResource(R.string.settings_restore_run_again)
+        SettingsDialog(
+            title = stringResource(R.string.settings_turn_off_did_not_finish),
+            body =
+                report.steps.joinToString("\n") { step ->
+                    (if (step.ok) stepDone else stepFailed).format(step.name, step.detail)
+                } + "\n\n$runAgain",
+            onDismiss = settingsViewModel::dismissUndoReport,
+        ) {
+            SettingsButton(
+                stringResource(R.string.settings_done),
+                MaterialTheme.colorScheme.surface,
+                onClick = settingsViewModel::dismissUndoReport,
             )
         }
     }

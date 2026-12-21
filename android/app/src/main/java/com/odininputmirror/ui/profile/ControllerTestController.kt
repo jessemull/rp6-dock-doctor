@@ -1,6 +1,7 @@
 package com.odininputmirror.ui.profile
 
 import com.odininputmirror.domain.model.CaptureResult
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.MappingSlot
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.model.mappingSlots
@@ -25,9 +26,11 @@ import kotlinx.coroutines.yield
 data class TestUiState(
     val open: Boolean = false,
     val controllerName: String = "",
+    /** 1 for Player 1, 2–4 for a Dock Pad. */
+    val player: Int = 1,
     val slots: List<MappingSlot> = emptyList(),
     val lit: Set<SlotIcon> = emptySet(),
-    val blocker: String? = null,
+    val blocker: MappingBlocker? = null,
     /** A one-line result of the last copy/paste, shown under the controls. */
     val message: String? = null,
 )
@@ -55,15 +58,25 @@ class ControllerTestController(
      * Load slots for [controllerName]. Monitor stays off unless [startMonitor] is true (setup screen);
      * tests leave it false and call [resume] explicitly.
      */
-    fun open(controllerName: String, startMonitor: Boolean = false) {
+    fun open(
+        controllerName: String,
+        startMonitor: Boolean = false,
+        player: Int = 1,
+    ) {
         if (_state.value.open) return
         poller?.cancel()
         poller = null
         scope.launch(ioDispatcher) {
-            val traits = devices.targetTraits()
+            val traits = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
             if (traits == null) {
                 withContext(mainDispatcher) {
-                    _state.value = TestUiState(open = true, controllerName = controllerName, blocker = NOT_READABLE)
+                    _state.value =
+                        TestUiState(
+                            open = true,
+                            controllerName = controllerName,
+                            player = player,
+                            blocker = MappingBlocker.BuiltInUnreadable,
+                        )
                 }
                 return@launch
             }
@@ -71,9 +84,9 @@ class ControllerTestController(
             // State and the job are published together on the thread that pause() and close() use,
             // so a pause cannot observe "open" and then miss the job that is about to start.
             withContext(mainDispatcher) {
-                _state.value = TestUiState(open = true, controllerName = controllerName, slots = slots)
+                _state.value = TestUiState(open = true, controllerName = controllerName, player = player, slots = slots)
                 if (startMonitor) {
-                    poller = scope.launch(ioDispatcher) { watch(slots) }
+                    poller = scope.launch(ioDispatcher) { watch(slots, player) }
                 }
             }
         }
@@ -84,17 +97,19 @@ class ControllerTestController(
      * capture can start without the two fighting over the log.
      */
     suspend fun pause() {
-        val job = withContext(mainDispatcher) {
-            poller.also { poller = null }
-        }
+        val job =
+            withContext(mainDispatcher) {
+                poller.also { poller = null }
+            }
         // Cancel, then yield until the watch loop has left. Joining on the same dispatcher the
         // watch uses (a test dispatcher, or a caller already on it) never runs the cancellation.
         job?.cancel()
         while (job != null && job.isActive) {
             yield()
         }
+        val player = _state.value.player
         withContext(ioDispatcher) {
-            process.endMonitor()
+            process.endMonitor(player)
             process.clearCaptures()
         }
         withContext(mainDispatcher) {
@@ -107,10 +122,13 @@ class ControllerTestController(
         val current = _state.value
         if (!current.open || current.slots.isEmpty() || poller?.isActive == true) return
         _state.update { it.copy(blocker = null) }
-        poller = scope.launch(ioDispatcher) { watch(current.slots) }
+        poller = scope.launch(ioDispatcher) { watch(current.slots, current.player) }
     }
 
-    private suspend fun watch(slots: List<MappingSlot>) {
+    private suspend fun watch(
+        slots: List<MappingSlot>,
+        player: Int = _state.value.player,
+    ) {
         val tracker = ForwardedTracker(slots)
         process.clearCaptures()
         var offset = 0L
@@ -119,8 +137,10 @@ class ControllerTestController(
             while (currentCoroutineContext().isActive && _state.value.open) {
                 val now = System.currentTimeMillis()
                 if (now - lastKeepAlive >= KEEP_ALIVE_MS) {
-                    if (!process.beginMonitor()) {
-                        withContext(mainDispatcher) { _state.update { it.copy(blocker = MIRROR_NOT_RUNNING) } }
+                    if (!process.beginMonitor(player)) {
+                        withContext(
+                            mainDispatcher,
+                        ) { _state.update { it.copy(blocker = MappingBlocker.TestNeedsForwarding) } }
                         return
                     }
                     lastKeepAlive = now
@@ -128,14 +148,20 @@ class ControllerTestController(
                 val log = process.readCaptures(offset)
                 offset = log.offset
                 if (log.results.isNotEmpty()) {
-                    log.results.filterIsInstance<CaptureResult.Forwarded>().forEach { tracker.feed(it.type, it.code, it.value) }
+                    log.results.filterIsInstance<CaptureResult.Forwarded>().forEach {
+                        tracker.feed(
+                            it.type,
+                            it.code,
+                            it.value,
+                        )
+                    }
                     val lit = tracker.lit()
                     withContext(mainDispatcher) { _state.update { it.copy(lit = lit) } }
                 }
                 delay(POLL_INTERVAL_MS)
             }
         } finally {
-            process.endMonitor()
+            process.endMonitor(player)
             process.clearCaptures()
         }
     }
@@ -143,12 +169,13 @@ class ControllerTestController(
     fun say(message: String) = _state.update { it.copy(message = message) }
 
     fun close() {
+        val player = _state.value.player
         _state.value = TestUiState()
         val job = poller
         poller = null
         job?.cancel()
         scope.launch(ioDispatcher) {
-            process.endMonitor()
+            process.endMonitor(player)
             process.clearCaptures()
         }
     }
@@ -156,8 +183,5 @@ class ControllerTestController(
     private companion object {
         const val POLL_INTERVAL_MS = 50L
         const val KEEP_ALIVE_MS = 10_000L
-        const val MIRROR_NOT_RUNNING =
-            "Forwarding isn't running, so nothing lights up and controls can't be mapped. Dock with the controller connected."
-        const val NOT_READABLE = "The built-in controller can't be read right now."
     }
 }

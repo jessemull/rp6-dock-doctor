@@ -1,0 +1,4 @@
+rp6dd-restore 1
+setprop	persist.vendor.fan.mode	2
+settings	system	screen_brightness_mode	1
+settings-delete	global	stay_on_while_plugged_in

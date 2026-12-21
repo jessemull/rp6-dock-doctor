@@ -20,7 +20,7 @@ depend on nothing else in the project.
 
 `MainApplication` owns the one `InputMirrorGraph` for the process. The service, the tile and the
 view-model factories take it from there and pass it through constructors; composables never touch
-it. Restore stock, Reset and the daemon lock they share with the supervisor tick are use cases in
+it. Turn Off, Reset and the daemon lock they share with the supervisor tick are use cases in
 `domain/usecase`.
 
 Each rail pane has its own file (`DockPane.kt`, `SettingsPane.kt`, …); Help is split into the
@@ -60,7 +60,13 @@ shipped as an app asset:
    whole system sees the external pad as the internal one.
 3. Unlinks the external controller's `/dev/input` node, which makes Android drop it from the device
    list. The node is recreated on exit. Extra players (P2–P4) each get a virtual Dock Pad uinput
-   device fed from their own `--extra-source`, with their own hide nodes.
+   device fed from their own `--extra-source`, with their own hide nodes. Each Dock Pad has the
+   standard HID gamepad layout and its own binding table (`bindings_2` to `bindings_4` in the
+   config), built the same way as Player 1's: the SDL_GameControllerDB profile, then the user's
+   fixes, resolved against the Dock Pad's codes. A pad whose kernel driver uses the other layout
+   (right stick on `ABS_RX`/`ABS_RY`, triggers on `ABS_Z`/`ABS_RZ`) lands on the Dock Pad's right
+   stick and triggers, with trigger travel rescaled. Test Buttons and Fix work per slot through the
+   `slot-capture` and `slot-monitor` commands.
 4. Writes `pid` and `heartbeat` files the app polls to track liveness.
 
 ## Running without root
@@ -174,6 +180,7 @@ from a newer version as it is, without acting on it.
 | Settings (`SharedPreferences`, `schema_version`) | 2. Ordered migrations run once, on first touch: v1 moves the old favourite and priority list into the four slots and deletes those keys; v2 moves the launch record out to its own file. | Read but never written. The supervisor stops forwarding and starts nothing privileged (no daemon, no extras), and the app shows a dialog whose only action is Reset. |
 | Launch record (`input_mirror_runtime` prefs) | None of its own: written by start and stop only, so checking whether the daemon runs writes no settings. | — |
 | Hidden-state file | Header line, version 1. | Kept as `.future-<time>`, not healed. |
+| Restore plan (`input_mirror.restore`) | Header line, format 1. Rewritten from the baselines whenever they change. | Not replayed. |
 | Extras baselines (`system_extras_baselines.json`) | `"version": 1`. | Kept untouched. Nothing is restored from it, no new baselines are saved over it, and dock writes that would need one are skipped. A notification says so. |
 | Packs | `"version": 1`. | Rejected and reported (see [PACKS.md](PACKS.md)). |
 
@@ -197,10 +204,12 @@ numbers as historical. Re-measure on device if you need a fresh figure.
 - Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots. Match order
   depends on which pick it is:
   - **Controller slots** (`controllerSlotIds`) are the assignment source of truth. An assigned
-    Controller 1 matches stableId only. While that pad is absent, player 1 waits.
+    Controller 1 matches stableId only. While that pad is absent, Players 2–4 run on their own
+    (`--no-primary`), and the daemon restarts with Player 1 when it arrives.
   - An empty Controller 1 with any other slot set auto-picks the first eligible pad that is not
     reserved for Controllers 2–4.
-  - Controllers 2–4 use only the pads assigned to those slots.
+  - Controllers 2–4 use only the pads assigned to those slots. A pad that turns on while the
+    daemon runs joins through the `add-extra` fifo command, without a restart.
   - With every slot empty, a **manual pick** matches its saved stableId when one was recorded,
     otherwise GUID plus name (GUID alone when no name was saved). With no pick, the first other
     controller is used.
@@ -303,8 +312,8 @@ Lint, Detekt and Kover are set once in the convention plugins in `android/build-
   matching `Build.MODEL` (`Retroid Pocket 6`) against each pack's `models` list.
 - Built-in `/dev/input` node has no `EV_FF`; game rumble still reaches the handheld motor via
   Android’s vibrator path. The control-fifo `rumble …` command is a **stub** today (parsed and
-  logged; no `EV_FF` upload yet), so the daemon does not advertise `rumble` and the Rumble section
-  is hidden from Settings.
+  logged; no `EV_FF` upload yet), so the daemon does not advertise `rumble` and the app has no
+  rumble settings.
 - Virtual extras are named **Dock Pad 2/3/4** (vendor `0x2323`, products `0x0003`–`0x0005`,
   i.e. `0x0001 + slot`). The virtual mouse is product `0x0001`; its touch helper is `0x0002`.
 - On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect
@@ -329,8 +338,23 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
 - Read `/proc/bus/input/devices` (and other staged reads) via `PServerShell.read`.
 - Pack hooks (`PrivilegedHookShell`): `am force-stop`, `monkey` launch, `setprop`, `settings put` /
   `settings get` / `settings delete`, `getprop` — only keys allowlisted on the device pack.
+  Force-stop and launch reach only packages the user turned on in Auto-Close, out of the
+  candidates `autoCloseCandidates` offers: launchable apps (one `<queries>` intent entry, no
+  `QUERY_ALL_PACKAGES`) with a bundled pack, or user-installed with a valid package name. System
+  apps without a pack, home-screen apps and this app's own packages are never candidates. Apps
+  without a pack get a generated close-only pack. A launch follows a close only for packages in
+  Reopen After Closing, and only on a real dock or undock.
   Undock restores the captured value, or a sentinel when that read was empty, unset, or failed
   (`setprop` of `""` or the pack's undock value; `settings delete` when a setting had no value).
+- Hooks follow the dock session (docked and the master on, `DockSessionTracker`), not the pad
+  mode, so a dropped pad or a controller switch never runs them. A real dock applies extras, runs
+  the device dock hooks, and closes Auto-Close emulators; turning on while docked or a restarted
+  process applies extras only. A real undock closes emulators, restores extras, and runs the
+  device undock hooks; turning off while docked restores extras only. Outside a session, leftover
+  extras are restored on each tick, retried every minute.
+- Uninstall backstop: while any extra is applied, the app keeps `input_mirror --keeper` running and
+  mirrors the baselines into `input_mirror.restore`. If the app's data disappears, the keeper puts
+  those values back through `execv` (no shell); see [PROTOCOL.md](PROTOCOL.md).
 - Bluetooth bounce: `cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable`.
 - Commands the **daemon** runs as root (fixed strings in `input_mirror.c`, never pack JSON):
   `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `cmd statusbar collapse`
@@ -343,7 +367,7 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
 Unit tests cover the pure logic. The C sources also have host tests in
 `android/app/src/test/native/`. `run.sh` compiles the daemon together with the tests using the host C
 compiler (`cc`, or `$CC`), with AddressSanitizer and UndefinedBehaviorSanitizer, and runs them with
-no device. They cover the combos, capture, mouse mode, config reload, exit cleanup and `--heal`.
+no device. They cover the combos, capture, mouse mode, config reload, exit cleanup, `--heal` and the `--keeper` restore plan.
 They need Linux or WSL (or Docker) for the `linux/input.h` headers.
 
 Unit tests, Android Lint, `scripts/check-input-mirror-sync`, the Docker native daemon tests, and

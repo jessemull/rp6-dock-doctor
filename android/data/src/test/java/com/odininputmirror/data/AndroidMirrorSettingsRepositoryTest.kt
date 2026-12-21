@@ -2,8 +2,8 @@ package com.odininputmirror.data
 
 import com.odininputmirror.data.fixtures.MemorySharedPreferences
 import com.odininputmirror.domain.model.ControllerSlots
+import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.MirrorSettings
-import com.odininputmirror.domain.model.PadMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,7 +32,7 @@ class AndroidMirrorSettingsRepositoryTest {
         assertTrue(prefs.contains(KEY_CONTROLLER_SLOT_IDS))
         assertFalse(prefs.contains(LEGACY_KEY_FAVORITE_EXTERNAL_ID))
         assertFalse(prefs.contains(LEGACY_KEY_PAD_PRIORITY_IDS))
-        assertEquals(2, prefs.getInt(KEY_SCHEMA_VERSION, 0))
+        assertEquals(3, prefs.getInt(KEY_SCHEMA_VERSION, 0))
     }
 
     @Test
@@ -71,7 +71,7 @@ class AndroidMirrorSettingsRepositoryTest {
         val prefs = MemorySharedPreferences()
 
         assertTrue(repo(prefs).isSchemaSupported())
-        assertEquals(2, prefs.getInt(KEY_SCHEMA_VERSION, 0))
+        assertEquals(3, prefs.getInt(KEY_SCHEMA_VERSION, 0))
     }
 
     @Test
@@ -105,7 +105,7 @@ class AndroidMirrorSettingsRepositoryTest {
         repo.resetToDefaults()
 
         assertTrue(repo.isSchemaSupported())
-        assertEquals(2, prefs.getInt(KEY_SCHEMA_VERSION, 0))
+        assertEquals(3, prefs.getInt(KEY_SCHEMA_VERSION, 0))
         repo.setSetupCompleted(true)
         assertTrue(repo.getSettings().setupCompleted)
     }
@@ -187,13 +187,66 @@ class AndroidMirrorSettingsRepositoryTest {
     }
 
     @Test
+    fun schema3TurnsAStoredTvPadOverrideIntoMyControllerAndDropsTheOldKeys() {
+        val prefs = schema2(LEGACY_KEY_AUTO_MIRROR_ENABLED to false, LEGACY_KEY_MANUAL_MODE_OVERRIDE to "TvPad")
+
+        assertEquals(DockController.External, repo(prefs).getSettings().dockController)
+        assertEquals(3, prefs.getInt(KEY_SCHEMA_VERSION, 0))
+        for (key in listOf(
+            LEGACY_KEY_AUTO_MIRROR_ENABLED,
+            LEGACY_KEY_MANUAL_MODE_OVERRIDE,
+            LEGACY_KEY_RUMBLE_ENABLED,
+            LEGACY_KEY_RUMBLE_STRENGTH,
+        )) {
+            assertFalse(key, prefs.contains(key))
+        }
+    }
+
+    @Test
+    fun schema3TurnsAStoredHandheldOverrideIntoTheRetroidsButtons() {
+        val prefs = schema2(LEGACY_KEY_AUTO_MIRROR_ENABLED to true, LEGACY_KEY_MANUAL_MODE_OVERRIDE to "Handheld")
+
+        assertEquals(DockController.BuiltIn, repo(prefs).getSettings().dockController)
+    }
+
+    @Test
+    fun schema3FollowsAutomaticForwardingWithoutAnOverride() {
+        assertEquals(
+            DockController.BuiltIn,
+            repo(schema2(LEGACY_KEY_AUTO_MIRROR_ENABLED to false)).getSettings().dockController,
+        )
+        assertEquals(DockController.External, repo(schema2()).getSettings().dockController)
+    }
+
+    @Test
+    fun theDockControllerChoiceIsSaved() {
+        val prefs = MemorySharedPreferences()
+        repo(prefs).setDockController(DockController.BuiltIn)
+
+        assertEquals(DockController.BuiltIn, repo(prefs).getSettings().dockController)
+    }
+
+    private fun schema2(vararg values: Pair<String, Any>): MemorySharedPreferences {
+        val prefs = MemorySharedPreferences()
+        val edit = prefs.edit().putInt(KEY_SCHEMA_VERSION, 2)
+        edit.putBoolean(LEGACY_KEY_RUMBLE_ENABLED, true).putInt(LEGACY_KEY_RUMBLE_STRENGTH, 60)
+        for ((key, value) in values) {
+            when (value) {
+                is Boolean -> edit.putBoolean(key, value)
+                is String -> edit.putString(key, value)
+            }
+        }
+        edit.apply()
+        return prefs
+    }
+
+    @Test
     fun resetToDefaultsClearsSettingsSlotsAndProfiles() {
         val prefs = MemorySharedPreferences()
         val repo = repo(prefs)
         repo.setSetupCompleted(true)
-        repo.setManualModeOverride(PadMode.Handheld)
+        repo.setDockController(DockController.BuiltIn)
         repo.setControllerSlotIds(listOf("uniq/aa", "", "", ""), listOf("Pad", "", "", ""))
-        repo.setRumbleEnabled(false)
         repo.setHomeAsBackEnabled(true)
         prefs.edit().putString("profile_v1_045e:02e0", "v1").apply()
 

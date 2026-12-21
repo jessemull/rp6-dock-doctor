@@ -18,10 +18,14 @@ import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.supervisor.DockSessionEnd
+import com.odininputmirror.domain.supervisor.DockSessionStart
 import com.odininputmirror.domain.supervisor.MirrorStartAnnouncer
 import com.odininputmirror.domain.supervisor.Supervisor
 import com.odininputmirror.domain.supervisor.SupervisorBootGrace
@@ -65,10 +69,16 @@ class InputMirrorSupervisorService : Service() {
         graph.dockPadHookOrchestrator(
             object : DockPadHookOrchestrator.Callbacks {
                 override fun postNotification(
+                    kind: DockPadHookOrchestrator.NoticeKind,
                     title: String,
                     text: String,
                 ) {
-                    scope.launch { postHookNotification(title, text) }
+                    val id =
+                        when (kind) {
+                            DockPadHookOrchestrator.NoticeKind.PackNotice -> PACK_NOTICE_NOTIFICATION_ID
+                            DockPadHookOrchestrator.NoticeKind.PackProblem -> PACK_PROBLEM_NOTIFICATION_ID
+                        }
+                    scope.launch { postNotice(id, title, text) }
                 }
 
                 override fun requestMirrorStop() = supervisor.stopMirror("hook requested stop")
@@ -272,7 +282,8 @@ class InputMirrorSupervisorService : Service() {
                 is SupervisorWatchdog.Event.Stalled -> {
                     AppLog.w(TAG, "Supervisor tick has not finished for ${event.seconds}s")
                     supervisor.reportStall()
-                    postHookNotification(
+                    postNotice(
+                        STALL_NOTIFICATION_ID,
                         getString(R.string.notification_rp6_dock_doctor_is_stuck),
                         getString(R.string.notification_a_system_call_has_not, event.seconds),
                     )
@@ -284,19 +295,10 @@ class InputMirrorSupervisorService : Service() {
     }
 
     private fun handleSupervisorIntent(intent: Intent?) {
-        val action = intent?.action ?: return
-        scope.launch(Dispatchers.IO) {
-            when (action) {
-                InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD ->
-                    graph.settingsRepository.setManualModeOverride(PadMode.TvPad)
-                InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD ->
-                    graph.settingsRepository.setManualModeOverride(PadMode.Handheld)
-                InputMirrorSupervisorIntents.ACTION_TOGGLE_MODE -> supervisor.requestModeToggle()
-                else -> return@launch
-            }
-            if (loop?.isActive == true) showState(supervisor.state, force = true)
-            MirrorStateStore.wake()
-        }
+        if (intent?.action != InputMirrorSupervisorIntents.ACTION_SET_SESSION_CHOICE) return
+        val choice = InputMirrorSupervisorIntents.sessionChoiceOf(intent) ?: return
+        supervisor.requestSessionChoice(choice)
+        MirrorStateStore.wake()
     }
 
     private inner class Environment : SupervisorEnvironment {
@@ -330,12 +332,30 @@ class InputMirrorSupervisorService : Service() {
             return graph.bindingsFor(key, sourcePath)
         }
 
-        override fun setManualModeOverride(mode: PadMode) = graph.settingsRepository.setManualModeOverride(mode)
+        override fun extraMappingsFor(
+            devices: List<ControllerDevice>,
+            extras: List<ExtraPadSlot>,
+        ): Map<Int, ControllerMapping> =
+            extras
+                .mapNotNull { extra ->
+                    val key = devices.firstOrNull { it.path == extra.source }?.mappingKey ?: return@mapNotNull null
+                    extra.slot to graph.dockPadBindingsFor(key, extra.source)
+                }.toMap()
 
         override fun applyLiveSettings(
             settings: MirrorSettings,
             mapping: ControllerMapping,
-        ) = graph.processRepository.applyLiveSettings(settings, mapping)
+            extraMappings: Map<Int, ControllerMapping>,
+        ) = graph.processRepository.applyLiveSettings(settings, mapping, extraMappings)
+
+        override fun addExtraPads(
+            joined: List<ExtraPadSlot>,
+            all: List<ExtraPadSlot>,
+        ): Boolean {
+            if (!graph.processRepository.addExtraPads(joined)) return false
+            graph.runtimeRepository.saveStartedExtraPads(all)
+            return true
+        }
 
         override fun startMirror(request: MirrorStartRequest) = graph.startMirror(request)
 
@@ -357,40 +377,41 @@ class InputMirrorSupervisorService : Service() {
 
         override fun endDockSession() = graph.bondedGamepadReconnecter.endDockSession()
 
-        override fun onPadModeChanged(
-            previous: PadMode?,
-            current: PadMode,
+        override fun onDockSessionStarted(
+            reason: DockSessionStart,
             settings: MirrorSettings,
-        ) = hooks.onPadModeChanged(previous, current, settings)
+        ) = hooks.onDockSessionStarted(reason, settings)
 
-        override fun onMasterDisabled(settings: MirrorSettings) = hooks.onMasterDisabled(settings)
+        override fun onDockSessionEnded(
+            reason: DockSessionEnd,
+            settings: MirrorSettings,
+        ) = hooks.onDockSessionEnded(reason, settings)
 
         override fun reconcileExtras(
-            mode: PadMode,
+            sessionActive: Boolean,
             nowMs: Long,
-        ) = hooks.reconcile(mode, nowMs)
-
-        override fun setRumble(
-            enabled: Boolean,
-            strength: Int,
-        ) = graph.rumbleBridge.setEnabled(enabled, strength)
+        ) = hooks.reconcile(sessionActive, nowMs)
 
         override fun publish(
             docked: Boolean,
             devices: List<ControllerDevice>,
             mirrorRunning: Boolean,
-            padMode: PadMode,
-            daemonIncompatible: Boolean,
+            supervisor: SupervisorView,
         ) {
+            val previous =
+                MirrorStateStore.snapshot.value
+                    ?.status
+                    ?.supervisor
             MirrorStateStore.publish(
                 devices = devices,
-                status =
-                    graph.getMirrorStatus(
-                        running = mirrorRunning,
-                        docked = docked,
-                        supervisor = SupervisorView(padMode, daemonIncompatible),
-                    ),
+                status = graph.getMirrorStatus(running = mirrorRunning, docked = docked, supervisor = supervisor),
             )
+            // The notification's switch action follows the session, which no state change reports.
+            if (previous?.inDockSession != supervisor.inDockSession ||
+                previous?.sessionChoice != supervisor.sessionChoice
+            ) {
+                showState(this@InputMirrorSupervisorService.supervisor.state, force = false)
+            }
         }
 
         override fun observed(
@@ -479,7 +500,8 @@ class InputMirrorSupervisorService : Service() {
     private fun maskDecisionForLog(decision: String): String =
         Regex("uniq/[^,\\s)\\]]+").replace(decision) { match -> maskStableIdForLog(match.value) }
 
-    private fun postHookNotification(
+    private fun postNotice(
+        id: Int,
         title: String,
         text: String,
     ) {
@@ -492,8 +514,8 @@ class InputMirrorSupervisorService : Service() {
                     .setContentText(text)
                     .setAutoCancel(true)
                     .build()
-            notificationManager.notify(HOOK_NOTIFICATION_ID, notification)
-        }.onFailure { AppLog.w(TAG, "Hook notify failed", it) }
+            notificationManager.notify(id, notification)
+        }.onFailure { AppLog.w(TAG, "Notice $id failed", it) }
     }
 
     /**
@@ -555,45 +577,47 @@ class InputMirrorSupervisorService : Service() {
                 else -> getString(notificationText(state))
             }
 
-        return Notification
-            .Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(contentText)
-            .setSmallIcon(R.drawable.ic_stat_mirror)
-            .setOngoing(true)
-            .setContentIntent(pendingIntent)
-            .addAction(
+        val builder =
+            Notification
+                .Builder(this, NOTIFICATION_CHANNEL_ID)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(contentText)
+                .setSmallIcon(R.drawable.ic_stat_mirror)
+                .setOngoing(true)
+                .setContentIntent(pendingIntent)
+        val playing = if (::supervisor.isInitialized) supervisor.sessionController else null
+        if (playing != null) {
+            val next = playing.other
+            builder.addAction(
                 Notification.Action
                     .Builder(
                         null,
-                        getString(R.string.notif_action_tv_pad),
-                        supervisorActionPendingIntent(InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD, 1),
+                        getString(
+                            if (next == DockController.BuiltIn) {
+                                R.string.notif_action_switch_to_built_in
+                            } else {
+                                R.string.notif_action_switch_to_external
+                            },
+                        ),
+                        PendingIntent.getService(
+                            this,
+                            SESSION_CHOICE_REQUEST_CODE,
+                            InputMirrorSupervisorIntents.sessionChoiceIntent(this, next),
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                        ),
                     ).build(),
-            ).addAction(
-                Notification.Action
-                    .Builder(
-                        null,
-                        getString(R.string.notif_action_handheld),
-                        supervisorActionPendingIntent(InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD, 2),
-                    ).build(),
-            ).build()
+            )
+        }
+        return builder.build()
     }
-
-    private fun supervisorActionPendingIntent(
-        action: String,
-        requestCode: Int,
-    ): PendingIntent =
-        PendingIntent.getService(
-            this,
-            requestCode,
-            InputMirrorSupervisorIntents.supervisorIntent(this, action),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
 
     companion object {
         private const val TAG = "InputMirrorSupervisor"
         private const val NOTIFICATION_ID = 1001
-        private const val HOOK_NOTIFICATION_ID = 1002
+        private const val PACK_NOTICE_NOTIFICATION_ID = 1002
+        private const val PACK_PROBLEM_NOTIFICATION_ID = 1003
+        private const val STALL_NOTIFICATION_ID = 1004
+        private const val SESSION_CHOICE_REQUEST_CODE = 1
         const val NOTIFICATION_CHANNEL_ID = "input_mirror_supervisor"
 
         // Quiet period after the last controller event before the supervisor decides.

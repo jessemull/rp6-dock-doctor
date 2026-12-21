@@ -85,6 +85,8 @@ fun ControllersScreen(
     embedded: Boolean = false,
     /** When false, skip the Controllers section header (wizard already explains the step). */
     showHeader: Boolean = true,
+    /** Opens Test Buttons for a player (1–4); null hides the button. */
+    onTestButtons: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (onClose != null) {
@@ -238,6 +240,7 @@ fun ControllersScreen(
                                 viewModel.move(row.index, 1)
                             }
                         },
+                        onTestButtons = onTestButtons?.let { open -> { open(row.index + 1) } },
                     )
                 }
             }
@@ -273,6 +276,7 @@ private fun ControllerSlotCard(
     onSelectDevice: (ControllerDevice?) -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
+    onTestButtons: (() -> Unit)? = null,
 ) {
     val empty = row.stableId.isBlank()
     val shape = RoundedCornerShape(14.dp)
@@ -533,6 +537,24 @@ private fun ControllerSlotCard(
                 interaction = downInteraction,
                 onClick = onMoveDown,
             )
+        }
+        if (!empty && onTestButtons != null) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val hint =
+                    if (row.connected) R.string.controllers_test_buttons_hint else R.string.controllers_test_buttons_off
+                Text(
+                    stringResource(hint),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                RowAction(
+                    label = stringResource(R.string.controllers_test_buttons),
+                    onClick = onTestButtons,
+                    enabled = row.connected && !busy,
+                )
+            }
         }
     }
 }

@@ -7,7 +7,7 @@ Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL
 - Auto swap when an external display connects / disconnects
 - Quick switch between the built-in and external controller while docked (notification, Quick Settings tile, and Dock tab)
 - Players 1–4 (P1 forwarded to the built-in pad; P2–P4 as stable virtual pads)
-- Rumble on the daemon control fifo is a stub (parsed and logged; no `EV_FF` upload). The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
+- Rumble is not forwarded to external controllers yet. The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
 - Allowlisted emulator close hooks and optional Retroid system extras
 - Data packs for devices / emulators (device and emulator lists live in JSON packs)
 
@@ -24,13 +24,14 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 - Swaps pads when an external display connects or disconnects. The mode can also be switched by hand from the notification, a Quick Settings tile, and the Dock tab.
 - Controllers 1–4 slots, with Players 2–4 created as virtual pads by the daemon (`multi_pad.c`). Upstream forwards one pad through a favorite or manual pick.
 - Same-name pads are told apart by their stable IDs.
+- Test Buttons on every controller, with SDL_GameControllerDB profiles and button fixes applied to all four players.
 - Allowlisted emulator restart hooks and Retroid system extras, defined in versioned JSON device and emulator packs.
-- A rail UI with a first-run setup wizard, a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
+- A rail UI with a first-run setup wizard (device check, one play-with question, controllers, Add to Quick Settings), a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
 - Bluetooth recovery: when an assigned pad drops while docked, the app can bounce the adapter, at most three times per boot.
 
 **Safety and recovery**
 
-- Restore stock in Settings turns the app off and undoes every system change, with a report of each step. Reset runs it first. Recovery steps are in [docs/RECOVERY.md](docs/RECOVERY.md).
+- Two ways out: Turn Off on the Dock tab stops forwarding and undoes every system change without closing any app, and Reset Everything in Settings does the same, then erases settings. Recovery steps are in [docs/RECOVERY.md](docs/RECOVERY.md).
 - After a crash or an app update, the app reconciles: the supervisor restarts on `MY_PACKAGE_REPLACED`, extras left applied are restored on the next start, and an interrupted Bluetooth bounce turns the adapter back on.
 - Every privileged call has a time limit, and a watchdog posts a notification when the supervisor stalls. Upstream's daemon has an owner watchdog, but the app side has neither.
 - Hidden-node durability: the hidden-state file is written atomically with a version header. Corrupt or newer files are kept aside, not removed. Restores apply the recorded owner, mode and SELinux label, and a node that did not settle stays in the heal set.
@@ -66,7 +67,7 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 
 ## Bluetooth reconnect (important)
 
-While docked with automatic forwarding on, if a Controllers-assigned pad that was connected earlier in this dock session drops, and **no** assigned pad is still connected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). A pad that is simply switched off and never connected this session does not cause a bounce. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most three bounces per boot, at least 45 seconds apart. If the app is stopped between disabling and re-enabling the adapter, it turns Bluetooth back on the next time it starts. Turn off the master switch or automatic forwarding to disable this.
+While docked and playing with your controller (not the Retroid's buttons), if a Controllers-assigned pad that was connected earlier in this dock session drops, and **no** assigned pad is still connected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). A pad that is simply switched off and never connected this session does not cause a bounce. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most three bounces per boot, at least 45 seconds apart. If the app is stopped between disabling and re-enabling the adapter, it turns Bluetooth back on the next time it starts. Turn off the master switch, or play with the Retroid's buttons, to disable this.
 
 ## What runs as root (PServer)
 
@@ -75,7 +76,7 @@ Through Retroid’s `PServerBinder` the app can:
 - Start and stop the native controller-forwarding daemon (`input_mirror`)
 - Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
 - Read `/proc/bus/input/devices` (and other staged reads)
-- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches for opted-in emulator packages (`get` / `delete` capture and restore values on undock)
+- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches (`get` / `delete` capture and restore values on undock). Force-stop and launch only reach apps you turned on in Auto-Close: a bundled emulator pack's app, or any other user-installed app with a launcher icon. System apps without a pack, the home screen and this app are never offered. An app is launched again only if you also turned on Reopen After Closing for it
 - Bounce the Bluetooth adapter as described above
 
 The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.

@@ -31,4 +31,12 @@ int emit_event(int fd, unsigned short type, unsigned short code, int value);
  */
 int write_event_tolerant(int fd, const struct input_event *event);
 
+struct axis_range;
+
+/**
+ * Record every absolute axis `fd` declares into `out` (indexed by ABS code), with its travel and
+ * resting value. Axes it does not declare are left as they were.
+ */
+void query_axis_ranges(int fd, struct axis_range *out);
+
 #endif  // EVDEV_H

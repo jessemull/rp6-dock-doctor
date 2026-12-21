@@ -11,7 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
-import com.odininputmirror.domain.usecase.RestoreStock
+import com.odininputmirror.domain.usecase.UndoSystemChanges
 
 /**
  * Host-initiated reconnect for pads this app already knows.
@@ -40,7 +40,7 @@ class BondedGamepadReconnecter(
     // Allowlisted MACs seen connected since the dock session began. Worker thread only.
     private val seenThisSession = mutableSetOf<String>()
 
-    // Also written by Restore stock on another thread; only throttles a retry.
+    // Also written by Turn Off on another thread; only throttles a retry.
     @Volatile
     private var lastPendingEnableMs = 0L
     private var loggedConnectPermission = false
@@ -206,12 +206,12 @@ class BondedGamepadReconnecter(
     }
 
     /**
-     * For Restore stock: finish an interrupted bounce now, ignoring the retry throttle, and wait for
+     * For Turn Off: finish an interrupted bounce now, ignoring the retry throttle, and wait for
      * the adapter. BLOCKS for up to [PENDING_ENABLE_WAIT_MS].
      */
-    fun completePendingEnable(): RestoreStock.BluetoothOutcome {
-        if (!prefs.getBoolean(KEY_PENDING_ENABLE, false)) return RestoreStock.BluetoothOutcome.NothingPending
-        val adapter = adapterOrNull() ?: return RestoreStock.BluetoothOutcome.StillOff
+    fun completePendingEnable(): UndoSystemChanges.BluetoothOutcome {
+        if (!prefs.getBoolean(KEY_PENDING_ENABLE, false)) return UndoSystemChanges.BluetoothOutcome.NothingPending
+        val adapter = adapterOrNull() ?: return UndoSystemChanges.BluetoothOutcome.StillOff
         if (!adapter.isEnabled) {
             lastPendingEnableMs = SystemClock.elapsedRealtime()
             shell.exec("cmd bluetooth_manager enable")
@@ -220,9 +220,9 @@ class BondedGamepadReconnecter(
                 Thread.sleep(PENDING_ENABLE_POLL_MS)
             }
         }
-        if (!adapter.isEnabled) return RestoreStock.BluetoothOutcome.StillOff
+        if (!adapter.isEnabled) return UndoSystemChanges.BluetoothOutcome.StillOff
         prefs.edit().remove(KEY_PENDING_ENABLE).commit()
-        return RestoreStock.BluetoothOutcome.Enabled
+        return UndoSystemChanges.BluetoothOutcome.Enabled
     }
 
     /** The persisted bounce state as one line, for the diagnostics report. No addresses. */

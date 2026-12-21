@@ -52,7 +52,8 @@ class PackLoader internal constructor(
             ?: null.also { report("no device pack names model \"$model\"; device hooks and extras are off") }
     }
 
-    fun loadEmulatorPacks(): List<EmulatorPack> = loadAll(EMULATORS_DIR, ::parseEmulatorPack)
+    /** One entry per package ID: a pack naming several IDs (store and sideload builds) yields several. */
+    fun loadEmulatorPacks(): List<EmulatorPack> = loadAll(EMULATORS_DIR, ::parseEmulatorPacks).flatten()
 
     /** Every rejection reported so far in this process, oldest first. */
     fun problems(): List<String> = synchronized(reported) { reported.toList() }
@@ -128,36 +129,53 @@ internal fun parseDevicePack(json: JSONObject): DevicePack {
             .mapObjects(::parseSettingsPermit)
             .toSet()
 
+    val permittedSetprops =
+        json
+            .optJSONArray("permittedSetprops")
+            .orEmptyJsonArray()
+            .toStringList()
+            .toSet()
+    val systemExtras = json.optJSONArray("systemExtras").orEmptyJsonArray().mapObjects(::parseSystemExtra)
+    systemExtras.forEach { extra ->
+        val prop = extra.requiresPresentProp ?: return@forEach
+        require(prop in permittedSetprops) { "extra ${extra.id} requires a property not in permittedSetprops" }
+    }
+
     return DevicePack(
         id = json.getString("id"),
         displayName = json.optString("displayName", json.getString("id")),
         models = models,
-        permittedSetprops =
-            json
-                .optJSONArray("permittedSetprops")
-                .orEmptyJsonArray()
-                .toStringList()
-                .toSet(),
+        permittedSetprops = permittedSetprops,
         permittedSettings = settingsPermits,
-        systemExtras = json.optJSONArray("systemExtras").orEmptyJsonArray().mapObjects(::parseSystemExtra),
+        systemExtras = systemExtras,
         dockHooks = json.optJSONArray("dockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
         undockHooks = json.optJSONArray("undockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
     )
 }
 
-internal fun parseEmulatorPack(json: JSONObject): EmulatorPack {
+internal fun parseEmulatorPacks(json: JSONObject): List<EmulatorPack> {
     requireVersion(json)
-    return EmulatorPack(
+    val packageNames =
+        json.optJSONArray("packageNames")?.toStringList()
+            ?: listOf(json.getString("packageName").also { require(it.isNotBlank()) { "a blank packageName" } })
+    require(packageNames.isNotEmpty()) { "no packageNames" }
+    return packageNames.distinct().map { packageName -> parseEmulatorPack(json, packageName) }
+}
+
+private fun parseEmulatorPack(
+    json: JSONObject,
+    packageName: String,
+): EmulatorPack =
+    EmulatorPack(
         id = json.getString("id"),
         displayName = json.optString("displayName", json.getString("id")),
-        packageName = json.getString("packageName"),
+        packageName = packageName,
         platforms = json.optString("platforms", "").ifBlank { "Multi-system" },
         restartOnDock = json.optBoolean("restartOnDock", false),
         restartOnUndock = json.optBoolean("restartOnUndock", false),
         dockHooks = json.optJSONArray("dockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
         undockHooks = json.optJSONArray("undockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
     )
-}
 
 private fun parseSettingsPermit(json: JSONObject): SettingsPermit {
     val namespace = json.getString("namespace")
@@ -173,6 +191,8 @@ private fun parseSystemExtra(json: JSONObject): SystemExtraPack =
         description = json.optString("description", ""),
         dockActions = json.optJSONArray("dockActions").orEmptyJsonArray().mapObjects(::parseHookAction),
         undockActions = json.optJSONArray("undockActions").orEmptyJsonArray().mapObjects(::parseHookAction),
+        advanced = json.optBoolean("advanced", false),
+        requiresPresentProp = json.optString("requiresPresentProp").ifBlank { null },
     )
 
 private fun parseHookAction(json: JSONObject): HookAction {

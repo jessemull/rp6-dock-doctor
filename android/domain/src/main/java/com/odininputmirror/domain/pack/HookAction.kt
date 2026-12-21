@@ -25,6 +25,10 @@ data class SystemExtraPack(
     val description: String,
     val dockActions: List<HookAction>,
     val undockActions: List<HookAction>,
+    // Shown under Settings > Advanced instead of the Extras tab: for settings most people never need.
+    val advanced: Boolean = false,
+    // Hidden, and never applied, when this property is unset on the firmware.
+    val requiresPresentProp: String? = null,
 )
 
 /**

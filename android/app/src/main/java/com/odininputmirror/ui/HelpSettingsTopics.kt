@@ -15,88 +15,18 @@ internal fun DockSettingsTopic() {
     )
     HelpSetting(
         stringResource(R.string.dock_dock_status),
-        stringResource(R.string.help_settings_display_shows_docked_or_undocked),
-    )
-    HelpBadgeGroup(
-        stringResource(R.string.dock_display),
-        listOf(
-            HelpBadge(
-                stringResource(R.string.dock_docked),
-                StatusTone.Good,
-                stringResource(R.string.help_status_docked),
-            ),
-            HelpBadge(
-                stringResource(R.string.dock_undocked),
-                StatusTone.Bad,
-                stringResource(R.string.help_status_undocked),
-            ),
-        ),
-    )
-    HelpBadgeGroup(
-        stringResource(R.string.dock_forwarding),
-        listOf(
-            HelpBadge(
-                stringResource(R.string.dock_on),
-                StatusTone.Good,
-                stringResource(R.string.help_status_forwarding_on),
-            ),
-            HelpBadge(
-                stringResource(R.string.dock_starting),
-                StatusTone.Busy,
-                stringResource(R.string.help_status_starting),
-            ),
-            HelpBadge(
-                stringResource(R.string.dock_scanning),
-                StatusTone.Busy,
-                stringResource(R.string.help_status_scanning),
-            ),
-            HelpBadge(
-                stringResource(R.string.dock_standby),
-                StatusTone.Off,
-                stringResource(R.string.help_status_standby),
-            ),
-            HelpBadge(
-                stringResource(R.string.dock_off),
-                StatusTone.Bad,
-                stringResource(R.string.help_status_forwarding_off),
-            ),
-        ),
-    )
-    HelpBadgeGroup(
-        stringResource(R.string.app_rail_controllers),
-        listOf(
-            HelpBadge(
-                stringResource(R.string.dock_controller_connected),
-                StatusTone.Good,
-                stringResource(R.string.help_status_controller_connected),
-            ),
-            HelpBadge(
-                stringResource(R.string.dock_connecting),
-                StatusTone.Busy,
-                stringResource(R.string.help_status_connecting),
-            ),
-            HelpBadge(
-                stringResource(R.string.dock_no_external_controller_detected),
-                StatusTone.Wait,
-                stringResource(R.string.help_status_no_external),
-            ),
-            HelpBadge(
-                stringResource(R.string.dock_no_built_in_controller_detected),
-                StatusTone.Bad,
-                stringResource(R.string.help_status_no_built_in),
-            ),
-        ),
+        stringResource(R.string.help_settings_dock_status_line),
     )
     HelpSetting(
         stringResource(R.string.dock_enable_rp6_dock_doctor),
         stringResource(R.string.help_settings_turns_the_whole_app_on),
     )
     HelpSetting(
-        stringResource(R.string.dock_automatic_forwarding),
+        stringResource(R.string.dock_when_docked_play_with),
         stringResource(R.string.help_settings_when_this_is_on_docking),
     )
     HelpSetting(
-        stringResource(R.string.dock_tv_controller_mode),
+        stringResource(R.string.dock_back_to_my_setting),
         stringResource(R.string.help_settings_on_uses_the_external_pad),
     )
 }
@@ -115,6 +45,10 @@ internal fun ControllersTopic() {
     HelpSetting(
         stringResource(R.string.help_settings_controllers_2_3_and_4),
         stringResource(R.string.help_settings_each_filled_slot_becomes_a),
+    )
+    HelpSetting(
+        stringResource(R.string.controllers_test_buttons),
+        stringResource(R.string.help_settings_opens_mapping_for_the_assigned),
     )
     HelpSetting(
         stringResource(R.string.help_settings_empty_slots),
@@ -149,10 +83,6 @@ internal fun ExtrasTopic() {
         stringResource(R.string.help_settings_turns_the_extras_below_on),
     )
     HelpSetting(
-        stringResource(R.string.extras_gamepad_takeover),
-        stringResource(R.string.help_settings_lets_the_docked_tv_path),
-    )
-    HelpSetting(
         stringResource(R.string.extras_landscape_mode),
         stringResource(R.string.help_settings_locks_the_display_to_landscape),
     )
@@ -173,12 +103,12 @@ internal fun EmulatorsTopic() {
         stringResource(R.string.help_settings_turn_on_an_emulator_if),
     )
     HelpSetting(
-        stringResource(R.string.help_settings_on_connect),
-        stringResource(R.string.help_settings_milliseconds_to_wait_after_the),
+        stringResource(R.string.emulators_other_apps),
+        stringResource(R.string.help_settings_auto_close_other_apps),
     )
     HelpSetting(
-        stringResource(R.string.help_settings_on_disconnect),
-        stringResource(R.string.help_settings_disconnect_debounce),
+        stringResource(R.string.help_settings_reopen_after_closing),
+        stringResource(R.string.help_settings_reopen_after_closing_body),
     )
 }
 
@@ -186,16 +116,24 @@ internal fun EmulatorsTopic() {
 internal fun SettingsTopic() {
     HelpBody(stringResource(R.string.help_settings_these_live_on_the_settings))
     HelpSetting(
-        stringResource(R.string.settings_map_controls),
-        stringResource(R.string.help_settings_opens_mapping_for_the_assigned),
+        stringResource(R.string.settings_status_notification),
+        stringResource(R.string.help_settings_allows_the_status_notification_the),
+    )
+    HelpSetting(
+        stringResource(R.string.help_settings_on_connect),
+        stringResource(R.string.help_settings_milliseconds_to_wait_after_the),
+    )
+    HelpSetting(
+        stringResource(R.string.help_settings_on_disconnect),
+        stringResource(R.string.help_settings_disconnect_debounce),
+    )
+    HelpSetting(
+        stringResource(R.string.extras_gamepad_takeover),
+        stringResource(R.string.help_settings_lets_the_docked_tv_path),
     )
     HelpSetting(
         stringResource(R.string.settings_built_in_controller),
         stringResource(R.string.help_settings_chooses_which_controller_is_the),
-    )
-    HelpSetting(
-        stringResource(R.string.settings_status_notification),
-        stringResource(R.string.help_settings_allows_the_status_notification_the),
     )
     HelpSetting(
         stringResource(R.string.settings_share_diagnostics),
@@ -208,10 +146,6 @@ internal fun SettingsTopic() {
     HelpSetting(
         stringResource(R.string.settings_clear_logs),
         stringResource(R.string.help_settings_empties_the_log_clear_it),
-    )
-    HelpSetting(
-        stringResource(R.string.settings_restore_stock),
-        stringResource(R.string.help_settings_turns_rp6_dock_doctor_off),
     )
     HelpSetting(
         stringResource(R.string.settings_reset_rp6_dock_doctor),

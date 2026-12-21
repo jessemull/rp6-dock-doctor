@@ -1,13 +1,11 @@
 package com.odininputmirror.ui
 
 import android.content.Context
-import com.odininputmirror.data.pack.RumbleBridge
 import com.odininputmirror.domain.model.MirrorSettings
-import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
-import com.odininputmirror.domain.usecase.RestoreStock
+import com.odininputmirror.domain.usecase.UndoSystemChanges
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -56,7 +54,10 @@ class SettingsViewModelTest {
             settings.resetToDefaults()
             PrivilegedResult.Ok(Unit)
         },
-        onRestore: () -> RestoreStock.Report = { RestoreStock.Report(emptyList()) },
+        onTurnOff: () -> UndoSystemChanges.Report = {
+            settings.setMasterEnabled(false)
+            UndoSystemChanges.Report(emptyList())
+        },
     ): Pair<SettingsViewModel, AtomicInteger> {
         val wakeCount = AtomicInteger(0)
         val vm =
@@ -69,10 +70,9 @@ class SettingsViewModelTest {
                         clearLogs = onClear,
                         wakeSupervisor = { wakeCount.incrementAndGet() },
                         resetProduct = onReset,
-                        restoreStock = onRestore,
+                        turnOff = onTurnOff,
                         loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
                         diagnosticsCacheDir = cacheDir,
-                        testRumble = { RumbleBridge.Result.NotRunning },
                         ioDispatcher = dispatcher,
                     ),
             )
@@ -111,7 +111,7 @@ class SettingsViewModelTest {
     @Test
     fun resetProductRestoresDefaultsAndReportsSuccess() =
         runTest(dispatcher) {
-            settings.state = settings.state.copy(setupCompleted = true, rumbleEnabled = false)
+            settings.state = settings.state.copy(setupCompleted = true, homeAsBack = true)
             val (vm, wakes) = viewModel()
             advanceUntilIdle()
 
@@ -120,10 +120,38 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertTrue(dialogClosed)
-            assertTrue(settings.state.rumbleEnabled)
+            assertFalse(settings.state.homeAsBack)
             assertEquals(1, wakes.get())
             assertEquals("RP6 Dock Doctor was reset. Forwarding is off until you turn it on.", vm.state.value.result)
             assertFalse(vm.state.value.resultIsError)
+        }
+
+    @Test
+    fun setupAfterAResetEndsWithRp6DockDoctorOn() =
+        runTest(dispatcher) {
+            settings.state = settings.state.copy(setupCompleted = true, masterEnabled = true)
+            // As the real reset does: defaults, but off until the user turns it on.
+            val (vm, wakes) =
+                viewModel(onReset = {
+                    settings.state = MirrorSettings(masterEnabled = false)
+                    PrivilegedResult.Ok(Unit)
+                })
+            advanceUntilIdle()
+
+            vm.resetProduct {}
+            advanceUntilIdle()
+            assertFalse(settings.state.masterEnabled)
+            assertFalse(settings.state.setupCompleted)
+
+            var saved = false
+            vm.finishSetup { saved = true }
+            advanceUntilIdle()
+
+            assertTrue(saved)
+            assertTrue(settings.state.setupCompleted)
+            assertTrue(settings.state.masterEnabled)
+            assertTrue(vm.state.value.dockPad.masterEnabled)
+            assertEquals(2, wakes.get())
         }
 
     @Test
@@ -150,31 +178,79 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun restoreStockPublishesTheStepReportUntilDismissed() =
+    fun turningOffRunsTheUndoAndReportsSuccessWithoutSteps() =
+        runTest(dispatcher) {
+            var undos = 0
+            val (vm, wakes) =
+                viewModel(onTurnOff = {
+                    undos++
+                    settings.setMasterEnabled(false)
+                    UndoSystemChanges.Report(emptyList())
+                })
+            advanceUntilIdle()
+
+            vm.setMasterEnabled(false)
+            advanceUntilIdle()
+
+            assertEquals(1, undos)
+            assertFalse(vm.state.value.dockPad.masterEnabled)
+            assertNull(vm.state.value.undoReport)
+            assertEquals(1, wakes.get())
+            assertEquals("RP6 Dock Doctor is off. Everything it changed is back.", vm.state.value.result)
+        }
+
+    @Test
+    fun turningOnOnlySavesTheSwitch() =
+        runTest(dispatcher) {
+            var undos = 0
+            settings.setMasterEnabled(false)
+            val (vm, _) =
+                viewModel(onTurnOff = {
+                    undos++
+                    UndoSystemChanges.Report(emptyList())
+                })
+            advanceUntilIdle()
+
+            vm.setMasterEnabled(true)
+            advanceUntilIdle()
+
+            assertEquals(0, undos)
+            assertTrue(settings.state.masterEnabled)
+        }
+
+    @Test
+    fun aTurnOffThatDidNotFinishPublishesTheStepReportUntilDismissed() =
         runTest(dispatcher) {
             val failed =
-                RestoreStock.Report(
+                UndoSystemChanges.Report(
                     listOf(
-                        RestoreStock.Step("Stop forwarding", ok = true, detail = "No forwarding process is running."),
-                        RestoreStock.Step(
+                        UndoSystemChanges.Step(
+                            "Stop forwarding",
+                            ok = true,
+                            detail = "No forwarding process is running.",
+                        ),
+                        UndoSystemChanges.Step(
                             "Hidden controllers",
                             ok = false,
                             detail = "Some controller nodes are still hidden.",
                         ),
                     ),
                 )
-            val (vm, wakes) = viewModel(onRestore = { failed })
+            val (vm, wakes) = viewModel(onTurnOff = { failed })
             advanceUntilIdle()
 
-            vm.restoreStock()
+            vm.setMasterEnabled(false)
             advanceUntilIdle()
 
-            assertEquals(failed, vm.state.value.restoreReport)
+            assertEquals(failed, vm.state.value.undoReport)
             assertEquals(1, wakes.get())
-            assertEquals("Restore stock did not finish. See the steps.", vm.state.value.result)
+            assertEquals(
+                "RP6 Dock Doctor is off, but something could not be undone. See the steps.",
+                vm.state.value.result,
+            )
 
-            vm.dismissRestoreReport()
-            assertNull(vm.state.value.restoreReport)
+            vm.dismissUndoReport()
+            assertNull(vm.state.value.undoReport)
         }
 
     @Test
@@ -226,7 +302,7 @@ class SettingsViewModelTest {
 
         override fun setVirtualMouseEnabled(enabled: Boolean) = Unit
 
-        override fun setAutoMirrorEnabled(enabled: Boolean) = Unit
+        override fun setDockController(choice: com.odininputmirror.domain.model.DockController) = Unit
 
         override fun setManualInternalController(guid: String?) = Unit
 
@@ -243,19 +319,17 @@ class SettingsViewModelTest {
 
         override fun setDisconnectDebounceMs(ms: Long) = Unit
 
-        override fun setRumbleEnabled(enabled: Boolean) = Unit
-
-        override fun setRumbleStrength(strength: Int) = Unit
-
         override fun setHookPackageNames(packages: List<String>) = Unit
+
+        override fun setRelaunchPackageNames(packages: List<String>) = Unit
 
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
 
         override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
 
-        override fun setSetupCompleted(completed: Boolean) = Unit
-
-        override fun setManualModeOverride(mode: PadMode?) = Unit
+        override fun setSetupCompleted(completed: Boolean) {
+            state = state.copy(setupCompleted = completed)
+        }
 
         override fun resetToDefaults() {
             state = MirrorSettings()

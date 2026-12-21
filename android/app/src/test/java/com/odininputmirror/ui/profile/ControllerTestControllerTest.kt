@@ -210,12 +210,12 @@ class ControllerTestControllerTest {
             log.addAll(results)
         }
 
-        override fun beginMonitor(): Boolean {
+        override fun beginMonitor(player: Int): Boolean {
             calls += "beginMonitor"
             return monitorAccepted
         }
 
-        override fun endMonitor(): Boolean {
+        override fun endMonitor(player: Int): Boolean {
             calls += "endMonitor"
             return true
         }
@@ -230,9 +230,12 @@ class ControllerTestControllerTest {
             log.clear()
         }
 
-        override fun beginCapture(kind: CaptureKind) = false
+        override fun beginCapture(
+            kind: CaptureKind,
+            player: Int,
+        ) = false
 
-        override fun endCapture() = true
+        override fun endCapture(player: Int) = true
 
         override fun start(request: MirrorStartRequest) = Unit
 
@@ -247,16 +250,10 @@ class ControllerTestControllerTest {
         override fun applyLiveSettings(
             settings: MirrorSettings,
             mapping: ControllerMapping,
+            extraMappings: Map<Int, ControllerMapping>,
         ) = true
 
         override fun appliedConfigGeneration(): Long? = 0L
-
-        override fun sendRumble(
-            slot: Int,
-            strong: Int,
-            weak: Int,
-            durationMs: Int,
-        ) = true
     }
 
     private companion object {

@@ -10,7 +10,7 @@ import com.odininputmirror.domain.model.PrivilegedServiceStatus
  * Every step runs even after an earlier one fails, so one stuck step does not leave the rest
  * applied. Only a missing privileged service stops it early, because no step can work without it.
  */
-class RestoreStock(
+class UndoSystemChanges(
     private val serviceStatus: () -> PrivilegedServiceStatus,
     private val stopDaemon: () -> Boolean,
     private val healHiddenNodes: () -> Boolean,
@@ -122,7 +122,7 @@ class RestoreStock(
         runCatching(action).fold(
             onSuccess = describe,
             onFailure = { failure ->
-                warn("Restore stock step failed: $name", failure)
+                warn("Undo step failed: $name", failure)
                 Step(name, ok = false, detail = FAILED_DETAIL)
             },
         )

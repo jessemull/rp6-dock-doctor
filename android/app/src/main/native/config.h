@@ -18,6 +18,10 @@
 // malformed config can never walk us off the end of the table.
 #define MAX_BINDINGS 64
 
+// Players 2–4 each carry their own table (`bindings_2` … `bindings_4`).
+#define CONFIG_EXTRA_TABLES 3
+#define CONFIG_FIRST_EXTRA_SLOT 2
+
 /*
  * What one end of a binding refers to.
  *
@@ -51,11 +55,16 @@ struct config {
 
     struct binding bindings[MAX_BINDINGS];
     int binding_count;
+
+    // Index slot - CONFIG_FIRST_EXTRA_SLOT.
+    struct binding extra_bindings[CONFIG_EXTRA_TABLES][MAX_BINDINGS];
+    int extra_binding_count[CONFIG_EXTRA_TABLES];
 };
 
 /**
  * Read and parse the config, leaving `out` untouched unless the whole document is good. Omitted
- * booleans fall back to `current`; an omitted or empty `bindings` array clears the table. `generation`
+ * booleans fall back to `current`; an omitted or empty `bindings` array clears the table, and the same goes
+ * for each player's `bindings_N`. `generation`
  * is mandatory: it is what makes a half-written or foreign file fail
  * loudly here rather than be adopted as a set of defaults. Returns 0 on success.
  */

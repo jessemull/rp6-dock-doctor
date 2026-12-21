@@ -22,14 +22,13 @@ import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.HookEventLog
-import com.odininputmirror.data.pack.RumbleBridge
+import com.odininputmirror.data.pack.autoCloseApps
 import com.odininputmirror.data.pack.buildSlotSummary
-import com.odininputmirror.data.pack.installedEmulatorPacks
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.pack.SystemExtraPack
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
-import com.odininputmirror.domain.usecase.RestoreStock
+import com.odininputmirror.domain.usecase.UndoSystemChanges
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -53,9 +52,8 @@ data class DockPadSettingsUiState(
     val systemExtras: List<SystemExtraPack> = emptyList(),
     val connectDebounceMs: Long = 300L,
     val disconnectDebounceMs: Long = 750L,
-    val rumbleEnabled: Boolean = true,
-    val rumbleStrength: Int = 100,
     val hookPackageNames: Set<String> = emptySet(),
+    val relaunchPackageNames: Set<String> = emptySet(),
     val installedEmulators: List<EmulatorHookRow> = emptyList(),
     val padMode: PadMode? = null,
     val slotSummary: List<String> = emptyList(),
@@ -67,6 +65,7 @@ data class EmulatorHookRow(
     val displayName: String,
     val packageName: String,
     val platforms: String,
+    val suggested: Boolean = true,
 )
 
 data class SettingsUiState(
@@ -76,8 +75,8 @@ data class SettingsUiState(
     val result: String? = null,
     val resultIsError: Boolean = false,
     val dockPad: DockPadSettingsUiState = DockPadSettingsUiState(),
-    // The steps of the last Restore stock, shown until dismissed.
-    val restoreReport: RestoreStock.Report? = null,
+    // The steps of a Turn Off that did not finish, shown until dismissed.
+    val undoReport: UndoSystemChanges.Report? = null,
 )
 
 /** What [SettingsViewModel] needs from the graph, as plain functions so a test can supply each one. */
@@ -89,8 +88,7 @@ class SettingsDependencies(
     val loadDockPad: suspend () -> DockPadSettingsUiState,
     val diagnosticsCacheDir: File,
     val resetProduct: () -> PrivilegedResult<Unit>,
-    val restoreStock: () -> RestoreStock.Report,
-    val testRumble: (strengthPercent: Int) -> RumbleBridge.Result,
+    val turnOff: () -> UndoSystemChanges.Report,
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
@@ -113,8 +111,7 @@ class SettingsDependencies(
             loadDockPad = { loadDockPad(appContext, graph) },
             diagnosticsCacheDir = File(appContext.cacheDir, CACHE_FOLDER),
             resetProduct = { graph.resetProduct() },
-            restoreStock = { graph.restoreStock() },
-            testRumble = { graph.rumbleBridge.triggerTestRumble(strengthPercent = it) },
+            turnOff = { graph.turnOff() },
         )
 
         // Must match res/xml/diagnostics_paths.xml.
@@ -126,19 +123,26 @@ class SettingsDependencies(
         ): DockPadSettingsUiState {
             val settings = graph.settingsRepository.getSettings()
             val devicePack = graph.packLoader.loadDevicePack()
-            val installed = installedEmulatorPacks(appContext.packageManager, graph.packLoader)
+            val installed = autoCloseApps(appContext.packageManager, graph.packLoader, appContext.packageName)
             val snapshot = MirrorStateStore.snapshot.value
             return DockPadSettingsUiState(
                 masterEnabled = settings.masterEnabled,
                 systemExtrasEnabled = settings.systemExtrasEnabled,
                 enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
-                systemExtras = devicePack?.systemExtras.orEmpty(),
+                systemExtras = graph.systemExtraSupport.supported(devicePack?.systemExtras.orEmpty()),
                 connectDebounceMs = settings.connectDebounceMs,
                 disconnectDebounceMs = settings.disconnectDebounceMs,
-                rumbleEnabled = settings.rumbleEnabled,
-                rumbleStrength = settings.rumbleStrength,
                 hookPackageNames = settings.hookPackageNames.toSet(),
-                installedEmulators = installed.map { EmulatorHookRow(it.displayName, it.packageName, it.platforms) },
+                relaunchPackageNames = settings.relaunchPackageNames.toSet(),
+                installedEmulators =
+                    installed.map {
+                        EmulatorHookRow(
+                            it.pack.displayName,
+                            it.pack.packageName,
+                            it.pack.platforms,
+                            it.suggested,
+                        )
+                    },
                 padMode = snapshot?.status?.supervisor?.padMode,
                 slotSummary =
                     buildSlotSummary(
@@ -181,7 +185,43 @@ class SettingsViewModel(
         }
     }
 
-    fun setMasterEnabled(enabled: Boolean) = persist { settingsRepo.setMasterEnabled(enabled) }
+    /**
+     * Off is the one way to stop: it stops forwarding, brings hidden controllers back, writes back
+     * dock extras and finishes a Bluetooth bounce, without closing any app. Settings stay.
+     */
+    fun setMasterEnabled(enabled: Boolean) {
+        if (enabled) persist { settingsRepo.setMasterEnabled(true) } else turnOff()
+    }
+
+    /**
+     * Setup's finish step: store that setup is done and turn RP6 Dock Doctor on, in one write. Setup
+     * is how a user comes back from Reset (which leaves it off), so finishing it must leave it on.
+     */
+    fun finishSetup(onSaved: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                withContext(ioDispatcher) {
+                    settingsWrite.withLock {
+                        settingsRepo.setSetupCompleted(true)
+                        settingsRepo.setMasterEnabled(true)
+                    }
+                    wakeSupervisor()
+                }
+                refreshDockPad()
+                onSaved()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLog.w(TAG, "Could not finish setup", error)
+                _state.update {
+                    it.copy(
+                        result = appContext.getString(R.string.mirror_could_not_save_setup_try),
+                        resultIsError = true,
+                    )
+                }
+            }
+        }
+    }
 
     fun setSystemExtrasEnabled(enabled: Boolean) = persist { settingsRepo.setSystemExtrasEnabled(enabled) }
 
@@ -207,10 +247,6 @@ class SettingsViewModel(
         persist { settingsRepo.setDisconnectDebounceMs(ms) }
     }
 
-    fun setRumbleEnabled(enabled: Boolean) = persist { settingsRepo.setRumbleEnabled(enabled) }
-
-    fun setRumbleStrength(strength: Int) = persist { settingsRepo.setRumbleStrength(strength) }
-
     fun toggleEmulatorHook(
         packageName: String,
         enabled: Boolean,
@@ -225,28 +261,19 @@ class SettingsViewModel(
         settingsRepo.setHookPackageNames(next)
     }
 
-    fun testRumble() =
-        run(appContext.getString(R.string.settings_result_rumble_test_failed)) {
-            val settings = settingsRepo.getSettings()
-            val result = deps.testRumble(settings.rumbleStrength)
-            wakeSupervisor()
-            when (result) {
-                RumbleBridge.Result.Sent -> appContext.getString(R.string.settings_result_sent_test_rumble_command)
-                RumbleBridge.Result.Disabled -> appContext.getString(R.string.settings_result_rumble_strength_is_set_to)
-                RumbleBridge.Result.Unsupported ->
-                    appContext.getString(
-                        R.string.settings_result_the_forwarding_daemon_in_this,
-                    )
-                RumbleBridge.Result.NotRunning ->
-                    appContext.getString(
-                        R.string.settings_result_forwarding_is_not_running,
-                    )
-                RumbleBridge.Result.NotDelivered ->
-                    appContext.getString(
-                        R.string.settings_result_the_controller_channel_is_unavailable,
-                    )
+    fun toggleRelaunch(
+        packageName: String,
+        enabled: Boolean,
+    ) = persist {
+        val settings = settingsRepo.getSettings()
+        val next =
+            if (enabled) {
+                (settings.relaunchPackageNames + packageName).distinct()
+            } else {
+                settings.relaunchPackageNames.filter { it != packageName }
             }
-        }
+        settingsRepo.setRelaunchPackageNames(next)
+    }
 
     private fun persist(action: () -> Unit) {
         viewModelScope.launch {
@@ -268,6 +295,19 @@ class SettingsViewModel(
                 }
             }
         }
+    }
+
+    /** The snackbar showed [SettingsUiState.result]. */
+    fun resultShown() {
+        _state.update { it.copy(result = null, resultIsError = false) }
+    }
+
+    /** Surface the outcome of something the screen did itself, such as a system prompt. */
+    fun noteResult(
+        message: String,
+        isError: Boolean = false,
+    ) {
+        _state.update { it.copy(result = message, resultIsError = isError) }
     }
 
     /** Surface a failure that happened on the screen itself (a chooser or settings page that would not open). */
@@ -338,33 +378,30 @@ class SettingsViewModel(
             appContext.getString(R.string.settings_result_saved_to_downloads, DOWNLOAD_FOLDER, name)
         }
 
-    /**
-     * Undo every system change and turn RP6 Dock Doctor off, keeping its settings. The step report
-     * lands in [SettingsUiState.restoreReport].
-     */
-    fun restoreStock() =
-        run(appContext.getString(R.string.settings_result_could_not_restore_stock)) {
-            val report =
-                settingsWrite.withLock {
-                    deps.restoreStock()
-                }
+    /** The step report lands in [SettingsUiState.undoReport] only when a step failed. */
+    private fun turnOff() {
+        if (_state.value.working) return
+        _state.update { it.copy(dockPad = it.dockPad.copy(masterEnabled = false)) }
+        run(appContext.getString(R.string.settings_result_could_not_turn_off)) {
+            val report = settingsWrite.withLock { deps.turnOff() }
             wakeSupervisor()
             refreshDockPad()
-            _state.update { it.copy(restoreReport = report) }
+            if (!report.ok) _state.update { it.copy(undoReport = report) }
             val unavailable = report.unavailable
             when {
-                report.ok -> appContext.getString(R.string.settings_result_stock_restored_rp6_dock_doctor)
+                report.ok -> appContext.getString(R.string.settings_result_turned_off)
                 unavailable != null -> unavailable.userMessage(appContext)
-                else -> appContext.getString(R.string.settings_result_restore_stock_did_not_finish)
+                else -> appContext.getString(R.string.settings_result_turn_off_did_not_finish)
             }
         }
+    }
 
-    fun dismissRestoreReport() {
-        _state.update { it.copy(restoreReport = null) }
+    fun dismissUndoReport() {
+        _state.update { it.copy(undoReport = null) }
     }
 
     /**
-     * Restore stock, then restore defaults and forget the Bluetooth allowlist. Setup stays done.
+     * Turn off, then restore defaults and forget the Bluetooth allowlist. Setup stays done.
      * Notification permission stays with Android.
      */
     fun resetProduct(onReset: () -> Unit) =

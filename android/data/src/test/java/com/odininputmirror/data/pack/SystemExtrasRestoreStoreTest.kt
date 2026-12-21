@@ -69,6 +69,39 @@ class SystemExtrasRestoreStoreTest {
     }
 
     @Test
+    fun theUninstallRestorePlanFollowsTheBaselines() {
+        val planFile = File(temp.root, "input_mirror.restore")
+        store = SystemExtrasRestoreStore(baselineFile, restorePlanFile = planFile)
+        assertEquals("rp6dd-restore 1\n", planFile.readText())
+
+        val permit = SettingsPermit("system", "user_rotation")
+        shell.settingsValues[permit] = "0"
+        val device =
+            device(
+                settings = setOf(permit),
+                extras =
+                    listOf(
+                        SystemExtraPack(
+                            id = "tv_landscape",
+                            label = "TV",
+                            description = "",
+                            dockActions =
+                                listOf(
+                                    HookAction("settings", namespace = "system", key = "user_rotation", value = "1"),
+                                ),
+                            undockActions = emptyList(),
+                        ),
+                    ),
+            )
+        assertTrue(store.captureUndockBaseline(privileged, device.systemExtras.first(), device))
+        assertEquals("rp6dd-restore 1\nsettings\tsystem\tuser_rotation\t0\n", planFile.readText())
+
+        store.restore(privileged, device, "tv_landscape")
+        // Emptied, never deleted: a missing plan is how the keeper knows the app is gone.
+        assertEquals("rp6dd-restore 1\n", planFile.readText())
+    }
+
+    @Test
     fun restoreSkipsUnpermittedKeys() {
         val permit = SettingsPermit("system", "user_rotation")
         shell.settingsValues[permit] = "0"

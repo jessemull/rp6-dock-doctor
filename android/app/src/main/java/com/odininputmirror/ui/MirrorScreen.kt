@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -17,10 +19,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -64,6 +68,10 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         viewModel(factory = SettingsViewModel.factory)
     val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    val tileAdded = stringResource(R.string.dock_tile_added)
+    val tileNotAdded = stringResource(R.string.dock_tile_not_added)
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory)
 
@@ -86,11 +94,17 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     if (wizardOpen) {
         SetupWizardScreen(
             returningUser = setupCompleted == true,
-            autoMirrorEnabled = state.autoMirrorEnabled,
+            serviceStatus = state.serviceStatus,
+            dockController = state.dockController,
             busy = state.busy,
-            onAutoMirrorChange = viewModel::toggleAutoMirrorEnabled,
+            onDockController = viewModel::setDockController,
             controllersViewModel = controllersViewModel,
-            onFinished = { viewModel.markSetupDone { wizardOpen = false } },
+            onFinished = {
+                settingsViewModel.finishSetup {
+                    viewModel.setupFinished()
+                    wizardOpen = false
+                }
+            },
             onSkip = { viewModel.markSetupDone { wizardOpen = false } },
         )
         state.setupSaveError?.let { androidx.compose.material3.Text(it) }
@@ -113,8 +127,13 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             remap = remapState,
             profileStatus =
                 listOfNotNull(
-                    state.profileSource?.let(::describeProfileSource),
-                    if (state.migrationLost > 0) MIGRATION_LOST_NOTE else null,
+                    (if (state.setupPlayer > 1) state.setupProfileSource else state.profileSource)
+                        ?.let(::describeProfileSource),
+                    if (state.setupPlayer == 1 && state.migrationLost > 0) {
+                        stringResource(R.string.mirror_part_of_your_old_mapping_was_lost)
+                    } else {
+                        null
+                    },
                 ).joinToString("\n").ifEmpty { null },
             actions =
                 remember(viewModel) {
@@ -209,9 +228,22 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                             mirror = state,
                             dockPad = settingsState.dockPad,
                             onMaster = settingsViewModel::setMasterEnabled,
-                            onAutoMirror = viewModel::toggleAutoMirrorEnabled,
-                            onTvPadMode = viewModel::setTvPadMode,
+                            onDockController = viewModel::setDockController,
+                            onBackToMySetting = viewModel::backToMySetting,
                             onOpenSetup = { wizardOpen = true },
+                            onAddTile =
+                                if (canAskToAddTile) {
+                                    {
+                                        askToAddTile(context) { added ->
+                                            settingsViewModel.noteResult(
+                                                if (added) tileAdded else tileNotAdded,
+                                                isError = !added,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
                         )
                     RailTab.Gestures ->
                         GesturesPane(
@@ -224,6 +256,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         ControllersScreen(
                             viewModel = controllersViewModel,
                             embedded = true,
+                            onTestButtons = viewModel::openControllerSetup,
                         )
                     RailTab.Extras ->
                         ExtrasPane(
@@ -237,21 +270,23 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                             dockPad = settingsState.dockPad,
                             busy = state.busy,
                             onToggleEmulatorHook = settingsViewModel::toggleEmulatorHook,
-                            onConnectDebounce = settingsViewModel::setConnectDebounceMs,
-                            onDisconnectDebounce = settingsViewModel::setDisconnectDebounceMs,
+                            onToggleRelaunch = settingsViewModel::toggleRelaunch,
                         )
                     RailTab.Settings ->
                         SettingsPane(
                             mirror = state,
                             settingsViewModel = settingsViewModel,
-                            onOpenMapping = { viewModel.openControllerSetup() },
                             onOpenBuiltInPicker = { builtInPickerOpen = true },
                         )
                     RailTab.Help -> HelpPane()
                 }
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
+
+    SettingsFeedback(settingsViewModel, snackbar)
+    ShowOnce(state.message, snackbar, viewModel::messageShown)
 
     if (builtInPickerOpen) {
         ControllerPicker(
@@ -280,5 +315,3 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         SettingsTooNewDialog(busy = state.busy, onReset = viewModel::resetTooNewSettings)
     }
 }
-
-private const val MIGRATION_LOST_NOTE = "Part of your old mapping couldn't be carried over. Map again to fix it."

@@ -1,5 +1,6 @@
 package com.odininputmirror.domain.fixtures
 
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
@@ -16,7 +17,7 @@ class FakeMirrorRuntimeRepository(
     ) {
         state =
             MirrorRuntimeState(
-                source = request.source,
+                source = request.source.ifEmpty { null },
                 target = request.target,
                 sourceGuid = request.sourceGuid,
                 targetGuid = request.targetGuid,
@@ -25,6 +26,10 @@ class FakeMirrorRuntimeRepository(
                 startedHideNodes = request.hideNodes,
                 startedExtraPads = request.extraPads,
             )
+    }
+
+    override fun saveStartedExtraPads(pads: List<ExtraPadSlot>) {
+        state = state.copy(startedExtraPads = pads)
     }
 
     override fun setExpectedRunning(expectedRunning: Boolean) {

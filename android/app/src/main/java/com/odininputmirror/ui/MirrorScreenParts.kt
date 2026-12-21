@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
@@ -37,10 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
@@ -69,67 +66,6 @@ internal fun SectionHeader(
 /** Compact health tone for Dock status rows (dot + label; never color alone). */
 internal enum class StatusTone { Good, Busy, Wait, Off, Bad }
 
-internal data class StatusItem(
-    val title: String,
-    val label: String,
-    val tone: StatusTone,
-)
-
-@Composable
-internal fun DockStatusCard(
-    items: List<StatusItem>,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(14.dp)
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
-    val titleStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    // Title column = widest title so badges share one start edge without a fixed guess.
-    val titleColWidth =
-        remember(items, textMeasurer, density) {
-            if (items.isEmpty()) {
-                0.dp
-            } else {
-                with(density) {
-                    // Slack covers measurer undershoot + italic/descender ink overhang (Display's y).
-                    items
-                        .maxOf { item ->
-                            textMeasurer.measure(text = item.title, style = titleStyle).size.width
-                        }.toDp() + 10.dp
-                }
-            }
-        }
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items.forEach { item ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    item.title,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.width(titleColWidth),
-                )
-                StatusBadge(item.label, item.tone)
-            }
-        }
-    }
-}
-
 @Composable
 internal fun statusToneColor(tone: StatusTone): Color =
     when (tone) {
@@ -139,39 +75,6 @@ internal fun statusToneColor(tone: StatusTone): Color =
         StatusTone.Bad -> MaterialTheme.dockColors.statusBad
         StatusTone.Off -> MaterialTheme.dockColors.statusOff
     }
-
-@Composable
-internal fun StatusBadge(
-    label: String,
-    tone: StatusTone,
-    modifier: Modifier = Modifier,
-    overflow: TextOverflow = TextOverflow.Ellipsis,
-) {
-    val (toneColor, toneSoft) =
-        when (tone) {
-            StatusTone.Good -> MaterialTheme.dockColors.statusGood to MaterialTheme.dockColors.statusGoodSoft
-            StatusTone.Busy -> MaterialTheme.dockColors.statusBusy to MaterialTheme.dockColors.statusBusySoft
-            StatusTone.Wait -> MaterialTheme.dockColors.statusWait to MaterialTheme.dockColors.statusWaitSoft
-            StatusTone.Bad -> MaterialTheme.dockColors.statusBad to MaterialTheme.dockColors.statusBadSoft
-            StatusTone.Off -> MaterialTheme.dockColors.statusOff to MaterialTheme.dockColors.statusOffSoft
-        }
-    Text(
-        label,
-        color = toneColor,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        lineHeight = 11.sp,
-        maxLines = 1,
-        softWrap = false,
-        overflow = overflow,
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(toneSoft.copy(alpha = 0.55f))
-                .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
-}
 
 @Composable
 internal fun SettingRow(
@@ -275,17 +178,38 @@ internal fun RowAction(
     danger: Boolean = false,
     accent: Boolean = false,
     loading: Boolean = false,
+    // Non-null makes this one option of a choice: selected options are drawn as accent.
+    selected: Boolean? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(10.dp)
     val canClick = enabled && !loading
+    val accented = accent || selected == true
     val bg =
         when {
             !canClick && !loading -> MaterialTheme.colorScheme.surfaceVariant
             danger -> MaterialTheme.colorScheme.errorContainer
-            accent -> MaterialTheme.colorScheme.primaryContainer
+            accented -> MaterialTheme.colorScheme.primaryContainer
             else -> MaterialTheme.colorScheme.surfaceVariant
+        }
+    val action =
+        if (selected != null) {
+            Modifier.selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = null,
+                enabled = canClick,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+        } else {
+            Modifier.clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = canClick,
+                onClick = onClick,
+            )
         }
     Box(
         modifier =
@@ -298,7 +222,7 @@ internal fun RowAction(
                     width = if (focused) 2.dp else 1.dp,
                     color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
                     shape = shape,
-                ).clickable(interactionSource = interaction, indication = null, enabled = canClick) { onClick() }
+                ).then(action)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

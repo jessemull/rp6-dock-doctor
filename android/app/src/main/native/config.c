@@ -12,7 +12,7 @@
 
 // Largest config file we will read. The document is a handful of flags written by the app; anything
 // past this is not a config we wrote, so refusing it is safer than parsing a prefix of it.
-#define CONFIG_MAX_BYTES 8192
+#define CONFIG_MAX_BYTES 16384
 
 // Widest tuple the scanner below will read. Six is what a binding row needs: kind, code and
 // direction on each end.
@@ -165,10 +165,10 @@ static int kind_holds_code(int kind, int code) {
  * not cost the user the rows around it, and a row we cannot honour is better dropped than applied to
  * whatever control happens to share that number.
  */
-static void parse_mapping(const char *json, struct config *out) {
+static void parse_binding_rows(const char *json, const char *key, struct binding *rows, int *row_count) {
     int raw[MAX_BINDINGS * 6];
-    int tuples = json_tuples(json, "bindings", 6, raw, MAX_BINDINGS);
-    out->binding_count = 0;
+    int tuples = json_tuples(json, key, 6, raw, MAX_BINDINGS);
+    *row_count = 0;
 
     for (int i = 0; i < tuples; i++) {
         const int *row = &raw[i * 6];
@@ -181,7 +181,7 @@ static void parse_mapping(const char *json, struct config *out) {
             continue;
         }
 
-        struct binding *b = &out->bindings[out->binding_count++];
+        struct binding *b = &rows[(*row_count)++];
         b->source_kind = (unsigned char)source_kind;
         b->source_code = (unsigned short)source_code;
         // A direction only means something on an axis, and only ever points one of two ways; folding
@@ -190,6 +190,14 @@ static void parse_mapping(const char *json, struct config *out) {
         b->target_kind = (unsigned char)target_kind;
         b->target_code = (unsigned short)target_code;
         b->target_dir = target_kind == BIND_KEY ? 0 : (row[5] < 0 ? -1 : 1);
+    }
+}
+
+static void parse_mapping(const char *json, struct config *out) {
+    parse_binding_rows(json, "bindings", out->bindings, &out->binding_count);
+    static const char *const keys[CONFIG_EXTRA_TABLES] = {"bindings_2", "bindings_3", "bindings_4"};
+    for (int i = 0; i < CONFIG_EXTRA_TABLES; i++) {
+        parse_binding_rows(json, keys[i], out->extra_bindings[i], &out->extra_binding_count[i]);
     }
 }
 
