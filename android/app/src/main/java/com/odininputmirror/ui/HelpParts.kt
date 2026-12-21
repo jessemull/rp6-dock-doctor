@@ -175,7 +175,7 @@ internal data class HelpBadge(
     val meaning: String,
 )
 
-/** One status heading and a bullet per state: the state's name in its tone color, its meaning wrapped below. */
+/** One status heading and a bullet per state: the state's name in its tone color, then its meaning, which wraps in its own column. */
 @Composable
 internal fun HelpBadgeGroup(
     title: String,
@@ -198,15 +198,17 @@ internal fun HelpBadgeGroup(
                     lineHeight = 20.sp,
                     modifier = Modifier.padding(end = 10.dp),
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    // Progress states end in an ellipsis on the Dock tab; in a list it reads as cut-off text.
-                    Text(
-                        badge.label.removeSuffix("…"),
-                        color = statusToneColor(badge.tone),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeight = 20.sp,
-                    )
+                // Progress states end in an ellipsis on the Dock tab; in a list it reads as cut-off text.
+                Text(
+                    badge.label.removeSuffix("…"),
+                    color = statusToneColor(badge.tone),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 20.sp,
+                    softWrap = false,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+                Box(modifier = Modifier.weight(1f)) {
                     HelpBody(badge.meaning)
                 }
             }
