@@ -17,99 +17,6 @@ internal fun DockPane(
     onAddTile: (() -> Unit)? = null,
 ) {
     val sessionChoice = mirror.sessionChoice.takeIf { mirror.inDockSession }
-    val playingBuiltIn = (sessionChoice ?: mirror.dockController) == DockController.BuiltIn
-
-    val displayItem =
-        if (mirror.docked) {
-            StatusItem(stringResource(R.string.dock_display), stringResource(R.string.dock_docked), StatusTone.Good)
-        } else {
-            StatusItem(stringResource(R.string.dock_display), stringResource(R.string.dock_undocked), StatusTone.Bad)
-        }
-    val mirrorItem =
-        when {
-            !dockPad.masterEnabled ->
-                StatusItem(
-                    stringResource(R.string.dock_forwarding),
-                    stringResource(R.string.dock_off),
-                    StatusTone.Bad,
-                )
-            mirror.enabled ->
-                StatusItem(
-                    stringResource(R.string.dock_forwarding),
-                    stringResource(R.string.dock_on),
-                    StatusTone.Good,
-                )
-            mirror.restartWaiting ->
-                StatusItem(
-                    stringResource(R.string.dock_forwarding),
-                    stringResource(R.string.dock_starting),
-                    StatusTone.Busy,
-                )
-            playingBuiltIn ->
-                StatusItem(
-                    stringResource(R.string.dock_forwarding),
-                    stringResource(R.string.dock_off),
-                    StatusTone.Off,
-                )
-            mirror.loading ->
-                StatusItem(
-                    stringResource(R.string.dock_forwarding),
-                    stringResource(R.string.dock_scanning),
-                    StatusTone.Busy,
-                )
-            else ->
-                StatusItem(
-                    stringResource(R.string.dock_forwarding),
-                    stringResource(R.string.dock_standby),
-                    StatusTone.Off,
-                )
-        }
-    val externalPresent = !mirror.externalDevice?.path.isNullOrBlank()
-    val padsItem =
-        when {
-            mirror.enabled ->
-                StatusItem(
-                    stringResource(R.string.app_rail_controllers),
-                    stringResource(R.string.dock_controller_connected),
-                    StatusTone.Good,
-                )
-            mirror.localDevice == null ->
-                StatusItem(
-                    stringResource(R.string.app_rail_controllers),
-                    stringResource(R.string.dock_no_built_in_controller_detected),
-                    StatusTone.Bad,
-                )
-            !externalPresent ->
-                StatusItem(
-                    stringResource(R.string.app_rail_controllers),
-                    stringResource(R.string.dock_no_external_controller_detected),
-                    StatusTone.Wait,
-                )
-            mirror.restartWaiting ->
-                StatusItem(
-                    stringResource(R.string.app_rail_controllers),
-                    stringResource(R.string.dock_connecting),
-                    StatusTone.Busy,
-                )
-            else ->
-                StatusItem(
-                    stringResource(R.string.app_rail_controllers),
-                    stringResource(R.string.dock_controller_connected),
-                    StatusTone.Good,
-                )
-        }
-    val statusHint =
-        when {
-            mirror.loading -> stringResource(R.string.dock_scanning_for_controllers)
-            !dockPad.masterEnabled -> stringResource(R.string.dock_turn_on_rp6_dock_doctor)
-            mirror.enabled -> null
-            mirror.restartWaiting -> stringResource(R.string.dock_forwarding_will_start_automatically)
-            playingBuiltIn -> stringResource(R.string.dock_playing_with_the_retroid_s_buttons)
-            mirror.localDevice == null -> stringResource(R.string.dock_connect_or_wake_the_built)
-            !externalPresent -> stringResource(R.string.dock_assign_or_connect_an_external)
-            !mirror.docked -> stringResource(R.string.dock_dock_to_an_external_display)
-            else -> null
-        }
 
     PaneColumn {
         SectionHeader(
@@ -130,8 +37,8 @@ internal fun DockPane(
                 RowAction(stringResource(R.string.dock_add_tile), onClick = onAddTile)
             }
         }
-        SectionHeader(stringResource(R.string.dock_dock_status), statusHint)
-        DockStatusCard(items = listOf(displayItem, mirrorItem, padsItem))
+        SectionHeader(stringResource(R.string.dock_dock_status))
+        DockStatusLineRow(dockStatusLine(mirror, dockPad.masterEnabled))
         SectionHeader(
             stringResource(R.string.dock_dock_options),
             stringResource(R.string.dock_core_controls_for_docked_play),

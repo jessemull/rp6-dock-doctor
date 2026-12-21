@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -66,6 +69,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
     val tileAdded = stringResource(R.string.dock_tile_added)
     val tileNotAdded = stringResource(R.string.dock_tile_not_added)
     val controllersViewModel: ControllersViewModel =
@@ -266,8 +270,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                             dockPad = settingsState.dockPad,
                             busy = state.busy,
                             onToggleEmulatorHook = settingsViewModel::toggleEmulatorHook,
-                            onConnectDebounce = settingsViewModel::setConnectDebounceMs,
-                            onDisconnectDebounce = settingsViewModel::setDisconnectDebounceMs,
                         )
                     RailTab.Settings ->
                         SettingsPane(
@@ -280,9 +282,11 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                 }
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 
-    SettingsFeedback(settingsViewModel)
+    SettingsFeedback(settingsViewModel, snackbar)
+    ShowOnce(state.message, snackbar, viewModel::messageShown)
 
     if (builtInPickerOpen) {
         ControllerPicker(

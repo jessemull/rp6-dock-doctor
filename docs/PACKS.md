@@ -57,7 +57,7 @@ permit) rejects its pack rather than being dropped from it.
 | `models` | Required, non-empty. `Build.MODEL` values this pack applies to, e.g. `"Retroid Pocket 6"`. |
 | `permittedSetprops` | Allowlist of `setprop` keys. |
 | `permittedSettings` | Allowlist of `{ "namespace", "key" }` for `settings put/get`. |
-| `systemExtras[]` | Optional toggles: `id`, `label`, `description`, `dockActions[]`. On undock, previous values are restored when captured. `undockActions[]` supplies **restore sentinels** (fallback `setprop` / `settings put` values when the pre-dock read was empty, unset, or failed); undock restore writes captured baselines only and does **not** re-run `undockActions` as hooks. Keys listed only in `undockActions` still participate in baseline capture. |
+| `systemExtras[]` | Optional toggles: `id`, `label`, `description`, `dockActions[]`, and `advanced` (`true` lists the toggle under Settings > Advanced instead of the Extras tab). On undock, previous values are restored when captured. `undockActions[]` supplies **restore sentinels** (fallback `setprop` / `settings put` values when the pre-dock read was empty, unset, or failed); undock restore writes captured baselines only and does **not** re-run `undockActions` as hooks. Keys listed only in `undockActions` still participate in baseline capture. |
 | `dockHooks[]` / `undockHooks[]` | Device-level hooks run on pad-mode enter/exit (always, independent of emulator restart flags). |
 
 A rejected device pack, or no pack naming this model, turns device hooks and system extras off (and is
