@@ -98,6 +98,14 @@ internal fun EmulatorsTopic() {
     HelpBody(
         stringResource(R.string.help_settings_turn_on_an_emulator_if),
     )
+    HelpSetting(
+        stringResource(R.string.emulators_other_apps),
+        stringResource(R.string.help_settings_auto_close_other_apps),
+    )
+    HelpSetting(
+        stringResource(R.string.help_settings_reopen_after_closing),
+        stringResource(R.string.help_settings_reopen_after_closing_body),
+    )
 }
 
 @Composable

@@ -104,7 +104,7 @@ class DockPadHookOrchestrator internal constructor(
 
     fun devicePack(): DevicePack? = loader.loadDevicePack()
 
-    fun installedEmulators() = installedEmulatorPacks(packageManager, loader)
+    fun installedEmulators() = autoCloseApps(packageManager, loader, appContext.packageName).map { it.pack }
 
     fun onDockSessionStarted(
         reason: DockSessionStart,
@@ -119,6 +119,7 @@ class DockPadHookOrchestrator internal constructor(
             enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
             systemExtrasMaster = settings.systemExtrasEnabled,
             realDock = reason == DockSessionStart.Docked,
+            relaunchPackages = settings.relaunchPackageNames.toSet(),
         )
         syncKeeper()
     }
@@ -134,6 +135,7 @@ class DockPadHookOrchestrator internal constructor(
             emulators = installedEmulators(),
             enabledHookPackages = settings.hookPackageNames.toSet(),
             realUndock = reason == DockSessionEnd.Undocked,
+            relaunchPackages = settings.relaunchPackageNames.toSet(),
         )
         syncKeeper()
     }

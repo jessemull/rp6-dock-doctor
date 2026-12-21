@@ -6,6 +6,11 @@ Versions before 0.2.0 were released by upstream [Docking Enhancer](https://githu
 
 ## [Unreleased]
 
+### Added
+
+- Auto-Close can close any app you installed, not only the bundled emulators. Known emulators are listed first; other apps with a launcher icon are listed under Other Apps. System apps, the home screen and RP6 Dock Doctor itself are never listed, so they are never closed.
+- Reopen After Closing, per app: Auto-Close opens the app again right after closing it on a real dock or undock.
+
 ## [0.2.0] - Unreleased
 
 First release of the RP6 Dock Doctor fork.

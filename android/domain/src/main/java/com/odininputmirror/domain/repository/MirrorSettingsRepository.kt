@@ -59,6 +59,8 @@ interface MirrorSettingsRepository {
 
     fun setHookPackageNames(packages: List<String>)
 
+    fun setRelaunchPackageNames(packages: List<String>)
+
     fun setSystemExtrasEnabled(enabled: Boolean)
 
     fun setEnabledSystemExtraIds(ids: List<String>)

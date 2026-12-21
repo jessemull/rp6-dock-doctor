@@ -22,8 +22,8 @@ import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.HookEventLog
+import com.odininputmirror.data.pack.autoCloseApps
 import com.odininputmirror.data.pack.buildSlotSummary
-import com.odininputmirror.data.pack.installedEmulatorPacks
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.pack.SystemExtraPack
@@ -53,6 +53,7 @@ data class DockPadSettingsUiState(
     val connectDebounceMs: Long = 300L,
     val disconnectDebounceMs: Long = 750L,
     val hookPackageNames: Set<String> = emptySet(),
+    val relaunchPackageNames: Set<String> = emptySet(),
     val installedEmulators: List<EmulatorHookRow> = emptyList(),
     val padMode: PadMode? = null,
     val slotSummary: List<String> = emptyList(),
@@ -64,6 +65,7 @@ data class EmulatorHookRow(
     val displayName: String,
     val packageName: String,
     val platforms: String,
+    val suggested: Boolean = true,
 )
 
 data class SettingsUiState(
@@ -121,7 +123,7 @@ class SettingsDependencies(
         ): DockPadSettingsUiState {
             val settings = graph.settingsRepository.getSettings()
             val devicePack = graph.packLoader.loadDevicePack()
-            val installed = installedEmulatorPacks(appContext.packageManager, graph.packLoader)
+            val installed = autoCloseApps(appContext.packageManager, graph.packLoader, appContext.packageName)
             val snapshot = MirrorStateStore.snapshot.value
             return DockPadSettingsUiState(
                 masterEnabled = settings.masterEnabled,
@@ -131,7 +133,16 @@ class SettingsDependencies(
                 connectDebounceMs = settings.connectDebounceMs,
                 disconnectDebounceMs = settings.disconnectDebounceMs,
                 hookPackageNames = settings.hookPackageNames.toSet(),
-                installedEmulators = installed.map { EmulatorHookRow(it.displayName, it.packageName, it.platforms) },
+                relaunchPackageNames = settings.relaunchPackageNames.toSet(),
+                installedEmulators =
+                    installed.map {
+                        EmulatorHookRow(
+                            it.pack.displayName,
+                            it.pack.packageName,
+                            it.pack.platforms,
+                            it.suggested,
+                        )
+                    },
                 padMode = snapshot?.status?.supervisor?.padMode,
                 slotSummary =
                     buildSlotSummary(
@@ -248,6 +259,20 @@ class SettingsViewModel(
                 settings.hookPackageNames.filter { it != packageName }
             }
         settingsRepo.setHookPackageNames(next)
+    }
+
+    fun toggleRelaunch(
+        packageName: String,
+        enabled: Boolean,
+    ) = persist {
+        val settings = settingsRepo.getSettings()
+        val next =
+            if (enabled) {
+                (settings.relaunchPackageNames + packageName).distinct()
+            } else {
+                settings.relaunchPackageNames.filter { it != packageName }
+            }
+        settingsRepo.setRelaunchPackageNames(next)
     }
 
     private fun persist(action: () -> Unit) {

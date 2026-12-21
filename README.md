@@ -75,7 +75,7 @@ Through Retroid’s `PServerBinder` the app can:
 - Start and stop the native controller-forwarding daemon (`input_mirror`)
 - Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
 - Read `/proc/bus/input/devices` (and other staged reads)
-- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches for opted-in emulator packages (`get` / `delete` capture and restore values on undock)
+- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches (`get` / `delete` capture and restore values on undock). Force-stop and launch only reach apps you turned on in Auto-Close: a bundled emulator pack's app, or any other user-installed app with a launcher icon. System apps without a pack, the home screen and this app are never offered. An app is launched again only if you also turned on Reopen After Closing for it
 - Bounce the Bluetooth adapter as described above
 
 The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.

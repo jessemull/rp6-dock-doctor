@@ -22,7 +22,7 @@ class HookRunnerTest {
         shell.executed.clear()
         runner =
             HookRunner(
-                HookActionCatalog(1, setOf("notify", "setprop", "forceStop")),
+                HookActionCatalog(1, setOf("notify", "setprop", "forceStop", "launch")),
                 PrivilegedHookShell(shell),
                 SystemExtrasRestoreStore(
                     kotlin.io.path
@@ -71,6 +71,33 @@ class HookRunnerTest {
 
         assertTrue(shell.executed.none { it.contains("setprop") })
         assertTrue(HookEventLog.snapshot().any { it.contains("SKIP systemExtra fan") })
+    }
+
+    @Test
+    fun aChosenAppIsReopenedRightAfterItIsClosed() {
+        val enabled = setOf("com.retroarch")
+        runner.runDockStart(devicePack(), listOf(RETROARCH), enabled, emptySet(), false, true, enabled)
+        runner.runDockEnd(devicePack(), listOf(RETROARCH), enabled, realUndock = true, relaunchPackages = enabled)
+
+        val forRetroarch = shell.executed.filter { it.contains("com.retroarch") }
+        assertEquals(4, forRetroarch.size)
+        assertTrue(forRetroarch[0].contains("force-stop") && forRetroarch[1].contains("monkey"))
+        assertTrue(forRetroarch[2].contains("force-stop") && forRetroarch[3].contains("monkey"))
+    }
+
+    @Test
+    fun reopeningNeedsAutoCloseOnForThatApp() {
+        val relaunch = setOf("com.retroarch")
+        runner.runDockStart(devicePack(), listOf(RETROARCH), emptySet(), emptySet(), false, true, relaunch)
+        runner.runDockEnd(devicePack(), listOf(RETROARCH), emptySet(), realUndock = true, relaunchPackages = relaunch)
+        assertTrue(shell.executed.none { it.contains("com.retroarch") })
+    }
+
+    @Test
+    fun turningOffNeverReopensAnApp() {
+        val enabled = setOf("com.retroarch")
+        runner.runDockEnd(devicePack(), listOf(RETROARCH), enabled, realUndock = false, relaunchPackages = enabled)
+        assertTrue(shell.executed.none { it.contains("monkey") })
     }
 
     @Test
