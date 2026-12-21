@@ -6,7 +6,7 @@ import com.odininputmirror.domain.model.DaemonHandshake
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
-import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.SupervisorView
 
 /**
  * Everything [Supervisor] reads from or does to the device. Every call BLOCKS and may throw; the
@@ -36,8 +36,6 @@ interface SupervisorEnvironment {
         devices: List<ControllerDevice>,
         sourcePath: String?,
     ): ControllerMapping
-
-    fun setManualModeOverride(mode: PadMode)
 
     fun applyLiveSettings(
         settings: MirrorSettings,
@@ -87,8 +85,7 @@ interface SupervisorEnvironment {
         docked: Boolean,
         devices: List<ControllerDevice>,
         mirrorRunning: Boolean,
-        padMode: PadMode,
-        daemonIncompatible: Boolean,
+        supervisor: SupervisorView,
     )
 
     /** What this tick saw, for the log. [enumerated] is false when [devices] means "did not look". */

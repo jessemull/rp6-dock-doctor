@@ -94,7 +94,7 @@ internal fun SettingsPane(
     }
 
     val canMap = mirror.externalDevice?.mappingKey != null
-    val canPickBuiltIn = !mirror.busy && !mirror.autoMirrorEnabled
+    val canPickBuiltIn = !mirror.busy
     val notifAllowed = notifications == AppNotificationState.Allowed
 
     PaneColumn {
@@ -120,12 +120,7 @@ internal fun SettingsPane(
         }
         ActionRow(
             title = stringResource(R.string.settings_built_in_controller),
-            description =
-                if (mirror.autoMirrorEnabled) {
-                    stringResource(R.string.settings_turn_off_automatic_forwarding_on)
-                } else {
-                    stringResource(R.string.settings_choose_this_handheld_s_default)
-                },
+            description = stringResource(R.string.settings_choose_this_handheld_s_default),
         ) {
             RowAction(stringResource(R.string.settings_choose), onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
         }

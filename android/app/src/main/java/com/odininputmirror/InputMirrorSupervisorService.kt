@@ -18,6 +18,7 @@ import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
@@ -293,19 +294,10 @@ class InputMirrorSupervisorService : Service() {
     }
 
     private fun handleSupervisorIntent(intent: Intent?) {
-        val action = intent?.action ?: return
-        scope.launch(Dispatchers.IO) {
-            when (action) {
-                InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD ->
-                    graph.settingsRepository.setManualModeOverride(PadMode.TvPad)
-                InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD ->
-                    graph.settingsRepository.setManualModeOverride(PadMode.Handheld)
-                InputMirrorSupervisorIntents.ACTION_TOGGLE_MODE -> supervisor.requestModeToggle()
-                else -> return@launch
-            }
-            if (loop?.isActive == true) showState(supervisor.state, force = true)
-            MirrorStateStore.wake()
-        }
+        if (intent?.action != InputMirrorSupervisorIntents.ACTION_SET_SESSION_CHOICE) return
+        val choice = InputMirrorSupervisorIntents.sessionChoiceOf(intent) ?: return
+        supervisor.requestSessionChoice(choice)
+        MirrorStateStore.wake()
     }
 
     private inner class Environment : SupervisorEnvironment {
@@ -338,8 +330,6 @@ class InputMirrorSupervisorService : Service() {
             val key = devices.firstOrNull { it.path == sourcePath }?.mappingKey ?: return ControllerMapping()
             return graph.bindingsFor(key, sourcePath)
         }
-
-        override fun setManualModeOverride(mode: PadMode) = graph.settingsRepository.setManualModeOverride(mode)
 
         override fun applyLiveSettings(
             settings: MirrorSettings,
@@ -385,18 +375,22 @@ class InputMirrorSupervisorService : Service() {
             docked: Boolean,
             devices: List<ControllerDevice>,
             mirrorRunning: Boolean,
-            padMode: PadMode,
-            daemonIncompatible: Boolean,
+            supervisor: SupervisorView,
         ) {
+            val previous =
+                MirrorStateStore.snapshot.value
+                    ?.status
+                    ?.supervisor
             MirrorStateStore.publish(
                 devices = devices,
-                status =
-                    graph.getMirrorStatus(
-                        running = mirrorRunning,
-                        docked = docked,
-                        supervisor = SupervisorView(padMode, daemonIncompatible),
-                    ),
+                status = graph.getMirrorStatus(running = mirrorRunning, docked = docked, supervisor = supervisor),
             )
+            // The notification's switch action follows the session, which no state change reports.
+            if (previous?.inDockSession != supervisor.inDockSession ||
+                previous?.sessionChoice != supervisor.sessionChoice
+            ) {
+                showState(this@InputMirrorSupervisorService.supervisor.state, force = false)
+            }
         }
 
         override fun observed(
@@ -562,40 +556,39 @@ class InputMirrorSupervisorService : Service() {
                 else -> getString(notificationText(state))
             }
 
-        return Notification
-            .Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(contentText)
-            .setSmallIcon(R.drawable.ic_stat_mirror)
-            .setOngoing(true)
-            .setContentIntent(pendingIntent)
-            .addAction(
+        val builder =
+            Notification
+                .Builder(this, NOTIFICATION_CHANNEL_ID)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(contentText)
+                .setSmallIcon(R.drawable.ic_stat_mirror)
+                .setOngoing(true)
+                .setContentIntent(pendingIntent)
+        val playing = if (::supervisor.isInitialized) supervisor.sessionController else null
+        if (playing != null) {
+            val next = playing.other
+            builder.addAction(
                 Notification.Action
                     .Builder(
                         null,
-                        getString(R.string.notif_action_tv_pad),
-                        supervisorActionPendingIntent(InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD, 1),
+                        getString(
+                            if (next == DockController.BuiltIn) {
+                                R.string.notif_action_switch_to_built_in
+                            } else {
+                                R.string.notif_action_switch_to_external
+                            },
+                        ),
+                        PendingIntent.getService(
+                            this,
+                            SESSION_CHOICE_REQUEST_CODE,
+                            InputMirrorSupervisorIntents.sessionChoiceIntent(this, next),
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                        ),
                     ).build(),
-            ).addAction(
-                Notification.Action
-                    .Builder(
-                        null,
-                        getString(R.string.notif_action_handheld),
-                        supervisorActionPendingIntent(InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD, 2),
-                    ).build(),
-            ).build()
+            )
+        }
+        return builder.build()
     }
-
-    private fun supervisorActionPendingIntent(
-        action: String,
-        requestCode: Int,
-    ): PendingIntent =
-        PendingIntent.getService(
-            this,
-            requestCode,
-            InputMirrorSupervisorIntents.supervisorIntent(this, action),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
 
     companion object {
         private const val TAG = "InputMirrorSupervisor"
@@ -603,6 +596,7 @@ class InputMirrorSupervisorService : Service() {
         private const val PACK_NOTICE_NOTIFICATION_ID = 1002
         private const val PACK_PROBLEM_NOTIFICATION_ID = 1003
         private const val STALL_NOTIFICATION_ID = 1004
+        private const val SESSION_CHOICE_REQUEST_CODE = 1
         const val NOTIFICATION_CHANNEL_ID = "input_mirror_supervisor"
 
         // Quiet period after the last controller event before the supervisor decides.

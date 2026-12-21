@@ -24,8 +24,8 @@ import com.odininputmirror.domain.usecase.ResetProductUseCase
 import com.odininputmirror.domain.usecase.ResolveAutoMirrorDecisionUseCase
 import com.odininputmirror.domain.usecase.RestoreStock
 import com.odininputmirror.domain.usecase.RestoreStockUseCase
-import com.odininputmirror.domain.usecase.SetAutoMirrorEnabledUseCase
 import com.odininputmirror.domain.usecase.SetComboHoldKillAppEnabledUseCase
+import com.odininputmirror.domain.usecase.SetDockControllerUseCase
 import com.odininputmirror.domain.usecase.SetHomeAsBackEnabledUseCase
 import com.odininputmirror.domain.usecase.SetManualExternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetManualInternalControllerUseCase
@@ -171,7 +171,7 @@ class InputMirrorGraph(
     val setHomeAsBackEnabled = SetHomeAsBackEnabledUseCase(settingsRepository)
     val setComboHoldKillAppEnabled = SetComboHoldKillAppEnabledUseCase(settingsRepository)
     val setVirtualMouseEnabled = SetVirtualMouseEnabledUseCase(settingsRepository)
-    val setAutoMirrorEnabled = SetAutoMirrorEnabledUseCase(settingsRepository)
+    val setDockController = SetDockControllerUseCase(settingsRepository)
     val setManualInternalController = SetManualInternalControllerUseCase(settingsRepository)
     val setManualExternalController = SetManualExternalControllerUseCase(settingsRepository)
     val resolveAutoMirrorDecision = ResolveAutoMirrorDecisionUseCase()

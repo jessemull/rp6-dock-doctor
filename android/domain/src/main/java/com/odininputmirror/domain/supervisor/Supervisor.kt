@@ -2,23 +2,25 @@ package com.odininputmirror.domain.supervisor
 
 import com.odininputmirror.domain.mode.ModeController
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.model.bounceAllowlistIds
 import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.usecase.AutoMirrorDecision
 import com.odininputmirror.domain.usecase.ResolveAutoMirrorDecisionUseCase
 import java.util.concurrent.CancellationException
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Keeps the dock mirror running: dock and pad changes, the master switch, and live settings.
  *
  * One [tick] reads the device, decides, acts through [SupervisorEnvironment], and says how long to
- * sleep. Ticks run one at a time; only [requestModeToggle], [state] and [tickStartedAtMs] are
- * touched from other threads.
+ * sleep. Ticks run one at a time; only [requestSessionChoice] and the volatile views are touched
+ * from other threads.
  */
 class Supervisor(
     private val env: SupervisorEnvironment,
@@ -39,7 +41,22 @@ class Supervisor(
 
     val daemonIncompatible: Boolean get() = protocolGuard.isHolding
 
-    private val modeToggleRequested = AtomicBoolean(false)
+    /** Docked with the master on, as of the last tick. */
+    @Volatile
+    var inDockSession: Boolean = false
+        private set
+
+    /** The per-dock switch: set from the notification or tile, cleared when the session ends. */
+    @Volatile
+    var sessionChoice: DockController? = null
+        private set
+
+    /** What plays this dock, as of the last tick; null outside a session. */
+    @Volatile
+    var sessionController: DockController? = null
+        private set
+
+    private val requestedChoice = AtomicReference<DockController?>(null)
     private val startGate =
         MirrorStartGate(
             restartThrottleMs = timing.restartThrottleMs,
@@ -57,9 +74,12 @@ class Supervisor(
     private var loggedDecision: String? = null
     private var tickResetGeneration = 0L
 
-    /** Recompute the effective mode on the next tick and flip the manual override from it. */
-    fun requestModeToggle() {
-        modeToggleRequested.set(true)
+    /**
+     * Play this dock with [choice]. Taken on the next tick when a dock session is active, dropped
+     * otherwise; the user's setting itself is never changed.
+     */
+    fun requestSessionChoice(choice: DockController) {
+        requestedChoice.set(choice)
     }
 
     /** A system call has not returned for too long: the notification must stop claiming all is well. */
@@ -126,7 +146,7 @@ class Supervisor(
         }.onFailure { env.warn("remember bonded pads failed", it) }
         runCatching { env.finishPendingBluetoothEnable() }
             .onFailure { env.warn("Bluetooth pending enable failed", it) }
-        if (docked && settings.masterEnabled && settings.autoMirrorEnabled) {
+        if (docked && settings.masterEnabled && (sessionChoice ?: settings.dockController) == DockController.External) {
             runCatching { env.reconnectBondedPads() }.onFailure { env.warn("Bluetooth reconnect failed", it) }
         } else if (!docked) {
             env.endDockSession()
@@ -144,31 +164,25 @@ class Supervisor(
 
         when (val edge = dockSession.observe(docked, settings.masterEnabled)) {
             is DockSessionTracker.Edge.Started -> env.onDockSessionStarted(edge.reason, settings)
-            is DockSessionTracker.Edge.Ended -> env.onDockSessionEnded(edge.reason, settings)
+            is DockSessionTracker.Edge.Ended -> {
+                sessionChoice = null
+                env.onDockSessionEnded(edge.reason, settings)
+            }
             null -> Unit
         }
         // Outside a session, extras a killed, stopped or replaced process left applied are put back.
         env.reconcileExtras(dockSession.isActive, now)
+        val sessionShown = inDockSession to sessionChoice
+        val controller = sessionControllerFor(settings)
+        if (sessionShown != (inDockSession to sessionChoice)) publish(seen, mirrorRunning)
 
-        // manualModeOverride survives undock so the controller choice can be set ahead of time.
-        var active = settings
-        val toggleMode = modeToggleRequested.getAndSet(false)
-        if (!active.masterEnabled) {
-            padMode = desiredMode(seen, active)
+        if (!settings.masterEnabled) {
+            padMode = desiredMode(seen, settings, controller)
             return standDown(seen, StandDown.MasterOff)
         }
-
-        if (toggleMode) {
-            env.setManualModeOverride(ModeController.toggledManualOverride(desiredMode(seen, active)))
-            active = env.settings()
-        }
-        val mode = desiredMode(seen, active)
+        val mode = desiredMode(seen, settings, controller)
         padMode = mode
         announcePadModeIfNeeded(mode)
-
-        if (!active.autoMirrorEnabled && active.manualModeOverride == null) {
-            return standDown(seen, StandDown.AutoMirrorOff)
-        }
         if (mode != PadMode.TvPad) return standDown(seen, StandDown.notTvPad(mode, docked))
 
         val verdict = protocolGuard.observe(if (mirrorRunning) env.daemonHandshake() else null)
@@ -181,14 +195,13 @@ class Supervisor(
         if (verdict == DaemonProtocolGuard.Verdict.Relaunch) {
             env.warn("The running daemon reports another protocol; relaunching the bundled one")
         }
-        return decide(now, seen, settings, active, verdict)
+        return decide(now, seen, settings, verdict)
     }
 
     private fun decide(
         now: Long,
         seen: Observation,
         settings: MirrorSettings,
-        active: MirrorSettings,
         verdict: DaemonProtocolGuard.Verdict,
     ): Long {
         val mirrorRunning = seen.mirrorRunning
@@ -198,7 +211,7 @@ class Supervisor(
             resolveDecision(
                 dockActive = seen.docked,
                 devices = devices,
-                settings = active,
+                settings = settings,
                 runtime = runtime,
                 mirrorRunning = mirrorRunning,
                 restartAllowed = startGate.isLaunchAllowed(now, mirrorRunning),
@@ -380,7 +393,17 @@ class Supervisor(
     private fun publish(
         seen: Observation,
         mirrorRunning: Boolean,
-    ) = env.publish(seen.docked, seen.allDevices, mirrorRunning, padMode, protocolGuard.isHolding)
+    ) = env.publish(
+        seen.docked,
+        seen.allDevices,
+        mirrorRunning,
+        SupervisorView(
+            padMode = padMode,
+            daemonIncompatible = protocolGuard.isHolding,
+            inDockSession = inDockSession,
+            sessionChoice = sessionChoice,
+        ),
+    )
 
     private fun announce(mirrorRunning: Boolean) {
         announcer.next(mirrorRunning)?.let(env::announce)
@@ -392,19 +415,31 @@ class Supervisor(
         if (mode == PadMode.Pending) env.announceNoPad()
     }
 
+    /**
+     * Takes a pending per-dock switch and returns what plays this dock. A switch back to the setting,
+     * or a setting changed to match the switch, leaves no switch behind.
+     */
+    private fun sessionControllerFor(settings: MirrorSettings): DockController {
+        val requested = requestedChoice.getAndSet(null)
+        val active = dockSession.isActive
+        if (active && requested != null) sessionChoice = requested
+        if (sessionChoice == settings.dockController) sessionChoice = null
+        val controller = sessionChoice ?: settings.dockController
+        inDockSession = active
+        sessionController = if (active) controller else null
+        return controller
+    }
+
     private fun desiredMode(
         seen: Observation,
         settings: MirrorSettings,
-    ): PadMode {
-        val (forceTv, forceHandheld) = ModeController.manualForceFlags(settings.manualModeOverride)
-        return ModeController.desiredMode(
+        controller: DockController,
+    ): PadMode =
+        ModeController.desiredMode(
             displayConnected = seen.docked,
             preferredPadPresent = preferredPadPresent(seen.dockDevices, settings),
-            manualForceTvPad = forceTv,
-            manualForceHandheld = forceHandheld,
-            autoEnabled = settings.autoMirrorEnabled,
+            controller = controller,
         )
-    }
 
     private fun logDecision(decision: String) {
         if (decision == loggedDecision) return
@@ -438,7 +473,6 @@ class Supervisor(
     ) {
         SettingsTooNew("SettingsTooNew", "settings from a newer version", SupervisorState.SettingsTooNew, false, true),
         MasterOff("MasterDisabled", "master switch off", SupervisorState.Disabled, true, true),
-        AutoMirrorOff("AutoMirrorDisabled", "automatic mirror off", SupervisorState.Disabled, true, true),
         Pending("PadMode:Pending", "leaving TV pad mode", SupervisorState.WaitingForExternalController, true, false),
         HandheldDocked("PadMode:Handheld", "leaving TV pad mode", SupervisorState.HandheldDocked, true, false),
         HandheldUndocked("PadMode:Handheld", "leaving TV pad mode", SupervisorState.WaitingForDock, true, false),

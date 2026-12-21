@@ -2,7 +2,6 @@ package com.odininputmirror.ui
 
 import android.content.Context
 import com.odininputmirror.domain.model.MirrorSettings
-import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
@@ -224,7 +223,7 @@ class SettingsViewModelTest {
 
         override fun setVirtualMouseEnabled(enabled: Boolean) = Unit
 
-        override fun setAutoMirrorEnabled(enabled: Boolean) = Unit
+        override fun setDockController(choice: com.odininputmirror.domain.model.DockController) = Unit
 
         override fun setManualInternalController(guid: String?) = Unit
 
@@ -248,8 +247,6 @@ class SettingsViewModelTest {
         override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
 
         override fun setSetupCompleted(completed: Boolean) = Unit
-
-        override fun setManualModeOverride(mode: PadMode?) = Unit
 
         override fun resetToDefaults() {
             state = MirrorSettings()

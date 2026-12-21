@@ -86,9 +86,9 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     if (wizardOpen) {
         SetupWizardScreen(
             returningUser = setupCompleted == true,
-            autoMirrorEnabled = state.autoMirrorEnabled,
+            dockController = state.dockController,
             busy = state.busy,
-            onAutoMirrorChange = viewModel::toggleAutoMirrorEnabled,
+            onDockController = viewModel::setDockController,
             controllersViewModel = controllersViewModel,
             onFinished = { viewModel.markSetupDone { wizardOpen = false } },
             onSkip = { viewModel.markSetupDone { wizardOpen = false } },
@@ -215,8 +215,8 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                             mirror = state,
                             dockPad = settingsState.dockPad,
                             onMaster = settingsViewModel::setMasterEnabled,
-                            onAutoMirror = viewModel::toggleAutoMirrorEnabled,
-                            onTvPadMode = viewModel::setTvPadMode,
+                            onDockController = viewModel::setDockController,
+                            onBackToMySetting = viewModel::backToMySetting,
                             onOpenSetup = { wizardOpen = true },
                         )
                     RailTab.Gestures ->

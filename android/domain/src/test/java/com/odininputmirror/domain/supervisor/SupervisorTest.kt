@@ -3,12 +3,15 @@ package com.odininputmirror.domain.supervisor
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.SupervisorView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -154,17 +157,26 @@ class SupervisorTest {
     }
 
     @Test
-    fun `automatic forwarding off stands down and resets nothing else`() {
+    fun `playing with the Retroid's buttons stands down and never bounces Bluetooth`() {
         env.dockWithPad()
-        env.settings = env.settings.copy(autoMirrorEnabled = false)
+        env.settings = env.settings.copy(dockController = DockController.BuiltIn)
         env.running = true
 
-        val sleep = supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
 
         assertEquals(1, env.stops)
-        assertEquals(SupervisorState.Disabled, supervisor.state)
-        assertEquals(SupervisorTiming().idleIntervalMs, sleep)
-        assertTrue("AutoMirrorDisabled" in env.decisions)
+        assertEquals(SupervisorState.HandheldDocked, supervisor.state)
+        assertEquals(PadMode.Handheld, supervisor.padMode)
+        assertEquals(0, env.reconnects)
+    }
+
+    @Test
+    fun `playing with my controller reconnects bonded pads while docked`() {
+        env.dockWithPad()
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.reconnects)
     }
 
     @Test
@@ -180,15 +192,107 @@ class SupervisorTest {
     }
 
     @Test
-    fun `a toggle flips the manual override from the effective mode`() {
+    fun `a per-dock switch plays this dock with the other controller and leaves the setting alone`() {
         env.dockWithPad()
-        supervisor.requestModeToggle()
-
         supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
 
-        assertEquals(PadMode.Handheld, env.settings.manualModeOverride)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(DockController.External, env.settings.dockController)
         assertEquals(PadMode.Handheld, supervisor.padMode)
-        assertTrue(env.starts.isEmpty())
+        assertEquals(DockController.BuiltIn, supervisor.sessionChoice)
+        assertEquals(DockController.BuiltIn, supervisor.sessionController)
+        assertEquals(
+            DockController.BuiltIn,
+            env.published
+                .last()
+                .view.sessionChoice,
+        )
+        assertTrue(
+            env.published
+                .last()
+                .view.inDockSession,
+        )
+    }
+
+    @Test
+    fun `a per-dock switch ends on undock and does not carry to the next dock`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.docked = false
+        env.devices = emptyList()
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertNull(supervisor.sessionChoice)
+        assertNull(supervisor.sessionController)
+
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+
+        assertEquals(PadMode.TvPad, supervisor.padMode)
+    }
+
+    @Test
+    fun `a per-dock switch ends when the app is turned off while docked`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.settings = env.settings.copy(masterEnabled = false)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+        env.settings = env.settings.copy(masterEnabled = true)
+        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+
+        assertNull(supervisor.sessionChoice)
+        assertEquals(PadMode.TvPad, supervisor.padMode)
+    }
+
+    @Test
+    fun `a per-dock switch asked for while undocked is dropped`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertNull(supervisor.sessionChoice)
+        assertEquals(PadMode.TvPad, supervisor.padMode)
+    }
+
+    @Test
+    fun `switching back to the setting, or the setting catching up, leaves no switch`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.External)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertNull(supervisor.sessionChoice)
+
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+        env.settings = env.settings.copy(dockController = DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 4, uiVisible = false)
+
+        assertNull(supervisor.sessionChoice)
+        assertEquals(PadMode.Handheld, supervisor.padMode)
+    }
+
+    @Test
+    fun `with the Retroid's buttons set, a per-dock switch plays my controller`() {
+        env.settings = env.settings.copy(dockController = DockController.BuiltIn)
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.External)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(PadMode.TvPad, supervisor.padMode)
+        assertEquals(1, env.starts.size)
     }
 
     @Test
@@ -259,7 +363,7 @@ class SupervisorTest {
         supervisor.tick(AFTER_GRACE, uiVisible = false)
         env.dockWithPad()
         supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
-        supervisor.requestModeToggle()
+        supervisor.requestSessionChoice(DockController.BuiltIn)
         supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
 
         assertEquals(PadMode.Handheld, supervisor.padMode)
@@ -300,9 +404,10 @@ class SupervisorTest {
 
     private class Published(
         val mirrorRunning: Boolean,
-        val padMode: PadMode,
-        val daemonIncompatible: Boolean,
-    )
+        val view: SupervisorView,
+    ) {
+        val daemonIncompatible: Boolean get() = view.daemonIncompatible
+    }
 
     private class FakeEnvironment : SupervisorEnvironment {
         var settings = MirrorSettings()
@@ -332,6 +437,7 @@ class SupervisorTest {
         val notices = mutableListOf<MirrorStartAnnouncer.Notice>()
         val decisions = mutableListOf<String>()
         val published = mutableListOf<Published>()
+        var reconnects = 0
 
         fun dockWithPad() {
             docked = true
@@ -365,10 +471,6 @@ class SupervisorTest {
             devices: List<ControllerDevice>,
             sourcePath: String?,
         ) = ControllerMapping()
-
-        override fun setManualModeOverride(mode: PadMode) {
-            settings = settings.copy(manualModeOverride = mode)
-        }
 
         override fun applyLiveSettings(
             settings: MirrorSettings,
@@ -409,7 +511,9 @@ class SupervisorTest {
             pendingEnables++
         }
 
-        override fun reconnectBondedPads() = Unit
+        override fun reconnectBondedPads() {
+            reconnects++
+        }
 
         override fun endDockSession() {
             dockSessionsEnded++
@@ -440,10 +544,9 @@ class SupervisorTest {
             docked: Boolean,
             devices: List<ControllerDevice>,
             mirrorRunning: Boolean,
-            padMode: PadMode,
-            daemonIncompatible: Boolean,
+            supervisor: SupervisorView,
         ) {
-            published += Published(mirrorRunning, padMode, daemonIncompatible)
+            published += Published(mirrorRunning, supervisor)
         }
 
         override fun observed(

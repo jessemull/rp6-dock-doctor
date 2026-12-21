@@ -92,11 +92,11 @@ internal fun DockSettingsTopic() {
         stringResource(R.string.help_settings_turns_the_whole_app_on),
     )
     HelpSetting(
-        stringResource(R.string.dock_automatic_forwarding),
+        stringResource(R.string.dock_when_docked_play_with),
         stringResource(R.string.help_settings_when_this_is_on_docking),
     )
     HelpSetting(
-        stringResource(R.string.dock_tv_controller_mode),
+        stringResource(R.string.dock_back_to_my_setting),
         stringResource(R.string.help_settings_on_uses_the_external_pad),
     )
 }
