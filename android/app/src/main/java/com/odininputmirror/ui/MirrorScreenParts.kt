@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -275,17 +276,38 @@ internal fun RowAction(
     danger: Boolean = false,
     accent: Boolean = false,
     loading: Boolean = false,
+    // Non-null makes this one option of a choice: selected options are drawn as accent.
+    selected: Boolean? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(10.dp)
     val canClick = enabled && !loading
+    val accented = accent || selected == true
     val bg =
         when {
             !canClick && !loading -> MaterialTheme.colorScheme.surfaceVariant
             danger -> MaterialTheme.colorScheme.errorContainer
-            accent -> MaterialTheme.colorScheme.primaryContainer
+            accented -> MaterialTheme.colorScheme.primaryContainer
             else -> MaterialTheme.colorScheme.surfaceVariant
+        }
+    val action =
+        if (selected != null) {
+            Modifier.selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = null,
+                enabled = canClick,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+        } else {
+            Modifier.clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = canClick,
+                onClick = onClick,
+            )
         }
     Box(
         modifier =
@@ -298,7 +320,7 @@ internal fun RowAction(
                     width = if (focused) 2.dp else 1.dp,
                     color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
                     shape = shape,
-                ).clickable(interactionSource = interaction, indication = null, enabled = canClick) { onClick() }
+                ).then(action)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

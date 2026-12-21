@@ -65,17 +65,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.odininputmirror.R
+import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.ui.theme.dockColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Skippable first-run setup. Reuses the same notification and automatic-mirror settings as the rail. */
+/** Skippable first-run setup. Reuses the same notification and play-with settings as the rail. */
 @Composable
 fun SetupWizardScreen(
     returningUser: Boolean,
-    autoMirrorEnabled: Boolean,
+    dockController: DockController,
     busy: Boolean,
-    onAutoMirrorChange: (Boolean) -> Unit,
+    onDockController: (DockController) -> Unit,
     controllersViewModel: ControllersViewModel,
     onFinished: () -> Unit,
     onSkip: () -> Unit,
@@ -105,7 +106,7 @@ fun SetupWizardScreen(
                 stringResource(R.string.setup_wizard_welcome)
             },
             stringResource(R.string.settings_notifications),
-            stringResource(R.string.dock_automatic_forwarding),
+            stringResource(R.string.dock_when_docked_play_with),
             stringResource(R.string.app_rail_controllers),
         )
     val stepCount = titles.size
@@ -189,10 +190,10 @@ fun SetupWizardScreen(
                             },
                         )
                     else ->
-                        AutomaticMirrorStep(
-                            autoMirrorEnabled = autoMirrorEnabled,
+                        PlayWithStep(
+                            dockController = dockController,
                             busy = busy,
-                            onAutoMirrorChange = onAutoMirrorChange,
+                            onDockController = onDockController,
                         )
                 }
                 Spacer(Modifier.height(20.dp))
@@ -484,10 +485,10 @@ private fun NotificationsStep(
 }
 
 @Composable
-private fun AutomaticMirrorStep(
-    autoMirrorEnabled: Boolean,
+private fun PlayWithStep(
+    dockController: DockController,
     busy: Boolean,
-    onAutoMirrorChange: (Boolean) -> Unit,
+    onDockController: (DockController) -> Unit,
 ) {
     Text(
         stringResource(R.string.setup_wizard_when_an_hdmi_display_connects),
@@ -496,13 +497,30 @@ private fun AutomaticMirrorStep(
         lineHeight = 21.sp,
     )
     Spacer(Modifier.height(16.dp))
-    SettingRow(
-        title = stringResource(R.string.dock_automatic_forwarding),
-        description = stringResource(R.string.dock_when_docked_forward_the_assigned),
-        checked = autoMirrorEnabled,
-        enabled = !busy,
-        onCheckedChange = onAutoMirrorChange,
-    )
+    ActionRow(
+        title = stringResource(R.string.dock_when_docked_play_with),
+        description =
+            stringResource(
+                if (dockController == DockController.External) {
+                    R.string.dock_play_with_external_description
+                } else {
+                    R.string.dock_play_with_built_in_description
+                },
+            ),
+    ) {
+        RowAction(
+            stringResource(R.string.mode_tv_pad),
+            onClick = { onDockController(DockController.External) },
+            enabled = !busy,
+            selected = dockController == DockController.External,
+        )
+        RowAction(
+            stringResource(R.string.mode_handheld),
+            onClick = { onDockController(DockController.BuiltIn) },
+            enabled = !busy,
+            selected = dockController == DockController.BuiltIn,
+        )
+    }
     Spacer(Modifier.height(12.dp))
     Text(
         stringResource(R.string.setup_wizard_or_tap_next_to_leave),

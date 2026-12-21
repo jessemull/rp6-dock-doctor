@@ -1343,8 +1343,8 @@ internal class FakeMirrorSettingsRepository(
         state = state.copy(configGeneration = state.configGeneration + 1)
     }
 
-    override fun setAutoMirrorEnabled(enabled: Boolean) {
-        state = state.copy(autoMirrorEnabled = enabled)
+    override fun setDockController(choice: com.odininputmirror.domain.model.DockController) {
+        state = state.copy(dockController = choice)
     }
 
     override fun setManualInternalController(guid: String?) {
@@ -1420,10 +1420,6 @@ internal class FakeMirrorSettingsRepository(
 
     override fun setMasterEnabled(enabled: Boolean) {
         state = state.copy(masterEnabled = enabled)
-    }
-
-    override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) {
-        state = state.copy(manualModeOverride = mode)
     }
 
     override fun setConnectDebounceMs(ms: Long) {

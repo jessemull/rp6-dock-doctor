@@ -13,7 +13,7 @@ First release of the RP6 Dock Doctor fork.
 ### Added
 
 - Automatic swap to Bluetooth or USB pads when an external display connects, and back to the built-in pad when it disconnects.
-- Manual TV-pad / Handheld toggle from the notification, a Quick Settings tile, and the Dock tab.
+- One Dock setting, When Docked, Play With: My Controller or Retroid's Buttons. The notification and a Quick Settings tile switch the controller for the current dock only, and the switch ends when you undock. The tile is unavailable while undocked or with the app off.
 - Players 1–4: Player 1 is forwarded to the built-in pad, and Players 2–4 appear as stable virtual pads.
 - Controllers tab and setup wizard for assigning pads to slots, with same-name pads kept distinct.
 - Allowlisted emulator restart hooks and optional Retroid system extras, captured on dock and restored on undock.
@@ -55,6 +55,9 @@ First release of the RP6 Dock Doctor fork.
 
 ### Fixed
 
+- Automatic Forwarding, Use Built-In Controller While Docked and the stored TV/handheld override are replaced by the one Dock setting. Settings migrate once (schema 3): a stored override decides the choice, otherwise Automatic Forwarding does, and the old keys and rumble settings are deleted. A stale override can no longer keep forwarding on after Automatic Forwarding is turned off.
+- The Bluetooth reconnect bounce runs only while playing with your controller, never with the Retroid's buttons.
+- The Built-In Controller picker in Settings works without turning anything else off first.
 - Dock extras and Auto-Close follow the real dock and undock instead of the controller mode. A pad dropping, switching to the built-in controller, or turning the app on or off while docked no longer closes emulators or posts a dock notice, and docking with no controller connected applies dock extras.
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
 - Pack problems are no longer dropped silently: a hook with no type or a bad list entry used to vanish from its pack without a word.

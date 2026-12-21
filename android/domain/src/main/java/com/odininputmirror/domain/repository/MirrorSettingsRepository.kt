@@ -1,7 +1,7 @@
 package com.odininputmirror.domain.repository
 
+import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.MirrorSettings
-import com.odininputmirror.domain.model.PadMode
 
 interface MirrorSettingsRepository {
     fun getSettings(): MirrorSettings
@@ -19,7 +19,7 @@ interface MirrorSettingsRepository {
 
     fun setVirtualMouseEnabled(enabled: Boolean)
 
-    fun setAutoMirrorEnabled(enabled: Boolean)
+    fun setDockController(choice: DockController)
 
     fun setManualInternalController(guid: String?)
 
@@ -52,12 +52,6 @@ interface MirrorSettingsRepository {
     fun bumpConfigGeneration()
 
     fun setMasterEnabled(enabled: Boolean)
-
-    /**
-     * Saves a TV-pad or handheld override, or clears it when [mode] is null.
-     * The override survives undock so the next dock can start in that mode.
-     */
-    fun setManualModeOverride(mode: PadMode?)
 
     fun setConnectDebounceMs(ms: Long)
 

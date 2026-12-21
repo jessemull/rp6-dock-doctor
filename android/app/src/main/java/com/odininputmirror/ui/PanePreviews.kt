@@ -26,8 +26,8 @@ internal fun DockPanePreview() {
             mirror = MirrorUiState(),
             dockPad = DockPadSettingsUiState(),
             onMaster = {},
-            onAutoMirror = {},
-            onTvPadMode = {},
+            onDockController = {},
+            onBackToMySetting = {},
             onOpenSetup = {},
         )
     }
