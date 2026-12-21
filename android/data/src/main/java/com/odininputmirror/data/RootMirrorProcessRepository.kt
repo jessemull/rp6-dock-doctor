@@ -7,6 +7,7 @@ import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorProcessRepository
@@ -15,6 +16,7 @@ import com.odininputmirror.protocol.ControlCommand
 import com.odininputmirror.protocol.DaemonConfig
 import com.odininputmirror.protocol.DaemonHeal
 import com.odininputmirror.protocol.DaemonLaunch
+import com.odininputmirror.protocol.DaemonPadsOnly
 import com.odininputmirror.protocol.ExtraSource
 import com.odininputmirror.protocol.Heartbeat
 import java.io.File
@@ -66,23 +68,22 @@ internal class RootMirrorProcessRepository(
         )
         files.ensureControlFifo()
 
-        val launchArgs =
-            DaemonLaunch(
-                source = request.source,
-                target = request.target,
-                hiddenStateFile = files.hiddenStateFile.absolutePath,
-                configFile = files.configFile.absolutePath,
-                controlFifo = files.controlFifo.absolutePath,
-                captureFile = files.captureFile.absolutePath,
-                pidFile = files.pidFile.absolutePath,
-                heartbeatFile = files.heartbeatFile.absolutePath,
-                homeAsBack = request.homeAsBack,
-                comboHoldKillApp = request.comboHoldKillApp,
-                virtualMouse = request.virtualMouse,
-                nintendoLayout = request.nintendoLayout,
-                hideNodes = request.hideNodes,
-                extraSources = request.extraPads.map { ExtraSource(it.source, it.slot, it.hideNodes) },
-            )
+        val extraSources = request.extraPads.map { ExtraSource(it.source, it.slot, it.hideNodes) }
+        val argv =
+            if (!request.playerOne) {
+                DaemonPadsOnly(
+                    target = request.target,
+                    hiddenStateFile = files.hiddenStateFile.absolutePath,
+                    configFile = files.configFile.absolutePath,
+                    controlFifo = files.controlFifo.absolutePath,
+                    pidFile = files.pidFile.absolutePath,
+                    heartbeatFile = files.heartbeatFile.absolutePath,
+                    extraSources = extraSources,
+                ).argv()
+            } else {
+                launchArgs(request, extraSources)
+            }
+
         // Foreground invocation only; launchDaemon backgrounds it appropriately per backend. The
         // binary writes (and chmods) its own pid/heartbeat files via --pid-file/--heartbeat-file,
         // so no `echo $! > pidfile` bookkeeping is needed here.
@@ -91,12 +92,12 @@ internal class RootMirrorProcessRepository(
         // sends the whole line to /dev/null afterwards, and a redirect INSIDE the group is applied
         // after the group's own, so it wins for the daemon alone.
         val invocation =
-            (listOf("nice", "-n", "-20") + shellCommand(binary, launchArgs.argv()))
+            (listOf("nice", "-n", "-20") + shellCommand(binary, argv))
                 .joinToString(" ")
         val launch = "{ $invocation >>${files.daemonLogFile.absolutePath.shellQuote()} 2>&1; }"
         files.prepareDaemonLog(
             "=== ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(nowMillis()))} " +
-                "start ${request.source} -> ${request.target}" +
+                (if (request.playerOne) "start ${request.source} -> ${request.target}" else "start Players 2-4 only") +
                 (if (request.hideNodes.isEmpty()) "" else " hide=${request.hideNodes.joinToString(",")}") +
                 (if (request.nintendoLayout) " nintendo-layout" else "") +
                 " ===",
@@ -263,9 +264,33 @@ internal class RootMirrorProcessRepository(
 
     override fun endMonitor(): Boolean = send(ControlCommand.MonitorOff)
 
+    override fun addExtraPads(pads: List<ExtraPadSlot>): Boolean =
+        pads.all { send(ControlCommand.AddExtra(ExtraSource(it.source, it.slot, it.hideNodes))) }
+
     override fun clearCaptures() {
         files.captureFile.delete()
     }
+
+    private fun launchArgs(
+        request: MirrorStartRequest,
+        extraSources: List<ExtraSource>,
+    ): List<String> =
+        DaemonLaunch(
+            source = request.source,
+            target = request.target,
+            hiddenStateFile = files.hiddenStateFile.absolutePath,
+            configFile = files.configFile.absolutePath,
+            controlFifo = files.controlFifo.absolutePath,
+            captureFile = files.captureFile.absolutePath,
+            pidFile = files.pidFile.absolutePath,
+            heartbeatFile = files.heartbeatFile.absolutePath,
+            homeAsBack = request.homeAsBack,
+            comboHoldKillApp = request.comboHoldKillApp,
+            virtualMouse = request.virtualMouse,
+            nintendoLayout = request.nintendoLayout,
+            hideNodes = request.hideNodes,
+            extraSources = extraSources,
+        ).argv()
 
     private fun send(command: ControlCommand): Boolean = sendCommand(files.ensureControlFifo(), command.line)
 

@@ -40,6 +40,28 @@ object SlotAssigner {
         return softAssign(others, padPriorityIds, previousExtras, playerOne)
     }
 
+    /**
+     * Players 2–4 while Controller 1 is assigned but absent: the same hard allowlist, with no
+     * Player 1 to keep apart. Empty unless slots are configured.
+     */
+    fun assignWithoutPlayerOne(
+        devices: List<ControllerDevice>,
+        local: ControllerDevice,
+        controllerSlotIds: List<String>,
+    ): List<ExtraPadSlot> {
+        if (!ControllerSlots.isConfigured(controllerSlotIds)) return emptyList()
+        val others =
+            devices.filter { device ->
+                !device.isInternal &&
+                    device.path != local.path &&
+                    !device.isSamePhysicalControllerAs(local) &&
+                    !device.stableId.isNullOrBlank() &&
+                    !device.name.contains("Virtual Mouse", ignoreCase = true) &&
+                    !device.isOwnVirtualDockPad()
+            }
+        return allowlistedExtras(others, ControllerSlots.normalize(controllerSlotIds))
+    }
+
     private fun softAssign(
         others: List<ControllerDevice>,
         padPriorityIds: List<String>,
@@ -47,18 +69,21 @@ object SlotAssigner {
         playerOne: ControllerDevice,
     ): Assignment {
         val ordered = orderByPriority(padPriorityIds, others)
-        val previousByStableId = previousExtras
-            .mapNotNull { slot -> slot.sourceStableId?.let { it to slot } }
-            .toMap()
-        val held = ordered.mapNotNull { device ->
-            val stableId = device.stableId ?: return@mapNotNull null
-            val prior = previousByStableId[stableId] ?: return@mapNotNull null
-            if (prior.slot !in 2..4) return@mapNotNull null
-            device to prior.slot
-        }
-        val (ranked, pinned) = held.partition { (device, _) ->
-            padPriorityIds.any { id -> device.isFavorite(id) }
-        }
+        val previousByStableId =
+            previousExtras
+                .mapNotNull { slot -> slot.sourceStableId?.let { it to slot } }
+                .toMap()
+        val held =
+            ordered.mapNotNull { device ->
+                val stableId = device.stableId ?: return@mapNotNull null
+                val prior = previousByStableId[stableId] ?: return@mapNotNull null
+                if (prior.slot !in 2..4) return@mapNotNull null
+                device to prior.slot
+            }
+        val (ranked, pinned) =
+            held.partition { (device, _) ->
+                padPriorityIds.any { id -> device.isFavorite(id) }
+            }
         val usedSlots = mutableSetOf<Int>()
         val assigned = mutableListOf<ExtraPadSlot>()
 
@@ -68,18 +93,26 @@ object SlotAssigner {
             usedSlots.add(slot)
         }
 
-        val rankSlots = ranked.map { it.second }.distinct().filter { it !in usedSlots }.sorted()
-        val rankDevices = ordered.filter { device ->
-            ranked.any { (heldDevice, _) -> heldDevice.stableId == device.stableId }
-        }
+        val rankSlots =
+            ranked
+                .map { it.second }
+                .distinct()
+                .filter { it !in usedSlots }
+                .sorted()
+        val rankDevices =
+            ordered.filter { device ->
+                ranked.any { (heldDevice, _) -> heldDevice.stableId == device.stableId }
+            }
         for ((device, slot) in rankDevices.zip(rankSlots)) {
             assigned.add(device.toExtraPadSlot(slot))
             usedSlots.add(slot)
         }
 
-        val remaining = ordered.filter { device ->
-            assigned.none { it.sourceStableId != null && it.sourceStableId == device.stableId }
-        }.toMutableList()
+        val remaining =
+            ordered
+                .filter { device ->
+                    assigned.none { it.sourceStableId != null && it.sourceStableId == device.stableId }
+                }.toMutableList()
         for (slot in 2..4) {
             if (slot in usedSlots) continue
             val device = remaining.removeFirstOrNull() ?: break
@@ -126,15 +159,19 @@ object SlotAssigner {
         }
     }
 
-    private fun ControllerDevice.toExtraPadSlot(slot: Int) = ExtraPadSlot(
-        slot = slot,
-        source = path,
-        sourceGuid = guid,
-        sourceStableId = stableId,
-        hideNodes = listOfNotNull(hideNodePath),
-    )
+    private fun ControllerDevice.toExtraPadSlot(slot: Int) =
+        ExtraPadSlot(
+            slot = slot,
+            source = path,
+            sourceGuid = guid,
+            sourceStableId = stableId,
+            hideNodes = listOfNotNull(hideNodePath),
+        )
 
-    private fun orderByPriority(padPriorityIds: List<String>, devices: List<ControllerDevice>): List<ControllerDevice> {
+    private fun orderByPriority(
+        padPriorityIds: List<String>,
+        devices: List<ControllerDevice>,
+    ): List<ControllerDevice> {
         if (padPriorityIds.isEmpty()) {
             return devices.sortedBy { it.controllerNumber }
         }

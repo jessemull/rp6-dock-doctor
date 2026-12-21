@@ -14,7 +14,7 @@ only ever builds flags of its own protocol version and launches the binary it bu
 do not match the app, the supervisor relaunches the bundled daemon once; if the relaunched one still
 does not match, it stops forwarding and holds, with a notification and a status message, for the rest
 of the process. Optional commands are only sent when the matching capability is advertised:
-`capture` and `monitor` today. `rumble` is not advertised while the fifo command is a stub, and the
+`capture`, `monitor`, `pads-only` and `add-extra` today. `rumble` is not advertised while the fifo command is a stub, and the
 app sends no rumble commands.
 
 **Command line.** `input_mirror SOURCE TARGET [options]`, where `SOURCE` and `TARGET` are
@@ -33,6 +33,13 @@ app sends no rumble commands.
 | `--extra-source PATH` | Evdev source for an extra player (P2–P4). Up to three extras. |
 | `--slot N` | Slot number (2–4) for the preceding `--extra-source`. Creates virtual **Dock Pad N**. |
 | `--extra-hide-node PATH` | Node to hide for that extra slot (repeatable; follows the latest `--extra-source`). |
+
+`input_mirror --no-primary TARGET [options]` runs Players 2–4 without Player 1, for when Controller 1
+is not connected. `TARGET` is the built-in pad, opened only to read its vendor for the Dock Pads and
+closed again. It takes the extra-player options plus `--hidden-state-file`, `--config-file`,
+`--control-fifo`, `--pid-file` and `--heartbeat-file`, and refuses the Player 1 options
+(`--hide-node`, `--capture-file`, the live options and `--nintendo-layout`). The app starts the full
+mode again when Controller 1 arrives.
 
 `input_mirror --heal --hidden-state-file PATH` is a separate mode: it recreates whatever a dead
 daemon left hidden and exits.
@@ -91,6 +98,7 @@ on its own.
 | `capture stick` | Stop forwarding and report the next two axes moved. |
 | `capture off` | End the capture step and resume forwarding. |
 | `monitor on` / `monitor off` | Echo forwarded events into the capture file for the on-device live view. |
+| `add-extra SLOT SOURCE [HIDE_NODE ...]` | Start Dock Pad `SLOT` (2–4) from `SOURCE` without a restart, hiding the given nodes. Ignored when the slot is busy, a path is not `/dev/input/eventN`, or a path is the Player 1 source or the built-in pad. Works in both modes. |
 | `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). The app does not send it today. |
 
 A capture or monitor session with no command for 30 s ends on its own, so a crashed wizard or test
@@ -100,8 +108,8 @@ view cannot leave the pad mute or keep growing the capture file.
 judges liveness by non-empty file + mtime freshness (stale after 5 s), not by parsing line 1. Line 1
 is a `CLOCK_MONOTONIC` timestamp in milliseconds (`now_ms()` in `evdev.c`);
 the lines after it are `key value` pairs: `format 1`, `protocol 2`, `generation N` (the config the
-daemon is actually running, used for the live-option ack), and `capabilities capture monitor`. The
-whole file is at most 160 bytes. Unknown keys are ignored. The
+daemon is actually running, used for the live-option ack), and `capabilities capture monitor pads-only add-extra`.
+The whole file is at most 160 bytes. Unknown keys are ignored. The
 pid file holds the daemon's pid. The daemon deletes both on exit only if they are still its own. If the
 heartbeat **path** stays missing for several beats, the daemon shuts itself down (restoring hidden
 nodes) — deleting the file is how the owner asks a live daemon to leave.

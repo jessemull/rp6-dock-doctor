@@ -1,3 +1,4 @@
 Usage: input_mirror /dev/input/eventSOURCE /dev/input/eventTARGET [--home-as-back] [--combo-hold-kill-app] [--virtual-mouse] [--nintendo-layout] [--hide-node PATH]... [--extra-source PATH --slot N [--extra-hide-node PATH]...]... [--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--capture-file PATH] [--pid-file PATH] [--heartbeat-file PATH]
+       input_mirror --no-primary /dev/input/eventTARGET [--extra-source PATH --slot N [--extra-hide-node PATH]...]... [--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--pid-file PATH] [--heartbeat-file PATH]
        input_mirror --heal --hidden-state-file PATH
        input_mirror --keeper --restore-file PATH --pid-file PATH --heartbeat-file PATH

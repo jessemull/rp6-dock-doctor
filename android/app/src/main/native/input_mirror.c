@@ -58,6 +58,8 @@ struct extra_source_arg {
 struct daemon_args {
     int heal;
     int keeper;
+    // Players 2–4 only: no Player 1 source, and the target is opened only to be protected.
+    int no_primary;
     const char *restore_file_path;
     const char *source_path;
     const char *target_path;
@@ -470,7 +472,7 @@ struct mirror_state {
 
 // Optional control-fifo commands this build carries out. `rumble` stays out until
 // apply_rumble_command drives EV_FF: the app does not send what is not advertised here.
-#define INPUT_MIRROR_CAPABILITIES "capture monitor"
+#define INPUT_MIRROR_CAPABILITIES "capture monitor pads-only add-extra"
 
 // Line 1 stays exactly the timestamp: the app judges liveness by the file's mtime and
 // non-emptiness, and nothing after it may disturb that. `generation` is the config actually in
@@ -715,6 +717,7 @@ enum control_command {
     CONTROL_MONITOR_ON,
     CONTROL_MONITOR_OFF,
     CONTROL_RUMBLE,
+    CONTROL_ADD_EXTRA,
 };
 
 // One fifo read is this many bytes. Each rumble line keeps its own copy of that size so two
@@ -766,6 +769,10 @@ static enum control_command parse_control_line(const char *line, char *payload, 
         copy_control_line(payload, payload_size, line);
         return CONTROL_RUMBLE;
     }
+    if (strncmp(line, "add-extra ", 10) == 0) {
+        copy_control_line(payload, payload_size, line + 10);
+        return CONTROL_ADD_EXTRA;
+    }
     return CONTROL_NONE;
 }
 
@@ -790,7 +797,7 @@ static int drain_control(int fd, struct control_event *out, int max) {
             enum control_command cmd = parse_control_line(cursor, out[count].payload, sizeof(out[count].payload));
             if (cmd != CONTROL_NONE) {
                 out[count].command = cmd;
-                if (cmd != CONTROL_RUMBLE) {
+                if (cmd != CONTROL_RUMBLE && cmd != CONTROL_ADD_EXTRA) {
                     out[count].payload[0] = '\0';
                 }
                 count++;
@@ -823,6 +830,91 @@ static void apply_rumble_command(struct mirror_state *s, const char *buffer) {
 
 // Flip mouse mode if Select+R3 has been held past the threshold. Checked every loop because the hold
 // may complete on a poll timeout with no new event.
+static int parse_extra_slot(const char *text, int *slot_out);
+
+struct add_extra_request {
+    int slot;
+    char path[64];
+    char hide_storage[MAX_HIDE_NODES][64];
+    const char *hide_paths[MAX_HIDE_NODES];
+    int hide_count;
+};
+
+static int is_event_path_text(const char *path) {
+    static const char prefix[] = "/dev/input/event";
+    if (strncmp(path, prefix, sizeof(prefix) - 1) != 0 || path[sizeof(prefix) - 1] == '\0') {
+        return 0;
+    }
+    for (const char *c = path + sizeof(prefix) - 1; *c != '\0'; c++) {
+        if (*c < '0' || *c > '9') {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// `add-extra SLOT PATH [HIDE_PATH]...`: a Player 2–4 pad that joined after launch. Every path must
+// be a /dev/input/eventN node by name here; multi_pad and hide_node check the device itself.
+static int parse_add_extra(const char *payload, struct add_extra_request *out) {
+    memset(out, 0, sizeof(*out));
+    char copy[CONTROL_LINE_MAX];
+    snprintf(copy, sizeof(copy), "%s", payload);
+    char *save = NULL;
+    char *token = strtok_r(copy, " \t", &save);
+    if (token == NULL || parse_extra_slot(token, &out->slot) != 0) {
+        return -1;
+    }
+    token = strtok_r(NULL, " \t", &save);
+    if (token == NULL || strlen(token) >= sizeof(out->path) || !is_event_path_text(token)) {
+        return -1;
+    }
+    snprintf(out->path, sizeof(out->path), "%s", token);
+    while ((token = strtok_r(NULL, " \t", &save)) != NULL) {
+        if (out->hide_count >= MAX_HIDE_NODES || strlen(token) >= sizeof(out->hide_storage[0]) ||
+            !is_event_path_text(token)) {
+            return -1;
+        }
+        snprintf(out->hide_storage[out->hide_count], sizeof(out->hide_storage[0]), "%s", token);
+        out->hide_paths[out->hide_count] = out->hide_storage[out->hide_count];
+        out->hide_count++;
+    }
+    return 0;
+}
+
+static int add_extra_touches(const struct add_extra_request *request, const char *path) {
+    if (path == NULL) {
+        return 0;
+    }
+    if (strcmp(request->path, path) == 0) {
+        return 1;
+    }
+    for (int i = 0; i < request->hide_count; i++) {
+        if (strcmp(request->hide_paths[i], path) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void apply_add_extra(struct multi_pad_state *extras, const char *payload, const char *source_path,
+                            const char *target_path, const char *hidden_state_path, const struct hidden_node *primary,
+                            int primary_count, struct hide_persist_ctx *progress) {
+    struct add_extra_request request;
+    if (parse_add_extra(payload, &request) != 0) {
+        fprintf(stderr, "add-extra: refusing malformed request\n");
+        return;
+    }
+    if (add_extra_touches(&request, source_path) || add_extra_touches(&request, target_path)) {
+        fprintf(stderr, "add-extra: refusing the Player 1 or built-in pad node\n");
+        return;
+    }
+    if (multi_pad_start_slot(extras, request.slot, request.path, request.hide_paths, request.hide_count,
+                             persist_hidden_progress, progress) != 0) {
+        fprintf(stderr, "add-extra: slot %d on %s did not start\n", request.slot, request.path);
+    }
+    write_combined_hidden_state(hidden_state_path, primary, primary_count, extras);
+}
+
 static void maybe_toggle_mouse_mode(struct mirror_state *s) {
     if (!s->virtual_mouse || !s->select_pressed || !s->thumbr_pressed || s->mouse_combo_triggered ||
         s->mouse_combo_pressed_at_ms == 0 || now_ms() - s->mouse_combo_pressed_at_ms < MOUSE_TOGGLE_HOLD_MS) {
@@ -1013,9 +1105,12 @@ static void print_usage(FILE *out, const char *program) {
             "[--extra-source PATH --slot N [--extra-hide-node PATH]...]... "
             "[--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--capture-file PATH] "
             "[--pid-file PATH] [--heartbeat-file PATH]\n"
+            "       %s --no-primary /dev/input/eventTARGET [--extra-source PATH --slot N [--extra-hide-node PATH]...]... "
+            "[--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--pid-file PATH] "
+            "[--heartbeat-file PATH]\n"
             "       %s --heal --hidden-state-file PATH\n"
             "       %s --keeper --restore-file PATH --pid-file PATH --heartbeat-file PATH\n",
-            program, program, program);
+            program, program, program, program);
 }
 
 // The option at argv[*index] when it is `name` and has a value after it; advances past the value.
@@ -1079,13 +1174,22 @@ static int parse_args(int argc, char **argv, struct daemon_args *out) {
                    : -1;
     }
 
-    if (argc < 3 || argv[1][0] == '-' || argv[2][0] == '-') {
-        return -1;
+    int first_option = 3;
+    if (argc > 1 && strcmp(argv[1], "--no-primary") == 0) {
+        if (argc < 3 || argv[2][0] == '-') {
+            return -1;
+        }
+        out->no_primary = 1;
+        out->target_path = argv[2];
+    } else {
+        if (argc < 3 || argv[1][0] == '-' || argv[2][0] == '-') {
+            return -1;
+        }
+        out->source_path = argv[1];
+        out->target_path = argv[2];
     }
-    out->source_path = argv[1];
-    out->target_path = argv[2];
 
-    for (int index = 3; index < argc; index++) {
+    for (int index = first_option; index < argc; index++) {
         const char *value = NULL;
         if (strcmp(argv[index], "--home-as-back") == 0) {
             out->home_as_back = 1;
@@ -1137,6 +1241,12 @@ static int parse_args(int argc, char **argv, struct daemon_args *out) {
             fprintf(stderr, "Unknown argument: %s\n", argv[index]);
             return -1;
         }
+    }
+    // Options that only mean something with a Player 1 source are refused, not ignored.
+    if (out->no_primary && (out->hide_count > 0 || out->capture_file_path != NULL || out->home_as_back ||
+                            out->combo_hold_kill_app || out->virtual_mouse || out->nintendo_layout)) {
+        fprintf(stderr, "--no-primary takes only Player 2-4 and file options\n");
+        return -1;
     }
     return 0;
 }
@@ -1198,6 +1308,149 @@ static int run_keeper(const struct daemon_args *args) {
     return EXIT_SUCCESS;
 }
 
+// Remove the pid and heartbeat files only while they are still ours (see the end of main).
+static void remove_own_files(const struct mirror_state *s, const char *pid_file_path) {
+    if (pid_file_path != NULL && pid_file_is_ours(pid_file_path)) {
+        unlink(pid_file_path);
+    }
+    if (s->heartbeat_file_path != NULL && s->heartbeat_fd >= 0 && same_file(s->heartbeat_fd, s->heartbeat_file_path)) {
+        unlink(s->heartbeat_file_path);
+    }
+}
+
+/*
+ * Players 2–4 with no Player 1: Dock Pads only. The built-in pad is opened read-only for its id and
+ * device number, so it can never be grabbed or hidden, and is closed again. Nothing is written to
+ * it, and the Player 1 features (mapping, mouse, combos, capture) do not exist here.
+ */
+static int run_pads_only(const struct daemon_args *args) {
+    signal(SIGINT, handle_signal);
+    signal(SIGTERM, handle_signal);
+    signal(SIGHUP, handle_signal);
+    signal(SIGCHLD, SIG_IGN);
+
+    int target_fd = open(args->target_path, O_RDONLY | O_CLOEXEC);
+    if (target_fd < 0) {
+        fprintf(stderr, "Failed to open target %s: %s\n", args->target_path, strerror(errno));
+        return EXIT_FAILURE;
+    }
+    struct input_id target_id;
+    memset(&target_id, 0, sizeof(target_id));
+    int have_target_id = ioctl(target_fd, EVIOCGID, &target_id) == 0;
+    struct stat target_st;
+    int have_target_st = fstat(target_fd, &target_st) == 0;
+    close(target_fd);
+    if (!have_target_st) {
+        fprintf(stderr, "Failed to stat target %s\n", args->target_path);
+        return EXIT_FAILURE;
+    }
+
+    struct mirror_state s;
+    memset(&s, 0, sizeof(s));
+    s.source_fd = -1;
+    s.target_fd = -1;
+    s.control_fd = -1;
+    s.heartbeat_fd = -1;
+    s.heartbeat_file_path = args->heartbeat_file_path;
+    if (args->config_path != NULL) {
+        struct config none = {0};
+        struct config initial = none;
+        if (parse_config(args->config_path, &none, &initial) == 0) {
+            s.config_generation = initial.generation;
+        }
+    }
+    s.control_fd = open_control_fifo(args->control_fifo_path);
+
+    write_pid_file(args->pid_file_path);
+    write_heartbeat(&s);
+    restore_from_state_file(args->hidden_state_path);
+
+    struct multi_pad_state extras;
+    multi_pad_init(&extras, hide_vendor_for_target(have_target_id, target_id.vendor), target_st.st_rdev);
+    struct hide_persist_ctx progress = {
+        .path = args->hidden_state_path,
+        .primary = NULL,
+        .primary_count = 0,
+        .extras = &extras,
+    };
+    for (int i = 0; i < args->extra_source_count; i++) {
+        const struct extra_source_arg *arg = &args->extra_sources[i];
+        if (multi_pad_start_slot(&extras, arg->slot, arg->path, arg->hide_paths, arg->hide_count,
+                                 persist_hidden_progress, &progress) != 0) {
+            fprintf(stderr, "extra slot %d on %s failed to start; continuing without it\n", arg->slot, arg->path);
+        }
+    }
+    write_combined_hidden_state(args->hidden_state_path, NULL, 0, &extras);
+
+    while (keep_running) {
+        long long now = now_ms();
+        if (now - s.last_heartbeat_ms >= HEARTBEAT_INTERVAL_MS) {
+            write_heartbeat(&s);
+            s.last_heartbeat_ms = now;
+        }
+        struct pollfd fds[1 + MAX_EXTRA_PAD_SLOTS];
+        memset(fds, 0, sizeof(fds));
+        int poll_count = 0;
+        int control_index = -1;
+        if (s.control_fd >= 0) {
+            fds[0].fd = s.control_fd;
+            fds[0].events = POLLIN;
+            control_index = 0;
+            poll_count = 1;
+        }
+        int extra_slot_map[MAX_EXTRA_PAD_SLOTS];
+        int extra_poll_base = poll_count;
+        poll_count += multi_pad_poll_sources(&extras, fds, extra_poll_base, extra_slot_map);
+        if (poll(fds, (nfds_t)poll_count, (int)HEARTBEAT_INTERVAL_MS) < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            fprintf(stderr, "Poll error: %s\n", strerror(errno));
+            break;
+        }
+        if (control_index >= 0 && (fds[control_index].revents & POLLIN)) {
+            struct control_event commands[16];
+            int command_count = drain_control(s.control_fd, commands, 16);
+            for (int ci = 0; ci < command_count; ci++) {
+                if (commands[ci].command == CONTROL_ADD_EXTRA) {
+                    apply_add_extra(&extras, commands[ci].payload, NULL, args->target_path, args->hidden_state_path,
+                                    NULL, 0, &progress);
+                } else if (commands[ci].command == CONTROL_RELOAD && args->config_path != NULL) {
+                    // Acknowledge the generation so the app stops pushing; no option here applies.
+                    struct config running = {.generation = s.config_generation};
+                    struct config next = running;
+                    if (parse_config(args->config_path, &running, &next) == 0) {
+                        s.config_generation = next.generation;
+                    }
+                }
+            }
+        }
+        for (int ei = 0; ei < poll_count - extra_poll_base; ei++) {
+            if (multi_pad_on_source_revents(&extras, extra_slot_map[ei], fds[extra_poll_base + ei].revents)) {
+                write_combined_hidden_state(args->hidden_state_path, NULL, 0, &extras);
+            }
+        }
+    }
+
+    multi_pad_shutdown(&extras);
+    if (args->hidden_state_path != NULL) {
+        struct hidden_node left[MAX_HIDDEN_STATE_NODES];
+        if (multi_pad_collect_hidden(&extras, left, MAX_HIDDEN_STATE_NODES) > 0) {
+            write_combined_hidden_state(args->hidden_state_path, NULL, 0, &extras);
+        } else if (unlink(args->hidden_state_path) != 0 && errno != ENOENT) {
+            fprintf(stderr, "hidden-state: unlink %s: %s\n", args->hidden_state_path, strerror(errno));
+        }
+    }
+    if (s.control_fd >= 0) {
+        close(s.control_fd);
+    }
+    remove_own_files(&s, args->pid_file_path);
+    if (s.heartbeat_fd >= 0) {
+        close(s.heartbeat_fd);
+    }
+    return EXIT_SUCCESS;
+}
+
 int main(int argc, char **argv) {
     struct daemon_args args;
     if (parse_args(argc, argv, &args) != 0) {
@@ -1218,6 +1471,9 @@ int main(int argc, char **argv) {
     }
     if (args.keeper) {
         return run_keeper(&args);
+    }
+    if (args.no_primary) {
+        return run_pads_only(&args);
     }
 
     const char *source_path = args.source_path;
@@ -1464,6 +1720,9 @@ int main(int argc, char **argv) {
                 monitor_end(&s.capture);
             } else if (command == CONTROL_RUMBLE) {
                 apply_rumble_command(&s, commands[ci].payload);
+            } else if (command == CONTROL_ADD_EXTRA) {
+                apply_add_extra(&extras, commands[ci].payload, source_path, target_path, hidden_state_path, hidden,
+                                hide_count, &progress);
             } else if (command == CONTROL_RELOAD) {
                 struct config running = {
                     .home_as_back = s.home_as_back,

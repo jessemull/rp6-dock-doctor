@@ -3,6 +3,7 @@ package com.odininputmirror.domain.supervisor
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
@@ -40,6 +41,15 @@ interface SupervisorEnvironment {
     fun applyLiveSettings(
         settings: MirrorSettings,
         mapping: ControllerMapping,
+    ): Boolean
+
+    /**
+     * Start Dock Pads for [joined] in the running daemon and record [all] as its slots. False when
+     * the daemon could not be told, and the caller restarts it instead.
+     */
+    fun addExtraPads(
+        joined: List<ExtraPadSlot>,
+        all: List<ExtraPadSlot>,
     ): Boolean
 
     /** Throws when the launch was not delivered. */

@@ -40,6 +40,21 @@ class GoldenFilesTest {
     }
 
     @Test
+    fun padsOnlyArgsMatchTheGolden() {
+        val launch =
+            DaemonPadsOnly(
+                target = "/dev/input/event2",
+                hiddenStateFile = "$files/input_mirror.hidden",
+                configFile = "$files/input_mirror.config.json",
+                controlFifo = "$files/input_mirror.ctl",
+                pidFile = "$files/input_mirror.pid",
+                heartbeatFile = "$files/input_mirror.heartbeat",
+                extraSources = listOf(ExtraSource("/dev/input/event12", 2, listOf("/dev/input/event13"))),
+            )
+        assertEquals(goldenLines("pads-only-args.txt"), launch.argv())
+    }
+
+    @Test
     fun healArgsMatchTheGolden() {
         assertEquals(goldenLines("heal-args.txt"), DaemonHeal("$files/input_mirror.hidden").argv())
     }
@@ -102,6 +117,7 @@ class GoldenFilesTest {
                 ControlCommand.MonitorOn,
                 ControlCommand.MonitorOff,
                 ControlCommand.Rumble(slot = 1, strong = 65535, weak = 0, durationMs = 250),
+                ControlCommand.AddExtra(ExtraSource("/dev/input/event14", 3, listOf("/dev/input/event15"))),
             )
         assertEquals(goldenLines("control-commands.txt"), commands.map { it.wire })
         commands.forEach { assertEquals("${it.wire}\n", it.line) }
@@ -128,7 +144,13 @@ class GoldenFilesTest {
                 generation = 7,
                 protocol = PROTOCOL_VERSION,
                 format = HEARTBEAT_FORMAT,
-                capabilities = setOf(Capability.CAPTURE, Capability.MONITOR),
+                capabilities =
+                    setOf(
+                        Capability.CAPTURE,
+                        Capability.MONITOR,
+                        Capability.PADS_ONLY,
+                        Capability.ADD_EXTRA,
+                    ),
             )
         assertEquals(heartbeat, Heartbeat.decode(text))
         assertEquals(text, heartbeat.encode(timestampMs = 123456))

@@ -42,6 +42,8 @@ internal fun dockStatusLine(
         mirror.loading -> DockStatusLine(R.string.dock_status_checking, StatusTone.Busy)
         !masterEnabled -> DockStatusLine(R.string.dock_status_off, StatusTone.Off)
         mirror.daemonIncompatible -> DockStatusLine(R.string.mirror_this_build_s_forwarding_daemon, StatusTone.Bad)
+        mirror.enabled && mirror.playersTwoToFourOnly ->
+            DockStatusLine(R.string.dock_status_players_two_to_four_only, StatusTone.Good)
         mirror.enabled ->
             if (external != null) {
                 DockStatusLine(R.string.dock_status_playing_with, StatusTone.Good, external.name)

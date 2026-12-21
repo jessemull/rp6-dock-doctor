@@ -198,10 +198,12 @@ numbers as historical. Re-measure on device if you need a fresh figure.
 - Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots. Match order
   depends on which pick it is:
   - **Controller slots** (`controllerSlotIds`) are the assignment source of truth. An assigned
-    Controller 1 matches stableId only. While that pad is absent, player 1 waits.
+    Controller 1 matches stableId only. While that pad is absent, Players 2–4 run on their own
+    (`--no-primary`), and the daemon restarts with Player 1 when it arrives.
   - An empty Controller 1 with any other slot set auto-picks the first eligible pad that is not
     reserved for Controllers 2–4.
-  - Controllers 2–4 use only the pads assigned to those slots.
+  - Controllers 2–4 use only the pads assigned to those slots. A pad that turns on while the
+    daemon runs joins through the `add-extra` fifo command, without a restart.
   - With every slot empty, a **manual pick** matches its saved stableId when one was recorded,
     otherwise GUID plus name (GUID alone when no name was saved). With no pick, the first other
     controller is used.

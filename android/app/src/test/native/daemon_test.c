@@ -977,6 +977,78 @@ static void golden_launch_args_parse(void) {
     CHECK(args.heartbeat_file_path != NULL && strstr(args.heartbeat_file_path, "input_mirror.heartbeat") != NULL);
 }
 
+static void golden_pads_only_args_parse(void) {
+    char *argv[32];
+    argv[0] = "input_mirror";
+    int argc = 1 + golden_lines(read_golden("pads-only-args.txt"), argv + 1, 31);
+    struct daemon_args args;
+    CHECK(parse_args(argc, argv, &args) == 0);
+    CHECK(args.no_primary);
+    CHECK(args.source_path == NULL);
+    CHECK(strcmp(args.target_path, "/dev/input/event2") == 0);
+    CHECK(args.extra_source_count == 1 && args.extra_sources[0].slot == 2);
+    CHECK(args.heartbeat_file_path != NULL && args.pid_file_path != NULL && args.control_fifo_path != NULL);
+}
+
+static void pads_only_refuses_player_one_options(void) {
+    struct daemon_args args;
+    char *no_target[] = {"input_mirror", "--no-primary"};
+    CHECK(parse_args(2, no_target, &args) != 0);
+    char *hide[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--hide-node", "/dev/input/event9"};
+    CHECK(parse_args(5, hide, &args) != 0);
+    char *mouse[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--virtual-mouse"};
+    CHECK(parse_args(4, mouse, &args) != 0);
+    char *capture[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--capture-file", "/tmp/c"};
+    CHECK(parse_args(5, capture, &args) != 0);
+}
+
+static void add_extra_requests_are_checked(void) {
+    struct add_extra_request request;
+    CHECK(parse_add_extra("3 /dev/input/event14 /dev/input/event15", &request) == 0);
+    CHECK(request.slot == 3 && strcmp(request.path, "/dev/input/event14") == 0);
+    CHECK(request.hide_count == 1 && strcmp(request.hide_paths[0], "/dev/input/event15") == 0);
+    CHECK(parse_add_extra("2 /dev/input/event9", &request) == 0 && request.hide_count == 0);
+
+    CHECK(parse_add_extra("1 /dev/input/event9", &request) != 0);
+    CHECK(parse_add_extra("5 /dev/input/event9", &request) != 0);
+    CHECK(parse_add_extra("2", &request) != 0);
+    CHECK(parse_add_extra("2 /dev/input/mice", &request) != 0);
+    CHECK(parse_add_extra("2 /data/local/tmp/event9", &request) != 0);
+    CHECK(parse_add_extra("2 /dev/input/event9;reboot", &request) != 0);
+    CHECK(parse_add_extra("2 /dev/input/event9 /dev/input/../block/sda", &request) != 0);
+    char many[CONTROL_LINE_MAX] = "2 /dev/input/event9";
+    for (int i = 0; i <= MAX_HIDE_NODES; i++) {
+        strcat(many, " /dev/input/event20");
+    }
+    CHECK(parse_add_extra(many, &request) != 0);
+
+    CHECK(parse_add_extra("3 /dev/input/event14 /dev/input/event15", &request) == 0);
+    CHECK(add_extra_touches(&request, "/dev/input/event14"));
+    CHECK(add_extra_touches(&request, "/dev/input/event15"));
+    CHECK(!add_extra_touches(&request, "/dev/input/event2"));
+    CHECK(!add_extra_touches(&request, NULL));
+}
+
+static void a_dropped_slot_can_start_again_once_restored(void) {
+    struct multi_pad_state state;
+    multi_pad_init(&state, 0x18d1, 0);
+    CHECK(multi_pad_slot_available(&state, 2));
+    state.slots[0].slot = 2;
+    state.slots[0].active = 1;
+    state.configured_count = 1;
+    CHECK(!multi_pad_slot_available(&state, 2));
+    state.slots[0].active = 0;
+    state.slots[0].hide_count = 1;
+    state.slots[0].hidden[0].active = 1;
+    CHECK(!multi_pad_slot_available(&state, 2));
+    state.slots[0].hidden[0].active = 0;
+    CHECK(multi_pad_slot_available(&state, 2));
+    state.slots[1].slot = 3;
+    state.slots[2].slot = 4;
+    state.configured_count = 3;
+    CHECK(multi_pad_slot_available(&state, 2));
+}
+
 static void golden_heal_args_parse(void) {
     char *argv[8];
     argv[0] = "input_mirror";
@@ -1016,7 +1088,7 @@ static void golden_control_commands_parse(void) {
     int count = golden_lines(read_golden("control-commands.txt"), lines, 16);
     static const enum control_command expected[] = {
         CONTROL_RELOAD, CONTROL_CAPTURE_BUTTON, CONTROL_CAPTURE_STICK, CONTROL_CAPTURE_OFF,
-        CONTROL_MONITOR_ON, CONTROL_MONITOR_OFF, CONTROL_RUMBLE,
+        CONTROL_MONITOR_ON, CONTROL_MONITOR_OFF, CONTROL_RUMBLE, CONTROL_ADD_EXTRA,
     };
     CHECK(count == (int)(sizeof(expected) / sizeof(expected[0])));
     for (int i = 0; i < count && i < (int)(sizeof(expected) / sizeof(expected[0])); i++) {
@@ -1287,6 +1359,49 @@ static void the_keeper_replays_nothing_while_the_app_is_alive(void) {
     CHECK(run_keeper_until(STOPPED_BY_SIGNAL) == 0);
 }
 
+static void pads_only_runs_and_stops_cleanly_without_player_one(void) {
+    char dir[] = "/tmp/pads_only_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char target[128], pid_path[128], heartbeat_path[128], hidden_path[128];
+    snprintf(target, sizeof(target), "%s/target", dir);
+    snprintf(pid_path, sizeof(pid_path), "%s/pid", dir);
+    snprintf(heartbeat_path, sizeof(heartbeat_path), "%s/heartbeat", dir);
+    snprintf(hidden_path, sizeof(hidden_path), "%s/hidden", dir);
+    FILE *f = fopen(target, "w");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fclose(f);
+    }
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (child == 0) {
+        keep_running = 1;
+        owner_gone = 0;
+        struct daemon_args args;
+        memset(&args, 0, sizeof(args));
+        args.no_primary = 1;
+        args.target_path = target;
+        args.pid_file_path = pid_path;
+        args.heartbeat_file_path = heartbeat_path;
+        args.hidden_state_path = hidden_path;
+        _exit(run_pads_only(&args));
+    }
+    for (int i = 0; i < 500 && access(heartbeat_path, F_OK) != 0; i++) {
+        usleep(2000);
+    }
+    CHECK(access(heartbeat_path, F_OK) == 0);
+    CHECK(access(pid_path, F_OK) == 0);
+    kill(child, SIGTERM);
+    int status = 0;
+    waitpid(child, &status, 0);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    CHECK(access(pid_path, F_OK) != 0);
+    CHECK(access(heartbeat_path, F_OK) != 0);
+    CHECK(access(hidden_path, F_OK) != 0);
+    unlink(target);
+    rmdir(dir);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -1321,6 +1436,11 @@ int main(void) {
         {"hide_node skips unlink when persist fails", hide_node_skips_unlink_when_persist_fails},
         {"hidden state round-trips mode fields", hidden_state_round_trips_mode_fields},
         {"multi_pad keeps active hidden after teardown", multi_pad_keeps_active_hidden_after_teardown_restore},
+        {"golden pads-only args parse", golden_pads_only_args_parse},
+        {"pads-only refuses Player 1 options", pads_only_refuses_player_one_options},
+        {"add-extra requests are checked", add_extra_requests_are_checked},
+        {"a dropped slot can start again once restored", a_dropped_slot_can_start_again_once_restored},
+        {"pads-only runs and stops cleanly without Player 1", pads_only_runs_and_stops_cleanly_without_player_one},
         {"heal sweeps only staging nodes of dead processes", heal_sweeps_only_staging_nodes_of_dead_processes},
         {"heal keeps a file it could not read", heal_keeps_a_file_it_could_not_read},
         {"heal keeps lines past the cap", heal_keeps_lines_past_the_cap},

@@ -9,6 +9,8 @@ Versions before 0.2.0 were released by upstream [Docking Enhancer](https://githu
 ### Added
 
 - Auto-Close can close any app you installed, not only the bundled emulators. Known emulators are listed first; other apps with a launcher icon are listed under Other Apps. System apps, the home screen and RP6 Dock Doctor itself are never listed, so they are never closed.
+- Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock Status line says so; when it turns on, it joins as Player 1.
+- A controller turned on for Players 2–4 while you play joins without interrupting the others.
 - Reopen After Closing, per app: Auto-Close opens the app again right after closing it on a real dock or undock.
 
 ## [0.2.0] - Unreleased

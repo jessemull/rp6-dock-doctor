@@ -64,7 +64,17 @@ internal fun ExtrasPanePreview() {
 internal fun EmulatorsPanePreview() {
     PanePreviewFrame {
         EmulatorsPane(
-            dockPad = DockPadSettingsUiState(),
+            dockPad =
+                DockPadSettingsUiState(
+                    hookPackageNames = setOf("com.retroarch.aarch64"),
+                    relaunchPackageNames = setOf("com.retroarch.aarch64"),
+                    installedEmulators =
+                        listOf(
+                            EmulatorHookRow("RetroArch", "com.retroarch.aarch64", "Multi-system"),
+                            EmulatorHookRow("Dolphin", "org.dolphinemu.dolphinemu", "GameCube, Wii"),
+                            EmulatorHookRow("Daijishō", "com.magneticchen.daijishou", "", suggested = false),
+                        ),
+                ),
             busy = false,
             onToggleEmulatorHook = { _, _ -> },
         )

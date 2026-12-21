@@ -11,6 +11,12 @@ object Capability {
     const val CAPTURE = "capture"
     const val MONITOR = "monitor"
     const val RUMBLE = "rumble"
+
+    /** The daemon can run Players 2–4 with no Player 1 (`--no-primary`). */
+    const val PADS_ONLY = "pads-only"
+
+    /** The daemon takes [ControlCommand.AddExtra], so a joining pad needs no restart. */
+    const val ADD_EXTRA = "add-extra"
 }
 
 /**

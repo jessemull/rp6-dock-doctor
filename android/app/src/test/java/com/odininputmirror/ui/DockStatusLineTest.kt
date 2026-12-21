@@ -26,6 +26,14 @@ class DockStatusLineTest {
     }
 
     @Test
+    fun playersTwoToFourWithoutControllerOneSaySo() {
+        assertEquals(
+            R.string.dock_status_players_two_to_four_only,
+            line(ready.copy(docked = true, enabled = true, externalDevice = null, playersTwoToFourOnly = true)).text,
+        )
+    }
+
+    @Test
     fun undockedSaysWhatDockingWillDo() {
         assertEquals(R.string.dock_status_ready, line(ready).text)
         assertEquals(R.string.dock_status_connect_then_dock, line(ready.copy(externalDevice = null)).text)
