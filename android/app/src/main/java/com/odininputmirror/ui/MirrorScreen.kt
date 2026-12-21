@@ -259,6 +259,8 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         }
     }
 
+    SettingsFeedback(settingsViewModel)
+
     if (builtInPickerOpen) {
         ControllerPicker(
             title = stringResource(R.string.mirror_select_internal_controller),

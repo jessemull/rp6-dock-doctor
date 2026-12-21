@@ -6,8 +6,8 @@ import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
-import com.odininputmirror.domain.usecase.RestoreStock.BluetoothOutcome
-import com.odininputmirror.domain.usecase.RestoreStock.ExtrasOutcome
+import com.odininputmirror.domain.usecase.UndoSystemChanges.BluetoothOutcome
+import com.odininputmirror.domain.usecase.UndoSystemChanges.ExtrasOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,7 +24,7 @@ class ResetUseCasesTest {
         extras: ExtrasOutcome = ExtrasOutcome.NothingSaved,
     ): PrivilegedResult<Unit> {
         val restore =
-            RestoreStock(
+            UndoSystemChanges(
                 serviceStatus = { status },
                 stopDaemon = { true },
                 healHiddenNodes = { true },
@@ -33,7 +33,7 @@ class ResetUseCasesTest {
             )
         return ResetProductUseCase(
             lock = lock,
-            restoreStock = RestoreStockUseCase(lock, settings, restore),
+            turnOff = TurnOffUseCase(lock, settings, restore),
             settings = settings,
             runtime = runtime,
             forgetLearned = { forgot = true },
@@ -41,9 +41,9 @@ class ResetUseCasesTest {
     }
 
     @Test
-    fun restoreStockTurnsForwardingOffAndBumpsTheResetGeneration() {
+    fun turnOffTurnsTheMasterOffUndoesChangesAndBumpsTheResetGeneration() {
         val restore =
-            RestoreStock(
+            UndoSystemChanges(
                 serviceStatus = { PrivilegedServiceStatus.Available },
                 stopDaemon = { true },
                 healHiddenNodes = { true },
@@ -51,7 +51,7 @@ class ResetUseCasesTest {
                 finishBluetooth = { BluetoothOutcome.NothingPending },
             )
 
-        val report = RestoreStockUseCase(lock, settings, restore).invoke()
+        val report = TurnOffUseCase(lock, settings, restore).invoke()
 
         assertTrue(report.ok)
         assertFalse(settings.state.masterEnabled)

@@ -30,7 +30,7 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 
 **Safety and recovery**
 
-- Restore stock in Settings turns the app off and undoes every system change, with a report of each step. Reset runs it first. Recovery steps are in [docs/RECOVERY.md](docs/RECOVERY.md).
+- Two ways out: Turn Off on the Dock tab stops forwarding and undoes every system change without closing any app, and Reset Everything in Settings does the same, then erases settings. Recovery steps are in [docs/RECOVERY.md](docs/RECOVERY.md).
 - After a crash or an app update, the app reconciles: the supervisor restarts on `MY_PACKAGE_REPLACED`, extras left applied are restored on the next start, and an interrupted Bluetooth bounce turns the adapter back on.
 - Every privileged call has a time limit, and a watchdog posts a notification when the supervisor stalls. Upstream's daemon has an owner watchdog, but the app side has neither.
 - Hidden-node durability: the hidden-state file is written atomically with a version header. Corrupt or newer files are kept aside, not removed. Restores apply the recorded owner, mode and SELinux label, and a node that did not settle stays in the heal set.

@@ -144,7 +144,7 @@ internal class RootMirrorProcessRepository(
     }
 
     /**
-     * Heal regardless of the backoff, for Restore stock. True when the hidden-state file is empty
+     * Heal regardless of the backoff, for Turn Off and Reset. True when the hidden-state file is empty
      * afterwards, which is the only evidence the nodes are back.
      */
     fun healNow(): Boolean {

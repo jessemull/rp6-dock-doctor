@@ -8,14 +8,14 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /**
- * Daemon start, stop and heal, the Bluetooth allowlist write, Restore stock and Reset all take this,
+ * Daemon start, stop and heal, the Bluetooth allowlist write, Turn Off and Reset all take this,
  * so a supervisor tick and a reset never interleave.
  */
 class DaemonLock {
     private val lock = ReentrantLock()
 
     /**
-     * Bumped by every Reset and Restore stock. A supervisor tick that read settings before either
+     * Bumped by every Reset and Turn Off. A supervisor tick that read settings before either
      * must not start the daemon or rewrite the allowlist from what it read.
      */
     @Volatile
@@ -32,17 +32,17 @@ class DaemonLock {
 }
 
 /**
- * Undo every system change. Turns the master switch off first, or the supervisor would start
- * forwarding and reapply extras on its next docked tick. Other settings are kept. BLOCKS on
- * privileged calls, Bluetooth for up to ten seconds.
+ * Turn RP6 Dock Doctor off and undo every system change. The master switch goes off first, or the
+ * supervisor would start forwarding and reapply extras on its next docked tick. Other settings are
+ * kept, and nothing is force-stopped. BLOCKS on privileged calls, Bluetooth for up to ten seconds.
  */
-class RestoreStockUseCase(
+class TurnOffUseCase(
     private val lock: DaemonLock,
     private val settings: MirrorSettingsRepository,
-    private val restore: RestoreStock,
+    private val restore: UndoSystemChanges,
     private val log: (String) -> Unit = {},
 ) {
-    operator fun invoke(): RestoreStock.Report =
+    operator fun invoke(): UndoSystemChanges.Report =
         lock.withLock {
             settings.setMasterEnabled(false)
             lock.markReset()
@@ -55,7 +55,7 @@ class RestoreStockUseCase(
 }
 
 /**
- * Restore stock, then return settings, controller slots, mappings, and the Bluetooth pad list to
+ * Turn off, then return settings, controller slots, mappings, and the Bluetooth pad list to
  * defaults. Setup stays done, so the wizard does not reopen on the next launch, and forwarding
  * stays off until the user turns it on: the default is on, and a docked handheld would start
  * forwarding on the next tick. BLOCKS on privileged calls.
@@ -65,14 +65,14 @@ class RestoreStockUseCase(
  */
 class ResetProductUseCase(
     private val lock: DaemonLock,
-    private val restoreStock: RestoreStockUseCase,
+    private val turnOff: TurnOffUseCase,
     private val settings: MirrorSettingsRepository,
     private val runtime: MirrorRuntimeRepository,
     private val forgetLearned: () -> Unit,
 ) {
     operator fun invoke(): PrivilegedResult<Unit> =
         lock.withLock {
-            val report = restoreStock()
+            val report = turnOff()
             report.unavailable?.let { return@withLock PrivilegedResult.Failed(PrivilegedError.ServiceUnavailable(it)) }
             report.firstResetBlocker?.let {
                 return@withLock PrivilegedResult.Failed(

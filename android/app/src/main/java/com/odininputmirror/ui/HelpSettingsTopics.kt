@@ -210,10 +210,6 @@ internal fun SettingsTopic() {
         stringResource(R.string.help_settings_empties_the_log_clear_it),
     )
     HelpSetting(
-        stringResource(R.string.settings_restore_stock),
-        stringResource(R.string.help_settings_turns_rp6_dock_doctor_off),
-    )
-    HelpSetting(
         stringResource(R.string.settings_reset_rp6_dock_doctor),
         stringResource(R.string.help_settings_runs_restore_stock_then_returns),
     )

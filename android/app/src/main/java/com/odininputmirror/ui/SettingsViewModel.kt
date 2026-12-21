@@ -28,7 +28,7 @@ import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.pack.SystemExtraPack
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
-import com.odininputmirror.domain.usecase.RestoreStock
+import com.odininputmirror.domain.usecase.UndoSystemChanges
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -73,8 +73,8 @@ data class SettingsUiState(
     val result: String? = null,
     val resultIsError: Boolean = false,
     val dockPad: DockPadSettingsUiState = DockPadSettingsUiState(),
-    // The steps of the last Restore stock, shown until dismissed.
-    val restoreReport: RestoreStock.Report? = null,
+    // The steps of a Turn Off that did not finish, shown until dismissed.
+    val undoReport: UndoSystemChanges.Report? = null,
 )
 
 /** What [SettingsViewModel] needs from the graph, as plain functions so a test can supply each one. */
@@ -86,7 +86,7 @@ class SettingsDependencies(
     val loadDockPad: suspend () -> DockPadSettingsUiState,
     val diagnosticsCacheDir: File,
     val resetProduct: () -> PrivilegedResult<Unit>,
-    val restoreStock: () -> RestoreStock.Report,
+    val turnOff: () -> UndoSystemChanges.Report,
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
@@ -109,7 +109,7 @@ class SettingsDependencies(
             loadDockPad = { loadDockPad(appContext, graph) },
             diagnosticsCacheDir = File(appContext.cacheDir, CACHE_FOLDER),
             resetProduct = { graph.resetProduct() },
-            restoreStock = { graph.restoreStock() },
+            turnOff = { graph.turnOff() },
         )
 
         // Must match res/xml/diagnostics_paths.xml.
@@ -174,7 +174,13 @@ class SettingsViewModel(
         }
     }
 
-    fun setMasterEnabled(enabled: Boolean) = persist { settingsRepo.setMasterEnabled(enabled) }
+    /**
+     * Off is the one way to stop: it stops forwarding, brings hidden controllers back, writes back
+     * dock extras and finishes a Bluetooth bounce, without closing any app. Settings stay.
+     */
+    fun setMasterEnabled(enabled: Boolean) {
+        if (enabled) persist { settingsRepo.setMasterEnabled(true) } else turnOff()
+    }
 
     fun setSystemExtrasEnabled(enabled: Boolean) = persist { settingsRepo.setSystemExtrasEnabled(enabled) }
 
@@ -304,33 +310,30 @@ class SettingsViewModel(
             appContext.getString(R.string.settings_result_saved_to_downloads, DOWNLOAD_FOLDER, name)
         }
 
-    /**
-     * Undo every system change and turn RP6 Dock Doctor off, keeping its settings. The step report
-     * lands in [SettingsUiState.restoreReport].
-     */
-    fun restoreStock() =
-        run(appContext.getString(R.string.settings_result_could_not_restore_stock)) {
-            val report =
-                settingsWrite.withLock {
-                    deps.restoreStock()
-                }
+    /** The step report lands in [SettingsUiState.undoReport] only when a step failed. */
+    private fun turnOff() {
+        if (_state.value.working) return
+        _state.update { it.copy(dockPad = it.dockPad.copy(masterEnabled = false)) }
+        run(appContext.getString(R.string.settings_result_could_not_turn_off)) {
+            val report = settingsWrite.withLock { deps.turnOff() }
             wakeSupervisor()
             refreshDockPad()
-            _state.update { it.copy(restoreReport = report) }
+            if (!report.ok) _state.update { it.copy(undoReport = report) }
             val unavailable = report.unavailable
             when {
-                report.ok -> appContext.getString(R.string.settings_result_stock_restored_rp6_dock_doctor)
+                report.ok -> appContext.getString(R.string.settings_result_turned_off)
                 unavailable != null -> unavailable.userMessage(appContext)
-                else -> appContext.getString(R.string.settings_result_restore_stock_did_not_finish)
+                else -> appContext.getString(R.string.settings_result_turn_off_did_not_finish)
             }
         }
+    }
 
-    fun dismissRestoreReport() {
-        _state.update { it.copy(restoreReport = null) }
+    fun dismissUndoReport() {
+        _state.update { it.copy(undoReport = null) }
     }
 
     /**
-     * Restore stock, then restore defaults and forget the Bluetooth allowlist. Setup stays done.
+     * Turn off, then restore defaults and forget the Bluetooth allowlist. Setup stays done.
      * Notification permission stays with Android.
      */
     fun resetProduct(onReset: () -> Unit) =

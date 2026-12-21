@@ -22,8 +22,6 @@ import com.odininputmirror.domain.usecase.GetConnectedDevicesUseCase
 import com.odininputmirror.domain.usecase.GetMirrorStatusUseCase
 import com.odininputmirror.domain.usecase.ResetProductUseCase
 import com.odininputmirror.domain.usecase.ResolveAutoMirrorDecisionUseCase
-import com.odininputmirror.domain.usecase.RestoreStock
-import com.odininputmirror.domain.usecase.RestoreStockUseCase
 import com.odininputmirror.domain.usecase.SetComboHoldKillAppEnabledUseCase
 import com.odininputmirror.domain.usecase.SetDockControllerUseCase
 import com.odininputmirror.domain.usecase.SetHomeAsBackEnabledUseCase
@@ -32,6 +30,8 @@ import com.odininputmirror.domain.usecase.SetManualInternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetVirtualMouseEnabledUseCase
 import com.odininputmirror.domain.usecase.StartMirrorUseCase
 import com.odininputmirror.domain.usecase.StopMirrorUseCase
+import com.odininputmirror.domain.usecase.TurnOffUseCase
+import com.odininputmirror.domain.usecase.UndoSystemChanges
 import java.io.File
 
 /**
@@ -188,19 +188,19 @@ class InputMirrorGraph(
 
     val daemonLock = DaemonLock()
 
-    val restoreStock =
-        RestoreStockUseCase(
+    val turnOff =
+        TurnOffUseCase(
             lock = daemonLock,
             settings = settingsRepository,
             restore =
-                RestoreStock(
+                UndoSystemChanges(
                     serviceStatus = { shell.status },
                     stopDaemon = {
                         stopMirror()
                         rootProcess.isDaemonGone()
                     },
                     healHiddenNodes = rootProcess::healNow,
-                    restoreExtras = ::restoreExtrasForStock,
+                    restoreExtras = ::restoreExtrasForUndo,
                     finishBluetooth = { bondedGamepadReconnecter.completePendingEnable() },
                     warn = { message, error -> AppLog.w(RESTORE_TAG, message, error) },
                 ),
@@ -210,7 +210,7 @@ class InputMirrorGraph(
     val resetProduct =
         ResetProductUseCase(
             lock = daemonLock,
-            restoreStock = restoreStock,
+            turnOff = turnOff,
             settings = settingsRepository,
             runtime = runtimeRepository,
             forgetLearned = {
@@ -219,7 +219,7 @@ class InputMirrorGraph(
             },
         )
 
-    private fun restoreExtrasForStock(): RestoreStock.ExtrasOutcome {
+    private fun restoreExtrasForUndo(): UndoSystemChanges.ExtrasOutcome {
         val hooks =
             dockPadHookOrchestrator(
                 object : DockPadHookOrchestrator.Callbacks {
@@ -232,18 +232,18 @@ class InputMirrorGraph(
                     override fun requestMirrorStop() = Unit
                 },
             )
-        if (!hooks.hasPendingRestores()) return RestoreStock.ExtrasOutcome.NothingSaved
-        if (hooks.devicePack() == null) return RestoreStock.ExtrasOutcome.NoDevicePack
+        if (!hooks.hasPendingRestores()) return UndoSystemChanges.ExtrasOutcome.NothingSaved
+        if (hooks.devicePack() == null) return UndoSystemChanges.ExtrasOutcome.NoDevicePack
         hooks.restoreAllExtras()
         val remaining = hooks.pendingRestoreIds()
         return if (remaining.isEmpty()) {
-            RestoreStock.ExtrasOutcome.Restored
+            UndoSystemChanges.ExtrasOutcome.Restored
         } else {
-            RestoreStock.ExtrasOutcome.Remaining(remaining)
+            UndoSystemChanges.ExtrasOutcome.Remaining(remaining)
         }
     }
 
     private companion object {
-        const val RESTORE_TAG = "RestoreStock"
+        const val RESTORE_TAG = "UndoSystemChanges"
     }
 }
