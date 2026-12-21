@@ -338,67 +338,6 @@ static int open_heartbeat_file(const char *heartbeat_file_path, int create) {
     return fd;
 }
 
-/*
- * Put a stick whose sampled rest sits at one end of its travel back in the middle.
- *
- * The kernel only learns an axis's position from the pad's reports, and a plain HID pad that has not
- * sent one yet (just plugged in, the mirror starting straight away) reads 0 on every axis. On a
- * 0..255 stick that is the far end, not the centre: a binding measuring "how far is this pushed" from
- * there sees the untouched stick at half deflection one way and none of the other, and the mapping
- * wizard sees a stick pushed before anyone touches it. A real stick never rests at its limit, so a
- * stick axis found there is reset to mid-travel. Triggers are left alone: resting at the minimum is
- * exactly what they do. Which codes are sticks depends on the layout: Z/RZ are the right stick only
- * on a pad without RX/RY, and its triggers otherwise.
- */
-static void settle_stick_rests(struct axis_range *axes) {
-    int z_is_stick = !(axes[ABS_RX].present && axes[ABS_RY].present);
-    static const unsigned short sticks[] = { ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ };
-    for (size_t i = 0; i < sizeof(sticks) / sizeof(sticks[0]); i++) {
-        unsigned short code = sticks[i];
-        if ((code == ABS_Z || code == ABS_RZ) && !z_is_stick) {
-            continue;
-        }
-        struct axis_range *a = &axes[code];
-        if (a->present && (a->rest == a->minimum || a->rest == a->maximum)) {
-            a->rest = (int)(((long long)a->minimum + (long long)a->maximum) / 2);
-        }
-    }
-}
-
-// Record every absolute axis a device declares, with its travel, so a remapped axis can be rescaled
-// between the two controllers. Asked once per device at startup: the source is grabbed straight
-// afterwards, and neither device's ranges change while it is connected.
-static void query_axis_ranges(int fd, struct axis_range *out) {
-    unsigned long bits[(ABS_CNT + 8 * sizeof(unsigned long) - 1) / (8 * sizeof(unsigned long))];
-    memset(bits, 0, sizeof(bits));
-    if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(bits)), bits) < 0) {
-        return;
-    }
-
-    for (int code = 0; code < ABS_CNT; code++) {
-        size_t word = (size_t)code / (8 * sizeof(unsigned long));
-        unsigned long bit = 1UL << ((size_t)code % (8 * sizeof(unsigned long)));
-        if (!(bits[word] & bit)) {
-            continue;
-        }
-        struct input_absinfo info;
-        if (ioctl(fd, EVIOCGABS(code), &info) == 0 && info.maximum > info.minimum) {
-            out[code].present = 1;
-            out[code].minimum = info.minimum;
-            out[code].maximum = info.maximum;
-            // Where the axis sits untouched, asked for rather than assumed: a stick rests mid-travel
-            // and a trigger at its minimum, and a binding that pushes an axis one way has to know
-            // which end it is pushing from. Clamped because a stick held at this instant would
-            // otherwise be recorded as its own resting place.
-            int resting = info.value;
-            if (resting < info.minimum) resting = info.minimum;
-            if (resting > info.maximum) resting = info.maximum;
-            out[code].rest = resting;
-        }
-    }
-    settle_stick_rests(out);
-}
-
 // All state carried across mirror-loop iterations: the fds, the option flags, and the runtime state
 // for the kill-app combo, the heartbeat, and virtual-mouse mode. Grouping it keeps the loop body a
 // readable dispatcher and lets each feature live in its own handler.
@@ -472,7 +411,7 @@ struct mirror_state {
 
 // Optional control-fifo commands this build carries out. `rumble` stays out until
 // apply_rumble_command drives EV_FF: the app does not send what is not advertised here.
-#define INPUT_MIRROR_CAPABILITIES "capture monitor pads-only add-extra"
+#define INPUT_MIRROR_CAPABILITIES "capture monitor pads-only add-extra slot-capture slot-mapping"
 
 // Line 1 stays exactly the timestamp: the app judges liveness by the file's mtime and
 // non-emptiness, and nothing after it may disturb that. `generation` is the config actually in
@@ -718,6 +657,8 @@ enum control_command {
     CONTROL_MONITOR_OFF,
     CONTROL_RUMBLE,
     CONTROL_ADD_EXTRA,
+    CONTROL_SLOT_CAPTURE,
+    CONTROL_SLOT_MONITOR,
 };
 
 // One fifo read is this many bytes. Each rumble line keeps its own copy of that size so two
@@ -773,6 +714,14 @@ static enum control_command parse_control_line(const char *line, char *payload, 
         copy_control_line(payload, payload_size, line + 10);
         return CONTROL_ADD_EXTRA;
     }
+    if (strncmp(line, "slot-capture ", 13) == 0) {
+        copy_control_line(payload, payload_size, line + 13);
+        return CONTROL_SLOT_CAPTURE;
+    }
+    if (strncmp(line, "slot-monitor ", 13) == 0) {
+        copy_control_line(payload, payload_size, line + 13);
+        return CONTROL_SLOT_MONITOR;
+    }
     return CONTROL_NONE;
 }
 
@@ -797,7 +746,8 @@ static int drain_control(int fd, struct control_event *out, int max) {
             enum control_command cmd = parse_control_line(cursor, out[count].payload, sizeof(out[count].payload));
             if (cmd != CONTROL_NONE) {
                 out[count].command = cmd;
-                if (cmd != CONTROL_RUMBLE && cmd != CONTROL_ADD_EXTRA) {
+                if (cmd != CONTROL_RUMBLE && cmd != CONTROL_ADD_EXTRA && cmd != CONTROL_SLOT_CAPTURE &&
+                    cmd != CONTROL_SLOT_MONITOR) {
                     out[count].payload[0] = '\0';
                 }
                 count++;
@@ -913,6 +863,43 @@ static void apply_add_extra(struct multi_pad_state *extras, const char *payload,
         fprintf(stderr, "add-extra: slot %d on %s did not start\n", request.slot, request.path);
     }
     write_combined_hidden_state(hidden_state_path, primary, primary_count, extras);
+}
+
+// `slot-capture SLOT button|stick|off` and `slot-monitor SLOT on|off`: the Test and Fix screens for
+// Players 2–4. Anything else is ignored.
+static void apply_slot_session(struct multi_pad_state *extras, enum control_command command, const char *payload) {
+    char slot_text[8];
+    char word[8];
+    if (sscanf(payload, "%7s %7s", slot_text, word) != 2) {
+        return;
+    }
+    int slot = 0;
+    if (parse_extra_slot(slot_text, &slot) != 0) {
+        return;
+    }
+    long long now = now_ms();
+    if (command == CONTROL_SLOT_CAPTURE) {
+        if (strcmp(word, "button") == 0) {
+            multi_pad_capture(extras, slot, CAPTURE_BUTTON, now);
+        } else if (strcmp(word, "stick") == 0) {
+            multi_pad_capture(extras, slot, CAPTURE_STICK, now);
+        } else if (strcmp(word, "off") == 0) {
+            multi_pad_capture(extras, slot, CAPTURE_OFF, now);
+        }
+    } else if (command == CONTROL_SLOT_MONITOR) {
+        if (strcmp(word, "on") == 0) {
+            multi_pad_monitor(extras, slot, 1, now);
+        } else if (strcmp(word, "off") == 0) {
+            multi_pad_monitor(extras, slot, 0, now);
+        }
+    }
+}
+
+static void apply_extra_tables(struct multi_pad_state *extras, const struct config *config) {
+    for (int i = 0; i < CONFIG_EXTRA_TABLES; i++) {
+        multi_pad_set_mapping(extras, CONFIG_FIRST_EXTRA_SLOT + i, config->extra_bindings[i],
+                              config->extra_binding_count[i]);
+    }
 }
 
 static void maybe_toggle_mouse_mode(struct mirror_state *s) {
@@ -1243,7 +1230,7 @@ static int parse_args(int argc, char **argv, struct daemon_args *out) {
         }
     }
     // Options that only mean something with a Player 1 source are refused, not ignored.
-    if (out->no_primary && (out->hide_count > 0 || out->capture_file_path != NULL || out->home_as_back ||
+    if (out->no_primary && (out->hide_count > 0 || out->home_as_back ||
                             out->combo_hold_kill_app || out->virtual_mouse || out->nintendo_layout)) {
         fprintf(stderr, "--no-primary takes only Player 2-4 and file options\n");
         return -1;
@@ -1321,7 +1308,7 @@ static void remove_own_files(const struct mirror_state *s, const char *pid_file_
 /*
  * Players 2–4 with no Player 1: Dock Pads only. The built-in pad is opened read-only for its id and
  * device number, so it can never be grabbed or hidden, and is closed again. Nothing is written to
- * it, and the Player 1 features (mapping, mouse, combos, capture) do not exist here.
+ * it, and the Player 1 features (its mapping, mouse, combos and capture) do not exist here.
  */
 static int run_pads_only(const struct daemon_args *args) {
     signal(SIGINT, handle_signal);
@@ -1352,11 +1339,15 @@ static int run_pads_only(const struct daemon_args *args) {
     s.control_fd = -1;
     s.heartbeat_fd = -1;
     s.heartbeat_file_path = args->heartbeat_file_path;
+    struct config initial;
+    memset(&initial, 0, sizeof(initial));
+    int have_initial = 0;
     if (args->config_path != NULL) {
-        struct config none = {0};
-        struct config initial = none;
+        struct config none;
+        memset(&none, 0, sizeof(none));
         if (parse_config(args->config_path, &none, &initial) == 0) {
             s.config_generation = initial.generation;
+            have_initial = 1;
         }
     }
     s.control_fd = open_control_fifo(args->control_fifo_path);
@@ -1367,6 +1358,10 @@ static int run_pads_only(const struct daemon_args *args) {
 
     struct multi_pad_state extras;
     multi_pad_init(&extras, hide_vendor_for_target(have_target_id, target_id.vendor), target_st.st_rdev);
+    extras.capture_log_path = args->capture_file_path;
+    if (have_initial) {
+        apply_extra_tables(&extras, &initial);
+    }
     struct hide_persist_ctx progress = {
         .path = args->hidden_state_path,
         .primary = NULL,
@@ -1384,6 +1379,7 @@ static int run_pads_only(const struct daemon_args *args) {
 
     while (keep_running) {
         long long now = now_ms();
+        multi_pad_expire_sessions(&extras, now);
         if (now - s.last_heartbeat_ms >= HEARTBEAT_INTERVAL_MS) {
             write_heartbeat(&s);
             s.last_heartbeat_ms = now;
@@ -1415,12 +1411,18 @@ static int run_pads_only(const struct daemon_args *args) {
                 if (commands[ci].command == CONTROL_ADD_EXTRA) {
                     apply_add_extra(&extras, commands[ci].payload, NULL, args->target_path, args->hidden_state_path,
                                     NULL, 0, &progress);
+                } else if (commands[ci].command == CONTROL_SLOT_CAPTURE ||
+                           commands[ci].command == CONTROL_SLOT_MONITOR) {
+                    apply_slot_session(&extras, commands[ci].command, commands[ci].payload);
                 } else if (commands[ci].command == CONTROL_RELOAD && args->config_path != NULL) {
-                    // Acknowledge the generation so the app stops pushing; no option here applies.
-                    struct config running = {.generation = s.config_generation};
+                    // Only the Players 2–4 tables apply here; the Player 1 options are ignored.
+                    struct config running;
+                    memset(&running, 0, sizeof(running));
+                    running.generation = s.config_generation;
                     struct config next = running;
                     if (parse_config(args->config_path, &running, &next) == 0) {
                         s.config_generation = next.generation;
+                        apply_extra_tables(&extras, &next);
                     }
                 }
             }
@@ -1551,16 +1553,19 @@ int main(int argc, char **argv) {
     // from if it is missing or unreadable. Reading it here also means a daemon restarted for an
     // unrelated reason (a reconnect, a crash) comes back with whatever the user last chose rather
     // than with the flags of whichever launch happened to create it.
+    struct config initial;
+    memset(&initial, 0, sizeof(initial));
+    int have_initial = 0;
     if (config_path != NULL) {
-        struct config from_flags = {
-            .home_as_back = s.home_as_back,
-            .combo_hold_kill_app = s.combo_hold_kill_app,
-            .virtual_mouse = s.virtual_mouse,
-            .generation = 0,
-        };
-        struct config initial = from_flags;
+        struct config from_flags;
+        memset(&from_flags, 0, sizeof(from_flags));
+        from_flags.home_as_back = s.home_as_back;
+        from_flags.combo_hold_kill_app = s.combo_hold_kill_app;
+        from_flags.virtual_mouse = s.virtual_mouse;
+        initial = from_flags;
         if (parse_config(config_path, &from_flags, &initial) == 0) {
             apply_config(&s, &initial);
+            have_initial = 1;
         }
     }
 
@@ -1614,6 +1619,10 @@ int main(int argc, char **argv) {
     // the hide vendor by definition, and hiding it would take the built-in pad away.
     struct multi_pad_state extras;
     multi_pad_init(&extras, hide_vendor, target_rdev);
+    extras.capture_log_path = capture_file_path;
+    if (have_initial) {
+        apply_extra_tables(&extras, &initial);
+    }
     struct hide_persist_ctx progress = {
         .path = hidden_state_path,
         .primary = hidden,
@@ -1652,6 +1661,7 @@ int main(int argc, char **argv) {
             fprintf(stderr, "monitor: no command in 30s; stopping the echo\n");
             monitor_end(&s.capture);
         }
+        multi_pad_expire_sessions(&extras, heartbeat_now_ms);
         if (heartbeat_now_ms - s.last_heartbeat_ms >= HEARTBEAT_INTERVAL_MS) {
             write_heartbeat(&s);
             s.last_heartbeat_ms = heartbeat_now_ms;
@@ -1723,16 +1733,19 @@ int main(int argc, char **argv) {
             } else if (command == CONTROL_ADD_EXTRA) {
                 apply_add_extra(&extras, commands[ci].payload, source_path, target_path, hidden_state_path, hidden,
                                 hide_count, &progress);
+            } else if (command == CONTROL_SLOT_CAPTURE || command == CONTROL_SLOT_MONITOR) {
+                apply_slot_session(&extras, command, commands[ci].payload);
             } else if (command == CONTROL_RELOAD) {
-                struct config running = {
-                    .home_as_back = s.home_as_back,
-                    .combo_hold_kill_app = s.combo_hold_kill_app,
-                    .virtual_mouse = s.virtual_mouse,
-                    .generation = s.config_generation,
-                };
+                struct config running;
+                memset(&running, 0, sizeof(running));
+                running.home_as_back = s.home_as_back;
+                running.combo_hold_kill_app = s.combo_hold_kill_app;
+                running.virtual_mouse = s.virtual_mouse;
+                running.generation = s.config_generation;
                 struct config next = running;
                 if (parse_config(config_path, &running, &next) == 0) {
                     apply_config(&s, &next);
+                    apply_extra_tables(&extras, &next);
                 } else {
                     // Keep running exactly as we were. The app notices because the generation it is
                     // waiting for never shows up in the heartbeat, and can put its toggle back.

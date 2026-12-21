@@ -28,20 +28,36 @@ data class MappingSlot(
  * Named rather than carrying artwork or a character: what the control *is* belongs here, and how it
  * is drawn belongs to whatever is drawing it.
  */
-enum class SlotIcon(val role: GamepadRole, val roleDirection: Int = 0) {
-    A(GamepadRole.A), B(GamepadRole.B), X(GamepadRole.X), Y(GamepadRole.Y),
-    LEFT_BUMPER(GamepadRole.LEFTSHOULDER), RIGHT_BUMPER(GamepadRole.RIGHTSHOULDER),
-    LEFT_TRIGGER(GamepadRole.LEFTTRIGGER), RIGHT_TRIGGER(GamepadRole.RIGHTTRIGGER),
-    DPAD_UP(GamepadRole.DPUP), DPAD_DOWN(GamepadRole.DPDOWN),
-    DPAD_LEFT(GamepadRole.DPLEFT), DPAD_RIGHT(GamepadRole.DPRIGHT),
+enum class SlotIcon(
+    val role: GamepadRole,
+    val roleDirection: Int = 0,
+) {
+    A(GamepadRole.A),
+    B(GamepadRole.B),
+    X(GamepadRole.X),
+    Y(GamepadRole.Y),
+    LEFT_BUMPER(GamepadRole.LEFTSHOULDER),
+    RIGHT_BUMPER(GamepadRole.RIGHTSHOULDER),
+    LEFT_TRIGGER(GamepadRole.LEFTTRIGGER),
+    RIGHT_TRIGGER(GamepadRole.RIGHTTRIGGER),
+    DPAD_UP(GamepadRole.DPUP),
+    DPAD_DOWN(GamepadRole.DPDOWN),
+    DPAD_LEFT(GamepadRole.DPLEFT),
+    DPAD_RIGHT(GamepadRole.DPRIGHT),
+
     // evdev counts Y downward and X rightward, so up and left are the negative halves.
-    LEFT_STICK_UP(GamepadRole.LEFTY, -1), LEFT_STICK_DOWN(GamepadRole.LEFTY, 1),
-    LEFT_STICK_LEFT(GamepadRole.LEFTX, -1), LEFT_STICK_RIGHT(GamepadRole.LEFTX, 1),
+    LEFT_STICK_UP(GamepadRole.LEFTY, -1),
+    LEFT_STICK_DOWN(GamepadRole.LEFTY, 1),
+    LEFT_STICK_LEFT(GamepadRole.LEFTX, -1),
+    LEFT_STICK_RIGHT(GamepadRole.LEFTX, 1),
     LEFT_STICK_CLICK(GamepadRole.LEFTSTICK),
-    RIGHT_STICK_UP(GamepadRole.RIGHTY, -1), RIGHT_STICK_DOWN(GamepadRole.RIGHTY, 1),
-    RIGHT_STICK_LEFT(GamepadRole.RIGHTX, -1), RIGHT_STICK_RIGHT(GamepadRole.RIGHTX, 1),
+    RIGHT_STICK_UP(GamepadRole.RIGHTY, -1),
+    RIGHT_STICK_DOWN(GamepadRole.RIGHTY, 1),
+    RIGHT_STICK_LEFT(GamepadRole.RIGHTX, -1),
+    RIGHT_STICK_RIGHT(GamepadRole.RIGHTX, 1),
     RIGHT_STICK_CLICK(GamepadRole.RIGHTSTICK),
-    VIEW(GamepadRole.BACK), MENU(GamepadRole.START),
+    VIEW(GamepadRole.BACK),
+    MENU(GamepadRole.START),
 }
 
 /**
@@ -91,6 +107,64 @@ private const val ABS_GAS = 0x09
 private const val ABS_BRAKE = 0x0a
 private const val ABS_HAT0X = 0x10
 private const val ABS_HAT0Y = 0x11
+private const val BTN_MODE = 0x13c
+
+/**
+ * What a Dock Pad (Players 2–4) declares in `multi_pad.c`, labelled the way Android's Generic.kl
+ * reads a device it has no layout file for. The daemon treats it as a HID-layout target (right stick
+ * on Z/RZ, triggers on BRAKE/GAS), and so does [mappingSlots] given these labels.
+ */
+val DOCK_PAD_TRAITS =
+    TargetTraits(
+        keys =
+            setOf(
+                BTN_SOUTH,
+                BTN_EAST,
+                BTN_NORTH,
+                BTN_WEST,
+                BTN_TL,
+                BTN_TR,
+                BTN_TL2,
+                BTN_TR2,
+                BTN_SELECT,
+                BTN_START,
+                BTN_MODE,
+                BTN_THUMBL,
+                BTN_THUMBR,
+                BTN_DPAD_UP,
+                BTN_DPAD_DOWN,
+                BTN_DPAD_LEFT,
+                BTN_DPAD_RIGHT,
+            ),
+        axes = setOf(ABS_X, ABS_Y, ABS_Z, ABS_RZ, ABS_GAS, ABS_BRAKE, ABS_HAT0X, ABS_HAT0Y),
+        keyLabels =
+            mapOf(
+                BTN_SOUTH to "BUTTON_A",
+                BTN_EAST to "BUTTON_B",
+                BTN_NORTH to "BUTTON_X",
+                BTN_WEST to "BUTTON_Y",
+                BTN_TL to "BUTTON_L1",
+                BTN_TR to "BUTTON_R1",
+                BTN_TL2 to "BUTTON_L2",
+                BTN_TR2 to "BUTTON_R2",
+                BTN_SELECT to "BUTTON_SELECT",
+                BTN_START to "BUTTON_START",
+                BTN_MODE to "BUTTON_MODE",
+                BTN_THUMBL to "BUTTON_THUMBL",
+                BTN_THUMBR to "BUTTON_THUMBR",
+            ),
+        axisLabels =
+            mapOf(
+                ABS_X to "X",
+                ABS_Y to "Y",
+                ABS_Z to "Z",
+                ABS_RZ to "RZ",
+                ABS_GAS to "GAS",
+                ABS_BRAKE to "BRAKE",
+                ABS_HAT0X to "HAT_X",
+                ABS_HAT0Y to "HAT_Y",
+            ),
+    )
 
 /**
  * Build the slot list from what the target actually declares.
@@ -114,11 +188,19 @@ fun mappingSlots(traits: TargetTraits): List<MappingSlot> {
     val slots = mutableListOf<MappingSlot>()
 
     fun key(code: Int) = code in traits.keys
+
     fun axis(code: Int) = code in traits.axes
+
     // The code the layout file maps to this Android button, falling back to the Generic.kl
     // convention for a target whose layout we could not read.
-    fun labelled(label: String, fallback: Int): Int? {
-        val code = traits.keyLabels.entries.firstOrNull { it.value == label }?.key ?: fallback
+    fun labelled(
+        label: String,
+        fallback: Int,
+    ): Int? {
+        val code =
+            traits.keyLabels.entries
+                .firstOrNull { it.value == label }
+                ?.key ?: fallback
         return code.takeIf(::key)
     }
 
@@ -189,9 +271,10 @@ fun mappingSlots(traits: TargetTraits): List<MappingSlot> {
         slots += MappingSlot("Left stick right", LEFT_STICK, ControlRef.half(ABS_X, 1), SlotIcon.LEFT_STICK_RIGHT)
     }
     val taken = setOfNotNull(leftTrigger, rightTrigger)
-    val rightPair = listOf(ABS_Z to ABS_RZ, ABS_RX to ABS_RY).firstOrNull { (x, y) ->
-        axis(x) && axis(y) && x !in taken && y !in taken
-    }
+    val rightPair =
+        listOf(ABS_Z to ABS_RZ, ABS_RX to ABS_RY).firstOrNull { (x, y) ->
+            axis(x) && axis(y) && x !in taken && y !in taken
+        }
     if (rightPair != null) {
         val (rx, ry) = rightPair
         slots += MappingSlot("Right stick up", RIGHT_STICK, ControlRef.half(ry, -1), SlotIcon.RIGHT_STICK_UP)
@@ -216,8 +299,15 @@ fun mappingSlots(traits: TargetTraits): List<MappingSlot> {
     return slots
 }
 
-private fun axisLabelled(traits: TargetTraits, labels: Set<String>, fallback: Int): Int? {
-    val code = traits.axisLabels.entries.firstOrNull { it.value in labels }?.key ?: fallback
+private fun axisLabelled(
+    traits: TargetTraits,
+    labels: Set<String>,
+    fallback: Int,
+): Int? {
+    val code =
+        traits.axisLabels.entries
+            .firstOrNull { it.value in labels }
+            ?.key ?: fallback
     return code.takeIf { it in traits.axes }
 }
 
@@ -235,8 +325,9 @@ private const val OTHER = "Other"
  * pad chose to report, and dressing 0x130 up as "A" would be a guess of exactly the kind the user
  * came here to correct.
  */
-fun describeSource(source: ControlRef): String = when (source.kind) {
-    ControlKind.BUTTON -> "Button ${source.code}"
-    ControlKind.AXIS -> if (source.direction < 0) "Axis ${source.code} (inverted)" else "Axis ${source.code}"
-    ControlKind.HALF_AXIS -> "${if (source.direction < 0) "−" else "+"}Axis ${source.code}"
-}
+fun describeSource(source: ControlRef): String =
+    when (source.kind) {
+        ControlKind.BUTTON -> "Button ${source.code}"
+        ControlKind.AXIS -> if (source.direction < 0) "Axis ${source.code} (inverted)" else "Axis ${source.code}"
+        ControlKind.HALF_AXIS -> "${if (source.direction < 0) "−" else "+"}Axis ${source.code}"
+    }

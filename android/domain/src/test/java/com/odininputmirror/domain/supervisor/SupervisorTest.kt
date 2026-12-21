@@ -384,6 +384,36 @@ class SupervisorTest {
     }
 
     @Test
+    fun `a joining pad's table reaches the daemon before its Dock Pad starts`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(listOf(listOf(2)), env.added.map { pads -> pads.map { it.slot } })
+        assertEquals(listOf("push:[2]", "add:[2]"), env.calls.takeLast(2))
+        assertEquals(1, env.starts.size)
+    }
+
+    @Test
+    fun `a launch carries each Dock Pad's table`() {
+        env.dockWithPad()
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(
+            setOf(2),
+            env.starts
+                .single()
+                .extraMappings.keys,
+        )
+    }
+
+    @Test
     fun `the watchdog reports a stall once and its end once`() {
         val watchdog = SupervisorWatchdog(stallMs = 100)
 
@@ -441,6 +471,7 @@ class SupervisorTest {
         var reconnects = 0
         var extrasDelivered = true
         val added = mutableListOf<List<ExtraPadSlot>>()
+        val calls = mutableListOf<String>()
 
         fun dockWithPad() {
             docked = true
@@ -475,16 +506,26 @@ class SupervisorTest {
             sourcePath: String?,
         ) = ControllerMapping()
 
+        override fun extraMappingsFor(
+            devices: List<ControllerDevice>,
+            extras: List<ExtraPadSlot>,
+        ) = extras.associate { it.slot to ControllerMapping() }
+
         override fun applyLiveSettings(
             settings: MirrorSettings,
             mapping: ControllerMapping,
-        ) = liveDelivered
+            extraMappings: Map<Int, ControllerMapping>,
+        ): Boolean {
+            calls += "push:${extraMappings.keys.sorted()}"
+            return liveDelivered
+        }
 
         override fun addExtraPads(
             joined: List<ExtraPadSlot>,
             all: List<ExtraPadSlot>,
         ): Boolean {
             if (!extrasDelivered) return false
+            calls += "add:${joined.map { it.slot }}"
             added += joined
             runtime = runtime.copy(startedExtraPads = all)
             return true
@@ -609,6 +650,14 @@ class SupervisorTest {
                 guid = "2dc8:6003",
                 controllerNumber = 2,
                 stableId = "uniq/e4:17:d8:00:00:01",
+            )
+        val SECOND =
+            ControllerDevice(
+                name = "Xbox Wireless Controller",
+                path = "/dev/input/event11",
+                guid = "045e:0b13",
+                controllerNumber = 3,
+                stableId = "uniq/e4:17:d8:00:00:02",
             )
     }
 }

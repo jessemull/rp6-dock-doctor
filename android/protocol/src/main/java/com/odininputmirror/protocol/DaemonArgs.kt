@@ -109,6 +109,7 @@ data class DaemonPadsOnly(
     val target: String,
     val hiddenStateFile: String,
     val configFile: String,
+    val captureFile: String,
     val controlFifo: String,
     val pidFile: String,
     val heartbeatFile: String,
@@ -124,6 +125,7 @@ data class DaemonPadsOnly(
             }
             addAll(listOf(DaemonFlag.HIDDEN_STATE_FILE, hiddenStateFile))
             addAll(listOf(DaemonFlag.CONFIG_FILE, configFile))
+            addAll(listOf(DaemonFlag.CAPTURE_FILE, captureFile))
             addAll(listOf(DaemonFlag.CONTROL_FIFO, controlFifo))
             addAll(listOf(DaemonFlag.PID_FILE, pidFile))
             addAll(listOf(DaemonFlag.HEARTBEAT_FILE, heartbeatFile))

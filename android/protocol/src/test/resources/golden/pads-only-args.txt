@@ -10,6 +10,8 @@
 /data/user/0/com.jessemull.rp6dockdoctor/files/input_mirror.hidden
 --config-file
 /data/user/0/com.jessemull.rp6dockdoctor/files/input_mirror.config.json
+--capture-file
+/data/user/0/com.jessemull.rp6dockdoctor/files/input_mirror.capture
 --control-fifo
 /data/user/0/com.jessemull.rp6dockdoctor/files/input_mirror.ctl
 --pid-file

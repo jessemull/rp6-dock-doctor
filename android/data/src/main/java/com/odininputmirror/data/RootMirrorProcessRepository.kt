@@ -64,6 +64,7 @@ internal class RootMirrorProcessRepository(
                 comboHoldKillApp = request.comboHoldKillApp,
                 virtualMouse = request.virtualMouse,
                 mapping = request.mapping,
+                extraMappings = request.extraMappings,
             ).encode(),
         )
         files.ensureControlFifo()
@@ -75,6 +76,7 @@ internal class RootMirrorProcessRepository(
                     target = request.target,
                     hiddenStateFile = files.hiddenStateFile.absolutePath,
                     configFile = files.configFile.absolutePath,
+                    captureFile = files.captureFile.absolutePath,
                     controlFifo = files.controlFifo.absolutePath,
                     pidFile = files.pidFile.absolutePath,
                     heartbeatFile = files.heartbeatFile.absolutePath,
@@ -234,6 +236,7 @@ internal class RootMirrorProcessRepository(
     override fun applyLiveSettings(
         settings: MirrorSettings,
         mapping: ControllerMapping,
+        extraMappings: Map<Int, ControllerMapping>,
     ): Boolean {
         files.writeConfig(
             daemonConfig(
@@ -242,6 +245,7 @@ internal class RootMirrorProcessRepository(
                 comboHoldKillApp = settings.comboHoldKillApp,
                 virtualMouse = settings.virtualMouse,
                 mapping = mapping,
+                extraMappings = extraMappings,
             ).encode(),
         )
         return send(ControlCommand.Reload)
@@ -250,19 +254,26 @@ internal class RootMirrorProcessRepository(
     // The daemon stops forwarding while a capture step is open — pressing A to map it must not also
     // press A in whatever is on screen — and closes the step on its own after 30s, so a wizard that
     // crashed cannot leave the controller mute.
-    override fun beginCapture(kind: CaptureKind): Boolean =
+    override fun beginCapture(
+        kind: CaptureKind,
+        player: Int,
+    ): Boolean =
         send(
-            when (kind) {
-                CaptureKind.BUTTON -> ControlCommand.CaptureButton
-                CaptureKind.STICK -> ControlCommand.CaptureStick
+            when {
+                player > 1 -> ControlCommand.SlotCapture(player, if (kind == CaptureKind.BUTTON) "button" else "stick")
+                kind == CaptureKind.BUTTON -> ControlCommand.CaptureButton
+                else -> ControlCommand.CaptureStick
             },
         )
 
-    override fun endCapture(): Boolean = send(ControlCommand.CaptureOff)
+    override fun endCapture(player: Int): Boolean =
+        send(if (player > 1) ControlCommand.SlotCapture(player, "off") else ControlCommand.CaptureOff)
 
-    override fun beginMonitor(): Boolean = send(ControlCommand.MonitorOn)
+    override fun beginMonitor(player: Int): Boolean =
+        send(if (player > 1) ControlCommand.SlotMonitor(player, true) else ControlCommand.MonitorOn)
 
-    override fun endMonitor(): Boolean = send(ControlCommand.MonitorOff)
+    override fun endMonitor(player: Int): Boolean =
+        send(if (player > 1) ControlCommand.SlotMonitor(player, false) else ControlCommand.MonitorOff)
 
     override fun addExtraPads(pads: List<ExtraPadSlot>): Boolean =
         pads.all { send(ControlCommand.AddExtra(ExtraSource(it.source, it.slot, it.hideNodes))) }
@@ -412,7 +423,15 @@ private fun daemonConfig(
     comboHoldKillApp: Boolean,
     virtualMouse: Boolean,
     mapping: ControllerMapping,
-) = DaemonConfig(generation, homeAsBack, comboHoldKillApp, virtualMouse, mapping.configBindingRows())
+    extraMappings: Map<Int, ControllerMapping>,
+) = DaemonConfig(
+    generation,
+    homeAsBack,
+    comboHoldKillApp,
+    virtualMouse,
+    mapping.configBindingRows(),
+    extraMappings.mapValues { (_, table) -> table.configBindingRows() },
+)
 
 private fun shellCommand(
     binary: File,

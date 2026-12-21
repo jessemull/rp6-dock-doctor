@@ -564,7 +564,10 @@ class MappingWizardControllerTest {
             pending = null
         }
 
-        override fun beginCapture(kind: CaptureKind): Boolean {
+        override fun beginCapture(
+            kind: CaptureKind,
+            player: Int,
+        ): Boolean {
             calls += "beginCapture"
             val attempt = ++begins
             if (refuseCapture || attempt > acceptBegins) return false
@@ -572,7 +575,7 @@ class MappingWizardControllerTest {
             return true
         }
 
-        override fun endCapture(): Boolean {
+        override fun endCapture(player: Int): Boolean {
             calls += "endCapture"
             capturing = false
             return true
@@ -591,6 +594,7 @@ class MappingWizardControllerTest {
         override fun applyLiveSettings(
             settings: MirrorSettings,
             mapping: ControllerMapping,
+            extraMappings: Map<Int, ControllerMapping>,
         ) = true
 
         override fun appliedConfigGeneration(): Long? = 0L

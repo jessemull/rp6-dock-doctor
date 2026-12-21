@@ -127,10 +127,9 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             remap = remapState,
             profileStatus =
                 listOfNotNull(
-                    state.profileSource?.let(::describeProfileSource),
-                    if (state.migrationLost >
-                        0
-                    ) {
+                    (if (state.setupPlayer > 1) state.setupProfileSource else state.profileSource)
+                        ?.let(::describeProfileSource),
+                    if (state.setupPlayer == 1 && state.migrationLost > 0) {
                         stringResource(R.string.mirror_part_of_your_old_mapping_was_lost)
                     } else {
                         null
@@ -257,6 +256,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         ControllersScreen(
                             viewModel = controllersViewModel,
                             embedded = true,
+                            onTestButtons = viewModel::openControllerSetup,
                         )
                     RailTab.Extras ->
                         ExtrasPane(
@@ -276,7 +276,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         SettingsPane(
                             mirror = state,
                             settingsViewModel = settingsViewModel,
-                            onOpenMapping = { viewModel.openControllerSetup() },
                             onOpenBuiltInPicker = { builtInPickerOpen = true },
                         )
                     RailTab.Help -> HelpPane()

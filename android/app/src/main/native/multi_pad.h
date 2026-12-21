@@ -1,14 +1,18 @@
 // Players 2–4: grab external pads and re-emit them as fixed-id uinput gamepads ("Dock Pad N").
 //
-// Kept separate from the P1 mirror path so mapping, mouse mode, and home-as-back stay on the main
-// source. Each extra slot owns its grab, its hidden firmware twin nodes, and one virtual pad.
+// Kept separate from the P1 mirror path so mouse mode and home-as-back stay on the main source. Each
+// extra slot owns its grab, its hidden firmware twin nodes, one virtual pad, its own button mapping
+// and its own capture/monitor session for the app's Test and Fix screens.
 #ifndef MULTI_PAD_H
 #define MULTI_PAD_H
 
 #include <sys/poll.h>
 #include <sys/types.h>
 
+#include "capture.h"
+#include "config.h"
 #include "hide_nodes.h"
+#include "mapping.h"
 
 #define MAX_EXTRA_PAD_SLOTS 3
 #define EXTRA_SLOT_MIN 2
@@ -21,6 +25,14 @@ struct extra_pad_slot {
     int active;         // 1 while source_fd is open and forwarding
     struct hidden_node hidden[MAX_HIDE_NODES];
     int hide_count;
+    struct axis_range source_axes[ABS_CNT];
+    // The Dock Pad as Android reads it: the HID layout (right stick on Z/RZ, triggers on
+    // BRAKE/GAS), so a kernel-layout source is routed into it the same way as into Player 1.
+    struct axis_range target_axes[ABS_CNT];
+    int neutral[ABS_CNT];
+    unsigned char key_down[KEY_CNT];
+    int abs_last[ABS_CNT];
+    struct capture capture;
 };
 
 struct multi_pad_state {
@@ -28,6 +40,10 @@ struct multi_pad_state {
     dev_t target_rdev;
     struct extra_pad_slot slots[MAX_EXTRA_PAD_SLOTS];
     int configured_count;  // how many slots were set up at startup (may include inactive after leave)
+    // One table per player number (index slot - EXTRA_SLOT_MIN), kept while a pad is away so it
+    // applies again when the pad comes back.
+    struct mapping_table mapping[MAX_EXTRA_PAD_SLOTS];
+    const char *capture_log_path;
 };
 
 void multi_pad_init(struct multi_pad_state *state, unsigned short hide_vendor, dev_t target_rdev);
@@ -50,6 +66,19 @@ int multi_pad_poll_sources(const struct multi_pad_state *state, struct pollfd *f
 // Returns 1 if this slot was torn down due to disconnect (main loop keeps running).
 int multi_pad_on_source_revents(struct multi_pad_state *state, int slot_array_index,
                                 unsigned short revents);
+
+// Adopt the binding table for player [slot]. An unchanged table keeps its drive state; a new one
+// first lets go of everything the old one held on that Dock Pad.
+void multi_pad_set_mapping(struct multi_pad_state *state, int slot, const struct binding *entries, int count);
+
+// Open a capture step on player [slot] (CAPTURE_OFF closes it). Ignored while that pad is away.
+void multi_pad_capture(struct multi_pad_state *state, int slot, enum capture_want want, long long now);
+
+// Start or stop echoing what Dock Pad [slot] receives into the capture log.
+void multi_pad_monitor(struct multi_pad_state *state, int slot, int on, long long now);
+
+// End capture and monitor sessions whose owner has gone quiet.
+void multi_pad_expire_sessions(struct multi_pad_state *state, long long now);
 
 // Append still-active hidden nodes from all extra slots into [out] (up to [max]).
 int multi_pad_collect_hidden(const struct multi_pad_state *state, struct hidden_node *out, int max);

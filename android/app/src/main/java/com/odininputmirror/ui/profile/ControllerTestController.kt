@@ -1,6 +1,7 @@
 package com.odininputmirror.ui.profile
 
 import com.odininputmirror.domain.model.CaptureResult
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.MappingSlot
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.model.mappingSlots
@@ -25,6 +26,8 @@ import kotlinx.coroutines.yield
 data class TestUiState(
     val open: Boolean = false,
     val controllerName: String = "",
+    /** 1 for Player 1, 2–4 for a Dock Pad. */
+    val player: Int = 1,
     val slots: List<MappingSlot> = emptyList(),
     val lit: Set<SlotIcon> = emptySet(),
     val blocker: MappingBlocker? = null,
@@ -58,18 +61,20 @@ class ControllerTestController(
     fun open(
         controllerName: String,
         startMonitor: Boolean = false,
+        player: Int = 1,
     ) {
         if (_state.value.open) return
         poller?.cancel()
         poller = null
         scope.launch(ioDispatcher) {
-            val traits = devices.targetTraits()
+            val traits = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
             if (traits == null) {
                 withContext(mainDispatcher) {
                     _state.value =
                         TestUiState(
                             open = true,
                             controllerName = controllerName,
+                            player = player,
                             blocker = MappingBlocker.BuiltInUnreadable,
                         )
                 }
@@ -79,9 +84,9 @@ class ControllerTestController(
             // State and the job are published together on the thread that pause() and close() use,
             // so a pause cannot observe "open" and then miss the job that is about to start.
             withContext(mainDispatcher) {
-                _state.value = TestUiState(open = true, controllerName = controllerName, slots = slots)
+                _state.value = TestUiState(open = true, controllerName = controllerName, player = player, slots = slots)
                 if (startMonitor) {
-                    poller = scope.launch(ioDispatcher) { watch(slots) }
+                    poller = scope.launch(ioDispatcher) { watch(slots, player) }
                 }
             }
         }
@@ -102,8 +107,9 @@ class ControllerTestController(
         while (job != null && job.isActive) {
             yield()
         }
+        val player = _state.value.player
         withContext(ioDispatcher) {
-            process.endMonitor()
+            process.endMonitor(player)
             process.clearCaptures()
         }
         withContext(mainDispatcher) {
@@ -116,10 +122,13 @@ class ControllerTestController(
         val current = _state.value
         if (!current.open || current.slots.isEmpty() || poller?.isActive == true) return
         _state.update { it.copy(blocker = null) }
-        poller = scope.launch(ioDispatcher) { watch(current.slots) }
+        poller = scope.launch(ioDispatcher) { watch(current.slots, current.player) }
     }
 
-    private suspend fun watch(slots: List<MappingSlot>) {
+    private suspend fun watch(
+        slots: List<MappingSlot>,
+        player: Int = _state.value.player,
+    ) {
         val tracker = ForwardedTracker(slots)
         process.clearCaptures()
         var offset = 0L
@@ -128,7 +137,7 @@ class ControllerTestController(
             while (currentCoroutineContext().isActive && _state.value.open) {
                 val now = System.currentTimeMillis()
                 if (now - lastKeepAlive >= KEEP_ALIVE_MS) {
-                    if (!process.beginMonitor()) {
+                    if (!process.beginMonitor(player)) {
                         withContext(
                             mainDispatcher,
                         ) { _state.update { it.copy(blocker = MappingBlocker.TestNeedsForwarding) } }
@@ -152,7 +161,7 @@ class ControllerTestController(
                 delay(POLL_INTERVAL_MS)
             }
         } finally {
-            process.endMonitor()
+            process.endMonitor(player)
             process.clearCaptures()
         }
     }
@@ -160,12 +169,13 @@ class ControllerTestController(
     fun say(message: String) = _state.update { it.copy(message = message) }
 
     fun close() {
+        val player = _state.value.player
         _state.value = TestUiState()
         val job = poller
         poller = null
         job?.cancel()
         scope.launch(ioDispatcher) {
-            process.endMonitor()
+            process.endMonitor(player)
             process.clearCaptures()
         }
     }

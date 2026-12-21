@@ -1388,6 +1388,7 @@ private class FakeMirrorProcessRepository(
     override fun applyLiveSettings(
         settings: MirrorSettings,
         mapping: ControllerMapping,
+        extraMappings: Map<Int, ControllerMapping>,
     ): Boolean {
         liveSettingsPushes += settings
         return reloadDelivered
@@ -1397,12 +1398,15 @@ private class FakeMirrorProcessRepository(
 
     val captureCommands = mutableListOf<String>()
 
-    override fun beginCapture(kind: CaptureKind): Boolean {
+    override fun beginCapture(
+        kind: CaptureKind,
+        player: Int,
+    ): Boolean {
         captureCommands += "begin:$kind"
         return true
     }
 
-    override fun endCapture(): Boolean {
+    override fun endCapture(player: Int): Boolean {
         captureCommands += "end"
         return true
     }

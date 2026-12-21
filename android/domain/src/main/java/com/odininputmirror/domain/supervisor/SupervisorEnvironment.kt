@@ -38,9 +38,16 @@ interface SupervisorEnvironment {
         sourcePath: String?,
     ): ControllerMapping
 
+    /** Each Dock Pad's table, by player number, for the pads in [extras]. */
+    fun extraMappingsFor(
+        devices: List<ControllerDevice>,
+        extras: List<ExtraPadSlot>,
+    ): Map<Int, ControllerMapping> = emptyMap()
+
     fun applyLiveSettings(
         settings: MirrorSettings,
         mapping: ControllerMapping,
+        extraMappings: Map<Int, ControllerMapping> = emptyMap(),
     ): Boolean
 
     /**

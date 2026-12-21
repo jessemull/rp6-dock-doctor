@@ -12,6 +12,13 @@ Versions before 0.2.0 were released by upstream [Docking Enhancer](https://githu
 - Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock Status line says so; when it turns on, it joins as Player 1.
 - A controller turned on for Players 2–4 while you play joins without interrupting the others.
 - Reopen After Closing, per app: Auto-Close opens the app again right after closing it on a real dock or undock.
+- Test Buttons on each controller in the Controllers tab, for all four players. It shows what the game sees for each press, and Fix changes a button that comes out wrong. The setup wizard's last step points to it.
+- Controllers 2–4 get the same automatic SDL_GameControllerDB profile as Controller 1, and their own button fixes.
+
+### Changed
+
+- Dock Pads 2–4 now use the standard gamepad layout. A pad that reports its right stick and triggers the other way (many Xbox-style pads on Linux) now lands on the Dock Pad's right stick and triggers, with full trigger travel. If you set up Players 2–4 in an emulator before, check the right stick and triggers there once.
+- Fix Button Mapping moved from Settings to Test Buttons on each controller. Settings no longer has a Controls section.
 
 ## [0.2.0] - Unreleased
 

@@ -47,6 +47,10 @@ internal fun ControllersTopic() {
         stringResource(R.string.help_settings_each_filled_slot_becomes_a),
     )
     HelpSetting(
+        stringResource(R.string.controllers_test_buttons),
+        stringResource(R.string.help_settings_opens_mapping_for_the_assigned),
+    )
+    HelpSetting(
         stringResource(R.string.help_settings_empty_slots),
         stringResource(R.string.help_settings_clearing_every_slot_returns_the),
     )
@@ -111,10 +115,6 @@ internal fun EmulatorsTopic() {
 @Composable
 internal fun SettingsTopic() {
     HelpBody(stringResource(R.string.help_settings_these_live_on_the_settings))
-    HelpSetting(
-        stringResource(R.string.settings_map_controls),
-        stringResource(R.string.help_settings_opens_mapping_for_the_assigned),
-    )
     HelpSetting(
         stringResource(R.string.settings_status_notification),
         stringResource(R.string.help_settings_allows_the_status_notification_the),

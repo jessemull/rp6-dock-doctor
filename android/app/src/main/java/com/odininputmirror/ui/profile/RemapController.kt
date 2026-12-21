@@ -1,6 +1,7 @@
 package com.odininputmirror.ui.profile
 
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.mappingSlots
@@ -54,11 +55,15 @@ class RemapController(
     fun open(
         controllerName: String,
         key: MappingKey,
+        player: Int = 1,
     ) {
         if (_state.value.open) return
         this.key = key
         scope.launch {
-            val (traits, remaps) = withContext(ioDispatcher) { devices.targetTraits() to profiles.remaps(key) }
+            val (traits, remaps) =
+                withContext(ioDispatcher) {
+                    (if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()) to profiles.remaps(key)
+                }
             if (traits == null) {
                 AppLog.w(TAG, "Remap could not start for $controllerName: target traits unreadable")
                 _state.value =

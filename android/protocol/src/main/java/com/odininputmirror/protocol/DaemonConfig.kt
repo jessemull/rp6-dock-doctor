@@ -25,24 +25,33 @@ data class DaemonConfig(
     val comboHoldKillApp: Boolean,
     val virtualMouse: Boolean,
     val bindings: List<BindingRow> = emptyList(),
+    /** Dock Pad 2–4 tables, by player number. A player left out gets an empty table. */
+    val extraBindings: Map<Int, List<BindingRow>> = emptyMap(),
 ) {
-    // `bindings` is written even when empty: the daemon rebuilds its table from whatever the
-    // document names, so leaving the key out clears the mapping instead of keeping it.
+    // Every table is written even when empty: the daemon rebuilds its tables from whatever the
+    // document names, so leaving a key out clears that mapping instead of keeping it.
     fun encode(): String {
-        val rows =
-            bindings.joinToString(", ") { b ->
-                "[${b.sourceKind}, ${b.sourceCode}, ${b.sourceDir}, ${b.targetKind}, ${b.targetCode}, ${b.targetDir}]"
-            }
-        return """
-            {
-              "generation": $generation,
-              "home_as_back": $homeAsBack,
-              "combo_hold_kill_app": $comboHoldKillApp,
-              "virtual_mouse": $virtualMouse,
-              "mapping": {
-                "bindings": [$rows]
-              }
-            }
-            """.trimIndent() + "\n"
+        val extras =
+            EXTRA_SLOTS.joinToString(
+                "",
+            ) { slot -> ",\n    \"bindings_$slot\": [${rows(extraBindings[slot].orEmpty())}]" }
+        return "{\n" +
+            "  \"generation\": $generation,\n" +
+            "  \"home_as_back\": $homeAsBack,\n" +
+            "  \"combo_hold_kill_app\": $comboHoldKillApp,\n" +
+            "  \"virtual_mouse\": $virtualMouse,\n" +
+            "  \"mapping\": {\n" +
+            "    \"bindings\": [${rows(bindings)}]$extras\n" +
+            "  }\n" +
+            "}\n"
+    }
+
+    private fun rows(list: List<BindingRow>) =
+        list.joinToString(", ") { b ->
+            "[${b.sourceKind}, ${b.sourceCode}, ${b.sourceDir}, ${b.targetKind}, ${b.targetCode}, ${b.targetDir}]"
+        }
+
+    private companion object {
+        val EXTRA_SLOTS = 2..4
     }
 }

@@ -46,6 +46,7 @@ class GoldenFilesTest {
                 target = "/dev/input/event2",
                 hiddenStateFile = "$files/input_mirror.hidden",
                 configFile = "$files/input_mirror.config.json",
+                captureFile = "$files/input_mirror.capture",
                 controlFifo = "$files/input_mirror.ctl",
                 pidFile = "$files/input_mirror.pid",
                 heartbeatFile = "$files/input_mirror.heartbeat",
@@ -118,6 +119,8 @@ class GoldenFilesTest {
                 ControlCommand.MonitorOff,
                 ControlCommand.Rumble(slot = 1, strong = 65535, weak = 0, durationMs = 250),
                 ControlCommand.AddExtra(ExtraSource("/dev/input/event14", 3, listOf("/dev/input/event15"))),
+                ControlCommand.SlotCapture(slot = 2, want = "button"),
+                ControlCommand.SlotMonitor(slot = 3, on = true),
             )
         assertEquals(goldenLines("control-commands.txt"), commands.map { it.wire })
         commands.forEach { assertEquals("${it.wire}\n", it.line) }
@@ -132,6 +135,11 @@ class GoldenFilesTest {
                 comboHoldKillApp = false,
                 virtualMouse = true,
                 bindings = listOf(BindingRow(0, 304, 0, 0, 305, 0), BindingRow(1, 0, 1, 1, 3, -1)),
+                extraBindings =
+                    mapOf(
+                        2 to listOf(BindingRow(1, 3, 1, 1, 2, 1)),
+                        4 to listOf(BindingRow(0, 307, 0, 0, 308, 0)),
+                    ),
             )
         assertEquals(golden("config.json"), config.encode())
     }
@@ -150,6 +158,8 @@ class GoldenFilesTest {
                         Capability.MONITOR,
                         Capability.PADS_ONLY,
                         Capability.ADD_EXTRA,
+                        Capability.SLOT_CAPTURE,
+                        Capability.SLOT_MAPPING,
                     ),
             )
         assertEquals(heartbeat, Heartbeat.decode(text))

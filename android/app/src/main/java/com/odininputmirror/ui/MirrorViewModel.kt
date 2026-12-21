@@ -68,6 +68,10 @@ data class MirrorUiState(
     val hasCustomizations: Boolean = false,
     // Where the external pad's profile came from, as the last push resolved it; null before one.
     val profileSource: ProfileSource? = null,
+    // The controller the setup screen is open for: 1, or a Dock Pad's player number.
+    val setupPlayer: Int = 1,
+    // Where that Dock Pad's profile came from; Player 1 uses [profileSource].
+    val setupProfileSource: ProfileSource? = null,
     // Old-editor bindings the upgrade could not carry over; cleared once the user maps or remaps.
     val migrationLost: Int = 0,
     // The service is published but never answers (Odin 2 Mini). Distinct from absent, because
@@ -143,15 +147,52 @@ class MirrorViewModel(
             scope = viewModelScope,
         )
 
+    // What the setup screen is open for: its player, its pad's mapping key, and (Players 2–4) the
+    // node its Dock Pad reads.
+    private data class SetupTarget(
+        val player: Int,
+        val name: String,
+        val key: MappingKey,
+        val source: String?,
+    )
+
+    private var setupTarget: SetupTarget? = null
+
     /**
-     * Open the controller setup: the pad live, its remaps, and mapping, all on one screen. Remaps are
-     * written as they are made, so the live view shows each change straight away.
+     * Open the controller setup for [player]: the pad live, its remaps, and mapping, all on one
+     * screen. Remaps are written as they are made, so the live view shows each change straight away.
      */
-    fun openControllerSetup() {
-        val device = _state.value.externalDevice ?: return
-        val key = device.mappingKey ?: return
-        controllerTest.open(device.name, startMonitor = true)
-        remapEditor.open(device.name, key)
+    fun openControllerSetup(player: Int = 1) {
+        viewModelScope.launch {
+            val target = withContext(io) { setupTargetFor(player) }
+            if (target == null) {
+                _state.update {
+                    it.copy(
+                        message = appContext.getString(R.string.mirror_turn_this_controller_on_while_docked),
+                    )
+                }
+                return@launch
+            }
+            setupTarget = target
+            _state.update { it.copy(setupPlayer = player, setupProfileSource = null) }
+            controllerTest.open(target.name, startMonitor = true, player = player)
+            remapEditor.open(target.name, target.key, player)
+            if (player > 1) refreshMappingBadges()
+        }
+    }
+
+    private fun setupTargetFor(player: Int): SetupTarget? {
+        if (player <= 1) {
+            val device = _state.value.externalDevice ?: return null
+            return SetupTarget(1, device.name, device.mappingKey ?: return null, null)
+        }
+        val extra =
+            graph.runtimeRepository
+                .getRuntime()
+                .startedExtraPads
+                .firstOrNull { it.slot == player } ?: return null
+        val device = _state.value.devices.firstOrNull { it.path == extra.source } ?: return null
+        return SetupTarget(player, device.name, device.mappingKey ?: return null, extra.source)
     }
 
     fun closeControllerSetup() {
@@ -159,6 +200,8 @@ class MirrorViewModel(
             if (mappingWizard.state.value.open) mappingWizard.cancelAndWait()
             controllerTest.close()
             remapEditor.close()
+            setupTarget = null
+            _state.update { it.copy(setupPlayer = 1, setupProfileSource = null) }
         }
     }
 
@@ -167,8 +210,8 @@ class MirrorViewModel(
      * force (the user's or the database's), so skipping keeps what already works.
      */
     fun mapControls(only: GamepadRole? = null) {
-        val device = _state.value.externalDevice ?: return
-        val key = device.mappingKey ?: return
+        val target = setupTarget ?: return
+        val key = target.key
         if (mappingWizard.state.value.open) return
         viewModelScope.launch {
             val current =
@@ -176,9 +219,14 @@ class MirrorViewModel(
                     // Only the supervisor's pushes record what is in force; right after the app starts
                     // there may not have been one yet. Resolve now rather than guess, because guessing
                     // "a profile applies" on a pad the console translates would save one that never does.
-                    graph.currentProfile(key) ?: graph.runtimeRepository.getRuntime().source?.let { source ->
-                        graph.bindingsFor(key, source)
+                    if (target.source != null) {
+                        graph.dockPadBindingsFor(key, target.source)
                         graph.currentProfile(key)
+                    } else {
+                        graph.currentProfile(key) ?: graph.runtimeRepository.getRuntime().source?.let { source ->
+                            graph.bindingsFor(key, source)
+                            graph.currentProfile(key)
+                        }
                     }
                 }
             // A pad the console already translates can't take a profile; what is pressed becomes
@@ -187,11 +235,13 @@ class MirrorViewModel(
             // The daemon has one log: the live view's echo stops before a capture starts.
             controllerTest.pause()
             mappingWizard.open(
-                device.name,
+                target.name,
                 key,
                 startFrom = if (asRemaps) null else current?.mapping,
                 only = only,
                 asRemaps = asRemaps,
+                player = target.player,
+                sourcePath = target.source,
             )
         }
     }
@@ -223,7 +273,7 @@ class MirrorViewModel(
      * and every remap, handing it back to the database or the firmware.
      */
     fun resetToDefault() {
-        val key = _state.value.externalDevice?.mappingKey ?: return
+        val key = setupTarget?.key ?: _state.value.externalDevice?.mappingKey ?: return
         viewModelScope.launch {
             withContext(io) {
                 graph.profileRepository.clearUsers(key)
@@ -457,6 +507,12 @@ class MirrorViewModel(
      * happens to move the supervisor.
      */
     fun refreshMappingBadges() {
+        setupTarget?.takeIf { it.player > 1 }?.let { target ->
+            viewModelScope.launch {
+                val source = withContext(io) { graph.profileSource(target.key) }
+                _state.update { it.copy(setupProfileSource = source) }
+            }
+        }
         viewModelScope.launch {
             val key = _state.value.externalDevice?.mappingKey ?: return@launch
             val (custom, source, lost) =
