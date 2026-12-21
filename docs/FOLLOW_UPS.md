@@ -98,18 +98,12 @@ emulator after closing it. If added, the tab could go back to being called Auto-
 
 ### Setup wizard
 
-The wizard copy was rewritten in this branch; the layout and flow still need work (and a visual
-redesign).
+The flow is done: a device check first, notifications, one play-with question, controllers, and a
+finish step that turns the app on and offers Add to Quick Settings. Still open:
 
 - **Teach button testing.** After assigning controllers, show the "Test buttons" screen once so users
-  know where remapping lives.
-- **Finish step.** End on "You're set": dock to play, Controller 1 works in every emulator, set up
-  Controllers 2–4 once per emulator, where to go if buttons are wrong. Offer "Add to Quick
-  Settings" here.
-- **Fewer questions.** If the forwarding switches collapse into one choice, the Automatic Forwarding
-  step becomes "When you dock, play with: your controller (recommended) / the Retroid's buttons."
-- **Check the device first.** If the firmware's PServer service is missing, say so on the first
-  screen instead of letting the user finish setup on a device where nothing works.
+  know where remapping lives (0.3.0, with mapping for all four controllers).
+- **Visual redesign** of the wizard layout.
 
 ## Behavior fixes
 

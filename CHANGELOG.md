@@ -16,6 +16,7 @@ First release of the RP6 Dock Doctor fork.
 - One Dock setting, When Docked, Play With: My Controller or Retroid's Buttons. The notification and a Quick Settings tile switch the controller for the current dock only, and the switch ends when you undock. The tile is unavailable while undocked or with the app off.
 - Players 1–4: Player 1 is forwarded to the built-in pad, and Players 2–4 appear as stable virtual pads.
 - Controllers tab and setup wizard for assigning pads to slots, with same-name pads kept distinct.
+- Setup checks the device first and stops with the Unsupported Device, Access Denied or Service Not Responding explanation when PServer will not work. It asks one question (what you play with when docked), then ends on a You're Set step that turns RP6 Dock Doctor on, notes that Players 2–4 need Controller 1, and offers Add to Quick Settings (Android 13 and later). The Dock tab has the same Add button.
 - Allowlisted emulator restart hooks and optional Retroid system extras, captured on dock and restored on undock.
 - Device and emulator data packs in JSON.
 - Turning the app off undoes every system change: it stops forwarding, brings back hidden controllers, writes back dock extras and finishes an interrupted Bluetooth bounce, without closing any app. A report of each step appears if one fails. Reset Everything turns off the same way first.
@@ -64,7 +65,7 @@ First release of the RP6 Dock Doctor fork.
 - Pack problems are no longer dropped silently: a hook with no type or a bad list entry used to vanish from its pack without a word.
 - The old favourite and priority-list settings are no longer written alongside the slots, so they cannot drift from them.
 - With two copies of the app installed, one no longer deletes the other's privileged read files or ends its daemon-start wait early, and the Select+Start hold skips both.
-- Reset no longer starts forwarding straight away on a docked handheld. RP6 Dock Doctor stays off after a reset until you turn it on.
+- Reset no longer starts forwarding straight away on a docked handheld. RP6 Dock Doctor stays off after a reset until you turn it on. Finishing setup afterwards turns it back on.
 - ARMSX2 now appears on the Auto-Close tab. Its pack named AetherSX2's package; it now matches the Play Store (`come.nanodata.armsx2`) and GitHub (`com.armsx2`) builds, and AetherSX2 / NetherSX2 has its own entry.
 - The app log no longer fills with a rumble line on every supervisor tick, which pushed useful history out of shared reports.
 - Dock notices, pack problems and the "stuck" warning no longer replace each other in the notification shade.

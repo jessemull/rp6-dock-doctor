@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -64,6 +65,9 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         viewModel(factory = SettingsViewModel.factory)
     val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
+    val tileAdded = stringResource(R.string.dock_tile_added)
+    val tileNotAdded = stringResource(R.string.dock_tile_not_added)
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory)
 
@@ -86,11 +90,17 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     if (wizardOpen) {
         SetupWizardScreen(
             returningUser = setupCompleted == true,
+            serviceStatus = state.serviceStatus,
             dockController = state.dockController,
             busy = state.busy,
             onDockController = viewModel::setDockController,
             controllersViewModel = controllersViewModel,
-            onFinished = { viewModel.markSetupDone { wizardOpen = false } },
+            onFinished = {
+                settingsViewModel.finishSetup {
+                    viewModel.setupFinished()
+                    wizardOpen = false
+                }
+            },
             onSkip = { viewModel.markSetupDone { wizardOpen = false } },
         )
         state.setupSaveError?.let { androidx.compose.material3.Text(it) }
@@ -218,6 +228,19 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                             onDockController = viewModel::setDockController,
                             onBackToMySetting = viewModel::backToMySetting,
                             onOpenSetup = { wizardOpen = true },
+                            onAddTile =
+                                if (canAskToAddTile) {
+                                    {
+                                        askToAddTile(context) { added ->
+                                            settingsViewModel.noteResult(
+                                                if (added) tileAdded else tileNotAdded,
+                                                isError = !added,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
                         )
                     RailTab.Gestures ->
                         GesturesPane(

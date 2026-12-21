@@ -38,6 +38,12 @@
     <string name="dock_playing_with_the_retroid_s_buttons">Playing with the Retroid\'s buttons. Pick My controller below to forward your controller.</string>
     <string name="dock_dock_to_an_external_display">Dock to an external display when you are ready.</string>
     <string name="dock_setup">Setup</string>
+    <string name="dock_add_to_quick_settings">Add to Quick Settings</string>
+    <string name="dock_quick_settings_tile">Quick Settings Tile</string>
+    <string name="dock_quick_settings_tile_description">Switch controllers for one dock without opening the app.</string>
+    <string name="dock_add_tile">Add</string>
+    <string name="dock_tile_added">The tile is in Quick Settings.</string>
+    <string name="dock_tile_not_added">The tile was not added. You can add it by editing Quick Settings.</string>
     <string name="dock_first_run_walkthrough_for_docking">Step-by-step setup for docking, notifications, and controllers.</string>
     <string name="dock_rp6_dock_doctor_setup">RP6 Dock Doctor Setup</string>
     <string name="dock_re_open_the_guided_setup">Re-open the guided setup anytime.</string>
@@ -256,6 +262,14 @@
     <string name="setup_wizard_or_tap_next_to_leave">Or tap Next to keep the current setting.</string>
     <string name="setup_wizard_assign_connected_controllers_to_controller">Choose a controller for each player. Controller 1 works in every emulator with no setup. Set up Controllers 2–4 once in each emulator.</string>
     <string name="setup_wizard_checking">Checking…</string>
+    <string name="setup_wizard_you_are_set">You\'re Set</string>
+    <string name="setup_wizard_checking_this_device">Checking This Device…</string>
+    <string name="setup_wizard_checking_this_device_body">RP6 Dock Doctor needs the firmware\'s PServer service. This takes a moment.</string>
+    <string name="setup_wizard_device_ready">This Device Is Ready</string>
+    <string name="setup_wizard_device_ready_body">The firmware\'s PServer service is working, so RP6 Dock Doctor can swap controllers when you dock.</string>
+    <string name="setup_wizard_finish_body">Tap Done to turn on RP6 Dock Doctor. Next time you dock, it does the rest.</string>
+    <string name="setup_wizard_finish_players_note">Players 2–4 join only while Controller 1 is connected.</string>
+    <string name="setup_wizard_finish_switch_note">To switch controllers for one dock, use the notification or the Quick Settings tile.</string>
     <string name="setup_wizard_allowed">Allowed</string>
     <string name="setup_wizard_not_allowed">Not Allowed</string>
     <string name="setup_wizard_turned_off">Turned Off</string>
