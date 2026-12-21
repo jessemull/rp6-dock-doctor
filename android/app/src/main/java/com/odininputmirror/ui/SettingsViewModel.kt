@@ -127,7 +127,7 @@ class SettingsDependencies(
                 masterEnabled = settings.masterEnabled,
                 systemExtrasEnabled = settings.systemExtrasEnabled,
                 enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
-                systemExtras = devicePack?.systemExtras.orEmpty(),
+                systemExtras = graph.systemExtraSupport.supported(devicePack?.systemExtras.orEmpty()),
                 connectDebounceMs = settings.connectDebounceMs,
                 disconnectDebounceMs = settings.disconnectDebounceMs,
                 hookPackageNames = settings.hookPackageNames.toSet(),

@@ -55,6 +55,7 @@ First release of the RP6 Dock Doctor fork.
 - Shared test fakes moved to `testFixtures` in `:domain` and `:data`.
 - The Dock tab's Display, Forwarding and Controllers pills are one Dock Status line in plain words, such as "Ready. Plug in your TV." or "Playing with 8BitDo Pro 2".
 - Settings is grouped as Controllers, Notifications, Advanced and Troubleshooting. Advanced holds the TV connect and disconnect delays (moved from the Auto-Close tab, since they apply to every dock) and Retroid Gamepad Takeover (moved from Extras). Troubleshooting holds the Built-In Controller picker, logs and Reset.
+- Packs can name a `requiresPresentProp` for an extra. On firmware where that property is unset, the extra is hidden and never applied. Run Fan Faster requires `persist.vendor.fan.mode`, which `RP6_V1.0.0.406_20260616` does not have.
 - Packs can mark an extra `"advanced": true` to list it under Settings → Advanced instead of the Extras tab.
 - Screenshot tests capture whole panes instead of cropping them.
 

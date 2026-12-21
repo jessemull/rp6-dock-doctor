@@ -21,7 +21,7 @@ controller, so the script cannot do them.
 | M2 | Players 2-4 | Dock with two to four pads. | Each pad gets the slot shown in Controllers. |
 | M3 | Force stop during restore | Undock, then at once Settings > Apps > RP6 Dock Doctor > Force stop. Reopen the app. | Built-in controls work and no input device stays hidden. |
 | M4 | Log growth | Stay docked and forwarding for about an hour. | `input_mirror.log` stays under about 1 MiB. |
-| M5 | `gamepad_takeover` | Docked, turn the extra that sets it on, then off. | Note whether the pad behaves differently. Decides whether the extra stays. |
+| M5 | Fan and takeover extras | Docked, turn Retroid Gamepad Takeover (Settings > Advanced) on, then off. If the Extras tab lists Run Fan Faster, turn it on and listen for the fan. | Note whether the pad or fan behaves differently, and record it in [COMPATIBILITY.md](COMPATIBILITY.md#dock-extras-per-build). An extra with no effect is removed. On a build without `persist.vendor.fan.mode`, Run Fan Faster is not listed. |
 | M6 | Bluetooth re-enable | Docked with a pad that drops, let the app bounce Bluetooth, and force stop it mid-bounce. Reopen. | Bluetooth comes back on by itself. |
 | M7 | Reset while docked | Docked, Settings > Reset Everything. | Forwarding stays off until you turn it on. |
 | M8 | Upgrade over a running daemon | Docked and forwarding on 0.1.x (or any build before protocol 2), install this build over it without undocking. | Within a few seconds the old daemon is replaced once and forwarding continues. No "daemon incompatible" notification. |

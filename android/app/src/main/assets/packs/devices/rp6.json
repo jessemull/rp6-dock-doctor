@@ -96,6 +96,7 @@
       "id": "fan_performance",
       "label": "Run Fan Faster",
       "description": "Switches the fan to performance mode while docked. Some firmware versions ignore this.",
+      "requiresPresentProp": "persist.vendor.fan.mode",
       "dockActions": [
         {
           "type": "setprop",

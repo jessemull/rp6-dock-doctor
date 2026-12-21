@@ -16,6 +16,17 @@ service's status, with Bluetooth addresses masked.
 |---|---|---|---|---|---|---|---|
 | Retroid Pocket 6 | `RP6_V1.0.0.406_20260616` | 13 | Permissive | Present, answers | 0.2.0 (dev) | Works: automated device checks pass | 2026-12-19 |
 
+## Dock extras per build
+
+An extra that names a `requiresPresentProp` in its pack is hidden, and never applied, on a build
+where that property is unset. Whether an extra that does apply has a visible effect still needs a
+person with a dock ([DEVICE_TESTING.md](DEVICE_TESTING.md) M5).
+
+| Firmware | Extra | Property | Present | Effect on hardware |
+|---|---|---|---|---|
+| `RP6_V1.0.0.406_20260616` | Run Fan Faster | `persist.vendor.fan.mode` | No, so the extra is hidden | Not checked |
+| `RP6_V1.0.0.406_20260616` | Retroid Gamepad Takeover (Settings → Advanced) | `persist.sys.retroid.gamepad_takeover` | Not recorded | Not checked: M5 is still open |
+
 ## What the app says when the service is missing
 
 The first screen tells these apart, because the advice differs:
