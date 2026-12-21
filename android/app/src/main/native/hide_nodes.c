@@ -118,10 +118,6 @@ void hide_node(const char *path, struct hidden_node *slot, unsigned short expect
     ssize_t label_len = fgetxattr(probe, "security.selinux", slot->selinux, sizeof(slot->selinux) - 1);
     if (label_len > 0) {
         slot->selinux[label_len] = '\0';
-        // Drop a trailing NUL the kernel sometimes includes in the attribute value length.
-        if (slot->selinux[label_len - 1] == '\0') {
-            /* already terminated */
-        }
     } else {
         slot->selinux[0] = '\0';
     }
@@ -373,9 +369,20 @@ int write_hidden_state(const char *path, const struct hidden_node *nodes, int co
         fprintf(stderr, "hidden-state: path too long for atomic write: %s\n", path);
         return -1;
     }
-    FILE *f = fopen(tmp, "w");
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) {
+        fprintf(stderr, "hidden-state: cannot write %s: %s\n", tmp, strerror(errno));
+        return -1;
+    }
+    if (fchmod(fd, 0644) != 0) {
+        fprintf(stderr, "hidden-state: chmod %s: %s\n", tmp, strerror(errno));
+    }
+    FILE *f = fdopen(fd, "w");
     if (f == NULL) {
         fprintf(stderr, "hidden-state: cannot write %s: %s\n", tmp, strerror(errno));
+        close(fd);
+        unlink(tmp);
         return -1;
     }
     fprintf(f, "%s %d\n", HIDDEN_STATE_HEADER, HIDDEN_STATE_VERSION);
@@ -405,9 +412,6 @@ int write_hidden_state(const char *path, const struct hidden_node *nodes, int co
         fprintf(stderr, "hidden-state: rename %s -> %s: %s\n", tmp, path, strerror(errno));
         unlink(tmp);
         return -1;
-    }
-    if (chmod(path, 0644) != 0) {
-        fprintf(stderr, "hidden-state: chmod %s: %s\n", path, strerror(errno));
     }
     return 0;
 }
