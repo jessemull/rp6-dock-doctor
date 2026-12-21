@@ -77,4 +77,5 @@ First release of the RP6 Dock Doctor fork.
 - Errors on the controller setup screens and the Automatic Forwarding message are translatable strings instead of hardcoded English.
 - Messages from the main screen (for example a failed switch or save) now appear as a snackbar. They were set but never shown. Settings results use the same snackbar instead of a toast, and each message shows once.
 - Map Controls is only enabled while your controller is forwarding, and says why when it is not.
+- Help and the Controllers tab say that Players 2–4 join only while Controller 1 is connected and you play with your controller, and Help has a "Dock Pad 2, 3 or 4 Doesn't Show Up" entry. Playing Players 2–4 without Controller 1 is planned for 0.3.0.
 - Virtual Mouse copy says to hold Select + R3 for half a second, which the daemon requires, and mentions right-stick scrolling.

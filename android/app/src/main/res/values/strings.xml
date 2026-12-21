@@ -134,7 +134,7 @@
     <string name="help_start_confirm_that_dock_status_shows">On the Dock tab, check that Dock Status says Playing with your controller.</string>
     <string name="help_start_you_can_reopen_the_guided">To run guided setup again, open the Dock tab and choose Setup.</string>
     <string name="help_start_automatic_forwarding_starts_when_a">When you dock with Controller 1 connected, Dock Doctor sends its buttons and sticks to the Retroid\'s built-in controller. Games think you\'re using the Retroid\'s own controls.</string>
-    <string name="help_start_controllers_2_3_and_4">Controllers 2–4 show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4. Set them once as players 2–4 in each emulator you use for multiplayer. They only appear while you\'re docked with those controllers connected.</string>
+    <string name="help_start_controllers_2_3_and_4">Controllers 2–4 show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4. Set them once as players 2–4 in each emulator you use for multiplayer. They only appear while you\'re docked with those controllers and Controller 1 connected, and the Dock tab is set to play with My Controller. Without Controller 1, Players 2–4 don\'t join yet.</string>
     <string name="help_start_tv_controller_mode_chooses_the">To play with the Retroid\'s own buttons while docked, pick Retroid\'s Buttons under When Docked, Play With on the Dock tab. To switch for one dock only, use the notification, or the RP6 Dock Doctor button in Quick Settings, the panel you get when you swipe down from the top of the screen. To add that button, swipe down, tap the pencil icon, and drag RP6 Dock Doctor into your buttons. A switch for one dock ends when you undock.</string>
     <string name="help_start_map_each_emulator_once_to">In each emulator, set Player 1 to Retroid Pocket Controller if it isn\'t already. You don\'t need to change anything else.</string>
     <string name="help_start_if_every_assigned_pad_disconnects">If your controllers disconnect while you\'re docked, Dock Doctor may restart Bluetooth to reconnect them. Headphones and other Bluetooth devices drop for a moment. It only does this while you play with your controller, not with the Retroid\'s buttons.</string>
@@ -189,7 +189,7 @@
     <string name="help_use_play_docked_with_one_pad">Play on the TV with One Controller</string>
     <string name="help_use_assign_controller_1_turn_on">Choose your controller as Controller 1 on the Controllers tab. Make sure Enable RP6 Dock Doctor is on and When Docked, Play With is set to My Controller on the Dock tab. Then dock the Retroid and turn the controller on.</string>
     <string name="help_use_set_up_local_multiplayer">Set Up Multiplayer</string>
-    <string name="help_use_assign_controllers_2_3_and">Choose Controllers 2–4 on the Controllers tab, then dock so they show up as Dock Pads. In your emulator\'s controller settings, set Player 2 to Dock Pad 2, Player 3 to Dock Pad 3, and Player 4 to Dock Pad 4. You only do this once per emulator.</string>
+    <string name="help_use_assign_controllers_2_3_and">Choose Controllers 2–4 on the Controllers tab, then dock so they show up as Dock Pads. In your emulator\'s controller settings, set Player 2 to Dock Pad 2, Player 3 to Dock Pad 3, and Player 4 to Dock Pad 4. You only do this once per emulator. Controller 1 has to be connected too: Players 2–4 join only while it is.</string>
     <string name="help_use_leave_a_game">Close a Game</string>
     <string name="help_use_turn_on_select_start_exit">Turn on Select + Start Exit on the Gestures tab. Then hold Select and Start on Controller 1 for 3 seconds. Save your game first.</string>
     <string name="help_use_use_the_handheld_buttons_on">Use the Built-In Controller on the TV</string>
@@ -207,6 +207,8 @@
     <string name="help_use_read_the_dock_status_line">Check the line under Dock Status on the Dock tab. It says what\'s missing. Usually the TV isn\'t connected, the Dock tab is set to play with the Retroid\'s buttons, or your controller is asleep. Press a button on the controller to wake it.</string>
     <string name="help_use_the_pad_does_nothing_in">The Controller Does Nothing in a Game</string>
     <string name="help_use_confirm_forwarding_is_on_and">On the Dock tab, check that Dock Status says Playing with your controller. In the emulator, Player 1 should be set to Retroid Pocket Controller, and Players 2–4 to the Dock Pad with the same number.</string>
+    <string name="help_use_dock_pads_do_not_show_up">Dock Pad 2, 3 or 4 Doesn\'t Show Up</string>
+    <string name="help_use_players_2_to_4_need_controller_1">Players 2–4 join only while Controller 1 is connected and the Dock tab is set to play with My Controller. Turn Controller 1 on, or choose it on the Controllers tab, and the other Dock Pads appear. Playing without Controller 1 is planned for a later version.</string>
     <string name="help_use_both_players_move_as_player">Both Players Move as Player 1</string>
     <string name="help_use_assign_each_pad_to_its">Give each controller its own row on the Controllers tab. Then, in your emulator\'s controller settings, set Player 2 to Dock Pad 2.</string>
     <string name="help_use_two_controllers_have_the_same">Two Controllers Have the Same Name</string>
@@ -361,7 +363,7 @@
     <string name="dock_dock_setup">Dock Setup</string>
     <string name="settings_troubleshooting">Troubleshooting</string>
     <string name="help_tabs">Tabs</string>
-    <string name="controllers_choose_a_controller_for_each">Choose a controller for each player.</string>
+    <string name="controllers_choose_a_controller_for_each">Choose a controller for each player. Players 2–4 join only while Controller 1 is connected and you play with your controller.</string>
     <string name="controllers_plays_as_the_built_in">Plays as the built-in controller.</string>
     <string name="controllers_shows_up_in_emulators_as">Shows up in emulators as Dock Pad %1$d.</string>
     <string name="help_start_controllers_2_3_and_4_intro">Up to three more controllers can join for multiplayer. They show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4.</string>
