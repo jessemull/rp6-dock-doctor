@@ -12,6 +12,10 @@ service's status, with Bluetooth addresses masked.
 
 ## Checked builds
 
+Each release candidate gets its own row once the manual list in
+[DEVICE_TESTING.md](DEVICE_TESTING.md) has been run on that build. A row that only ran the
+automated checks says so.
+
 | Device | Firmware (`ro.build.display.id`) | Android | SELinux | PServerBinder | App version | Result | Checked |
 |---|---|---|---|---|---|---|---|
 | Retroid Pocket 6 | `RP6_V1.0.0.406_20260616` | 13 | Permissive | Present, answers | 0.2.0 (dev) | Works: automated device checks pass | 2026-12-19 |
