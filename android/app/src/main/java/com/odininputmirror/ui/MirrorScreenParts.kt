@@ -145,6 +145,7 @@ internal fun StatusBadge(
     label: String,
     tone: StatusTone,
     modifier: Modifier = Modifier,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
 ) {
     val (toneColor, toneSoft) =
         when (tone) {
@@ -161,7 +162,8 @@ internal fun StatusBadge(
         fontWeight = FontWeight.SemiBold,
         lineHeight = 11.sp,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        softWrap = false,
+        overflow = overflow,
         modifier =
             modifier
                 .clip(RoundedCornerShape(999.dp))
