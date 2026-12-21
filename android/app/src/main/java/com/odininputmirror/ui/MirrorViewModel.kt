@@ -371,6 +371,11 @@ class MirrorViewModel(
         _state.update { it.copy(message = null) }
     }
 
+    /** The snackbar showed [MirrorUiState.setupSaveError]. */
+    fun setupSaveErrorShown() {
+        _state.update { it.copy(setupSaveError = null) }
+    }
+
     /** Setup's finish step already stored completion (with the master switch); show it here. */
     fun setupFinished() {
         _state.update { it.copy(setupCompleted = true, setupSaveError = null) }

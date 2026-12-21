@@ -92,22 +92,26 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     }
 
     if (wizardOpen) {
-        SetupWizardScreen(
-            returningUser = setupCompleted == true,
-            serviceStatus = state.serviceStatus,
-            dockController = state.dockController,
-            busy = state.busy,
-            onDockController = viewModel::setDockController,
-            controllersViewModel = controllersViewModel,
-            onFinished = {
-                settingsViewModel.finishSetup {
-                    viewModel.setupFinished()
-                    wizardOpen = false
-                }
-            },
-            onSkip = { viewModel.markSetupDone { wizardOpen = false } },
-        )
-        state.setupSaveError?.let { androidx.compose.material3.Text(it) }
+        Box(Modifier.fillMaxSize()) {
+            SetupWizardScreen(
+                returningUser = setupCompleted == true,
+                serviceStatus = state.serviceStatus,
+                dockController = state.dockController,
+                busy = state.busy,
+                onDockController = viewModel::setDockController,
+                controllersViewModel = controllersViewModel,
+                onFinished = {
+                    settingsViewModel.finishSetup {
+                        viewModel.setupFinished()
+                        wizardOpen = false
+                    }
+                },
+                onSkip = { viewModel.markSetupDone { wizardOpen = false } },
+            )
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
+        SettingsFeedback(settingsViewModel, snackbar)
+        ShowOnce(state.setupSaveError, snackbar, viewModel::setupSaveErrorShown)
         if (state.unsupported) {
             UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)
         }
