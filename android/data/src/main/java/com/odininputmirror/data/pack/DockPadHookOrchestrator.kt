@@ -1,6 +1,7 @@
 package com.odininputmirror.data.pack
 
 import android.content.Context
+import com.odininputmirror.data.ExtrasKeeper
 import com.odininputmirror.data.MirrorShell
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.pack.DevicePack
@@ -16,6 +17,7 @@ class DockPadHookOrchestrator internal constructor(
     shell: MirrorShell,
     private val extras: SystemExtrasRestoreStore,
     private val callbacks: Callbacks,
+    private val keeper: ExtrasKeeper? = null,
 ) {
     /** Public seam for the supervisor — mirrors HookRunner.Callbacks without exposing it. */
     interface Callbacks {
@@ -88,6 +90,7 @@ class DockPadHookOrchestrator internal constructor(
         sessionActive: Boolean,
         nowMs: Long,
     ) {
+        syncKeeper()
         if (sessionActive || !hasPendingRestores()) return
         val last = lastReconcileAtMs
         if (last != null && nowMs - last < RECONCILE_RETRY_MS) return
@@ -115,6 +118,7 @@ class DockPadHookOrchestrator internal constructor(
             systemExtrasMaster = settings.systemExtrasEnabled,
             realDock = reason == DockSessionStart.Docked,
         )
+        syncKeeper()
     }
 
     fun onDockSessionEnded(
@@ -129,6 +133,7 @@ class DockPadHookOrchestrator internal constructor(
             enabledHookPackages = settings.hookPackageNames.toSet(),
             realUndock = reason == DockSessionEnd.Undocked,
         )
+        syncKeeper()
     }
 
     /**
@@ -140,6 +145,14 @@ class DockPadHookOrchestrator internal constructor(
         val device = devicePack() ?: return
         HookEventLog.record("restore all extras")
         runner.restoreAllSystemExtras(device)
+        syncKeeper()
+    }
+
+    // The keeper runs exactly while something is applied: started when an extra is, stopped once
+    // everything is back.
+    private fun syncKeeper() {
+        val keeper = keeper ?: return
+        if (hasPendingRestores()) keeper.ensureRunning() else keeper.stop()
     }
 
     private companion object {

@@ -45,6 +45,47 @@ class GoldenFilesTest {
     }
 
     @Test
+    fun keeperArgsMatchTheGolden() {
+        val keeper =
+            DaemonKeeper(
+                restoreFile = "$files/input_mirror.restore",
+                pidFile = "$files/rp6dd_keeper.pid",
+                heartbeatFile = "$files/rp6dd_keeper.heartbeat",
+            )
+        assertEquals(goldenLines("keeper-args.txt"), keeper.argv())
+    }
+
+    @Test
+    fun restorePlanMatchesTheGolden() {
+        val plan =
+            RestorePlan(
+                listOf(
+                    RestoreEntry.Setprop("persist.vendor.fan.mode", "2"),
+                    RestoreEntry.SettingsPut("system", "screen_brightness_mode", "1"),
+                    RestoreEntry.SettingsDelete("global", "stay_on_while_plugged_in"),
+                ),
+            )
+        assertEquals(golden("restore-plan.txt"), plan.encode())
+    }
+
+    @Test
+    fun aRestorePlanLeavesOutWhatTheDaemonWouldRefuse() {
+        val plan =
+            RestorePlan(
+                listOf(
+                    RestoreEntry.Setprop("ok.key", "1"),
+                    RestoreEntry.Setprop("bad;key", "1"),
+                    RestoreEntry.Setprop("-flag", "1"),
+                    RestoreEntry.SettingsPut("vendor", "k", "1"),
+                    RestoreEntry.SettingsPut("system", "k", "line\nbreak"),
+                    RestoreEntry.SettingsPut("system", "k", "tab\there"),
+                ),
+            )
+        assertEquals("rp6dd-restore 1\nsetprop\tok.key\t1\n", plan.encode())
+        assertEquals("rp6dd-restore 1\n", RestorePlan(emptyList()).encode())
+    }
+
+    @Test
     fun everyFlagIsInTheUsageTextAndNothingElse() {
         val inUsage = Regex("--[a-z-]+").findAll(golden("usage.txt")).map { it.value }.toSet()
         assertEquals(DaemonFlag.ALL, inUsage)

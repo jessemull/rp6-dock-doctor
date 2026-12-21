@@ -1,0 +1,7 @@
+--keeper
+--restore-file
+/data/user/0/com.jessemull.rp6dockdoctor/files/input_mirror.restore
+--pid-file
+/data/user/0/com.jessemull.rp6dockdoctor/files/rp6dd_keeper.pid
+--heartbeat-file
+/data/user/0/com.jessemull.rp6dockdoctor/files/rp6dd_keeper.heartbeat

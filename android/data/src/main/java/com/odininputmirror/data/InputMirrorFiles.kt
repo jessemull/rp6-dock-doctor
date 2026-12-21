@@ -59,29 +59,31 @@ internal class InputMirrorFiles(
      * root — can read it. That keeps every settings change off the PServer transaction queue, which
      * is serialized process-wide and would otherwise be in the path of a toggle.
      */
-    fun ensureControlFifo(): File = synchronized(fifoLock) {
-        val fifo = controlFifo
-        if (!fifo.exists()) {
+    fun ensureControlFifo(): File =
+        synchronized(fifoLock) {
+            val fifo = controlFifo
+            if (!fifo.exists()) {
+                makeFifo(fifo.absolutePath)
+                return fifo
+            }
+            // A stat failure is not "this is not a fifo". Deleting on that guess unlinks a fifo the
+            // daemon already has open, and it never sees commands written to the replacement.
+            val existingIsFifo =
+                try {
+                    isFifo(fifo.absolutePath)
+                } catch (error: Exception) {
+                    AppLog.w("InputMirrorFiles", "Could not stat the control fifo; leaving it in place", error)
+                    return fifo
+                }
+            if (existingIsFifo) {
+                return fifo
+            }
+            // A leftover of the wrong kind (a plain file from an interrupted write, say) would make
+            // mkfifo fail with EEXIST forever, so replace anything that is not already a fifo.
+            fifo.delete()
             makeFifo(fifo.absolutePath)
-            return fifo
+            fifo
         }
-        // A stat failure is not "this is not a fifo". Deleting on that guess unlinks a fifo the
-        // daemon already has open, and it never sees commands written to the replacement.
-        val existingIsFifo = try {
-            isFifo(fifo.absolutePath)
-        } catch (error: Exception) {
-            AppLog.w("InputMirrorFiles", "Could not stat the control fifo; leaving it in place", error)
-            return fifo
-        }
-        if (existingIsFifo) {
-            return fifo
-        }
-        // A leftover of the wrong kind (a plain file from an interrupted write, say) would make
-        // mkfifo fail with EEXIST forever, so replace anything that is not already a fifo.
-        fifo.delete()
-        makeFifo(fifo.absolutePath)
-        fifo
-    }
 
     /**
      * Replace the config the daemon reads, atomically.
@@ -103,6 +105,10 @@ internal class InputMirrorFiles(
     private val assetSha: ByteArray by lazy { openBinaryAsset().use { it.sha256() } }
     private var installedShaCache: Triple<Long, Long, ByteArray>? = null
 
+    /** Where the daemon is installed and run from, whether or not it is there yet. */
+    val installedBinary: File
+        get() = File(File(filesDir, "bin"), "input_mirror")
+
     /**
      * Whether the installed daemon is the one this build bundles.
      *
@@ -111,10 +117,6 @@ internal class InputMirrorFiles(
      * own, keeps running: this is what tells the supervisor that the mirror on screen is still the
      * previous version's, and has to be restarted to pick up the fix that update shipped.
      */
-    /** Where the daemon is installed and run from, whether or not it is there yet. */
-    val installedBinary: File
-        get() = File(File(filesDir, "bin"), "input_mirror")
-
     fun isInstalledBinaryCurrent(): Boolean {
         val target = installedBinary
         if (!target.isFile) {
@@ -123,23 +125,43 @@ internal class InputMirrorFiles(
         val size = target.length()
         val modified = target.lastModified()
         val cached = installedShaCache
-        val installed = if (cached != null && cached.first == size && cached.second == modified) {
-            cached.third
-        } else {
-            val sha = runCatching { target.inputStream().use { it.sha256() } }.getOrNull() ?: return false
-            installedShaCache = Triple(size, modified, sha)
-            sha
-        }
+        val installed =
+            if (cached != null && cached.first == size && cached.second == modified) {
+                cached.third
+            } else {
+                val sha = runCatching { target.inputStream().use { it.sha256() } }.getOrNull() ?: return false
+                installedShaCache = Triple(size, modified, sha)
+                sha
+            }
         return installed.contentEquals(assetSha)
     }
 
-    fun ensureBinaryInstalled(): File {
+    // What `input_mirror --keeper` watches, and the keeper's own files. A separate copy of the binary
+    // under another name, so the mirror's pidof/exe checks never see the keeper and a mirror
+    // stop never takes it down with the mirror.
+    val restorePlanFile: File
+        get() = File(filesDir, "input_mirror.restore")
+
+    val keeperBinary: File
+        get() = File(File(filesDir, "bin"), KEEPER_NAME)
+
+    val keeperPidFile: File
+        get() = File(filesDir, "$KEEPER_NAME.pid")
+
+    val keeperHeartbeatFile: File
+        get() = File(filesDir, "$KEEPER_NAME.heartbeat")
+
+    fun ensureBinaryInstalled(): File = installBundledBinary("input_mirror")
+
+    fun ensureKeeperInstalled(): File = installBundledBinary(KEEPER_NAME)
+
+    private fun installBundledBinary(name: String): File {
         val binDir = File(filesDir, "bin")
         if (!binDir.exists()) {
             binDir.mkdirs()
         }
 
-        val target = File(binDir, "input_mirror")
+        val target = File(binDir, name)
 
         // Reuse the installed copy only when its content hashes equal to the bundled asset. The
         // binary is executed AS ROOT, so a stale or tampered copy must never run: content hashing
@@ -151,7 +173,7 @@ internal class InputMirrorFiles(
             return target
         }
 
-        val temp = File(binDir, "input_mirror.tmp")
+        val temp = File(binDir, "$name.tmp")
         openBinaryAsset().use { input ->
             temp.outputStream().use { output ->
                 input.copyTo(output)
@@ -169,7 +191,7 @@ internal class InputMirrorFiles(
         target.setReadable(true, false)
         target.setExecutable(true, false)
         // Drop any hash cached against the previous installed bytes (app update / re-extract).
-        installedShaCache = null
+        if (name == "input_mirror") installedShaCache = null
         return target
     }
 
@@ -208,6 +230,7 @@ internal class InputMirrorFiles(
     private companion object {
         const val BINARY_ASSET_PATH = "input_mirror/input_mirror"
         const val MAX_DAEMON_LOG_BYTES = 64 * 1024L
+        const val KEEPER_NAME = "rp6dd_keeper"
     }
 }
 

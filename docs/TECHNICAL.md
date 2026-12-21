@@ -174,6 +174,7 @@ from a newer version as it is, without acting on it.
 | Settings (`SharedPreferences`, `schema_version`) | 2. Ordered migrations run once, on first touch: v1 moves the old favourite and priority list into the four slots and deletes those keys; v2 moves the launch record out to its own file. | Read but never written. The supervisor stops forwarding and starts nothing privileged (no daemon, no extras), and the app shows a dialog whose only action is Reset. |
 | Launch record (`input_mirror_runtime` prefs) | None of its own: written by start and stop only, so checking whether the daemon runs writes no settings. | — |
 | Hidden-state file | Header line, version 1. | Kept as `.future-<time>`, not healed. |
+| Restore plan (`input_mirror.restore`) | Header line, format 1. Rewritten from the baselines whenever they change. | Not replayed. |
 | Extras baselines (`system_extras_baselines.json`) | `"version": 1`. | Kept untouched. Nothing is restored from it, no new baselines are saved over it, and dock writes that would need one are skipped. A notification says so. |
 | Packs | `"version": 1`. | Rejected and reported (see [PACKS.md](PACKS.md)). |
 
@@ -337,6 +338,9 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   process applies extras only. A real undock closes emulators, restores extras, and runs the
   device undock hooks; turning off while docked restores extras only. Outside a session, leftover
   extras are restored on each tick, retried every minute.
+- Uninstall backstop: while any extra is applied, the app keeps `input_mirror --keeper` running and
+  mirrors the baselines into `input_mirror.restore`. If the app's data disappears, the keeper puts
+  those values back through `execv` (no shell); see [PROTOCOL.md](PROTOCOL.md).
 - Bluetooth bounce: `cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable`.
 - Commands the **daemon** runs as root (fixed strings in `input_mirror.c`, never pack JSON):
   `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `cmd statusbar collapse`
@@ -349,7 +353,7 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
 Unit tests cover the pure logic. The C sources also have host tests in
 `android/app/src/test/native/`. `run.sh` compiles the daemon together with the tests using the host C
 compiler (`cc`, or `$CC`), with AddressSanitizer and UndefinedBehaviorSanitizer, and runs them with
-no device. They cover the combos, capture, mouse mode, config reload, exit cleanup and `--heal`.
+no device. They cover the combos, capture, mouse mode, config reload, exit cleanup, `--heal` and the `--keeper` restore plan.
 They need Linux or WSL (or Docker) for the `linux/input.h` headers.
 
 Unit tests, Android Lint, `scripts/check-input-mirror-sync`, the Docker native daemon tests, and

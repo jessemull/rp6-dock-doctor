@@ -37,6 +37,24 @@ app sends no rumble commands.
 `input_mirror --heal --hidden-state-file PATH` is a separate mode: it recreates whatever a dead
 daemon left hidden and exits.
 
+`input_mirror --keeper --restore-file PATH --pid-file PATH --heartbeat-file PATH` is the keeper. It
+holds no devices and runs from its own copy of the binary (`bin/rp6dd_keeper`) with its own pid and
+heartbeat files, so the mirror's liveness checks and stops never see it. The app runs it while any
+dock extra is applied and stops it with a signal once they are all restored. It re-reads the restore
+plan whenever the file changes, and keeps the last copy when the file disappears. When its heartbeat
+has been missing for five beats and the plan file is gone too, the app's data was deleted (an
+uninstall or Clear storage), so it writes the plan back before exiting. A signal, or a missing
+heartbeat while the plan is still there, replays nothing.
+
+**Restore plan** (`input_mirror.restore`, in the app's own directory, written by the app). A header
+`rp6dd-restore 1`, then one tab-separated line per value: `setprop KEY VALUE`,
+`settings NAMESPACE KEY VALUE` or `settings-delete NAMESPACE KEY`. A header alone means nothing is
+pending; the app empties the file, never deletes it. Keys are `[A-Za-z0-9._-]` (not starting with
+`-` or `.`), at most 96 characters; namespaces are `system`, `secure` or `global`; values are
+printable ASCII, at most 256 characters; at most 16 lines. One bad line, or another format number,
+rejects the whole plan. Each line runs through `execv` of `/system/bin/setprop` or
+`/system/bin/settings`, never a shell.
+
 **Hidden-state file.** A header line `# input_mirror hidden-state 1`, then one line per still-hidden
 node: `path maj min twin_vendor_hex mode_octal uid gid selinux_or_-`. Only `/dev/input/eventN` with
 input major 13 is restorable. A file with no header is from an older daemon: it is healed as version 1

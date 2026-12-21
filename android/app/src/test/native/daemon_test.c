@@ -23,6 +23,7 @@
 #include <sys/wait.h>
 #include "../../main/native/mouse.c"
 #include "../../main/native/multi_pad.c"
+#include "../../main/native/restore_plan.c"
 
 static int failures = 0;
 #define CHECK(cond)                                                              \
@@ -1094,6 +1095,198 @@ static void golden_hidden_state_round_trips(void) {
     CHECK(parsed.selinux[0] == '\0');
 }
 
+static void golden_keeper_args_parse(void) {
+    char *argv[16];
+    argv[0] = "input_mirror";
+    int argc = 1 + golden_lines(read_golden("keeper-args.txt"), argv + 1, 15);
+    struct daemon_args args;
+    CHECK(parse_args(argc, argv, &args) == 0);
+    CHECK(args.keeper && !args.heal);
+    CHECK(args.restore_file_path != NULL && strstr(args.restore_file_path, "input_mirror.restore") != NULL);
+    CHECK(args.pid_file_path != NULL && strstr(args.pid_file_path, "rp6dd_keeper.pid") != NULL);
+    CHECK(args.heartbeat_file_path != NULL && strstr(args.heartbeat_file_path, "rp6dd_keeper.heartbeat") != NULL);
+}
+
+static void keeper_needs_all_three_files(void) {
+    struct daemon_args args;
+    char *no_heartbeat[] = {"input_mirror", "--keeper", "--restore-file", "/tmp/r", "--pid-file", "/tmp/p"};
+    CHECK(parse_args(6, no_heartbeat, &args) != 0);
+    char *extra[] = {"input_mirror", "--keeper", "--restore-file", "/tmp/r", "--pid-file", "/tmp/p",
+                     "--heartbeat-file", "/tmp/h", "--virtual-mouse"};
+    CHECK(parse_args(9, extra, &args) != 0);
+}
+
+static void golden_restore_plan_parses(void) {
+    struct restore_plan plan;
+    CHECK(restore_plan_parse(read_golden("restore-plan.txt"), &plan) == RESTORE_LOADED);
+    CHECK(plan.count == 3);
+    CHECK(plan.entries[0].kind == RESTORE_SETPROP);
+    CHECK(strcmp(plan.entries[0].key, "persist.vendor.fan.mode") == 0 && strcmp(plan.entries[0].value, "2") == 0);
+    CHECK(plan.entries[1].kind == RESTORE_SETTINGS_PUT);
+    CHECK(strcmp(plan.entries[1].namespace_name, "system") == 0);
+    CHECK(strcmp(plan.entries[1].key, "screen_brightness_mode") == 0 && strcmp(plan.entries[1].value, "1") == 0);
+    CHECK(plan.entries[2].kind == RESTORE_SETTINGS_DELETE);
+    CHECK(strcmp(plan.entries[2].namespace_name, "global") == 0);
+}
+
+static void a_restore_plan_with_any_bad_line_is_rejected(void) {
+    struct restore_plan plan;
+    CHECK(restore_plan_parse("rp6dd-restore 1\n", &plan) == RESTORE_LOADED && plan.count == 0);
+    CHECK(restore_plan_parse("rp6dd-restore 2\nsetprop\ta.b\t1\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsetprop\ta;b\t1\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsetprop\t-a\t1\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsettings\tvendor\tk\t1\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsettings\tsystem\tk\t1\x1b\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsetprop\ta.b\t1\textra\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsetprop\tok.key\t1\nrm\t-rf\t/\n", &plan) == RESTORE_REJECTED);
+    CHECK(plan.count == 0);
+}
+
+static void write_file_text(const char *path, const char *text) {
+    FILE *f = fopen(path, "w");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+static void the_watch_keeps_its_plan_when_the_file_goes(void) {
+    char dir[] = "/tmp/daemon_restore_watch_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/plan", dir);
+    struct restore_watch watch;
+    restore_watch_init(&watch, path);
+    CHECK(restore_watch_poll(&watch) == 0 && watch.plan.count == 0);
+
+    write_file_text(path, "rp6dd-restore 1\nsetprop\ta.b\t1\n");
+    CHECK(restore_watch_poll(&watch) == 1 && watch.plan.count == 1);
+    unlink(path);
+    CHECK(restore_watch_poll(&watch) == 0 && watch.plan.count == 1);
+
+    // A header with nothing under it is the app saying everything is already put back.
+    write_file_text(path, "rp6dd-restore 1\n");
+    CHECK(restore_watch_poll(&watch) == 1 && watch.plan.count == 0);
+
+    write_file_text(path, "rp6dd-restore 9\nsetprop\ta.b\t1\n");
+    restore_watch_poll(&watch);
+    CHECK(watch.plan.count == 0);
+    unlink(path);
+    rmdir(dir);
+}
+
+static char recorded_argv[4][256];
+static int recorded_count = 0;
+static int record_restore(char *const argv[]) {
+    if (recorded_count < 4) {
+        char *out = recorded_argv[recorded_count];
+        out[0] = '\0';
+        for (int i = 0; argv[i] != NULL; i++) {
+            strncat(out, argv[i], 255 - strlen(out));
+            strncat(out, "|", 255 - strlen(out));
+        }
+    }
+    recorded_count++;
+    return 0;
+}
+
+static void replay_runs_each_entry_without_a_shell(void) {
+    struct restore_plan plan;
+    CHECK(restore_plan_parse(read_golden("restore-plan.txt"), &plan) == RESTORE_LOADED);
+    recorded_count = 0;
+    CHECK(restore_plan_replay(&plan, record_restore) == 0);
+    CHECK(recorded_count == 3);
+    CHECK(strcmp(recorded_argv[0], "/system/bin/setprop|persist.vendor.fan.mode|2|") == 0);
+    CHECK(strcmp(recorded_argv[1], "/system/bin/settings|put|system|screen_brightness_mode|1|") == 0);
+    CHECK(strcmp(recorded_argv[2], "/system/bin/settings|delete|global|stay_on_while_plugged_in|") == 0);
+}
+
+// The keeper runs in a child at test speed; each replayed command is appended to this file.
+static char keeper_log_path[300];
+static int log_restore(char *const argv[]) {
+    FILE *f = fopen(keeper_log_path, "a");
+    if (f != NULL) {
+        fprintf(f, "%s %s\n", argv[0], argv[1]);
+        fclose(f);
+    }
+    return 0;
+}
+
+enum keeper_ending { APP_DATA_GONE, HEARTBEAT_ONLY_GONE, STOPPED_BY_SIGNAL };
+
+// Returns the number of commands the keeper replayed.
+static int run_keeper_until(enum keeper_ending ending) {
+    char dir[] = "/tmp/daemon_keeper_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char plan_path[300];
+    char pid_path[300];
+    char heartbeat_path[300];
+    snprintf(plan_path, sizeof(plan_path), "%s/plan", dir);
+    snprintf(pid_path, sizeof(pid_path), "%s/pid", dir);
+    snprintf(heartbeat_path, sizeof(heartbeat_path), "%s/heartbeat", dir);
+    snprintf(keeper_log_path, sizeof(keeper_log_path), "%s/log", dir);
+    write_file_text(plan_path, read_golden("restore-plan.txt"));
+
+    pid_t child = fork();
+    if (child == 0) {
+        keep_running = 1;
+        owner_gone = 0;
+        restore_runner = log_restore;
+        keeper_beat_us = 10000;
+        struct daemon_args args;
+        memset(&args, 0, sizeof(args));
+        args.keeper = 1;
+        args.restore_file_path = plan_path;
+        args.pid_file_path = pid_path;
+        args.heartbeat_file_path = heartbeat_path;
+        _exit(run_keeper(&args));
+    }
+    for (int i = 0; i < 500 && access(heartbeat_path, F_OK) != 0; i++) {
+        usleep(2000);
+    }
+    CHECK(access(heartbeat_path, F_OK) == 0);
+    CHECK(access(pid_path, F_OK) == 0);
+    if (ending == STOPPED_BY_SIGNAL) {
+        unlink(plan_path);
+        kill(child, SIGTERM);
+    } else {
+        unlink(heartbeat_path);
+        if (ending == APP_DATA_GONE) {
+            unlink(plan_path);
+        }
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    CHECK(access(pid_path, F_OK) != 0);
+
+    int replayed = 0;
+    FILE *f = fopen(keeper_log_path, "r");
+    if (f != NULL) {
+        char line[512];
+        while (fgets(line, sizeof(line), f) != NULL) {
+            replayed++;
+        }
+        fclose(f);
+    }
+    unlink(keeper_log_path);
+    unlink(plan_path);
+    unlink(heartbeat_path);
+    rmdir(dir);
+    return replayed;
+}
+
+static void the_keeper_puts_extras_back_when_the_app_data_is_gone(void) {
+    CHECK(run_keeper_until(APP_DATA_GONE) == 3);
+}
+
+static void the_keeper_replays_nothing_while_the_app_is_alive(void) {
+    CHECK(run_keeper_until(HEARTBEAT_ONLY_GONE) == 0);
+    CHECK(run_keeper_until(STOPPED_BY_SIGNAL) == 0);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -1148,6 +1341,14 @@ int main(void) {
         {"golden config parses", golden_config_parses},
         {"golden heartbeat format", golden_heartbeat_format},
         {"golden hidden state round-trips", golden_hidden_state_round_trips},
+        {"golden keeper args parse", golden_keeper_args_parse},
+        {"keeper needs all three files", keeper_needs_all_three_files},
+        {"golden restore plan parses", golden_restore_plan_parses},
+        {"a restore plan with any bad line is rejected", a_restore_plan_with_any_bad_line_is_rejected},
+        {"the watch keeps its plan when the file goes", the_watch_keeps_its_plan_when_the_file_goes},
+        {"replay runs each entry without a shell", replay_runs_each_entry_without_a_shell},
+        {"the keeper puts extras back when the app data is gone", the_keeper_puts_extras_back_when_the_app_data_is_gone},
+        {"the keeper replays nothing while the app is alive", the_keeper_replays_nothing_while_the_app_is_alive},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

@@ -117,14 +117,16 @@ internal const val HEARTBEAT_STALE_MS = 5000L
 internal const val HEAL_BACKOFF_MS = 30_000L
 
 /**
- * Shell that sets `pids` to the daemons running [binary]: those `pidof input_mirror` names whose
+ * Shell that sets `pids` to the daemons running [binary]: those `pidof` names whose
  * executable is this app's copy. Upstream Docking Enhancer, installable beside this app, runs its
  * own `input_mirror`, and a bare pidof would stop or wait on that one too. A daemon whose binary an
  * update has since replaced still matches, through the kernel's " (deleted)" suffix.
  */
 internal fun ownDaemonPids(binary: File): String {
     val path = binary.absolutePath
-    return "pids=; for p in \$(pidof input_mirror 2>/dev/null); do " +
+    val name = binary.name
+    require(name.matches(Regex("[A-Za-z0-9_.-]+"))) { "unexpected daemon name $name" }
+    return "pids=; for p in \$(pidof $name 2>/dev/null); do " +
         "case \"\$(readlink /proc/\$p/exe 2>/dev/null)\" in " +
         "${path.shellQuote()}|${"$path (deleted)".shellQuote()}) pids=\"\$pids \$p\";; esac; done"
 }

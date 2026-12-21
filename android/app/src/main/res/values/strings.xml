@@ -178,12 +178,12 @@
     <string name="help_settings_saves_that_same_report_under">Saves the same report to your Downloads folder.</string>
     <string name="help_settings_empties_the_log_clear_it">Starts a fresh log. Clear it, make the problem happen again, then share the report.</string>
     <string name="help_settings_runs_restore_stock_then_returns">Turns the app off and undoes every change it made, then erases all settings, controller choices, button mappings, and saved Bluetooth controllers. If something can\'t be undone, nothing is erased. No app is closed. Afterwards the app stays off, even while docked, until you turn on Enable RP6 Dock Doctor on the Dock tab. To run setup again, open Dock and choose Setup.</string>
-    <string name="help_use_before_you_uninstall">Before You Uninstall</string>
-    <string name="help_use_run_restore_stock_in_settings">If you\'re docked, turn off Enable RP6 Dock Doctor on the Dock tab first. Otherwise any dock extras that are on, like Run Fan Faster, stay on after the app is gone. If you\'re not docked, you can just uninstall.</string>
+    <string name="help_use_before_you_uninstall">Uninstalling</string>
+    <string name="help_use_run_restore_stock_in_settings">You can uninstall at any time, even while docked. Hidden controllers come back, and any dock extras that are on, like Run Fan Faster, go back to how they were within a few seconds.</string>
     <string name="help_use_force_stop">After a Force Stop</string>
     <string name="help_use_force_stop_closes_the_app">Force stopping the app doesn\'t stop forwarding. Your controller keeps working and stays hidden from other apps. To stop forwarding, open the app and turn off Enable RP6 Dock Doctor on the Dock tab, or restart the Retroid.</string>
     <string name="help_use_go_back_to_an_older">Go Back to an Older Version</string>
-    <string name="help_use_android_will_not_install_an">Android won\'t install an older version over a newer one. Turn off Enable RP6 Dock Doctor, uninstall, then install the older version. Your settings don\'t carry over.</string>
+    <string name="help_use_android_will_not_install_an">Android won\'t install an older version over a newer one. Uninstall, then install the older version. Your settings don\'t carry over.</string>
     <string name="help_use_if_the_app_will_not">If the App Won\'t Open</string>
     <string name="help_use_reboot_that_stops_forwarding_and">Restart the Retroid. That stops forwarding and brings back your controllers. You can change rotation and screen timeout back in Android\'s Display settings. Run Fan Faster and Retroid Gamepad Takeover can only be undone from the app: turn off Enable RP6 Dock Doctor on the Dock tab.</string>
     <string name="help_use_play_docked_with_one_pad">Play on the TV with One Controller</string>

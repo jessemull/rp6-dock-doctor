@@ -180,11 +180,16 @@ class InputMirrorGraph(
     val bondedGamepadReconnecter = BondedGamepadReconnecter(appContext, shell)
 
     private val extrasStore by lazy {
-        SystemExtrasRestoreStore(File(appContext.filesDir, "system_extras_baselines.json"))
+        SystemExtrasRestoreStore(
+            File(appContext.filesDir, "system_extras_baselines.json"),
+            restorePlanFile = files.restorePlanFile,
+        )
     }
 
+    private val extrasKeeper by lazy { ExtrasKeeper(files, shell) }
+
     fun dockPadHookOrchestrator(callbacks: DockPadHookOrchestrator.Callbacks): DockPadHookOrchestrator =
-        DockPadHookOrchestrator(appContext, shell, extrasStore, callbacks)
+        DockPadHookOrchestrator(appContext, shell, extrasStore, callbacks, extrasKeeper)
 
     val daemonLock = DaemonLock()
 

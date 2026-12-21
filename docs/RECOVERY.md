@@ -44,22 +44,22 @@ Force stop kills the app, not the daemon: the daemon runs under PServer and keep
 the external pad's node still hidden. Nothing supervises it until the app starts again. Open the app
 (or reboot) and it picks the daemon back up; Turn Off stops it.
 
-## Before you uninstall
+## Uninstalling
 
-If you are docked, **Turn Off** first, then uninstall.
+You can uninstall at any time, docked or not.
 
 Uninstalling deletes the app's data. The daemon notices its heartbeat file is gone, exits within a
-few seconds, and restores the nodes it hid. But the saved dock extras go with the data, so any extra
-applied at that moment stays applied with no record of what it replaced.
+few seconds, and restores the nodes it hid. While a dock extra is applied, a small keeper process
+also runs; when the app's data disappears it writes back the values those extras replaced, then
+exits. The same happens after **Clear storage**.
 
 ## Going back to an older version
 
 `versionCode` only ever increases, and Android refuses to install a lower one over a higher one. The
 supported path is:
 
-1. Turn Off.
-2. Uninstall.
-3. Install the older APK.
+1. Uninstall.
+2. Install the older APK.
 
 Saved data is forward-only: settings written by a newer build are not guaranteed to load in an older
 one, so do not try to carry them back.

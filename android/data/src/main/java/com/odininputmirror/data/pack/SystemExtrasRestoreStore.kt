@@ -5,6 +5,8 @@ import com.odininputmirror.domain.pack.DevicePack
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.SettingsPermit
 import com.odininputmirror.domain.pack.SystemExtraPack
+import com.odininputmirror.protocol.RestoreEntry
+import com.odininputmirror.protocol.RestorePlan
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -20,6 +22,9 @@ import java.io.FileOutputStream
  */
 internal class SystemExtrasRestoreStore(
     private val storageFile: File,
+    // The copy `input_mirror --keeper` watches. In the app's own directory: only the app and root
+    // can write it, so the root keeper never replays anything another app could have planted.
+    private val restorePlanFile: File? = null,
 ) {
     private val lock = Any()
     private val baselines = mutableMapOf<String, List<RestoredValue>>()
@@ -33,7 +38,7 @@ internal class SystemExtrasRestoreStore(
         synchronized(lock) {
             baselines.putAll(loadFromDisk(storageFile))
             // A file from before the version field reads as version 1, and is rewritten with it once.
-            if (stampVersion) persistLocked()
+            if (stampVersion) persistLocked() else writeRestorePlanLocked()
         }
     }
 
@@ -270,9 +275,38 @@ internal class SystemExtrasRestoreStore(
                 out.fd.sync()
             }
             check(tmp.renameTo(file)) { "rename ${tmp.name} -> ${file.name} failed" }
+            writeRestorePlanLocked()
             true
         }.onFailure { AppLog.w(TAG, "Could not persist system-extra baselines", it) }
             .getOrDefault(false)
+    }
+
+    // Best effort: the keeper is a backstop for an uninstall, and the app's own restore does not
+    // depend on it. Never deleted, only emptied: a missing file is how the keeper knows the app is gone.
+    private fun writeRestorePlanLocked() {
+        val file = restorePlanFile ?: return
+        if (frozen) return
+        val entries =
+            baselines.values.flatten().map { value ->
+                when (value) {
+                    is RestoredValue.Setprop -> RestoreEntry.Setprop(value.key, value.value)
+                    is RestoredValue.Settings ->
+                        RestoreEntry.SettingsPut(value.permit.namespace, value.permit.key, value.value)
+                    is RestoredValue.DeleteSetting ->
+                        RestoreEntry.SettingsDelete(value.permit.namespace, value.permit.key)
+                }
+            }
+        entries.filterNot { it.isValid }.forEach {
+            AppLog.w(TAG, "Not in the uninstall restore plan (the daemon would refuse it): ${it.line}")
+        }
+        runCatching {
+            val tmp = File(file.absolutePath + ".tmp")
+            FileOutputStream(tmp).use { out ->
+                out.write(RestorePlan(entries).encode().toByteArray())
+                out.fd.sync()
+            }
+            check(tmp.renameTo(file)) { "rename ${tmp.name} -> ${file.name} failed" }
+        }.onFailure { AppLog.w(TAG, "Could not write the uninstall restore plan", it) }
     }
 
     private fun loadFromDisk(file: File): Map<String, List<RestoredValue>> {
