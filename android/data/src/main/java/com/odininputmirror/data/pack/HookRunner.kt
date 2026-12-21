@@ -27,15 +27,20 @@ internal class HookRunner(
         fun requestMirrorStop()
     }
 
-    fun runDockTransition(
+    /**
+     * Start of a dock session. Extras apply on every start; the device's dock hooks and the emulator
+     * closes run only when [realDock] (the display was just docked), never on turning on or resuming.
+     */
+    fun runDockStart(
         device: DevicePack,
         emulators: List<EmulatorPack>,
         enabledHookPackages: Set<String>,
         enabledSystemExtraIds: Set<String>,
         systemExtrasMaster: Boolean,
+        realDock: Boolean,
     ) {
         allowedPackages = enabledHookPackages
-        runActions(device.dockHooks, device, null)
+        if (realDock) runActions(device.dockHooks, device, null)
         if (systemExtrasMaster) {
             device.systemExtras
                 .filter { it.id in enabledSystemExtraIds }
@@ -49,6 +54,7 @@ internal class HookRunner(
                     }
                 }
         }
+        if (!realDock) return
         emulators
             .filter { it.packageName in enabledHookPackages && it.restartOnDock }
             .forEach { pack ->
@@ -56,26 +62,30 @@ internal class HookRunner(
             }
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun runUndockTransition(
+    /**
+     * End of a dock session. Every applied extra goes back; emulators are closed and the device's
+     * undock hooks run only when [realUndock] (the display was undocked), never on turning off.
+     */
+    fun runDockEnd(
         device: DevicePack,
         emulators: List<EmulatorPack>,
         enabledHookPackages: Set<String>,
-        enabledSystemExtraIds: Set<String>,
-        systemExtrasMaster: Boolean,
+        realUndock: Boolean,
     ) {
         allowedPackages = enabledHookPackages
-        emulators
-            .filter { it.packageName in enabledHookPackages && it.restartOnUndock }
-            .forEach { pack ->
-                runActions(pack.undockHooks, device, pack)
-            }
+        if (realUndock) {
+            emulators
+                .filter { it.packageName in enabledHookPackages && it.restartOnUndock }
+                .forEach { pack ->
+                    runActions(pack.undockHooks, device, pack)
+                }
+        }
         // Restore every applied extra regardless of current toggles (toggles only gate dock apply).
         // Do not re-run fixed undockActions — those pack values would overwrite the baseline.
         runCatchingLog("systemExtra undock restoreAll") {
             extras.restoreAll(privileged, device)
         }
-        runActions(device.undockHooks, device, null)
+        if (realUndock) runActions(device.undockHooks, device, null)
     }
 
     fun restoreAllSystemExtras(device: DevicePack) {

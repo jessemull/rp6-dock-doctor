@@ -22,6 +22,8 @@ import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.supervisor.DockSessionEnd
+import com.odininputmirror.domain.supervisor.DockSessionStart
 import com.odininputmirror.domain.supervisor.MirrorStartAnnouncer
 import com.odininputmirror.domain.supervisor.Supervisor
 import com.odininputmirror.domain.supervisor.SupervisorBootGrace
@@ -364,18 +366,20 @@ class InputMirrorSupervisorService : Service() {
 
         override fun endDockSession() = graph.bondedGamepadReconnecter.endDockSession()
 
-        override fun onPadModeChanged(
-            previous: PadMode?,
-            current: PadMode,
+        override fun onDockSessionStarted(
+            reason: DockSessionStart,
             settings: MirrorSettings,
-        ) = hooks.onPadModeChanged(previous, current, settings)
+        ) = hooks.onDockSessionStarted(reason, settings)
 
-        override fun onMasterDisabled(settings: MirrorSettings) = hooks.onMasterDisabled(settings)
+        override fun onDockSessionEnded(
+            reason: DockSessionEnd,
+            settings: MirrorSettings,
+        ) = hooks.onDockSessionEnded(reason, settings)
 
         override fun reconcileExtras(
-            mode: PadMode,
+            sessionActive: Boolean,
             nowMs: Long,
-        ) = hooks.reconcile(mode, nowMs)
+        ) = hooks.reconcile(sessionActive, nowMs)
 
         override fun publish(
             docked: Boolean,

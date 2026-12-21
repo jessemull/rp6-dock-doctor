@@ -115,14 +115,14 @@
     {
       "type": "notify",
       "title": "RP6 Dock Doctor",
-      "text": "Using your external controller — forwarding it to the built-in controller."
+      "text": "Docked. Your dock extras and Auto-Close have run."
     }
   ],
   "undockHooks": [
     {
       "type": "notify",
       "title": "RP6 Dock Doctor",
-      "text": "Handheld mode — built-in controls restored."
+      "text": "Undocked. Your handheld settings are back."
     }
   ]
 }

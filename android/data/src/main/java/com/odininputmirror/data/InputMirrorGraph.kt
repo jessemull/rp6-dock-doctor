@@ -234,7 +234,7 @@ class InputMirrorGraph(
             )
         if (!hooks.hasPendingRestores()) return RestoreStock.ExtrasOutcome.NothingSaved
         if (hooks.devicePack() == null) return RestoreStock.ExtrasOutcome.NoDevicePack
-        hooks.onMasterDisabled(settingsRepository.getSettings())
+        hooks.restoreAllExtras()
         val remaining = hooks.pendingRestoreIds()
         return if (remaining.isEmpty()) {
             RestoreStock.ExtrasOutcome.Restored

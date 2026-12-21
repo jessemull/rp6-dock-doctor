@@ -44,21 +44,20 @@ class SupervisorTest {
     fun `the first tick reconciles extras a previous process left applied`() {
         supervisor.tick(AFTER_GRACE, uiVisible = false)
 
-        assertEquals(listOf(PadMode.Handheld), env.reconciled)
-        assertEquals(listOf<Pair<PadMode?, PadMode>>(null to PadMode.Handheld), env.transitions)
+        assertEquals(listOf(false), env.reconciled)
+        assertTrue(env.sessionStarts.isEmpty())
         assertEquals(SupervisorState.WaitingForDock, supervisor.state)
     }
 
     @Test
-    fun `master off after TV pad mode leaves TV pad and restores extras`() {
+    fun `master off while docked ends the session as turned off and stops forwarding`() {
         env.dockWithPad()
         supervisor.tick(AFTER_GRACE, uiVisible = false)
         env.settings = env.settings.copy(masterEnabled = false)
 
         supervisor.tick(AFTER_GRACE + 10_000, uiVisible = false)
 
-        assertEquals(PadMode.TvPad to PadMode.Handheld, env.transitions.last())
-        assertEquals(1, env.masterDisabledRestores)
+        assertEquals(listOf(DockSessionEnd.TurnedOff), env.sessionEnds)
         assertEquals(1, env.stops)
         assertEquals(SupervisorState.Disabled, supervisor.state)
         assertEquals(MirrorStartAnnouncer.Notice.Off, env.notices.last())
@@ -70,8 +69,8 @@ class SupervisorTest {
 
         supervisor.tick(AFTER_GRACE, uiVisible = false)
 
-        assertEquals(0, env.masterDisabledRestores)
-        assertEquals(listOf(PadMode.Handheld), env.reconciled)
+        assertTrue(env.sessionEnds.isEmpty())
+        assertEquals(listOf(false), env.reconciled)
         assertEquals(SupervisorState.Disabled, supervisor.state)
     }
 
@@ -219,6 +218,67 @@ class SupervisorTest {
     }
 
     @Test
+    fun `the first tick while docked resumes the session without a real dock`() {
+        env.dockWithPad()
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.Resumed), env.sessionStarts)
+        assertEquals(listOf(true), env.reconciled)
+    }
+
+    @Test
+    fun `docking and undocking are real dock edges`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.docked = false
+        env.devices = emptyList()
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.Docked), env.sessionStarts)
+        assertEquals(listOf(DockSessionEnd.Undocked), env.sessionEnds)
+    }
+
+    @Test
+    fun `a pad dropping while docked leaves the session alone`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.devices = listOf(INTERNAL)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD)
+        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.Docked), env.sessionStarts)
+        assertTrue(env.sessionEnds.isEmpty())
+    }
+
+    @Test
+    fun `switching to the built-in controller while docked leaves the session alone`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        supervisor.requestModeToggle()
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(PadMode.Handheld, supervisor.padMode)
+        assertEquals(listOf(DockSessionStart.Docked), env.sessionStarts)
+        assertTrue(env.sessionEnds.isEmpty())
+    }
+
+    @Test
+    fun `turning on while docked starts the session without a real dock`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(masterEnabled = false)
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.settings = env.settings.copy(masterEnabled = true)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.TurnedOn), env.sessionStarts)
+    }
+
+    @Test
     fun `the watchdog reports a stall once and its end once`() {
         val watchdog = SupervisorWatchdog(stallMs = 100)
 
@@ -264,11 +324,11 @@ class SupervisorTest {
         var listings = 0
         var pendingEnables = 0
         var dockSessionsEnded = 0
-        var masterDisabledRestores = 0
+        val sessionStarts = mutableListOf<DockSessionStart>()
+        val sessionEnds = mutableListOf<DockSessionEnd>()
         var noPadNotices = 0
         val remembered = mutableListOf<List<String>>()
-        val reconciled = mutableListOf<PadMode>()
-        val transitions = mutableListOf<Pair<PadMode?, PadMode>>()
+        val reconciled = mutableListOf<Boolean>()
         val notices = mutableListOf<MirrorStartAnnouncer.Notice>()
         val decisions = mutableListOf<String>()
         val published = mutableListOf<Published>()
@@ -355,23 +415,25 @@ class SupervisorTest {
             dockSessionsEnded++
         }
 
-        override fun onPadModeChanged(
-            previous: PadMode?,
-            current: PadMode,
+        override fun onDockSessionStarted(
+            reason: DockSessionStart,
             settings: MirrorSettings,
         ) {
-            transitions += previous to current
+            sessionStarts += reason
         }
 
-        override fun onMasterDisabled(settings: MirrorSettings) {
-            masterDisabledRestores++
+        override fun onDockSessionEnded(
+            reason: DockSessionEnd,
+            settings: MirrorSettings,
+        ) {
+            sessionEnds += reason
         }
 
         override fun reconcileExtras(
-            mode: PadMode,
+            sessionActive: Boolean,
             nowMs: Long,
         ) {
-            reconciled += mode
+            reconciled += sessionActive
         }
 
         override fun publish(

@@ -52,8 +52,7 @@ class Supervisor(
     private val resolveDecision = ResolveAutoMirrorDecisionUseCase()
     private var heldGeneration: Long? = null
 
-    // Last mode hooks ran for (TvPad enter/exit).
-    private var padModeForHooks: PadMode? = null
+    private val dockSession = DockSessionTracker()
     private var announcedPadMode: PadMode? = null
     private var loggedDecision: String? = null
     private var tickResetGeneration = 0L
@@ -143,19 +142,18 @@ class Supervisor(
         publish(seen, mirrorRunning)
         env.observed(docked, allDevices, enumerated)
 
+        when (val edge = dockSession.observe(docked, settings.masterEnabled)) {
+            is DockSessionTracker.Edge.Started -> env.onDockSessionStarted(edge.reason, settings)
+            is DockSessionTracker.Edge.Ended -> env.onDockSessionEnded(edge.reason, settings)
+            null -> Unit
+        }
+        // Outside a session, extras a killed, stopped or replaced process left applied are put back.
+        env.reconcileExtras(dockSession.isActive, now)
+
         // manualModeOverride survives undock so the controller choice can be set ahead of time.
         var active = settings
         val toggleMode = modeToggleRequested.getAndSet(false)
         if (!active.masterEnabled) {
-            if (padModeForHooks == PadMode.TvPad) env.onPadModeChanged(PadMode.TvPad, PadMode.Handheld, active)
-            if (padModeForHooks != null) {
-                env.onMasterDisabled(active)
-                padModeForHooks = null
-            } else {
-                // Started with the master already off: no transition will ever run, so extras a
-                // previous process left applied are restored here.
-                env.reconcileExtras(PadMode.Handheld, now)
-            }
             padMode = desiredMode(seen, active)
             return standDown(seen, StandDown.MasterOff)
         }
@@ -167,13 +165,6 @@ class Supervisor(
         val mode = desiredMode(seen, active)
         padMode = mode
         announcePadModeIfNeeded(mode)
-        if (mode != padModeForHooks) {
-            env.onPadModeChanged(padModeForHooks, mode, active)
-            padModeForHooks = mode
-        }
-        // The first tick after a start is (null -> Handheld), which is no transition, so extras left
-        // applied by a killed, stopped, or replaced process are put back here.
-        env.reconcileExtras(mode, now)
 
         if (!active.autoMirrorEnabled && active.manualModeOverride == null) {
             return standDown(seen, StandDown.AutoMirrorOff)

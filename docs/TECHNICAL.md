@@ -331,6 +331,12 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   `settings get` / `settings delete`, `getprop` — only keys allowlisted on the device pack.
   Undock restores the captured value, or a sentinel when that read was empty, unset, or failed
   (`setprop` of `""` or the pack's undock value; `settings delete` when a setting had no value).
+- Hooks follow the dock session (docked and the master on, `DockSessionTracker`), not the pad
+  mode, so a dropped pad or a controller switch never runs them. A real dock applies extras, runs
+  the device dock hooks, and closes Auto-Close emulators; turning on while docked or a restarted
+  process applies extras only. A real undock closes emulators, restores extras, and runs the
+  device undock hooks; turning off while docked restores extras only. Outside a session, leftover
+  extras are restored on each tick, retried every minute.
 - Bluetooth bounce: `cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable`.
 - Commands the **daemon** runs as root (fixed strings in `input_mirror.c`, never pack JSON):
   `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `cmd statusbar collapse`
