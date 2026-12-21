@@ -3,8 +3,8 @@ package com.odininputmirror.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.odininputmirror.domain.model.ControllerSlots
+import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.MirrorSettings
-import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 
 /**
@@ -32,6 +32,7 @@ class AndroidMirrorSettingsRepository internal constructor(
         listOf(
             ::slotsFromLegacyKeys,
             ::moveRuntimeState,
+            ::dockControllerFromLegacyKeys,
         )
 
     override fun isSchemaSupported(): Boolean = schemaVersion() <= SCHEMA_VERSION
@@ -45,7 +46,7 @@ class AndroidMirrorSettingsRepository internal constructor(
             homeAsBack = prefs.getBoolean(KEY_HOME_AS_BACK, false),
             comboHoldKillApp = prefs.getBoolean(KEY_COMBO_HOLD_KILL_APP, false),
             virtualMouse = prefs.getBoolean(KEY_VIRTUAL_MOUSE, false),
-            autoMirrorEnabled = prefs.getBoolean(KEY_AUTO_MIRROR_ENABLED, true),
+            dockController = DockController.fromStorage(prefs.getString(KEY_DOCK_CONTROLLER, null)),
             manualInternalGuid = prefs.getString(KEY_MANUAL_INTERNAL_GUID, null),
             manualExternalGuid = if (slotsConfigured) null else prefs.getString(KEY_MANUAL_EXTERNAL_GUID, null),
             manualExternalName = if (slotsConfigured) null else prefs.getString(KEY_MANUAL_EXTERNAL_NAME, null),
@@ -58,11 +59,9 @@ class AndroidMirrorSettingsRepository internal constructor(
             masterEnabled = prefs.getBoolean(KEY_MASTER_ENABLED, true),
             connectDebounceMs = prefs.getLong(KEY_CONNECT_DEBOUNCE_MS, 300L),
             disconnectDebounceMs = prefs.getLong(KEY_DISCONNECT_DEBOUNCE_MS, 750L),
-            manualModeOverride = PadMode.fromStorage(prefs.getString(KEY_MANUAL_MODE_OVERRIDE, null)),
             padPriorityIds = ControllerSlots.extraIds(controllerSlotIds).filter { it.isNotBlank() },
-            rumbleEnabled = prefs.getBoolean(KEY_RUMBLE_ENABLED, true),
-            rumbleStrength = prefs.getInt(KEY_RUMBLE_STRENGTH, 100).coerceIn(0, 100),
             hookPackageNames = prefs.lines(KEY_HOOK_PACKAGE_NAMES),
+            relaunchPackageNames = prefs.lines(KEY_RELAUNCH_PACKAGE_NAMES),
             systemExtrasEnabled = prefs.getBoolean(KEY_SYSTEM_EXTRAS_ENABLED, false),
             enabledSystemExtraIds = prefs.lines(KEY_ENABLED_SYSTEM_EXTRA_IDS),
             setupCompleted = prefs.getBoolean(KEY_SETUP_COMPLETED, false),
@@ -135,6 +134,32 @@ class AndroidMirrorSettingsRepository internal constructor(
         if (!moved.commit()) AppLog.w(TAG, "Could not copy the launch record; the next tick starts fresh")
     }
 
+    // 2 -> 3: Automatic Forwarding and the stored TV/handheld override become one choice. An
+    // override decided every dock it outlived, so it wins over the switch; then both go, along
+    // with the rumble settings that no longer exist.
+    private fun dockControllerFromLegacyKeys(edit: SharedPreferences.Editor) {
+        val choice =
+            when (prefs.getString(LEGACY_KEY_MANUAL_MODE_OVERRIDE, null)) {
+                "TvPad" -> DockController.External
+                "Handheld" -> DockController.BuiltIn
+                else ->
+                    if (prefs.getBoolean(LEGACY_KEY_AUTO_MIRROR_ENABLED, true)) {
+                        DockController.External
+                    } else {
+                        DockController.BuiltIn
+                    }
+            }
+        edit.putString(KEY_DOCK_CONTROLLER, choice.name)
+        for (key in listOf(
+            LEGACY_KEY_AUTO_MIRROR_ENABLED,
+            LEGACY_KEY_MANUAL_MODE_OVERRIDE,
+            LEGACY_KEY_RUMBLE_ENABLED,
+            LEGACY_KEY_RUMBLE_STRENGTH,
+        )) {
+            edit.remove(key)
+        }
+    }
+
     private inline fun write(block: SharedPreferences.Editor.() -> Unit) {
         if (!isSchemaSupported()) {
             AppLog.w(TAG, "Settings are from a newer version of the app; not saving over them")
@@ -171,7 +196,7 @@ class AndroidMirrorSettingsRepository internal constructor(
         const val TAG = "MirrorSettings"
 
         // Bump with a new entry at the end of `migrations`; never reorder or edit a shipped one.
-        const val SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
 
         /*
          * The generation is read-modify-written, and every writer runs on its own IO coroutine: two
@@ -188,7 +213,7 @@ class AndroidMirrorSettingsRepository internal constructor(
         val schemaLock = Any()
     }
 
-    override fun setAutoMirrorEnabled(enabled: Boolean) = write { putBoolean(KEY_AUTO_MIRROR_ENABLED, enabled) }
+    override fun setDockController(choice: DockController) = write { putString(KEY_DOCK_CONTROLLER, choice.name) }
 
     override fun setManualInternalController(guid: String?) = setOptionalGuid(KEY_MANUAL_INTERNAL_GUID, guid)
 
@@ -244,21 +269,15 @@ class AndroidMirrorSettingsRepository internal constructor(
 
     override fun setMasterEnabled(enabled: Boolean) = write { putBoolean(KEY_MASTER_ENABLED, enabled) }
 
-    override fun setManualModeOverride(mode: PadMode?) =
-        write {
-            if (mode == null) remove(KEY_MANUAL_MODE_OVERRIDE) else putString(KEY_MANUAL_MODE_OVERRIDE, mode.name)
-        }
-
     override fun setConnectDebounceMs(ms: Long) = write { putLong(KEY_CONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
 
     override fun setDisconnectDebounceMs(ms: Long) = write { putLong(KEY_DISCONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
 
-    override fun setRumbleEnabled(enabled: Boolean) = write { putBoolean(KEY_RUMBLE_ENABLED, enabled) }
-
-    override fun setRumbleStrength(strength: Int) = write { putInt(KEY_RUMBLE_STRENGTH, strength.coerceIn(0, 100)) }
-
     override fun setHookPackageNames(packages: List<String>) =
         write { putString(KEY_HOOK_PACKAGE_NAMES, packages.joinToString("\n")) }
+
+    override fun setRelaunchPackageNames(packages: List<String>) =
+        write { putString(KEY_RELAUNCH_PACKAGE_NAMES, packages.joinToString("\n")) }
 
     override fun setSystemExtrasEnabled(enabled: Boolean) = write { putBoolean(KEY_SYSTEM_EXTRAS_ENABLED, enabled) }
 

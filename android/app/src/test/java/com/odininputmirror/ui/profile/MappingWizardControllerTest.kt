@@ -472,6 +472,8 @@ class MappingWizardControllerTest {
 
         override fun setExpectedRunning(expectedRunning: Boolean) = Unit
 
+        override fun saveStartedExtraPads(pads: List<com.odininputmirror.domain.model.ExtraPadSlot>) = Unit
+
         override fun clear() = Unit
     }
 
@@ -486,7 +488,7 @@ class MappingWizardControllerTest {
 
         override fun setVirtualMouseEnabled(enabled: Boolean) = Unit
 
-        override fun setAutoMirrorEnabled(enabled: Boolean) = Unit
+        override fun setDockController(choice: com.odininputmirror.domain.model.DockController) = Unit
 
         override fun setManualInternalController(guid: String?) = Unit
 
@@ -507,17 +509,13 @@ class MappingWizardControllerTest {
 
         override fun setMasterEnabled(enabled: Boolean) = Unit
 
-        override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) = Unit
-
         override fun setConnectDebounceMs(ms: Long) = Unit
 
         override fun setDisconnectDebounceMs(ms: Long) = Unit
 
-        override fun setRumbleEnabled(enabled: Boolean) = Unit
-
-        override fun setRumbleStrength(strength: Int) = Unit
-
         override fun setHookPackageNames(packages: List<String>) = Unit
+
+        override fun setRelaunchPackageNames(packages: List<String>) = Unit
 
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
 
@@ -566,7 +564,10 @@ class MappingWizardControllerTest {
             pending = null
         }
 
-        override fun beginCapture(kind: CaptureKind): Boolean {
+        override fun beginCapture(
+            kind: CaptureKind,
+            player: Int,
+        ): Boolean {
             calls += "beginCapture"
             val attempt = ++begins
             if (refuseCapture || attempt > acceptBegins) return false
@@ -574,7 +575,7 @@ class MappingWizardControllerTest {
             return true
         }
 
-        override fun endCapture(): Boolean {
+        override fun endCapture(player: Int): Boolean {
             calls += "endCapture"
             capturing = false
             return true
@@ -593,15 +594,9 @@ class MappingWizardControllerTest {
         override fun applyLiveSettings(
             settings: MirrorSettings,
             mapping: ControllerMapping,
+            extraMappings: Map<Int, ControllerMapping>,
         ) = true
 
         override fun appliedConfigGeneration(): Long? = 0L
-
-        override fun sendRumble(
-            slot: Int,
-            strong: Int,
-            weak: Int,
-            durationMs: Int,
-        ): Boolean = true
     }
 }

@@ -3,6 +3,7 @@ package com.odininputmirror.data
 import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MappingSlot
@@ -52,7 +53,10 @@ internal class ControllerProfiles(
     /** Drop what earlier pushes resolved, after the profiles they came from were deleted. */
     fun forgetResolved() = lastResolved.clear()
 
-    fun bindingsFor(key: MappingKey, sourcePath: String): ControllerMapping {
+    fun bindingsFor(
+        key: MappingKey,
+        sourcePath: String,
+    ): ControllerMapping {
         // Without either layout nothing can be resolved honestly: forward everything untouched, and
         // leave migration for a push that can see both.
         val target = devices.targetTraits() ?: return ControllerMapping()
@@ -62,15 +66,51 @@ internal class ControllerProfiles(
 
         migrateIfNeeded(key, slots, read, targetLayout)
 
-        val resolved = resolveGamepadProfile(
-            read = read,
-            real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
-            target = targetLayout,
-            users = profiles.users(key),
-            database = { database(key) },
-        )
-        lastResolved[key] = resolved
+        val resolved =
+            resolveGamepadProfile(
+                read = read,
+                real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
+                target = targetLayout,
+                users = profiles.users(key),
+                database = { database(key) },
+            )
+        return compile(key, resolved, read, slots)
+    }
 
+    /**
+     * The table for a pad playing as Player 2, 3 or 4: the same profile and remaps, compiled onto
+     * the Dock Pad's layout instead of the built-in pad's. A twin the firmware already republished
+     * in the built-in pad's layout counts as translated, as it does for Player 1.
+     */
+    fun dockPadBindingsFor(
+        key: MappingKey,
+        sourcePath: String,
+    ): ControllerMapping {
+        val read = devices.readNodeLayout(sourcePath) ?: return ControllerMapping()
+        val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
+        val slots = mappingSlots(DOCK_PAD_TRAITS)
+        val resolved =
+            if (builtIn != null && read == builtIn) {
+                ResolvedProfile(ProfileSource.Firmware, null, null)
+            } else {
+                resolveGamepadProfile(
+                    read = read,
+                    real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
+                    target = Layout(DOCK_PAD_TRAITS.keys, DOCK_PAD_TRAITS.axes),
+                    users = profiles.users(key),
+                    database = { database(key) },
+                )
+            }
+        return compile(key, resolved, read, slots)
+    }
+
+    private fun compile(
+        key: MappingKey,
+        resolved: ResolvedProfile,
+        read: Layout,
+        slots: List<MappingSlot>,
+    ): ControllerMapping {
+        lastResolved[key] = resolved
         val named = resolved.mapping?.resolve(resolved.layout ?: read).orEmpty()
         // Roles the profile does not name still get their own code as a source, so a remap reaches
         // them too — unless that code already plays another role in the profile.
@@ -81,7 +121,10 @@ internal class ControllerProfiles(
     }
 
     // What the old seeder would have written for this pad: the database entry over the REAL pad.
-    private fun databaseDefaultRows(key: MappingKey, slots: List<MappingSlot>): Set<Binding> {
+    private fun databaseDefaultRows(
+        key: MappingKey,
+        slots: List<MappingSlot>,
+    ): Set<Binding> {
         val mapping = database(key)?.second ?: return emptySet()
         val real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) } ?: return emptySet()
         return compileBindings(mapping.resolve(real), slots, Remaps()).bindings.toSet()
@@ -99,7 +142,12 @@ internal class ControllerProfiles(
         return (entry.name to entry.mapping).also { databaseHits[identity] = it }
     }
 
-    private fun migrateIfNeeded(key: MappingKey, slots: List<MappingSlot>, read: Layout, target: Layout) {
+    private fun migrateIfNeeded(
+        key: MappingKey,
+        slots: List<MappingSlot>,
+        read: Layout,
+        target: Layout,
+    ) {
         if (profiles.isMigrated(key)) return
         var old = legacy.get(key)
         if (read == target && !old.isEmpty) {

@@ -17,6 +17,7 @@ import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
+import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorStatus
@@ -49,10 +50,11 @@ data class MirrorUiState(
     val enabled: Boolean = false,
     val loading: Boolean = true,
     val busy: Boolean = false,
-    val message: String = "",
+    // One thing an action wants to tell the user, shown once in a snackbar, then cleared.
+    val message: String? = null,
     val homeAsBack: Boolean = false,
     val comboHoldKillApp: Boolean = false,
-    val autoMirrorEnabled: Boolean = true,
+    val dockController: DockController = DockController.External,
     val restartWaiting: Boolean = false,
     val docked: Boolean = false,
     val manualInternalGuid: String? = null,
@@ -66,6 +68,10 @@ data class MirrorUiState(
     val hasCustomizations: Boolean = false,
     // Where the external pad's profile came from, as the last push resolved it; null before one.
     val profileSource: ProfileSource? = null,
+    // The controller the setup screen is open for: 1, or a Dock Pad's player number.
+    val setupPlayer: Int = 1,
+    // Where that Dock Pad's profile came from; Player 1 uses [profileSource].
+    val setupProfileSource: ProfileSource? = null,
     // Old-editor bindings the upgrade could not carry over; cleared once the user maps or remaps.
     val migrationLost: Int = 0,
     // The service is published but never answers (Odin 2 Mini). Distinct from absent, because
@@ -74,10 +80,17 @@ data class MirrorUiState(
     val serviceStatus: PrivilegedServiceStatus? = null,
     val virtualMouse: Boolean = false,
     val padMode: PadMode? = null,
-    val manualModeOverride: PadMode? = null,
+    // Docked with the app on; the per-dock switch only exists then.
+    val inDockSession: Boolean = false,
+    // This dock plays with this instead of [dockController]; cleared when the dock ends.
+    val sessionChoice: DockController? = null,
     val masterEnabled: Boolean = true,
     // Settings stamped with a newer schema than this build knows: nothing privileged runs until reset.
     val settingsTooNew: Boolean = false,
+    // The running daemon does not speak this build's protocol, and a relaunch did not fix it.
+    val daemonIncompatible: Boolean = false,
+    // The daemon runs Players 2–4 only, because Controller 1 is not connected.
+    val playersTwoToFourOnly: Boolean = false,
     // Null until read: the first-run wizard opens only once this says setup never finished.
     val setupCompleted: Boolean? = null,
     val setupSaveError: String? = null,
@@ -134,15 +147,52 @@ class MirrorViewModel(
             scope = viewModelScope,
         )
 
+    // What the setup screen is open for: its player, its pad's mapping key, and (Players 2–4) the
+    // node its Dock Pad reads.
+    private data class SetupTarget(
+        val player: Int,
+        val name: String,
+        val key: MappingKey,
+        val source: String?,
+    )
+
+    private var setupTarget: SetupTarget? = null
+
     /**
-     * Open the controller setup: the pad live, its remaps, and mapping, all on one screen. Remaps are
-     * written as they are made, so the live view shows each change straight away.
+     * Open the controller setup for [player]: the pad live, its remaps, and mapping, all on one
+     * screen. Remaps are written as they are made, so the live view shows each change straight away.
      */
-    fun openControllerSetup() {
-        val device = _state.value.externalDevice ?: return
-        val key = device.mappingKey ?: return
-        controllerTest.open(device.name, startMonitor = true)
-        remapEditor.open(device.name, key)
+    fun openControllerSetup(player: Int = 1) {
+        viewModelScope.launch {
+            val target = withContext(io) { setupTargetFor(player) }
+            if (target == null) {
+                _state.update {
+                    it.copy(
+                        message = appContext.getString(R.string.mirror_turn_this_controller_on_while_docked),
+                    )
+                }
+                return@launch
+            }
+            setupTarget = target
+            _state.update { it.copy(setupPlayer = player, setupProfileSource = null) }
+            controllerTest.open(target.name, startMonitor = true, player = player)
+            remapEditor.open(target.name, target.key, player)
+            if (player > 1) refreshMappingBadges()
+        }
+    }
+
+    private fun setupTargetFor(player: Int): SetupTarget? {
+        if (player <= 1) {
+            val device = _state.value.externalDevice ?: return null
+            return SetupTarget(1, device.name, device.mappingKey ?: return null, null)
+        }
+        val extra =
+            graph.runtimeRepository
+                .getRuntime()
+                .startedExtraPads
+                .firstOrNull { it.slot == player } ?: return null
+        val device = _state.value.devices.firstOrNull { it.path == extra.source } ?: return null
+        return SetupTarget(player, device.name, device.mappingKey ?: return null, extra.source)
     }
 
     fun closeControllerSetup() {
@@ -150,6 +200,8 @@ class MirrorViewModel(
             if (mappingWizard.state.value.open) mappingWizard.cancelAndWait()
             controllerTest.close()
             remapEditor.close()
+            setupTarget = null
+            _state.update { it.copy(setupPlayer = 1, setupProfileSource = null) }
         }
     }
 
@@ -158,8 +210,8 @@ class MirrorViewModel(
      * force (the user's or the database's), so skipping keeps what already works.
      */
     fun mapControls(only: GamepadRole? = null) {
-        val device = _state.value.externalDevice ?: return
-        val key = device.mappingKey ?: return
+        val target = setupTarget ?: return
+        val key = target.key
         if (mappingWizard.state.value.open) return
         viewModelScope.launch {
             val current =
@@ -167,9 +219,14 @@ class MirrorViewModel(
                     // Only the supervisor's pushes record what is in force; right after the app starts
                     // there may not have been one yet. Resolve now rather than guess, because guessing
                     // "a profile applies" on a pad the console translates would save one that never does.
-                    graph.currentProfile(key) ?: graph.runtimeRepository.getRuntime().source?.let { source ->
-                        graph.bindingsFor(key, source)
+                    if (target.source != null) {
+                        graph.dockPadBindingsFor(key, target.source)
                         graph.currentProfile(key)
+                    } else {
+                        graph.currentProfile(key) ?: graph.runtimeRepository.getRuntime().source?.let { source ->
+                            graph.bindingsFor(key, source)
+                            graph.currentProfile(key)
+                        }
                     }
                 }
             // A pad the console already translates can't take a profile; what is pressed becomes
@@ -178,11 +235,13 @@ class MirrorViewModel(
             // The daemon has one log: the live view's echo stops before a capture starts.
             controllerTest.pause()
             mappingWizard.open(
-                device.name,
+                target.name,
                 key,
                 startFrom = if (asRemaps) null else current?.mapping,
                 only = only,
                 asRemaps = asRemaps,
+                player = target.player,
+                sourcePath = target.source,
             )
         }
     }
@@ -214,7 +273,7 @@ class MirrorViewModel(
      * and every remap, handing it back to the database or the firmware.
      */
     fun resetToDefault() {
-        val key = _state.value.externalDevice?.mappingKey ?: return
+        val key = setupTarget?.key ?: _state.value.externalDevice?.mappingKey ?: return
         viewModelScope.launch {
             withContext(io) {
                 graph.profileRepository.clearUsers(key)
@@ -243,6 +302,7 @@ class MirrorViewModel(
                 _state.update { it.copy(loading = false, unsupported = true, serviceStatus = service) }
                 return@launch
             }
+            _state.update { it.copy(serviceStatus = service) }
 
             withContext(io) { startSupervisor() }
             // Cold start: the supervisor may not have published a snapshot yet, so read once
@@ -307,7 +367,17 @@ class MirrorViewModel(
             )
     }
 
-    /** The setup wizard finished or was skipped; [onSaved] runs once that is stored. */
+    /** The snackbar showed [message]. */
+    fun messageShown() {
+        _state.update { it.copy(message = null) }
+    }
+
+    /** Setup's finish step already stored completion (with the master switch); show it here. */
+    fun setupFinished() {
+        _state.update { it.copy(setupCompleted = true, setupSaveError = null) }
+    }
+
+    /** The setup wizard was skipped; [onSaved] runs once that is stored. */
     fun markSetupDone(onSaved: () -> Unit) {
         viewModelScope.launch {
             val saved = withContext(io) { runCatching { graph.settingsRepository.setSetupCompleted(true) } }
@@ -349,7 +419,7 @@ class MirrorViewModel(
                 homeAsBack = status.homeAsBack,
                 comboHoldKillApp = status.comboHoldKillApp,
                 virtualMouse = status.virtualMouse,
-                autoMirrorEnabled = status.autoMirrorEnabled,
+                dockController = status.dockController,
                 restartWaiting = status.expectedRunning && !status.running,
                 docked = status.docked,
                 manualInternalGuid = status.manualInternalGuid,
@@ -364,10 +434,21 @@ class MirrorViewModel(
                 hasCustomizations = hasCustomizations,
                 profileSource = profileSource,
                 migrationLost = migrationLost,
-                message = buildStatusMessage(status, available),
+                daemonIncompatible = status.supervisor?.daemonIncompatible == true,
+                playersTwoToFourOnly = status.running && status.source.isNullOrEmpty(),
                 // Before the supervisor's first publish there is no pad mode; keep the last one.
                 padMode = status.supervisor?.padMode ?: it.padMode,
-                manualModeOverride = status.manualModeOverride,
+                inDockSession = status.supervisor?.inDockSession ?: it.inDockSession,
+                sessionChoice =
+                    status.supervisor.let { view ->
+                        if (view !=
+                            null
+                        ) {
+                            view.sessionChoice
+                        } else {
+                            it.sessionChoice
+                        }
+                    },
                 masterEnabled = status.masterEnabled,
                 settingsTooNew = status.settingsTooNew,
             )
@@ -426,6 +507,12 @@ class MirrorViewModel(
      * happens to move the supervisor.
      */
     fun refreshMappingBadges() {
+        setupTarget?.takeIf { it.player > 1 }?.let { target ->
+            viewModelScope.launch {
+                val source = withContext(io) { graph.profileSource(target.key) }
+                _state.update { it.copy(setupProfileSource = source) }
+            }
+        }
         viewModelScope.launch {
             val key = _state.value.externalDevice?.mappingKey ?: return@launch
             val (custom, source, lost) =
@@ -497,66 +584,36 @@ class MirrorViewModel(
         }
     }
 
-    /** Prefer TV pad layout when docked (persists across undock). */
-    fun setTvPadMode(wantTv: Boolean) {
-        if (_state.value.busy) return
-        _state.update {
-            it.copy(
-                busy = true,
-                manualModeOverride = if (wantTv) PadMode.TvPad else PadMode.Handheld,
-            )
-        }
+    /** What plays while docked, from the next dock on (and this one, unless switched for it). */
+    fun setDockController(choice: DockController) {
+        val previous = _state.value
+        if (previous.busy || previous.dockController == choice) return
+        _state.update { it.copy(busy = true, dockController = choice) }
         viewModelScope.launch {
             try {
                 withContext(io) {
-                    AppLog.i(TAG, "User: set TV pad mode $wantTv")
-                    val action =
-                        if (wantTv) {
-                            InputMirrorSupervisorIntents.ACTION_FORCE_TV_PAD
-                        } else {
-                            InputMirrorSupervisorIntents.ACTION_FORCE_HANDHELD
-                        }
-                    appContext.startForegroundService(InputMirrorSupervisorIntents.supervisorIntent(appContext, action))
+                    AppLog.i(TAG, "User: when docked, play with $choice")
+                    graph.setDockController(choice)
                 }
                 MirrorStateStore.wake()
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
+                startSupervisor()
                 _state.update {
                     it.copy(
-                        message = failed(appContext.getString(R.string.mirror_could_not_switch_the_pad), error),
-                    )
-                }
-            } finally {
-                _state.update { it.copy(busy = false) }
-            }
-        }
-    }
-
-    fun toggleAutoMirrorEnabled(nextValue: Boolean) {
-        if (_state.value.busy) return
-        _state.update { it.copy(busy = true, autoMirrorEnabled = nextValue) }
-        viewModelScope.launch {
-            try {
-                withContext(io) {
-                    AppLog.i(TAG, "User: automatic mirror $nextValue")
-                    graph.setAutoMirrorEnabled(nextValue)
-                    // Stop is owned by InputMirrorSupervisorService (AutoMirrorDisabled); persist
-                    // and wake only so we do not race the supervisor's start/heal path.
-                }
-                // Let the supervisor act and republish now rather than at the end of its idle sleep.
-                MirrorStateStore.wake()
-                if (nextValue) startSupervisor()
-                _state.update {
-                    it.copy(
-                        enabled = if (nextValue) it.enabled else false,
-                        message = "Automatic forwarding is ${if (nextValue) "enabled" else "disabled"}.",
+                        message =
+                            appContext.getString(
+                                if (choice == DockController.External) {
+                                    R.string.mirror_play_with_external_saved
+                                } else {
+                                    R.string.mirror_play_with_built_in_saved
+                                },
+                            ),
                     )
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 _state.update {
                     it.copy(
-                        autoMirrorEnabled = !nextValue,
+                        dockController = previous.dockController,
                         message =
                             failed(
                                 appContext.getString(R.string.settings_result_could_not_save_that_setting),
@@ -566,6 +623,31 @@ class MirrorViewModel(
                 }
             } finally {
                 _state.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    /** Ends this dock's switch from the notification or tile: back to [MirrorUiState.dockController]. */
+    fun backToMySetting() {
+        val current = _state.value
+        if (current.busy || current.sessionChoice == null) return
+        _state.update { it.copy(sessionChoice = null) }
+        viewModelScope.launch {
+            try {
+                withContext(io) {
+                    AppLog.i(TAG, "User: back to my dock setting")
+                    appContext.startForegroundService(
+                        InputMirrorSupervisorIntents.sessionChoiceIntent(appContext, current.dockController),
+                    )
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                _state.update {
+                    it.copy(
+                        sessionChoice = current.sessionChoice,
+                        message = failed(appContext.getString(R.string.mirror_could_not_switch_the_pad), error),
+                    )
+                }
             }
         }
     }
@@ -629,39 +711,6 @@ class MirrorViewModel(
     private fun startSupervisor() {
         appContext.startForegroundService(Intent(appContext, InputMirrorSupervisorService::class.java))
     }
-
-    private fun buildStatusMessage(
-        status: MirrorStatus,
-        devices: List<ControllerDevice>,
-    ): String =
-        when {
-            status.settingsTooNew ->
-                appContext.getString(R.string.mirror_these_settings_were_saved_by)
-            status.supervisor?.daemonIncompatible == true ->
-                appContext.getString(R.string.mirror_this_build_s_forwarding_daemon)
-            status.running -> appContext.getString(R.string.mirror_forwarding_is_active)
-            !status.autoMirrorEnabled -> appContext.getString(R.string.mirror_automatic_forwarding_is_disabled)
-            devices.none { it.isInternal } -> appContext.getString(R.string.mirror_waiting_for_the_built_in)
-            devices.selectPlayerOne(
-                devices.firstOrNull { it.isInternal },
-                status.controllerSlotIds,
-                status.manualExternalGuid,
-                status.manualExternalName,
-                status.favoriteExternalId,
-                status.manualExternalId,
-            ) == null ->
-                if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
-                    appContext.getString(R.string.mirror_waiting_for_controller_1)
-                } else if (status.manualExternalGuid != null &&
-                    !ControllerSlots.isConfigured(status.controllerSlotIds)
-                ) {
-                    appContext.getString(R.string.mirror_waiting_for_the_selected_external)
-                } else {
-                    appContext.getString(R.string.mirror_waiting_for_an_external_controller)
-                }
-            status.expectedRunning -> appContext.getString(R.string.mirror_controller_detected_forwarding_will_start)
-            else -> appContext.getString(R.string.mirror_automatic_forwarding_is_ready)
-        }
 
     // The user sees [message]; the exception goes to the log only.
     private fun failed(

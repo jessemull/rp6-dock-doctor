@@ -6,7 +6,9 @@ data class MirrorSettings(
     val homeAsBack: Boolean = false,
     val comboHoldKillApp: Boolean = false,
     val virtualMouse: Boolean = false,
-    val autoMirrorEnabled: Boolean = true,
+    // What plays while docked. A per-dock switch from the notification or tile lives in the
+    // supervisor, not here, and ends with the dock.
+    val dockController: DockController = DockController.External,
     val manualInternalGuid: String? = null,
     // The external controller the user picked. Null means "first other controller".
     val manualExternalGuid: String? = null,
@@ -40,14 +42,12 @@ data class MirrorSettings(
     // How long to wait after the last display event before acting (see InputMirrorSupervisorService).
     val connectDebounceMs: Long = 300L,
     val disconnectDebounceMs: Long = 750L,
-    // Manual TV/handheld choice. Survives undock so the Dock toggle can be set ahead of time.
-    val manualModeOverride: PadMode? = null,
     // Derived: slots 2–4 that are assigned, in order. No longer stored on its own.
     val padPriorityIds: List<String> = emptyList(),
-    val rumbleEnabled: Boolean = true,
-    val rumbleStrength: Int = 100,
     // Packages DockPadHookOrchestrator allows HookRunner to force-stop or launch.
     val hookPackageNames: List<String> = emptyList(),
+    // Of hookPackageNames: apps Auto-Close opens again after closing them.
+    val relaunchPackageNames: List<String> = emptyList(),
     val systemExtrasEnabled: Boolean = false,
     val enabledSystemExtraIds: List<String> = emptyList(),
     /** First-run Controllers wizard finished or skipped. */

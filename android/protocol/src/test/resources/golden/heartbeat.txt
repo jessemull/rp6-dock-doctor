@@ -2,4 +2,4 @@
 format 1
 protocol 2
 generation 7
-capabilities capture monitor
+capabilities capture monitor pads-only add-extra slot-capture slot-mapping

@@ -3,10 +3,11 @@ package com.odininputmirror.domain.supervisor
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
-import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.SupervisorView
 
 /**
  * Everything [Supervisor] reads from or does to the device. Every call BLOCKS and may throw; the
@@ -37,11 +38,25 @@ interface SupervisorEnvironment {
         sourcePath: String?,
     ): ControllerMapping
 
-    fun setManualModeOverride(mode: PadMode)
+    /** Each Dock Pad's table, by player number, for the pads in [extras]. */
+    fun extraMappingsFor(
+        devices: List<ControllerDevice>,
+        extras: List<ExtraPadSlot>,
+    ): Map<Int, ControllerMapping> = emptyMap()
 
     fun applyLiveSettings(
         settings: MirrorSettings,
         mapping: ControllerMapping,
+        extraMappings: Map<Int, ControllerMapping> = emptyMap(),
+    ): Boolean
+
+    /**
+     * Start Dock Pads for [joined] in the running daemon and record [all] as its slots. False when
+     * the daemon could not be told, and the caller restarts it instead.
+     */
+    fun addExtraPads(
+        joined: List<ExtraPadSlot>,
+        all: List<ExtraPadSlot>,
     ): Boolean
 
     /** Throws when the launch was not delivered. */
@@ -65,22 +80,21 @@ interface SupervisorEnvironment {
 
     fun endDockSession()
 
-    fun onPadModeChanged(
-        previous: PadMode?,
-        current: PadMode,
+    /** Extras, Auto-Close and the dock notice; see [DockSessionStart] for what each start runs. */
+    fun onDockSessionStarted(
+        reason: DockSessionStart,
         settings: MirrorSettings,
     )
 
-    fun onMasterDisabled(settings: MirrorSettings)
-
-    fun reconcileExtras(
-        mode: PadMode,
-        nowMs: Long,
+    fun onDockSessionEnded(
+        reason: DockSessionEnd,
+        settings: MirrorSettings,
     )
 
-    fun setRumble(
-        enabled: Boolean,
-        strength: Int,
+    /** Put back extras left applied while no session is active; called every tick. */
+    fun reconcileExtras(
+        sessionActive: Boolean,
+        nowMs: Long,
     )
 
     /** Publish what the screen shows. [devices] is empty when this tick did not enumerate. */
@@ -88,8 +102,7 @@ interface SupervisorEnvironment {
         docked: Boolean,
         devices: List<ControllerDevice>,
         mirrorRunning: Boolean,
-        padMode: PadMode,
-        daemonIncompatible: Boolean,
+        supervisor: SupervisorView,
     )
 
     /** What this tick saw, for the log. [enumerated] is false when [devices] means "did not look". */

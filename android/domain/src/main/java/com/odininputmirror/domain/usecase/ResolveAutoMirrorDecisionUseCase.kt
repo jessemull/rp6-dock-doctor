@@ -44,23 +44,32 @@ class ResolveAutoMirrorDecisionUseCase {
                 favoriteId = settings.favoriteExternalId,
                 manualId = settings.manualExternalId,
             )
-                ?: return if (
-                    mirrorRunning &&
-                    (
-                        !playerOneId.isNullOrBlank() ||
-                            slotsConfigured ||
-                            (!slotsConfigured && !settings.manualExternalGuid.isNullOrBlank())
-                    )
-                ) {
-                    // The assigned or picked pad is absent, or every connected pad is reserved for
-                    // Controllers 2–4, so whatever the daemon is reading is not Player 1. Waiting with
-                    // it still running would keep mirroring the device the user assigned elsewhere.
-                    // Automatic discovery keeps plain waiting: there the old source vanishing already
-                    // ends the mirror, and a stop here would turn every gap in enumeration into a restart.
-                    AutoMirrorDecision.StopForSourceChange
-                } else {
-                    AutoMirrorDecision.WaitingForExternalController
-                }
+                ?: return padsOnlyDecision(
+                    local,
+                    devices,
+                    settings,
+                    runtime,
+                    mirrorRunning,
+                    restartAllowed,
+                    runningBinaryCurrent,
+                )
+                    ?: if (
+                        mirrorRunning &&
+                        (
+                            !playerOneId.isNullOrBlank() ||
+                                slotsConfigured ||
+                                (!slotsConfigured && !settings.manualExternalGuid.isNullOrBlank())
+                        )
+                    ) {
+                        // The assigned or picked pad is absent, or every connected pad is reserved for
+                        // Controllers 2–4, so whatever the daemon is reading is not Player 1. Waiting with
+                        // it still running would keep mirroring the device the user assigned elsewhere.
+                        // Automatic discovery keeps plain waiting: there the old source vanishing already
+                        // ends the mirror, and a stop here would turn every gap in enumeration into a restart.
+                        AutoMirrorDecision.StopForSourceChange
+                    } else {
+                        AutoMirrorDecision.WaitingForExternalController
+                    }
 
         val assignment =
             SlotAssigner.assign(
@@ -87,7 +96,7 @@ class ResolveAutoMirrorDecisionUseCase {
                 configGeneration = settings.configGeneration,
             )
 
-        val sameMirror =
+        val samePlayerOne =
             runtime.sourceGuid == external.guid &&
                 runtime.targetGuid == local.guid &&
                 runtime.source == external.path &&
@@ -95,8 +104,12 @@ class ResolveAutoMirrorDecisionUseCase {
                 // Only a node that should be hidden and was not is a reason to restart. The reverse — a
                 // node hidden at start that is no longer asked for — is usually that very node, now out
                 // of /dev because we hid it.
-                request.hideNodes.all { it in runtime.startedHideNodes } &&
-                extraPadsStable(request.extraPads, runtime.startedExtraPads, devices)
+                request.hideNodes.all { it in runtime.startedHideNodes }
+        val joined = joinedExtraPads(request.extraPads, runtime.startedExtraPads, devices)
+        if (mirrorRunning && samePlayerOne && runningBinaryCurrent && !joined.isNullOrEmpty()) {
+            return AutoMirrorDecision.AddExtraPads(joined, request.extraPads)
+        }
+        val sameMirror = samePlayerOne && joined != null && joined.isEmpty()
         // A daemon left over from before an app update is the right mirror running the wrong code:
         // whatever the update fixed in it would only arrive at the next dock. Restarting costs the
         // second of visible controller a restart always does, once per update.
@@ -121,6 +134,67 @@ class ResolveAutoMirrorDecisionUseCase {
         } else {
             AutoMirrorDecision.Start(request)
         }
+    }
+}
+
+/**
+ * Players 2–4 with Controller 1 assigned but absent. Null when there is nothing for them to do,
+ * which leaves the caller's usual wait or stop.
+ */
+@Suppress("LongParameterList")
+private fun padsOnlyDecision(
+    local: ControllerDevice,
+    devices: List<ControllerDevice>,
+    settings: MirrorSettings,
+    runtime: MirrorRuntimeState,
+    mirrorRunning: Boolean,
+    restartAllowed: Boolean,
+    runningBinaryCurrent: Boolean,
+): AutoMirrorDecision? {
+    val extras = SlotAssigner.assignWithoutPlayerOne(devices, local, settings.controllerSlotIds)
+    if (extras.isEmpty()) return null
+    val request =
+        MirrorStartRequest(
+            source = "",
+            target = local.path,
+            homeAsBack = false,
+            comboHoldKillApp = false,
+            targetGuid = local.guid,
+            extraPads = extras,
+            configGeneration = settings.configGeneration,
+            playerOne = false,
+        )
+    val runningPadsOnly =
+        mirrorRunning && runningBinaryCurrent && runtime.source.isNullOrEmpty() && runtime.target == local.path
+    val joined = joinedExtraPads(extras, runtime.startedExtraPads, devices)
+    return when {
+        runningPadsOnly && joined != null && joined.isEmpty() -> AutoMirrorDecision.Running
+        runningPadsOnly && joined != null -> AutoMirrorDecision.AddExtraPads(joined, extras)
+        !restartAllowed -> AutoMirrorDecision.WaitingForRestartThrottle
+        mirrorRunning -> AutoMirrorDecision.Restart(request)
+        else -> AutoMirrorDecision.Start(request)
+    }
+}
+
+/**
+ * Pads that joined since launch and can be added to the running daemon: an empty list when nothing
+ * changed, null when a restart is needed (a connected pad moved slot, or lost its slot).
+ */
+internal fun joinedExtraPads(
+    assigned: List<ExtraPadSlot>,
+    started: List<ExtraPadSlot>,
+    devices: List<ControllerDevice>,
+): List<ExtraPadSlot>? {
+    if (extraPadsStable(assigned, started, devices)) return emptyList()
+    val assignedBySlot = assigned.associateBy { it.slot }
+    for (had in started) {
+        if (devices.none { deviceMatchesExtra(it, had) }) continue
+        val want = assignedBySlot[had.slot] ?: return null
+        if (!sameExtraIdentity(want, had) || want.hideNodes.toSet() != had.hideNodes.toSet()) return null
+    }
+    return assigned.filter { want ->
+        val had = started.find { it.slot == want.slot }
+        had == null || devices.none { deviceMatchesExtra(it, had) }
     }
 }
 
@@ -224,5 +298,11 @@ sealed class AutoMirrorDecision {
 
     data class Restart(
         val request: MirrorStartRequest,
+    ) : AutoMirrorDecision()
+
+    /** Pads that joined a running daemon: added through its control fifo, no restart. */
+    data class AddExtraPads(
+        val joined: List<ExtraPadSlot>,
+        val all: List<ExtraPadSlot>,
     ) : AutoMirrorDecision()
 }

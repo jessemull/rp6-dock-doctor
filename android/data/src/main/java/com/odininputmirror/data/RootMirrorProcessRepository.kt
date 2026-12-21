@@ -7,15 +7,16 @@ import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
-import com.odininputmirror.protocol.Capability
 import com.odininputmirror.protocol.ControlCommand
 import com.odininputmirror.protocol.DaemonConfig
 import com.odininputmirror.protocol.DaemonHeal
 import com.odininputmirror.protocol.DaemonLaunch
+import com.odininputmirror.protocol.DaemonPadsOnly
 import com.odininputmirror.protocol.ExtraSource
 import com.odininputmirror.protocol.Heartbeat
 import java.io.File
@@ -63,27 +64,28 @@ internal class RootMirrorProcessRepository(
                 comboHoldKillApp = request.comboHoldKillApp,
                 virtualMouse = request.virtualMouse,
                 mapping = request.mapping,
+                extraMappings = request.extraMappings,
             ).encode(),
         )
         files.ensureControlFifo()
 
-        val launchArgs =
-            DaemonLaunch(
-                source = request.source,
-                target = request.target,
-                hiddenStateFile = files.hiddenStateFile.absolutePath,
-                configFile = files.configFile.absolutePath,
-                controlFifo = files.controlFifo.absolutePath,
-                captureFile = files.captureFile.absolutePath,
-                pidFile = files.pidFile.absolutePath,
-                heartbeatFile = files.heartbeatFile.absolutePath,
-                homeAsBack = request.homeAsBack,
-                comboHoldKillApp = request.comboHoldKillApp,
-                virtualMouse = request.virtualMouse,
-                nintendoLayout = request.nintendoLayout,
-                hideNodes = request.hideNodes,
-                extraSources = request.extraPads.map { ExtraSource(it.source, it.slot, it.hideNodes) },
-            )
+        val extraSources = request.extraPads.map { ExtraSource(it.source, it.slot, it.hideNodes) }
+        val argv =
+            if (!request.playerOne) {
+                DaemonPadsOnly(
+                    target = request.target,
+                    hiddenStateFile = files.hiddenStateFile.absolutePath,
+                    configFile = files.configFile.absolutePath,
+                    captureFile = files.captureFile.absolutePath,
+                    controlFifo = files.controlFifo.absolutePath,
+                    pidFile = files.pidFile.absolutePath,
+                    heartbeatFile = files.heartbeatFile.absolutePath,
+                    extraSources = extraSources,
+                ).argv()
+            } else {
+                launchArgs(request, extraSources)
+            }
+
         // Foreground invocation only; launchDaemon backgrounds it appropriately per backend. The
         // binary writes (and chmods) its own pid/heartbeat files via --pid-file/--heartbeat-file,
         // so no `echo $! > pidfile` bookkeeping is needed here.
@@ -92,12 +94,12 @@ internal class RootMirrorProcessRepository(
         // sends the whole line to /dev/null afterwards, and a redirect INSIDE the group is applied
         // after the group's own, so it wins for the daemon alone.
         val invocation =
-            (listOf("nice", "-n", "-20") + shellCommand(binary, launchArgs.argv()))
+            (listOf("nice", "-n", "-20") + shellCommand(binary, argv))
                 .joinToString(" ")
         val launch = "{ $invocation >>${files.daemonLogFile.absolutePath.shellQuote()} 2>&1; }"
         files.prepareDaemonLog(
             "=== ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(nowMillis()))} " +
-                "start ${request.source} -> ${request.target}" +
+                (if (request.playerOne) "start ${request.source} -> ${request.target}" else "start Players 2-4 only") +
                 (if (request.hideNodes.isEmpty()) "" else " hide=${request.hideNodes.joinToString(",")}") +
                 (if (request.nintendoLayout) " nintendo-layout" else "") +
                 " ===",
@@ -145,7 +147,7 @@ internal class RootMirrorProcessRepository(
     }
 
     /**
-     * Heal regardless of the backoff, for Restore stock. True when the hidden-state file is empty
+     * Heal regardless of the backoff, for Turn Off and Reset. True when the hidden-state file is empty
      * afterwards, which is the only evidence the nodes are back.
      */
     fun healNow(): Boolean {
@@ -234,6 +236,7 @@ internal class RootMirrorProcessRepository(
     override fun applyLiveSettings(
         settings: MirrorSettings,
         mapping: ControllerMapping,
+        extraMappings: Map<Int, ControllerMapping>,
     ): Boolean {
         files.writeConfig(
             daemonConfig(
@@ -242,6 +245,7 @@ internal class RootMirrorProcessRepository(
                 comboHoldKillApp = settings.comboHoldKillApp,
                 virtualMouse = settings.virtualMouse,
                 mapping = mapping,
+                extraMappings = extraMappings,
             ).encode(),
         )
         return send(ControlCommand.Reload)
@@ -250,31 +254,54 @@ internal class RootMirrorProcessRepository(
     // The daemon stops forwarding while a capture step is open — pressing A to map it must not also
     // press A in whatever is on screen — and closes the step on its own after 30s, so a wizard that
     // crashed cannot leave the controller mute.
-    override fun beginCapture(kind: CaptureKind): Boolean =
+    override fun beginCapture(
+        kind: CaptureKind,
+        player: Int,
+    ): Boolean =
         send(
-            when (kind) {
-                CaptureKind.BUTTON -> ControlCommand.CaptureButton
-                CaptureKind.STICK -> ControlCommand.CaptureStick
+            when {
+                player > 1 -> ControlCommand.SlotCapture(player, if (kind == CaptureKind.BUTTON) "button" else "stick")
+                kind == CaptureKind.BUTTON -> ControlCommand.CaptureButton
+                else -> ControlCommand.CaptureStick
             },
         )
 
-    override fun endCapture(): Boolean = send(ControlCommand.CaptureOff)
+    override fun endCapture(player: Int): Boolean =
+        send(if (player > 1) ControlCommand.SlotCapture(player, "off") else ControlCommand.CaptureOff)
 
-    override fun beginMonitor(): Boolean = send(ControlCommand.MonitorOn)
+    override fun beginMonitor(player: Int): Boolean =
+        send(if (player > 1) ControlCommand.SlotMonitor(player, true) else ControlCommand.MonitorOn)
 
-    override fun endMonitor(): Boolean = send(ControlCommand.MonitorOff)
+    override fun endMonitor(player: Int): Boolean =
+        send(if (player > 1) ControlCommand.SlotMonitor(player, false) else ControlCommand.MonitorOff)
+
+    override fun addExtraPads(pads: List<ExtraPadSlot>): Boolean =
+        pads.all { send(ControlCommand.AddExtra(ExtraSource(it.source, it.slot, it.hideNodes))) }
 
     override fun clearCaptures() {
         files.captureFile.delete()
     }
 
-    override fun sendRumble(
-        slot: Int,
-        strong: Int,
-        weak: Int,
-        durationMs: Int,
-    ): Boolean =
-        daemonHandshake()?.supportsRumble == true && send(ControlCommand.Rumble(slot, strong, weak, durationMs))
+    private fun launchArgs(
+        request: MirrorStartRequest,
+        extraSources: List<ExtraSource>,
+    ): List<String> =
+        DaemonLaunch(
+            source = request.source,
+            target = request.target,
+            hiddenStateFile = files.hiddenStateFile.absolutePath,
+            configFile = files.configFile.absolutePath,
+            controlFifo = files.controlFifo.absolutePath,
+            captureFile = files.captureFile.absolutePath,
+            pidFile = files.pidFile.absolutePath,
+            heartbeatFile = files.heartbeatFile.absolutePath,
+            homeAsBack = request.homeAsBack,
+            comboHoldKillApp = request.comboHoldKillApp,
+            virtualMouse = request.virtualMouse,
+            nintendoLayout = request.nintendoLayout,
+            hideNodes = request.hideNodes,
+            extraSources = extraSources,
+        ).argv()
 
     private fun send(command: ControlCommand): Boolean = sendCommand(files.ensureControlFifo(), command.line)
 
@@ -324,10 +351,7 @@ internal class RootMirrorProcessRepository(
 
     override fun daemonHandshake(): DaemonHandshake? =
         freshHeartbeat()?.let { heartbeat ->
-            DaemonHandshake(
-                compatible = heartbeat.speaksOurProtocol,
-                supportsRumble = heartbeat.speaksOurProtocol && Capability.RUMBLE in heartbeat.capabilities,
-            )
+            DaemonHandshake(compatible = heartbeat.speaksOurProtocol)
         }
 
     private fun freshHeartbeat(): Heartbeat? {
@@ -399,7 +423,15 @@ private fun daemonConfig(
     comboHoldKillApp: Boolean,
     virtualMouse: Boolean,
     mapping: ControllerMapping,
-) = DaemonConfig(generation, homeAsBack, comboHoldKillApp, virtualMouse, mapping.configBindingRows())
+    extraMappings: Map<Int, ControllerMapping>,
+) = DaemonConfig(
+    generation,
+    homeAsBack,
+    comboHoldKillApp,
+    virtualMouse,
+    mapping.configBindingRows(),
+    extraMappings.mapValues { (_, table) -> table.configBindingRows() },
+)
 
 private fun shellCommand(
     binary: File,

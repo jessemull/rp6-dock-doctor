@@ -48,7 +48,7 @@ internal const val KEY_SCHEMA_VERSION = "schema_version"
 internal const val KEY_HOME_AS_BACK = "home_as_back"
 internal const val KEY_COMBO_HOLD_KILL_APP = "combo_hold_kill_app"
 internal const val KEY_VIRTUAL_MOUSE = "virtual_mouse"
-internal const val KEY_AUTO_MIRROR_ENABLED = "auto_mirror_enabled"
+internal const val KEY_DOCK_CONTROLLER = "dock_controller"
 
 // Generation of the live options (see MirrorSettings.configGeneration docs).
 internal const val KEY_CONFIG_GENERATION = "config_generation"
@@ -60,12 +60,18 @@ internal const val KEY_FAVORITE_EXTERNAL_NAME = "favorite_external_name"
 internal const val KEY_MASTER_ENABLED = "master_enabled"
 internal const val KEY_CONNECT_DEBOUNCE_MS = "connect_debounce_ms"
 internal const val KEY_DISCONNECT_DEBOUNCE_MS = "disconnect_debounce_ms"
-internal const val KEY_MANUAL_MODE_OVERRIDE = "manual_mode_override"
 
 // Pre-Controllers P1 pick and soft priority list. Only read, by the schema 1 migration, which then
 // deletes them.
 internal const val LEGACY_KEY_FAVORITE_EXTERNAL_ID = "favorite_external_id"
 internal const val LEGACY_KEY_PAD_PRIORITY_IDS = "pad_priority_ids"
+
+// Automatic Forwarding, the stored TV/handheld override, and rumble. Only read, by the schema 3
+// migration, which then deletes them.
+internal const val LEGACY_KEY_AUTO_MIRROR_ENABLED = "auto_mirror_enabled"
+internal const val LEGACY_KEY_MANUAL_MODE_OVERRIDE = "manual_mode_override"
+internal const val LEGACY_KEY_RUMBLE_ENABLED = "rumble_enabled"
+internal const val LEGACY_KEY_RUMBLE_STRENGTH = "rumble_strength"
 
 // What was last launched (MirrorRuntimeState). Its own file since schema 2, so reading status never
 // writes the user's settings; the migration moves the keys over under the same names.
@@ -92,9 +98,8 @@ internal val RUNTIME_KEYS =
 internal const val KEY_CONTROLLER_SLOT_IDS = "controller_slot_ids"
 internal const val KEY_CONTROLLER_SLOT_NAMES = "controller_slot_names"
 internal const val KEY_SETUP_COMPLETED = "setup_completed"
-internal const val KEY_RUMBLE_ENABLED = "rumble_enabled"
-internal const val KEY_RUMBLE_STRENGTH = "rumble_strength"
 internal const val KEY_HOOK_PACKAGE_NAMES = "hook_package_names"
+internal const val KEY_RELAUNCH_PACKAGE_NAMES = "relaunch_package_names"
 internal const val KEY_SYSTEM_EXTRAS_ENABLED = "system_extras_enabled"
 internal const val KEY_ENABLED_SYSTEM_EXTRA_IDS = "enabled_system_extra_ids"
 
@@ -113,14 +118,16 @@ internal const val HEARTBEAT_STALE_MS = 5000L
 internal const val HEAL_BACKOFF_MS = 30_000L
 
 /**
- * Shell that sets `pids` to the daemons running [binary]: those `pidof input_mirror` names whose
+ * Shell that sets `pids` to the daemons running [binary]: those `pidof` names whose
  * executable is this app's copy. Upstream Docking Enhancer, installable beside this app, runs its
  * own `input_mirror`, and a bare pidof would stop or wait on that one too. A daemon whose binary an
  * update has since replaced still matches, through the kernel's " (deleted)" suffix.
  */
 internal fun ownDaemonPids(binary: File): String {
     val path = binary.absolutePath
-    return "pids=; for p in \$(pidof input_mirror 2>/dev/null); do " +
+    val name = binary.name
+    require(name.matches(Regex("[A-Za-z0-9_.-]+"))) { "unexpected daemon name $name" }
+    return "pids=; for p in \$(pidof $name 2>/dev/null); do " +
         "case \"\$(readlink /proc/\$p/exe 2>/dev/null)\" in " +
         "${path.shellQuote()}|${"$path (deleted)".shellQuote()}) pids=\"\$pids \$p\";; esac; done"
 }

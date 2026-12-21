@@ -6,8 +6,8 @@ import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
-import com.odininputmirror.domain.usecase.RestoreStock.BluetoothOutcome
-import com.odininputmirror.domain.usecase.RestoreStock.ExtrasOutcome
+import com.odininputmirror.domain.usecase.UndoSystemChanges.BluetoothOutcome
+import com.odininputmirror.domain.usecase.UndoSystemChanges.ExtrasOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,7 +15,7 @@ import org.junit.Test
 
 class ResetUseCasesTest {
     private val lock = DaemonLock()
-    private val settings = FakeMirrorSettingsRepository(MirrorSettings(rumbleEnabled = false, setupCompleted = true))
+    private val settings = FakeMirrorSettingsRepository(MirrorSettings(homeAsBack = true, setupCompleted = true))
     private val runtime = FakeMirrorRuntimeRepository(MirrorRuntimeState(source = "/dev/input/event9"))
     private var forgot = false
 
@@ -24,7 +24,7 @@ class ResetUseCasesTest {
         extras: ExtrasOutcome = ExtrasOutcome.NothingSaved,
     ): PrivilegedResult<Unit> {
         val restore =
-            RestoreStock(
+            UndoSystemChanges(
                 serviceStatus = { status },
                 stopDaemon = { true },
                 healHiddenNodes = { true },
@@ -33,7 +33,7 @@ class ResetUseCasesTest {
             )
         return ResetProductUseCase(
             lock = lock,
-            restoreStock = RestoreStockUseCase(lock, settings, restore),
+            turnOff = TurnOffUseCase(lock, settings, restore),
             settings = settings,
             runtime = runtime,
             forgetLearned = { forgot = true },
@@ -41,9 +41,9 @@ class ResetUseCasesTest {
     }
 
     @Test
-    fun restoreStockTurnsForwardingOffAndBumpsTheResetGeneration() {
+    fun turnOffTurnsTheMasterOffUndoesChangesAndBumpsTheResetGeneration() {
         val restore =
-            RestoreStock(
+            UndoSystemChanges(
                 serviceStatus = { PrivilegedServiceStatus.Available },
                 stopDaemon = { true },
                 healHiddenNodes = { true },
@@ -51,7 +51,7 @@ class ResetUseCasesTest {
                 finishBluetooth = { BluetoothOutcome.NothingPending },
             )
 
-        val report = RestoreStockUseCase(lock, settings, restore).invoke()
+        val report = TurnOffUseCase(lock, settings, restore).invoke()
 
         assertTrue(report.ok)
         assertFalse(settings.state.masterEnabled)
@@ -63,7 +63,7 @@ class ResetUseCasesTest {
         val result = reset()
 
         assertEquals(PrivilegedResult.Ok(Unit), result)
-        assertTrue(settings.state.rumbleEnabled)
+        assertFalse(settings.state.homeAsBack)
         assertTrue(settings.state.setupCompleted)
         assertFalse(settings.state.masterEnabled)
         assertEquals(MirrorRuntimeState(), runtime.state)
@@ -79,7 +79,7 @@ class ResetUseCasesTest {
             PrivilegedResult.Failed(PrivilegedError.ServiceUnavailable(PrivilegedServiceStatus.Absent)),
             result,
         )
-        assertFalse(settings.state.rumbleEnabled)
+        assertTrue(settings.state.homeAsBack)
         assertFalse(forgot)
     }
 
@@ -88,7 +88,7 @@ class ResetUseCasesTest {
         val result = reset(extras = ExtrasOutcome.Remaining(setOf("fan")))
 
         assertEquals(PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")), result)
-        assertFalse(settings.state.rumbleEnabled)
+        assertTrue(settings.state.homeAsBack)
         assertEquals("/dev/input/event9", runtime.state.source)
     }
 }

@@ -4,7 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.data.pack.PackLoader
-import com.odininputmirror.data.pack.RumbleBridge
+import com.odininputmirror.data.pack.SystemExtraSupport
 import com.odininputmirror.data.pack.SystemExtrasRestoreStore
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.MappingKey
@@ -23,16 +23,16 @@ import com.odininputmirror.domain.usecase.GetConnectedDevicesUseCase
 import com.odininputmirror.domain.usecase.GetMirrorStatusUseCase
 import com.odininputmirror.domain.usecase.ResetProductUseCase
 import com.odininputmirror.domain.usecase.ResolveAutoMirrorDecisionUseCase
-import com.odininputmirror.domain.usecase.RestoreStock
-import com.odininputmirror.domain.usecase.RestoreStockUseCase
-import com.odininputmirror.domain.usecase.SetAutoMirrorEnabledUseCase
 import com.odininputmirror.domain.usecase.SetComboHoldKillAppEnabledUseCase
+import com.odininputmirror.domain.usecase.SetDockControllerUseCase
 import com.odininputmirror.domain.usecase.SetHomeAsBackEnabledUseCase
 import com.odininputmirror.domain.usecase.SetManualExternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetManualInternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetVirtualMouseEnabledUseCase
 import com.odininputmirror.domain.usecase.StartMirrorUseCase
 import com.odininputmirror.domain.usecase.StopMirrorUseCase
+import com.odininputmirror.domain.usecase.TurnOffUseCase
+import com.odininputmirror.domain.usecase.UndoSystemChanges
 import java.io.File
 
 /**
@@ -126,6 +126,16 @@ class InputMirrorGraph(
             ControllerMapping()
         }
 
+    /** [bindingsFor], compiled for a Dock Pad (Players 2–4). Never throws. */
+    fun dockPadBindingsFor(
+        key: MappingKey,
+        sourcePath: String,
+    ): ControllerMapping =
+        runCatching { controllerProfiles.dockPadBindingsFor(key, sourcePath) }.getOrElse { failure ->
+            AppLog.w("ControllerProfiles", "Could not resolve a Dock Pad profile for ${key.value}", failure)
+            ControllerMapping()
+        }
+
     /** Where the profile the last push used for [key] came from; null before any push. */
     fun profileSource(key: MappingKey): ProfileSource? = controllerProfiles.lastSource(key)
 
@@ -172,37 +182,43 @@ class InputMirrorGraph(
     val setHomeAsBackEnabled = SetHomeAsBackEnabledUseCase(settingsRepository)
     val setComboHoldKillAppEnabled = SetComboHoldKillAppEnabledUseCase(settingsRepository)
     val setVirtualMouseEnabled = SetVirtualMouseEnabledUseCase(settingsRepository)
-    val setAutoMirrorEnabled = SetAutoMirrorEnabledUseCase(settingsRepository)
+    val setDockController = SetDockControllerUseCase(settingsRepository)
     val setManualInternalController = SetManualInternalControllerUseCase(settingsRepository)
     val setManualExternalController = SetManualExternalControllerUseCase(settingsRepository)
     val resolveAutoMirrorDecision = ResolveAutoMirrorDecisionUseCase()
 
     val packLoader = PackLoader(appContext)
-    val rumbleBridge = RumbleBridge(processRepository)
     val bondedGamepadReconnecter = BondedGamepadReconnecter(appContext, shell)
 
     private val extrasStore by lazy {
-        SystemExtrasRestoreStore(File(appContext.filesDir, "system_extras_baselines.json"))
+        SystemExtrasRestoreStore(
+            File(appContext.filesDir, "system_extras_baselines.json"),
+            restorePlanFile = files.restorePlanFile,
+        )
     }
 
+    private val extrasKeeper by lazy { ExtrasKeeper(files, shell) }
+
+    val systemExtraSupport = SystemExtraSupport(shell)
+
     fun dockPadHookOrchestrator(callbacks: DockPadHookOrchestrator.Callbacks): DockPadHookOrchestrator =
-        DockPadHookOrchestrator(appContext, shell, extrasStore, callbacks)
+        DockPadHookOrchestrator(appContext, shell, extrasStore, callbacks, extrasKeeper, systemExtraSupport)
 
     val daemonLock = DaemonLock()
 
-    val restoreStock =
-        RestoreStockUseCase(
+    val turnOff =
+        TurnOffUseCase(
             lock = daemonLock,
             settings = settingsRepository,
             restore =
-                RestoreStock(
+                UndoSystemChanges(
                     serviceStatus = { shell.status },
                     stopDaemon = {
                         stopMirror()
                         rootProcess.isDaemonGone()
                     },
                     healHiddenNodes = rootProcess::healNow,
-                    restoreExtras = ::restoreExtrasForStock,
+                    restoreExtras = ::restoreExtrasForUndo,
                     finishBluetooth = { bondedGamepadReconnecter.completePendingEnable() },
                     warn = { message, error -> AppLog.w(RESTORE_TAG, message, error) },
                 ),
@@ -212,7 +228,7 @@ class InputMirrorGraph(
     val resetProduct =
         ResetProductUseCase(
             lock = daemonLock,
-            restoreStock = restoreStock,
+            turnOff = turnOff,
             settings = settingsRepository,
             runtime = runtimeRepository,
             forgetLearned = {
@@ -221,11 +237,12 @@ class InputMirrorGraph(
             },
         )
 
-    private fun restoreExtrasForStock(): RestoreStock.ExtrasOutcome {
+    private fun restoreExtrasForUndo(): UndoSystemChanges.ExtrasOutcome {
         val hooks =
             dockPadHookOrchestrator(
                 object : DockPadHookOrchestrator.Callbacks {
                     override fun postNotification(
+                        kind: DockPadHookOrchestrator.NoticeKind,
                         title: String,
                         text: String,
                     ) = Unit
@@ -233,18 +250,18 @@ class InputMirrorGraph(
                     override fun requestMirrorStop() = Unit
                 },
             )
-        if (!hooks.hasPendingRestores()) return RestoreStock.ExtrasOutcome.NothingSaved
-        if (hooks.devicePack() == null) return RestoreStock.ExtrasOutcome.NoDevicePack
-        hooks.onMasterDisabled(settingsRepository.getSettings())
+        if (!hooks.hasPendingRestores()) return UndoSystemChanges.ExtrasOutcome.NothingSaved
+        if (hooks.devicePack() == null) return UndoSystemChanges.ExtrasOutcome.NoDevicePack
+        hooks.restoreAllExtras()
         val remaining = hooks.pendingRestoreIds()
         return if (remaining.isEmpty()) {
-            RestoreStock.ExtrasOutcome.Restored
+            UndoSystemChanges.ExtrasOutcome.Restored
         } else {
-            RestoreStock.ExtrasOutcome.Remaining(remaining)
+            UndoSystemChanges.ExtrasOutcome.Remaining(remaining)
         }
     }
 
     private companion object {
-        const val RESTORE_TAG = "RestoreStock"
+        const val RESTORE_TAG = "UndoSystemChanges"
     }
 }

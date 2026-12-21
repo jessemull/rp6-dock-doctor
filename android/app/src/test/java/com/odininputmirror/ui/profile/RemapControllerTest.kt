@@ -223,7 +223,7 @@ class RemapControllerTest {
 
         override fun setVirtualMouseEnabled(enabled: Boolean) = Unit
 
-        override fun setAutoMirrorEnabled(enabled: Boolean) = Unit
+        override fun setDockController(choice: com.odininputmirror.domain.model.DockController) = Unit
 
         override fun setManualInternalController(guid: String?) = Unit
 
@@ -244,17 +244,13 @@ class RemapControllerTest {
 
         override fun setMasterEnabled(enabled: Boolean) = Unit
 
-        override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) = Unit
-
         override fun setConnectDebounceMs(ms: Long) = Unit
 
         override fun setDisconnectDebounceMs(ms: Long) = Unit
 
-        override fun setRumbleEnabled(enabled: Boolean) = Unit
-
-        override fun setRumbleStrength(strength: Int) = Unit
-
         override fun setHookPackageNames(packages: List<String>) = Unit
+
+        override fun setRelaunchPackageNames(packages: List<String>) = Unit
 
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
 

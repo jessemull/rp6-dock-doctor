@@ -12,15 +12,21 @@ import kotlin.math.max
  *
  * The app does not know the target's axis ranges, so an analog control is judged against what has
  * been seen: the first value is taken as rest, and a slot lights once its axis is pushed its way by
- * more than a third of the largest swing seen so far. A hat rests at 0 and a button at 0, always.
+ * more than [LIGHT_FRACTION] of the largest swing seen so far. A hat rests at 0 and a button at 0, always.
  */
-class ForwardedTracker(private val slots: List<MappingSlot>) {
+class ForwardedTracker(
+    private val slots: List<MappingSlot>,
+) {
     private val keys = mutableMapOf<Int, Int>()
     private val axes = mutableMapOf<Int, Int>()
     private val rest = mutableMapOf<Int, Int>()
     private val swing = mutableMapOf<Int, Int>()
 
-    fun feed(type: Int, code: Int, value: Int) {
+    fun feed(
+        type: Int,
+        code: Int,
+        value: Int,
+    ) {
         when (type) {
             EV_KEY -> keys[code] = value
             EV_ABS -> {

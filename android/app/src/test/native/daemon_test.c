@@ -23,6 +23,7 @@
 #include <sys/wait.h>
 #include "../../main/native/mouse.c"
 #include "../../main/native/multi_pad.c"
+#include "../../main/native/restore_plan.c"
 
 static int failures = 0;
 #define CHECK(cond)                                                              \
@@ -976,6 +977,79 @@ static void golden_launch_args_parse(void) {
     CHECK(args.heartbeat_file_path != NULL && strstr(args.heartbeat_file_path, "input_mirror.heartbeat") != NULL);
 }
 
+static void golden_pads_only_args_parse(void) {
+    char *argv[32];
+    argv[0] = "input_mirror";
+    int argc = 1 + golden_lines(read_golden("pads-only-args.txt"), argv + 1, 31);
+    struct daemon_args args;
+    CHECK(parse_args(argc, argv, &args) == 0);
+    CHECK(args.no_primary);
+    CHECK(args.source_path == NULL);
+    CHECK(strcmp(args.target_path, "/dev/input/event2") == 0);
+    CHECK(args.extra_source_count == 1 && args.extra_sources[0].slot == 2);
+    CHECK(args.heartbeat_file_path != NULL && args.pid_file_path != NULL && args.control_fifo_path != NULL);
+    CHECK(args.capture_file_path != NULL && strstr(args.capture_file_path, "input_mirror.capture") != NULL);
+}
+
+static void pads_only_refuses_player_one_options(void) {
+    struct daemon_args args;
+    char *no_target[] = {"input_mirror", "--no-primary"};
+    CHECK(parse_args(2, no_target, &args) != 0);
+    char *hide[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--hide-node", "/dev/input/event9"};
+    CHECK(parse_args(5, hide, &args) != 0);
+    char *mouse[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--virtual-mouse"};
+    CHECK(parse_args(4, mouse, &args) != 0);
+    char *capture[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--capture-file", "/tmp/c"};
+    CHECK(parse_args(5, capture, &args) == 0 && strcmp(args.capture_file_path, "/tmp/c") == 0);
+}
+
+static void add_extra_requests_are_checked(void) {
+    struct add_extra_request request;
+    CHECK(parse_add_extra("3 /dev/input/event14 /dev/input/event15", &request) == 0);
+    CHECK(request.slot == 3 && strcmp(request.path, "/dev/input/event14") == 0);
+    CHECK(request.hide_count == 1 && strcmp(request.hide_paths[0], "/dev/input/event15") == 0);
+    CHECK(parse_add_extra("2 /dev/input/event9", &request) == 0 && request.hide_count == 0);
+
+    CHECK(parse_add_extra("1 /dev/input/event9", &request) != 0);
+    CHECK(parse_add_extra("5 /dev/input/event9", &request) != 0);
+    CHECK(parse_add_extra("2", &request) != 0);
+    CHECK(parse_add_extra("2 /dev/input/mice", &request) != 0);
+    CHECK(parse_add_extra("2 /data/local/tmp/event9", &request) != 0);
+    CHECK(parse_add_extra("2 /dev/input/event9;reboot", &request) != 0);
+    CHECK(parse_add_extra("2 /dev/input/event9 /dev/input/../block/sda", &request) != 0);
+    char many[CONTROL_LINE_MAX] = "2 /dev/input/event9";
+    for (int i = 0; i <= MAX_HIDE_NODES; i++) {
+        strcat(many, " /dev/input/event20");
+    }
+    CHECK(parse_add_extra(many, &request) != 0);
+
+    CHECK(parse_add_extra("3 /dev/input/event14 /dev/input/event15", &request) == 0);
+    CHECK(add_extra_touches(&request, "/dev/input/event14"));
+    CHECK(add_extra_touches(&request, "/dev/input/event15"));
+    CHECK(!add_extra_touches(&request, "/dev/input/event2"));
+    CHECK(!add_extra_touches(&request, NULL));
+}
+
+static void a_dropped_slot_can_start_again_once_restored(void) {
+    struct multi_pad_state state;
+    multi_pad_init(&state, 0x18d1, 0);
+    CHECK(multi_pad_slot_available(&state, 2));
+    state.slots[0].slot = 2;
+    state.slots[0].active = 1;
+    state.configured_count = 1;
+    CHECK(!multi_pad_slot_available(&state, 2));
+    state.slots[0].active = 0;
+    state.slots[0].hide_count = 1;
+    state.slots[0].hidden[0].active = 1;
+    CHECK(!multi_pad_slot_available(&state, 2));
+    state.slots[0].hidden[0].active = 0;
+    CHECK(multi_pad_slot_available(&state, 2));
+    state.slots[1].slot = 3;
+    state.slots[2].slot = 4;
+    state.configured_count = 3;
+    CHECK(multi_pad_slot_available(&state, 2));
+}
+
 static void golden_heal_args_parse(void) {
     char *argv[8];
     argv[0] = "input_mirror";
@@ -1015,7 +1089,8 @@ static void golden_control_commands_parse(void) {
     int count = golden_lines(read_golden("control-commands.txt"), lines, 16);
     static const enum control_command expected[] = {
         CONTROL_RELOAD, CONTROL_CAPTURE_BUTTON, CONTROL_CAPTURE_STICK, CONTROL_CAPTURE_OFF,
-        CONTROL_MONITOR_ON, CONTROL_MONITOR_OFF, CONTROL_RUMBLE,
+        CONTROL_MONITOR_ON, CONTROL_MONITOR_OFF, CONTROL_RUMBLE, CONTROL_ADD_EXTRA,
+        CONTROL_SLOT_CAPTURE, CONTROL_SLOT_MONITOR,
     };
     CHECK(count == (int)(sizeof(expected) / sizeof(expected[0])));
     for (int i = 0; i < count && i < (int)(sizeof(expected) / sizeof(expected[0])); i++) {
@@ -1041,6 +1116,10 @@ static void golden_config_parses(void) {
     CHECK(out.bindings[0].target_code == 305);
     CHECK(out.bindings[1].source_kind == BIND_AXIS && out.bindings[1].target_code == 3);
     CHECK(out.bindings[1].target_dir == -1);
+    CHECK(out.extra_binding_count[0] == 1 && out.extra_bindings[0][0].source_kind == BIND_AXIS);
+    CHECK(out.extra_bindings[0][0].source_code == 3 && out.extra_bindings[0][0].target_code == 2);
+    CHECK(out.extra_binding_count[1] == 0);
+    CHECK(out.extra_binding_count[2] == 1 && out.extra_bindings[2][0].target_code == 308);
     unlink(path);
 }
 
@@ -1094,6 +1173,382 @@ static void golden_hidden_state_round_trips(void) {
     CHECK(parsed.selinux[0] == '\0');
 }
 
+static void golden_keeper_args_parse(void) {
+    char *argv[16];
+    argv[0] = "input_mirror";
+    int argc = 1 + golden_lines(read_golden("keeper-args.txt"), argv + 1, 15);
+    struct daemon_args args;
+    CHECK(parse_args(argc, argv, &args) == 0);
+    CHECK(args.keeper && !args.heal);
+    CHECK(args.restore_file_path != NULL && strstr(args.restore_file_path, "input_mirror.restore") != NULL);
+    CHECK(args.pid_file_path != NULL && strstr(args.pid_file_path, "rp6dd_keeper.pid") != NULL);
+    CHECK(args.heartbeat_file_path != NULL && strstr(args.heartbeat_file_path, "rp6dd_keeper.heartbeat") != NULL);
+}
+
+static void keeper_needs_all_three_files(void) {
+    struct daemon_args args;
+    char *no_heartbeat[] = {"input_mirror", "--keeper", "--restore-file", "/tmp/r", "--pid-file", "/tmp/p"};
+    CHECK(parse_args(6, no_heartbeat, &args) != 0);
+    char *extra[] = {"input_mirror", "--keeper", "--restore-file", "/tmp/r", "--pid-file", "/tmp/p",
+                     "--heartbeat-file", "/tmp/h", "--virtual-mouse"};
+    CHECK(parse_args(9, extra, &args) != 0);
+}
+
+static void golden_restore_plan_parses(void) {
+    struct restore_plan plan;
+    CHECK(restore_plan_parse(read_golden("restore-plan.txt"), &plan) == RESTORE_LOADED);
+    CHECK(plan.count == 3);
+    CHECK(plan.entries[0].kind == RESTORE_SETPROP);
+    CHECK(strcmp(plan.entries[0].key, "persist.vendor.fan.mode") == 0 && strcmp(plan.entries[0].value, "2") == 0);
+    CHECK(plan.entries[1].kind == RESTORE_SETTINGS_PUT);
+    CHECK(strcmp(plan.entries[1].namespace_name, "system") == 0);
+    CHECK(strcmp(plan.entries[1].key, "screen_brightness_mode") == 0 && strcmp(plan.entries[1].value, "1") == 0);
+    CHECK(plan.entries[2].kind == RESTORE_SETTINGS_DELETE);
+    CHECK(strcmp(plan.entries[2].namespace_name, "global") == 0);
+}
+
+static void a_restore_plan_with_any_bad_line_is_rejected(void) {
+    struct restore_plan plan;
+    CHECK(restore_plan_parse("rp6dd-restore 1\n", &plan) == RESTORE_LOADED && plan.count == 0);
+    CHECK(restore_plan_parse("rp6dd-restore 2\nsetprop\ta.b\t1\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsetprop\ta;b\t1\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsetprop\t-a\t1\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsettings\tvendor\tk\t1\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsettings\tsystem\tk\t1\x1b\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsetprop\ta.b\t1\textra\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\nsetprop\tok.key\t1\nrm\t-rf\t/\n", &plan) == RESTORE_REJECTED);
+    CHECK(plan.count == 0);
+}
+
+static void write_file_text(const char *path, const char *text) {
+    FILE *f = fopen(path, "w");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+static void the_watch_keeps_its_plan_when_the_file_goes(void) {
+    char dir[] = "/tmp/daemon_restore_watch_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/plan", dir);
+    struct restore_watch watch;
+    restore_watch_init(&watch, path);
+    CHECK(restore_watch_poll(&watch) == 0 && watch.plan.count == 0);
+
+    write_file_text(path, "rp6dd-restore 1\nsetprop\ta.b\t1\n");
+    CHECK(restore_watch_poll(&watch) == 1 && watch.plan.count == 1);
+    unlink(path);
+    CHECK(restore_watch_poll(&watch) == 0 && watch.plan.count == 1);
+
+    // A header with nothing under it is the app saying everything is already put back.
+    write_file_text(path, "rp6dd-restore 1\n");
+    CHECK(restore_watch_poll(&watch) == 1 && watch.plan.count == 0);
+
+    write_file_text(path, "rp6dd-restore 9\nsetprop\ta.b\t1\n");
+    restore_watch_poll(&watch);
+    CHECK(watch.plan.count == 0);
+    unlink(path);
+    rmdir(dir);
+}
+
+static char recorded_argv[4][256];
+static int recorded_count = 0;
+static int record_restore(char *const argv[]) {
+    if (recorded_count < 4) {
+        char *out = recorded_argv[recorded_count];
+        out[0] = '\0';
+        for (int i = 0; argv[i] != NULL; i++) {
+            strncat(out, argv[i], 255 - strlen(out));
+            strncat(out, "|", 255 - strlen(out));
+        }
+    }
+    recorded_count++;
+    return 0;
+}
+
+static void replay_runs_each_entry_without_a_shell(void) {
+    struct restore_plan plan;
+    CHECK(restore_plan_parse(read_golden("restore-plan.txt"), &plan) == RESTORE_LOADED);
+    recorded_count = 0;
+    CHECK(restore_plan_replay(&plan, record_restore) == 0);
+    CHECK(recorded_count == 3);
+    CHECK(strcmp(recorded_argv[0], "/system/bin/setprop|persist.vendor.fan.mode|2|") == 0);
+    CHECK(strcmp(recorded_argv[1], "/system/bin/settings|put|system|screen_brightness_mode|1|") == 0);
+    CHECK(strcmp(recorded_argv[2], "/system/bin/settings|delete|global|stay_on_while_plugged_in|") == 0);
+}
+
+// The keeper runs in a child at test speed; each replayed command is appended to this file.
+static char keeper_log_path[300];
+static int log_restore(char *const argv[]) {
+    FILE *f = fopen(keeper_log_path, "a");
+    if (f != NULL) {
+        fprintf(f, "%s %s\n", argv[0], argv[1]);
+        fclose(f);
+    }
+    return 0;
+}
+
+enum keeper_ending { APP_DATA_GONE, HEARTBEAT_ONLY_GONE, STOPPED_BY_SIGNAL };
+
+// Returns the number of commands the keeper replayed.
+static int run_keeper_until(enum keeper_ending ending) {
+    char dir[] = "/tmp/daemon_keeper_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char plan_path[300];
+    char pid_path[300];
+    char heartbeat_path[300];
+    snprintf(plan_path, sizeof(plan_path), "%s/plan", dir);
+    snprintf(pid_path, sizeof(pid_path), "%s/pid", dir);
+    snprintf(heartbeat_path, sizeof(heartbeat_path), "%s/heartbeat", dir);
+    snprintf(keeper_log_path, sizeof(keeper_log_path), "%s/log", dir);
+    write_file_text(plan_path, read_golden("restore-plan.txt"));
+
+    pid_t child = fork();
+    if (child == 0) {
+        keep_running = 1;
+        owner_gone = 0;
+        restore_runner = log_restore;
+        keeper_beat_us = 10000;
+        struct daemon_args args;
+        memset(&args, 0, sizeof(args));
+        args.keeper = 1;
+        args.restore_file_path = plan_path;
+        args.pid_file_path = pid_path;
+        args.heartbeat_file_path = heartbeat_path;
+        _exit(run_keeper(&args));
+    }
+    for (int i = 0; i < 500 && access(heartbeat_path, F_OK) != 0; i++) {
+        usleep(2000);
+    }
+    CHECK(access(heartbeat_path, F_OK) == 0);
+    CHECK(access(pid_path, F_OK) == 0);
+    if (ending == STOPPED_BY_SIGNAL) {
+        unlink(plan_path);
+        kill(child, SIGTERM);
+    } else {
+        unlink(heartbeat_path);
+        if (ending == APP_DATA_GONE) {
+            unlink(plan_path);
+        }
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    CHECK(access(pid_path, F_OK) != 0);
+
+    int replayed = 0;
+    FILE *f = fopen(keeper_log_path, "r");
+    if (f != NULL) {
+        char line[512];
+        while (fgets(line, sizeof(line), f) != NULL) {
+            replayed++;
+        }
+        fclose(f);
+    }
+    unlink(keeper_log_path);
+    unlink(plan_path);
+    unlink(heartbeat_path);
+    rmdir(dir);
+    return replayed;
+}
+
+static void the_keeper_puts_extras_back_when_the_app_data_is_gone(void) {
+    CHECK(run_keeper_until(APP_DATA_GONE) == 3);
+}
+
+static void the_keeper_replays_nothing_while_the_app_is_alive(void) {
+    CHECK(run_keeper_until(HEARTBEAT_ONLY_GONE) == 0);
+    CHECK(run_keeper_until(STOPPED_BY_SIGNAL) == 0);
+}
+
+// A Dock Pad slot fed from one pipe and writing into another, with a kernel-layout source.
+struct dock_pad_rig {
+    struct multi_pad_state state;
+    int source[2];
+    int sink[2];
+};
+
+static void dock_pad_rig_open(struct dock_pad_rig *rig, const char *log_path) {
+    multi_pad_init(&rig->state, 0x18d1, 0);
+    CHECK(pipe(rig->source) == 0 && pipe(rig->sink) == 0);
+    fcntl(rig->sink[0], F_SETFL, O_NONBLOCK);
+    rig->state.capture_log_path = log_path;
+    struct extra_pad_slot *slot = &rig->state.slots[0];
+    slot->slot = 2;
+    slot->active = 1;
+    slot->source_fd = rig->source[0];
+    slot->uinput_fd = rig->sink[1];
+    slot->capture.log_path = log_path;
+    rig->state.configured_count = 1;
+    static const unsigned short sticks[] = {ABS_X, ABS_Y, ABS_RX, ABS_RY};
+    for (size_t i = 0; i < sizeof(sticks) / sizeof(sticks[0]); i++) {
+        slot->source_axes[sticks[i]] = (struct axis_range){1, -32768, 32767, 0};
+    }
+    slot->source_axes[ABS_Z] = (struct axis_range){1, 0, 255, 0};
+    slot->source_axes[ABS_RZ] = (struct axis_range){1, 0, 255, 0};
+    dock_pad_target_axes(slot->target_axes, -32768, 32767);
+    for (int code = 0; code < ABS_CNT; code++) {
+        slot->neutral[code] = slot->source_axes[code].rest;
+        slot->abs_last[code] = slot->target_axes[code].rest;
+    }
+}
+
+static void dock_pad_rig_close(struct dock_pad_rig *rig) {
+    close(rig->source[0]);
+    close(rig->source[1]);
+    close(rig->sink[0]);
+    close(rig->sink[1]);
+}
+
+static void dock_pad_feed(struct dock_pad_rig *rig, unsigned short type, unsigned short code, int value) {
+    struct input_event ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = type;
+    ev.code = code;
+    ev.value = value;
+    CHECK(write(rig->source[1], &ev, sizeof(ev)) == (ssize_t)sizeof(ev));
+    CHECK(multi_pad_on_source_revents(&rig->state, 0, POLLIN) == 0);
+}
+
+static int dock_pad_drain(struct dock_pad_rig *rig, struct input_event *out, int max) {
+    ssize_t got = read(rig->sink[0], out, sizeof(struct input_event) * (size_t)max);
+    return got <= 0 ? 0 : (int)(got / (ssize_t)sizeof(struct input_event));
+}
+
+static void a_dock_pad_applies_its_own_table(void) {
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, NULL);
+    struct binding swap = {BIND_KEY, BTN_SOUTH, 0, BIND_KEY, BTN_EAST, 0};
+    multi_pad_set_mapping(&rig.state, 2, &swap, 1);
+    multi_pad_set_mapping(&rig.state, 3, NULL, 0);
+
+    dock_pad_feed(&rig, EV_KEY, BTN_SOUTH, 1);
+    struct input_event out[8];
+    int n = dock_pad_drain(&rig, out, 8);
+    CHECK(n == 1 && out[0].type == EV_KEY && out[0].code == BTN_EAST && out[0].value == 1);
+
+    dock_pad_feed(&rig, EV_KEY, BTN_NORTH, 1);
+    n = dock_pad_drain(&rig, out, 8);
+    CHECK(n == 1 && out[0].code == BTN_NORTH);
+    dock_pad_rig_close(&rig);
+}
+
+static void a_kernel_layout_pad_reaches_a_dock_pad_in_its_layout(void) {
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, NULL);
+    dock_pad_feed(&rig, EV_ABS, ABS_RX, 1000);
+    dock_pad_feed(&rig, EV_ABS, ABS_Z, 255);
+    struct input_event out[8];
+    int n = dock_pad_drain(&rig, out, 8);
+    CHECK(n == 2);
+    CHECK(out[0].type == EV_ABS && out[0].code == ABS_Z && out[0].value == 1000);
+    CHECK(out[1].type == EV_ABS && out[1].code == ABS_BRAKE && out[1].value == 1023);
+    dock_pad_rig_close(&rig);
+}
+
+static void a_new_dock_pad_table_lets_go_of_held_buttons(void) {
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, NULL);
+    dock_pad_feed(&rig, EV_KEY, BTN_SOUTH, 1);
+    struct input_event out[8];
+    CHECK(dock_pad_drain(&rig, out, 8) == 1);
+
+    struct binding swap = {BIND_KEY, BTN_SOUTH, 0, BIND_KEY, BTN_EAST, 0};
+    multi_pad_set_mapping(&rig.state, 2, &swap, 1);
+    int n = dock_pad_drain(&rig, out, 8);
+    CHECK(n == 2 && out[0].code == BTN_SOUTH && out[0].value == 0 && out[1].type == EV_SYN);
+
+    multi_pad_set_mapping(&rig.state, 2, &swap, 1);
+    CHECK(dock_pad_drain(&rig, out, 8) == 0);
+    dock_pad_rig_close(&rig);
+}
+
+static void a_dock_pad_capture_swallows_and_records_the_press(void) {
+    char log_path[] = "/tmp/dock_pad_capture_XXXXXX";
+    int fd = mkstemp(log_path);
+    CHECK(fd >= 0);
+    close(fd);
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, log_path);
+
+    multi_pad_capture(&rig.state, 2, CAPTURE_BUTTON, now_ms());
+    dock_pad_feed(&rig, EV_KEY, BTN_WEST, 1);
+    struct input_event out[8];
+    CHECK(dock_pad_drain(&rig, out, 8) == 0);
+    char text[128] = {0};
+    FILE *log = fopen(log_path, "r");
+    CHECK(log != NULL);
+    if (log != NULL) {
+        CHECK(fread(text, 1, sizeof(text) - 1, log) > 0);
+        fclose(log);
+    }
+    CHECK(strstr(text, "button 308") != NULL);
+
+    multi_pad_capture(&rig.state, 2, CAPTURE_OFF, now_ms());
+    multi_pad_monitor(&rig.state, 2, 1, now_ms());
+    dock_pad_feed(&rig, EV_KEY, BTN_WEST, 0);
+    CHECK(dock_pad_drain(&rig, out, 8) == 1);
+    log = fopen(log_path, "r");
+    memset(text, 0, sizeof(text));
+    if (log != NULL) {
+        CHECK(fread(text, 1, sizeof(text) - 1, log) > 0);
+        fclose(log);
+    }
+    CHECK(strstr(text, "out 1 308 0") != NULL);
+
+    multi_pad_capture(&rig.state, 3, CAPTURE_BUTTON, now_ms());
+    CHECK(rig.state.slots[0].capture.want == CAPTURE_OFF);
+    dock_pad_rig_close(&rig);
+    unlink(log_path);
+}
+
+static void pads_only_runs_and_stops_cleanly_without_player_one(void) {
+    char dir[] = "/tmp/pads_only_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char target[128], pid_path[128], heartbeat_path[128], hidden_path[128];
+    snprintf(target, sizeof(target), "%s/target", dir);
+    snprintf(pid_path, sizeof(pid_path), "%s/pid", dir);
+    snprintf(heartbeat_path, sizeof(heartbeat_path), "%s/heartbeat", dir);
+    snprintf(hidden_path, sizeof(hidden_path), "%s/hidden", dir);
+    FILE *f = fopen(target, "w");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fclose(f);
+    }
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (child == 0) {
+        keep_running = 1;
+        owner_gone = 0;
+        struct daemon_args args;
+        memset(&args, 0, sizeof(args));
+        args.no_primary = 1;
+        args.target_path = target;
+        args.pid_file_path = pid_path;
+        args.heartbeat_file_path = heartbeat_path;
+        args.hidden_state_path = hidden_path;
+        _exit(run_pads_only(&args));
+    }
+    for (int i = 0; i < 500 && access(heartbeat_path, F_OK) != 0; i++) {
+        usleep(2000);
+    }
+    CHECK(access(heartbeat_path, F_OK) == 0);
+    CHECK(access(pid_path, F_OK) == 0);
+    kill(child, SIGTERM);
+    int status = 0;
+    waitpid(child, &status, 0);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    CHECK(access(pid_path, F_OK) != 0);
+    CHECK(access(heartbeat_path, F_OK) != 0);
+    CHECK(access(hidden_path, F_OK) != 0);
+    unlink(target);
+    rmdir(dir);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -1128,6 +1583,15 @@ int main(void) {
         {"hide_node skips unlink when persist fails", hide_node_skips_unlink_when_persist_fails},
         {"hidden state round-trips mode fields", hidden_state_round_trips_mode_fields},
         {"multi_pad keeps active hidden after teardown", multi_pad_keeps_active_hidden_after_teardown_restore},
+        {"golden pads-only args parse", golden_pads_only_args_parse},
+        {"pads-only refuses Player 1 options", pads_only_refuses_player_one_options},
+        {"add-extra requests are checked", add_extra_requests_are_checked},
+        {"a dropped slot can start again once restored", a_dropped_slot_can_start_again_once_restored},
+        {"pads-only runs and stops cleanly without Player 1", pads_only_runs_and_stops_cleanly_without_player_one},
+        {"a Dock Pad applies its own table", a_dock_pad_applies_its_own_table},
+        {"a kernel-layout pad reaches a Dock Pad in its layout", a_kernel_layout_pad_reaches_a_dock_pad_in_its_layout},
+        {"a new Dock Pad table lets go of held buttons", a_new_dock_pad_table_lets_go_of_held_buttons},
+        {"a Dock Pad capture swallows and records the press", a_dock_pad_capture_swallows_and_records_the_press},
         {"heal sweeps only staging nodes of dead processes", heal_sweeps_only_staging_nodes_of_dead_processes},
         {"heal keeps a file it could not read", heal_keeps_a_file_it_could_not_read},
         {"heal keeps lines past the cap", heal_keeps_lines_past_the_cap},
@@ -1148,6 +1612,14 @@ int main(void) {
         {"golden config parses", golden_config_parses},
         {"golden heartbeat format", golden_heartbeat_format},
         {"golden hidden state round-trips", golden_hidden_state_round_trips},
+        {"golden keeper args parse", golden_keeper_args_parse},
+        {"keeper needs all three files", keeper_needs_all_three_files},
+        {"golden restore plan parses", golden_restore_plan_parses},
+        {"a restore plan with any bad line is rejected", a_restore_plan_with_any_bad_line_is_rejected},
+        {"the watch keeps its plan when the file goes", the_watch_keeps_its_plan_when_the_file_goes},
+        {"replay runs each entry without a shell", replay_runs_each_entry_without_a_shell},
+        {"the keeper puts extras back when the app data is gone", the_keeper_puts_extras_back_when_the_app_data_is_gone},
+        {"the keeper replays nothing while the app is alive", the_keeper_replays_nothing_while_the_app_is_alive},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

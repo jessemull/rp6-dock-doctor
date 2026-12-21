@@ -40,8 +40,65 @@ class GoldenFilesTest {
     }
 
     @Test
+    fun padsOnlyArgsMatchTheGolden() {
+        val launch =
+            DaemonPadsOnly(
+                target = "/dev/input/event2",
+                hiddenStateFile = "$files/input_mirror.hidden",
+                configFile = "$files/input_mirror.config.json",
+                captureFile = "$files/input_mirror.capture",
+                controlFifo = "$files/input_mirror.ctl",
+                pidFile = "$files/input_mirror.pid",
+                heartbeatFile = "$files/input_mirror.heartbeat",
+                extraSources = listOf(ExtraSource("/dev/input/event12", 2, listOf("/dev/input/event13"))),
+            )
+        assertEquals(goldenLines("pads-only-args.txt"), launch.argv())
+    }
+
+    @Test
     fun healArgsMatchTheGolden() {
         assertEquals(goldenLines("heal-args.txt"), DaemonHeal("$files/input_mirror.hidden").argv())
+    }
+
+    @Test
+    fun keeperArgsMatchTheGolden() {
+        val keeper =
+            DaemonKeeper(
+                restoreFile = "$files/input_mirror.restore",
+                pidFile = "$files/rp6dd_keeper.pid",
+                heartbeatFile = "$files/rp6dd_keeper.heartbeat",
+            )
+        assertEquals(goldenLines("keeper-args.txt"), keeper.argv())
+    }
+
+    @Test
+    fun restorePlanMatchesTheGolden() {
+        val plan =
+            RestorePlan(
+                listOf(
+                    RestoreEntry.Setprop("persist.vendor.fan.mode", "2"),
+                    RestoreEntry.SettingsPut("system", "screen_brightness_mode", "1"),
+                    RestoreEntry.SettingsDelete("global", "stay_on_while_plugged_in"),
+                ),
+            )
+        assertEquals(golden("restore-plan.txt"), plan.encode())
+    }
+
+    @Test
+    fun aRestorePlanLeavesOutWhatTheDaemonWouldRefuse() {
+        val plan =
+            RestorePlan(
+                listOf(
+                    RestoreEntry.Setprop("ok.key", "1"),
+                    RestoreEntry.Setprop("bad;key", "1"),
+                    RestoreEntry.Setprop("-flag", "1"),
+                    RestoreEntry.SettingsPut("vendor", "k", "1"),
+                    RestoreEntry.SettingsPut("system", "k", "line\nbreak"),
+                    RestoreEntry.SettingsPut("system", "k", "tab\there"),
+                ),
+            )
+        assertEquals("rp6dd-restore 1\nsetprop\tok.key\t1\n", plan.encode())
+        assertEquals("rp6dd-restore 1\n", RestorePlan(emptyList()).encode())
     }
 
     @Test
@@ -61,6 +118,9 @@ class GoldenFilesTest {
                 ControlCommand.MonitorOn,
                 ControlCommand.MonitorOff,
                 ControlCommand.Rumble(slot = 1, strong = 65535, weak = 0, durationMs = 250),
+                ControlCommand.AddExtra(ExtraSource("/dev/input/event14", 3, listOf("/dev/input/event15"))),
+                ControlCommand.SlotCapture(slot = 2, want = "button"),
+                ControlCommand.SlotMonitor(slot = 3, on = true),
             )
         assertEquals(goldenLines("control-commands.txt"), commands.map { it.wire })
         commands.forEach { assertEquals("${it.wire}\n", it.line) }
@@ -75,6 +135,11 @@ class GoldenFilesTest {
                 comboHoldKillApp = false,
                 virtualMouse = true,
                 bindings = listOf(BindingRow(0, 304, 0, 0, 305, 0), BindingRow(1, 0, 1, 1, 3, -1)),
+                extraBindings =
+                    mapOf(
+                        2 to listOf(BindingRow(1, 3, 1, 1, 2, 1)),
+                        4 to listOf(BindingRow(0, 307, 0, 0, 308, 0)),
+                    ),
             )
         assertEquals(golden("config.json"), config.encode())
     }
@@ -87,7 +152,15 @@ class GoldenFilesTest {
                 generation = 7,
                 protocol = PROTOCOL_VERSION,
                 format = HEARTBEAT_FORMAT,
-                capabilities = setOf(Capability.CAPTURE, Capability.MONITOR),
+                capabilities =
+                    setOf(
+                        Capability.CAPTURE,
+                        Capability.MONITOR,
+                        Capability.PADS_ONLY,
+                        Capability.ADD_EXTRA,
+                        Capability.SLOT_CAPTURE,
+                        Capability.SLOT_MAPPING,
+                    ),
             )
         assertEquals(heartbeat, Heartbeat.decode(text))
         assertEquals(text, heartbeat.encode(timestampMs = 123456))

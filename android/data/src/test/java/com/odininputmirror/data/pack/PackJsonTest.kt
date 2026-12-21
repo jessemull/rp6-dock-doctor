@@ -22,6 +22,10 @@ class PackJsonTest {
         assertTrue(pack.systemExtras.any { it.id == "gamepad_takeover" })
         assertTrue(pack.systemExtras.any { it.id == "tv_landscape" })
         assertTrue(pack.systemExtras.all { it.dockActions.isNotEmpty() })
+        assertEquals(
+            "persist.vendor.fan.mode",
+            pack.systemExtras.single { it.id == "fan_performance" }.requiresPresentProp,
+        )
         assertTrue(pack.dockHooks.any { it.type == "notify" })
         assertTrue(pack.undockHooks.any { it.type == "notify" })
     }
@@ -54,6 +58,33 @@ class PackJsonTest {
         assertEquals("com.retroarch.aarch64", packs.single { it.id == "retroarch-aarch64" }.packageName)
         assertEquals("PlayStation", packs.single { it.id == "duckstation" }.platforms)
         assertEquals("GameCube / Wii", packs.single { it.id == "dolphin" }.platforms)
+        assertEquals(
+            setOf("com.armsx2", "come.nanodata.armsx2"),
+            packs.filter { it.id == "armsx2" }.map { it.packageName }.toSet(),
+        )
+        assertEquals("xyz.aethersx2.android", packs.single { it.id == "aethersx2" }.packageName)
+    }
+
+    @Test
+    fun aPackNamingSeveralPackagesYieldsOneEntryPerPackage() {
+        val packs =
+            parseEmulatorPacks(
+                JSONObject("""{"version":1,"id":"z","displayName":"Z","packageNames":["com.z.play","com.z"]}"""),
+            )
+
+        assertEquals(listOf("com.z.play", "com.z"), packs.map { it.packageName })
+        assertTrue(packs.all { it.id == "z" && it.displayName == "Z" })
+    }
+
+    @Test
+    fun everyShippedEmulatorPackageIsInTheManifestQueries() {
+        val manifest = File("../app/src/main/AndroidManifest.xml").readText()
+        val queried =
+            Regex("""<package\s+android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toSet()
+        val packs = shippedLoader("Retroid Pocket 6").loadEmulatorPacks()
+
+        val missing = packs.map { it.packageName }.filterNot { it in queried }
+        assertTrue("Add these to <queries> in AndroidManifest.xml: $missing", missing.isEmpty())
     }
 
     @Test
@@ -97,19 +128,39 @@ class PackJsonTest {
     }
 
     @Test
-    fun blankOrMissingPlatformsDefaultToMultiSystem() {
-        val missing = parseEmulatorPack(JSONObject("""{"version":1,"id":"x","packageName":"com.example.x"}"""))
-        val blank =
-            parseEmulatorPack(
-                JSONObject("""{"version":1,"id":"y","packageName":"com.example.y","platforms":"  "}"""),
+    fun anExtraRequiringAnUnlistedPropertyRejectsThePack() {
+        val loader =
+            PackLoader(
+                MapPackSource(
+                    "packs/devices/d.json" to
+                        """{"version":1,"id":"d","models":["x"],"permittedSetprops":["a.b"],
+                        "systemExtras":[{"id":"e","requiresPresentProp":"ro.secret",
+                        "dockActions":[{"type":"setprop","key":"a.b","value":"1"}]}]}""",
+                ),
+                model = "x",
             )
+
+        assertNull(loader.loadDevicePack())
+        assertTrue(loader.problems().any { it.contains("d.json") && it.contains("permittedSetprops") })
+    }
+
+    @Test
+    fun blankOrMissingPlatformsDefaultToMultiSystem() {
+        val missing =
+            parseEmulatorPacks(
+                JSONObject("""{"version":1,"id":"x","packageName":"com.example.x"}"""),
+            ).single()
+        val blank =
+            parseEmulatorPacks(
+                JSONObject("""{"version":1,"id":"y","packageName":"com.example.y","platforms":"  "}"""),
+            ).single()
         assertEquals("Multi-system", missing.platforms)
         assertEquals("Multi-system", blank.platforms)
     }
 
     @Test
     fun malformedEmulatorPackIsRejected() {
-        val thrown = runCatching { parseEmulatorPack(JSONObject("""{"version":1,"id":"broken"}""")) }.exceptionOrNull()
+        val thrown = runCatching { parseEmulatorPacks(JSONObject("""{"version":1,"id":"broken"}""")) }.exceptionOrNull()
         assertTrue(thrown != null)
     }
 

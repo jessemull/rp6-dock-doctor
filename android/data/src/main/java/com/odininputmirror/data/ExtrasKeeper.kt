@@ -1,0 +1,76 @@
+package com.odininputmirror.data
+
+import com.odininputmirror.protocol.DaemonKeeper
+
+/**
+ * Runs `input_mirror --keeper` while dock extras are applied, so an uninstall (or Clear storage)
+ * mid-dock still puts the user's values back. The keeper holds no devices; the app's own undock
+ * restore is unchanged and does not depend on it.
+ */
+internal class ExtrasKeeper(
+    private val files: InputMirrorFiles,
+    private val shell: MirrorShell,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val monoNow: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+) {
+    private var lastLaunchAtMs: Long? = null
+
+    /** Start the keeper unless one is already beating. Launches at most once per [RELAUNCH_MS]. */
+    @Synchronized
+    fun ensureRunning() {
+        if (isAlive()) return
+        val last = lastLaunchAtMs
+        val now = monoNow()
+        if (last != null && now - last < RELAUNCH_MS) return
+        lastLaunchAtMs = now
+        if (!shell.isAvailable) return
+        val binary =
+            runCatching { files.ensureKeeperInstalled() }
+                .getOrElse {
+                    AppLog.w(TAG, "Could not install the keeper", it)
+                    return
+                }
+        // A keeper whose heartbeat went stale is wedged or gone; never run two.
+        shell.exec(stopMirrorCommand(binary))
+        shell.exec(
+            "rm -f ${files.keeperPidFile.absolutePath.shellQuote()} ${files.keeperHeartbeatFile.absolutePath.shellQuote()}",
+        )
+        val argv =
+            DaemonKeeper(
+                restoreFile = files.restorePlanFile.absolutePath,
+                pidFile = files.keeperPidFile.absolutePath,
+                heartbeatFile = files.keeperHeartbeatFile.absolutePath,
+            ).argv()
+        val invocation = (listOf(binary.absolutePath) + argv).joinToString(" ") { it.shellQuote() }
+        val launch = "{ $invocation >>${files.daemonLogFile.absolutePath.shellQuote()} 2>&1; }"
+        if (!shell.launchDaemon(launch, binary)) {
+            AppLog.w(TAG, "PServer could not deliver the keeper launch")
+        } else {
+            AppLog.i(TAG, "Keeper started")
+        }
+    }
+
+    /** Stop the keeper. A signal never replays, so this is safe whatever the plan says. */
+    @Synchronized
+    fun stop() {
+        lastLaunchAtMs = null
+        if (!files.keeperPidFile.exists() && !files.keeperHeartbeatFile.exists()) return
+        if (!shell.isAvailable) return
+        shell.exec(stopMirrorCommand(files.keeperBinary))
+        shell.exec(
+            "rm -f ${files.keeperPidFile.absolutePath.shellQuote()} ${files.keeperHeartbeatFile.absolutePath.shellQuote()}",
+        )
+        AppLog.i(TAG, "Keeper stopped")
+    }
+
+    private fun isAlive(): Boolean {
+        val heartbeat = files.keeperHeartbeatFile
+        if (!heartbeat.exists() || heartbeat.length() == 0L) return false
+        return nowMillis() - heartbeat.lastModified() in 0L..HEARTBEAT_STALE_MS
+    }
+
+    private companion object {
+        const val TAG = "ExtrasKeeper"
+        const val RELAUNCH_MS = 30_000L
+    }
+}

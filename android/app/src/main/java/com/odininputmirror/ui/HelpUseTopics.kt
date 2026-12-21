@@ -79,6 +79,10 @@ internal fun ProblemsTopic() {
         stringResource(R.string.help_use_assign_each_pad_to_its),
     )
     HelpSetting(
+        stringResource(R.string.help_use_dock_pads_do_not_show_up),
+        stringResource(R.string.help_use_choose_and_turn_on_the_pad),
+    )
+    HelpSetting(
         stringResource(R.string.help_use_two_controllers_have_the_same),
         stringResource(R.string.help_use_each_gets_a_short_tag),
     )

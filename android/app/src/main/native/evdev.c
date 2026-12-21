@@ -2,8 +2,11 @@
 
 #include <errno.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
+
+#include "mapping.h"
 
 // Transient write errors to the target (the internal controller, which almost never truly
 // disappears) are retried this many times before giving up — so a momentary hiccup doesn't tear
@@ -65,4 +68,65 @@ int write_event_tolerant(int fd, const struct input_event *event) {
         }
         usleep(2000);
     }
+}
+
+/*
+ * Put a stick whose sampled rest sits at one end of its travel back in the middle.
+ *
+ * The kernel only learns an axis's position from the pad's reports, and a plain HID pad that has not
+ * sent one yet (just plugged in, the mirror starting straight away) reads 0 on every axis. On a
+ * 0..255 stick that is the far end, not the centre: a binding measuring "how far is this pushed" from
+ * there sees the untouched stick at half deflection one way and none of the other, and the mapping
+ * wizard sees a stick pushed before anyone touches it. A real stick never rests at its limit, so a
+ * stick axis found there is reset to mid-travel. Triggers are left alone: resting at the minimum is
+ * exactly what they do. Which codes are sticks depends on the layout: Z/RZ are the right stick only
+ * on a pad without RX/RY, and its triggers otherwise.
+ */
+static void settle_stick_rests(struct axis_range *axes) {
+    int z_is_stick = !(axes[ABS_RX].present && axes[ABS_RY].present);
+    static const unsigned short sticks[] = { ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ };
+    for (size_t i = 0; i < sizeof(sticks) / sizeof(sticks[0]); i++) {
+        unsigned short code = sticks[i];
+        if ((code == ABS_Z || code == ABS_RZ) && !z_is_stick) {
+            continue;
+        }
+        struct axis_range *a = &axes[code];
+        if (a->present && (a->rest == a->minimum || a->rest == a->maximum)) {
+            a->rest = (int)(((long long)a->minimum + (long long)a->maximum) / 2);
+        }
+    }
+}
+
+// Record every absolute axis a device declares, with its travel, so a remapped axis can be rescaled
+// between the two controllers. Asked once per device at startup: the source is grabbed straight
+// afterwards, and neither device's ranges change while it is connected.
+void query_axis_ranges(int fd, struct axis_range *out) {
+    unsigned long bits[(ABS_CNT + 8 * sizeof(unsigned long) - 1) / (8 * sizeof(unsigned long))];
+    memset(bits, 0, sizeof(bits));
+    if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(bits)), bits) < 0) {
+        return;
+    }
+
+    for (int code = 0; code < ABS_CNT; code++) {
+        size_t word = (size_t)code / (8 * sizeof(unsigned long));
+        unsigned long bit = 1UL << ((size_t)code % (8 * sizeof(unsigned long)));
+        if (!(bits[word] & bit)) {
+            continue;
+        }
+        struct input_absinfo info;
+        if (ioctl(fd, EVIOCGABS(code), &info) == 0 && info.maximum > info.minimum) {
+            out[code].present = 1;
+            out[code].minimum = info.minimum;
+            out[code].maximum = info.maximum;
+            // Where the axis sits untouched, asked for rather than assumed: a stick rests mid-travel
+            // and a trigger at its minimum, and a binding that pushes an axis one way has to know
+            // which end it is pushing from. Clamped because a stick held at this instant would
+            // otherwise be recorded as its own resting place.
+            int resting = info.value;
+            if (resting < info.minimum) resting = info.minimum;
+            if (resting > info.maximum) resting = info.maximum;
+            out[code].rest = resting;
+        }
+    }
+    settle_stick_rests(out);
 }

@@ -25,7 +25,7 @@ internal fun ExtrasPane(
             enabled = dockPad.masterEnabled && !busy,
             onCheckedChange = onSystemExtrasMaster,
         )
-        dockPad.systemExtras.forEach { extra ->
+        dockPad.systemExtras.filterNot { it.advanced }.forEach { extra ->
             val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
             // Prefer which extras are selected anytime; Use Extras only gates applying them.
             SettingRow(
@@ -40,7 +40,7 @@ internal fun ExtrasPane(
 }
 
 @Composable
-private fun extrasCopy(
+internal fun extrasCopy(
     id: String,
     fallbackLabel: String,
     fallbackDescription: String,

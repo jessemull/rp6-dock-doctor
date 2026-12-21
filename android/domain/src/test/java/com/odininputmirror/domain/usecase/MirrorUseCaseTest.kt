@@ -1012,7 +1012,7 @@ class MirrorUseCaseTest {
     }
 
     @Test
-    fun aRunningMirrorStopsWhenTheOnlyPadIsReservedForControllerTwo() {
+    fun aRunningMirrorBecomesPlayersTwoToFourWhenTheOnlyPadIsReservedForControllerTwo() {
         val reserved = externalController(path = "/dev/input/event9", stableId = "uniq/bb")
 
         val decision =
@@ -1024,7 +1024,104 @@ class MirrorUseCaseTest {
                 mirrorRunning = true,
             )
 
-        assertEquals(AutoMirrorDecision.StopForSourceChange, decision)
+        val request = (decision as AutoMirrorDecision.Restart).request
+        assertEquals(false, request.playerOne)
+        assertEquals("/dev/input/event2", request.target)
+        assertEquals(listOf(2 to "/dev/input/event9"), request.extraPads.map { it.slot to it.source })
+    }
+
+    @Test
+    fun playersTwoToFourStartWithoutControllerOne() {
+        val decision =
+            ResolveAutoMirrorDecisionUseCase()(
+                dockActive = true,
+                devices = listOf(localController(), externalController(stableId = "uniq/bb")),
+                settings = restartableSettings().copy(controllerSlotIds = listOf("uniq/aa", "uniq/bb", "", "")),
+                mirrorRunning = false,
+            )
+
+        val request = (decision as AutoMirrorDecision.Start).request
+        assertEquals(false, request.playerOne)
+        assertEquals(listOf(2), request.extraPads.map { it.slot })
+    }
+
+    @Test
+    fun aPadJoiningPlayersTwoToFourIsAddedWithoutARestart() {
+        val two = externalController(path = "/dev/input/event9", guid = "g2", stableId = "uniq/bb")
+        val three = externalController(path = "/dev/input/event10", guid = "g3", stableId = "uniq/cc")
+        val settings = restartableSettings().copy(controllerSlotIds = listOf("uniq/aa", "uniq/bb", "uniq/cc", ""))
+        val runtime =
+            MirrorRuntimeState(
+                target = "/dev/input/event2",
+                expectedRunning = true,
+                startedExtraPads = listOf(ExtraPadSlot(2, "/dev/input/event9", "g2", "uniq/bb")),
+            )
+        val resolve = ResolveAutoMirrorDecisionUseCase()
+
+        assertEquals(
+            AutoMirrorDecision.Running,
+            resolve(true, listOf(localController(), two), settings, runtime, mirrorRunning = true),
+        )
+        val joined = resolve(true, listOf(localController(), two, three), settings, runtime, mirrorRunning = true)
+        assertEquals(listOf(3), (joined as AutoMirrorDecision.AddExtraPads).joined.map { it.slot })
+        assertEquals(listOf(2, 3), joined.all.map { it.slot })
+    }
+
+    @Test
+    fun aPadJoiningARunningMirrorIsAddedWithoutARestart() {
+        val playerOne = externalController(stableId = "uniq/aa")
+        val two =
+            externalController(
+                path = "/dev/input/event10",
+                guid = "g2",
+                controllerNumber = 3,
+                name = "Second Pad",
+                stableId = "uniq/bb",
+            )
+
+        val decision =
+            ResolveAutoMirrorDecisionUseCase()(
+                dockActive = true,
+                devices = listOf(localController(), playerOne, two),
+                settings = restartableSettings().copy(controllerSlotIds = listOf("uniq/aa", "uniq/bb", "", "")),
+                runtime = runningRuntime(),
+                mirrorRunning = true,
+            )
+
+        assertTrue(decision.toString(), decision is AutoMirrorDecision.AddExtraPads)
+        assertEquals(listOf(2), (decision as AutoMirrorDecision.AddExtraPads).joined.map { it.slot })
+    }
+
+    @Test
+    fun controllerOneArrivingRestartsPlayersTwoToFourWithPlayerOne() {
+        val playerOne = externalController(stableId = "uniq/aa")
+        val two =
+            externalController(
+                path = "/dev/input/event10",
+                guid = "g2",
+                controllerNumber = 3,
+                name = "Second Pad",
+                stableId = "uniq/bb",
+            )
+        val runtime =
+            MirrorRuntimeState(
+                target = "/dev/input/event2",
+                expectedRunning = true,
+                startedExtraPads = listOf(ExtraPadSlot(2, "/dev/input/event10", "g2", "uniq/bb")),
+            )
+
+        val decision =
+            ResolveAutoMirrorDecisionUseCase()(
+                dockActive = true,
+                devices = listOf(localController(), playerOne, two),
+                settings = restartableSettings().copy(controllerSlotIds = listOf("uniq/aa", "uniq/bb", "", "")),
+                runtime = runtime,
+                mirrorRunning = true,
+            )
+
+        val request = (decision as AutoMirrorDecision.Restart).request
+        assertEquals(true, request.playerOne)
+        assertEquals("/dev/input/event9", request.source)
     }
 
     @Test
@@ -1291,6 +1388,7 @@ private class FakeMirrorProcessRepository(
     override fun applyLiveSettings(
         settings: MirrorSettings,
         mapping: ControllerMapping,
+        extraMappings: Map<Int, ControllerMapping>,
     ): Boolean {
         liveSettingsPushes += settings
         return reloadDelivered
@@ -1300,12 +1398,15 @@ private class FakeMirrorProcessRepository(
 
     val captureCommands = mutableListOf<String>()
 
-    override fun beginCapture(kind: CaptureKind): Boolean {
+    override fun beginCapture(
+        kind: CaptureKind,
+        player: Int,
+    ): Boolean {
         captureCommands += "begin:$kind"
         return true
     }
 
-    override fun endCapture(): Boolean {
+    override fun endCapture(player: Int): Boolean {
         captureCommands += "end"
         return true
     }
@@ -1315,13 +1416,6 @@ private class FakeMirrorProcessRepository(
     override fun clearCaptures() {
         captureCommands += "clear"
     }
-
-    override fun sendRumble(
-        slot: Int,
-        strong: Int,
-        weak: Int,
-        durationMs: Int,
-    ): Boolean = true
 }
 
 internal class FakeMirrorSettingsRepository(
@@ -1350,8 +1444,8 @@ internal class FakeMirrorSettingsRepository(
         state = state.copy(configGeneration = state.configGeneration + 1)
     }
 
-    override fun setAutoMirrorEnabled(enabled: Boolean) {
-        state = state.copy(autoMirrorEnabled = enabled)
+    override fun setDockController(choice: com.odininputmirror.domain.model.DockController) {
+        state = state.copy(dockController = choice)
     }
 
     override fun setManualInternalController(guid: String?) {
@@ -1429,10 +1523,6 @@ internal class FakeMirrorSettingsRepository(
         state = state.copy(masterEnabled = enabled)
     }
 
-    override fun setManualModeOverride(mode: com.odininputmirror.domain.model.PadMode?) {
-        state = state.copy(manualModeOverride = mode)
-    }
-
     override fun setConnectDebounceMs(ms: Long) {
         state = state.copy(connectDebounceMs = ms)
     }
@@ -1441,16 +1531,12 @@ internal class FakeMirrorSettingsRepository(
         state = state.copy(disconnectDebounceMs = ms)
     }
 
-    override fun setRumbleEnabled(enabled: Boolean) {
-        state = state.copy(rumbleEnabled = enabled)
-    }
-
-    override fun setRumbleStrength(strength: Int) {
-        state = state.copy(rumbleStrength = strength)
-    }
-
     override fun setHookPackageNames(packages: List<String>) {
         state = state.copy(hookPackageNames = packages)
+    }
+
+    override fun setRelaunchPackageNames(packages: List<String>) {
+        state = state.copy(relaunchPackageNames = packages)
     }
 
     override fun setSystemExtrasEnabled(enabled: Boolean) {

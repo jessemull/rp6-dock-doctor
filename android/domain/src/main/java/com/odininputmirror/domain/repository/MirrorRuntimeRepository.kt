@@ -1,5 +1,6 @@
 package com.odininputmirror.domain.repository
 
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorStartRequest
 
@@ -12,6 +13,9 @@ interface MirrorRuntimeRepository {
     )
 
     fun setExpectedRunning(expectedRunning: Boolean)
+
+    /** The running daemon's Dock Pads after pads joined it without a restart. */
+    fun saveStartedExtraPads(pads: List<ExtraPadSlot>)
 
     /** Forget everything about the last launch, as a reset does. */
     fun clear()

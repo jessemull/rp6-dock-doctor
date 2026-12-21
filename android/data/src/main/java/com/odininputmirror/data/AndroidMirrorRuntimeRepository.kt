@@ -2,6 +2,7 @@ package com.odininputmirror.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
@@ -39,7 +40,7 @@ class AndroidMirrorRuntimeRepository internal constructor(
     ) {
         prefs
             .edit()
-            .putString(KEY_SOURCE, request.source)
+            .putString(KEY_SOURCE, request.source.ifEmpty { null })
             .putString(KEY_TARGET, request.target)
             .putString(KEY_SOURCE_GUID, request.sourceGuid)
             .putString(KEY_TARGET_GUID, request.targetGuid)
@@ -48,6 +49,10 @@ class AndroidMirrorRuntimeRepository internal constructor(
             .putBoolean(KEY_EXPECTED_RUNNING, true)
             .putLong(KEY_STARTED_AT, startedAt)
             .apply()
+    }
+
+    override fun saveStartedExtraPads(pads: List<ExtraPadSlot>) {
+        prefs.edit().putString(KEY_STARTED_EXTRA_PADS, encodeStartedExtraPads(pads)).apply()
     }
 
     override fun setExpectedRunning(expectedRunning: Boolean) {

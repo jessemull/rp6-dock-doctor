@@ -14,8 +14,8 @@ only ever builds flags of its own protocol version and launches the binary it bu
 do not match the app, the supervisor relaunches the bundled daemon once; if the relaunched one still
 does not match, it stops forwarding and holds, with a notification and a status message, for the rest
 of the process. Optional commands are only sent when the matching capability is advertised:
-`capture` and `monitor` today. `rumble` is not advertised while the fifo command is a stub, and the
-Rumble section is hidden from Settings until it works.
+`capture`, `monitor`, `pads-only`, `add-extra`, `slot-capture` and `slot-mapping` today. `rumble` is not advertised while the fifo command is a stub, and the
+app sends no rumble commands.
 
 **Command line.** `input_mirror SOURCE TARGET [options]`, where `SOURCE` and `TARGET` are
 `/dev/input/eventN` paths. Options:
@@ -34,8 +34,33 @@ Rumble section is hidden from Settings until it works.
 | `--slot N` | Slot number (2–4) for the preceding `--extra-source`. Creates virtual **Dock Pad N**. |
 | `--extra-hide-node PATH` | Node to hide for that extra slot (repeatable; follows the latest `--extra-source`). |
 
+`input_mirror --no-primary TARGET [options]` runs Players 2–4 without Player 1, for when Controller 1
+is not connected. `TARGET` is the built-in pad, opened only to read its vendor for the Dock Pads and
+closed again. It takes the extra-player options plus `--hidden-state-file`, `--config-file`,
+`--control-fifo`, `--capture-file`, `--pid-file` and `--heartbeat-file`, and refuses the Player 1
+options (`--hide-node`, the live options and `--nintendo-layout`). The app starts the full
+mode again when Controller 1 arrives.
+
 `input_mirror --heal --hidden-state-file PATH` is a separate mode: it recreates whatever a dead
 daemon left hidden and exits.
+
+`input_mirror --keeper --restore-file PATH --pid-file PATH --heartbeat-file PATH` is the keeper. It
+holds no devices and runs from its own copy of the binary (`bin/rp6dd_keeper`) with its own pid and
+heartbeat files, so the mirror's liveness checks and stops never see it. The app runs it while any
+dock extra is applied and stops it with a signal once they are all restored. It re-reads the restore
+plan whenever the file changes, and keeps the last copy when the file disappears. When its heartbeat
+has been missing for five beats and the plan file is gone too, the app's data was deleted (an
+uninstall or Clear storage), so it writes the plan back before exiting. A signal, or a missing
+heartbeat while the plan is still there, replays nothing.
+
+**Restore plan** (`input_mirror.restore`, in the app's own directory, written by the app). A header
+`rp6dd-restore 1`, then one tab-separated line per value: `setprop KEY VALUE`,
+`settings NAMESPACE KEY VALUE` or `settings-delete NAMESPACE KEY`. A header alone means nothing is
+pending; the app empties the file, never deletes it. Keys are `[A-Za-z0-9._-]` (not starting with
+`-` or `.`), at most 96 characters; namespaces are `system`, `secure` or `global`; values are
+printable ASCII, at most 256 characters; at most 16 lines. One bad line, or another format number,
+rejects the whole plan. Each line runs through `execv` of `/system/bin/setprop` or
+`/system/bin/settings`, never a shell.
 
 **Hidden-state file.** A header line `# input_mirror hidden-state 1`, then one line per still-hidden
 node: `path maj min twin_vendor_hex mode_octal uid gid selinux_or_-`. Only `/dev/input/eventN` with
@@ -52,7 +77,10 @@ healed; it is kept as `input_mirror.hidden.future-<time>` and nothing is restore
   "combo_hold_kill_app": false,
   "virtual_mouse": false,
   "mapping": {
-    "bindings": [[0, 304, 0, 0, 305, 0], [1, 0, 1, 1, 3, 1]]
+    "bindings": [[0, 304, 0, 0, 305, 0], [1, 0, 1, 1, 3, 1]],
+    "bindings_2": [[1, 3, 1, 1, 2, 1]],
+    "bindings_3": [],
+    "bindings_4": [[0, 307, 0, 0, 308, 0]]
   }
 }
 ```
@@ -64,6 +92,15 @@ button, `1` a whole axis and `2` one half of an axis, codes are evdev `KEY_*`/`A
 is `1` or `-1` (ignored for buttons). A row with an unknown kind or an out-of-range code is dropped
 on its own.
 
+`bindings` is Player 1's table; `bindings_2` to `bindings_4` are the tables for Dock Pads 2–4, in the
+same row format, with the Dock Pad's own codes as targets. A Dock Pad has the standard HID gamepad
+layout: the right stick is `ABS_Z`/`ABS_RZ` and the triggers are `ABS_BRAKE`/`ABS_GAS` (0–1023), with
+no `ABS_RX`/`ABS_RY`. A pad whose kernel driver reports the right stick on `ABS_RX`/`ABS_RY` and the
+triggers on `ABS_Z`/`ABS_RZ` is routed to those codes when it has no table, and trigger travel is
+rescaled to the Dock Pad's range. A missing `bindings_N` clears that slot's table, and a new table
+releases anything the old one was holding on the Dock Pad. The app always writes all four keys. The
+file may be at most 16 KB; a larger one is ignored.
+
 **Control fifo.** The app creates it with `Os.mkfifo` and writes one command per line, non-blocking:
 
 | Command | Effect |
@@ -73,7 +110,10 @@ on its own.
 | `capture stick` | Stop forwarding and report the next two axes moved. |
 | `capture off` | End the capture step and resume forwarding. |
 | `monitor on` / `monitor off` | Echo forwarded events into the capture file for the on-device live view. |
-| `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). Only sent when the heartbeat advertises `rumble`, which it does not yet. |
+| `slot-capture SLOT button\|stick\|off` | The same capture step for Dock Pad `SLOT` (2–4): that pad stops reaching its Dock Pad and its next press is reported in the source pad's codes. Ignored when the slot is not running. |
+| `slot-monitor SLOT on\|off` | Echo what Dock Pad `SLOT` sends into the capture file, in the Dock Pad's codes. |
+| `add-extra SLOT SOURCE [HIDE_NODE ...]` | Start Dock Pad `SLOT` (2–4) from `SOURCE` without a restart, hiding the given nodes. Ignored when the slot is busy, a path is not `/dev/input/eventN`, or a path is the Player 1 source or the built-in pad. Works in both modes. |
+| `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). The app does not send it today. |
 
 A capture or monitor session with no command for 30 s ends on its own, so a crashed wizard or test
 view cannot leave the pad mute or keep growing the capture file.
@@ -82,8 +122,8 @@ view cannot leave the pad mute or keep growing the capture file.
 judges liveness by non-empty file + mtime freshness (stale after 5 s), not by parsing line 1. Line 1
 is a `CLOCK_MONOTONIC` timestamp in milliseconds (`now_ms()` in `evdev.c`);
 the lines after it are `key value` pairs: `format 1`, `protocol 2`, `generation N` (the config the
-daemon is actually running, used for the live-option ack), and `capabilities capture monitor`. The
-whole file is at most 160 bytes. Unknown keys are ignored. The
+daemon is actually running, used for the live-option ack), and `capabilities capture monitor pads-only add-extra slot-capture slot-mapping`.
+The whole file is at most 160 bytes. Unknown keys are ignored. The
 pid file holds the daemon's pid. The daemon deletes both on exit only if they are still its own. If the
 heartbeat **path** stays missing for several beats, the daemon shuts itself down (restoring hidden
 nodes) — deleting the file is how the owner asks a live daemon to leave.
