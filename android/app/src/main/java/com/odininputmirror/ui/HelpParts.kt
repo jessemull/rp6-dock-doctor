@@ -200,10 +200,17 @@ internal fun HelpBadgeGroup(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        // Without an explicit lineHeight the theme's 24sp leading pads the heading well past the list gaps.
+        Text(
+            title,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = 16.sp,
+        )
         val density = LocalDensity.current
         val textMeasurer = rememberTextMeasurer()
         val pillStyle = LocalTextStyle.current.merge(pillTextStyle)
@@ -226,7 +233,7 @@ internal fun HelpBadgeGroup(
             Text(
                 buildAnnotatedString {
                     appendInlineContent(PILL_ID, label)
-                    append("  ")
+                    append(" ")
                     append(badge.meaning)
                 },
                 inlineContent =
