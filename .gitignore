@@ -61,6 +61,7 @@ Thumbs.db
 !.cursor/skills/
 !.cursor/review/
 .review/
+audit/
 skills-lock.json
 
 # Local design references (third-party screenshots; never published).
