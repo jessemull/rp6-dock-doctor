@@ -39,6 +39,7 @@ internal class HookRunner(
         enabledSystemExtraIds: Set<String>,
         systemExtrasMaster: Boolean,
         realDock: Boolean,
+        relaunchPackages: Set<String> = emptySet(),
     ) {
         allowedPackages = enabledHookPackages
         if (realDock) runActions(device.dockHooks, device, null)
@@ -66,6 +67,7 @@ internal class HookRunner(
             .filter { it.packageName in enabledHookPackages && it.restartOnDock }
             .forEach { pack ->
                 runActions(pack.dockHooks, device, pack)
+                relaunchIfChosen(pack, device, relaunchPackages)
             }
     }
 
@@ -78,6 +80,7 @@ internal class HookRunner(
         emulators: List<EmulatorPack>,
         enabledHookPackages: Set<String>,
         realUndock: Boolean,
+        relaunchPackages: Set<String> = emptySet(),
     ) {
         allowedPackages = enabledHookPackages
         if (realUndock) {
@@ -85,6 +88,7 @@ internal class HookRunner(
                 .filter { it.packageName in enabledHookPackages && it.restartOnUndock }
                 .forEach { pack ->
                     runActions(pack.undockHooks, device, pack)
+                    relaunchIfChosen(pack, device, relaunchPackages)
                 }
         }
         // Restore every applied extra regardless of current toggles (toggles only gate dock apply).
@@ -97,6 +101,15 @@ internal class HookRunner(
 
     fun restoreAllSystemExtras(device: DevicePack) {
         extras.restoreAll(privileged, device)
+    }
+
+    private fun relaunchIfChosen(
+        pack: EmulatorPack,
+        device: DevicePack,
+        relaunchPackages: Set<String>,
+    ) {
+        if (pack.packageName !in relaunchPackages) return
+        runActions(listOf(HookAction("launch", packageName = "@package")), device, pack)
     }
 
     private fun runActions(

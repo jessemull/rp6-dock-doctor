@@ -270,6 +270,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                             dockPad = settingsState.dockPad,
                             busy = state.busy,
                             onToggleEmulatorHook = settingsViewModel::toggleEmulatorHook,
+                            onToggleRelaunch = settingsViewModel::toggleRelaunch,
                         )
                     RailTab.Settings ->
                         SettingsPane(

@@ -9,24 +9,53 @@ internal fun EmulatorsPane(
     dockPad: DockPadSettingsUiState,
     busy: Boolean,
     onToggleEmulatorHook: (String, Boolean) -> Unit,
+    onToggleRelaunch: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     PaneColumn {
         SectionHeader(
             stringResource(R.string.app_rail_emulators),
             stringResource(R.string.emulators_restart_chosen_emulators_when_you),
         )
-        if (dockPad.installedEmulators.isEmpty()) {
+        val (suggested, others) = dockPad.installedEmulators.partition { it.suggested }
+        if (suggested.isEmpty()) {
             QuietStatus(stringResource(R.string.emulators_no_known_emulators_installed))
         } else {
-            dockPad.installedEmulators.forEach { emu ->
-                SettingRow(
-                    title = emu.displayName,
-                    description = emu.platforms,
-                    checked = emu.packageName in dockPad.hookPackageNames,
-                    enabled = dockPad.masterEnabled && !busy,
-                    onCheckedChange = { onToggleEmulatorHook(emu.packageName, it) },
-                )
-            }
+            suggested.forEach { AutoCloseRows(it, dockPad, busy, onToggleEmulatorHook, onToggleRelaunch) }
         }
+        if (others.isNotEmpty()) {
+            SectionHeader(
+                stringResource(R.string.emulators_other_apps),
+                stringResource(R.string.emulators_other_apps_description),
+            )
+            others.forEach { AutoCloseRows(it, dockPad, busy, onToggleEmulatorHook, onToggleRelaunch) }
+        }
+    }
+}
+
+@Composable
+private fun AutoCloseRows(
+    app: EmulatorHookRow,
+    dockPad: DockPadSettingsUiState,
+    busy: Boolean,
+    onToggleEmulatorHook: (String, Boolean) -> Unit,
+    onToggleRelaunch: (String, Boolean) -> Unit,
+) {
+    val closing = app.packageName in dockPad.hookPackageNames
+    val enabled = dockPad.masterEnabled && !busy
+    SettingRow(
+        title = app.displayName,
+        description = app.platforms,
+        checked = closing,
+        enabled = enabled,
+        onCheckedChange = { onToggleEmulatorHook(app.packageName, it) },
+    )
+    if (closing) {
+        SettingRow(
+            title = stringResource(R.string.emulators_reopen_after_closing, app.displayName),
+            description = stringResource(R.string.emulators_reopen_after_closing_description),
+            checked = app.packageName in dockPad.relaunchPackageNames,
+            enabled = enabled,
+            onCheckedChange = { onToggleRelaunch(app.packageName, it) },
+        )
     }
 }

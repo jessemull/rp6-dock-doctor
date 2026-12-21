@@ -330,6 +330,12 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
 - Read `/proc/bus/input/devices` (and other staged reads) via `PServerShell.read`.
 - Pack hooks (`PrivilegedHookShell`): `am force-stop`, `monkey` launch, `setprop`, `settings put` /
   `settings get` / `settings delete`, `getprop` — only keys allowlisted on the device pack.
+  Force-stop and launch reach only packages the user turned on in Auto-Close, out of the
+  candidates `autoCloseCandidates` offers: launchable apps (one `<queries>` intent entry, no
+  `QUERY_ALL_PACKAGES`) with a bundled pack, or user-installed with a valid package name. System
+  apps without a pack, home-screen apps and this app's own packages are never candidates. Apps
+  without a pack get a generated close-only pack. A launch follows a close only for packages in
+  Reopen After Closing, and only on a real dock or undock.
   Undock restores the captured value, or a sentinel when that read was empty, unset, or failed
   (`setprop` of `""` or the pack's undock value; `settings delete` when a setting had no value).
 - Hooks follow the dock session (docked and the master on, `DockSessionTracker`), not the pad

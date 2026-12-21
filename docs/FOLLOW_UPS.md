@@ -69,23 +69,6 @@ The goal is one model for all four controllers, hiding internals wherever possib
 - Add "does this expose an internal concept the user doesn't have?" to the audit alongside the
   dead-feature checks.
 
-### Auto-Close: let users pick any app
-
-The Auto-Close tab only lists six bundled emulator packs, and each must also be in the manifest
-`<queries>`. Nobody maintains the list, and users cannot add an emulator.
-
-- List installed apps with a launcher icon (one `<queries>` intent entry, no
-  `QUERY_ALL_PACKAGES`). Bundled packs become suggested entries with a nice name and subtitle.
-- Change the force-stop safety rule from "known packs only" to "apps the user turned on". Needs a
-  security review.
-- Stopgap if this waits: add more common emulator packs and their `<queries>` entries.
-- `docs/PACKS.md` "Adding an emulator" leaves out the manifest `<queries>` step.
-
-### Auto-Close: optional relaunch
-
-Packs only `forceStop`. The pack system already supports `launch`, so packs could relaunch the
-emulator after closing it. If added, the tab could go back to being called Auto-Restart.
-
 ### Setup wizard
 
 The flow is done: a device check first, notifications, one play-with question, controllers, and a
