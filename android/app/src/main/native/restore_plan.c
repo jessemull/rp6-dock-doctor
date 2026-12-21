@@ -196,6 +196,7 @@ int restore_watch_poll(struct restore_watch *watch) {
     watch->mtime = st.st_mtim;
 
     struct restore_plan next;
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     enum restore_load result = restore_plan_load(watch->path, &next);
     if (result == RESTORE_MISSING) {
         return 0;
@@ -251,6 +252,7 @@ int restore_run_command(char *const argv[]) {
         return -1;
     }
     if (pid == 0) {
+        // codeql[cpp/uncontrolled-process-operation]: argv[0] is setprop or settings; parse_entry checks the rest.
         execv(argv[0], argv);
         _exit(127);
     }

@@ -276,19 +276,24 @@ static int write_pid_file(const char *pid_file_path) {
         return 0;
     }
 
-    FILE *pid_file = fopen(pid_file_path, "w");
-    if (pid_file == NULL) {
+    int fd = open(pid_file_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) {
         fprintf(stderr, "Failed to open pid file %s: %s\n", pid_file_path, strerror(errno));
         return -1;
     }
-
-    fprintf(pid_file, "%ld\n", (long)getpid());
-    fclose(pid_file);
     // 644: the app only ever READS these root-owned files back (delete goes through the
     // app-owned parent directory, which needs no write bit on the file itself).
-    if (chmod(pid_file_path, 0644) != 0) {
+    if (fchmod(fd, 0644) != 0) {
         fprintf(stderr, "Failed to chmod pid file %s: %s\n", pid_file_path, strerror(errno));
     }
+    FILE *pid_file = fdopen(fd, "w");
+    if (pid_file == NULL) {
+        fprintf(stderr, "Failed to open pid file %s: %s\n", pid_file_path, strerror(errno));
+        close(fd);
+        return -1;
+    }
+    fprintf(pid_file, "%ld\n", (long)getpid());
+    fclose(pid_file);
     return 0;
 }
 
@@ -332,7 +337,7 @@ static int open_heartbeat_file(const char *heartbeat_file_path, int create) {
         return -1;
     }
     // Explicit, since umask can strip bits off the O_CREAT mode: the app reads this root-owned file.
-    if (chmod(heartbeat_file_path, 0644) != 0) {
+    if (fchmod(fd, 0644) != 0) {
         fprintf(stderr, "Failed to chmod heartbeat file %s: %s\n", heartbeat_file_path, strerror(errno));
     }
     return fd;
@@ -441,6 +446,7 @@ static void write_heartbeat(struct mirror_state *s) {
     // very file the app had just deleted, reset the counter, and leave a root daemon holding the
     // user's controller with nothing left to stop it.
     if (s->heartbeat_fd < 0 && !s->heartbeat_created) {
+        // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
         s->heartbeat_fd = open_heartbeat_file(s->heartbeat_file_path, 1);
         if (s->heartbeat_fd >= 0) {
             s->heartbeat_created = 1;
@@ -468,6 +474,7 @@ static void write_heartbeat(struct mirror_state *s) {
     // proved it — so take it back WITHOUT O_CREAT, which keeps the recovery from doubling as a way to
     // resurrect a heartbeat the app deleted between the two checks.
     if (s->heartbeat_fd < 0) {
+        // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
         s->heartbeat_fd = open_heartbeat_file(s->heartbeat_file_path, 0);
         if (s->heartbeat_fd < 0) {
             return;
@@ -1255,6 +1262,7 @@ static int run_keeper(const struct daemon_args *args) {
     signal(SIGTERM, handle_signal);
     signal(SIGHUP, handle_signal);
 
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     if (write_pid_file(args->pid_file_path) != 0) {
         return EXIT_FAILURE;
     }
@@ -1283,6 +1291,7 @@ static int run_keeper(const struct daemon_args *args) {
         restore_plan_replay(&watch.plan, restore_runner);
     }
 
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     if (pid_file_is_ours(args->pid_file_path)) {
         unlink(args->pid_file_path);
     }
@@ -1316,6 +1325,7 @@ static int run_pads_only(const struct daemon_args *args) {
     signal(SIGHUP, handle_signal);
     signal(SIGCHLD, SIG_IGN);
 
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     int target_fd = open(args->target_path, O_RDONLY | O_CLOEXEC);
     if (target_fd < 0) {
         fprintf(stderr, "Failed to open target %s: %s\n", args->target_path, strerror(errno));
@@ -1345,15 +1355,19 @@ static int run_pads_only(const struct daemon_args *args) {
     if (args->config_path != NULL) {
         struct config none;
         memset(&none, 0, sizeof(none));
+        // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
         if (parse_config(args->config_path, &none, &initial) == 0) {
             s.config_generation = initial.generation;
             have_initial = 1;
         }
     }
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     s.control_fd = open_control_fifo(args->control_fifo_path);
 
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     write_pid_file(args->pid_file_path);
     write_heartbeat(&s);
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     restore_from_state_file(args->hidden_state_path);
 
     struct multi_pad_state extras;
@@ -1420,6 +1434,7 @@ static int run_pads_only(const struct daemon_args *args) {
                     memset(&running, 0, sizeof(running));
                     running.generation = s.config_generation;
                     struct config next = running;
+                    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
                     if (parse_config(args->config_path, &running, &next) == 0) {
                         s.config_generation = next.generation;
                         apply_extra_tables(&extras, &next);
@@ -1446,6 +1461,7 @@ static int run_pads_only(const struct daemon_args *args) {
     if (s.control_fd >= 0) {
         close(s.control_fd);
     }
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     remove_own_files(&s, args->pid_file_path);
     if (s.heartbeat_fd >= 0) {
         close(s.heartbeat_fd);
@@ -1468,6 +1484,7 @@ int main(int argc, char **argv) {
         signal(SIGTERM, SIG_IGN);
         signal(SIGINT, SIG_IGN);
         signal(SIGHUP, SIG_IGN);
+        // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
         restore_from_state_file(args.hidden_state_path);
         return EXIT_SUCCESS;
     }
@@ -1514,12 +1531,14 @@ int main(int argc, char **argv) {
     s.capture.first_axis = -1;
     s.capture.log_path = capture_file_path;
 
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     s.source_fd = open(source_path, O_RDONLY | O_CLOEXEC);
     if (s.source_fd < 0) {
         fprintf(stderr, "Failed to open source %s: %s\n", source_path, strerror(errno));
         return EXIT_FAILURE;
     }
 
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     s.target_fd = open(target_path, O_RDWR | O_CLOEXEC);
     if (s.target_fd < 0) {
         fprintf(stderr, "Failed to open target %s: %s\n", target_path, strerror(errno));
@@ -1563,12 +1582,14 @@ int main(int argc, char **argv) {
         from_flags.combo_hold_kill_app = s.combo_hold_kill_app;
         from_flags.virtual_mouse = s.virtual_mouse;
         initial = from_flags;
+        // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
         if (parse_config(config_path, &from_flags, &initial) == 0) {
             apply_config(&s, &initial);
             have_initial = 1;
         }
     }
 
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     s.control_fd = open_control_fifo(control_fifo_path);
 
     // Create the touch helper on every mirror start, regardless of the virtual-mouse setting: it is
@@ -1602,11 +1623,13 @@ int main(int argc, char **argv) {
         return EXIT_FAILURE;
     }
 
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     write_pid_file(pid_file_path);
     write_heartbeat(&s);
 
     // Heal anything a previous crashed session left hidden before we hide this session's set —
     // self-cleaning across hard kills, independent of which controller is now connected.
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     restore_from_state_file(hidden_state_path);
 
     // Hide requested duplicate nodes now that the mirror is committed (source grabbed). Done after
@@ -1630,6 +1653,7 @@ int main(int argc, char **argv) {
         .extras = &extras,
     };
     for (int i = 0; i < hide_count; i++) {
+        // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
         hide_node(hide_paths[i], &hidden[i], hide_vendor, source_rdev, target_rdev, persist_hidden_progress,
                   &progress);
     }
@@ -1743,6 +1767,7 @@ int main(int argc, char **argv) {
                 running.virtual_mouse = s.virtual_mouse;
                 running.generation = s.config_generation;
                 struct config next = running;
+                // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
                 if (parse_config(config_path, &running, &next) == 0) {
                     apply_config(&s, &next);
                     apply_extra_tables(&extras, &next);
