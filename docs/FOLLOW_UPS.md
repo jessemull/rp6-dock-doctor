@@ -97,19 +97,11 @@ finish step that turns the app on and offers Add to Quick Settings. Still open:
 
 ## Checks on device
 
-- Retroid Gamepad Takeover and Run Fan Faster: confirm what each does on hardware (device test M5)
-  and record it in COMPATIBILITY before shipping. Remove an extra that does nothing.
-- Quick Settings: confirm the steps to add the tile match Retroid's firmware (Help describes them).
-- The longest Dock status line ("Connect your controller, then plug in your TV." and "Playing with" plus a long
-  controller name) fits on screen.
-- The "Choose a controller for each player" hints and "You pressed this controller" fit on the
-  Controller row titles.
+Before 0.2.0 ships, run the manual list in [DEVICE_TESTING.md](DEVICE_TESTING.md) on hardware,
+including M5 (fan and takeover extras) and M17–M24, and record the results in
+[COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Small cleanups
 
-- `RumbleBridge.kt` comment about verifying the EV_FF path is out of date.
-- `ForwardedTracker` comment says "a third" while the code uses 0.3.
-- `input_mirror.c` rumble comment (changing it means rebuilding the daemon binary).
-- Virtual Mouse help and description do not mention right-stick scrolling.
 - The pre-commit hook's `spotlessCheck` fails in linked worktrees (JGit cannot find the repo). Run
   `cd android && ./gradlew spotlessCheck` from the main checkout before opening the PR.
