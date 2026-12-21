@@ -34,4 +34,11 @@ sealed class ControlCommand(
         val weak: Int,
         val durationMs: Int,
     ) : ControlCommand("rumble $slot $strong $weak $durationMs")
+
+    /** Start a Player 2–4 Dock Pad for a pad that joined after launch; needs [Capability.ADD_EXTRA]. */
+    data class AddExtra(
+        val source: ExtraSource,
+    ) : ControlCommand(
+            (listOf("add-extra", source.slot.toString(), source.path) + source.hideNodes).joinToString(" "),
+        )
 }

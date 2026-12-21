@@ -19,6 +19,7 @@ controller, so the script cannot do them.
 |---|---|---|---|
 | M1 | Dock, one pad | Dock with one Bluetooth pad connected. Play, then undock. | Forwarding starts and Player 1 works. After undock the built-in controls work. |
 | M2 | Players 2-4 | Dock with two to four pads. | Each pad gets the slot shown in Controllers. |
+| M2b | Players 2-4 without Controller 1 | Assign Controllers 1, 2 and 3. Dock with only Controller 2 on, then turn on Controller 3, then Controller 1. | Dock Pad 2 appears with Controller 1 off and Dock Status says Players 2–4 are playing. Controller 3 joins without Dock Pad 2 dropping. Controller 1 joins as Player 1 (the Dock Pads reconnect once). |
 | M3 | Force stop during restore | Undock, then at once Settings > Apps > RP6 Dock Doctor > Force stop. Reopen the app. | Built-in controls work and no input device stays hidden. |
 | M4 | Log growth | Stay docked and forwarding for about an hour. | `input_mirror.log` stays under about 1 MiB. |
 | M5 | Fan and takeover extras | Docked, turn Retroid Gamepad Takeover (Settings > Advanced) on, then off. If the Extras tab lists Run Fan Faster, turn it on and listen for the fan. | Note whether the pad or fan behaves differently, and record it in [COMPATIBILITY.md](COMPATIBILITY.md#dock-extras-per-build). An extra with no effect is removed. On a build without `persist.vendor.fan.mode`, Run Fan Faster is not listed. |

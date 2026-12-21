@@ -4,6 +4,7 @@ import com.odininputmirror.domain.model.CaptureKind
 import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 
@@ -52,6 +53,9 @@ interface MirrorProcessRepository {
         settings: MirrorSettings,
         mapping: ControllerMapping,
     ): Boolean
+
+    /** Ask the running daemon to start Dock Pads for [pads]; false when it could not be told. */
+    fun addExtraPads(pads: List<ExtraPadSlot>): Boolean = false
 
     /**
      * Generation of the config the running daemon has adopted, or null when it cannot be read — no

@@ -224,7 +224,8 @@ class Supervisor(
             )
         logDecision(
             when (decision) {
-                is AutoMirrorDecision.Start, is AutoMirrorDecision.Restart -> decision.toString()
+                is AutoMirrorDecision.Start, is AutoMirrorDecision.Restart, is AutoMirrorDecision.AddExtraPads ->
+                    decision.toString()
                 else -> decision.javaClass.simpleName
             },
         )
@@ -264,6 +265,14 @@ class Supervisor(
                 }
                 AutoMirrorDecision.ApplyLiveSettings -> {
                     stoppedForLiveSettings = applyLiveSettings(settings, devices, runtime.source)
+                    setState(if (stoppedForLiveSettings) SupervisorState.Restarting else SupervisorState.Active)
+                    timing.intervalMs
+                }
+                is AutoMirrorDecision.AddExtraPads -> {
+                    if (!env.addExtraPads(decision.joined, decision.all)) {
+                        stopMirror("could not add a joining pad")
+                        stoppedForLiveSettings = true
+                    }
                     setState(if (stoppedForLiveSettings) SupervisorState.Restarting else SupervisorState.Active)
                     timing.intervalMs
                 }

@@ -44,7 +44,7 @@ private fun AutoCloseRows(
     val enabled = dockPad.masterEnabled && !busy
     SettingRow(
         title = app.displayName,
-        description = app.platforms,
+        description = app.platforms.ifBlank { app.packageName },
         checked = closing,
         enabled = enabled,
         onCheckedChange = { onToggleEmulatorHook(app.packageName, it) },

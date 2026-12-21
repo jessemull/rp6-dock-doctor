@@ -603,7 +603,6 @@ private fun FinishStep() {
     )
     Spacer(Modifier.height(12.dp))
     WizardCard {
-        WizardBullet(stringResource(R.string.setup_wizard_finish_players_note))
         WizardBullet(stringResource(R.string.setup_wizard_finish_switch_note))
     }
     if (canAskToAddTile) {

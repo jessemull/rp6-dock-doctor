@@ -4,6 +4,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
 import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
@@ -438,6 +439,8 @@ class SupervisorTest {
         val decisions = mutableListOf<String>()
         val published = mutableListOf<Published>()
         var reconnects = 0
+        var extrasDelivered = true
+        val added = mutableListOf<List<ExtraPadSlot>>()
 
         fun dockWithPad() {
             docked = true
@@ -476,6 +479,16 @@ class SupervisorTest {
             settings: MirrorSettings,
             mapping: ControllerMapping,
         ) = liveDelivered
+
+        override fun addExtraPads(
+            joined: List<ExtraPadSlot>,
+            all: List<ExtraPadSlot>,
+        ): Boolean {
+            if (!extrasDelivered) return false
+            added += joined
+            runtime = runtime.copy(startedExtraPads = all)
+            return true
+        }
 
         override fun startMirror(request: MirrorStartRequest) {
             if (startFails) error("not delivered")

@@ -19,6 +19,7 @@ import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
@@ -335,6 +336,15 @@ class InputMirrorSupervisorService : Service() {
             settings: MirrorSettings,
             mapping: ControllerMapping,
         ) = graph.processRepository.applyLiveSettings(settings, mapping)
+
+        override fun addExtraPads(
+            joined: List<ExtraPadSlot>,
+            all: List<ExtraPadSlot>,
+        ): Boolean {
+            if (!graph.processRepository.addExtraPads(joined)) return false
+            graph.runtimeRepository.saveStartedExtraPads(all)
+            return true
+        }
 
         override fun startMirror(request: MirrorStartRequest) = graph.startMirror(request)
 

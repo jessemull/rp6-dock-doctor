@@ -32,6 +32,9 @@ struct multi_pad_state {
 
 void multi_pad_init(struct multi_pad_state *state, unsigned short hide_vendor, dev_t target_rdev);
 
+// Whether [slot] can start: never used, or its pad dropped and nothing it hid still needs restoring.
+int multi_pad_slot_available(struct multi_pad_state *state, int slot);
+
 // Open [source_path], create "Dock Pad [slot]", grab, and hide [hide_paths]. Returns 0 on success.
 // Refuses to grab when the source device number is the built-in target. `persist` is forwarded to
 // hide_node so the heal file is written before each unlink.

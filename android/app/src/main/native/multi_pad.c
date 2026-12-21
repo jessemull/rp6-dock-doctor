@@ -159,6 +159,14 @@ void multi_pad_init(struct multi_pad_state *state, unsigned short hide_vendor, d
     }
 }
 
+int multi_pad_slot_available(struct multi_pad_state *state, int slot) {
+    struct extra_pad_slot *existing = slot_by_number(state, slot);
+    if (existing != NULL) {
+        return !existing->active && count_active_hidden(existing->hidden, existing->hide_count) == 0;
+    }
+    return state->configured_count < MAX_EXTRA_PAD_SLOTS;
+}
+
 int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *source_path,
                          const char *const *hide_paths, int hide_count, hide_persist_fn persist,
                          void *persist_ctx) {
@@ -166,14 +174,11 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
         fprintf(stderr, "extra slot %d: invalid slot number\n", slot);
         return -1;
     }
-    if (state->configured_count >= MAX_EXTRA_PAD_SLOTS) {
-        fprintf(stderr, "extra slot %d: at most %d extra pads\n", slot, MAX_EXTRA_PAD_SLOTS);
+    if (!multi_pad_slot_available(state, slot)) {
+        fprintf(stderr, "extra slot %d: in use or still restoring\n", slot);
         return -1;
     }
-    if (slot_by_number(state, slot) != NULL) {
-        fprintf(stderr, "extra slot %d: duplicate slot\n", slot);
-        return -1;
-    }
+    struct extra_pad_slot *reuse = slot_by_number(state, slot);
 
     int source_fd = open(source_path, O_RDONLY | O_CLOEXEC);
     if (source_fd < 0) {
@@ -216,7 +221,7 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
         return -1;
     }
 
-    struct extra_pad_slot *entry = &state->slots[state->configured_count++];
+    struct extra_pad_slot *entry = reuse != NULL ? reuse : &state->slots[state->configured_count++];
     memset(entry, 0, sizeof(*entry));
     entry->slot = slot;
     entry->source_fd = source_fd;
