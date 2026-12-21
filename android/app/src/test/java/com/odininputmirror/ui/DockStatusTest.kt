@@ -1,0 +1,81 @@
+package com.odininputmirror.ui
+
+import com.odininputmirror.R
+import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.DockController
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class DockStatusTest {
+    private val builtIn =
+        ControllerDevice("Retroid Pocket Controller", "/dev/input/event5", "builtin", 1, isInternal = true)
+    private val pad = ControllerDevice("8BitDo Pro 2", "/dev/input/event9", "pad", 2)
+    private val ready = MirrorUiState(loading = false, localDevice = builtIn, externalDevice = pad)
+
+    private fun status(
+        mirror: MirrorUiState,
+        master: Boolean = true,
+    ) = dockStatus(mirror, master)
+
+    @Test
+    fun undockedIsReadyAndNeutral() {
+        val status = status(ready)
+        assertEquals(R.string.dock_overall_ready, status.headline)
+        assertEquals(StatusTone.Off, status.tone)
+        assertEquals(R.string.dock_undocked, status.display.label)
+        assertEquals(R.string.dock_standby, status.forwarding.label)
+    }
+
+    @Test
+    fun forwardingNamesTheController() {
+        val status = status(ready.copy(docked = true, enabled = true))
+        assertEquals(R.string.dock_overall_playing, status.headline)
+        assertEquals(StatusTone.Good, status.tone)
+        assertEquals(R.string.dock_on, status.forwarding.label)
+        assertEquals("8BitDo Pro 2", status.controller.detailText)
+    }
+
+    @Test
+    fun retroidControlsChoiceShowsForwardingOff() {
+        val undocked = status(ready.copy(dockController = DockController.BuiltIn))
+        assertEquals(R.string.dock_summary_ready_retroid, undocked.summary)
+        assertEquals(R.string.dock_off, undocked.forwarding.label)
+        val docked = status(ready.copy(docked = true, dockController = DockController.BuiltIn))
+        assertEquals(R.string.dock_overall_retroid_controls, docked.headline)
+    }
+
+    @Test
+    fun theSwitchForThisDockDecidesForwarding() {
+        val switched = ready.copy(docked = true, inDockSession = true, sessionChoice = DockController.BuiltIn)
+        assertEquals(R.string.dock_off, status(switched).forwarding.label)
+    }
+
+    @Test
+    fun missingControllersAreNamed() {
+        val noPad = status(ready.copy(externalDevice = null))
+        assertEquals(R.string.dock_overall_no_controller, noPad.headline)
+        assertEquals(R.string.dock_no_external_controller_detected, noPad.controller.label)
+        val noBuiltIn = status(ready.copy(localDevice = null))
+        assertEquals(R.string.dock_overall_retroid_not_found, noBuiltIn.headline)
+        assertEquals(StatusTone.Bad, noBuiltIn.tone)
+    }
+
+    @Test
+    fun playersTwoToFourWithoutControllerOneSaySo() {
+        val status =
+            status(ready.copy(docked = true, enabled = true, externalDevice = null, playersTwoToFourOnly = true))
+        assertEquals(R.string.dock_overall_players_two_to_four, status.headline)
+    }
+
+    @Test
+    fun offAndBrokenStatesComeFirst() {
+        val off = status(ready.copy(docked = true, enabled = true), master = false)
+        assertEquals(R.string.dock_overall_off, off.headline)
+        assertEquals(R.string.dock_off, off.forwarding.label)
+        assertEquals(
+            R.string.mirror_this_build_s_forwarding_daemon,
+            status(ready.copy(docked = true, daemonIncompatible = true)).summary,
+        )
+        assertEquals(R.string.dock_overall_checking, status(MirrorUiState()).headline)
+    }
+}

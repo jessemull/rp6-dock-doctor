@@ -111,7 +111,7 @@ fun SetupWizardScreen(
                 stringResource(R.string.setup_wizard_welcome)
             },
             stringResource(R.string.settings_notifications),
-            stringResource(R.string.dock_when_docked_play_with),
+            stringResource(R.string.dock_use_retroid_controls_when_docked),
             stringResource(R.string.app_rail_controllers),
             stringResource(R.string.setup_wizard_you_are_set),
         )
@@ -258,7 +258,6 @@ fun SetupWizardScreen(
 
     if (confirmLeave) {
         WizardLeaveConfirmDialog(
-            leaveLabel = leaveLabel,
             onStay = { confirmLeave = false },
             onLeave = {
                 confirmLeave = false
@@ -270,7 +269,6 @@ fun SetupWizardScreen(
 
 @Composable
 private fun WizardLeaveConfirmDialog(
-    leaveLabel: String,
     onStay: () -> Unit,
     onLeave: () -> Unit,
 ) {
@@ -302,12 +300,16 @@ private fun WizardLeaveConfirmDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
             ) {
-                // Same order as the wizard footer: leave action, then continue.
-                SettingsButton(leaveLabel, MaterialTheme.colorScheme.surface, onClick = onLeave)
+                // The confirming action goes on the right, as in every confirmation dialog.
                 SettingsButton(
                     stringResource(R.string.setup_wizard_stay),
-                    MaterialTheme.colorScheme.primaryContainer,
+                    MaterialTheme.colorScheme.surface,
                     onClick = onStay,
+                )
+                SettingsButton(
+                    stringResource(R.string.setup_wizard_leave),
+                    MaterialTheme.colorScheme.primaryContainer,
+                    onClick = onLeave,
                 )
             }
         }
@@ -510,30 +512,15 @@ private fun PlayWithStep(
         lineHeight = 21.sp,
     )
     Spacer(Modifier.height(16.dp))
-    ActionRow(
-        title = stringResource(R.string.dock_when_docked_play_with),
-        description =
-            stringResource(
-                if (dockController == DockController.External) {
-                    R.string.dock_play_with_external_description
-                } else {
-                    R.string.dock_play_with_built_in_description
-                },
-            ),
-    ) {
-        RowAction(
-            stringResource(R.string.mode_tv_pad),
-            onClick = { onDockController(DockController.External) },
-            enabled = !busy,
-            selected = dockController == DockController.External,
-        )
-        RowAction(
-            stringResource(R.string.mode_handheld),
-            onClick = { onDockController(DockController.BuiltIn) },
-            enabled = !busy,
-            selected = dockController == DockController.BuiltIn,
-        )
-    }
+    SettingRow(
+        title = stringResource(R.string.dock_use_retroid_controls_when_docked),
+        description = stringResource(R.string.dock_use_retroid_controls_when_docked_description),
+        checked = dockController == DockController.BuiltIn,
+        enabled = !busy,
+        onCheckedChange = { useRetroid ->
+            onDockController(if (useRetroid) DockController.BuiltIn else DockController.External)
+        },
+    )
     Spacer(Modifier.height(12.dp))
     Text(
         stringResource(R.string.setup_wizard_or_tap_next_to_leave),
