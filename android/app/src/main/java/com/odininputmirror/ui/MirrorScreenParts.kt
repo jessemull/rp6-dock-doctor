@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
@@ -75,6 +76,39 @@ internal fun statusToneColor(tone: StatusTone): Color =
         StatusTone.Bad -> MaterialTheme.dockColors.statusBad
         StatusTone.Off -> MaterialTheme.dockColors.statusOff
     }
+
+@Composable
+internal fun StatusBadge(
+    label: String,
+    tone: StatusTone,
+    modifier: Modifier = Modifier,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+) {
+    val (toneColor, toneSoft) =
+        when (tone) {
+            StatusTone.Good -> MaterialTheme.dockColors.statusGood to MaterialTheme.dockColors.statusGoodSoft
+            StatusTone.Busy -> MaterialTheme.dockColors.statusBusy to MaterialTheme.dockColors.statusBusySoft
+            StatusTone.Wait -> MaterialTheme.dockColors.statusWait to MaterialTheme.dockColors.statusWaitSoft
+            StatusTone.Bad -> MaterialTheme.dockColors.statusBad to MaterialTheme.dockColors.statusBadSoft
+            StatusTone.Off -> MaterialTheme.dockColors.statusOff to MaterialTheme.dockColors.statusOffSoft
+        }
+    Text(
+        label,
+        color = toneColor,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 11.sp,
+        maxLines = 1,
+        softWrap = false,
+        overflow = overflow,
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(toneSoft.copy(alpha = 0.55f))
+                .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
 
 @Composable
 internal fun SettingRow(
@@ -185,13 +219,14 @@ internal fun RowAction(
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(10.dp)
     val canClick = enabled && !loading
-    val accented = accent || selected == true
-    val bg =
+    val accented = (accent || selected == true) && canClick && !danger
+    val bg = MaterialTheme.colorScheme.surfaceVariant
+    val borderColor =
         when {
-            !canClick && !loading -> MaterialTheme.colorScheme.surfaceVariant
-            danger -> MaterialTheme.colorScheme.errorContainer
-            accented -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surfaceVariant
+            focused -> MaterialTheme.dockColors.focus
+            accented -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_BORDER_ALPHA)
+            danger && canClick -> MaterialTheme.dockColors.statusBad.copy(alpha = BUTTON_BORDER_ALPHA)
+            else -> MaterialTheme.colorScheme.outline
         }
     val action =
         if (selected != null) {
@@ -218,11 +253,8 @@ internal fun RowAction(
                 .heightIn(min = 40.dp)
                 .clip(shape)
                 .background(if (focused) MaterialTheme.dockColors.focusBg else bg)
-                .border(
-                    width = if (focused) 2.dp else 1.dp,
-                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
-                    shape = shape,
-                ).then(action)
+                .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
+                .then(action)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -233,7 +265,8 @@ internal fun RowAction(
                 when {
                     loading -> Color.Transparent
                     !enabled -> MaterialTheme.dockColors.textMuted
-                    danger -> MaterialTheme.colorScheme.error
+                    danger -> MaterialTheme.dockColors.statusBad.copy(alpha = BUTTON_TEXT_ALPHA)
+                    accented -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_TEXT_ALPHA)
                     else -> MaterialTheme.colorScheme.onSurface
                 },
             fontSize = 13.sp,
@@ -249,6 +282,10 @@ internal fun RowAction(
     }
 }
 
+// Accent and danger buttons are outlines; these mute the neon slightly against the dark surface.
+private const val BUTTON_BORDER_ALPHA = 0.8f
+private const val BUTTON_TEXT_ALPHA = 0.8f
+
 @Composable
 internal fun SettingsButton(
     text: String,
@@ -259,20 +296,39 @@ internal fun SettingsButton(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(10.dp)
+    // Callers pass a role colour: primaryContainer is the main action, errorContainer a destructive one.
+    val primary = background == MaterialTheme.colorScheme.primaryContainer
+    val danger = background == MaterialTheme.colorScheme.errorContainer
+    val fill =
+        when {
+            focused -> MaterialTheme.dockColors.focusBg
+            primary || danger -> MaterialTheme.colorScheme.surfaceVariant
+            else -> background
+        }
+    val borderColor =
+        when {
+            focused -> MaterialTheme.dockColors.focus
+            primary -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_BORDER_ALPHA)
+            danger -> MaterialTheme.dockColors.statusBad.copy(alpha = BUTTON_BORDER_ALPHA)
+            else -> MaterialTheme.colorScheme.outline
+        }
+    val textColor =
+        when {
+            primary -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_TEXT_ALPHA)
+            danger -> MaterialTheme.dockColors.statusBad.copy(alpha = BUTTON_TEXT_ALPHA)
+            else -> MaterialTheme.colorScheme.onSurface
+        }
     Box(
         modifier =
             modifier
                 .heightIn(min = 44.dp)
                 .clip(shape)
-                .background(if (focused) MaterialTheme.dockColors.focusBg else background)
-                .border(
-                    width = if (focused) 2.dp else 1.dp,
-                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
-                    shape = shape,
-                ).clickable(interactionSource = interaction, indication = null) { onClick() }
+                .background(fill)
+                .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
+                .clickable(interactionSource = interaction, indication = null) { onClick() }
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = textColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }

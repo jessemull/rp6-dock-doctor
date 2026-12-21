@@ -196,7 +196,7 @@ class SettingsViewModelTest {
             assertFalse(vm.state.value.dockPad.masterEnabled)
             assertNull(vm.state.value.undoReport)
             assertEquals(1, wakes.get())
-            assertEquals("RP6 Dock Doctor is off. Everything it changed is back.", vm.state.value.result)
+            assertNull(vm.state.value.result)
         }
 
     @Test
