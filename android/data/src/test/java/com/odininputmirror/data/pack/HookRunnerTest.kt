@@ -2,7 +2,6 @@ package com.odininputmirror.data.pack
 
 import com.odininputmirror.data.fixtures.RecordingShell
 import com.odininputmirror.domain.pack.DevicePack
-import com.odininputmirror.domain.pack.EmulatorPack
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.HookActionCatalog
 import com.odininputmirror.domain.pack.SystemExtraPack
@@ -74,30 +73,55 @@ class HookRunnerTest {
     }
 
     @Test
-    fun aChosenAppIsReopenedRightAfterItIsClosed() {
-        val enabled = setOf("com.retroarch")
-        runner.runDockStart(devicePack(), listOf(RETROARCH), enabled, emptySet(), false, true, enabled)
-        runner.runDockEnd(devicePack(), listOf(RETROARCH), enabled, realUndock = true, relaunchPackages = enabled)
+    fun theAppOnScreenIsReopenedRightAfterItIsClosed() {
+        shell.readResult = { ON_SCREEN_RETROARCH }
+        val enabled = setOf(RETROARCH)
+        runner.runDockStart(devicePack(), listOf(RETROARCH), enabled, emptySet(), false, realDock = true)
+        runner.runDockEnd(devicePack(), listOf(RETROARCH), enabled, realUndock = true)
 
-        val forRetroarch = shell.executed.filter { it.contains("com.retroarch") }
+        val forRetroarch = shell.executed.filter { it.contains(RETROARCH) }
         assertEquals(4, forRetroarch.size)
         assertTrue(forRetroarch[0].contains("force-stop") && forRetroarch[1].contains("monkey"))
         assertTrue(forRetroarch[2].contains("force-stop") && forRetroarch[3].contains("monkey"))
     }
 
     @Test
-    fun reopeningNeedsAutoCloseOnForThatApp() {
-        val relaunch = setOf("com.retroarch")
-        runner.runDockStart(devicePack(), listOf(RETROARCH), emptySet(), emptySet(), false, true, relaunch)
-        runner.runDockEnd(devicePack(), listOf(RETROARCH), emptySet(), realUndock = true, relaunchPackages = relaunch)
-        assertTrue(shell.executed.none { it.contains("com.retroarch") })
+    fun anAppInTheBackgroundIsClosedButNotReopened() {
+        shell.readResult = { ON_SCREEN_RETROARCH }
+        val enabled = setOf(RETROARCH, "org.ppsspp.ppsspp")
+        runner.runDockStart(devicePack(), listOf(RETROARCH, "org.ppsspp.ppsspp"), enabled, emptySet(), false, true)
+
+        val forPpsspp = shell.executed.filter { it.contains("org.ppsspp.ppsspp") }
+        assertEquals(1, forPpsspp.size)
+        assertTrue(forPpsspp.single().contains("force-stop"))
     }
 
     @Test
-    fun turningOffNeverReopensAnApp() {
-        val enabled = setOf("com.retroarch")
-        runner.runDockEnd(devicePack(), listOf(RETROARCH), enabled, realUndock = false, relaunchPackages = enabled)
+    fun anUnreadableScreenOnlyCloses() {
+        runner.runDockStart(devicePack(), listOf(RETROARCH), setOf(RETROARCH), emptySet(), false, realDock = true)
         assertTrue(shell.executed.none { it.contains("monkey") })
+        assertEquals(1, shell.executed.count { it.contains("force-stop") })
+    }
+
+    @Test
+    fun anAppNotAddedIsNeverTouched() {
+        shell.readResult = { ON_SCREEN_RETROARCH }
+        runner.runDockStart(devicePack(), listOf(RETROARCH), emptySet(), emptySet(), false, realDock = true)
+        runner.runDockEnd(devicePack(), listOf(RETROARCH), emptySet(), realUndock = true)
+        assertTrue(shell.executed.none { it.contains(RETROARCH) })
+    }
+
+    @Test
+    fun anAddedAppNoLongerOfferedIsNeverTouched() {
+        runner.runDockStart(devicePack(), emptyList(), setOf(RETROARCH), emptySet(), false, realDock = true)
+        assertTrue(shell.executed.none { it.contains(RETROARCH) })
+    }
+
+    @Test
+    fun turningOffNeverClosesOrReopensAnApp() {
+        shell.readResult = { ON_SCREEN_RETROARCH }
+        runner.runDockEnd(devicePack(), listOf(RETROARCH), setOf(RETROARCH), realUndock = false)
+        assertTrue(shell.executed.none { it.contains(RETROARCH) })
     }
 
     @Test
@@ -129,24 +153,6 @@ class HookRunnerTest {
             )
         runner.runDockStart(device, emptyList(), setOf("com.retroarch"), emptySet(), false, realDock = true)
         assertTrue(HookEventLog.snapshot().any { it.contains("FAIL forceStop com.retroarch") })
-    }
-
-    @Test
-    fun emulatorForceStopIsSkippedWhenItsPackageIsNotEnabled() {
-        val emulator =
-            EmulatorPack(
-                id = "ra",
-                displayName = "RetroArch",
-                packageName = "com.retroarch",
-                platforms = "Multi-system",
-                restartOnDock = true,
-                restartOnUndock = true,
-                dockHooks = listOf(HookAction("forceStop", packageName = "@package")),
-                undockHooks = listOf(HookAction("forceStop", packageName = "@package")),
-            )
-        runner.runDockStart(devicePack(), listOf(emulator), emptySet(), emptySet(), false, realDock = true)
-        runner.runDockEnd(devicePack(), listOf(emulator), emptySet(), realUndock = true)
-        assertTrue(shell.executed.none { it.contains("force-stop") })
     }
 
     @Test
@@ -244,17 +250,9 @@ class HookRunnerTest {
     )
 
     private companion object {
-        val RETROARCH =
-            EmulatorPack(
-                id = "ra",
-                displayName = "RetroArch",
-                packageName = "com.retroarch",
-                platforms = "Multi-system",
-                restartOnDock = true,
-                restartOnUndock = true,
-                dockHooks = listOf(HookAction("forceStop", packageName = "@package")),
-                undockHooks = listOf(HookAction("forceStop", packageName = "@package")),
-            )
+        const val RETROARCH = "com.retroarch"
+        const val ON_SCREEN_RETROARCH =
+            "  ResumedActivity: ActivityRecord{e4ec43f u0 com.retroarch/.MainMenuActivity t597}"
         val TAKEOVER =
             SystemExtraPack(
                 id = "takeover",

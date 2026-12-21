@@ -46,18 +46,6 @@ data class DevicePack(
     val undockHooks: List<HookAction>,
 )
 
-data class EmulatorPack(
-    val id: String,
-    val displayName: String,
-    val packageName: String,
-    /** Systems this app emulates, shown under the name (e.g. "PlayStation"). */
-    val platforms: String,
-    val restartOnDock: Boolean,
-    val restartOnUndock: Boolean,
-    val dockHooks: List<HookAction>,
-    val undockHooks: List<HookAction>,
-)
-
 data class HookActionCatalog(
     val version: Int,
     val allowedTypes: Set<String>,

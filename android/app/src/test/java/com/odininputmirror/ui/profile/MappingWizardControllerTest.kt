@@ -515,7 +515,7 @@ class MappingWizardControllerTest {
 
         override fun setHookPackageNames(packages: List<String>) = Unit
 
-        override fun setRelaunchPackageNames(packages: List<String>) = Unit
+        override fun setAutoCloseAppNames(packages: List<String>) = Unit
 
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
 

@@ -15,4 +15,3 @@ validate() {
 
 validate action-catalog.schema.json "$packs/hooks/actions.json"
 validate device-pack.schema.json "$packs/devices/*.json"
-validate emulator-pack.schema.json "$packs/emulators/*.json"

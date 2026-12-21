@@ -46,8 +46,8 @@ data class MirrorSettings(
     val padPriorityIds: List<String> = emptyList(),
     // Packages DockPadHookOrchestrator allows HookRunner to force-stop or launch.
     val hookPackageNames: List<String> = emptyList(),
-    // Of hookPackageNames: apps Auto-Close opens again after closing them.
-    val relaunchPackageNames: List<String> = emptyList(),
+    // The apps listed on Auto-Close; hookPackageNames holds the ones switched on.
+    val autoCloseAppNames: List<String> = emptyList(),
     val systemExtrasEnabled: Boolean = false,
     val enabledSystemExtraIds: List<String> = emptyList(),
     /** First-run Controllers wizard finished or skipped. */

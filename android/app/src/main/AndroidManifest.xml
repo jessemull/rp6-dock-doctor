@@ -13,16 +13,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
-    <!-- Package visibility for emulator packs under assets/packs/emulators/. -->
     <queries>
-        <package android:name="com.retroarch" />
-        <package android:name="com.retroarch.aarch64" />
-        <package android:name="org.dolphinemu.dolphinemu" />
-        <package android:name="org.ppsspp.ppsspp" />
-        <package android:name="com.github.stenzek.duckstation" />
-        <package android:name="xyz.aethersx2.android" />
-        <package android:name="come.nanodata.armsx2" />
-        <package android:name="com.armsx2" />
         <!-- Auto-Close lists launchable apps; the home screen is excluded so it is never closed. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

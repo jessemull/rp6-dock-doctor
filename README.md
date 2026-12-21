@@ -8,8 +8,8 @@ Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL
 - Quick switch between the built-in and external controller while docked (notification, Quick Settings tile, and Dock tab)
 - Players 1–4 (P1 forwarded to the built-in pad; P2–P4 as stable virtual pads)
 - Rumble is not forwarded to external controllers yet. The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
-- Allowlisted emulator close hooks and optional Retroid system extras
-- Data packs for devices / emulators (device and emulator lists live in JSON packs)
+- Auto-Close: restart any apps you add when you dock or undock, plus optional Retroid system extras
+- Device data packs (permit lists and system extras live in JSON packs)
 
 ## What this is not
 
@@ -25,7 +25,7 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 - Controllers 1–4 slots, with Players 2–4 created as virtual pads by the daemon (`multi_pad.c`). Upstream forwards one pad through a favorite or manual pick.
 - Same-name pads are told apart by their stable IDs.
 - Test Buttons on every controller, with SDL_GameControllerDB profiles and button fixes applied to all four players.
-- Allowlisted emulator restart hooks and Retroid system extras, defined in versioned JSON device and emulator packs.
+- Auto-Close restarts the apps you add on dock and undock. Retroid system extras are defined in versioned JSON device packs.
 - A rail UI with a first-run setup wizard (device check, one play-with question, controllers, Add to Quick Settings), a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
 - Bluetooth recovery: when an assigned pad drops while docked, the app can bounce the adapter, at most three times per boot.
 
@@ -76,7 +76,7 @@ Through Retroid’s `PServerBinder` the app can:
 - Start and stop the native controller-forwarding daemon (`input_mirror`)
 - Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
 - Read `/proc/bus/input/devices` (and other staged reads)
-- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches (`get` / `delete` capture and restore values on undock). Force-stop and launch only reach apps you turned on in Auto-Close: a bundled emulator pack's app, or any other user-installed app with a launcher icon. System apps without a pack, the home screen and this app are never offered. An app is launched again only if you also turned on Reopen After Closing for it
+- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches (`get` / `delete` capture and restore values on undock). Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)
 - Bounce the Bluetooth adapter as described above
 
 The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.
@@ -90,7 +90,7 @@ Nothing else is sent as free-form shell from pack JSON.
 1. Download the APK from [Releases](../../releases).
 2. Install, open once, allow notifications.
 3. Run **RP6 Dock Doctor setup** from Dock (or complete the first-launch wizard): assign Controller 1–4. Assigned Controllers 2–4 are the only extras used. If Controller 1 is empty, the first connected pad that is not reserved for Controllers 2–4 becomes Player 1. Clearing every slot returns to using any connected pad.
-4. Dock + HDMI; assigned pads take their slots. Optionally pick emulators to close on dock and undock on the Auto-Close tab.
+4. Dock + HDMI; assigned pads take their slots. Optionally add apps to restart on dock and undock on the Auto-Close tab.
 
 ## Development
 
