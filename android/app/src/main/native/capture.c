@@ -22,6 +22,7 @@ static void capture_emit(const struct capture *c, const char *line) {
     if (c->log_path == NULL) {
         return;
     }
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     int fd = open(c->log_path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
     if (fd < 0) {
         fprintf(stderr, "capture: cannot open %s: %s\n", c->log_path, strerror(errno));
@@ -31,10 +32,10 @@ static void capture_emit(const struct capture *c, const char *line) {
     if (write(fd, line, len) != (ssize_t)len) {
         fprintf(stderr, "capture: write %s: %s\n", c->log_path, strerror(errno));
     }
-    close(fd);
-    if (chmod(c->log_path, 0644) != 0) {
+    if (fchmod(fd, 0644) != 0) {
         fprintf(stderr, "capture: chmod %s: %s\n", c->log_path, strerror(errno));
     }
+    close(fd);
 }
 
 void capture_begin(struct capture *c, enum capture_want want, long long now_ms) {
