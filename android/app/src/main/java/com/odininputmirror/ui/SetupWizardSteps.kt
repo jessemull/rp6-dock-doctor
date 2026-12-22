@@ -22,6 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -59,6 +62,17 @@ internal fun WelcomeStep(serviceStatus: PrivilegedServiceStatus?) {
     }
 }
 
+/** Names this control for the D-pad, and where Up and Down go from it; null leaves a direction to the default. */
+private fun Modifier.focusLink(
+    self: FocusRequester,
+    up: FocusRequester? = null,
+    down: FocusRequester? = null,
+): Modifier =
+    focusProperties {
+        up?.let { this.up = it }
+        down?.let { this.down = it }
+    }.focusRequester(self)
+
 @Composable
 internal fun OptionsStep(
     notifState: AppNotificationState?,
@@ -66,9 +80,17 @@ internal fun OptionsStep(
     dockController: DockController,
     busy: Boolean,
     onDockController: (DockController) -> Unit,
+    lastRowFocus: FocusRequester,
+    belowFocus: FocusRequester,
 ) {
     val context = LocalContext.current
     var tileAnswer by remember { mutableStateOf<Boolean?>(null) }
+    // The D-pad picks its next control by screen distance, which skips a full-width row that sits
+    // between two right-aligned buttons. These rows are few and in a fixed order, so walk them in it.
+    val notificationFocus = remember { FocusRequester() }
+    val toggleOwnFocus = remember { FocusRequester() }
+    val toggleFocus = if (canAskToAddTile) toggleOwnFocus else lastRowFocus
+    val tileFocus = lastRowFocus
     val (stateLabel, tone) =
         when (notifState) {
             null -> stringResource(R.string.setup_wizard_checking) to StatusTone.Busy
@@ -99,6 +121,7 @@ internal fun OptionsStep(
                     },
                 ),
                 onClick = onNotifications,
+                modifier = Modifier.focusLink(notificationFocus, down = toggleFocus),
             )
         }
         SettingsGroupDivider()
@@ -110,6 +133,12 @@ internal fun OptionsStep(
             onCheckedChange = { useRetroid ->
                 onDockController(if (useRetroid) DockController.BuiltIn else DockController.External)
             },
+            modifier =
+                Modifier.focusLink(
+                    toggleFocus,
+                    up = notificationFocus,
+                    down = if (canAskToAddTile) tileFocus else belowFocus,
+                ),
         )
         if (canAskToAddTile) {
             SettingsGroupDivider()
@@ -123,6 +152,7 @@ internal fun OptionsStep(
                 RowAction(
                     stringResource(R.string.dock_add_tile),
                     onClick = { askToAddTile(context) { tileAnswer = it } },
+                    modifier = Modifier.focusLink(tileFocus, up = toggleFocus, down = belowFocus),
                 )
             }
         }

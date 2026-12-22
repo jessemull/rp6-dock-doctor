@@ -282,6 +282,7 @@ internal fun ActionRow(
 internal fun RowAction(
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     danger: Boolean = false,
     loading: Boolean = false,
@@ -322,7 +323,7 @@ internal fun RowAction(
         }
     Box(
         modifier =
-            Modifier
+            modifier
                 .then(if (compact) Modifier.width(64.dp) else Modifier.widthIn(min = 72.dp))
                 .height(30.dp)
                 .clip(shape)

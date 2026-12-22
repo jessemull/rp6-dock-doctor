@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
@@ -146,6 +147,10 @@ fun SetupWizardScreen(
     val primaryShown = step != 0 || serviceStatus == PrivilegedServiceStatus.Available
     val primaryFocus = remember { FocusRequester() }
     val leaveFocus = remember { FocusRequester() }
+    // The Options step's last row, which the buttons below walk back up to.
+    val lastRowFocus = remember { FocusRequester() }
+    val optionsStep = step == OPTIONS_STEP
+    val buttonsUp = if (optionsStep) Modifier.focusProperties { up = lastRowFocus } else Modifier
     var wizardHasFocus by remember { mutableStateOf(false) }
     val inputModeManager = LocalInputModeManager.current
     val seedFocus: () -> Unit = {
@@ -222,6 +227,8 @@ fun SetupWizardScreen(
                             dockController = mirror.dockController,
                             busy = mirror.busy,
                             onDockController = onDockController,
+                            lastRowFocus = lastRowFocus,
+                            belowFocus = primaryFocus,
                         )
                 }
                 Spacer(Modifier.height(20.dp))
@@ -237,7 +244,7 @@ fun SetupWizardScreen(
                 leaveLabel,
                 MaterialTheme.colorScheme.surface,
                 onClick = requestLeave,
-                modifier = Modifier.focusRequester(leaveFocus),
+                modifier = buttonsUp.focusRequester(leaveFocus),
             )
             Spacer(Modifier.weight(1f))
             if (step > 0) {
@@ -245,6 +252,7 @@ fun SetupWizardScreen(
                     stringResource(R.string.help_back),
                     MaterialTheme.colorScheme.surface,
                     onClick = { step-- },
+                    modifier = buttonsUp,
                 )
             }
             when (step) {
@@ -278,7 +286,7 @@ fun SetupWizardScreen(
                         onClick = {
                             step++
                         },
-                        modifier = Modifier.focusRequester(primaryFocus),
+                        modifier = buttonsUp.focusRequester(primaryFocus),
                     )
             }
         }
@@ -295,6 +303,7 @@ fun SetupWizardScreen(
     }
 }
 
+private const val OPTIONS_STEP = 1
 private const val GESTURES_STEP = 2
 private const val FOCUS_SEED_TRIES = 8
 private const val FOCUS_SEED_DELAY_MS = 40L
