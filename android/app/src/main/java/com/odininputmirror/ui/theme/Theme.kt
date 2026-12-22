@@ -34,16 +34,16 @@ private object Palette {
     val accentSoft = Color(0xFF1C1E36)
     val danger = Color(0xFFFF6B73)
     val dangerSoft = Color(0xFF3A1518)
-    val statusGood = Color(0xFF39FF14) // acid lime
-    val statusGoodSoft = Color(0xFF0C2410)
+    val statusGood = Color(0xFF4CB782)
+    val statusGoodSoft = Color(0xFF0F2419)
     val statusBusy = accent
     val statusBusySoft = accentSoft
-    val statusWait = Color(0xFFFFC857) // brass amber
-    val statusWaitSoft = Color(0xFF2A1E08)
-    val statusBad = Color(0xFFFF2A6D) // hot magenta-red
-    val statusBadSoft = Color(0xFF2A0A14)
-    val statusOff = Color(0xFF7A8499) // steel
-    val statusOffSoft = Color(0xFF161A22)
+    val statusWait = Color(0xFFE2B340)
+    val statusWaitSoft = Color(0xFF2A2210)
+    val statusBad = Color(0xFFE5484D)
+    val statusBadSoft = Color(0xFF2A1213)
+    val statusOff = Color(0xFF8A8F98)
+    val statusOffSoft = Color(0xFF18191A)
     val focus = Color(0xFF828FFF)
     val focusBg = Color(0xFF18191A)
     val scrim = Color(0xCC020304)
@@ -52,7 +52,7 @@ private object Palette {
 }
 
 /**
- * Roles Material 3 has no slot for. Status colours are neon stoplights for Dock status: pair them
+ * Roles Material 3 has no slot for. Status colours are muted stoplights for Dock status: pair them
  * with text, never colour alone.
  */
 @Immutable

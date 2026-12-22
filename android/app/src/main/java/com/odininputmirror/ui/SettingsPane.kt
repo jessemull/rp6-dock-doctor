@@ -162,7 +162,6 @@ internal fun SettingsPane(
                     helpAction = "share"
                     settingsViewModel.prepareShare { uri -> shareSettingsReport(context, uri) }
                 },
-                accent = true,
                 enabled = !state.working,
                 loading = state.working && helpAction == "share",
             )

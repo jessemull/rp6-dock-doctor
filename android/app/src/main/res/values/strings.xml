@@ -84,7 +84,7 @@
     <string name="dock_enable_rp6_dock_doctor">Enable RP6 Dock Doctor</string>
     <string name="dock_toggle_rp6_dock_doctor_on">Toggle RP6 Dock Doctor on and off.</string>
     <string name="dock_use_retroid_controls_when_docked">Use Retroid\'s Controls When Docked</string>
-    <string name="dock_use_retroid_controls_when_docked_description">Play on the TV with the Retroid\'s own buttons and sticks instead of your controller.</string>
+    <string name="dock_use_retroid_controls_when_docked_description">Play on the TV with the Retroid\'s own buttons.</string>
     <string name="gestures_shortcuts_on_the_forwarded_controller">Button shortcuts on your external controller while docked.</string>
     <string name="gestures_home_as_back">Home As Back</string>
     <string name="gestures_external_home_is_used_as">Press Home on your external controller to go back.</string>

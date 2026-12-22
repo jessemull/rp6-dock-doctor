@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -192,7 +191,7 @@ private val StatusColumn = 130.dp
 
 @Composable
 internal fun DockStatusTable(status: DockStatus) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(6.dp)
     Column(
         modifier =
             Modifier
@@ -201,24 +200,23 @@ internal fun DockStatusTable(status: DockStatus) {
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline, shape),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(status.tone, 10.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     stringResource(status.headline),
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 20.sp,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp,
                 )
             }
-            Spacer(Modifier.height(4.dp))
             Text(
                 stringResource(status.summary),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
-                lineHeight = 17.sp,
+                lineHeight = 16.sp,
                 modifier = Modifier.padding(start = 20.dp),
             )
         }
@@ -285,7 +283,7 @@ private fun StatusValue(
             stringResource(row.label),
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
         )
     }
 }

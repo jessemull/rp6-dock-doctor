@@ -180,7 +180,6 @@ fun ControllersScreen(
             ) {
                 RowAction(
                     label = stringResource(R.string.controllers_bluetooth),
-                    accent = true,
                     onClick = {
                         runCatching {
                             context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))

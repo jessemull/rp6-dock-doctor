@@ -50,8 +50,10 @@ import com.odininputmirror.ui.theme.dockColors
 internal fun SectionHeader(
     title: String,
     description: String? = null,
+    // True for every section after the first, so a new section sits apart from the panel above it.
+    spaced: Boolean = false,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = if (spaced) 14.dp else 0.dp)) {
         Text(
             title,
             color = MaterialTheme.colorScheme.onSurface,
@@ -212,16 +214,21 @@ internal fun ActionRow(
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit,
 ) {
+    val grouped = LocalInSettingsGroup.current
     val shape = RoundedCornerShape(6.dp)
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
+    val chrome =
+        if (grouped) {
+            Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp)
+        } else {
+            Modifier
                 .heightIn(min = 74.dp)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        }
+    Row(
+        modifier = modifier.fillMaxWidth().then(chrome),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -229,7 +236,7 @@ internal fun ActionRow(
             Text(
                 title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 lineHeight = 18.sp,
             )
@@ -250,7 +257,6 @@ internal fun RowAction(
     onClick: () -> Unit,
     enabled: Boolean = true,
     danger: Boolean = false,
-    accent: Boolean = false,
     loading: Boolean = false,
     // Non-null makes this one option of a choice: selected options are drawn as accent.
     selected: Boolean? = null,
@@ -259,9 +265,10 @@ internal fun RowAction(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(10.dp)
+    val grouped = LocalInSettingsGroup.current
+    val shape = RoundedCornerShape(if (grouped) 6.dp else 10.dp)
     val canClick = enabled && !loading
-    val accented = (accent || selected == true) && canClick && !danger
+    val accented = selected == true && canClick && !danger
     val bg = MaterialTheme.colorScheme.surfaceVariant
     val borderColor =
         when {
@@ -292,12 +299,16 @@ internal fun RowAction(
         modifier =
             Modifier
                 .then(if (compact) Modifier.width(64.dp) else Modifier.widthIn(min = 72.dp))
-                .heightIn(min = if (compact) 30.dp else 40.dp)
-                .clip(shape)
+                .then(
+                    if (grouped) Modifier.height(30.dp) else Modifier.heightIn(min = if (compact) 30.dp else 40.dp),
+                ).clip(shape)
                 .background(if (focused) MaterialTheme.dockColors.focusBg else bg)
                 .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
                 .then(action)
-                .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = if (compact) 4.dp else 8.dp),
+                .padding(
+                    horizontal = if (compact || grouped) 12.dp else 14.dp,
+                    vertical = if (compact || grouped) 4.dp else 8.dp,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         // Keep label in composition (invisible) so width stays stable while the spinner shows.
@@ -312,7 +323,7 @@ internal fun RowAction(
                     else -> MaterialTheme.colorScheme.onSurface
                 },
             fontSize = if (compact) 12.sp else 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
         )
         if (loading) {
             CircularProgressIndicator(

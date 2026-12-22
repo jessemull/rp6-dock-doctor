@@ -71,7 +71,6 @@ internal fun EmulatorsPane(
                 stringResource(R.string.emulators_add),
                 onClick = { picking = true },
                 enabled = enabled && available.isNotEmpty(),
-                accent = true,
             )
         }
         dockPad.autoCloseAppNames.sortedBy { (labels[it] ?: it).lowercase() }.forEach { pkg ->
@@ -196,7 +195,6 @@ private fun AppPicker(
                         RowAction(
                             stringResource(if (isAdded) R.string.emulators_undo else R.string.emulators_add),
                             onClick = { if (isAdded) onUndo(app.packageName) else onAdd(app.packageName) },
-                            accent = !isAdded,
                             danger = isAdded,
                             compact = true,
                         )
