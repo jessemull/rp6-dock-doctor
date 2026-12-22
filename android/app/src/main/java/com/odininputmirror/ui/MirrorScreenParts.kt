@@ -280,7 +280,7 @@ internal fun RowAction(
     enabled: Boolean = true,
     danger: Boolean = false,
     loading: Boolean = false,
-    // Non-null makes this one option of a choice: selected options are drawn as accent.
+    // Non-null makes this one option of a choice: selected options get a light outline.
     selected: Boolean? = null,
     // Shorter and one fixed width, for dense lists where buttons swap labels.
     compact: Boolean = false,
@@ -294,7 +294,7 @@ internal fun RowAction(
     val borderColor =
         when {
             focused -> MaterialTheme.dockColors.focus
-            accented -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_BORDER_ALPHA)
+            accented -> MaterialTheme.dockColors.highlight.copy(alpha = BUTTON_BORDER_ALPHA)
             else -> MaterialTheme.colorScheme.outline
         }
     val action =
@@ -335,7 +335,6 @@ internal fun RowAction(
                     loading -> Color.Transparent
                     !enabled -> MaterialTheme.dockColors.textMuted
                     danger -> MaterialTheme.dockColors.dangerLabel
-                    accented -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_TEXT_ALPHA)
                     else -> MaterialTheme.colorScheme.onSurface
                 },
             fontSize = 13.sp,
@@ -345,7 +344,7 @@ internal fun RowAction(
         if (loading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 strokeWidth = 2.dp,
             )
         }
@@ -363,7 +362,6 @@ private val CenteredLabel =
 
 // Accent and danger buttons are outlines; these mute the neon slightly against the dark surface.
 private const val BUTTON_BORDER_ALPHA = 0.8f
-private const val BUTTON_TEXT_ALPHA = 0.8f
 
 @Composable
 internal fun SettingsButton(

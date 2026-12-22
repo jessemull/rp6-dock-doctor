@@ -141,7 +141,7 @@ internal fun NumberValueRow(
     val shape = RoundedCornerShape(6.dp)
     val idleBackground = if (grouped) Color.Transparent else MaterialTheme.colorScheme.surface
     val idleBorder = if (grouped) Color.Transparent else MaterialTheme.colorScheme.outline
-    val borderColor = if (fieldFocused) MaterialTheme.colorScheme.primary else MaterialTheme.dockColors.borderStrong
+    val borderColor = if (fieldFocused) MaterialTheme.dockColors.focus else MaterialTheme.dockColors.borderStrong
     val padH = with(density) { 8.dp.roundToPx() }
     val radius = with(density) { 6.dp.toPx() }
     val fieldText = MaterialTheme.colorScheme.onSurface.toArgb()

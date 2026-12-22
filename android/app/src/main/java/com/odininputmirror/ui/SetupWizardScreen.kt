@@ -359,8 +359,8 @@ private fun WizardProgressDots(
                         .clip(CircleShape)
                         .background(
                             when {
-                                active -> MaterialTheme.colorScheme.primary
-                                done -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                active -> MaterialTheme.dockColors.highlight
+                                done -> MaterialTheme.dockColors.highlight.copy(alpha = 0.45f)
                                 else -> MaterialTheme.colorScheme.outline
                             },
                         ),

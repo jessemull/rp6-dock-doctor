@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -31,8 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,14 +59,23 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.ui.theme.dockColors
+import kotlinx.coroutines.delay
 
 /** Where D-pad focus should land after a reorder recomposes the slot list. */
 private enum class SlotFocusTarget { Select, Up, Down }
@@ -183,9 +194,10 @@ fun ControllersScreen(
                         R.string.controllers_you_pressed_it_is_not,
                         state.padLabels[pressedUnassigned.stableId] ?: pressedUnassigned.name,
                     ),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.dockColors.highlight,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
+                    lineHeight = 16.sp,
                 )
             }
             SettingsGroup {
@@ -298,6 +310,15 @@ private fun ControllerSlotCard(
     val upFocus = remember { FocusRequester() }
     val downFocus = remember { FocusRequester() }
     var menuOpen by remember { mutableStateOf(false) }
+    var refocusSelect by remember { mutableStateOf(false) }
+    // After the popup has left composition; asking while it is still attached loses focus to the rail.
+    LaunchedEffect(refocusSelect) {
+        if (refocusSelect) {
+            withFrameNanos { }
+            runCatching { selectFocus.requestFocus() }
+            refocusSelect = false
+        }
+    }
     var selectWidthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
 
@@ -338,7 +359,7 @@ private fun ControllerSlotCard(
                     color =
                         when {
                             rowChromeFocused -> MaterialTheme.dockColors.focus
-                            pressed -> MaterialTheme.colorScheme.primary
+                            pressed -> MaterialTheme.dockColors.highlight
                             else -> Color.Transparent
                         },
                     shape = shape,
@@ -357,7 +378,7 @@ private fun ControllerSlotCard(
                 if (pressed) {
                     Text(
                         text = stringResource(R.string.controllers_you_pressed_this_controller),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.dockColors.highlight,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         lineHeight = 18.sp,
@@ -377,6 +398,14 @@ private fun ControllerSlotCard(
             )
         }
         val controls: @Composable (Modifier) -> Unit = { selectModifier ->
+            if (onTestButtons != null && !empty) {
+                RowAction(
+                    label = stringResource(R.string.controllers_test_buttons),
+                    onClick = onTestButtons,
+                    enabled = row.connected && !busy,
+                    compact = true,
+                )
+            }
             Box(modifier = selectModifier) {
                 val selectShape = RoundedCornerShape(6.dp)
                 Row(
@@ -437,75 +466,76 @@ private fun ControllerSlotCard(
                         contentDescription = stringResource(R.string.controllers_open_pad_list),
                         tint =
                             if (canOpenSelect) {
-                                if (selectFocused) {
-                                    MaterialTheme.dockColors.focus
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
                                 MaterialTheme.dockColors.textMuted
                             },
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                DropdownMenu(
-                    expanded = menuOpen && canOpenSelect && !busy,
-                    onDismissRequest = { menuOpen = false },
-                    modifier =
-                        Modifier
-                            .then(
-                                if (selectWidthPx > 0) {
-                                    Modifier.width(with(density) { selectWidthPx.toDp() })
-                                } else {
-                                    Modifier
-                                },
-                            ).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)),
-                ) {
-                    DropdownMenuItem(
-                        text = {
+                if (menuOpen && canOpenSelect && !busy) {
+                    val close = {
+                        menuOpen = false
+                        refocusSelect = true
+                    }
+                    ControllerMenu(
+                        width = with(density) { selectWidthPx.toDp() },
+                        onDismiss = close,
+                    ) {
+                        ControllerMenuItem(
+                            enabled = !empty,
+                            focusFirst = empty || choices.none { it.isFavorite(row.stableId) } && !away,
+                            onClick = {
+                                close()
+                                onSelectDevice(null)
+                            },
+                        ) {
                             Text(
                                 stringResource(R.string.controllers_none),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color =
+                                    if (empty) {
+                                        MaterialTheme.dockColors.textMuted
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                 fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                lineHeight = 16.sp,
                             )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onSelectDevice(null)
-                        },
-                        enabled = !busy && !empty,
-                    )
-                    if (away) {
-                        DropdownMenuItem(
-                            text = {
+                        }
+                        Box(
+                            Modifier
+                                .padding(vertical = 4.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(MaterialTheme.colorScheme.outline),
+                        )
+                        if (away) {
+                            ControllerMenuItem(focusFirst = true, onClick = close) {
                                 ControllerMenuLabel(
                                     name = row.displayName,
                                     selected = true,
                                     presence = Presence.Away,
                                 )
-                            },
-                            onClick = { menuOpen = false },
-                            enabled = !busy,
-                        )
-                    }
-                    choices.forEach { device ->
-                        val selected = device.isFavorite(row.stableId)
-                        DropdownMenuItem(
-                            text = {
+                            }
+                        }
+                        choices.forEach { device ->
+                            val selected = device.isFavorite(row.stableId)
+                            ControllerMenuItem(
+                                focusFirst = selected,
+                                onClick = {
+                                    close()
+                                    if (!selected) onSelectDevice(device)
+                                },
+                            ) {
                                 ControllerMenuLabel(
                                     name = padLabels[device.stableId] ?: device.name,
                                     selected = selected,
                                     presence = Presence.Connected,
                                     pressed = device.isFavorite(pressedId),
                                 )
-                            },
-                            onClick = {
-                                menuOpen = false
-                                if (!selected) onSelectDevice(device)
-                            },
-                            enabled = !busy,
-                        )
+                            }
+                        }
                     }
                 }
             }
@@ -527,10 +557,10 @@ private fun ControllerSlotCard(
         Column {
             if (wide) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) { header() }
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) { header() }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) { controls(Modifier.width(SlotSelectWidth)) }
                 }
             } else {
@@ -542,36 +572,99 @@ private fun ControllerSlotCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) { controls(Modifier.weight(1f)) }
             }
-            if (!empty && onTestButtons != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val hint =
-                        if (row.connected) {
-                            R.string.controllers_test_buttons_hint
-                        } else {
-                            R.string.controllers_test_buttons_off
-                        }
-                    Text(
-                        stringResource(hint),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    RowAction(
-                        label = stringResource(R.string.controllers_test_buttons),
-                        onClick = onTestButtons,
-                        enabled = row.connected && !busy,
-                    )
-                }
-            }
         }
     }
 }
 
 // Below this width the select drops under the title instead of sitting beside it.
 private val WideSlotRow = 560.dp
-private val SlotSelectWidth = 220.dp
+private val SlotSelectWidth = 216.dp
+private const val MENU_FOCUS_ATTEMPTS = 10
+private const val MENU_FOCUS_RETRY_MS = 30L
+
+/** Below the select when it fits, above it otherwise, left edges aligned. */
+private object BelowOrAbove : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val gap = anchorBounds.height / 8
+        val below = anchorBounds.bottom + gap
+        val y =
+            if (below + popupContentSize.height <= windowSize.height) {
+                below
+            } else {
+                (anchorBounds.top - gap - popupContentSize.height).coerceAtLeast(0)
+            }
+        val x = anchorBounds.left.coerceAtMost(windowSize.width - popupContentSize.width).coerceAtLeast(0)
+        return IntOffset(x, y)
+    }
+}
+
+/** Tighter than Material's menu: 4dp top and bottom, 32dp items, flat surface with a hairline. */
+@Composable
+private fun ControllerMenu(
+    width: Dp,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(6.dp)
+    Popup(
+        popupPositionProvider = BelowOrAbove,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .width(IntrinsicSize.Max)
+                    .widthIn(min = width, max = width * 2)
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                    .padding(4.dp)
+                    .focusGroup(),
+        ) { content() }
+    }
+}
+
+@Composable
+private fun ControllerMenuItem(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    focusFirst: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val requester = remember { FocusRequester() }
+    val shape = RoundedCornerShape(4.dp)
+    if (focusFirst && enabled) {
+        // The popup window takes focus a few frames after it opens; keep asking until it sticks.
+        LaunchedEffect(Unit) {
+            repeat(MENU_FOCUS_ATTEMPTS) {
+                if (focused) return@LaunchedEffect
+                runCatching { requester.requestFocus() }
+                delay(MENU_FOCUS_RETRY_MS)
+            }
+        }
+    }
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .focusRequester(requester)
+                .clip(shape)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else Color.Transparent)
+                .border(1.dp, if (focused) MaterialTheme.dockColors.focus else Color.Transparent, shape)
+                .clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
+                .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) { content() }
+}
 
 private enum class Presence { Connected, Away }
 
@@ -590,9 +683,10 @@ private fun ControllerMenuLabel(
         PresenceIndicator(away = presence == Presence.Away)
         Text(
             name,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
+            lineHeight = 16.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -600,9 +694,18 @@ private fun ControllerMenuLabel(
         if (pressed) {
             Text(
                 stringResource(R.string.controllers_pressed),
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.dockColors.textMuted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
+                lineHeight = 16.sp,
+            )
+        }
+        if (selected) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = MaterialTheme.dockColors.highlight,
+                modifier = Modifier.size(16.dp),
             )
         }
     }

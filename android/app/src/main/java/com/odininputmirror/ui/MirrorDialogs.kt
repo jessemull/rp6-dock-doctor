@@ -231,11 +231,15 @@ internal fun PickerOption(
                 Modifier
                     .size(20.dp)
                     .clip(CircleShape)
-                    .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color(0xFF5B6175), CircleShape),
+                    .border(
+                        2.dp,
+                        if (selected) MaterialTheme.dockColors.highlight else Color(0xFF5B6175),
+                        CircleShape,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {
-                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.dockColors.highlight))
             }
         }
         Spacer(Modifier.width(12.dp))

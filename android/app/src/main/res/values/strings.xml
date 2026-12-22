@@ -244,7 +244,7 @@
     <string name="help_use_use_the_handheld_buttons_on">Use the Built-In Controller on the TV</string>
     <string name="help_use_turn_off_tv_controller_mode">Turn on Use Retroid\'s Controls When Docked on the Dock tab. To switch for one dock only, use the notification or the RP6 Dock Doctor button in Quick Settings. Your controller stays usable as a separate controller in games that support one.</string>
     <string name="help_use_fix_a_pad_whose_buttons">Buttons Are Wrong in a Game</string>
-    <string name="help_use_assign_the_pad_open_settings">Wrong in every game: open the Controllers tab, choose Test Buttons on that controller and fix what is wrong.\n\nWrong in one emulator only: change it in that emulator\'s controller settings.\n\nThe Retroid\'s Xbox or Nintendo button layout setting is handled for you.</string>
+    <string name="help_use_assign_the_pad_open_settings">Wrong in every game: open the Controllers tab, choose Test on that controller and fix what is wrong.\n\nWrong in one emulator only: change it in that emulator\'s controller settings.\n\nThe Retroid\'s Xbox or Nintendo button layout setting is handled for you.</string>
     <string name="help_use_reopen_setup">Run Setup Again</string>
     <string name="help_use_open_dock_and_choose_setup">Open the Dock tab and choose Setup.</string>
     <string name="help_use_collect_a_report">Send a Report</string>
@@ -406,9 +406,7 @@
     <string name="controllers_choose_a_controller_for_each">Choose a controller for each player. Players 2–4 can play even when Controller 1 is off.</string>
     <string name="controllers_plays_as_the_built_in">Works in every emulator with no setup.</string>
     <string name="controllers_shows_up_in_emulators_as">Set up once per emulator as Dock Pad %1$d.</string>
-    <string name="controllers_test_buttons">Test Buttons</string>
-    <string name="controllers_test_buttons_hint">Check that each button does what it says, and fix any that don\'t.</string>
-    <string name="controllers_test_buttons_off">Turn this controller on to test its buttons.</string>
+    <string name="controllers_test_buttons">Test</string>
     <string name="help_start_controllers_2_3_and_4_intro">Up to three more controllers can join for multiplayer. They show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4.</string>
     <string name="mirror_part_of_your_old_mapping_was_lost">Part of your old mapping couldn\'t be carried over. Map again to fix it.</string>
     <string name="mapping_blocker_test_needs_forwarding">Forwarding isn\'t running. Dock with this controller turned on, then try again.</string>
