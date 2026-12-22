@@ -323,7 +323,7 @@
     <string name="controllers_pair_or_power_them_on">Pair and turn on your controllers in Bluetooth settings, then assign each one to a player below. Pressing a button on a controller highlights its row.</string>
     <string name="controllers_bluetooth">Bluetooth</string>
     <string name="controllers_you_pressed_it_is_not">You pressed %1$s. It is not assigned yet. Choose it in a controller menu below.</string>
-    <string name="controllers_connect_a_controller_to_your">Connect a controller to your device first…</string>
+    <string name="controllers_connect_a_controller_to_your">Connect a controller…</string>
     <string name="controllers_you_pressed_this_controller">  You pressed this controller</string>
     <string name="controllers_choose_a_controller">Choose a controller…</string>
     <string name="controllers_none">None</string>
@@ -418,7 +418,7 @@
     <string name="help_tabs_description">What each tab is for.</string>
     <string name="controllers_choose_a_controller_for_each">Choose a controller for each player. Players 2–4 can play even when Controller 1 is off.</string>
     <string name="controllers_plays_as_the_built_in">Works in every emulator with no setup.</string>
-    <string name="controllers_shows_up_in_emulators_as">Set it up once in each emulator as Player %1$d. It shows up there as Dock Pad %1$d.</string>
+    <string name="controllers_shows_up_in_emulators_as">Set up once per emulator as Dock Pad %1$d.</string>
     <string name="controllers_test_buttons">Test Buttons</string>
     <string name="controllers_test_buttons_hint">Check that each button does what it says, and fix any that don\'t.</string>
     <string name="controllers_test_buttons_off">Turn this controller on to test its buttons.</string>

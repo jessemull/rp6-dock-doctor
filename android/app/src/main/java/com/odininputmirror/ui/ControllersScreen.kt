@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -326,7 +327,7 @@ private fun ControllerSlotCard(
             else -> row.displayName
         }
 
-    Column(
+    BoxWithConstraints(
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -343,42 +344,40 @@ private fun ControllerSlotCard(
                     shape = shape,
                 ).padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.controllers_controller, row.index + 1),
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 18.sp,
-            )
-            if (pressed) {
+        val wide = maxWidth >= WideSlotRow
+        val header: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = stringResource(R.string.controllers_you_pressed_this_controller),
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 12.sp,
+                    text = stringResource(R.string.controllers_controller, row.index + 1),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     lineHeight = 18.sp,
                 )
+                if (pressed) {
+                    Text(
+                        text = stringResource(R.string.controllers_you_pressed_this_controller),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 18.sp,
+                    )
+                }
             }
+            Text(
+                text =
+                    if (row.index == 0) {
+                        stringResource(R.string.controllers_plays_as_the_built_in)
+                    } else {
+                        stringResource(R.string.controllers_shows_up_in_emulators_as, row.index + 1)
+                    },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+            )
         }
-        Text(
-            text =
-                if (row.index == 0) {
-                    stringResource(R.string.controllers_plays_as_the_built_in)
-                } else {
-                    stringResource(R.string.controllers_shows_up_in_emulators_as, row.index + 1)
-                },
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
+        val controls: @Composable (Modifier) -> Unit = { selectModifier ->
+            Box(modifier = selectModifier) {
                 val selectShape = RoundedCornerShape(6.dp)
                 Row(
                     modifier =
@@ -525,27 +524,54 @@ private fun ControllerSlotCard(
                 onClick = onMoveDown,
             )
         }
-        if (!empty && onTestButtons != null) {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val hint =
-                    if (row.connected) R.string.controllers_test_buttons_hint else R.string.controllers_test_buttons_off
-                Text(
-                    stringResource(hint),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                RowAction(
-                    label = stringResource(R.string.controllers_test_buttons),
-                    onClick = onTestButtons,
-                    enabled = row.connected && !busy,
-                )
+        Column {
+            if (wide) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) { header() }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) { controls(Modifier.width(SlotSelectWidth)) }
+                }
+            } else {
+                header()
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) { controls(Modifier.weight(1f)) }
+            }
+            if (!empty && onTestButtons != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val hint =
+                        if (row.connected) {
+                            R.string.controllers_test_buttons_hint
+                        } else {
+                            R.string.controllers_test_buttons_off
+                        }
+                    Text(
+                        stringResource(hint),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    RowAction(
+                        label = stringResource(R.string.controllers_test_buttons),
+                        onClick = onTestButtons,
+                        enabled = row.connected && !busy,
+                    )
+                }
             }
         }
     }
 }
+
+// Below this width the select drops under the title instead of sitting beside it.
+private val WideSlotRow = 560.dp
+private val SlotSelectWidth = 220.dp
 
 private enum class Presence { Connected, Away }
 
