@@ -42,7 +42,7 @@ private object Palette {
     val statusWaitSoft = Color(0xFF2A2210)
     val statusBad = Color(0xFFE5484D)
     val statusBadSoft = Color(0xFF2A1213)
-    val dangerLabel = Color(0xFFE8173F)
+    val dangerLabel = Color(0xFFB83C4E)
     val statusOff = Color(0xFF8A8F98)
     val statusOffSoft = Color(0xFF18191A)
     val focus = Color(0xFF828FFF)
