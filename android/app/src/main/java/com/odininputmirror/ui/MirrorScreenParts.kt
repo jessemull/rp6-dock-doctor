@@ -124,7 +124,7 @@ private val LocalInSettingsGroup = staticCompositionLocalOf { false }
 /** One bordered panel of related rows. Separate rows with [SettingsGroupDivider]. */
 @Composable
 internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(10.dp)
     CompositionLocalProvider(LocalInSettingsGroup provides true) {
         Column(
             modifier =
@@ -161,7 +161,7 @@ internal fun SettingRow(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val grouped = LocalInSettingsGroup.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(10.dp)
     val idleBackground = if (grouped) Color.Transparent else MaterialTheme.colorScheme.surface
     val idleBorder = if (grouped) Color.Transparent else MaterialTheme.colorScheme.outline
     val toggleState = stringResource(if (checked) R.string.toggle_on else R.string.toggle_off)
@@ -194,7 +194,7 @@ internal fun SettingRow(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(1.dp))
             Text(
                 description,
                 color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.dockColors.textMuted,
@@ -214,7 +214,7 @@ internal fun ActionRow(
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier =
             modifier
@@ -234,7 +234,7 @@ internal fun ActionRow(
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(1.dp))
             Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
         }
         Row(
