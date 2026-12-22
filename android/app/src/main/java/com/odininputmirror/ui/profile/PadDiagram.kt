@@ -204,15 +204,15 @@ private fun PadControl(
         }
     val fill by animateColorAsState(
         when (state) {
-            SpotState.LIT -> MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
-            SpotState.PROMPT -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+            SpotState.LIT -> MaterialTheme.dockColors.highlight.copy(alpha = 0.32f)
+            SpotState.PROMPT -> MaterialTheme.dockColors.highlight.copy(alpha = 0.18f)
             else -> if (selected) MaterialTheme.dockColors.focusBg else Color.Transparent
         },
         animationSpec = tween(if (state == SpotState.LIT) 40 else 160),
         label = "control-fill",
     )
 
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.dockColors.highlight
     Box(
         modifier =
             modifier

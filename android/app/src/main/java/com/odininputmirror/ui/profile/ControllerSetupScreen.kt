@@ -539,7 +539,7 @@ private fun MappingPanel(
                 .clip(RoundedCornerShape(2.dp))
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(MaterialTheme.dockColors.highlight))
         }
     }
     Spacer(Modifier.height(16.dp))

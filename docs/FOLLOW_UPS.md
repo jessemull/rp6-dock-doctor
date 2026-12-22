@@ -32,21 +32,12 @@ Plan:
 - Add "does this expose an internal concept the user doesn't have?" to the audit alongside the
   dead-feature checks.
 
-### Setup wizard
-
-The flow is done: a device check first, notifications, one play-with question, controllers, and a
-finish step that turns the app on and offers Add to Quick Settings. Still open:
-
-- **Visual redesign** of the wizard layout.
-
 ## Checks on device
 
 Before 0.2.0 ships, run the manual list in [DEVICE_TESTING.md](DEVICE_TESTING.md) on hardware,
-including M5 (fan and takeover extras) and M17–M24, and record the results in
+including M2b (Players 2–4 without Controller 1), M2c (Test on Player 2), M2d (an Xbox-style pad as
+Player 2), M5 (fan and takeover extras) and M17–M24, and record the results in
 [COMPATIBILITY.md](COMPATIBILITY.md).
-
-Before 0.3.0 ships, also run M2b (Players 2–4 without Controller 1), M2c (Test Buttons on Player 2)
-and M2d (an Xbox-style pad as Player 2).
 
 ## Small cleanups
 

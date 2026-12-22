@@ -5,3 +5,14 @@ plugins {
 dependencies {
     testImplementation libs.junit
 }
+
+kover {
+    reports {
+        verify {
+            rule {
+                // Line coverage when the floor was set, rounded down. Raise it as tests are added.
+                minBound(99)
+            }
+        }
+    }
+}

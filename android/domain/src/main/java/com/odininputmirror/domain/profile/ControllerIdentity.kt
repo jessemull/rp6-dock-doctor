@@ -1,6 +1,7 @@
 package com.odininputmirror.domain.profile
 
 import com.odininputmirror.domain.model.MappingKey
+import java.util.Locale
 
 /**
  * Who the REAL external controller is, as its `/proc/bus/input/devices` entry says: what SDL builds a
@@ -32,7 +33,7 @@ data class ControllerIdentity(
             0,
             if (withVersion) version else 0,
             0,
-        ).joinToString("") { word -> String.format("%02x%02x", word and 0xff, (word shr 8) and 0xff) }
+        ).joinToString("") { word -> String.format(Locale.ROOT, "%02x%02x", word and 0xff, (word shr 8) and 0xff) }
 
     companion object {
         /** SDL_crc16 over the name's UTF-8 bytes: CRC-16/ARC (reflected poly 0xA001, init 0). */

@@ -77,13 +77,13 @@ internal fun ControlGlyph(
     fontSize: TextUnit = 26.sp,
     lit: Boolean = false,
 ) {
-    val colour = if (lit) MaterialTheme.colorScheme.primary else printedColour(icon)
+    val colour = if (lit) MaterialTheme.dockColors.highlight else printedColour(icon)
     Box(
         modifier =
             Modifier
                 .size(size)
                 .clip(RoundedCornerShape(8.dp))
-                .background(if (lit) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
+                .background(if (lit) MaterialTheme.dockColors.highlight.copy(alpha = 0.16f) else Color.Transparent),
         contentAlignment = Alignment.Center,
     ) {
         Text(glyphFor(icon), color = colour, fontFamily = promptFontFamily(), fontSize = fontSize)

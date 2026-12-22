@@ -6,31 +6,23 @@ Versions before 0.2.0 were released by upstream [Docking Enhancer](https://githu
 
 ## [Unreleased]
 
-### Added
-
-- Auto-Close can close any app you installed, not only the bundled emulators. Known emulators are listed first; other apps with a launcher icon are listed under Other Apps. System apps, the home screen and RP6 Dock Doctor itself are never listed, so they are never closed.
-- Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock Status line says so; when it turns on, it joins as Player 1.
-- A controller turned on for Players 2–4 while you play joins without interrupting the others.
-- Reopen After Closing, per app: Auto-Close opens the app again right after closing it on a real dock or undock.
-- Test Buttons on each controller in the Controllers tab, for all four players. It shows what the game sees for each press, and Fix changes a button that comes out wrong. The setup wizard's last step points to it.
-- Controllers 2–4 get the same automatic SDL_GameControllerDB profile as Controller 1, and their own button fixes.
-
-### Changed
-
-- Dock Pads 2–4 now use the standard gamepad layout. A pad that reports its right stick and triggers the other way (many Xbox-style pads on Linux) now lands on the Dock Pad's right stick and triggers, with full trigger travel. If you set up Players 2–4 in an emulator before, check the right stick and triggers there once.
-- Fix Button Mapping moved from Settings to Test Buttons on each controller. Settings no longer has a Controls section.
-
 ## [0.2.0] - Unreleased
 
 First release of the RP6 Dock Doctor fork.
 
 ### Added
 
+- Auto-Close can close any app you installed, not only the bundled emulators. Known emulators are listed first; other apps with a launcher icon are listed under Other Apps. System apps, the home screen and RP6 Dock Doctor itself are never listed, so they are never closed.
+- Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock Status line says so; when it turns on, it joins as Player 1.
+- A controller turned on for Players 2–4 while you play joins without interrupting the others.
+- Reopen After Closing, per app: Auto-Close opens the app again right after closing it on a real dock or undock.
+- A Test button on each controller in the Controllers tab, for all four players. It shows what the game sees for each press, and Fix changes a button that comes out wrong.
+- Controllers 2–4 get the same automatic SDL_GameControllerDB profile as Controller 1, and their own button fixes.
 - Automatic swap to Bluetooth or USB pads when an external display connects, and back to the built-in pad when it disconnects.
 - One Dock setting, When Docked, Play With: My Controller or Retroid's Buttons. The notification and a Quick Settings tile switch the controller for the current dock only, and the switch ends when you undock. The tile is unavailable while undocked or with the app off.
 - Players 1–4: Player 1 is forwarded to the built-in pad, and Players 2–4 appear as stable virtual pads.
 - Controllers tab and setup wizard for assigning pads to slots, with same-name pads kept distinct.
-- Setup checks the device first and stops with the Unsupported Device, Access Denied or Service Not Responding explanation when PServer will not work. It asks one question (what you play with when docked), then ends on a You're Set step that turns RP6 Dock Doctor on, notes that Players 2–4 need Controller 1, and offers Add to Quick Settings (Android 13 and later). The Dock tab has the same Add button.
+- Setup checks the device first and stops with the Unsupported Device, Access Denied or Service Not Responding explanation when PServer will not work. Then Options asks about the status notification and what you play with when docked, and offers Add to Quick Settings (Android 13 and later). Controllers comes last, and its Done turns RP6 Dock Doctor on. The Dock tab has the same Add button.
 - Allowlisted emulator restart hooks and optional Retroid system extras, captured on dock and restored on undock.
 - Device and emulator data packs in JSON.
 - Turning the app off undoes every system change: it stops forwarding, brings back hidden controllers, writes back dock extras and finishes an interrupted Bluetooth bounce, without closing any app. A report of each step appears if one fails. Reset Everything turns off the same way first.
@@ -48,6 +40,10 @@ First release of the RP6 Dock Doctor fork.
 
 ### Changed
 
+- Dock Pads 2–4 now use the standard gamepad layout. A pad that reports its right stick and triggers the other way (many Xbox-style pads on Linux) now lands on the Dock Pad's right stick and triggers, with full trigger travel. If you set up Players 2–4 in an emulator before, check the right stick and triggers there once.
+- Fix Button Mapping moved from Settings to Test on each controller. Settings no longer has a Controls section.
+- The app is restyled: settings in grouped panels with divided rows, one compact button style, a slimmer left rail, smaller headings, and a muted slate blue used only for focus, toggles and the main button. Help, Controllers and setup use the same layout, and each controller's Test button sits beside its select.
+- The app asks for notification permission only when you tap Turn On in setup or Settings, not at every start, so notifications you turned off in Android stay off.
 - New application id, `com.jessemull.rp6dockdoctor`, so the app installs beside upstream Docking Enhancer.
 - Version codes come from the release tag and only increase.
 - The daemon refuses unknown command-line flags instead of ignoring them.
@@ -56,7 +52,6 @@ First release of the RP6 Dock Doctor fork.
 - Checking whether the daemon is running no longer writes settings. The launch record lives in its own file.
 - Rumble is removed from the app (its settings, the test pulse and `RumbleBridge`) until it works end to end. The daemon still parses the protocol's `rumble` command, so the protocol is unchanged.
 - The RP6 device pack only permits the system properties its extras actually write.
-- Emulator packs can list several package IDs (`packageNames`) for apps that ship under more than one.
 - Failures on screen are worded for the user. Exception text goes to the app log only.
 - The supervisor's decisions are a state machine in `:domain` with unit tests, run on one coroutine scope instead of threads and a `Handler`. Its behaviour is unchanged.
 - Build toolchain: Gradle 9.9.4, AGP 9.5.3 with built-in Kotlin, Kotlin 2.4.21 (the newest CodeQL can analyze), Compose BOM 2026.12.00, compileSdk 37.1 (targetSdk stays 35). Shared build settings live in convention plugins under `android/build-logic/`.
@@ -68,7 +63,7 @@ First release of the RP6 Dock Doctor fork.
 - On-screen and notification text moved to string resources. Settings toggles announce as switches with their state, rail tabs as tabs, and the controller menu arrow has a label.
 - Shared test fakes moved to `testFixtures` in `:domain` and `:data`.
 - The Dock tab's Display, Forwarding and Controllers pills are one Dock Status line in plain words, such as "Ready. Plug in your TV." or "Playing with 8BitDo Pro 2".
-- Settings is grouped as Controllers, Notifications, Advanced and Troubleshooting. Advanced holds the TV connect and disconnect delays (moved from the Auto-Close tab, since they apply to every dock) and Retroid Gamepad Takeover (moved from Extras). Troubleshooting holds the Built-In Controller picker, logs and Reset.
+- Settings is grouped as Controllers, Notifications, Advanced and Troubleshooting. Advanced holds the TV connect and disconnect delays (moved from the Auto-Close tab, since they apply to every dock) and Retroid Gamepad Takeover (moved from Extras). Troubleshooting holds the Built-In Controller select (the same dropdown as the Controllers tab), logs and Reset. Clear Logs asks before deleting the log.
 - Packs can name a `requiresPresentProp` for an extra. On firmware where that property is unset, the extra is hidden and never applied. Run Fan Faster requires `persist.vendor.fan.mode`, which `RP6_V1.0.0.406_20260616` does not have.
 - Packs can mark an extra `"advanced": true` to list it under Settings → Advanced instead of the Extras tab.
 - Screenshot tests capture whole panes instead of cropping them.
@@ -77,7 +72,7 @@ First release of the RP6 Dock Doctor fork.
 
 - Automatic Forwarding, Use Built-In Controller While Docked and the stored TV/handheld override are replaced by the one Dock setting. Settings migrate once (schema 3): a stored override decides the choice, otherwise Automatic Forwarding does, and the old keys and rumble settings are deleted. A stale override can no longer keep forwarding on after Automatic Forwarding is turned off.
 - The Bluetooth reconnect bounce runs only while playing with your controller, never with the Retroid's buttons.
-- The Built-In Controller picker in Settings works without turning anything else off first.
+- The Built-In Controller select in Settings works without turning anything else off first.
 - Dock extras and Auto-Close follow the real dock and undock instead of the controller mode. A pad dropping, switching to the built-in controller, or turning the app on or off while docked no longer closes emulators or posts a dock notice, and docking with no controller connected applies dock extras.
 - Uninstalling (or Clear storage) while docked no longer leaves dock extras such as Run Fan Faster applied. While any extra is applied, a small keeper (`input_mirror --keeper`, no devices held) watches for the app's data to disappear and writes the saved values back. You no longer need to turn the app off before uninstalling.
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
@@ -91,5 +86,5 @@ First release of the RP6 Dock Doctor fork.
 - Errors on the controller setup screens and the Automatic Forwarding message are translatable strings instead of hardcoded English.
 - Messages from the main screen (for example a failed switch or save) now appear as a snackbar. They were set but never shown. Settings results use the same snackbar instead of a toast, and each message shows once.
 - Map Controls is only enabled while your controller is forwarding, and says why when it is not.
-- Help and the Controllers tab say that Players 2–4 join only while Controller 1 is connected and you play with your controller, and Help has a "Dock Pad 2, 3 or 4 Doesn't Show Up" entry. Playing Players 2–4 without Controller 1 is planned for 0.3.0.
+- Help has a "Dock Pad 2, 3 or 4 Doesn't Show Up" entry.
 - Virtual Mouse copy says to hold Select + R3 for half a second, which the daemon requires, and mentions right-stick scrolling.

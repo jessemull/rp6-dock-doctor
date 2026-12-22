@@ -133,7 +133,7 @@ private fun HelpTopicPage(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, top = 15.dp, end = 24.dp, bottom = 12.dp),
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

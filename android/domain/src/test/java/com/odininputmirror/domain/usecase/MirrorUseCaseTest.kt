@@ -1216,7 +1216,7 @@ class MirrorUseCaseTest {
     }
 
     @Test
-    fun extraPadJoinRequiresRestart() {
+    fun aJoinedExtraIsNotStableAndIsAddedWithoutRestart() {
         val started = listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10", sourceStableId = "uniq/p2"))
         val assigned =
             listOf(
@@ -1231,6 +1231,7 @@ class MirrorUseCaseTest {
                 externalController(path = "/dev/input/event11", controllerNumber = 3, stableId = "uniq/p3"),
             )
         assertFalse(extraPadsStable(assigned, started, devices))
+        assertEquals(listOf(assigned[1]), joinedExtraPads(assigned, started, devices))
     }
 
     @Test
@@ -1366,7 +1367,7 @@ private class FakeMirrorProcessRepository(
     override fun stop() {
         stopCount += 1
         if (throwOnStop) {
-            throw IllegalStateException("Stop failed")
+            error("Stop failed")
         }
     }
 
@@ -1379,7 +1380,7 @@ private class FakeMirrorProcessRepository(
         clearProcessFilesCount += 1
     }
 
-    override fun healOrphanedHideNodes() {}
+    override fun healOrphanedHideNodes() = Unit
 
     val liveSettingsPushes = mutableListOf<MirrorSettings>()
     var reloadDelivered = true

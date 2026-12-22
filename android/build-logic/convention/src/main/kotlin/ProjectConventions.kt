@@ -1,6 +1,5 @@
 import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.dsl.Lint
-import io.gitlab.arturbosch.detekt.Detekt
 import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Project
@@ -60,8 +59,5 @@ internal fun Project.configureKotlinQuality() {
     extensions.configure<DetektExtension> {
         config.setFrom(rootProject.file("detekt.yml"))
         buildUponDefaultConfig = true
-    }
-    tasks.withType<Detekt>().configureEach {
-        ignoreFailures = true
     }
 }

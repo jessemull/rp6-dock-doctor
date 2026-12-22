@@ -1,6 +1,7 @@
 package com.odininputmirror.data
 
 import java.io.File
+import java.util.Locale
 
 /**
  * Android's answer to "which button is this code": the device's key layout file.
@@ -24,8 +25,11 @@ internal class KeyLayoutFiles(
     )
 
     /** The layout Android applies to this device: its vendor:product file, else Generic.kl. */
-    fun resolve(vendorId: Int, productId: Int): KeyLayout {
-        val specific = String.format("Vendor_%04x_Product_%04x.kl", vendorId, productId)
+    fun resolve(
+        vendorId: Int,
+        productId: Int,
+    ): KeyLayout {
+        val specific = String.format(Locale.ROOT, "Vendor_%04x_Product_%04x.kl", vendorId, productId)
         for (name in listOf(specific, "Generic.kl")) {
             for (dir in SEARCH_DIRS) {
                 val text = readFile("$dir/$name") ?: continue
@@ -67,10 +71,11 @@ internal class KeyLayoutFiles(
 
     private companion object {
         // The order Android itself searches: device-owned partitions before the generic system one.
-        val SEARCH_DIRS = listOf(
-            "/odm/usr/keylayout",
-            "/vendor/usr/keylayout",
-            "/system/usr/keylayout",
-        )
+        val SEARCH_DIRS =
+            listOf(
+                "/odm/usr/keylayout",
+                "/vendor/usr/keylayout",
+                "/system/usr/keylayout",
+            )
     }
 }

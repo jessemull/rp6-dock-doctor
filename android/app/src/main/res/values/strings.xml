@@ -123,7 +123,7 @@
     <string name="settings_advanced_description">Most people never need these.</string>
     <string name="settings_built_in_controller">Built-In Controller</string>
     <string name="settings_choose_this_handheld_s_default">Pick the Retroid\'s own controller if the app detected the wrong one.</string>
-    <string name="settings_choose">Choose</string>
+    <string name="settings_no_controllers_detected">No controllers detected</string>
     <string name="settings_test">Test</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_keeps_the_supervisor_alive_in">The app needs its notification to keep working in the background.</string>
@@ -145,6 +145,8 @@
     <string name="settings_reset">Reset</string>
     <string name="settings_cancel">Cancel</string>
     <string name="settings_done">Done</string>
+    <string name="settings_clear_logs_confirm_title">Clear Logs?</string>
+    <string name="settings_clear_logs_confirm_body">This deletes the current log. Share or save a report first if you need it.</string>
     <string name="settings_reset_confirm_title">Reset Everything?</string>
     <string name="settings_this_restores_stock_then_restores">This turns the app off, undoes every change it made, and erases all settings, controller choices, button mappings and saved Bluetooth controllers.\n\nForwarding stays off until you turn the app back on from the Dock tab.</string>
     <string name="help_start">Getting Started</string>
@@ -244,12 +246,11 @@
     <string name="help_use_use_the_handheld_buttons_on">Use the Built-In Controller on the TV</string>
     <string name="help_use_turn_off_tv_controller_mode">Turn on Use Retroid\'s Controls When Docked on the Dock tab. To switch for one dock only, use the notification or the RP6 Dock Doctor button in Quick Settings. Your controller stays usable as a separate controller in games that support one.</string>
     <string name="help_use_fix_a_pad_whose_buttons">Buttons Are Wrong in a Game</string>
-    <string name="help_use_assign_the_pad_open_settings">Wrong in every game: open the Controllers tab, choose Test Buttons on that controller and fix what is wrong.\n\nWrong in one emulator only: change it in that emulator\'s controller settings.\n\nThe Retroid\'s Xbox or Nintendo button layout setting is handled for you.</string>
+    <string name="help_use_assign_the_pad_open_settings">Wrong in every game: open the Controllers tab, choose Test on that controller and fix what is wrong.\n\nWrong in one emulator only: change it in that emulator\'s controller settings.\n\nThe Retroid\'s Xbox or Nintendo button layout setting is handled for you.</string>
     <string name="help_use_reopen_setup">Run Setup Again</string>
     <string name="help_use_open_dock_and_choose_setup">Open the Dock tab and choose Setup.</string>
     <string name="help_use_collect_a_report">Send a Report</string>
     <string name="help_use_reproduce_the_problem_open_settings">Open Settings and choose Clear Logs. Make the problem happen again, then choose Share Report to send it, or Save Report to keep a copy in your Downloads folder.</string>
-    <string name="help_use_start_from_what_you_see">Find what you\'re seeing below.</string>
     <string name="help_use_the_tv_stays_black">The TV Stays Black</string>
     <string name="help_use_check_the_dock_cable_and">Check the HDMI cable and make sure the TV is on the right input. If there\'s still no picture, restart the Retroid with the dock attached.</string>
     <string name="help_use_forwarding_stays_on_standby">Forwarding Stays on Standby</string>
@@ -281,8 +282,6 @@
     <string name="mirror_resetting">Resetting…</string>
     <string name="mirror_reset_settings">Reset Settings</string>
     <string name="mirror_automatic_detect">Automatic (Detect)</string>
-    <string name="mirror_select_internal_controller">Choose Built-In Controller</string>
-    <string name="mirror_no_controllers_detected_connect_the">No controllers detected. Connect the built-in controller and try again.</string>
     <string name="setup_wizard_skip">Skip</string>
     <string name="setup_wizard_review_setup">Review Setup</string>
     <string name="setup_wizard_welcome">Welcome</string>
@@ -406,9 +405,7 @@
     <string name="controllers_choose_a_controller_for_each">Choose a controller for each player. Players 2–4 can play even when Controller 1 is off.</string>
     <string name="controllers_plays_as_the_built_in">Works in every emulator with no setup.</string>
     <string name="controllers_shows_up_in_emulators_as">Set up once per emulator as Dock Pad %1$d.</string>
-    <string name="controllers_test_buttons">Test Buttons</string>
-    <string name="controllers_test_buttons_hint">Check that each button does what it says, and fix any that don\'t.</string>
-    <string name="controllers_test_buttons_off">Turn this controller on to test its buttons.</string>
+    <string name="controllers_test_buttons">Test</string>
     <string name="help_start_controllers_2_3_and_4_intro">Up to three more controllers can join for multiplayer. They show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4.</string>
     <string name="mirror_part_of_your_old_mapping_was_lost">Part of your old mapping couldn\'t be carried over. Map again to fix it.</string>
     <string name="mapping_blocker_test_needs_forwarding">Forwarding isn\'t running. Dock with this controller turned on, then try again.</string>
