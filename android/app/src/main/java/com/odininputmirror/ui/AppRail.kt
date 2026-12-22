@@ -41,9 +41,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -59,6 +62,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
+import com.odininputmirror.ui.theme.Inter
 import com.odininputmirror.ui.theme.dockColors
 
 enum class RailTab(
@@ -87,6 +91,7 @@ internal fun LeftRail(
         tabFocus[selected]?.let { runCatching { it.requestFocus() } }
     }
 
+    val hairline = MaterialTheme.colorScheme.outline
     // focusGroup: Up/Down stay on tabs; Right enters the pane. Without this, Down from a pane
     // row can jump back into the rail (shared 2D focus pool with the adjacent column).
     Column(
@@ -94,8 +99,11 @@ internal fun LeftRail(
             modifier
                 .width(136.dp)
                 .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.surface)
-                .focusGroup()
+                .background(MaterialTheme.colorScheme.background)
+                .drawBehind {
+                    val x = size.width - 0.5.dp.toPx()
+                    drawLine(hairline, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                }.focusGroup()
                 .padding(vertical = 10.dp),
     ) {
         Row(
@@ -108,9 +116,10 @@ internal fun LeftRail(
                 color = MaterialTheme.colorScheme.onSurface,
                 style =
                     TextStyle(
+                        fontFamily = Inter,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = (-0.2).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.3).sp,
                         lineHeight = 17.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                         lineHeightStyle =
@@ -160,18 +169,13 @@ internal fun LeftRail(
                             .clip(shape)
                             .border(
                                 width = if (focused) 2.dp else 0.dp,
-                                color =
-                                    if (focused) {
-                                        MaterialTheme.dockColors.focus
-                                    } else {
-                                        MaterialTheme.colorScheme.surface
-                                    },
+                                color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
                                 shape = shape,
                             ).background(
                                 when {
-                                    active -> MaterialTheme.colorScheme.primaryContainer
                                     focused -> MaterialTheme.dockColors.focusBg
-                                    else -> MaterialTheme.colorScheme.surface
+                                    active -> MaterialTheme.colorScheme.surfaceVariant
+                                    else -> Color.Transparent
                                 },
                             ).semantics { this.selected = active }
                             .clickable(interactionSource = interaction, indication = null, role = Role.Tab) {
@@ -186,19 +190,13 @@ internal fun LeftRail(
                             Modifier
                                 .width(4.dp)
                                 .fillMaxHeight()
-                                .background(
-                                    if (active) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surface
-                                    },
-                                ),
+                                .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent),
                     )
                     val tabColor =
-                        when {
-                            active -> MaterialTheme.colorScheme.primary
-                            focused -> MaterialTheme.dockColors.focus
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        if (active || focused) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     Icon(
                         imageVector = tab.icon,
@@ -212,8 +210,8 @@ internal fun LeftRail(
                     Text(
                         stringResource(tab.label),
                         color = tabColor,
-                        fontSize = 15.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 14.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                         modifier = Modifier.padding(start = 8.dp, top = 11.dp, bottom = 11.dp),
                     )
@@ -237,8 +235,8 @@ internal fun PaneColumn(
                 .fillMaxWidth()
                 .focusGroup()
                 .verticalScroll(scroll)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         content()
     }
@@ -257,7 +255,7 @@ internal fun FixedToggle(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val track = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.dockColors.borderStrong
-    val thumb = if (checked) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant
+    val thumb = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         modifier =
             Modifier

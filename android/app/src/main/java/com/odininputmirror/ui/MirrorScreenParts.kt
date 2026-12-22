@@ -50,15 +50,21 @@ internal fun SectionHeader(
     description: String? = null,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(
+            title,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.2).sp,
+            lineHeight = 26.sp,
+        )
         if (description != null) {
-            Spacer(Modifier.height(2.dp))
-            // Default Compose lineHeight is ~1.5× and looks like two unrelated lines when copy wraps.
+            Spacer(Modifier.height(4.dp))
             Text(
                 description,
-                color = MaterialTheme.dockColors.textMuted,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
             )
         }
     }
@@ -121,7 +127,7 @@ internal fun SettingRow(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     val toggleState = stringResource(if (checked) R.string.toggle_on else R.string.toggle_off)
     // Always focusable so D-pad can walk greyed rows (e.g. Extras children when master is off).
     Row(
@@ -141,7 +147,7 @@ internal fun SettingRow(
                     if (!enabled) disabled()
                 }.clickable(interactionSource = interaction, indication = null, role = Role.Switch) {
                     if (enabled) onCheckedChange(!checked)
-                }.padding(horizontal = 16.dp, vertical = 12.dp),
+                }.padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -149,15 +155,15 @@ internal fun SettingRow(
             Text(
                 title,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.dockColors.textMuted,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 description,
                 color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.dockColors.textMuted,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
             )
         }
         FixedToggle(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
@@ -172,7 +178,7 @@ internal fun ActionRow(
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier =
             modifier
@@ -181,7 +187,7 @@ internal fun ActionRow(
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -189,11 +195,11 @@ internal fun ActionRow(
             Text(
                 title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
             )
-            Spacer(Modifier.height(2.dp))
-            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 15.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
