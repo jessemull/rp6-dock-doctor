@@ -42,7 +42,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -95,23 +98,18 @@ fun SetupWizardScreen(
             } else {
                 stringResource(R.string.setup_wizard_welcome)
             },
-            stringResource(R.string.settings_notifications),
-            stringResource(R.string.setup_wizard_when_docked),
+            stringResource(R.string.dock_dock_options),
             stringResource(R.string.app_rail_controllers),
-            stringResource(R.string.setup_wizard_you_are_set),
         )
     val descriptions =
         listOf(
             stringResource(R.string.setup_wizard_dock_a_display_and_keep),
-            stringResource(R.string.setup_wizard_rp6_dock_doctor_uses_a),
-            stringResource(R.string.setup_wizard_when_an_hdmi_display_connects),
-            stringResource(R.string.setup_wizard_assign_connected_controllers_to_controller),
-            stringResource(R.string.setup_wizard_finish_body),
+            stringResource(R.string.dock_core_controls_for_docked_play),
+            stringResource(R.string.setup_wizard_controllers_then_done),
         )
     val stepCount = titles.size
-    val controllersStep = stepCount - 2
-    val finishStep = stepCount - 1
-    if (step >= stepCount) step = finishStep
+    val controllersStep = stepCount - 1
+    if (step >= stepCount) step = controllersStep
 
     val context = LocalContext.current
     var notifState by remember { mutableStateOf<AppNotificationState?>(null) }
@@ -147,8 +145,9 @@ fun SetupWizardScreen(
         WizardStepHeader(
             title = titles[step],
             description = descriptions[step],
+            // Welcome is the intro, so the count starts on the first page that asks something.
             step = step,
-            stepCount = stepCount,
+            stepCount = stepCount - 1,
         )
         Spacer(Modifier.height(10.dp))
 
@@ -171,29 +170,25 @@ fun SetupWizardScreen(
                         .fillMaxWidth()
                         .verticalScroll(scroll),
             ) {
-                when (step) {
-                    0 -> WelcomeStep(serviceStatus)
-                    finishStep -> FinishStep()
-                    1 ->
-                        NotificationsStep(
-                            state = notifState,
-                            onEnable = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                                    PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    openAppNotificationSettings(context, "SetupWizard")
-                                }
-                            },
-                        )
-                    else ->
-                        PlayWithStep(
-                            dockController = dockController,
-                            busy = busy,
-                            onDockController = onDockController,
-                        )
+                if (step == 0) {
+                    WelcomeStep(serviceStatus)
+                } else {
+                    OptionsStep(
+                        notifState = notifState,
+                        onNotifications = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                PackageManager.PERMISSION_GRANTED
+                            ) {
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                openAppNotificationSettings(context, "SetupWizard")
+                            }
+                        },
+                        dockController = dockController,
+                        busy = busy,
+                        onDockController = onDockController,
+                    )
                 }
                 Spacer(Modifier.height(20.dp))
             }
@@ -214,7 +209,7 @@ fun SetupWizardScreen(
                 )
             }
             when (step) {
-                finishStep ->
+                controllersStep ->
                     SettingsButton(
                         stringResource(R.string.settings_done),
                         MaterialTheme.colorScheme.primaryContainer,
@@ -309,7 +304,7 @@ private fun WizardLeaveConfirmDialog(
     }
 }
 
-/** Title and one-line description like every tab's header, with the step count and dots on the right. */
+/** Title and description like every tab's header, with the count and dots on the right after Welcome. */
 @Composable
 private fun WizardStepHeader(
     title: String,
@@ -325,19 +320,21 @@ private fun WizardStepHeader(
         Column(modifier = Modifier.weight(1f)) {
             SectionHeader(title, description)
         }
-        Row(
-            modifier = Modifier.padding(top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                stringResource(R.string.setup_wizard_step_of, step + 1, stepCount),
-                color = MaterialTheme.dockColors.textMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 14.sp,
-            )
-            WizardProgressDots(step = step, total = stepCount)
+        if (step > 0) {
+            Row(
+                modifier = Modifier.padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    stringResource(R.string.setup_wizard_step_of, step, stepCount),
+                    color = MaterialTheme.dockColors.textMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 14.sp,
+                )
+                WizardProgressDots(step = step - 1, total = stepCount)
+            }
         }
     }
 }
@@ -377,30 +374,32 @@ private fun WelcomeStep(serviceStatus: PrivilegedServiceStatus?) {
     SettingsGroup {
         DeviceStatusRow(serviceStatus)
         SettingsGroupDivider()
-        InfoRow(
-            stringResource(R.string.settings_notifications),
-            stringResource(R.string.setup_wizard_covers_notifications),
+        WizardListRow(
+            leading = { StepNumber(1) },
+            title = stringResource(R.string.dock_dock_options),
+            description = stringResource(R.string.setup_wizard_covers_options),
         )
         SettingsGroupDivider()
-        InfoRow(
-            stringResource(R.string.setup_wizard_when_docked),
-            stringResource(R.string.setup_wizard_covers_when_docked),
-        )
-        SettingsGroupDivider()
-        InfoRow(
-            stringResource(R.string.app_rail_controllers),
-            stringResource(R.string.setup_wizard_covers_controllers),
+        WizardListRow(
+            leading = { StepNumber(2) },
+            title = stringResource(R.string.app_rail_controllers),
+            description = stringResource(R.string.setup_wizard_covers_controllers),
         )
     }
 }
 
 @Composable
-private fun NotificationsStep(
-    state: AppNotificationState?,
-    onEnable: () -> Unit,
+private fun OptionsStep(
+    notifState: AppNotificationState?,
+    onNotifications: () -> Unit,
+    dockController: DockController,
+    busy: Boolean,
+    onDockController: (DockController) -> Unit,
 ) {
+    val context = LocalContext.current
+    var tileAnswer by remember { mutableStateOf<Boolean?>(null) }
     val (stateLabel, tone) =
-        when (state) {
+        when (notifState) {
             null -> stringResource(R.string.setup_wizard_checking) to StatusTone.Busy
             AppNotificationState.Allowed -> stringResource(R.string.setup_wizard_allowed) to StatusTone.Good
             AppNotificationState.NotGranted -> stringResource(R.string.setup_wizard_not_allowed) to StatusTone.Wait
@@ -409,7 +408,7 @@ private fun NotificationsStep(
     SettingsGroup {
         ActionRow(
             title = stringResource(R.string.settings_status_notification),
-            description = stringResource(R.string.setup_wizard_notifications_later),
+            description = stringResource(R.string.settings_allow_the_status_notification_or),
         ) {
             StatusDot(tone, 8.dp)
             Text(
@@ -422,25 +421,16 @@ private fun NotificationsStep(
             )
             RowAction(
                 stringResource(
-                    if (state == AppNotificationState.Allowed) {
+                    if (notifState == AppNotificationState.Allowed) {
                         R.string.setup_wizard_turn_off
                     } else {
                         R.string.setup_wizard_turn_on
                     },
                 ),
-                onClick = onEnable,
+                onClick = onNotifications,
             )
         }
-    }
-}
-
-@Composable
-private fun PlayWithStep(
-    dockController: DockController,
-    busy: Boolean,
-    onDockController: (DockController) -> Unit,
-) {
-    SettingsGroup {
+        SettingsGroupDivider()
         SettingRow(
             title = stringResource(R.string.dock_use_retroid_controls_when_docked),
             description = stringResource(R.string.dock_use_retroid_controls_when_docked_description),
@@ -450,6 +440,21 @@ private fun PlayWithStep(
                 onDockController(if (useRetroid) DockController.BuiltIn else DockController.External)
             },
         )
+        if (canAskToAddTile) {
+            SettingsGroupDivider()
+            ActionRow(
+                title = stringResource(R.string.dock_quick_settings_tile),
+                description =
+                    tileAnswer?.let { added ->
+                        stringResource(if (added) R.string.dock_tile_added else R.string.dock_tile_not_added)
+                    } ?: stringResource(R.string.dock_quick_settings_tile_description),
+            ) {
+                RowAction(
+                    stringResource(R.string.dock_add_tile),
+                    onClick = { askToAddTile(context) { tileAnswer = it } },
+                )
+            }
+        }
     }
 }
 
@@ -489,13 +494,23 @@ private fun DeviceStatusRow(status: PrivilegedServiceStatus?) {
                     StatusTone.Bad,
                 )
         }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StatusDot(tone, 10.dp)
-        Spacer(Modifier.width(10.dp))
-        Column {
+    WizardListRow(leading = { StatusDot(tone, 10.dp) }, title = title, description = body)
+}
+
+/**
+ * A row whose marker lines up with the title, like the Dock status headline, with the description
+ * starting under the title rather than under the marker.
+ */
+@Composable
+private fun WizardListRow(
+    leading: @Composable () -> Unit,
+    title: String,
+    description: String,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(WizardMarker), contentAlignment = Alignment.Center) { leading() }
+            Spacer(Modifier.width(WizardMarkerGap))
             Text(
                 title,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -503,47 +518,42 @@ private fun DeviceStatusRow(status: PrivilegedServiceStatus?) {
                 fontWeight = FontWeight.Medium,
                 lineHeight = 18.sp,
             )
-            Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 16.sp)
         }
-    }
-}
-
-@Composable
-private fun FinishStep() {
-    val context = LocalContext.current
-    var tileAnswer by remember { mutableStateOf<Boolean?>(null) }
-    SettingsGroup {
-        if (canAskToAddTile) {
-            ActionRow(
-                title = stringResource(R.string.dock_quick_settings_tile),
-                description =
-                    tileAnswer?.let { added ->
-                        stringResource(if (added) R.string.dock_tile_added else R.string.dock_tile_not_added)
-                    } ?: stringResource(R.string.setup_wizard_finish_switch_note),
-            ) {
-                RowAction(
-                    stringResource(R.string.dock_add_tile),
-                    onClick = { askToAddTile(context) { tileAnswer = it } },
-                )
-            }
-        } else {
-            InfoRow(
-                stringResource(R.string.setup_wizard_switch_for_one_dock),
-                stringResource(R.string.setup_wizard_finish_switch_note),
-            )
-        }
-        SettingsGroupDivider()
-        InfoRow(
-            stringResource(R.string.setup_wizard_wrong_buttons),
-            stringResource(R.string.setup_wizard_finish_test_buttons_note),
+        Text(
+            description,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            modifier = Modifier.padding(start = WizardMarker + WizardMarkerGap),
         )
     }
 }
 
 @Composable
-private fun InfoRow(
-    title: String,
-    description: String,
-) {
-    ActionRow(title = title, description = description) {}
+private fun StepNumber(number: Int) {
+    Box(
+        modifier =
+            Modifier
+                .size(WizardMarker)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            number.toString(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            style =
+                TextStyle(
+                    lineHeight = 12.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                ),
+        )
+    }
 }
+
+private val WizardMarker = 20.dp
+private val WizardMarkerGap = 10.dp
