@@ -54,7 +54,7 @@ class UndoSystemChangesTest {
         assertTrue(calls.isEmpty())
         assertFalse(report.ok)
         assertEquals(PrivilegedServiceStatus.AccessDenied, report.unavailable)
-        assertEquals("Privileged service", report.firstResetBlocker?.name)
+        assertEquals("Privileged Service", report.firstResetBlocker?.name)
     }
 
     @Test
@@ -68,14 +68,14 @@ class UndoSystemChangesTest {
         assertEquals(listOf("stop", "heal", "extras", "bluetooth"), calls)
         assertEquals(listOf(false, false, true, true), report.steps.map { it.ok })
         assertFalse(report.steps[0].detail.contains("PServer could not deliver"))
-        assertEquals("Stop forwarding", report.firstResetBlocker?.name)
+        assertEquals("Stop Forwarding", report.firstResetBlocker?.name)
     }
 
     @Test
     fun namesTheExtrasThatCouldNotBeRestored() {
         val report = restore(extras = { ExtrasOutcome.Remaining(setOf("b", "a")) })
 
-        val step = report.steps.single { it.name == "Dock extras" }
+        val step = report.steps.single { it.name == "Dock Extras" }
         assertFalse(step.ok)
         assertTrue(step.blocksReset)
         assertEquals("Could not restore: a, b.", step.detail)
