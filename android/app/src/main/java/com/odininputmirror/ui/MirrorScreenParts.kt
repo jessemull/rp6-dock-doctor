@@ -53,7 +53,7 @@ internal fun SectionHeader(
     // True for every section after the first, so a new section sits apart from the panel above it.
     spaced: Boolean = false,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = if (spaced) 14.dp else 0.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = if (spaced) 10.dp else 0.dp)) {
         Text(
             title,
             color = MaterialTheme.colorScheme.onSurface,

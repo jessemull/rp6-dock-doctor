@@ -16,7 +16,10 @@ internal fun DockPane(
     onAddTile: (() -> Unit)? = null,
 ) {
     PaneColumn {
-        SectionHeader(stringResource(R.string.dock_dock_status))
+        SectionHeader(
+            stringResource(R.string.dock_status_heading),
+            stringResource(R.string.dock_status_description),
+        )
         DockStatusTable(dockStatus(mirror, dockPad.masterEnabled))
         SectionHeader(
             stringResource(R.string.dock_dock_options),

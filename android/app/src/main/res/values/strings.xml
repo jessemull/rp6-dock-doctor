@@ -32,6 +32,8 @@
     <string name="dock_rp6_dock_doctor_setup">RP6 Dock Doctor Setup</string>
     <string name="dock_re_open_the_guided_setup">Re-open the guided setup anytime.</string>
     <string name="dock_dock_status">Dock Status</string>
+    <string name="dock_status_heading">Status</string>
+    <string name="dock_status_description">What\'s connected right now.</string>
     <string name="dock_display">Display</string>
     <string name="dock_docked">Docked</string>
     <string name="dock_undocked">Undocked</string>
@@ -79,7 +81,7 @@
     <string name="dock_overall_no_controller">Waiting for Your Controller</string>
     <string name="dock_summary_no_controller">Turn on your controller, or choose one on the Controllers tab.</string>
     <string name="mirror_turn_this_controller_on_while_docked">Dock with this controller turned on to test its buttons.</string>
-    <string name="dock_dock_options">Dock Options</string>
+    <string name="dock_dock_options">Options</string>
     <string name="dock_core_controls_for_docked_play">Core controls for docked play.</string>
     <string name="dock_enable_rp6_dock_doctor">Enable RP6 Dock Doctor</string>
     <string name="dock_toggle_rp6_dock_doctor_on">Toggle RP6 Dock Doctor on and off.</string>
@@ -249,7 +251,7 @@
     <string name="help_use_the_tv_stays_black">The TV Stays Black</string>
     <string name="help_use_check_the_dock_cable_and">Check the HDMI cable and make sure the TV is on the right input. If there\'s still no picture, restart the Retroid with the dock attached.</string>
     <string name="help_use_forwarding_stays_on_standby">Forwarding Stays on Standby</string>
-    <string name="help_use_read_the_dock_status_line">Check the line under Dock Status on the Dock tab. It says what\'s missing. Usually the TV isn\'t connected, Use Retroid\'s Controls When Docked is on, or your controller is asleep. Press a button on the controller to wake it.</string>
+    <string name="help_use_read_the_dock_status_line">Check the line under Status on the Dock tab. It says what\'s missing. Usually the TV isn\'t connected, Use Retroid\'s Controls When Docked is on, or your controller is asleep. Press a button on the controller to wake it.</string>
     <string name="help_use_the_pad_does_nothing_in">The Controller Does Nothing in a Game</string>
     <string name="help_use_confirm_forwarding_is_on_and">On the Dock tab, check that Forwarding says On and Controller says Connected. In the emulator, Player 1 should be set to Retroid Pocket Controller, and Players 2–4 to the Dock Pad with the same number.</string>
     <string name="help_use_dock_pads_do_not_show_up">Dock Pad 2, 3 or 4 Doesn\'t Show Up</string>
@@ -407,7 +409,7 @@
     <string name="toggle_on">On</string>
     <string name="toggle_off">Off</string>
     <string name="controllers_open_pad_list">Choose a controller</string>
-    <string name="dock_dock_setup">Dock Setup</string>
+    <string name="dock_dock_setup">Setup</string>
     <string name="settings_troubleshooting">Troubleshooting</string>
     <string name="help_tabs">Tabs</string>
     <string name="controllers_choose_a_controller_for_each">Choose a controller for each player. Players 2–4 can play even when Controller 1 is off.</string>
