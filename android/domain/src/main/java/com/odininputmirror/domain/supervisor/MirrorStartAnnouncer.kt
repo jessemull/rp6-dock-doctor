@@ -6,7 +6,8 @@ package com.odininputmirror.domain.supervisor
  * Drives a separate toast notice, evaluated once per tick AFTER the tick has acted:
  *
  * - "On" when a launch this supervisor made leaves the mirror running. A daemon found already
- *   running (the app was updated, the process was recycled) is not a new connection.
+ *   running (the app was updated, the process was recycled) is not a new connection, but it is
+ *   on, so a later restart (a controller joining) is not announced either.
  * - "Off" when the mirror is not running at the end of a tick and "on" was the last thing said.
  *   A daemon that died on its own and was relaunched in the same tick never reads as off.
  * - Every change is announced immediately; deferring notices would swallow a quick off-then-on and
@@ -30,11 +31,8 @@ class MirrorStartAnnouncer {
         if (mirrorRunning) {
             val announce = launched && !shownOn
             launched = false
-            if (!announce) {
-                return null
-            }
             shownOn = true
-            return Notice.On
+            return if (announce) Notice.On else null
         }
         launched = false
         if (!shownOn) {
