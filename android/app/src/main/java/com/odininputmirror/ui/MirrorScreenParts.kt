@@ -125,7 +125,7 @@ internal fun StatusBadge(
     )
 }
 
-private val LocalInSettingsGroup = staticCompositionLocalOf { false }
+internal val LocalInSettingsGroup = staticCompositionLocalOf { false }
 
 /** One bordered panel of related rows. Separate rows with [SettingsGroupDivider]. */
 @Composable
