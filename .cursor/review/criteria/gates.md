@@ -13,8 +13,8 @@ Known blind spots (check by hand):
 - Gradle never compiles the C daemon. The committed ELF in `android/app/src/main/assets/input_mirror/` is what ships, so a green `build` says nothing about native changes.
 - `./gradlew test` does not run the daemon's host tests; only the `native-test` gate does, and only inside Linux (Docker), because they need `linux/input.h`.
 - `daemon-sync` compares the binary with its `.sha256` and file mtimes. It does not rebuild, so a binary built from other sources with a matching hash file passes. Confirm the binary and hash changed in the same commit as the sources.
-- `build` is a debug build. R8 (`minifyEnabled true`) only runs for release, and `PServerExec` reaches `PServerBinder` by reflection, which R8 can break.
-- Android Lint has no config or baseline yet, so it runs with defaults.
+- `build` is a debug build. R8 (`minifyEnabled true`) only runs for release. The only reflection is `PServerExec` calling the platform's `android.os.ServiceManager`, which R8 does not rename, so the app ships no `proguard-rules.pro`. A release build still has to be run on the handheld once before a release.
+- Android Lint reads `android/lint.xml` for severity overrides and `android/app/lint-baseline.xml` for accepted findings. A new entry in either needs a reason in the PR.
 - Nothing off the handheld exercises PServer, `/dev/input`, Bluetooth, or the display dock. That is the `device` gate.
 
 ## Criteria

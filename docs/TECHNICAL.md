@@ -46,7 +46,7 @@ Shared test fakes live in test fixtures: `domain/src/testFixtures` (`java-test-f
 behaviour, such as `ScriptedShell`, stay with that test.
 
 `PanePreviews.kt` holds `@Preview`s of the main panes. `PaneScreenshotTest` renders them with
-Roborazzi under Robolectric native graphics at 640×360 mdpi; the goldens live in
+Roborazzi under Robolectric native graphics at `w640dp-h1000dp-port-mdpi`, tall enough for a whole pane; the goldens live in
 `android/app/src/test/screenshots/`. `./gradlew test` only renders them;
 `./gradlew :app:recordRoborazziDebug` rewrites the goldens and `:app:verifyRoborazziDebug` compares.
 CI runs the compare in the non-blocking job because the goldens are recorded on macOS.
@@ -65,7 +65,7 @@ shipped as an app asset:
    config), built the same way as Player 1's: the SDL_GameControllerDB profile, then the user's
    fixes, resolved against the Dock Pad's codes. A pad whose kernel driver uses the other layout
    (right stick on `ABS_RX`/`ABS_RY`, triggers on `ABS_Z`/`ABS_RZ`) lands on the Dock Pad's right
-   stick and triggers, with trigger travel rescaled. Test Buttons and Fix work per slot through the
+   stick and triggers, with trigger travel rescaled. Test and Fix work per slot through the
    `slot-capture` and `slot-monitor` commands.
 4. Writes `pid` and `heartbeat` files the app polls to track liveness.
 
@@ -177,7 +177,7 @@ from a newer version as it is, without acting on it.
 
 | File | Version | Newer than this build |
 |---|---|---|
-| Settings (`SharedPreferences`, `schema_version`) | 2. Ordered migrations run once, on first touch: v1 moves the old favourite and priority list into the four slots and deletes those keys; v2 moves the launch record out to its own file. | Read but never written. The supervisor stops forwarding and starts nothing privileged (no daemon, no extras), and the app shows a dialog whose only action is Reset. |
+| Settings (`SharedPreferences`, `schema_version`) | 3. Ordered migrations run once, on first touch: v1 moves the old favourite and priority list into the four slots and deletes those keys; v2 moves the launch record out to its own file; v3 turns Automatic Forwarding and the stored TV/handheld override into the one When Docked choice (a stored override wins, otherwise Automatic Forwarding decides) and deletes those keys and the old rumble settings. | Read but never written. The supervisor stops forwarding and starts nothing privileged (no daemon, no extras), and the app shows a dialog whose only action is Reset. |
 | Launch record (`input_mirror_runtime` prefs) | None of its own: written by start and stop only, so checking whether the daemon runs writes no settings. | — |
 | Hidden-state file | Header line, version 1. | Kept as `.future-<time>`, not healed. |
 | Restore plan (`input_mirror.restore`) | Header line, format 1. Rewritten from the baselines whenever they change. | Not replayed. |

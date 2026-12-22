@@ -21,7 +21,7 @@ Contracts a reviewer must trace on both sides:
 - Virtual pad identity: name `Dock Pad N` and vendor `0x2323`, in `multi_pad.c`, `SlotAssigner.isOwnVirtualDockPad`, and the TECHNICAL RP6 notes.
 - Persisted preferences and stored profiles (`known_bt_pads`, mapping and profile codecs, `LegacyMigration`).
 - Script pairs: `build-input-mirror.sh`/`.ps1`, `check-input-mirror-sync.sh`/`.ps1`.
-- R8 keep rules in `proguard-rules.pro` that name classes or members.
+- R8 keep rules that name classes or members, if a `proguard-rules.pro` is added (there is none today).
 
 ## Criteria
 

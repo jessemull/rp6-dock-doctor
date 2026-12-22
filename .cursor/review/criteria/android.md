@@ -24,7 +24,7 @@ rg -n "PendingIntent\.|registerReceiver|getParcelableExtra|getStringExtra|Build\
 - **AND-07** (MUST) The diagnostics `FileProvider` stays unexported, its paths in `res/xml/diagnostics_paths.xml` stay minimal, and access is granted per URI. Verify: read both files.
 - **AND-08** (SHOULD) Lifecycle is respected: coroutine scopes are cancelled in `onDestroy` or tied to `viewModelScope`, receivers and callbacks are unregistered, and no Activity context outlives its Activity. Verify: read each new scope, receiver, and callback.
 - **AND-09** (SHOULD) Calls newer than API 28 are guarded with `Build.VERSION` checks, and target-SDK behavior changes are handled. Verify: the API level of each new call.
-- **AND-10** (SHOULD) Release-only behavior holds: R8 keep rules cover reflection (`PServerBinder`) and reflectively parsed classes, and `allowBackup="false"` is preserved. Verify: `proguard-rules.pro`, the manifest, and GATE-11 when it applies.
+- **AND-10** (SHOULD) Release-only behavior holds: any new reflection on app classes, or reflectively parsed class, comes with an R8 keep rule in a new `proguard-rules.pro` (today the only reflection is on the platform's `android.os.ServiceManager`, which needs none), and `allowBackup="false"` is preserved. Verify: search for `Class.forName`, `getDeclaredMethod` and serialization libraries, the manifest, and GATE-11 when it applies.
 
 ## Automatic-fail signals
 
