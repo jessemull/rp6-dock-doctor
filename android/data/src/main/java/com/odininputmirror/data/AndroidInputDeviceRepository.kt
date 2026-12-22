@@ -514,11 +514,14 @@ internal class AndroidInputDeviceRepository(
         if (handheld.isFirmwareVendor(source.vendorId)) {
             return source.path
         }
+        // Only this pad's own twin: with two same-name pads, the other pad's twin is that pad's node,
+        // and hiding it would cut the other pad off.
         val twins =
             entries.filter { entry ->
                 handheld.isFirmwareVendor(entry.vendorId) &&
                     handheld.builtInProfile(entry.vendorId, entry.productId)?.builtInIdIsReserved != true &&
-                    entry.name.lowercase() == normalizedName
+                    entry.name.lowercase() == normalizedName &&
+                    pairedRealEntry(entry, entries)?.path == source.path
             }
         twins.firstOrNull { pathExists(it.path) }?.let { return it.path }
         // A twin still in /proc but out of /dev is one the running mirror hid: it is still the node to

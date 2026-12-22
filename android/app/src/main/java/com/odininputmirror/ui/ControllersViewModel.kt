@@ -288,8 +288,9 @@ internal data class ControllerSlotLabels(
 
 /**
  * Names with a short tag for pads that share a name, keyed by stable id: the end of the Bluetooth
- * address (`Pad (B2:C3)`) or of a USB serial, else `Pad (#n)`. [pads] is stable id to name, in
- * list order. A pad whose name is unique gets no entry.
+ * address (`Pad (B2:C3)`) or of a USB serial, else `Pad (#n)`. When the short ends match, more of
+ * the address is shown (`Pad (8F:09:7D)`). [pads] is stable id to name, in list order. A pad whose
+ * name is unique gets no entry.
  */
 internal fun distinctPadLabels(pads: List<Pair<String, String>>): Map<String, String> {
     val labels = mutableMapOf<String, String>()
@@ -300,10 +301,13 @@ internal fun distinctPadLabels(pads: List<Pair<String, String>>): Map<String, St
         .values
         .filter { it.size > 1 }
         .forEach { group ->
-            val tags = group.map { (id, _) -> padTag(id) }
-            val usable = tags.none { it == null } && tags.toSet().size == tags.size
+            val options = group.map { (id, _) -> padTags(id) }
+            val tags =
+                (0 until (options.maxOfOrNull { it.size } ?: 0))
+                    .map { level -> options.map { it.getOrNull(level) ?: it.lastOrNull() } }
+                    .firstOrNull { level -> level.none { it == null } && level.toSet().size == level.size }
             group.forEachIndexed { index, (id, name) ->
-                val tag = if (usable) tags[index] else "#${index + 1}"
+                val tag = tags?.get(index) ?: "#${index + 1}"
                 labels[id] = "$name ($tag)"
             }
         }
@@ -312,12 +316,18 @@ internal fun distinctPadLabels(pads: List<Pair<String, String>>): Map<String, St
 
 private val NAME_ORDINAL = Regex("/name/.+/(\\d+)$")
 
-private fun padTag(stableId: String): String? {
-    BondedGamepadReconnecter.macFromStableId(stableId)?.let { return it.takeLast(5) }
-    if (stableId.startsWith("uniq/")) return stableId.removePrefix("uniq/").takeLast(4).uppercase()
-    NAME_ORDINAL.find(stableId)?.let { return "#${it.groupValues[1]}" }
-    if ("/name/" in stableId) return "#1"
-    return null
+/** A pad's tags, shortest first; the next one is used only when the shorter ones collide. */
+private fun padTags(stableId: String): List<String> {
+    BondedGamepadReconnecter.macFromStableId(stableId)?.let { mac ->
+        return listOf(mac.takeLast(5), mac.takeLast(8), mac)
+    }
+    if (stableId.startsWith("uniq/")) {
+        val serial = stableId.removePrefix("uniq/").uppercase()
+        return listOf(serial.takeLast(4), serial.takeLast(8), serial).distinct()
+    }
+    NAME_ORDINAL.find(stableId)?.let { return listOf("#${it.groupValues[1]}") }
+    if ("/name/" in stableId) return listOf("#1")
+    return emptyList()
 }
 
 private val DOCK_PAD_NUMBER = Regex("^Dock Pad ([2-4])$", RegexOption.IGNORE_CASE)

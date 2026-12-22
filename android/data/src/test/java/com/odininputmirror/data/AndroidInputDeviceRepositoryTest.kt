@@ -1205,6 +1205,45 @@ class AndroidInputDeviceRepositoryTest {
         assertEquals("/dev/input/event13", result?.hideNodePath)
     }
 
+    // Captured on a docked RP6 (2026-12-22): two 8BitDo N30 Pro 2 pads in the same mode, ending in
+    // the same two address bytes. The firmware twinned the first (input9 -> input10) but not the
+    // one paired after it (input16), which stays on its own node.
+    private val rp6SameModeEntries =
+        listOf(
+            stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7, event = "event7"),
+            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "e4:17:d8:c5:09:7d", event = "event9"),
+            stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10, event = "event10"),
+            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 16, uniq = "e4:17:d8:8f:09:7d", event = "event12"),
+        )
+
+    @Test
+    fun anUntwinnedPadNeverHidesTheOtherSameNamePadsTwin() {
+        val repo =
+            AndroidInputDeviceRepository(pathExists = {
+                it.endsWith("event7") || it.endsWith("event10") ||
+                    it.endsWith("event12")
+            })
+        val candidates =
+            listOf(
+                ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 2, guidOf(0x2022, 0x3001)),
+                ControllerCandidate("8BitDo N30 Pro 2", 0x2dc8, 0x2865, 3, guidOf(0x2dc8, 0x2865)),
+            )
+
+        val devices =
+            repo.resolveControllerDevices(
+                candidates,
+                rp6SameModeEntries,
+                repo.computeMirroredNames(rp6SameModeEntries),
+            )
+
+        val twinned = devices.single { it.path == "/dev/input/event10" }
+        val untwinned = devices.single { it.path == "/dev/input/event12" }
+        assertEquals("/dev/input/event10", twinned.hideNodePath)
+        assertEquals("uniq/e4:17:d8:c5:09:7d", twinned.stableId)
+        assertEquals("/dev/input/event12", untwinned.hideNodePath)
+        assertEquals("uniq/e4:17:d8:8f:09:7d", untwinned.stableId)
+    }
+
     private fun stableEntry(
         name: String,
         vendorId: Int,
