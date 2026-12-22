@@ -149,6 +149,8 @@
     <string name="settings_reset_confirm_title">Reset Everything?</string>
     <string name="settings_this_restores_stock_then_restores">This turns the app off, undoes every change it made, and erases all settings, controller choices, button mappings and saved Bluetooth controllers.\n\nForwarding stays off until you turn the app back on from the Dock tab.</string>
     <string name="help_start">Getting Started</string>
+    <string name="help_start_description">What the app does and how to set it up.</string>
+    <string name="help_use_description">Common tasks, fixes, and how to reach support.</string>
     <string name="help_what_this_app_is">What Is Dock Doctor?</string>
     <string name="help_first_session">Initial Setup</string>
     <string name="help_how_forwarding_works">How Forwarding Works</string>
@@ -411,6 +413,7 @@
     <string name="dock_dock_setup">Setup</string>
     <string name="settings_troubleshooting">Troubleshooting</string>
     <string name="help_tabs">Tabs</string>
+    <string name="help_tabs_description">What each tab is for.</string>
     <string name="controllers_choose_a_controller_for_each">Choose a controller for each player. Players 2–4 can play even when Controller 1 is off.</string>
     <string name="controllers_plays_as_the_built_in">Works in every emulator with no setup.</string>
     <string name="controllers_shows_up_in_emulators_as">Set it up once in each emulator as Player %1$d. It shows up there as Dock Pad %1$d.</string>
