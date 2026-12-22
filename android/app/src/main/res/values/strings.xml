@@ -91,7 +91,7 @@
     <string name="gestures_select_start_exit">Select + Start Exit</string>
     <string name="gestures_hold_select_and_start_for">Hold Select and Start for 3 seconds to close an app.</string>
     <string name="gestures_virtual_mouse">Virtual Mouse</string>
-    <string name="gestures_select_r3_toggles_cursor_mode">While docked with your controller, hold Select + R3 for half a second to turn the left stick into a mouse. The right stick scrolls, A clicks, B right-clicks, and R1 opens notifications.</string>
+    <string name="gestures_select_r3_toggles_cursor_mode">Hold Select + R3 to use the left stick as a mouse.</string>
     <string name="extras_changes_while_docked_restored_when">Optional tweaks for when you\'re docked. Everything goes back to how it was when you undock.</string>
     <string name="extras_enable_extras">Use Extras</string>
     <string name="extras_off_ignores_every_option_below">Turn this on to apply the extras you pick below.</string>
