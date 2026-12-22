@@ -104,7 +104,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertTrue(cleared)
-            assertEquals("Logs cleared. Reproduce the problem, then export again.", vm.state.value.result)
+            assertEquals("Logs cleared. Make the problem happen again, then share the report.", vm.state.value.result)
             assertFalse(vm.state.value.resultIsError)
         }
 
@@ -276,7 +276,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertTrue(vm.state.value.resultIsError)
-            assertEquals("Could not clear the logs. Try again; the app log has the details.", vm.state.value.result)
+            assertEquals("Could not clear the logs. Try again. The app log has the details.", vm.state.value.result)
         }
 
     private class FakeSettingsRepository(
