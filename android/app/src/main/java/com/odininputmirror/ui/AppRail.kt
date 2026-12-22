@@ -88,7 +88,7 @@ internal fun LeftRail(
     Column(
         modifier =
             modifier
-                .width(136.dp)
+                .width(128.dp)
                 .fillMaxHeight()
                 .background(MaterialTheme.colorScheme.background)
                 .drawBehind {

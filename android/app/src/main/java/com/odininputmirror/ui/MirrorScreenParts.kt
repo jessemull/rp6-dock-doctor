@@ -32,7 +32,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
@@ -62,10 +67,10 @@ internal fun SectionHeader(
         Text(
             title,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 20.sp,
+            fontSize = 18.sp,
             fontWeight = FontWeight.Medium,
             letterSpacing = (-0.2).sp,
-            lineHeight = 24.sp,
+            lineHeight = 22.sp,
         )
         if (description != null) {
             Spacer(Modifier.height(1.dp))
@@ -131,6 +136,7 @@ internal val LocalInSettingsGroup = staticCompositionLocalOf { false }
 @Composable
 internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(6.dp)
+    val outline = MaterialTheme.colorScheme.outline
     CompositionLocalProvider(LocalInSettingsGroup provides true) {
         Column(
             modifier =
@@ -138,7 +144,17 @@ internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
                     .fillMaxWidth()
                     .clip(shape)
                     .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, shape),
+                    // Drawn behind the rows so a focused row's ring is not covered at the panel edge.
+                    .drawBehind {
+                        val stroke = 1.dp.toPx()
+                        drawRoundRect(
+                            color = outline,
+                            topLeft = Offset(stroke / 2, stroke / 2),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            cornerRadius = CornerRadius(6.dp.toPx() - stroke / 2),
+                            style = Stroke(stroke),
+                        )
+                    },
             content = content,
         )
     }
