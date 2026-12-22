@@ -40,7 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,6 +59,7 @@ import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.ui.theme.dockColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -135,12 +141,38 @@ fun SetupWizardScreen(
     val scroll = rememberScrollState()
     LaunchedEffect(step) { scroll.scrollTo(0) }
 
+    // The rail's focus seeding does not run behind the wizard, and a pad's D-pad (injected key taps)
+    // cannot leave touch mode on its own, so without a seed nothing ever takes focus.
+    val primaryShown = step != 0 || serviceStatus == PrivilegedServiceStatus.Available
+    val primaryFocus = remember { FocusRequester() }
+    val leaveFocus = remember { FocusRequester() }
+    var wizardHasFocus by remember { mutableStateOf(false) }
+    val inputModeManager = LocalInputModeManager.current
+    val seedFocus: () -> Unit = {
+        inputModeManager.requestInputMode(InputMode.Keyboard)
+        runCatching { (if (primaryShown) primaryFocus else leaveFocus).requestFocus() }
+    }
+    val gamepad = LocalGamepadBridge.current
+    DisposableEffect(gamepad, primaryShown) {
+        val hook = { if (!wizardHasFocus) seedFocus() }
+        gamepad.onWindowFocused = hook
+        onDispose { if (gamepad.onWindowFocused === hook) gamepad.onWindowFocused = null }
+    }
+    LaunchedEffect(step, primaryShown) {
+        repeat(FOCUS_SEED_TRIES) {
+            if (wizardHasFocus) return@LaunchedEffect
+            seedFocus()
+            delay(FOCUS_SEED_DELAY_MS)
+        }
+    }
+
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .onFocusChanged { wizardHasFocus = it.hasFocus }
                 .padding(start = 24.dp, top = 15.dp, end = 24.dp, bottom = 16.dp),
     ) {
         WizardStepHeader(
@@ -201,7 +233,12 @@ fun SetupWizardScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SettingsButton(leaveLabel, MaterialTheme.colorScheme.surface, onClick = requestLeave)
+            SettingsButton(
+                leaveLabel,
+                MaterialTheme.colorScheme.surface,
+                onClick = requestLeave,
+                modifier = Modifier.focusRequester(leaveFocus),
+            )
             Spacer(Modifier.weight(1f))
             if (step > 0) {
                 SettingsButton(
@@ -216,6 +253,7 @@ fun SetupWizardScreen(
                         stringResource(R.string.settings_done),
                         MaterialTheme.colorScheme.primaryContainer,
                         onClick = onFinished,
+                        modifier = Modifier.focusRequester(primaryFocus),
                     )
                 // Nothing works without the privileged service, so setup does not go on past it.
                 0 ->
@@ -228,6 +266,7 @@ fun SetupWizardScreen(
                             onClick = {
                                 step++
                             },
+                            modifier = Modifier.focusRequester(primaryFocus),
                         )
                     }
                 else ->
@@ -239,6 +278,7 @@ fun SetupWizardScreen(
                         onClick = {
                             step++
                         },
+                        modifier = Modifier.focusRequester(primaryFocus),
                     )
             }
         }
@@ -256,6 +296,8 @@ fun SetupWizardScreen(
 }
 
 private const val GESTURES_STEP = 2
+private const val FOCUS_SEED_TRIES = 8
+private const val FOCUS_SEED_DELAY_MS = 40L
 
 @Composable
 private fun WizardLeaveConfirmDialog(
