@@ -170,7 +170,7 @@ internal fun SettingRow(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = if (grouped) 64.dp else 74.dp)
+                .heightIn(min = if (grouped) 48.dp else 74.dp)
                 .clip(shape)
                 .background(if (focused) MaterialTheme.dockColors.focusBg else idleBackground)
                 .border(
@@ -183,7 +183,7 @@ internal fun SettingRow(
                     if (!enabled) disabled()
                 }.clickable(interactionSource = interaction, indication = null, role = Role.Switch) {
                     if (enabled) onCheckedChange(!checked)
-                }.padding(horizontal = 16.dp, vertical = if (grouped) 12.dp else 14.dp),
+                }.padding(horizontal = 16.dp, vertical = if (grouped) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
