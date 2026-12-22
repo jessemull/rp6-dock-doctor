@@ -86,8 +86,12 @@ class InputMirrorSupervisorService : Service() {
         )
     }
 
+    // Uptime, not elapsedRealtime: deep sleep pauses the loop too, and must not read as a stall.
     @Volatile
-    private var loopStartedAtMs = 0L
+    private var loopStartedUptimeMs = 0L
+
+    @Volatile
+    private var tickStartedUptimeMs = 0L
 
     // The mirror notice currently on screen; main thread only.
     private var shownToast: Toast? = null
@@ -235,7 +239,7 @@ class InputMirrorSupervisorService : Service() {
     }
 
     private fun startSupervising() {
-        loopStartedAtMs = SystemClock.elapsedRealtime()
+        loopStartedUptimeMs = SystemClock.uptimeMillis()
         loop = scope.launch(Dispatchers.IO) { superviseUntilStopped() }
         watchdog?.cancel()
         watchdog = scope.launch { watchForStalls() }
@@ -267,6 +271,7 @@ class InputMirrorSupervisorService : Service() {
         // later does not re-impose the quiet period.
         AppLog.i(TAG, "Supervisor started (boot grace ${SupervisorBootGrace.MS}ms from boot)")
         while (scope.isActive) {
+            tickStartedUptimeMs = SystemClock.uptimeMillis()
             val sleepMs = supervisor.tick(SystemClock.elapsedRealtime(), MirrorStateStore.uiVisible)
             MirrorStateStore.awaitNextTick(sleepMs)
         }
@@ -277,8 +282,8 @@ class InputMirrorSupervisorService : Service() {
         while (scope.isActive) {
             delay(SupervisorWatchdog.CHECK_MS)
             if (loop?.isActive != true) return
-            val startedAt = maxOf(supervisor.tickStartedAtMs, loopStartedAtMs)
-            when (val event = stalls.check(SystemClock.elapsedRealtime(), startedAt)) {
+            val startedAt = maxOf(tickStartedUptimeMs, loopStartedUptimeMs)
+            when (val event = stalls.check(SystemClock.uptimeMillis(), startedAt)) {
                 is SupervisorWatchdog.Event.Stalled -> {
                     AppLog.w(TAG, "Supervisor tick has not finished for ${event.seconds}s")
                     supervisor.reportStall()

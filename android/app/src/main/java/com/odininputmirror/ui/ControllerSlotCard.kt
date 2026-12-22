@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +41,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,9 +75,11 @@ internal fun ControllerSlotCard(
     val selectFocused by selectInteraction.collectIsFocusedAsState()
     val upInteraction = remember { MutableInteractionSource() }
     val downInteraction = remember { MutableInteractionSource() }
+    val testInteraction = remember { MutableInteractionSource() }
     val upFocused by upInteraction.collectIsFocusedAsState()
     val downFocused by downInteraction.collectIsFocusedAsState()
-    val rowChromeFocused = selectFocused || upFocused || downFocused
+    val testFocused by testInteraction.collectIsFocusedAsState()
+    val rowChromeFocused = selectFocused || upFocused || downFocused || testFocused
     val pressed = !row.stableId.isBlank() && sameStableId(row.stableId, pressedId)
     val selectFocus = remember { FocusRequester() }
     val upFocus = remember { FocusRequester() }
@@ -133,24 +142,14 @@ internal fun ControllerSlotCard(
     ) {
         val wide = maxWidth >= WideSlotRow
         val header: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.controllers_controller, row.index + 1),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 18.sp,
-                )
-                if (pressed) {
-                    Text(
-                        text = stringResource(R.string.controllers_you_pressed_this_controller),
-                        color = MaterialTheme.dockColors.highlight,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        lineHeight = 18.sp,
-                    )
-                }
-            }
+            Text(
+                text = stringResource(R.string.controllers_controller, row.index + 1),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(RowTextGap))
             Text(
                 text =
                     if (row.index == 0) {
@@ -164,14 +163,6 @@ internal fun ControllerSlotCard(
             )
         }
         val controls: @Composable (Modifier) -> Unit = { selectModifier ->
-            if (onTestButtons != null && !empty) {
-                RowAction(
-                    label = stringResource(R.string.controllers_test_buttons),
-                    onClick = onTestButtons,
-                    enabled = row.connected && !busy,
-                    compact = true,
-                )
-            }
             Box(modifier = selectModifier) {
                 SelectBox(
                     label = valueLabel ?: stringResource(R.string.controllers_choose_a_controller),
@@ -242,12 +233,18 @@ internal fun ControllerSlotCard(
                                     name = padLabels[device.stableId] ?: device.name,
                                     selected = selected,
                                     presence = Presence.Connected,
-                                    pressed = device.isFavorite(pressedId),
                                 )
                             }
                         }
                     }
                 }
+            }
+            if (onTestButtons != null) {
+                TestButton(
+                    active = !empty && row.connected && !busy,
+                    interaction = testInteraction,
+                    onClick = onTestButtons,
+                )
             }
             ReorderArrow(
                 up = true,
@@ -330,6 +327,53 @@ private fun ReorderArrow(
         contentAlignment = Alignment.Center,
     ) {
         FilledBlockArrow(up = up, color = color, modifier = Modifier.size(14.dp))
+    }
+}
+
+/** Opens Test. Same chrome as [ReorderArrow], and likewise focusable while inactive. */
+@Composable
+private fun TestButton(
+    active: Boolean,
+    interaction: MutableInteractionSource,
+    onClick: () -> Unit,
+) {
+    val focused by interaction.collectIsFocusedAsState()
+    val color =
+        when {
+            !active -> MaterialTheme.dockColors.textMuted.copy(alpha = 0.35f)
+            focused -> MaterialTheme.dockColors.focus
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    val shape = RoundedCornerShape(6.dp)
+    val label = stringResource(R.string.controllers_test_buttons)
+    Box(
+        modifier =
+            Modifier
+                .size(30.dp)
+                .clip(shape)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
+                    shape = shape,
+                ).clickable(
+                    indication = null,
+                    interactionSource = interaction,
+                    role = Role.Button,
+                    onClickLabel = label,
+                ) { if (active) onClick() }
+                .semantics {
+                    contentDescription = label
+                    if (!active) disabled()
+                },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.SportsEsports,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

@@ -222,7 +222,7 @@
     <string name="help_settings_on_disconnect">Wait After Disconnecting</string>
     <string name="help_settings_disconnect_debounce">How long to wait after the TV disconnects before switching back to the handheld. Default is 750 ms. Raise it if a loose cable makes the app think you undocked.</string>
     <string name="help_settings_these_live_on_the_settings">Settings holds notifications, an Advanced section (the two wait settings and Retroid Gamepad Takeover), and Troubleshooting (the built-in controller, reports, and Reset).</string>
-    <string name="help_settings_opens_mapping_for_the_assigned">It\'s on each controller that is playing. Press buttons and watch them light up with what games see.\n\nIf one is wrong, choose Map All Buttons. A fix follows the controller into any slot. Known controllers are corrected automatically.</string>
+    <string name="help_settings_opens_mapping_for_the_assigned">It\'s on each controller, and works while that controller is connected. Press buttons and watch them light up with what games see.\n\nIf one is wrong, choose Map All Buttons. A fix follows the controller into any slot. Known controllers are corrected automatically.</string>
     <string name="help_settings_chooses_which_controller_is_the">Only needed if the app picked the wrong device as the Retroid\'s own controller.</string>
     <string name="help_settings_allows_the_status_notification_the">Keeps the app running in the background. The notification shows whether your controller is connected and lets you switch controllers. You can also change this in Android\'s notification settings.</string>
     <string name="help_settings_packages_a_report_you_can">Sends a report of what the app has been doing. Attach it when you ask for help.</string>
@@ -310,10 +310,8 @@
     <string name="controllers_bluetooth">Bluetooth</string>
     <string name="controllers_you_pressed_it_is_not">You pressed %1$s. It is not assigned yet. Choose it in a controller menu below.</string>
     <string name="controllers_connect_a_controller_to_your">Connect a controller…</string>
-    <string name="controllers_you_pressed_this_controller">  You pressed this controller</string>
     <string name="controllers_choose_a_controller">Choose a controller…</string>
     <string name="controllers_none">None</string>
-    <string name="controllers_pressed">Pressed</string>
     <string name="controller_setup_close">Close</string>
     <string name="controller_setup_reading_the_controller">Reading the controller…</string>
     <string name="controller_setup_map_all_buttons">Map All Buttons</string>

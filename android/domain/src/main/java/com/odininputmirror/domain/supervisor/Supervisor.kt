@@ -36,11 +36,6 @@ class Supervisor(
     var padMode: PadMode = PadMode.Handheld
         private set
 
-    /** When the current tick began; the watchdog compares it with the clock. */
-    @Volatile
-    var tickStartedAtMs: Long = 0L
-        private set
-
     val daemonIncompatible: Boolean get() = protocolGuard.isHolding
 
     /** Docked with the master on, as of the last tick. */
@@ -93,9 +88,8 @@ class Supervisor(
     fun tick(
         nowMs: Long,
         uiVisible: Boolean,
-    ): Long {
-        tickStartedAtMs = nowMs
-        return try {
+    ): Long =
+        try {
             runTick(nowMs, uiVisible)
         } catch (failure: Exception) {
             if (failure is CancellationException || failure is InterruptedException) throw failure
@@ -104,7 +98,6 @@ class Supervisor(
             setState(SupervisorState.Error)
             timing.errorIntervalMs
         }
-    }
 
     /** Stop the daemon; a failure is logged, not thrown. Also how a hook's `mirror.stop` lands. */
     fun stopMirror(reason: String) {

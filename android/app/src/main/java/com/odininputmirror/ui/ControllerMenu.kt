@@ -148,7 +148,6 @@ internal fun ControllerMenuLabel(
     selected: Boolean,
     // Null for an option that is not a controller, such as Automatic.
     presence: Presence?,
-    pressed: Boolean = false,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -166,15 +165,6 @@ internal fun ControllerMenuLabel(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (pressed) {
-            Text(
-                stringResource(R.string.controllers_pressed),
-                color = MaterialTheme.dockColors.textMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 16.sp,
-            )
-        }
         if (selected) {
             Icon(
                 imageVector = Icons.Filled.Check,

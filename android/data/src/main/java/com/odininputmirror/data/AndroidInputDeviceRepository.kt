@@ -209,7 +209,7 @@ internal class AndroidInputDeviceRepository(
             isKnownInternal = false,
             hideNodePath = entry.path,
             // The mirror is running, so this is the path the wizard sees the pad through.
-            mappingKey = resolveMappingKey(entry.name, procEntries),
+            mappingKey = resolveMappingKey(entry, procEntries),
             // Same answer the pad got before it was hidden: a favourite being mirrored must still
             // be recognised as the favourite, or the supervisor would stop it on the next tick.
             stableId = resolveStableId(entry, procEntries),
@@ -269,20 +269,22 @@ internal class AndroidInputDeviceRepository(
      * carries the same vendor:product — so keying a mapping on it would hand the second pad the
      * first pad's mapping. The real controller keeps its own /proc entry under the same name (its
      * /dev node is gone, which is why it is filtered out everywhere else), and that entry has its
-     * true vendor:product. Returns null when no such entry exists, which is the normal case for the
-     * internal controller.
+     * true vendor:product. Two pads of one model can share the name while in different modes, so
+     * the twin is paired to its own real entry as [resolveStableId] does. Returns null when no such
+     * entry exists, which is the normal case for the internal controller.
      */
     internal fun resolveMappingKey(
-        name: String,
+        source: ProcInputEntry,
         entries: List<ProcInputEntry>,
     ): MappingKey? {
-        val firmwareVendors = handheldSnapshot(entries).firmwareVendors
+        val handheld = handheldSnapshot(entries)
         val real =
-            entries.firstOrNull { entry ->
-                entry.vendorId !in firmwareVendors &&
-                    entry.vendorId != 0 &&
-                    entry.name.lowercase() == name.lowercase()
+            if (handheld.isFirmwareVendor(source.vendorId)) {
+                pairedRealEntry(source, entries)
+            } else {
+                source
             } ?: return null
+        if (handheld.isFirmwareVendor(real.vendorId) || real.vendorId == 0) return null
         return MappingKey.of(real.vendorId, real.productId)
     }
 
@@ -496,7 +498,7 @@ internal class AndroidInputDeviceRepository(
                         },
                     // Only an external controller gets one: the internal pad IS the quirk vendor, so
                     // it has no separate real entry to point at, and it is never the one remapped.
-                    mappingKey = if (isInternal) null else resolveMappingKey(entry.name, entries),
+                    mappingKey = if (isInternal) null else resolveMappingKey(entry, entries),
                     stableId = if (isInternal) null else resolveStableId(entry, entries),
                 )
             }

@@ -94,7 +94,10 @@ internal fun LeftRail(
                 .drawBehind {
                     val x = size.width - 0.5.dp.toPx()
                     drawLine(hairline, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
-                }.focusGroup()
+                }
+                // Entering the rail, from the pane or from no focus after a touch, lands on the open tab.
+                .focusProperties { onEnter = { tabFocus[selected]?.requestFocus() } }
+                .focusGroup()
                 .padding(top = 5.dp),
     ) {
         Column(
