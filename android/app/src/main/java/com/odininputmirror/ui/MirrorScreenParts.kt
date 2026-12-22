@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -59,15 +58,14 @@ internal fun SectionHeader(
             fontSize = 20.sp,
             fontWeight = FontWeight.Medium,
             letterSpacing = (-0.2).sp,
-            lineHeight = 26.sp,
+            lineHeight = 24.sp,
         )
         if (description != null) {
-            Spacer(Modifier.height(4.dp))
             Text(
                 description,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
-                lineHeight = 18.sp,
+                lineHeight = 16.sp,
             )
         }
     }
