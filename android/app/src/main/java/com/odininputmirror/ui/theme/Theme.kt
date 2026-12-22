@@ -30,7 +30,7 @@ private object Palette {
     val textPrimary = Color(0xFFF7F8F8)
     val textSecondary = Color(0xFF8A8F98)
     val textMuted = Color(0xFF62666D)
-    val accent = Color(0xFFE6E7E8)
+    val accent = Color(0xFFA8ACB3)
     val accentSoft = Color(0xFF26282C)
     val danger = Color(0xFFFF6B73)
     val dangerSoft = Color(0xFF3A1518)
