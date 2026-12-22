@@ -26,22 +26,17 @@ internal fun ExtrasPane(
                 enabled = dockPad.masterEnabled && !busy,
                 onCheckedChange = onSystemExtrasMaster,
             )
-        }
-        val extras = dockPad.systemExtras.filterNot { it.advanced }
-        if (extras.isNotEmpty()) {
-            SettingsGroup {
-                extras.forEachIndexed { index, extra ->
-                    if (index > 0) SettingsGroupDivider()
-                    val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
-                    // Prefer which extras are selected anytime; Use Extras only gates applying them.
-                    SettingRow(
-                        title = title,
-                        description = description,
-                        checked = extra.id in dockPad.enabledSystemExtraIds,
-                        enabled = dockPad.masterEnabled && !busy,
-                        onCheckedChange = { onToggleSystemExtra(extra.id, it) },
-                    )
-                }
+            dockPad.systemExtras.filterNot { it.advanced }.forEach { extra ->
+                SettingsGroupDivider()
+                val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
+                // Prefer which extras are selected anytime; Use Extras only gates applying them.
+                SettingRow(
+                    title = title,
+                    description = description,
+                    checked = extra.id in dockPad.enabledSystemExtraIds,
+                    enabled = dockPad.masterEnabled && !busy,
+                    onCheckedChange = { onToggleSystemExtra(extra.id, it) },
+                )
             }
         }
     }
