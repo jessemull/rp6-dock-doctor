@@ -193,6 +193,49 @@ class SupervisorTest {
     }
 
     @Test
+    fun `docked with only Controller 2 starts Players 2-4 without Player 1`() {
+        env.docked = true
+        env.devices = listOf(INTERNAL, SECOND)
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        val start = env.starts.single()
+        assertFalse(start.playerOne)
+        assertEquals("", start.source)
+        assertEquals(listOf(2), start.extraPads.map { it.slot })
+        assertEquals(PadMode.TvPad, supervisor.padMode)
+        assertEquals(0, env.noPadNotices)
+    }
+
+    @Test
+    fun `Controller 1 arriving after Players 2-4 started restarts with Player 1`() {
+        env.docked = true
+        env.devices = listOf(INTERNAL, SECOND)
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+
+        supervisor.tick(AFTER_GRACE + 600_000L, uiVisible = false)
+
+        assertEquals(2, env.starts.size)
+        assertEquals(PAD.path, env.starts.last().source)
+        assertTrue(env.starts.last().playerOne)
+    }
+
+    @Test
+    fun `docked with only an unassigned pad still waits for Controller 1`() {
+        env.docked = true
+        env.devices = listOf(INTERNAL, SECOND)
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, "", "", ""))
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertTrue(env.starts.isEmpty())
+        assertEquals(PadMode.Pending, supervisor.padMode)
+    }
+
+    @Test
     fun `a per-dock switch plays this dock with the other controller and leaves the setting alone`() {
         env.dockWithPad()
         supervisor.tick(AFTER_GRACE, uiVisible = false)
