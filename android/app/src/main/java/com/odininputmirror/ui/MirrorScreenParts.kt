@@ -362,7 +362,13 @@ internal fun SettingsButton(
     // Callers pass a role colour: primaryContainer is the main action, errorContainer a destructive one.
     val primary = background == MaterialTheme.colorScheme.primaryContainer
     val danger = background == MaterialTheme.colorScheme.errorContainer
-    val fill = if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant
+    // The main action is the one filled button, so it stays filled under focus and only gains the focus ring.
+    val fill =
+        when {
+            primary -> MaterialTheme.colorScheme.primary
+            focused -> MaterialTheme.dockColors.focusBg
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        }
     val borderColor =
         when {
             focused -> MaterialTheme.dockColors.focus
@@ -371,7 +377,7 @@ internal fun SettingsButton(
         }
     val textColor =
         when {
-            primary -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_TEXT_ALPHA)
+            primary -> MaterialTheme.colorScheme.onPrimary
             danger -> MaterialTheme.dockColors.dangerLabel
             else -> MaterialTheme.colorScheme.onSurface
         }

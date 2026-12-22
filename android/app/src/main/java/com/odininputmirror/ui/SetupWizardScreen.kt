@@ -6,7 +6,6 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +14,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -43,21 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.BaselineShift
-import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -111,9 +96,17 @@ fun SetupWizardScreen(
                 stringResource(R.string.setup_wizard_welcome)
             },
             stringResource(R.string.settings_notifications),
-            stringResource(R.string.dock_use_retroid_controls_when_docked),
+            stringResource(R.string.setup_wizard_when_docked),
             stringResource(R.string.app_rail_controllers),
             stringResource(R.string.setup_wizard_you_are_set),
+        )
+    val descriptions =
+        listOf(
+            stringResource(R.string.setup_wizard_dock_a_display_and_keep),
+            stringResource(R.string.setup_wizard_rp6_dock_doctor_uses_a),
+            stringResource(R.string.setup_wizard_when_an_hdmi_display_connects),
+            stringResource(R.string.setup_wizard_assign_connected_controllers_to_controller),
+            stringResource(R.string.setup_wizard_finish_body),
         )
     val stepCount = titles.size
     val controllersStep = stepCount - 2
@@ -149,19 +142,17 @@ fun SetupWizardScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(start = 24.dp, top = 15.dp, end = 24.dp, bottom = 16.dp),
     ) {
         WizardStepHeader(
             title = titles[step],
+            description = descriptions[step],
             step = step,
             stepCount = stepCount,
-            notifState = notifState,
         )
         Spacer(Modifier.height(10.dp))
 
         if (step == controllersStep) {
-            ControllersStepIntro()
-            Spacer(Modifier.height(12.dp))
             ControllersScreen(
                 viewModel = controllersViewModel,
                 embedded = true,
@@ -272,33 +263,35 @@ private fun WizardLeaveConfirmDialog(
     onStay: () -> Unit,
     onLeave: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(6.dp)
     Dialog(onDismissRequest = onStay) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(shape)
                     .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 24.dp, vertical = 22.dp),
+                    .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
         ) {
             Text(
                 stringResource(R.string.setup_wizard_leave_setup),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 20.sp,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 stringResource(R.string.setup_wizard_settings_you_already_changed_are),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 // The confirming action goes on the right, as in every confirmation dialog.
                 SettingsButton(
@@ -316,92 +309,36 @@ private fun WizardLeaveConfirmDialog(
     }
 }
 
+/** Title and one-line description like every tab's header, with the step count and dots on the right. */
 @Composable
 private fun WizardStepHeader(
     title: String,
+    description: String,
     step: Int,
     stepCount: Int,
-    notifState: AppNotificationState?,
 ) {
-    val density = LocalDensity.current
-    var titleBlockHeightPx by remember { mutableIntStateOf(0) }
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (titleBlockHeightPx > 0) {
-            // Optical: full title+step height reads oversized next to the type.
-            val markHeight = with(density) { (titleBlockHeightPx * 0.72f + 4f).toDp() }
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_mark),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier =
-                    Modifier
-                        .height(markHeight)
-                        .aspectRatio(512f / 478f, matchHeightConstraintsFirst = true),
-            )
+        Column(modifier = Modifier.weight(1f)) {
+            SectionHeader(title, description)
         }
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .onSizeChanged { titleBlockHeightPx = it.height },
+        Row(
+            modifier = Modifier.padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style =
-                        TextStyle(
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 26.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            lineHeightStyle =
-                                LineHeightStyle(
-                                    alignment = LineHeightStyle.Alignment.Center,
-                                    trim = LineHeightStyle.Trim.Both,
-                                ),
-                        ),
-                )
-                if (step == 1) {
-                    WizardNotifBadge(
-                        state = notifState,
-                        modifier = Modifier.padding(bottom = 3.dp),
-                    )
-                }
-            }
             Text(
                 stringResource(R.string.setup_wizard_step_of, step + 1, stepCount),
                 color = MaterialTheme.dockColors.textMuted,
-                style =
-                    TextStyle(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        lineHeight = 14.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle =
-                            LineHeightStyle(
-                                alignment = LineHeightStyle.Alignment.Center,
-                                trim = LineHeightStyle.Trim.Both,
-                            ),
-                    ),
-                modifier =
-                    Modifier.offset(
-                        y = with(density) { (-2).dp + 1.toDp() },
-                    ),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 14.sp,
             )
+            WizardProgressDots(step = step, total = stepCount)
         }
-        WizardProgressDots(
-            step = step,
-            total = stepCount,
-            modifier = Modifier.padding(end = 6.dp),
-        )
     }
 }
 
@@ -409,10 +346,8 @@ private fun WizardStepHeader(
 private fun WizardProgressDots(
     step: Int,
     total: Int,
-    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -439,37 +374,24 @@ private fun WizardProgressDots(
 
 @Composable
 private fun WelcomeStep(serviceStatus: PrivilegedServiceStatus?) {
-    DeviceCheckCard(serviceStatus)
-    Spacer(Modifier.height(14.dp))
-    Text(
-        stringResource(R.string.setup_wizard_dock_a_display_and_keep),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-    )
-    Spacer(Modifier.height(12.dp))
-    WizardCard {
-        Text(
-            stringResource(R.string.setup_wizard_the_setup_wizard_will_help),
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.ExtraBold,
+    SettingsGroup {
+        DeviceStatusRow(serviceStatus)
+        SettingsGroupDivider()
+        InfoRow(
+            stringResource(R.string.settings_notifications),
+            stringResource(R.string.setup_wizard_covers_notifications),
         )
-        Spacer(Modifier.height(10.dp))
-        WizardBullet(stringResource(R.string.setup_wizard_set_the_required_permissions_for))
-        WizardBullet(stringResource(R.string.setup_wizard_choose_whether_automatic_forwarding_starts))
-        WizardBullet(stringResource(R.string.setup_wizard_assign_any_connected_controllers_to))
+        SettingsGroupDivider()
+        InfoRow(
+            stringResource(R.string.setup_wizard_when_docked),
+            stringResource(R.string.setup_wizard_covers_when_docked),
+        )
+        SettingsGroupDivider()
+        InfoRow(
+            stringResource(R.string.app_rail_controllers),
+            stringResource(R.string.setup_wizard_covers_controllers),
+        )
     }
-    Spacer(Modifier.height(14.dp))
-    Text(
-        dockToSetupLine(
-            stringResource(R.string.setup_wizard_you_can_skip_and_reopen),
-            stringResource(R.string.setup_wizard_setup),
-        ),
-        color = MaterialTheme.dockColors.textMuted,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-    )
 }
 
 @Composable
@@ -477,26 +399,39 @@ private fun NotificationsStep(
     state: AppNotificationState?,
     onEnable: () -> Unit,
 ) {
-    Text(
-        stringResource(R.string.setup_wizard_rp6_dock_doctor_uses_a),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-    )
-    Spacer(Modifier.height(16.dp))
-    val buttonLabel =
-        if (state == AppNotificationState.Allowed) {
-            stringResource(R.string.setup_wizard_disable_notifications)
-        } else {
-            stringResource(R.string.setup_wizard_enable_notifications)
+    val (stateLabel, tone) =
+        when (state) {
+            null -> stringResource(R.string.setup_wizard_checking) to StatusTone.Busy
+            AppNotificationState.Allowed -> stringResource(R.string.setup_wizard_allowed) to StatusTone.Good
+            AppNotificationState.NotGranted -> stringResource(R.string.setup_wizard_not_allowed) to StatusTone.Wait
+            AppNotificationState.TurnedOff -> stringResource(R.string.setup_wizard_turned_off) to StatusTone.Wait
         }
-    SettingsButton(buttonLabel, MaterialTheme.colorScheme.primaryContainer, onEnable)
-    Spacer(Modifier.height(12.dp))
-    Text(
-        stringResource(R.string.setup_wizard_or_tap_next_to_continue),
-        color = MaterialTheme.dockColors.textMuted,
-        fontSize = 13.sp,
-    )
+    SettingsGroup {
+        ActionRow(
+            title = stringResource(R.string.settings_status_notification),
+            description = stringResource(R.string.setup_wizard_notifications_later),
+        ) {
+            StatusDot(tone, 8.dp)
+            Text(
+                stateLabel.removeSuffix("…"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            RowAction(
+                stringResource(
+                    if (state == AppNotificationState.Allowed) {
+                        R.string.setup_wizard_turn_off
+                    } else {
+                        R.string.setup_wizard_turn_on
+                    },
+                ),
+                onClick = onEnable,
+            )
+        }
+    }
 }
 
 @Composable
@@ -505,33 +440,22 @@ private fun PlayWithStep(
     busy: Boolean,
     onDockController: (DockController) -> Unit,
 ) {
-    Text(
-        stringResource(R.string.setup_wizard_when_an_hdmi_display_connects),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-    )
-    Spacer(Modifier.height(16.dp))
-    SettingRow(
-        title = stringResource(R.string.dock_use_retroid_controls_when_docked),
-        description = stringResource(R.string.dock_use_retroid_controls_when_docked_description),
-        checked = dockController == DockController.BuiltIn,
-        enabled = !busy,
-        onCheckedChange = { useRetroid ->
-            onDockController(if (useRetroid) DockController.BuiltIn else DockController.External)
-        },
-    )
-    Spacer(Modifier.height(12.dp))
-    Text(
-        stringResource(R.string.setup_wizard_or_tap_next_to_leave),
-        color = MaterialTheme.dockColors.textMuted,
-        fontSize = 13.sp,
-    )
+    SettingsGroup {
+        SettingRow(
+            title = stringResource(R.string.dock_use_retroid_controls_when_docked),
+            description = stringResource(R.string.dock_use_retroid_controls_when_docked_description),
+            checked = dockController == DockController.BuiltIn,
+            enabled = !busy,
+            onCheckedChange = { useRetroid ->
+                onDockController(if (useRetroid) DockController.BuiltIn else DockController.External)
+            },
+        )
+    }
 }
 
 /** The first screen's probe: whether the firmware's privileged service works for this app. */
 @Composable
-private fun DeviceCheckCard(status: PrivilegedServiceStatus?) {
+private fun DeviceStatusRow(status: PrivilegedServiceStatus?) {
     val (title, body, tone) =
         when (status) {
             null ->
@@ -565,16 +489,22 @@ private fun DeviceCheckCard(status: PrivilegedServiceStatus?) {
                     StatusTone.Bad,
                 )
         }
-    val toneColor =
-        when (tone) {
-            StatusTone.Good -> MaterialTheme.dockColors.statusGood
-            StatusTone.Bad -> MaterialTheme.colorScheme.error
-            else -> MaterialTheme.dockColors.statusBusy
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusDot(tone, 10.dp)
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                title,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 18.sp,
+            )
+            Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 16.sp)
         }
-    WizardCard {
-        Text(title, color = toneColor, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(6.dp))
-        Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 19.sp)
     }
 }
 
@@ -582,136 +512,38 @@ private fun DeviceCheckCard(status: PrivilegedServiceStatus?) {
 private fun FinishStep() {
     val context = LocalContext.current
     var tileAnswer by remember { mutableStateOf<Boolean?>(null) }
-    Text(
-        stringResource(R.string.setup_wizard_finish_body),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-    )
-    Spacer(Modifier.height(12.dp))
-    WizardCard {
-        WizardBullet(stringResource(R.string.setup_wizard_finish_switch_note))
-        WizardBullet(stringResource(R.string.setup_wizard_finish_test_buttons_note))
-    }
-    if (canAskToAddTile) {
-        Spacer(Modifier.height(16.dp))
-        SettingsButton(
-            stringResource(R.string.dock_add_to_quick_settings),
-            MaterialTheme.colorScheme.surface,
-            onClick = { askToAddTile(context) { tileAnswer = it } },
-        )
-        tileAnswer?.let { added ->
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(if (added) R.string.dock_tile_added else R.string.dock_tile_not_added),
-                color = MaterialTheme.dockColors.textMuted,
-                fontSize = 13.sp,
+    SettingsGroup {
+        if (canAskToAddTile) {
+            ActionRow(
+                title = stringResource(R.string.dock_quick_settings_tile),
+                description =
+                    tileAnswer?.let { added ->
+                        stringResource(if (added) R.string.dock_tile_added else R.string.dock_tile_not_added)
+                    } ?: stringResource(R.string.setup_wizard_finish_switch_note),
+            ) {
+                RowAction(
+                    stringResource(R.string.dock_add_tile),
+                    onClick = { askToAddTile(context) { tileAnswer = it } },
+                )
+            }
+        } else {
+            InfoRow(
+                stringResource(R.string.setup_wizard_switch_for_one_dock),
+                stringResource(R.string.setup_wizard_finish_switch_note),
             )
         }
-    }
-}
-
-@Composable
-private fun ControllersStepIntro() {
-    Text(
-        stringResource(R.string.setup_wizard_assign_connected_controllers_to_controller),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-    )
-}
-
-@Composable
-private fun WizardCard(content: @Composable () -> Unit) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun WizardBullet(text: String) {
-    WizardBulletAnnotated(buildAnnotatedString { append(text) })
-}
-
-@Composable
-private fun WizardBulletAnnotated(text: AnnotatedString) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .padding(top = 7.dp)
-                    .size(5.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
-        )
-        Text(
-            text,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            lineHeight = 19.sp,
-            modifier = Modifier.weight(1f),
+        SettingsGroupDivider()
+        InfoRow(
+            stringResource(R.string.setup_wizard_wrong_buttons),
+            stringResource(R.string.setup_wizard_finish_test_buttons_note),
         )
     }
 }
 
-/** Unicode → sits low on the Latin baseline; nudge it up to optical middle. */
-private fun dockToSetupLine(
-    before: String,
-    after: String,
-) = buildAnnotatedString {
-    append(before)
-    withStyle(SpanStyle(baselineShift = BaselineShift(0.12f))) {
-        append("→")
-    }
-    append(after)
-}
-
 @Composable
-private fun WizardNotifBadge(
-    state: AppNotificationState?,
-    modifier: Modifier = Modifier,
+private fun InfoRow(
+    title: String,
+    description: String,
 ) {
-    val (label, tone) =
-        when (state) {
-            null -> stringResource(R.string.setup_wizard_checking) to StatusTone.Busy
-            AppNotificationState.Allowed -> stringResource(R.string.setup_wizard_allowed) to StatusTone.Good
-            AppNotificationState.NotGranted -> stringResource(R.string.setup_wizard_not_allowed) to StatusTone.Wait
-            AppNotificationState.TurnedOff -> stringResource(R.string.setup_wizard_turned_off) to StatusTone.Wait
-        }
-    val (toneColor, toneSoft) =
-        when (tone) {
-            StatusTone.Good -> MaterialTheme.dockColors.statusGood to MaterialTheme.dockColors.statusGoodSoft
-            StatusTone.Busy -> MaterialTheme.dockColors.statusBusy to MaterialTheme.dockColors.statusBusySoft
-            StatusTone.Wait -> MaterialTheme.dockColors.statusWait to MaterialTheme.dockColors.statusWaitSoft
-            StatusTone.Bad -> MaterialTheme.dockColors.statusBad to MaterialTheme.dockColors.statusBadSoft
-            StatusTone.Off -> MaterialTheme.dockColors.statusOff to MaterialTheme.dockColors.statusOffSoft
-        }
-    Text(
-        label,
-        color = toneColor,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        lineHeight = 11.sp,
-        maxLines = 1,
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(toneSoft.copy(alpha = 0.55f))
-                .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+    ActionRow(title = title, description = description) {}
 }
