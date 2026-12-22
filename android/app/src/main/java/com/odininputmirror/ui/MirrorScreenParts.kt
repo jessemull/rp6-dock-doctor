@@ -124,7 +124,7 @@ private val LocalInSettingsGroup = staticCompositionLocalOf { false }
 /** One bordered panel of related rows. Separate rows with [SettingsGroupDivider]. */
 @Composable
 internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(6.dp)
     CompositionLocalProvider(LocalInSettingsGroup provides true) {
         Column(
             modifier =
@@ -161,7 +161,7 @@ internal fun SettingRow(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val grouped = LocalInSettingsGroup.current
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(6.dp)
     val idleBackground = if (grouped) Color.Transparent else MaterialTheme.colorScheme.surface
     val idleBorder = if (grouped) Color.Transparent else MaterialTheme.colorScheme.outline
     val toggleState = stringResource(if (checked) R.string.toggle_on else R.string.toggle_off)
@@ -193,6 +193,7 @@ internal fun SettingRow(
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.dockColors.textMuted,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
+                lineHeight = 18.sp,
             )
             Text(
                 description,
@@ -213,7 +214,7 @@ internal fun ActionRow(
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(6.dp)
     Row(
         modifier =
             modifier
@@ -232,6 +233,7 @@ internal fun ActionRow(
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
+                lineHeight = 18.sp,
             )
             Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 16.sp)
         }
