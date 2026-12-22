@@ -114,32 +114,40 @@ internal fun HelpTopicRow(
 
 @Composable
 internal fun HelpBody(text: String) {
-    Text(
-        text,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-    )
+    // A blank line in the copy starts a new paragraph.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        text.split("\n\n").forEach { paragraph ->
+            Text(
+                paragraph,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+        }
+    }
 }
 
 @Composable
 internal fun HelpSetting(
     title: String,
     body: String,
+    divider: Boolean = true,
 ) {
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp),
+                .padding(top = if (divider) 4.dp else 0.dp),
     ) {
-        Spacer(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(MaterialTheme.colorScheme.outline),
-        )
-        Spacer(Modifier.height(10.dp))
+        if (divider) {
+            Spacer(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(MaterialTheme.colorScheme.outline),
+            )
+            Spacer(Modifier.height(10.dp))
+        }
         Text(
             title,
             color = MaterialTheme.colorScheme.onSurface,
