@@ -52,35 +52,35 @@ class UndoSystemChanges(
     fun run(): Report {
         val status = serviceStatus()
         if (status != PrivilegedServiceStatus.Available) {
-            return Report(listOf(Step("Privileged service", ok = false, detail = NO_SERVICE_DETAIL)), status)
+            return Report(listOf(Step("Privileged Service", ok = false, detail = NO_SERVICE_DETAIL)), status)
         }
         val steps = mutableListOf<Step>()
         steps +=
-            attempt("Stop forwarding", stopDaemon) { stopped ->
+            attempt("Stop Forwarding", stopDaemon) { stopped ->
                 if (stopped) {
-                    Step("Stop forwarding", ok = true, detail = "No forwarding process is running.")
+                    Step("Stop Forwarding", ok = true, detail = "No forwarding process is running.")
                 } else {
-                    Step("Stop forwarding", ok = false, detail = "A forwarding process is still running.")
+                    Step("Stop Forwarding", ok = false, detail = "A forwarding process is still running.")
                 }
             }
         steps +=
-            attempt("Hidden controllers", healHiddenNodes) { healed ->
+            attempt("Hidden Controllers", healHiddenNodes) { healed ->
                 if (healed) {
-                    Step("Hidden controllers", ok = true, detail = "Every hidden controller node is back.")
+                    Step("Hidden Controllers", ok = true, detail = "Every hidden controller is back.")
                 } else {
-                    Step("Hidden controllers", ok = false, detail = "Some controller nodes are still hidden.")
+                    Step("Hidden Controllers", ok = false, detail = "Some controllers are still hidden.")
                 }
             }
         steps +=
-            attempt("Dock extras", restoreExtras) { outcome ->
+            attempt("Dock Extras", restoreExtras) { outcome ->
                 when (outcome) {
                     ExtrasOutcome.NothingSaved ->
-                        Step("Dock extras", ok = true, detail = "No dock extras were applied.")
+                        Step("Dock Extras", ok = true, detail = "No dock extras were applied.")
                     ExtrasOutcome.Restored ->
-                        Step("Dock extras", ok = true, detail = "Dock extras were written back and verified.")
+                        Step("Dock Extras", ok = true, detail = "Dock extras were written back and verified.")
                     is ExtrasOutcome.Remaining ->
                         Step(
-                            "Dock extras",
+                            "Dock Extras",
                             ok = false,
                             detail = "Could not restore: ${outcome.extraIds.sorted().joinToString(", ")}.",
                         )
@@ -88,7 +88,7 @@ class UndoSystemChanges(
                     // blocked forever by them.
                     ExtrasOutcome.NoDevicePack ->
                         Step(
-                            "Dock extras",
+                            "Dock Extras",
                             ok = false,
                             detail = "Saved extras remain, but this device has no pack to write them back with.",
                             blocksReset = false,
@@ -106,7 +106,7 @@ class UndoSystemChanges(
                         Step(
                             "Bluetooth",
                             ok = false,
-                            detail = "Bluetooth is still off. Turn it on in quick settings.",
+                            detail = "Bluetooth is still off. Turn it on in Quick Settings.",
                             blocksReset = false,
                         )
                 }
@@ -129,6 +129,6 @@ class UndoSystemChanges(
 
     companion object {
         private const val NO_SERVICE_DETAIL = "The privileged service is unavailable, so nothing could be undone."
-        private const val FAILED_DETAIL = "This step failed. Try again; the app log has the details."
+        private const val FAILED_DETAIL = "This step failed. Try again. The app log has the details."
     }
 }

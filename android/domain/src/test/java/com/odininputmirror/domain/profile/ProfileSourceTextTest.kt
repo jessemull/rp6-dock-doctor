@@ -9,9 +9,9 @@ class ProfileSourceTextTest {
         assertEquals("Translated by the console", describeProfileSource(ProfileSource.Firmware))
         assertEquals("Your profile", describeProfileSource(ProfileSource.User))
         assertEquals("Database: 8BitDo Ultimate", describeProfileSource(ProfileSource.Database("8BitDo Ultimate")))
-        assertEquals("Your profile was made for another layout — map again", describeProfileSource(ProfileSource.StaleUser))
-        assertEquals("Unrecognised layout — map it", describeProfileSource(ProfileSource.UnrecognisedLayout))
-        assertEquals("Unknown controller — map it", describeProfileSource(ProfileSource.Unknown))
+        assertEquals("Made for another layout. Map it again.", describeProfileSource(ProfileSource.StaleUser))
+        assertEquals("Unrecognized layout. Map it.", describeProfileSource(ProfileSource.UnrecognisedLayout))
+        assertEquals("Unknown controller. Map it.", describeProfileSource(ProfileSource.Unknown))
     }
 
     @Test

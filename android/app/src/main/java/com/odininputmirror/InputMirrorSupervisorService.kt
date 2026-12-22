@@ -285,7 +285,11 @@ class InputMirrorSupervisorService : Service() {
                     postNotice(
                         STALL_NOTIFICATION_ID,
                         getString(R.string.notification_rp6_dock_doctor_is_stuck),
-                        getString(R.string.notification_a_system_call_has_not, event.seconds),
+                        resources.getQuantityString(
+                            R.plurals.notification_a_system_call_has_not,
+                            event.seconds.toInt(),
+                            event.seconds,
+                        ),
                     )
                 }
                 SupervisorWatchdog.Event.Resumed -> AppLog.i(TAG, "Supervisor ticks resumed")
