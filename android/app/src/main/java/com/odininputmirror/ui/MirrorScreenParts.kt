@@ -40,11 +40,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
+import com.odininputmirror.ui.theme.Inter
 import com.odininputmirror.ui.theme.dockColors
 
 @Composable
@@ -326,6 +330,7 @@ internal fun RowAction(
                 },
             fontSize = if (compact) 12.sp else 13.sp,
             fontWeight = FontWeight.Medium,
+            style = CenteredLabel,
         )
         if (loading) {
             CircularProgressIndicator(
@@ -336,6 +341,15 @@ internal fun RowAction(
         }
     }
 }
+
+// The inherited body line height is taller than a compact button's content area and pushes the label low.
+private val CenteredLabel =
+    TextStyle(
+        fontFamily = Inter,
+        lineHeight = 16.sp,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+    )
 
 // Accent and danger buttons are outlines; these mute the neon slightly against the dark surface.
 private const val BUTTON_BORDER_ALPHA = 0.8f
