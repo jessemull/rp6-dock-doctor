@@ -63,14 +63,16 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SetupWizardScreen(
     returningUser: Boolean,
-    serviceStatus: PrivilegedServiceStatus?,
-    dockController: DockController,
-    busy: Boolean,
+    mirror: MirrorUiState,
     onDockController: (DockController) -> Unit,
+    onHomeAsBack: (Boolean) -> Unit,
+    onComboKill: (Boolean) -> Unit,
+    onVirtualMouse: (Boolean) -> Unit,
     controllersViewModel: ControllersViewModel,
     onFinished: () -> Unit,
     onSkip: () -> Unit,
 ) {
+    val serviceStatus = mirror.serviceStatus
     var step by rememberSaveable { mutableIntStateOf(0) }
     var confirmLeave by remember { mutableStateOf(false) }
     val leaveLabel =
@@ -96,12 +98,14 @@ fun SetupWizardScreen(
                 stringResource(R.string.setup_wizard_welcome)
             },
             stringResource(R.string.dock_dock_options),
+            stringResource(R.string.app_rail_gestures),
             stringResource(R.string.app_rail_controllers),
         )
     val descriptions =
         listOf(
             stringResource(R.string.setup_wizard_dock_a_display_and_keep),
             stringResource(R.string.dock_core_controls_for_docked_play),
+            stringResource(R.string.setup_wizard_gestures_all_optional),
             stringResource(R.string.setup_wizard_controllers_then_done),
         )
     val stepCount = titles.size
@@ -167,25 +171,26 @@ fun SetupWizardScreen(
                         .fillMaxWidth()
                         .verticalScroll(scroll),
             ) {
-                if (step == 0) {
-                    WelcomeStep(serviceStatus)
-                } else {
-                    OptionsStep(
-                        notifState = notifState,
-                        onNotifications = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                                PackageManager.PERMISSION_GRANTED
-                            ) {
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                openAppNotificationSettings(context, "SetupWizard")
-                            }
-                        },
-                        dockController = dockController,
-                        busy = busy,
-                        onDockController = onDockController,
-                    )
+                when (step) {
+                    0 -> WelcomeStep(serviceStatus)
+                    GESTURES_STEP -> GestureSettings(mirror, onHomeAsBack, onComboKill, onVirtualMouse)
+                    else ->
+                        OptionsStep(
+                            notifState = notifState,
+                            onNotifications = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                    PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    openAppNotificationSettings(context, "SetupWizard")
+                                }
+                            },
+                            dockController = mirror.dockController,
+                            busy = mirror.busy,
+                            onDockController = onDockController,
+                        )
                 }
                 Spacer(Modifier.height(20.dp))
             }
@@ -249,6 +254,8 @@ fun SetupWizardScreen(
         )
     }
 }
+
+private const val GESTURES_STEP = 2
 
 @Composable
 private fun WizardLeaveConfirmDialog(

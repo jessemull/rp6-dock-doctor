@@ -180,7 +180,7 @@
     <string name="help_start_if_every_assigned_pad_disconnects">If your controllers disconnect while you\'re docked, Dock Doctor may restart Bluetooth to reconnect them. Headphones and other Bluetooth devices drop for a moment.\n\nIt only does this while you play with your controller, not with the Retroid\'s buttons.</string>
     <string name="help_start_while_forwarding_is_running_the">While forwarding is on, other apps can\'t see your external controller directly. It stays paired, but only Dock Doctor reads it.</string>
     <string name="help_settings_these_live_on_the_dock">The Dock tab shows whether everything is ready and controls what happens when you dock.</string>
-    <string name="help_settings_opens_the_guided_setup_use">Runs setup again: allow notifications, choose what you play with when docked, and choose a controller for each player.</string>
+    <string name="help_settings_opens_the_guided_setup_use">Runs setup again: allow notifications, choose what you play with when docked, turn on any gestures you want, and choose a controller for each player.</string>
     <string name="help_settings_display_shows_docked_or_undocked">Shows whether the TV is connected, whether forwarding is running, and whether your controllers are ready. The headline at the top sums it up and says what to do next.</string>
     <string name="help_status_docked">A TV is connected.</string>
     <string name="help_status_undocked">No TV is connected.</string>
@@ -296,6 +296,8 @@
     <string name="setup_wizard_checking">Checking…</string>
     <string name="setup_wizard_covers_options">Notifications, what you play with when docked, and the Quick Settings tile.</string>
     <string name="setup_wizard_controllers_then_done">Choose a controller for each player, then tap Done to turn on RP6 Dock Doctor.</string>
+    <string name="setup_wizard_covers_gestures">Optional button shortcuts on your external controller.</string>
+    <string name="setup_wizard_gestures_all_optional">Optional button shortcuts on your external controller while docked. Each one stays off until you turn it on.</string>
     <string name="setup_wizard_covers_controllers">Choose which controller plays as each player.</string>
     <string name="setup_wizard_turn_on">Turn On</string>
     <string name="setup_wizard_turn_off">Turn Off</string>

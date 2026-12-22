@@ -47,6 +47,12 @@ internal fun WelcomeStep(serviceStatus: PrivilegedServiceStatus?) {
         SettingsGroupDivider()
         StepRow(
             number = 2,
+            title = stringResource(R.string.app_rail_gestures),
+            description = stringResource(R.string.setup_wizard_covers_gestures),
+        )
+        SettingsGroupDivider()
+        StepRow(
+            number = 3,
             title = stringResource(R.string.app_rail_controllers),
             description = stringResource(R.string.setup_wizard_covers_controllers),
         )
