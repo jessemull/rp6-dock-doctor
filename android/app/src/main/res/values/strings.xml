@@ -20,7 +20,6 @@
     <string name="app_rail_emulators">Auto-Close</string>
     <string name="app_rail_settings">Settings</string>
     <string name="app_rail_help">Help</string>
-    <string name="app_rail_rp6_dock_ndoctor">RP6 DOCK\nDOCTOR</string>
     <string name="dock_setup">Setup</string>
     <string name="dock_add_to_quick_settings">Add to Quick Settings</string>
     <string name="dock_quick_settings_tile">Quick Settings Tile</string>

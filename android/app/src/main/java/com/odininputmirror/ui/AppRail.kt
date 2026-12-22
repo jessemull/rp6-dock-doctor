@@ -1,7 +1,6 @@
 package com.odininputmirror.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,9 +10,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,21 +45,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
-import com.odininputmirror.ui.theme.Inter
 import com.odininputmirror.ui.theme.dockColors
 
 enum class RailTab(
@@ -106,47 +97,6 @@ internal fun LeftRail(
                 }.focusGroup()
                 .padding(vertical = 10.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                stringResource(R.string.app_rail_rp6_dock_ndoctor),
-                color = MaterialTheme.colorScheme.onSurface,
-                style =
-                    TextStyle(
-                        fontFamily = Inter,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.3).sp,
-                        lineHeight = 17.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle =
-                            LineHeightStyle(
-                                alignment = LineHeightStyle.Alignment.Center,
-                                trim = LineHeightStyle.Trim.Both,
-                            ),
-                    ),
-            )
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_mark),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(32.dp),
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Box(
-            modifier =
-                Modifier
-                    .padding(horizontal = 14.dp)
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(MaterialTheme.colorScheme.outline),
-        )
-        Spacer(Modifier.height(4.dp))
-
         Column(
             modifier =
                 Modifier
@@ -157,20 +107,15 @@ internal fun LeftRail(
                 val active = tab == selected
                 val interaction = remember(tab) { MutableInteractionSource() }
                 val focused by interaction.collectIsFocusedAsState()
-                val shape = RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)
                 val requester = tabFocus[tab]
                 Row(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
-                            .padding(end = 8.dp)
                             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
-                            .clip(shape)
                             .border(
-                                width = if (focused) 2.dp else 0.dp,
+                                width = if (focused) 1.dp else 0.dp,
                                 color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
-                                shape = shape,
                             ).background(
                                 when {
                                     focused -> MaterialTheme.dockColors.focusBg
@@ -184,14 +129,6 @@ internal fun LeftRail(
                             },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Selected swatch: full row height (not a mid-row stub).
-                    Box(
-                        modifier =
-                            Modifier
-                                .width(4.dp)
-                                .fillMaxHeight()
-                                .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent),
-                    )
                     val tabColor =
                         if (active || focused) {
                             MaterialTheme.colorScheme.onSurface
@@ -204,7 +141,7 @@ internal fun LeftRail(
                         tint = tabColor,
                         modifier =
                             Modifier
-                                .padding(start = 8.dp)
+                                .padding(start = 12.dp)
                                 .size(20.dp),
                     )
                     Text(
