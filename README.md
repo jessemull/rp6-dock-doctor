@@ -49,7 +49,7 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 
 **Testing and CI**
 
-- CI workflows, where upstream has none: unit tests, Lint, Spotless/ktlint, native daemon tests, 60-second libFuzzer runs on the config and FIFO parsers, clang-tidy, CodeQL, a secrets scan, a release build, and non-blocking Detekt, Kover and pane screenshot checks.
+- CI workflows, where upstream has none: unit tests, Lint, Spotless/ktlint, native daemon tests, 60-second libFuzzer runs on the config and FIFO parsers, clang-tidy, CodeQL, a secrets scan, a release build, Detekt, a Kover coverage floor per module, and a non-blocking pane screenshot check.
 - A daemon reproducibility check rebuilds `input_mirror` with the Linux NDK and compares it with the committed binary.
 - `scripts/device-check.sh` runs on-device checks that never dock or touch Bluetooth. Manual checks are listed in [docs/DEVICE_TESTING.md](docs/DEVICE_TESTING.md).
 

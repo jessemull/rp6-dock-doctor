@@ -1,5 +1,7 @@
 package com.odininputmirror.domain.model
 
+import java.util.Locale
+
 /**
  * What one end of a binding refers to.
  *
@@ -8,7 +10,9 @@ package com.odininputmirror.domain.model
  * and a button can stand in for a stick direction — neither of which was expressible while buttons and
  * axes lived in separate tables that could not cross.
  */
-enum class ControlKind(val wire: Int) {
+enum class ControlKind(
+    val wire: Int,
+) {
     /** A button. Direction is meaningless and always stored as 0. */
     BUTTON(0),
 
@@ -24,19 +28,31 @@ enum class ControlKind(val wire: Int) {
  *
  * @param direction 1 or -1 on an axis; 0 on a button.
  */
-data class ControlRef(val kind: ControlKind, val code: Int, val direction: Int = 0) {
+data class ControlRef(
+    val kind: ControlKind,
+    val code: Int,
+    val direction: Int = 0,
+) {
     companion object {
         fun button(code: Int) = ControlRef(ControlKind.BUTTON, code)
-        fun axis(code: Int, direction: Int = 1) =
-            ControlRef(ControlKind.AXIS, code, if (direction < 0) -1 else 1)
 
-        fun half(code: Int, direction: Int) =
-            ControlRef(ControlKind.HALF_AXIS, code, if (direction < 0) -1 else 1)
+        fun axis(
+            code: Int,
+            direction: Int = 1,
+        ) = ControlRef(ControlKind.AXIS, code, if (direction < 0) -1 else 1)
+
+        fun half(
+            code: Int,
+            direction: Int,
+        ) = ControlRef(ControlKind.HALF_AXIS, code, if (direction < 0) -1 else 1)
     }
 }
 
 /** One remapped control: what the pad reports, and what the target should be told instead. */
-data class Binding(val source: ControlRef, val target: ControlRef)
+data class Binding(
+    val source: ControlRef,
+    val target: ControlRef,
+)
 
 /**
  * A user-captured correction for a controller whose layout doesn't match what the mirror assumes.
@@ -45,7 +61,9 @@ data class Binding(val source: ControlRef, val target: ControlRef)
  * user skipped simply isn't here, and the daemon forwards it untouched — which is what makes "skip"
  * mean "leave this one alone" rather than "break it".
  */
-data class ControllerMapping(val bindings: List<Binding> = emptyList()) {
+data class ControllerMapping(
+    val bindings: List<Binding> = emptyList(),
+) {
     val isEmpty: Boolean get() = bindings.isEmpty()
 
     /** True when some binding already reads this exact control, so a second one would fight it. */
@@ -64,9 +82,13 @@ data class ControllerMapping(val bindings: List<Binding> = emptyList()) {
  * would want anyway.
  */
 @JvmInline
-value class MappingKey(val value: String) {
+value class MappingKey(
+    val value: String,
+) {
     companion object {
-        fun of(vendorId: Int, productId: Int): MappingKey =
-            MappingKey(String.format("%04x:%04x", vendorId, productId))
+        fun of(
+            vendorId: Int,
+            productId: Int,
+        ): MappingKey = MappingKey(String.format(Locale.ROOT, "%04x:%04x", vendorId, productId))
     }
 }

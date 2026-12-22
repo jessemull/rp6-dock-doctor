@@ -1367,7 +1367,7 @@ private class FakeMirrorProcessRepository(
     override fun stop() {
         stopCount += 1
         if (throwOnStop) {
-            throw IllegalStateException("Stop failed")
+            error("Stop failed")
         }
     }
 
@@ -1380,7 +1380,7 @@ private class FakeMirrorProcessRepository(
         clearProcessFilesCount += 1
     }
 
-    override fun healOrphanedHideNodes() {}
+    override fun healOrphanedHideNodes() = Unit
 
     val liveSettingsPushes = mutableListOf<MirrorSettings>()
     var reloadDelivered = true

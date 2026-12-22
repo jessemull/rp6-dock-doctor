@@ -49,7 +49,7 @@ behaviour, such as `ScriptedShell`, stay with that test.
 Roborazzi under Robolectric native graphics at `w640dp-h1000dp-port-mdpi`, tall enough for a whole pane; the goldens live in
 `android/app/src/test/screenshots/`. `./gradlew test` only renders them;
 `./gradlew :app:recordRoborazziDebug` rewrites the goldens and `:app:verifyRoborazziDebug` compares.
-CI runs the compare in the non-blocking job because the goldens are recorded on macOS.
+CI runs the compare in its own non-blocking job because the goldens are recorded on macOS.
 
 The mirroring itself is a small native C binary, [`input_mirror.c`](../android/app/src/main/native/input_mirror.c),
 shipped as an app asset:

@@ -46,7 +46,7 @@ fun buildSlotSummary(
         )
     val bySlot = assignment.extraPads.associateBy { it.slot }
     val lines = mutableListOf("P1: ${playerOne.name}")
-    (2..4).forEach { slot ->
+    for (slot in 2..4) {
         val pad = bySlot[slot]
         val name =
             pad?.let { extra ->

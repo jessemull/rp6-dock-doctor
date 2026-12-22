@@ -99,10 +99,7 @@ internal fun NumberValueRow(
         }
     }
 
-    fun commitFrom(
-        raw: String,
-        reason: String,
-    ): Boolean {
+    fun commitFrom(raw: String): Boolean {
         val current = valueRef.value
         var parsed = raw.toLongOrNull()
         if (parsed == null) {
@@ -269,7 +266,7 @@ internal fun NumberValueRow(
                         } else {
                             isFocusable = false
                             if (!committing.value) {
-                                commitFrom(text.toString(), "focusLost")
+                                commitFrom(text.toString())
                             } else {
                                 committing.value = false
                             }
@@ -282,7 +279,7 @@ internal fun NumberValueRow(
                             return@setOnEditorActionListener true
                         }
                         committing.value = true
-                        commitFrom(text.toString(), "imeDone")
+                        commitFrom(text.toString())
                         hideIme(this)
                         clearFocus()
                         true
