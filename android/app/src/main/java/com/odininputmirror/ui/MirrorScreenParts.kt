@@ -271,8 +271,7 @@ internal fun RowAction(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val grouped = LocalInSettingsGroup.current
-    val shape = RoundedCornerShape(if (grouped) 6.dp else 10.dp)
+    val shape = RoundedCornerShape(6.dp)
     val canClick = enabled && !loading
     val accented = selected == true && canClick && !danger
     val bg = MaterialTheme.colorScheme.surfaceVariant
@@ -280,7 +279,6 @@ internal fun RowAction(
         when {
             focused -> MaterialTheme.dockColors.focus
             accented -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_BORDER_ALPHA)
-            danger && canClick -> MaterialTheme.dockColors.statusBad.copy(alpha = BUTTON_BORDER_ALPHA)
             else -> MaterialTheme.colorScheme.outline
         }
     val action =
@@ -305,16 +303,12 @@ internal fun RowAction(
         modifier =
             Modifier
                 .then(if (compact) Modifier.width(64.dp) else Modifier.widthIn(min = 72.dp))
-                .then(
-                    if (grouped) Modifier.height(30.dp) else Modifier.heightIn(min = if (compact) 30.dp else 40.dp),
-                ).clip(shape)
+                .height(30.dp)
+                .clip(shape)
                 .background(if (focused) MaterialTheme.dockColors.focusBg else bg)
                 .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
                 .then(action)
-                .padding(
-                    horizontal = if (compact || grouped) 12.dp else 14.dp,
-                    vertical = if (compact || grouped) 4.dp else 8.dp,
-                ),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         // Keep label in composition (invisible) so width stays stable while the spinner shows.
@@ -324,11 +318,11 @@ internal fun RowAction(
                 when {
                     loading -> Color.Transparent
                     !enabled -> MaterialTheme.dockColors.textMuted
-                    danger -> MaterialTheme.dockColors.statusBad.copy(alpha = BUTTON_TEXT_ALPHA)
+                    danger -> MaterialTheme.dockColors.dangerLabel
                     accented -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_TEXT_ALPHA)
                     else -> MaterialTheme.colorScheme.onSurface
                 },
-            fontSize = if (compact) 12.sp else 13.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             style = CenteredLabel,
         )
@@ -364,40 +358,35 @@ internal fun SettingsButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(6.dp)
     // Callers pass a role colour: primaryContainer is the main action, errorContainer a destructive one.
     val primary = background == MaterialTheme.colorScheme.primaryContainer
     val danger = background == MaterialTheme.colorScheme.errorContainer
-    val fill =
-        when {
-            focused -> MaterialTheme.dockColors.focusBg
-            primary || danger -> MaterialTheme.colorScheme.surfaceVariant
-            else -> background
-        }
+    val fill = if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant
     val borderColor =
         when {
             focused -> MaterialTheme.dockColors.focus
             primary -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_BORDER_ALPHA)
-            danger -> MaterialTheme.dockColors.statusBad.copy(alpha = BUTTON_BORDER_ALPHA)
             else -> MaterialTheme.colorScheme.outline
         }
     val textColor =
         when {
             primary -> MaterialTheme.colorScheme.primary.copy(alpha = BUTTON_TEXT_ALPHA)
-            danger -> MaterialTheme.dockColors.statusBad.copy(alpha = BUTTON_TEXT_ALPHA)
+            danger -> MaterialTheme.dockColors.dangerLabel
             else -> MaterialTheme.colorScheme.onSurface
         }
     Box(
         modifier =
             modifier
-                .heightIn(min = 44.dp)
+                .widthIn(min = 72.dp)
+                .height(30.dp)
                 .clip(shape)
                 .background(fill)
                 .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
                 .clickable(interactionSource = interaction, indication = null) { onClick() }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = textColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = textColor, fontSize = 13.sp, fontWeight = FontWeight.Medium, style = CenteredLabel)
     }
 }

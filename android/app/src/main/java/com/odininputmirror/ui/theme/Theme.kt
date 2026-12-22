@@ -42,6 +42,7 @@ private object Palette {
     val statusWaitSoft = Color(0xFF2A2210)
     val statusBad = Color(0xFFE5484D)
     val statusBadSoft = Color(0xFF2A1213)
+    val dangerLabel = Color(0xFFE8173F)
     val statusOff = Color(0xFF8A8F98)
     val statusOffSoft = Color(0xFF18191A)
     val focus = Color(0xFF828FFF)
@@ -71,6 +72,8 @@ data class DockColors(
     val statusBadSoft: Color,
     val statusOff: Color,
     val statusOffSoft: Color,
+    // Destructive button labels; kept apart from statusBad so status dots keep their muted red.
+    val dangerLabel: Color,
     val custom: Color,
     val customSoft: Color,
 )
@@ -91,6 +94,7 @@ private val DarkDockColors =
         statusBadSoft = Palette.statusBadSoft,
         statusOff = Palette.statusOff,
         statusOffSoft = Palette.statusOffSoft,
+        dangerLabel = Palette.dangerLabel,
         custom = Palette.custom,
         customSoft = Palette.customSoft,
     )
