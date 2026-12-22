@@ -1257,6 +1257,52 @@ class AndroidInputDeviceRepositoryTest {
         rp6Repository.computeMirroredNames(rp6Entries),
     )
 
+    // Captured on a docked RP6 (2026-12-22) with one 8BitDo in each mode. The firmware republished
+    // the 2dc8 pad (event9 deleted, twin event10) but not the 045e one, and the mirror hid both
+    // event10 (Controller 2) and event11 (Controller 1).
+    private val rp6TwoModeEntries =
+        listOf(
+            procEntry("Retroid Pocket Controller", BUS_USB, 0x2022, 0x3001, eventName = "event7"),
+            procEntry("8BitDo N30 Pro 2", BUS_BLUETOOTH, 0x2dc8, 0x2865, eventName = "event9"),
+            procEntry("8BitDo N30 Pro 2", BUS_USB, 0x2022, 0x3001, eventName = "event10"),
+            procEntry("8BitDo N30 Pro 2", BUS_BLUETOOTH, 0x045e, 0x02e0, eventName = "event11"),
+        )
+    private val rp6TwoModeDev = setOf("/dev/input/event7")
+    private val rp6TwoModeHidden = setOf("/dev/input/event10", "/dev/input/event11")
+
+    @Test
+    fun aPadTheMirrorHidIsNotTakenForAFirmwareTwinOnAListedHandheld() {
+        val snapshot = HandheldSnapshot(rp6TwoModeEntries, { it in rp6TwoModeDev }, rp6TwoModeHidden)
+        val repo =
+            AndroidInputDeviceRepository(
+                pathExists = { it in rp6TwoModeDev },
+                hiddenNodesProvider = { rp6TwoModeHidden },
+            )
+
+        assertTrue(snapshot.inferredVendors.isEmpty())
+        assertFalse(snapshot.isFirmwareVendor(0x045e))
+        assertEquals(
+            MappingKey.of(0x045e, 0x02e0),
+            repo.resolveMappingKey(rp6TwoModeEntries.single { it.eventName == "event11" }, rp6TwoModeEntries),
+        )
+    }
+
+    @Test
+    fun aVendorRememberedInErrorIsDroppedOnAListedHandheld() {
+        var stored: Int? = 0x045e
+        val repo =
+            AndroidInputDeviceRepository(
+                pathExists = { it in rp6TwoModeDev },
+                hiddenNodesProvider = { rp6TwoModeHidden },
+                learnedVendorProvider = { stored },
+                onLearnedVendorChanged = { stored = it },
+            )
+
+        repo.rememberLearnedVendor(rp6TwoModeEntries)
+
+        assertEquals(null, stored)
+    }
+
     @Test
     fun rp6BuiltInPadIsRecognisedAsInternalDespiteSharingItsIdWithTheTwin() {
         val result = rp6Resolve("Retroid Pocket Controller", 0x2022, 0x3001, controllerNumber = 2)
