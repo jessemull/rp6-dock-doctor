@@ -126,7 +126,7 @@ private fun AppRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AppIcon(packageName, size = 32.dp)
+        AppIcon(packageName, size = 24.dp)
         AppName(name, Modifier.weight(1f))
         trailing()
     }
@@ -205,7 +205,7 @@ private fun AppPicker(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                SettingsButton(stringResource(R.string.settings_done), MaterialTheme.colorScheme.surface, onClose)
+                RowAction(stringResource(R.string.settings_done), onClick = onClose, compact = true)
             }
         }
     }
