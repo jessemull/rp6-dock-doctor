@@ -87,7 +87,7 @@ class ResetUseCasesTest {
     fun resetNamesTheStepThatBlockedIt() {
         val result = reset(extras = ExtrasOutcome.Remaining(setOf("fan")))
 
-        assertEquals(PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")), result)
+        assertEquals(PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock Extras")), result)
         assertTrue(settings.state.homeAsBack)
         assertEquals("/dev/input/event9", runtime.state.source)
     }
