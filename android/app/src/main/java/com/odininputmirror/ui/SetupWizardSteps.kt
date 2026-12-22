@@ -39,14 +39,14 @@ internal fun WelcomeStep(serviceStatus: PrivilegedServiceStatus?) {
     SettingsGroup {
         DeviceStatusRow(serviceStatus)
         SettingsGroupDivider()
-        WizardListRow(
-            leading = { StepNumber(1) },
+        StepRow(
+            number = 1,
             title = stringResource(R.string.dock_dock_options),
             description = stringResource(R.string.setup_wizard_covers_options),
         )
         SettingsGroupDivider()
-        WizardListRow(
-            leading = { StepNumber(2) },
+        StepRow(
+            number = 2,
             title = stringResource(R.string.app_rail_controllers),
             description = stringResource(R.string.setup_wizard_covers_controllers),
         )
@@ -174,7 +174,7 @@ private fun WizardListRow(
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(WizardMarker), contentAlignment = Alignment.Center) { leading() }
+            Box(modifier = Modifier.width(WizardMarker), contentAlignment = Alignment.Center) { leading() }
             Spacer(Modifier.width(WizardMarkerGap))
             Text(
                 title,
@@ -195,6 +195,38 @@ private fun WizardListRow(
     }
 }
 
+/** A numbered step: the number sits centered on the title and description together. */
+@Composable
+private fun StepRow(
+    number: Int,
+    title: String,
+    description: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StepNumber(number)
+        Spacer(Modifier.width(WizardMarkerGap))
+        Column {
+            Text(
+                title,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(RowTextGap))
+            Text(
+                description,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+            )
+        }
+    }
+}
+
 @Composable
 private fun StepNumber(number: Int) {
     Box(
@@ -209,11 +241,11 @@ private fun StepNumber(number: Int) {
         Text(
             number.toString(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             style =
                 TextStyle(
-                    lineHeight = 13.sp,
+                    lineHeight = 15.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
                 ),
@@ -221,5 +253,5 @@ private fun StepNumber(number: Int) {
     }
 }
 
-private val WizardMarker = 24.dp
+private val WizardMarker = 28.dp
 private val WizardMarkerGap = 10.dp
