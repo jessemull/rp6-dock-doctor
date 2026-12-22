@@ -63,24 +63,26 @@ internal fun EmulatorsPane(
             stringResource(R.string.app_rail_emulators),
             stringResource(R.string.emulators_restart_chosen_emulators_when_you),
         )
-        ActionRow(
-            title = stringResource(R.string.emulators_add_app),
-            description = stringResource(R.string.emulators_add_app_description),
-        ) {
-            RowAction(
-                stringResource(R.string.emulators_add),
-                onClick = { picking = true },
-                enabled = enabled && available.isNotEmpty(),
-                accent = true,
-            )
-        }
-        dockPad.autoCloseAppNames.sortedBy { (labels[it] ?: it).lowercase() }.forEach { pkg ->
-            AppCard(pkg, labels[pkg] ?: pkg) {
-                FixedToggle(
-                    checked = pkg in dockPad.hookPackageNames,
-                    enabled = enabled,
-                    onCheckedChange = { on -> if (on) onToggleApp(pkg, true) else turningOff = pkg },
+        SettingsGroup {
+            ActionRow(
+                title = stringResource(R.string.emulators_add_app),
+                description = stringResource(R.string.emulators_add_app_description),
+            ) {
+                RowAction(
+                    stringResource(R.string.emulators_add),
+                    onClick = { picking = true },
+                    enabled = enabled && available.isNotEmpty(),
                 )
+            }
+            dockPad.autoCloseAppNames.sortedBy { (labels[it] ?: it).lowercase() }.forEach { pkg ->
+                SettingsGroupDivider()
+                AppRow(pkg, labels[pkg] ?: pkg) {
+                    FixedToggle(
+                        checked = pkg in dockPad.hookPackageNames,
+                        enabled = enabled,
+                        onCheckedChange = { on -> if (on) onToggleApp(pkg, true) else turningOff = pkg },
+                    )
+                }
             }
         }
     }
@@ -110,25 +112,21 @@ internal fun EmulatorsPane(
 }
 
 @Composable
-private fun AppCard(
+private fun AppRow(
     packageName: String,
     name: String,
     trailing: @Composable RowScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AppIcon(packageName)
+        AppIcon(packageName, size = 24.dp)
         AppName(name, Modifier.weight(1f))
         trailing()
     }
@@ -196,7 +194,6 @@ private fun AppPicker(
                         RowAction(
                             stringResource(if (isAdded) R.string.emulators_undo else R.string.emulators_add),
                             onClick = { if (isAdded) onUndo(app.packageName) else onAdd(app.packageName) },
-                            accent = !isAdded,
                             danger = isAdded,
                             compact = true,
                         )
@@ -208,7 +205,7 @@ private fun AppPicker(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                SettingsButton(stringResource(R.string.settings_done), MaterialTheme.colorScheme.surface, onClose)
+                RowAction(stringResource(R.string.settings_done), onClick = onClose, compact = true)
             }
         }
     }
@@ -248,7 +245,8 @@ private fun AppName(
         modifier = modifier,
         color = MaterialTheme.colorScheme.onSurface,
         fontSize = 14.sp,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 18.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )

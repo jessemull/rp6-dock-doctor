@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -55,10 +55,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -122,11 +119,18 @@ fun ControllersScreen(
                         Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
                     },
                 ).padding(
-                    horizontal = if (showHeader) 16.dp else 0.dp,
-                    vertical =
+                    start = if (showHeader) 24.dp else 0.dp,
+                    end = if (showHeader) 24.dp else 0.dp,
+                    top =
                         when {
                             !showHeader -> 0.dp
-                            embedded -> 14.dp
+                            embedded -> 15.dp
+                            else -> 12.dp
+                        },
+                    bottom =
+                        when {
+                            !showHeader -> 0.dp
+                            embedded -> 20.dp
                             else -> 12.dp
                         },
                 ),
@@ -140,7 +144,7 @@ fun ControllersScreen(
                     stringResource(R.string.app_rail_controllers),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
                 if (onClose != null) {
@@ -173,27 +177,6 @@ fun ControllersScreen(
                     .verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ActionRow(
-                title = stringResource(R.string.help_settings_connect_controllers),
-                description =
-                    stringResource(R.string.controllers_pair_or_power_them_on),
-            ) {
-                RowAction(
-                    label = stringResource(R.string.controllers_bluetooth),
-                    accent = true,
-                    onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-                        }.onFailure {
-                            com.odininputmirror.data.AppLog.w(
-                                CONTROLLERS_SCREEN_TAG,
-                                "Could not open Bluetooth settings",
-                                it,
-                            )
-                        }
-                    },
-                )
-            }
             if (pressedUnassigned != null) {
                 Text(
                     stringResource(
@@ -205,43 +188,66 @@ fun ControllersScreen(
                     fontWeight = FontWeight.Medium,
                 )
             }
-            state.rows.forEach { row ->
-                androidx.compose.runtime.key(row.index) {
-                    val choices = choicesForSlot(row.index, state.rows, state.connectedExternals)
-                    // Keep selects focusable even when empty/busy — disabling under focus drops to rail.
-                    val canOpenSelect = row.stableId.isNotBlank() || choices.isNotEmpty()
-                    ControllerSlotCard(
-                        row = row,
-                        choices = choices,
-                        padLabels = state.padLabels,
-                        pressedId = state.pressedId,
-                        busy = state.busy,
-                        canOpenSelect = canOpenSelect,
-                        pendingFocus = pendingFocus,
-                        onPendingFocusConsumed = { pendingFocus = null },
-                        onSelectDevice = { device ->
-                            if (!state.busy) {
-                                if (device == null) {
-                                    viewModel.clear(row.index)
-                                } else {
-                                    viewModel.assign(row.index, device)
-                                }
+            SettingsGroup {
+                ActionRow(
+                    title = stringResource(R.string.help_settings_connect_controllers),
+                    description =
+                        stringResource(R.string.controllers_pair_or_power_them_on),
+                ) {
+                    RowAction(
+                        label = stringResource(R.string.controllers_bluetooth),
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                            }.onFailure {
+                                com.odininputmirror.data.AppLog.w(
+                                    CONTROLLERS_SCREEN_TAG,
+                                    "Could not open Bluetooth settings",
+                                    it,
+                                )
                             }
                         },
-                        onMoveUp = {
-                            if (!state.busy && row.canMoveUp) {
-                                pendingFocus = PendingSlotFocus(row.index - 1, SlotFocusTarget.Up)
-                                viewModel.move(row.index, -1)
-                            }
-                        },
-                        onMoveDown = {
-                            if (!state.busy && row.canMoveDown) {
-                                pendingFocus = PendingSlotFocus(row.index + 1, SlotFocusTarget.Down)
-                                viewModel.move(row.index, 1)
-                            }
-                        },
-                        onTestButtons = onTestButtons?.let { open -> { open(row.index + 1) } },
                     )
+                }
+                state.rows.forEach { row ->
+                    SettingsGroupDivider()
+                    androidx.compose.runtime.key(row.index) {
+                        val choices = choicesForSlot(row.index, state.rows, state.connectedExternals)
+                        // Keep selects focusable even when empty/busy — disabling under focus drops to rail.
+                        val canOpenSelect = row.stableId.isNotBlank() || choices.isNotEmpty()
+                        ControllerSlotCard(
+                            row = row,
+                            choices = choices,
+                            padLabels = state.padLabels,
+                            pressedId = state.pressedId,
+                            busy = state.busy,
+                            canOpenSelect = canOpenSelect,
+                            pendingFocus = pendingFocus,
+                            onPendingFocusConsumed = { pendingFocus = null },
+                            onSelectDevice = { device ->
+                                if (!state.busy) {
+                                    if (device == null) {
+                                        viewModel.clear(row.index)
+                                    } else {
+                                        viewModel.assign(row.index, device)
+                                    }
+                                }
+                            },
+                            onMoveUp = {
+                                if (!state.busy && row.canMoveUp) {
+                                    pendingFocus = PendingSlotFocus(row.index - 1, SlotFocusTarget.Up)
+                                    viewModel.move(row.index, -1)
+                                }
+                            },
+                            onMoveDown = {
+                                if (!state.busy && row.canMoveDown) {
+                                    pendingFocus = PendingSlotFocus(row.index + 1, SlotFocusTarget.Down)
+                                    viewModel.move(row.index, 1)
+                                }
+                            },
+                            onTestButtons = onTestButtons?.let { open -> { open(row.index + 1) } },
+                        )
+                    }
                 }
             }
         }
@@ -279,7 +285,7 @@ private fun ControllerSlotCard(
     onTestButtons: (() -> Unit)? = null,
 ) {
     val empty = row.stableId.isBlank()
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(6.dp)
     val selectInteraction = remember { MutableInteractionSource() }
     val selectFocused by selectInteraction.collectIsFocusedAsState()
     val upInteraction = remember { MutableInteractionSource() }
@@ -321,83 +327,63 @@ private fun ControllerSlotCard(
             else -> row.displayName
         }
 
-    Column(
+    BoxWithConstraints(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 74.dp)
                 .clip(shape)
-                .background(
-                    if (rowChromeFocused) {
-                        MaterialTheme.dockColors.focusBg
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                ).border(
+                .background(if (rowChromeFocused) MaterialTheme.dockColors.focusBg else Color.Transparent)
+                .border(
                     width = if (rowChromeFocused || pressed) 2.dp else 1.dp,
                     color =
                         when {
                             rowChromeFocused -> MaterialTheme.dockColors.focus
                             pressed -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.outline
+                            else -> Color.Transparent
                         },
                     shape = shape,
-                )
-                // Top is a hair tighter than bottom: title text still carries ascent
-                // metrics even with includeFontPadding off.
-                .padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 13.dp),
+                ).padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        val titleStyle =
-            TextStyle(
-                fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 16.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                lineHeightStyle =
-                    LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.Both,
-                    ),
-            )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.controllers_controller, row.index + 1),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = titleStyle,
-            )
-            if (pressed) {
+        val wide = maxWidth >= WideSlotRow
+        val header: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = stringResource(R.string.controllers_you_pressed_this_controller),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = titleStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                    text = stringResource(R.string.controllers_controller, row.index + 1),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp,
                 )
+                if (pressed) {
+                    Text(
+                        text = stringResource(R.string.controllers_you_pressed_this_controller),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 18.sp,
+                    )
+                }
             }
+            Text(
+                text =
+                    if (row.index == 0) {
+                        stringResource(R.string.controllers_plays_as_the_built_in)
+                    } else {
+                        stringResource(R.string.controllers_shows_up_in_emulators_as, row.index + 1)
+                    },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+            )
         }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text =
-                if (row.index == 0) {
-                    stringResource(R.string.controllers_plays_as_the_built_in)
-                } else {
-                    stringResource(R.string.controllers_shows_up_in_emulators_as, row.index + 1)
-                },
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
-            lineHeight = 15.sp,
-        )
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                val selectShape = RoundedCornerShape(8.dp)
+        val controls: @Composable (Modifier) -> Unit = { selectModifier ->
+            Box(modifier = selectModifier) {
+                val selectShape = RoundedCornerShape(6.dp)
                 Row(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(44.dp)
+                            .height(30.dp)
                             .onSizeChanged { selectWidthPx = it.width }
                             .focusRequester(selectFocus)
                             .clip(selectShape)
@@ -413,7 +399,7 @@ private fun ControllerSlotCard(
                                     if (selectFocused) {
                                         MaterialTheme.dockColors.focus
                                     } else {
-                                        MaterialTheme.dockColors.borderStrong
+                                        MaterialTheme.colorScheme.outline
                                     },
                                 shape = selectShape,
                             )
@@ -459,7 +445,7 @@ private fun ControllerSlotCard(
                             } else {
                                 MaterialTheme.dockColors.textMuted
                             },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 DropdownMenu(
@@ -473,8 +459,8 @@ private fun ControllerSlotCard(
                                 } else {
                                     Modifier
                                 },
-                            ).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
-                            .border(1.dp, MaterialTheme.dockColors.borderStrong, RoundedCornerShape(8.dp)),
+                            ).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)),
                 ) {
                     DropdownMenuItem(
                         text = {
@@ -538,26 +524,54 @@ private fun ControllerSlotCard(
                 onClick = onMoveDown,
             )
         }
-        if (!empty && onTestButtons != null) {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val hint =
-                    if (row.connected) R.string.controllers_test_buttons_hint else R.string.controllers_test_buttons_off
-                Text(
-                    stringResource(hint),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                RowAction(
-                    label = stringResource(R.string.controllers_test_buttons),
-                    onClick = onTestButtons,
-                    enabled = row.connected && !busy,
-                )
+        Column {
+            if (wide) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) { header() }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) { controls(Modifier.width(SlotSelectWidth)) }
+                }
+            } else {
+                header()
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) { controls(Modifier.weight(1f)) }
+            }
+            if (!empty && onTestButtons != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val hint =
+                        if (row.connected) {
+                            R.string.controllers_test_buttons_hint
+                        } else {
+                            R.string.controllers_test_buttons_off
+                        }
+                    Text(
+                        stringResource(hint),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    RowAction(
+                        label = stringResource(R.string.controllers_test_buttons),
+                        onClick = onTestButtons,
+                        enabled = row.connected && !busy,
+                    )
+                }
             }
         }
     }
 }
+
+// Below this width the select drops under the title instead of sitting beside it.
+private val WideSlotRow = 560.dp
+private val SlotSelectWidth = 220.dp
 
 private enum class Presence { Connected, Away }
 
@@ -578,7 +592,7 @@ private fun ControllerMenuLabel(
             name,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -588,7 +602,7 @@ private fun ControllerMenuLabel(
                 stringResource(R.string.controllers_pressed),
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
             )
         }
     }
@@ -612,7 +626,7 @@ private fun PresenceIndicator(
 }
 
 /**
- * Same raised chrome as the select (44dp, 8dp radius, border) so the row
+ * Same raised chrome as the select (30dp, 6dp radius, border) so the row
  * reads as three aligned fields — select grows, arrows stay square.
  * Always focusable: dim when inactive, but never drop D-pad focus to the rail.
  */
@@ -631,17 +645,17 @@ private fun ReorderArrow(
             focused -> MaterialTheme.dockColors.focus
             else -> MaterialTheme.colorScheme.onSurface
         }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(6.dp)
     Box(
         modifier =
             Modifier
-                .size(44.dp)
+                .size(30.dp)
                 .focusRequester(focusRequester)
                 .clip(shape)
                 .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant)
                 .border(
                     width = if (focused) 2.dp else 1.dp,
-                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.dockColors.borderStrong,
+                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
                     shape = shape,
                 ).clickable(
                     indication = null,
@@ -650,7 +664,7 @@ private fun ReorderArrow(
                 ),
         contentAlignment = Alignment.Center,
     ) {
-        FilledBlockArrow(up = up, color = color, modifier = Modifier.size(18.dp))
+        FilledBlockArrow(up = up, color = color, modifier = Modifier.size(14.dp))
     }
 }
 

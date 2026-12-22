@@ -545,13 +545,6 @@
     </issue>
 
     <issue
-        id="IconLocation"
-        message="Found bitmap drawable `res/drawable/ic_launcher_mark.png` in densityless folder">
-        <location
-            file="src/main/res/drawable/ic_launcher_mark.png"/>
-    </issue>
-
-    <issue
         id="IconDuplicates"
         message="The following unrelated icon files have identical contents: ic_launcher.png, ic_launcher_round.png">
         <location

@@ -8,7 +8,11 @@ import com.odininputmirror.R
 
 @Composable
 internal fun DockSettingsTopic() {
-    HelpBody(stringResource(R.string.help_settings_these_live_on_the_dock))
+    HelpSetting(
+        stringResource(R.string.help_overview),
+        stringResource(R.string.help_settings_these_live_on_the_dock),
+        divider = false,
+    )
     HelpSetting(
         stringResource(R.string.dock_rp6_dock_doctor_setup),
         stringResource(R.string.help_settings_opens_the_guided_setup_use),
@@ -60,10 +64,15 @@ internal fun DockSettingsTopic() {
                 StatusTone.Bad,
                 stringResource(R.string.help_status_forwarding_off),
             ),
+            HelpBadge(
+                stringResource(R.string.dock_off),
+                StatusTone.Off,
+                stringResource(R.string.help_status_forwarding_retroid),
+            ),
         ),
     )
     HelpBadgeGroup(
-        stringResource(R.string.app_rail_controllers),
+        stringResource(R.string.dock_controller),
         listOf(
             HelpBadge(
                 stringResource(R.string.dock_controller_connected),
@@ -99,7 +108,11 @@ internal fun DockSettingsTopic() {
 
 @Composable
 internal fun ControllersTopic() {
-    HelpBody(stringResource(R.string.help_settings_these_live_on_the_controllers))
+    HelpSetting(
+        stringResource(R.string.help_overview),
+        stringResource(R.string.help_settings_these_live_on_the_controllers),
+        divider = false,
+    )
     HelpSetting(
         stringResource(R.string.help_settings_connect_controllers),
         stringResource(R.string.help_settings_opens_system_bluetooth_settings_pair),
@@ -124,7 +137,11 @@ internal fun ControllersTopic() {
 
 @Composable
 internal fun GesturesTopic() {
-    HelpBody(stringResource(R.string.help_settings_these_shortcuts_work_on_the))
+    HelpSetting(
+        stringResource(R.string.help_overview),
+        stringResource(R.string.help_settings_these_shortcuts_work_on_the),
+        divider = false,
+    )
     HelpSetting(
         stringResource(R.string.gestures_home_as_back),
         stringResource(R.string.help_settings_a_short_home_press_on),
@@ -141,8 +158,10 @@ internal fun GesturesTopic() {
 
 @Composable
 internal fun ExtrasTopic() {
-    HelpBody(
+    HelpSetting(
+        stringResource(R.string.help_overview),
         stringResource(R.string.help_settings_these_live_on_the_extras),
+        divider = false,
     )
     HelpSetting(
         stringResource(R.string.extras_enable_extras),
@@ -164,7 +183,11 @@ internal fun ExtrasTopic() {
 
 @Composable
 internal fun EmulatorsTopic() {
-    HelpBody(stringResource(R.string.help_settings_these_live_on_the_emulators))
+    HelpSetting(
+        stringResource(R.string.help_overview),
+        stringResource(R.string.help_settings_these_live_on_the_emulators),
+        divider = false,
+    )
     HelpBody(
         stringResource(R.string.help_settings_turn_on_an_emulator_if),
     )
@@ -172,7 +195,11 @@ internal fun EmulatorsTopic() {
 
 @Composable
 internal fun SettingsTopic() {
-    HelpBody(stringResource(R.string.help_settings_these_live_on_the_settings))
+    HelpSetting(
+        stringResource(R.string.help_overview),
+        stringResource(R.string.help_settings_these_live_on_the_settings),
+        divider = false,
+    )
     HelpSetting(
         stringResource(R.string.settings_status_notification),
         stringResource(R.string.help_settings_allows_the_status_notification_the),

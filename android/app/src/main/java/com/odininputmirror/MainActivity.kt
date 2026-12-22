@@ -149,11 +149,8 @@ class MainActivity : ComponentActivity() {
         ) {
             needed += Manifest.permission.BLUETOOTH_CONNECT
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            needed += Manifest.permission.POST_NOTIFICATIONS
-        }
+        // Notifications are asked for only from Turn On in setup or Settings. Revoking a permission
+        // restarts the app, and asking here would undo the user's choice on the next launch.
         if (needed.isNotEmpty()) {
             requestStartupPermissions.launch(needed.toTypedArray())
         }
