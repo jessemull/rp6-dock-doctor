@@ -60,10 +60,15 @@ internal fun DockSettingsTopic() {
                 StatusTone.Bad,
                 stringResource(R.string.help_status_forwarding_off),
             ),
+            HelpBadge(
+                stringResource(R.string.dock_off),
+                StatusTone.Off,
+                stringResource(R.string.help_status_forwarding_retroid),
+            ),
         ),
     )
     HelpBadgeGroup(
-        stringResource(R.string.app_rail_controllers),
+        stringResource(R.string.dock_controller),
         listOf(
             HelpBadge(
                 stringResource(R.string.dock_controller_connected),

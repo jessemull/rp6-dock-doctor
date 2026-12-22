@@ -16,13 +16,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,15 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
@@ -161,18 +152,13 @@ internal fun HelpSetting(
     }
 }
 
-private const val PILL_ID = "pill"
-
-// Matches StatusBadge's text so the inline placeholder is the pill's size.
-private val pillTextStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 11.sp)
-
 internal data class HelpBadge(
     val label: String,
     val tone: StatusTone,
     val meaning: String,
 )
 
-/** One status heading and a line per state: one block of text that starts with the state's pill. */
+/** One status heading over a panel laid out like the Dock tab's status table: dot and state, then meaning. */
 @Composable
 internal fun HelpBadgeGroup(
     title: String,
@@ -182,52 +168,47 @@ internal fun HelpBadgeGroup(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(top = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Without an explicit lineHeight the theme's 24sp leading pads the heading well past the list gaps.
         Text(
             title,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
-            lineHeight = 16.sp,
+            lineHeight = 18.sp,
         )
-        val density = LocalDensity.current
-        val textMeasurer = rememberTextMeasurer()
-        val pillStyle = LocalTextStyle.current.merge(pillTextStyle)
-        badges.forEach { badge ->
-            // Progress states end in an ellipsis on the Dock tab; in a list it reads as cut-off text.
-            val label = badge.label.removeSuffix("…")
-            val labelSize =
-                remember(label, textMeasurer, pillStyle) {
-                    textMeasurer.measure(text = label, style = pillStyle, softWrap = false, maxLines = 1).size
-                }
-            // StatusBadge pads 8dp each side and 3dp top and bottom, plus 2dp of slack for rounding.
-            val pill =
-                with(density) {
-                    Placeholder(
-                        width = (labelSize.width.toDp() + 18.dp).toSp(),
-                        height = (labelSize.height.toDp() + 6.dp).toSp(),
-                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+        SettingsGroup {
+            badges.forEachIndexed { index, badge ->
+                if (index > 0) SettingsGroupDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Row(
+                        modifier = Modifier.width(StatusColumn),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatusDot(badge.tone, 8.dp)
+                        Spacer(Modifier.width(8.dp))
+                        // Progress states end in an ellipsis on the Dock tab; in a list it reads as cut-off text.
+                        Text(
+                            badge.label.removeSuffix("…"),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 16.sp,
+                        )
+                    }
+                    Text(
+                        badge.meaning,
+                        color = MaterialTheme.dockColors.textMuted,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.weight(1f),
                     )
                 }
-            Text(
-                buildAnnotatedString {
-                    appendInlineContent(PILL_ID, label)
-                    append(" ")
-                    append(badge.meaning)
-                },
-                inlineContent =
-                    mapOf(
-                        PILL_ID to
-                            InlineTextContent(pill) { StatusBadge(label, badge.tone, overflow = TextOverflow.Visible) },
-                    ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            }
         }
     }
 }

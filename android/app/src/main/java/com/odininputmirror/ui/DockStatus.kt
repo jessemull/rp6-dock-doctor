@@ -186,7 +186,7 @@ internal fun dockStatus(
 // Below this width the detail column moves under each status.
 private val WideTable = 460.dp
 private val TitleColumn = 96.dp
-private val StatusColumn = 130.dp
+internal val StatusColumn = 130.dp
 
 @Composable
 internal fun DockStatusTable(status: DockStatus) {
@@ -294,7 +294,7 @@ private fun StatusValue(
 }
 
 @Composable
-private fun StatusDot(
+internal fun StatusDot(
     tone: StatusTone,
     size: Dp,
 ) {

@@ -186,7 +186,8 @@
     <string name="help_status_starting">Forwarding is starting.</string>
     <string name="help_status_scanning">Looking for your controllers.</string>
     <string name="help_status_standby">Ready. Forwarding starts when you dock with your controller on.</string>
-    <string name="help_status_forwarding_off">RP6 Dock Doctor is off, or Use Retroid\'s Controls When Docked is on.</string>
+    <string name="help_status_forwarding_off">RP6 Dock Doctor is off, or forwarding can\'t start.</string>
+    <string name="help_status_forwarding_retroid">Use Retroid\'s Controls When Docked is on.</string>
     <string name="help_status_controller_connected">Your controller is ready.</string>
     <string name="help_status_connecting">Reconnecting your controller.</string>
     <string name="help_status_no_external">Turn on your controller or choose one on the Controllers tab.</string>
