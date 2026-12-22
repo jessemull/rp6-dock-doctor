@@ -95,7 +95,7 @@ internal fun LeftRail(
                     val x = size.width - 0.5.dp.toPx()
                     drawLine(hairline, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
                 }.focusGroup()
-                .padding(vertical = 10.dp),
+                .padding(top = 5.dp),
     ) {
         Column(
             modifier =
@@ -172,7 +172,7 @@ internal fun PaneColumn(
                 .fillMaxWidth()
                 .focusGroup()
                 .verticalScroll(scroll)
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(start = 24.dp, top = 15.dp, end = 24.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         content()

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -200,14 +199,14 @@ internal fun DockStatusTable(status: DockStatus) {
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline, shape),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(status.tone, 10.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     stringResource(status.headline),
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     lineHeight = 18.sp,
                 )
@@ -224,7 +223,7 @@ internal fun DockStatusTable(status: DockStatus) {
             val wide = maxWidth >= WideTable
             Column {
                 status.rows.forEach { row ->
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    SettingsGroupDivider()
                     StatusTableRow(row, wide)
                 }
             }
@@ -239,13 +238,17 @@ private fun StatusTableRow(
 ) {
     val detail = row.detailText ?: stringResource(row.detail)
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = if (wide) Alignment.CenterVertically else Alignment.Top,
     ) {
         Text(
             stringResource(row.title),
             color = MaterialTheme.dockColors.textMuted,
             fontSize = 13.sp,
+            lineHeight = 16.sp,
             modifier = Modifier.width(TitleColumn),
         )
         if (wide) {
@@ -254,6 +257,7 @@ private fun StatusTableRow(
                 detail,
                 color = MaterialTheme.dockColors.textMuted,
                 fontSize = 13.sp,
+                lineHeight = 16.sp,
                 modifier = Modifier.weight(1f),
             )
         } else {
@@ -284,6 +288,7 @@ private fun StatusValue(
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
+            lineHeight = 16.sp,
         )
     }
 }
