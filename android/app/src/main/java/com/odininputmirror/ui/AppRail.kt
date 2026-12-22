@@ -236,7 +236,7 @@ internal fun PaneColumn(
                 .focusGroup()
                 .verticalScroll(scroll)
                 .padding(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         content()
     }
