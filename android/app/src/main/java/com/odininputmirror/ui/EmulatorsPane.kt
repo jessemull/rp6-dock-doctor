@@ -205,7 +205,11 @@ private fun AppPicker(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                RowAction(stringResource(R.string.settings_done), onClick = onClose, compact = true)
+                SettingsButton(
+                    stringResource(R.string.settings_done),
+                    MaterialTheme.colorScheme.primaryContainer,
+                    onClick = onClose,
+                )
             }
         }
     }

@@ -11,8 +11,10 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#include "args.h"
 #include "capture.h"
 #include "config.h"
+#include "control.h"
 #include "evdev.h"
 #include "hide_nodes.h"
 #include "log_trim.h"
@@ -39,45 +41,9 @@ static const int LOG_TRIM_EVERY_BEATS = 60;
 // a single frame rarely exceeds ~10 events; any overflow is drained by the next loop.
 #define EVENT_BATCH_SIZE 32
 
-#define MAX_EXTRA_SOURCE_ARGS 3
-
 // The app ↔ daemon contract this build speaks. PROTOCOL_VERSION in android/protocol must match;
 // the golden files both test suites read are what hold the two to it.
 #define INPUT_MIRROR_PROTOCOL_VERSION 2
-
-// Exit status for a command line this build does not understand (DAEMON_EXIT_USAGE in the app).
-#define EXIT_USAGE 2
-
-struct extra_source_arg {
-    char path[256];
-    int slot;
-    const char *hide_paths[MAX_HIDE_NODES];
-    int hide_count;
-};
-
-struct daemon_args {
-    int heal;
-    int keeper;
-    // Players 2–4 only: no Player 1 source, and the target is opened only to be protected.
-    int no_primary;
-    const char *restore_file_path;
-    const char *source_path;
-    const char *target_path;
-    const char *pid_file_path;
-    const char *heartbeat_file_path;
-    const char *hidden_state_path;
-    const char *config_path;
-    const char *control_fifo_path;
-    const char *capture_file_path;
-    int home_as_back;
-    int combo_hold_kill_app;
-    int virtual_mouse;
-    int nintendo_layout;
-    const char *hide_paths[MAX_HIDE_NODES];
-    int hide_count;
-    struct extra_source_arg extra_sources[MAX_EXTRA_SOURCE_ARGS];
-    int extra_source_count;
-};
 
 struct hide_persist_ctx {
     const char *path;
@@ -651,123 +617,6 @@ static void apply_config(struct mirror_state *s, const struct config *next) {
     mapping_load(&s->mapping, next->bindings, next->binding_count);
 }
 
-// Read whatever the app queued on the control fifo and report whether a reload was asked for.
-// Commands are one per line and unknown ones are ignored, so a newer app talking to an older daemon
-// degrades to "no-op" rather than to a parse error.
-enum control_command {
-    CONTROL_NONE = 0,
-    CONTROL_RELOAD,
-    CONTROL_CAPTURE_BUTTON,
-    CONTROL_CAPTURE_STICK,
-    CONTROL_CAPTURE_OFF,
-    CONTROL_MONITOR_ON,
-    CONTROL_MONITOR_OFF,
-    CONTROL_RUMBLE,
-    CONTROL_ADD_EXTRA,
-    CONTROL_SLOT_CAPTURE,
-    CONTROL_SLOT_MONITOR,
-};
-
-// One fifo read is this many bytes. Each rumble line keeps its own copy of that size so two
-// rumbles in one read do not share a buffer, and so the copy cannot trip -Wformat-truncation.
-#define CONTROL_LINE_MAX 512
-
-struct control_event {
-    enum control_command command;
-    char payload[CONTROL_LINE_MAX];
-};
-
-static void copy_control_line(char *dest, size_t dest_size, const char *line) {
-    size_t i = 0;
-    if (dest_size == 0) {
-        return;
-    }
-    while (i + 1 < dest_size && line[i] != '\0' && line[i] != '\n' && line[i] != '\r') {
-        dest[i] = line[i];
-        i++;
-    }
-    dest[i] = '\0';
-}
-
-// Classify one control-fifo line. Unknown lines are CONTROL_NONE so a newer app talking to an older
-// daemon degrades to "no-op" rather than to a parse error. Rumble payload is copied into `payload`.
-static enum control_command parse_control_line(const char *line, char *payload, size_t payload_size) {
-    while (*line == ' ' || *line == '\t') {
-        line++;
-    }
-    if (strncmp(line, "capture button", 14) == 0) {
-        return CONTROL_CAPTURE_BUTTON;
-    }
-    if (strncmp(line, "capture stick", 13) == 0) {
-        return CONTROL_CAPTURE_STICK;
-    }
-    if (strncmp(line, "capture off", 11) == 0) {
-        return CONTROL_CAPTURE_OFF;
-    }
-    if (strncmp(line, "monitor on", 10) == 0) {
-        return CONTROL_MONITOR_ON;
-    }
-    if (strncmp(line, "monitor off", 11) == 0) {
-        return CONTROL_MONITOR_OFF;
-    }
-    if (strncmp(line, "reload", 6) == 0) {
-        return CONTROL_RELOAD;
-    }
-    if (strncmp(line, "rumble", 6) == 0) {
-        copy_control_line(payload, payload_size, line);
-        return CONTROL_RUMBLE;
-    }
-    if (strncmp(line, "add-extra ", 10) == 0) {
-        copy_control_line(payload, payload_size, line + 10);
-        return CONTROL_ADD_EXTRA;
-    }
-    if (strncmp(line, "slot-capture ", 13) == 0) {
-        copy_control_line(payload, payload_size, line + 13);
-        return CONTROL_SLOT_CAPTURE;
-    }
-    if (strncmp(line, "slot-monitor ", 13) == 0) {
-        copy_control_line(payload, payload_size, line + 13);
-        return CONTROL_SLOT_MONITOR;
-    }
-    return CONTROL_NONE;
-}
-
-// Drain everything currently queued on the control fifo into `out` (one entry per complete line).
-// Several commands may arrive between polls; every one must run, not only the last.
-static int drain_control(int fd, struct control_event *out, int max) {
-    char buffer[CONTROL_LINE_MAX];
-    int count = 0;
-
-    for (;;) {
-        ssize_t got = read(fd, buffer, sizeof(buffer) - 1);
-        if (got <= 0) {
-            break;
-        }
-        buffer[got] = '\0';
-        char *cursor = buffer;
-        while (*cursor != '\0' && count < max) {
-            char *line_end = strchr(cursor, '\n');
-            if (line_end != NULL) {
-                *line_end = '\0';
-            }
-            enum control_command cmd = parse_control_line(cursor, out[count].payload, sizeof(out[count].payload));
-            if (cmd != CONTROL_NONE) {
-                out[count].command = cmd;
-                if (cmd != CONTROL_RUMBLE && cmd != CONTROL_ADD_EXTRA && cmd != CONTROL_SLOT_CAPTURE &&
-                    cmd != CONTROL_SLOT_MONITOR) {
-                    out[count].payload[0] = '\0';
-                }
-                count++;
-            }
-            if (line_end == NULL) {
-                break;
-            }
-            cursor = line_end + 1;
-        }
-    }
-    return count;
-}
-
 // A stub: it only logs. Rumble is not a shipped feature, `rumble` is not advertised in the
 // capabilities, and the app never sends it; EV_FF forwarding is planned work.
 static void apply_rumble_command(struct mirror_state *s, const char *buffer) {
@@ -783,74 +632,6 @@ static void apply_rumble_command(struct mirror_state *s, const char *buffer) {
     fprintf(stderr, "rumble: slot=%d strong=%d weak=%d ms=%d (EV_FF stub)\n", slot, strong, weak, duration_ms);
     // TODO: ioctl/write FF events on s->source_fd once on-device spike confirms effect ids.
     (void)s;
-}
-
-// Flip mouse mode if Select+R3 has been held past the threshold. Checked every loop because the hold
-// may complete on a poll timeout with no new event.
-static int parse_extra_slot(const char *text, int *slot_out);
-
-struct add_extra_request {
-    int slot;
-    char path[64];
-    char hide_storage[MAX_HIDE_NODES][64];
-    const char *hide_paths[MAX_HIDE_NODES];
-    int hide_count;
-};
-
-static int is_event_path_text(const char *path) {
-    static const char prefix[] = "/dev/input/event";
-    if (strncmp(path, prefix, sizeof(prefix) - 1) != 0 || path[sizeof(prefix) - 1] == '\0') {
-        return 0;
-    }
-    for (const char *c = path + sizeof(prefix) - 1; *c != '\0'; c++) {
-        if (*c < '0' || *c > '9') {
-            return 0;
-        }
-    }
-    return 1;
-}
-
-// `add-extra SLOT PATH [HIDE_PATH]...`: a Player 2–4 pad that joined after launch. Every path must
-// be a /dev/input/eventN node by name here; multi_pad and hide_node check the device itself.
-static int parse_add_extra(const char *payload, struct add_extra_request *out) {
-    memset(out, 0, sizeof(*out));
-    char copy[CONTROL_LINE_MAX];
-    snprintf(copy, sizeof(copy), "%s", payload);
-    char *save = NULL;
-    char *token = strtok_r(copy, " \t", &save);
-    if (token == NULL || parse_extra_slot(token, &out->slot) != 0) {
-        return -1;
-    }
-    token = strtok_r(NULL, " \t", &save);
-    if (token == NULL || strlen(token) >= sizeof(out->path) || !is_event_path_text(token)) {
-        return -1;
-    }
-    snprintf(out->path, sizeof(out->path), "%s", token);
-    while ((token = strtok_r(NULL, " \t", &save)) != NULL) {
-        if (out->hide_count >= MAX_HIDE_NODES || strlen(token) >= sizeof(out->hide_storage[0]) ||
-            !is_event_path_text(token)) {
-            return -1;
-        }
-        snprintf(out->hide_storage[out->hide_count], sizeof(out->hide_storage[0]), "%s", token);
-        out->hide_paths[out->hide_count] = out->hide_storage[out->hide_count];
-        out->hide_count++;
-    }
-    return 0;
-}
-
-static int add_extra_touches(const struct add_extra_request *request, const char *path) {
-    if (path == NULL) {
-        return 0;
-    }
-    if (strcmp(request->path, path) == 0) {
-        return 1;
-    }
-    for (int i = 0; i < request->hide_count; i++) {
-        if (strcmp(request->hide_paths[i], path) == 0) {
-            return 1;
-        }
-    }
-    return 0;
 }
 
 static void apply_add_extra(struct multi_pad_state *extras, const char *payload, const char *source_path,
@@ -909,6 +690,8 @@ static void apply_extra_tables(struct multi_pad_state *extras, const struct conf
     }
 }
 
+// Flip mouse mode if Select+R3 has been held past the threshold. Checked every loop because the hold
+// may complete on a poll timeout with no new event.
 static void maybe_toggle_mouse_mode(struct mirror_state *s) {
     if (!s->virtual_mouse || !s->select_pressed || !s->thumbr_pressed || s->mouse_combo_triggered ||
         s->mouse_combo_pressed_at_ms == 0 || now_ms() - s->mouse_combo_pressed_at_ms < MOUSE_TOGGLE_HOLD_MS) {
@@ -1060,22 +843,6 @@ static int forward_event(struct mirror_state *s, const struct input_event *ev) {
     return 0;
 }
 
-// --slot must be a whole integer in range. "2abc" is not slot 2.
-static int parse_extra_slot(const char *text, int *slot_out) {
-    if (text == NULL || *text == '\0' || slot_out == NULL) {
-        return -1;
-    }
-    char *end = NULL;
-    errno = 0;
-    long parsed = strtol(text, &end, 10);
-    if (end == text || *end != '\0' || errno == ERANGE || parsed < EXTRA_SLOT_MIN ||
-        parsed > EXTRA_SLOT_MAX) {
-        return -1;
-    }
-    *slot_out = (int)parsed;
-    return 0;
-}
-
 static void close_failed_start(struct mirror_state *s) {
     mouse_destroy(&s->mouse);
     if (s->control_fd >= 0) {
@@ -1090,159 +857,6 @@ static void close_failed_start(struct mirror_state *s) {
         close(s->source_fd);
         s->source_fd = -1;
     }
-}
-
-static void print_usage(FILE *out, const char *program) {
-    fprintf(out,
-            "Usage: %s /dev/input/eventSOURCE /dev/input/eventTARGET [--home-as-back] [--combo-hold-kill-app] "
-            "[--virtual-mouse] [--nintendo-layout] [--hide-node PATH]... "
-            "[--extra-source PATH --slot N [--extra-hide-node PATH]...]... "
-            "[--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--capture-file PATH] "
-            "[--pid-file PATH] [--heartbeat-file PATH]\n"
-            "       %s --no-primary /dev/input/eventTARGET [--extra-source PATH --slot N [--extra-hide-node PATH]...]... "
-            "[--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--pid-file PATH] "
-            "[--heartbeat-file PATH]\n"
-            "       %s --heal --hidden-state-file PATH\n"
-            "       %s --keeper --restore-file PATH --pid-file PATH --heartbeat-file PATH\n",
-            program, program, program, program);
-}
-
-// The option at argv[*index] when it is `name` and has a value after it; advances past the value.
-static const char *option_value(int argc, char **argv, int *index, const char *name) {
-    if (strcmp(argv[*index], name) != 0 || *index + 1 >= argc) {
-        return NULL;
-    }
-    *index += 1;
-    return argv[*index];
-}
-
-/*
- * Read the command line into `out`. -1 for anything this build does not understand, including an
- * unknown option: skipping one would run the daemon without something the app asked for, and the
- * app only ever sends options of the protocol version it ships the daemon for.
- *
- * Over-capacity repeats (a ninth --hide-node, a fourth --extra-source) are dropped, not refused, and
- * a bad --slot only disables its own extra: neither is worth losing Player 1 over.
- */
-static int parse_args(int argc, char **argv, struct daemon_args *out) {
-    memset(out, 0, sizeof(*out));
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--heal") == 0) {
-            out->heal = 1;
-        }
-    }
-    if (out->heal) {
-        for (int i = 1; i < argc; i++) {
-            const char *value = NULL;
-            if (strcmp(argv[i], "--heal") == 0) {
-                continue;
-            }
-            if ((value = option_value(argc, argv, &i, "--hidden-state-file")) != NULL) {
-                out->hidden_state_path = value;
-                continue;
-            }
-            fprintf(stderr, "Unknown argument: %s\n", argv[i]);
-            return -1;
-        }
-        return out->hidden_state_path != NULL ? 0 : -1;
-    }
-
-    if (argc > 1 && strcmp(argv[1], "--keeper") == 0) {
-        out->keeper = 1;
-        for (int i = 2; i < argc; i++) {
-            const char *value = NULL;
-            if ((value = option_value(argc, argv, &i, "--restore-file")) != NULL) {
-                out->restore_file_path = value;
-            } else if ((value = option_value(argc, argv, &i, "--pid-file")) != NULL) {
-                out->pid_file_path = value;
-            } else if ((value = option_value(argc, argv, &i, "--heartbeat-file")) != NULL) {
-                out->heartbeat_file_path = value;
-            } else {
-                fprintf(stderr, "Unknown argument: %s\n", argv[i]);
-                return -1;
-            }
-        }
-        // Without its heartbeat the keeper could never tell that the app is gone.
-        return out->restore_file_path != NULL && out->pid_file_path != NULL && out->heartbeat_file_path != NULL
-                   ? 0
-                   : -1;
-    }
-
-    int first_option = 3;
-    if (argc > 1 && strcmp(argv[1], "--no-primary") == 0) {
-        if (argc < 3 || argv[2][0] == '-') {
-            return -1;
-        }
-        out->no_primary = 1;
-        out->target_path = argv[2];
-    } else {
-        if (argc < 3 || argv[1][0] == '-' || argv[2][0] == '-') {
-            return -1;
-        }
-        out->source_path = argv[1];
-        out->target_path = argv[2];
-    }
-
-    for (int index = first_option; index < argc; index++) {
-        const char *value = NULL;
-        if (strcmp(argv[index], "--home-as-back") == 0) {
-            out->home_as_back = 1;
-        } else if (strcmp(argv[index], "--combo-hold-kill-app") == 0) {
-            out->combo_hold_kill_app = 1;
-        } else if (strcmp(argv[index], "--virtual-mouse") == 0) {
-            out->virtual_mouse = 1;
-        } else if (strcmp(argv[index], "--nintendo-layout") == 0) {
-            out->nintendo_layout = 1;
-        } else if ((value = option_value(argc, argv, &index, "--hidden-state-file")) != NULL) {
-            out->hidden_state_path = value;
-        } else if ((value = option_value(argc, argv, &index, "--config-file")) != NULL) {
-            out->config_path = value;
-        } else if ((value = option_value(argc, argv, &index, "--control-fifo")) != NULL) {
-            out->control_fifo_path = value;
-        } else if ((value = option_value(argc, argv, &index, "--capture-file")) != NULL) {
-            out->capture_file_path = value;
-        } else if ((value = option_value(argc, argv, &index, "--pid-file")) != NULL) {
-            out->pid_file_path = value;
-        } else if ((value = option_value(argc, argv, &index, "--heartbeat-file")) != NULL) {
-            out->heartbeat_file_path = value;
-        } else if ((value = option_value(argc, argv, &index, "--hide-node")) != NULL) {
-            if (out->hide_count < MAX_HIDE_NODES) {
-                out->hide_paths[out->hide_count++] = value;
-            }
-        } else if ((value = option_value(argc, argv, &index, "--extra-source")) != NULL) {
-            if (out->extra_source_count < MAX_EXTRA_SOURCE_ARGS) {
-                struct extra_source_arg *arg = &out->extra_sources[out->extra_source_count++];
-                snprintf(arg->path, sizeof(arg->path), "%s", value);
-            }
-        } else if ((value = option_value(argc, argv, &index, "--slot")) != NULL) {
-            if (out->extra_source_count > 0) {
-                int slot = 0;
-                if (parse_extra_slot(value, &slot) != 0) {
-                    fprintf(stderr, "invalid --slot %s\n", value);
-                    slot = -1;
-                }
-                out->extra_sources[out->extra_source_count - 1].slot = slot;
-            }
-        } else if ((value = option_value(argc, argv, &index, "--extra-hide-node")) != NULL) {
-            // Hide nodes for the most recent --extra-source (P1 uses --hide-node).
-            if (out->extra_source_count > 0) {
-                struct extra_source_arg *arg = &out->extra_sources[out->extra_source_count - 1];
-                if (arg->hide_count < MAX_HIDE_NODES) {
-                    arg->hide_paths[arg->hide_count++] = value;
-                }
-            }
-        } else {
-            fprintf(stderr, "Unknown argument: %s\n", argv[index]);
-            return -1;
-        }
-    }
-    // Options that only mean something with a Player 1 source are refused, not ignored.
-    if (out->no_primary && (out->hide_count > 0 || out->home_as_back ||
-                            out->combo_hold_kill_app || out->virtual_mouse || out->nintendo_layout)) {
-        fprintf(stderr, "--no-primary takes only Player 2-4 and file options\n");
-        return -1;
-    }
-    return 0;
 }
 
 // Pointers only so the host tests can record the replay and run the keeper at test speed.

@@ -11,7 +11,8 @@ internal fun decodeStartedExtraPads(raw: String?): List<ExtraPadSlot> {
     if (raw.isNullOrBlank()) {
         return emptyList()
     }
-    return raw.lineSequence()
+    return raw
+        .lineSequence()
         .mapNotNull { line ->
             val parts = line.split('\t')
             if (parts.size < 2) {
@@ -19,12 +20,13 @@ internal fun decodeStartedExtraPads(raw: String?): List<ExtraPadSlot> {
             }
             val slot = parts[0].toIntOrNull() ?: return@mapNotNull null
             val source = parts[1]
-            val hides = parts.getOrNull(2)
-                ?.split(',')
-                ?.filter { it.isNotBlank() }
-                .orEmpty()
+            val hides =
+                parts
+                    .getOrNull(2)
+                    ?.split(',')
+                    ?.filter { it.isNotBlank() }
+                    .orEmpty()
             val stableId = parts.getOrNull(3)?.takeIf { it.isNotBlank() }
             ExtraPadSlot(slot = slot, source = source, sourceStableId = stableId, hideNodes = hides)
-        }
-        .toList()
+        }.toList()
 }

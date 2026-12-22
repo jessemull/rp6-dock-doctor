@@ -36,7 +36,7 @@ class HookRunnerTest {
                         notified += title
                     }
 
-                    override fun requestMirrorStop() {}
+                    override fun requestMirrorStop() = Unit
                 },
             )
     }

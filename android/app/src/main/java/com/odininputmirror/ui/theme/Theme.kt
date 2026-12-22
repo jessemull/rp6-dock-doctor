@@ -62,6 +62,8 @@ data class DockColors(
     val borderStrong: Color,
     val focus: Color,
     val focusBg: Color,
+    // Neutral emphasis for pressed, selected and lit states. Blue is kept for focus, toggles and filled buttons.
+    val highlight: Color,
     val statusGood: Color,
     val statusGoodSoft: Color,
     val statusBusy: Color,
@@ -84,6 +86,7 @@ private val DarkDockColors =
         borderStrong = Palette.borderStrong,
         focus = Palette.focus,
         focusBg = Palette.focusBg,
+        highlight = Palette.textPrimary,
         statusGood = Palette.statusGood,
         statusGoodSoft = Palette.statusGoodSoft,
         statusBusy = Palette.statusBusy,

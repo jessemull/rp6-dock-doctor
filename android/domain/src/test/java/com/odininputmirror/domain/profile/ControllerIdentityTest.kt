@@ -3,9 +3,11 @@ package com.odininputmirror.domain.profile
 import com.odininputmirror.domain.model.MappingKey
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.Locale
 
 class ControllerIdentityTest {
-    private val ultimate = ControllerIdentity(bus = 3, vendor = 0x2dc8, product = 0x3106, version = 0x0111, name = "8BitDo Ultimate 2C")
+    private val ultimate =
+        ControllerIdentity(bus = 3, vendor = 0x2dc8, product = 0x3106, version = 0x0111, name = "8BitDo Ultimate 2C")
 
     @Test
     fun guidMatchesSdlLayout() {
@@ -16,7 +18,7 @@ class ControllerIdentityTest {
     @Test
     fun guidCarriesNameCrcLittleEndian() {
         val crc = ControllerIdentity.crc16(ultimate.name)
-        val expected = String.format("0300%02x%02xc82d00000631000011010000", crc and 0xff, crc shr 8)
+        val expected = String.format(Locale.ROOT, "0300%02x%02xc82d00000631000011010000", crc and 0xff, crc shr 8)
         assertEquals(expected, ultimate.sdlGuid())
     }
 

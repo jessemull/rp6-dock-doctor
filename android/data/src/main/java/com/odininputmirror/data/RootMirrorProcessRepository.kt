@@ -117,9 +117,7 @@ internal class RootMirrorProcessRepository(
                 "RootMirrorProcess",
                 "Start guard reply was \"$guardResult\" (want CLEAR); not launching",
             )
-            throw IllegalStateException(
-                "input_mirror is still running or the start guard failed; not launching another daemon",
-            )
+            error("input_mirror is still running or the start guard failed; not launching another daemon")
         }
         // Clear pid/heartbeat only on the path that really launches. Clearing before the guard
         // would delete the heartbeat of a daemon we decide to keep, and that daemon treats a
@@ -131,7 +129,7 @@ internal class RootMirrorProcessRepository(
             AppLog.w("RootMirrorProcess", "Could not clear previous pid/heartbeat before launch")
         }
         if (!shell.launchDaemon(launch, binary)) {
-            throw IllegalStateException("PServer could not deliver the mirror launch command")
+            error("PServer could not deliver the mirror launch command")
         }
     }
 
@@ -183,7 +181,7 @@ internal class RootMirrorProcessRepository(
 
     override fun stop() {
         if (!shell.exec(stopMirrorCommand(files.installedBinary))) {
-            throw IllegalStateException("PServer could not deliver the mirror stop command")
+            error("PServer could not deliver the mirror stop command")
         }
     }
 

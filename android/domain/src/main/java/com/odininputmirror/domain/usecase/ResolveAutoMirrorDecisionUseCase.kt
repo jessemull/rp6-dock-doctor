@@ -204,7 +204,8 @@ internal fun joinedExtraPads(
  * Identity is [ExtraPadSlot.sourceStableId], or [ExtraPadSlot.sourceGuid] when no stable id was
  * stored. An event path alone is not identity: those numbers are reused after unplug. A disconnected
  * extra is not a restart: the native poll loop tears that slot down and keeps P1 and the other
- * extras. A newly joined pad is a restart so it can be passed on the command line.
+ * extras. A newly joined pad makes this false; [joinedExtraPads] then hands it to the running daemon
+ * with add-extra instead of restarting.
  */
 internal fun extraPadsStable(
     assigned: List<ExtraPadSlot>,

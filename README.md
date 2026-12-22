@@ -24,9 +24,9 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 - Swaps pads when an external display connects or disconnects. The mode can also be switched by hand from the notification, a Quick Settings tile, and the Dock tab.
 - Controllers 1–4 slots, with Players 2–4 created as virtual pads by the daemon (`multi_pad.c`). Upstream forwards one pad through a favorite or manual pick.
 - Same-name pads are told apart by their stable IDs.
-- Test Buttons on every controller, with SDL_GameControllerDB profiles and button fixes applied to all four players.
+- A Test button on every controller, with SDL_GameControllerDB profiles and button fixes applied to all four players.
 - Auto-Close restarts the apps you add on dock and undock. Retroid system extras are defined in versioned JSON device packs.
-- A rail UI with a first-run setup wizard (device check, one play-with question, controllers, Add to Quick Settings), a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
+- A rail UI with a first-run setup wizard (a device check, then Options with Add to Quick Settings, then Controllers), a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
 - Bluetooth recovery: when an assigned pad drops while docked, the app can bounce the adapter, at most three times per boot.
 
 **Safety and recovery**
@@ -49,7 +49,7 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 
 **Testing and CI**
 
-- CI workflows, where upstream has none: unit tests, Lint, Spotless/ktlint, native daemon tests, 60-second libFuzzer runs on the config and FIFO parsers, clang-tidy, CodeQL, a secrets scan, a release build, and non-blocking Detekt, Kover and pane screenshot checks.
+- CI workflows, where upstream has none: unit tests, Lint, Spotless/ktlint, native daemon tests, 60-second libFuzzer runs on the config and FIFO parsers, clang-tidy, CodeQL, a secrets scan, a release build, Detekt, a Kover coverage floor per module, and a non-blocking pane screenshot check.
 - A daemon reproducibility check rebuilds `input_mirror` with the Linux NDK and compares it with the committed binary.
 - `scripts/device-check.sh` runs on-device checks that never dock or touch Bluetooth. Manual checks are listed in [docs/DEVICE_TESTING.md](docs/DEVICE_TESTING.md).
 

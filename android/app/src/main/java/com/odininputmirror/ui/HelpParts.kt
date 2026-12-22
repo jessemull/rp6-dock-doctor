@@ -115,7 +115,7 @@ internal fun HelpTopicRow(
 @Composable
 internal fun HelpBody(text: String) {
     // A blank line in the copy starts a new paragraph.
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(HelpParagraphGap)) {
         text.split("\n\n").forEach { paragraph ->
             Text(
                 paragraph,
@@ -155,7 +155,7 @@ internal fun HelpSetting(
             fontWeight = FontWeight.Medium,
             lineHeight = 18.sp,
         )
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(HelpParagraphGap))
         HelpBody(body)
     }
 }
@@ -228,3 +228,5 @@ internal fun HelpStep(
 ) {
     HelpBody("$number. $text")
 }
+
+private val HelpParagraphGap = 8.dp

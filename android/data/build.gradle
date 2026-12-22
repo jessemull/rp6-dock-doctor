@@ -24,3 +24,14 @@ dependencies {
     // Real org.json for JVM unit tests (android.jar stubs return null under returnDefaultValues).
     testImplementation libs.org.json
 }
+
+kover {
+    reports {
+        verify {
+            rule {
+                // Line coverage when the floor was set, rounded down. Raise it as tests are added.
+                minBound(64)
+            }
+        }
+    }
+}

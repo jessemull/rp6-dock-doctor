@@ -9,6 +9,7 @@ import com.odininputmirror.domain.profile.ControllerIdentity
 import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import java.io.File
+import java.util.Locale
 
 internal class AndroidInputDeviceRepository(
     private val shell: MirrorShell = UnavailableShell,
@@ -336,7 +337,7 @@ internal class AndroidInputDeviceRepository(
                 } ?: withEntries.firstOrNull() ?: return@forEach
             var ordinal = 2
             withEntries.filter { it !== keeper }.forEach { (device, entry) ->
-                val model = String.format("%04x:%04x", entry.vendorId, entry.productId)
+                val model = String.format(Locale.ROOT, "%04x:%04x", entry.vendorId, entry.productId)
                 renamed[device.path] = "$model/name/${entry.name.lowercase()}/${ordinal++}"
             }
         }
@@ -365,7 +366,7 @@ internal class AndroidInputDeviceRepository(
             } else {
                 source
             }
-        val model = String.format("%04x:%04x", real.vendorId, real.productId)
+        val model = String.format(Locale.ROOT, "%04x:%04x", real.vendorId, real.productId)
         return when {
             real.uniq.isNotBlank() -> "uniq/${real.uniq.lowercase()}"
             real.phys.isNotBlank() -> "$model/phys/${real.phys}"
@@ -652,6 +653,6 @@ private fun InputDevice.getGuid(): String = guidOf(vendorId, productId)
 internal fun guidOf(
     vendorId: Int,
     productId: Int,
-): String = String.format("%016x%016x", productId, vendorId)
+): String = String.format(Locale.ROOT, "%016x%016x", productId, vendorId)
 
 private fun Int.hasSource(source: Int): Boolean = (this and source) == source

@@ -12,6 +12,7 @@ internal fun RecoveryTopic() {
     HelpSetting(
         stringResource(R.string.help_use_before_you_uninstall),
         stringResource(R.string.help_use_run_restore_stock_in_settings),
+        divider = false,
     )
     HelpSetting(
         stringResource(R.string.help_use_force_stop),
@@ -32,6 +33,7 @@ internal fun TasksTopic() {
     HelpSetting(
         stringResource(R.string.help_use_play_docked_with_one_pad),
         stringResource(R.string.help_use_assign_controller_1_turn_on),
+        divider = false,
     )
     HelpSetting(
         stringResource(R.string.help_use_set_up_local_multiplayer),
@@ -61,10 +63,10 @@ internal fun TasksTopic() {
 
 @Composable
 internal fun ProblemsTopic() {
-    HelpBody(stringResource(R.string.help_use_start_from_what_you_see))
     HelpSetting(
         stringResource(R.string.help_use_the_tv_stays_black),
         stringResource(R.string.help_use_check_the_dock_cable_and),
+        divider = false,
     )
     HelpSetting(
         stringResource(R.string.help_use_forwarding_stays_on_standby),

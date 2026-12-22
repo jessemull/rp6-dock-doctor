@@ -99,10 +99,7 @@ internal fun NumberValueRow(
         }
     }
 
-    fun commitFrom(
-        raw: String,
-        reason: String,
-    ): Boolean {
+    fun commitFrom(raw: String): Boolean {
         val current = valueRef.value
         var parsed = raw.toLongOrNull()
         if (parsed == null) {
@@ -141,7 +138,7 @@ internal fun NumberValueRow(
     val shape = RoundedCornerShape(6.dp)
     val idleBackground = if (grouped) Color.Transparent else MaterialTheme.colorScheme.surface
     val idleBorder = if (grouped) Color.Transparent else MaterialTheme.colorScheme.outline
-    val borderColor = if (fieldFocused) MaterialTheme.colorScheme.primary else MaterialTheme.dockColors.borderStrong
+    val borderColor = if (fieldFocused) MaterialTheme.dockColors.focus else MaterialTheme.dockColors.borderStrong
     val padH = with(density) { 8.dp.roundToPx() }
     val radius = with(density) { 6.dp.toPx() }
     val fieldText = MaterialTheme.colorScheme.onSurface.toArgb()
@@ -269,7 +266,7 @@ internal fun NumberValueRow(
                         } else {
                             isFocusable = false
                             if (!committing.value) {
-                                commitFrom(text.toString(), "focusLost")
+                                commitFrom(text.toString())
                             } else {
                                 committing.value = false
                             }
@@ -282,7 +279,7 @@ internal fun NumberValueRow(
                             return@setOnEditorActionListener true
                         }
                         committing.value = true
-                        commitFrom(text.toString(), "imeDone")
+                        commitFrom(text.toString())
                         hideIme(this)
                         clearFocus()
                         true

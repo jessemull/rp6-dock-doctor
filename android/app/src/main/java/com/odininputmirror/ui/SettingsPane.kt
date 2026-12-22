@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.domain.model.ControllerDevice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -54,7 +55,7 @@ import kotlinx.coroutines.withContext
 internal fun SettingsPane(
     mirror: MirrorUiState,
     settingsViewModel: SettingsViewModel,
-    onOpenBuiltInPicker: () -> Unit,
+    onSelectBuiltIn: (ControllerDevice?) -> Unit,
 ) {
     val state by settingsViewModel.state.collectAsStateWithLifecycle()
     val dockPad = state.dockPad
@@ -82,6 +83,7 @@ internal fun SettingsPane(
 
     var helpAction by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
     LaunchedEffect(state.working) {
         if (!state.working) helpAction = null
     }
@@ -159,10 +161,16 @@ internal fun SettingsPane(
                 title = stringResource(R.string.settings_built_in_controller),
                 description = stringResource(R.string.settings_choose_this_handheld_s_default),
             ) {
-                RowAction(
-                    stringResource(R.string.settings_choose),
-                    onClick = onOpenBuiltInPicker,
+                BuiltInControllerSelect(
+                    // The external pad is the one being forwarded, so it cannot be the built-in one.
+                    devices =
+                        mirror.devices.filter { device ->
+                            val externalPath = mirror.externalDevice?.path
+                            externalPath.isNullOrEmpty() || device.path != externalPath
+                        },
+                    selectedGuid = mirror.manualInternalGuid,
                     enabled = canPickBuiltIn,
+                    onSelect = onSelectBuiltIn,
                 )
             }
             SettingsGroupDivider()
@@ -204,10 +212,7 @@ internal fun SettingsPane(
             ) {
                 RowAction(
                     stringResource(R.string.settings_clear),
-                    onClick = {
-                        helpAction = "clear"
-                        settingsViewModel.clearLogs()
-                    },
+                    onClick = { confirmClear = true },
                     danger = true,
                     enabled = !state.working,
                     loading = state.working && helpAction == "clear",
@@ -226,6 +231,29 @@ internal fun SettingsPane(
                     loading = state.working && helpAction == "reset",
                 )
             }
+        }
+    }
+
+    if (confirmClear) {
+        SettingsDialog(
+            title = stringResource(R.string.settings_clear_logs_confirm_title),
+            body = stringResource(R.string.settings_clear_logs_confirm_body),
+            onDismiss = { confirmClear = false },
+        ) {
+            SettingsButton(
+                stringResource(R.string.settings_cancel),
+                MaterialTheme.colorScheme.surface,
+                onClick = { confirmClear = false },
+            )
+            SettingsButton(
+                stringResource(R.string.settings_clear),
+                MaterialTheme.colorScheme.errorContainer,
+                onClick = {
+                    confirmClear = false
+                    helpAction = "clear"
+                    settingsViewModel.clearLogs()
+                },
+            )
         }
     }
 

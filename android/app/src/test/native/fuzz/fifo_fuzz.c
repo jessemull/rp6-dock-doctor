@@ -1,5 +1,5 @@
 /*
- * libFuzzer harness for control-fifo line parsing (parse_control_line in input_mirror.c).
+ * libFuzzer harness for control-fifo line parsing (parse_control_line in control.c).
  * Unity-includes the daemon sources the same way daemon_test.c does.
  */
 #include <stdint.h>
@@ -8,8 +8,10 @@
 #define main input_mirror_main
 #include "../../main/native/input_mirror.c"
 #undef main
+#include "../../main/native/args.c"
 #include "../../main/native/capture.c"
 #include "../../main/native/config.c"
+#include "../../main/native/control.c"
 #include "../../main/native/evdev.c"
 #include "../../main/native/hide_nodes.c"
 #include "../../main/native/log_trim.c"
