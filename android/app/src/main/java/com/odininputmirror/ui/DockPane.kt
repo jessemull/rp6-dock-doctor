@@ -16,44 +16,55 @@ internal fun DockPane(
     onAddTile: (() -> Unit)? = null,
 ) {
     PaneColumn {
-        SectionHeader(stringResource(R.string.dock_dock_status))
+        SectionHeader(
+            stringResource(R.string.dock_status_heading),
+            stringResource(R.string.dock_status_description),
+        )
         DockStatusTable(dockStatus(mirror, dockPad.masterEnabled))
         SectionHeader(
             stringResource(R.string.dock_dock_options),
             stringResource(R.string.dock_core_controls_for_docked_play),
+            spaced = true,
         )
-        SettingRow(
-            title = stringResource(R.string.dock_enable_rp6_dock_doctor),
-            description = stringResource(R.string.dock_toggle_rp6_dock_doctor_on),
-            checked = dockPad.masterEnabled,
-            enabled = !mirror.busy,
-            onCheckedChange = onMaster,
-        )
-        SettingRow(
-            title = stringResource(R.string.dock_use_retroid_controls_when_docked),
-            description = stringResource(R.string.dock_use_retroid_controls_when_docked_description),
-            checked = mirror.dockController == DockController.BuiltIn,
-            enabled = !mirror.busy && dockPad.masterEnabled,
-            onCheckedChange = { useRetroid ->
-                onDockController(if (useRetroid) DockController.BuiltIn else DockController.External)
-            },
-        )
+        SettingsGroup {
+            SettingRow(
+                title = stringResource(R.string.dock_enable_rp6_dock_doctor),
+                description = stringResource(R.string.dock_toggle_rp6_dock_doctor_on),
+                checked = dockPad.masterEnabled,
+                enabled = !mirror.busy,
+                onCheckedChange = onMaster,
+            )
+            SettingsGroupDivider()
+            SettingRow(
+                title = stringResource(R.string.dock_use_retroid_controls_when_docked),
+                description = stringResource(R.string.dock_use_retroid_controls_when_docked_description),
+                checked = mirror.dockController == DockController.BuiltIn,
+                enabled = !mirror.busy && dockPad.masterEnabled,
+                onCheckedChange = { useRetroid ->
+                    onDockController(if (useRetroid) DockController.BuiltIn else DockController.External)
+                },
+            )
+        }
         SectionHeader(
             stringResource(R.string.dock_dock_setup),
             stringResource(R.string.dock_first_run_walkthrough_for_docking),
+            spaced = true,
         )
-        ActionRow(
-            title = stringResource(R.string.dock_rp6_dock_doctor_setup),
-            description = stringResource(R.string.dock_re_open_the_guided_setup),
-        ) {
-            RowAction(stringResource(R.string.dock_setup), onClick = onOpenSetup, accent = true)
-        }
-        if (onAddTile != null) {
+        SettingsGroup {
             ActionRow(
-                title = stringResource(R.string.dock_quick_settings_tile),
-                description = stringResource(R.string.dock_quick_settings_tile_description),
+                title = stringResource(R.string.dock_rp6_dock_doctor_setup),
+                description = stringResource(R.string.dock_re_open_the_guided_setup),
             ) {
-                RowAction(stringResource(R.string.dock_add_tile), onClick = onAddTile)
+                RowAction(stringResource(R.string.dock_setup), onClick = onOpenSetup)
+            }
+            if (onAddTile != null) {
+                SettingsGroupDivider()
+                ActionRow(
+                    title = stringResource(R.string.dock_quick_settings_tile),
+                    description = stringResource(R.string.dock_quick_settings_tile_description),
+                ) {
+                    RowAction(stringResource(R.string.dock_add_tile), onClick = onAddTile)
+                }
             }
         }
     }

@@ -10,43 +10,50 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.odininputmirror.R
 
 /**
- * OLED-dark handheld companion palette (Steam Deck / PULSE territory).
- * One accent: cyan. Dense settings chrome reads against near-black.
+ * Linear-style dark palette: a near-black canvas, a charcoal surface ladder with hairline borders,
+ * four steps of gray ink and one lavender accent.
  */
 private object Palette {
-    val screen = Color(0xFF050608)
-    val surface = Color(0xFF101218)
-    val surfaceRaised = Color(0xFF161A22)
-    val border = Color(0xFF2A303C)
-    val borderStrong = Color(0xFF3D4656)
-    val textPrimary = Color(0xFFF2F4F8)
-    val textSecondary = Color(0xFFA8B0C0)
-    val textMuted = Color(0xFF6E7686)
-    val accent = Color(0xFF3DDCFF)
-    val accentSoft = Color(0xFF123038)
+    val screen = Color(0xFF010102)
+    val surface = Color(0xFF0F1011)
+    val surfaceRaised = Color(0xFF141516)
+    val border = Color(0xFF23252A)
+    val borderStrong = Color(0xFF34343A)
+    val textPrimary = Color(0xFFF7F8F8)
+    val textSecondary = Color(0xFF8A8F98)
+    val textMuted = Color(0xFF62666D)
+    val accent = Color(0xFF3D5670)
+    val accentSoft = Color(0xFF1A222B)
     val danger = Color(0xFFFF6B73)
     val dangerSoft = Color(0xFF3A1518)
-    val statusGood = Color(0xFF39FF14) // acid lime
-    val statusGoodSoft = Color(0xFF0C2410)
+    val statusGood = Color(0xFF4CB782)
+    val statusGoodSoft = Color(0xFF0F2419)
     val statusBusy = accent
     val statusBusySoft = accentSoft
-    val statusWait = Color(0xFFFFC857) // brass amber
-    val statusWaitSoft = Color(0xFF2A1E08)
-    val statusBad = Color(0xFFFF2A6D) // hot magenta-red
-    val statusBadSoft = Color(0xFF2A0A14)
-    val statusOff = Color(0xFF7A8499) // steel
-    val statusOffSoft = Color(0xFF161A22)
-    val focus = Color(0xFF7AE7FF)
-    val focusBg = Color(0xFF152028)
+    val statusWait = Color(0xFFE2B340)
+    val statusWaitSoft = Color(0xFF2A2210)
+    val statusBad = Color(0xFFE5484D)
+    val statusBadSoft = Color(0xFF2A1213)
+    val dangerLabel = Color(0xFFB83C4E)
+    val statusOff = Color(0xFF8A8F98)
+    val statusOffSoft = Color(0xFF18191A)
+    val focus = Color(0xFF6A829C)
+    val focusBg = Color(0xFF18191A)
     val scrim = Color(0xCC020304)
     val custom = Color(0xFF4ADE80)
     val customSoft = Color(0xFF102418)
 }
 
 /**
- * Roles Material 3 has no slot for. Status colours are neon stoplights for Dock status: pair them
+ * Roles Material 3 has no slot for. Status colours are muted stoplights for Dock status: pair them
  * with text, never colour alone.
  */
 @Immutable
@@ -65,6 +72,8 @@ data class DockColors(
     val statusBadSoft: Color,
     val statusOff: Color,
     val statusOffSoft: Color,
+    // Destructive button labels; kept apart from statusBad so status dots keep their muted red.
+    val dangerLabel: Color,
     val custom: Color,
     val customSoft: Color,
 )
@@ -85,6 +94,7 @@ private val DarkDockColors =
         statusBadSoft = Palette.statusBadSoft,
         statusOff = Palette.statusOff,
         statusOffSoft = Palette.statusOffSoft,
+        dangerLabel = Palette.dangerLabel,
         custom = Palette.custom,
         customSoft = Palette.customSoft,
     )
@@ -97,9 +107,9 @@ private val DarkDockColors =
 private val DarkColors: ColorScheme =
     darkColorScheme(
         primary = Palette.accent,
-        onPrimary = Color(0xFF001018),
+        onPrimary = Palette.textPrimary,
         primaryContainer = Palette.accentSoft,
-        onPrimaryContainer = Palette.accent,
+        onPrimaryContainer = Palette.focus,
         background = Palette.screen,
         onBackground = Palette.textPrimary,
         surface = Palette.surface,
@@ -114,6 +124,37 @@ private val DarkColors: ColorScheme =
         scrim = Palette.scrim,
     )
 
+/** Inter, bundled at `res/font/inter_*.ttf`. See `third-party/inter/NOTICE.md`. */
+val Inter =
+    FontFamily(
+        Font(R.font.inter_regular, FontWeight.Normal),
+        Font(R.font.inter_medium, FontWeight.Medium),
+        Font(R.font.inter_semibold, FontWeight.SemiBold),
+    )
+
+private fun TextStyle.inter() = copy(fontFamily = Inter, letterSpacing = 0.sp)
+
+private val DockTypography: Typography =
+    Typography().run {
+        copy(
+            displayLarge = displayLarge.inter(),
+            displayMedium = displayMedium.inter(),
+            displaySmall = displaySmall.inter(),
+            headlineLarge = headlineLarge.inter(),
+            headlineMedium = headlineMedium.inter(),
+            headlineSmall = headlineSmall.inter(),
+            titleLarge = titleLarge.inter(),
+            titleMedium = titleMedium.inter(),
+            titleSmall = titleSmall.inter(),
+            bodyLarge = bodyLarge.inter(),
+            bodyMedium = bodyMedium.inter(),
+            bodySmall = bodySmall.inter(),
+            labelLarge = labelLarge.inter(),
+            labelMedium = labelMedium.inter(),
+            labelSmall = labelSmall.inter(),
+        )
+    }
+
 private val LocalDockColors = staticCompositionLocalOf { DarkDockColors }
 
 /** The roles in [DockColors], next to [MaterialTheme.colorScheme]. */
@@ -127,7 +168,7 @@ fun DockDoctorTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDockColors provides DarkDockColors) {
         MaterialTheme(
             colorScheme = DarkColors,
-            typography = Typography(),
+            typography = DockTypography,
             content = content,
         )
     }

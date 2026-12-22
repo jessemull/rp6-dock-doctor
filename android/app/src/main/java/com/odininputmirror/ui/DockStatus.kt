@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -188,11 +186,11 @@ internal fun dockStatus(
 // Below this width the detail column moves under each status.
 private val WideTable = 460.dp
 private val TitleColumn = 96.dp
-private val StatusColumn = 130.dp
+internal val StatusColumn = 130.dp
 
 @Composable
 internal fun DockStatusTable(status: DockStatus) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(6.dp)
     Column(
         modifier =
             Modifier
@@ -201,24 +199,23 @@ internal fun DockStatusTable(status: DockStatus) {
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline, shape),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(status.tone, 10.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     stringResource(status.headline),
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 20.sp,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp,
                 )
             }
-            Spacer(Modifier.height(4.dp))
             Text(
                 stringResource(status.summary),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
-                lineHeight = 17.sp,
+                lineHeight = 16.sp,
                 modifier = Modifier.padding(start = 20.dp),
             )
         }
@@ -226,7 +223,7 @@ internal fun DockStatusTable(status: DockStatus) {
             val wide = maxWidth >= WideTable
             Column {
                 status.rows.forEach { row ->
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    SettingsGroupDivider()
                     StatusTableRow(row, wide)
                 }
             }
@@ -241,13 +238,17 @@ private fun StatusTableRow(
 ) {
     val detail = row.detailText ?: stringResource(row.detail)
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = if (wide) Alignment.CenterVertically else Alignment.Top,
     ) {
         Text(
             stringResource(row.title),
             color = MaterialTheme.dockColors.textMuted,
             fontSize = 13.sp,
+            lineHeight = 16.sp,
             modifier = Modifier.width(TitleColumn),
         )
         if (wide) {
@@ -256,6 +257,7 @@ private fun StatusTableRow(
                 detail,
                 color = MaterialTheme.dockColors.textMuted,
                 fontSize = 13.sp,
+                lineHeight = 16.sp,
                 modifier = Modifier.weight(1f),
             )
         } else {
@@ -285,13 +287,14 @@ private fun StatusValue(
             stringResource(row.label),
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 16.sp,
         )
     }
 }
 
 @Composable
-private fun StatusDot(
+internal fun StatusDot(
     tone: StatusTone,
     size: Dp,
 ) {

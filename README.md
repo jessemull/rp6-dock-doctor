@@ -134,4 +134,4 @@ On device, after a debug install, `scripts/device-check.sh all` runs automated c
 
 ## License
 
-[GNU General Public License v2.0](LICENSE). Upstream and the PServer technique are attributed in [NOTICE.md](NOTICE.md). SDL_GameControllerDB and PromptFont are attributed in [third-party/gamecontrollerdb/NOTICE.md](third-party/gamecontrollerdb/NOTICE.md) and [third-party/promptfont/NOTICE.md](third-party/promptfont/NOTICE.md).
+[GNU General Public License v2.0](LICENSE). Upstream and the PServer technique are attributed in [NOTICE.md](NOTICE.md). SDL_GameControllerDB, PromptFont and Inter are attributed in [third-party/gamecontrollerdb/NOTICE.md](third-party/gamecontrollerdb/NOTICE.md), [third-party/promptfont/NOTICE.md](third-party/promptfont/NOTICE.md) and [third-party/inter/NOTICE.md](third-party/inter/NOTICE.md).

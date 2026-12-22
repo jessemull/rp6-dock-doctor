@@ -18,23 +18,26 @@ internal fun ExtrasPane(
             stringResource(R.string.app_rail_extras),
             stringResource(R.string.extras_changes_while_docked_restored_when),
         )
-        SettingRow(
-            title = stringResource(R.string.extras_enable_extras),
-            description = stringResource(R.string.extras_off_ignores_every_option_below),
-            checked = dockPad.systemExtrasEnabled,
-            enabled = dockPad.masterEnabled && !busy,
-            onCheckedChange = onSystemExtrasMaster,
-        )
-        dockPad.systemExtras.filterNot { it.advanced }.forEach { extra ->
-            val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
-            // Prefer which extras are selected anytime; Use Extras only gates applying them.
+        SettingsGroup {
             SettingRow(
-                title = title,
-                description = description,
-                checked = extra.id in dockPad.enabledSystemExtraIds,
+                title = stringResource(R.string.extras_enable_extras),
+                description = stringResource(R.string.extras_off_ignores_every_option_below),
+                checked = dockPad.systemExtrasEnabled,
                 enabled = dockPad.masterEnabled && !busy,
-                onCheckedChange = { onToggleSystemExtra(extra.id, it) },
+                onCheckedChange = onSystemExtrasMaster,
             )
+            dockPad.systemExtras.filterNot { it.advanced }.forEach { extra ->
+                SettingsGroupDivider()
+                val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
+                // Prefer which extras are selected anytime; Use Extras only gates applying them.
+                SettingRow(
+                    title = title,
+                    description = description,
+                    checked = extra.id in dockPad.enabledSystemExtraIds,
+                    enabled = dockPad.masterEnabled && !busy,
+                    onCheckedChange = { onToggleSystemExtra(extra.id, it) },
+                )
+            }
         }
     }
 }

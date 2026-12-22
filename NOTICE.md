@@ -36,7 +36,8 @@ requires it.
 
 ## Bundled third-party assets
 
-SDL_GameControllerDB and PromptFont have their own notices:
+SDL_GameControllerDB, PromptFont and Inter have their own notices:
 
 - [third-party/gamecontrollerdb/NOTICE.md](third-party/gamecontrollerdb/NOTICE.md)
 - [third-party/promptfont/NOTICE.md](third-party/promptfont/NOTICE.md)
+- [third-party/inter/NOTICE.md](third-party/inter/NOTICE.md)

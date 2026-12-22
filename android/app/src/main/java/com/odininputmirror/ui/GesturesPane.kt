@@ -1,8 +1,6 @@
 package com.odininputmirror.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.odininputmirror.R
 
@@ -18,26 +16,30 @@ internal fun GesturesPane(
             stringResource(R.string.app_rail_gestures),
             stringResource(R.string.gestures_shortcuts_on_the_forwarded_controller),
         )
-        SettingRow(
-            title = stringResource(R.string.gestures_home_as_back),
-            description = stringResource(R.string.gestures_external_home_is_used_as),
-            checked = mirror.homeAsBack,
-            enabled = !mirror.busy,
-            onCheckedChange = onHomeAsBack,
-        )
-        SettingRow(
-            title = stringResource(R.string.gestures_select_start_exit),
-            description = stringResource(R.string.gestures_hold_select_and_start_for),
-            checked = mirror.comboHoldKillApp,
-            enabled = !mirror.busy,
-            onCheckedChange = onComboKill,
-        )
-        SettingRow(
-            title = stringResource(R.string.gestures_virtual_mouse),
-            description = stringResource(R.string.gestures_select_r3_toggles_cursor_mode),
-            checked = mirror.virtualMouse,
-            enabled = !mirror.busy,
-            onCheckedChange = onVirtualMouse,
-        )
+        SettingsGroup {
+            SettingRow(
+                title = stringResource(R.string.gestures_home_as_back),
+                description = stringResource(R.string.gestures_external_home_is_used_as),
+                checked = mirror.homeAsBack,
+                enabled = !mirror.busy,
+                onCheckedChange = onHomeAsBack,
+            )
+            SettingsGroupDivider()
+            SettingRow(
+                title = stringResource(R.string.gestures_select_start_exit),
+                description = stringResource(R.string.gestures_hold_select_and_start_for),
+                checked = mirror.comboHoldKillApp,
+                enabled = !mirror.busy,
+                onCheckedChange = onComboKill,
+            )
+            SettingsGroupDivider()
+            SettingRow(
+                title = stringResource(R.string.gestures_virtual_mouse),
+                description = stringResource(R.string.gestures_select_r3_toggles_cursor_mode),
+                checked = mirror.virtualMouse,
+                enabled = !mirror.busy,
+                onCheckedChange = onVirtualMouse,
+            )
+        }
     }
 }

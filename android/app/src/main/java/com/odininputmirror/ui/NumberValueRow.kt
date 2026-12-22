@@ -1,7 +1,6 @@
 package com.odininputmirror.ui
 
 import android.content.Context
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputFilter
@@ -20,7 +19,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -53,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.odininputmirror.R
 import com.odininputmirror.ui.theme.dockColors
 
 /**
@@ -137,10 +137,12 @@ internal fun NumberValueRow(
         onDispose { gamepad.suppressFocusAnchor = false }
     }
 
-    val shape = RoundedCornerShape(14.dp)
+    val grouped = LocalInSettingsGroup.current
+    val shape = RoundedCornerShape(6.dp)
+    val idleBackground = if (grouped) Color.Transparent else MaterialTheme.colorScheme.surface
+    val idleBorder = if (grouped) Color.Transparent else MaterialTheme.colorScheme.outline
     val borderColor = if (fieldFocused) MaterialTheme.colorScheme.primary else MaterialTheme.dockColors.borderStrong
     val padH = with(density) { 8.dp.roundToPx() }
-    val padV = with(density) { 6.dp.roundToPx() }
     val radius = with(density) { 6.dp.toPx() }
     val fieldText = MaterialTheme.colorScheme.onSurface.toArgb()
     val fieldHint = MaterialTheme.dockColors.textMuted.toArgb()
@@ -149,22 +151,12 @@ internal fun NumberValueRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 74.dp)
+                .heightIn(min = if (grouped) 48.dp else 74.dp)
                 .clip(shape)
-                .background(
-                    if (rowFocused || fieldFocused) {
-                        MaterialTheme.dockColors.focusBg
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                ).border(
+                .background(if (rowFocused || fieldFocused) MaterialTheme.dockColors.focusBg else idleBackground)
+                .border(
                     width = if (rowFocused || fieldFocused) 2.dp else 1.dp,
-                    color =
-                        if (rowFocused || fieldFocused) {
-                            MaterialTheme.dockColors.focus
-                        } else {
-                            MaterialTheme.colorScheme.outline
-                        },
+                    color = if (rowFocused || fieldFocused) MaterialTheme.dockColors.focus else idleBorder,
                     shape = shape,
                 ).focusable(enabled = !disabled, interactionSource = rowInteraction)
                 .onKeyEvent { event ->
@@ -176,7 +168,7 @@ internal fun NumberValueRow(
                         }
                         else -> false
                     }
-                }.padding(horizontal = 16.dp, vertical = 12.dp),
+                }.padding(horizontal = 16.dp, vertical = if (grouped) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -185,9 +177,9 @@ internal fun NumberValueRow(
                 title,
                 color = if (disabled) MaterialTheme.dockColors.textMuted else MaterialTheme.colorScheme.onSurface,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 18.sp,
             )
-            Spacer(Modifier.height(2.dp))
             Text(
                 description,
                 color =
@@ -196,8 +188,8 @@ internal fun NumberValueRow(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
             )
         }
         AndroidView(
@@ -212,8 +204,12 @@ internal fun NumberValueRow(
                     gravity = Gravity.CENTER
                     setTextColor(fieldText)
                     setHintTextColor(fieldHint)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                    typeface = Typeface.DEFAULT_BOLD
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    typeface = ctx.resources.getFont(R.font.inter_medium)
+                    includeFontPadding = false
+                    // The platform EditText style sets a ~48dp minimum, taller than a toggle row allows.
+                    minHeight = 0
+                    minimumHeight = 0
                     // D-pad must not land here; Select/touch temporarily enables focus via openEditor().
                     isFocusable = false
                     isFocusableInTouchMode = true
@@ -224,7 +220,7 @@ internal fun NumberValueRow(
                             setColor(fieldFill)
                             setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
                         }
-                    setPadding(padH, padV, padH, padV)
+                    setPadding(padH, 0, padH, 0)
                     isEnabled = !disabled
                     setOnTouchListener { v, _ ->
                         if (!disabled) {
@@ -313,6 +309,7 @@ internal fun NumberValueRow(
             modifier =
                 Modifier
                     .width(72.dp)
+                    .height(30.dp)
                     .focusProperties { canFocus = false },
         )
     }

@@ -94,123 +94,138 @@ internal fun SettingsPane(
             stringResource(R.string.settings_notifications),
             stringResource(R.string.settings_keeps_the_supervisor_alive_in),
         )
-        SettingRow(
-            title = stringResource(R.string.settings_status_notification),
-            description = stringResource(R.string.settings_allow_the_status_notification_or),
-            checked = notifAllowed,
-            enabled = notifications != null,
-            onCheckedChange = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                    PackageManager.PERMISSION_GRANTED
-                ) {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    if (!openAppNotificationSettings(context, "SettingsPane")) {
-                        settingsViewModel.noteFailure(notificationSettingsFailed)
+        SettingsGroup {
+            SettingRow(
+                title = stringResource(R.string.settings_status_notification),
+                description = stringResource(R.string.settings_allow_the_status_notification_or),
+                checked = notifAllowed,
+                enabled = notifications != null,
+                onCheckedChange = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        if (!openAppNotificationSettings(context, "SettingsPane")) {
+                            settingsViewModel.noteFailure(notificationSettingsFailed)
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+        }
 
         SectionHeader(
             stringResource(R.string.settings_advanced),
             stringResource(R.string.settings_advanced_description),
+            spaced = true,
         )
-        NumberValueRow(
-            title = stringResource(R.string.emulators_on_connect_ms),
-            description = stringResource(R.string.emulators_delay_after_the_display_connects),
-            value = dockPad.connectDebounceMs,
-            disabled = !dockPad.masterEnabled || mirror.busy,
-            onChange = settingsViewModel::setConnectDebounceMs,
-        )
-        NumberValueRow(
-            title = stringResource(R.string.emulators_on_disconnect_ms),
-            description = stringResource(R.string.emulators_delay_after_the_display_disconnects),
-            value = dockPad.disconnectDebounceMs,
-            disabled = !dockPad.masterEnabled || mirror.busy,
-            onChange = settingsViewModel::setDisconnectDebounceMs,
-        )
-        dockPad.systemExtras.filter { it.advanced }.forEach { extra ->
-            val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
-            SettingRow(
-                title = title,
-                description = description,
-                checked = extra.id in dockPad.enabledSystemExtraIds,
-                enabled = dockPad.masterEnabled && !mirror.busy,
-                onCheckedChange = { settingsViewModel.toggleSystemExtra(extra.id, it) },
+        SettingsGroup {
+            NumberValueRow(
+                title = stringResource(R.string.emulators_on_connect_ms),
+                description = stringResource(R.string.emulators_delay_after_the_display_connects),
+                value = dockPad.connectDebounceMs,
+                disabled = !dockPad.masterEnabled || mirror.busy,
+                onChange = settingsViewModel::setConnectDebounceMs,
             )
+            SettingsGroupDivider()
+            NumberValueRow(
+                title = stringResource(R.string.emulators_on_disconnect_ms),
+                description = stringResource(R.string.emulators_delay_after_the_display_disconnects),
+                value = dockPad.disconnectDebounceMs,
+                disabled = !dockPad.masterEnabled || mirror.busy,
+                onChange = settingsViewModel::setDisconnectDebounceMs,
+            )
+            dockPad.systemExtras.filter { it.advanced }.forEach { extra ->
+                SettingsGroupDivider()
+                val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
+                SettingRow(
+                    title = title,
+                    description = description,
+                    checked = extra.id in dockPad.enabledSystemExtraIds,
+                    enabled = dockPad.masterEnabled && !mirror.busy,
+                    onCheckedChange = { settingsViewModel.toggleSystemExtra(extra.id, it) },
+                )
+            }
         }
 
         SectionHeader(
             stringResource(R.string.settings_troubleshooting),
             stringResource(R.string.settings_export_logs_if_something_breaks),
+            spaced = true,
         )
-        ActionRow(
-            title = stringResource(R.string.settings_built_in_controller),
-            description = stringResource(R.string.settings_choose_this_handheld_s_default),
-        ) {
-            RowAction(stringResource(R.string.settings_choose), onClick = onOpenBuiltInPicker, enabled = canPickBuiltIn)
-        }
-        ActionRow(
-            title = stringResource(R.string.settings_share_diagnostics),
-            description = stringResource(R.string.settings_package_a_report_to_attach),
-        ) {
-            RowAction(
-                stringResource(R.string.settings_share),
-                onClick = {
-                    helpAction = "share"
-                    settingsViewModel.prepareShare { uri -> shareSettingsReport(context, uri) }
-                },
-                accent = true,
-                enabled = !state.working,
-                loading = state.working && helpAction == "share",
-            )
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        SettingsGroup {
             ActionRow(
-                title = stringResource(R.string.settings_save_diagnostics),
-                description = stringResource(R.string.settings_save_the_report_under_downloads),
+                title = stringResource(R.string.settings_built_in_controller),
+                description = stringResource(R.string.settings_choose_this_handheld_s_default),
             ) {
                 RowAction(
-                    stringResource(R.string.settings_save),
-                    onClick = {
-                        helpAction = "save"
-                        settingsViewModel.saveToDownloads()
-                    },
-                    enabled = !state.working,
-                    loading = state.working && helpAction == "save",
+                    stringResource(R.string.settings_choose),
+                    onClick = onOpenBuiltInPicker,
+                    enabled = canPickBuiltIn,
                 )
             }
-        }
-        ActionRow(
-            title = stringResource(R.string.settings_clear_logs),
-            description = stringResource(R.string.settings_empty_the_log_before_reproducing),
-        ) {
-            RowAction(
-                stringResource(R.string.settings_clear),
-                onClick = {
-                    helpAction = "clear"
-                    settingsViewModel.clearLogs()
-                },
-                danger = true,
-                enabled = !state.working,
-                loading = state.working && helpAction == "clear",
-            )
-        }
-
-        ActionRow(
-            title = stringResource(R.string.settings_reset_rp6_dock_doctor),
-            description =
-                stringResource(R.string.settings_restore_stock_then_clear_settings),
-        ) {
-            RowAction(
-                stringResource(R.string.settings_reset),
-                onClick = { confirmReset = true },
-                danger = true,
-                enabled = !state.working,
-                loading = state.working && helpAction == "reset",
-            )
+            SettingsGroupDivider()
+            ActionRow(
+                title = stringResource(R.string.settings_share_diagnostics),
+                description = stringResource(R.string.settings_package_a_report_to_attach),
+            ) {
+                RowAction(
+                    stringResource(R.string.settings_share),
+                    onClick = {
+                        helpAction = "share"
+                        settingsViewModel.prepareShare { uri -> shareSettingsReport(context, uri) }
+                    },
+                    enabled = !state.working,
+                    loading = state.working && helpAction == "share",
+                )
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                SettingsGroupDivider()
+                ActionRow(
+                    title = stringResource(R.string.settings_save_diagnostics),
+                    description = stringResource(R.string.settings_save_the_report_under_downloads),
+                ) {
+                    RowAction(
+                        stringResource(R.string.settings_save),
+                        onClick = {
+                            helpAction = "save"
+                            settingsViewModel.saveToDownloads()
+                        },
+                        enabled = !state.working,
+                        loading = state.working && helpAction == "save",
+                    )
+                }
+            }
+            SettingsGroupDivider()
+            ActionRow(
+                title = stringResource(R.string.settings_clear_logs),
+                description = stringResource(R.string.settings_empty_the_log_before_reproducing),
+            ) {
+                RowAction(
+                    stringResource(R.string.settings_clear),
+                    onClick = {
+                        helpAction = "clear"
+                        settingsViewModel.clearLogs()
+                    },
+                    danger = true,
+                    enabled = !state.working,
+                    loading = state.working && helpAction == "clear",
+                )
+            }
+            SettingsGroupDivider()
+            ActionRow(
+                title = stringResource(R.string.settings_reset_rp6_dock_doctor),
+                description = stringResource(R.string.settings_restore_stock_then_clear_settings),
+            ) {
+                RowAction(
+                    stringResource(R.string.settings_reset),
+                    onClick = { confirmReset = true },
+                    danger = true,
+                    enabled = !state.working,
+                    loading = state.working && helpAction == "reset",
+                )
+            }
         }
     }
 
