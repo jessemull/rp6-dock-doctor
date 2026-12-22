@@ -1,5 +1,8 @@
 package com.odininputmirror.domain.profile
 
+import com.odininputmirror.domain.model.ControlKind
+import com.odininputmirror.domain.model.ControlRef
+
 /** A profile the user made or imported, and the layout of the node it was written against. */
 data class UserProfile(
     val mapping: SdlMapping,
@@ -28,7 +31,8 @@ sealed interface ProfileSource {
 
 /**
  * The profile in force. [mapping] null means identity: forward as the pad reports. [layout] is what
- * [mapping] must be resolved over — always the node the daemon reads.
+ * [mapping] must be resolved over: the node the daemon reads, or the real pad behind a twin that
+ * carries the real pad's own codes.
  */
 data class ResolvedProfile(
     val source: ProfileSource,
@@ -44,6 +48,9 @@ data class ResolvedProfile(
  *   unreadable, in which case no database entry is trusted
  * @param target capabilities of the internal pad
  * @param database the database entry (name, mapping) for this pad; only called when needed
+ * @param twin whether [read] is the firmware's twin of the pad rather than the pad itself
+ * @param twinPassesCodesThrough whether this handheld's twins carry the real pad's own codes, so a
+ *   twin is read like the real pad: its database entry, counted over [real], applies to the twin
  */
 fun resolveGamepadProfile(
     read: Layout,
@@ -51,10 +58,12 @@ fun resolveGamepadProfile(
     target: Layout,
     users: List<UserProfile>,
     database: () -> Pair<String, SdlMapping>?,
+    twin: Boolean = read == target,
+    twinPassesCodesThrough: Boolean = false,
 ): ResolvedProfile {
-    // A twin carrying the internal pad's exact bits has been translated by the firmware already.
-    // Checked first: any profile on top of it would translate a second time.
-    if (read == target) return ResolvedProfile(ProfileSource.Firmware, null, null)
+    // A twin from a firmware that translates has been translated already. Checked first: any profile
+    // on top of it would translate a second time.
+    if (twin && !twinPassesCodesThrough) return ResolvedProfile(ProfileSource.Firmware, null, null)
 
     users.firstOrNull { it.fingerprint == read }?.let {
         return ResolvedProfile(ProfileSource.User, it.mapping, read)
@@ -63,16 +72,24 @@ fun resolveGamepadProfile(
     // firmware republished it) does not shut the database out: if an entry fits this layout, use it.
     // "Map again" is only worth saying when nothing else applies.
     val hit = database()
-    if (hit != null &&
-        real != null &&
-        read == real
-    ) {
-        return ResolvedProfile(ProfileSource.Database(hit.first), hit.second, read)
+    if (hit != null && real != null) {
+        if (read == real) return ResolvedProfile(ProfileSource.Database(hit.first), hit.second, read)
+        if (twin &&
+            hit.second
+                .resolve(real)
+                .values
+                .all { it.isDeclaredBy(read) }
+        ) {
+            return ResolvedProfile(ProfileSource.Database(hit.first), hit.second, real)
+        }
     }
     if (users.isNotEmpty()) return ResolvedProfile(ProfileSource.StaleUser, null, null)
     if (hit == null) return ResolvedProfile(ProfileSource.Unknown, null, null)
     return ResolvedProfile(ProfileSource.UnrecognisedLayout, null, null)
 }
+
+private fun ControlRef.isDeclaredBy(layout: Layout): Boolean =
+    if (kind == ControlKind.BUTTON) code in layout.keys else code in layout.axes
 
 /** The controller card's line for where the profile in force came from. */
 fun describeProfileSource(source: ProfileSource): String =

@@ -76,6 +76,8 @@ internal class AndroidInputDeviceRepository(
 
     override fun twinTraits(key: MappingKey): TargetTraits? = twinTraits(key, readProcEntries())
 
+    override fun twinPassesCodesThrough(): Boolean = handheldSnapshot(readProcEntries()).twinPassesCodesThrough
+
     // The real pad's own /proc entry, which keeps its bus, version and name while its node is hidden.
     override fun identity(key: MappingKey): ControllerIdentity? {
         val entries = readProcEntries()

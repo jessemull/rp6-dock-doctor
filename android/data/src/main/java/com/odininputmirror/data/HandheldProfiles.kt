@@ -14,6 +14,9 @@ package com.odininputmirror.data
  *  - [nintendoLayoutProductIds]: the built-in pad's product id(s) in a mode with the Nintendo face
  *    layout (A right, B bottom). A mirrored pad then gets A/B and X/Y swapped so each button acts as
  *    its label. Leave it empty when the handheld has no such mode, or it has not been measured.
+ *  - [twinPassesCodesThrough]: true when a twin reports exactly the codes the real pad does (press a
+ *    pad's labelled A and B with `getevent` on both nodes). Its database entry then applies to the
+ *    twin. Leave it false until measured: false trusts the firmware to have translated the pad.
  *
  * Nothing else is needed: whether the built-in id is reserved, which nodes are twins and which
  * vendor the mirror may hide are all derived from these facts.
@@ -26,6 +29,7 @@ internal data class HandheldProfile(
     val builtInPadProductIds: Set<Int>,
     val twinProductIds: Set<Int> = emptySet(),
     val nintendoLayoutProductIds: Set<Int> = emptySet(),
+    val twinPassesCodesThrough: Boolean = false,
 ) {
     /**
      * True when the firmware never gives a twin the built-in pad's product id, so that id alone
@@ -63,6 +67,9 @@ internal val HANDHELD_PROFILES: List<HandheldProfile> =
             vendorId = 0x2022,
             builtInPadProductIds = setOf(0x3001),
             twinProductIds = setOf(0x3001),
+            // An 8BitDo N30 Pro 2 (2dc8:2865) twin sends BTN_SOUTH for its labelled A and BTN_EAST
+            // for B, the real pad's own codes, where its database entry puts B at the bottom.
+            twinPassesCodesThrough = true,
         ),
     )
 
@@ -126,6 +133,10 @@ internal class HandheldSnapshot(
     ): HandheldProfile? = profiles.firstOrNull { it.matchesBuiltInPad(vendorId, productId) }
 
     fun isFirmwareVendor(vendorId: Int): Boolean = vendorId in firmwareVendors
+
+    /** True only on a listed handheld measured to pass a pad's codes through to its twin. */
+    val twinPassesCodesThrough: Boolean =
+        listedProfiles.isNotEmpty() && listedProfiles.all { it.twinPassesCodesThrough }
 }
 
 /**

@@ -1599,6 +1599,15 @@ class AndroidInputDeviceRepositoryTest {
     private val unlistedRepository = AndroidInputDeviceRepository(pathExists = { it != "/dev/input/event6" })
 
     @Test
+    fun onlyTheRp6IsTrustedToPassAPadsCodesThroughToItsTwin() {
+        fun passes(entries: List<AndroidInputDeviceRepository.ProcInputEntry>) =
+            HandheldSnapshot(entries, pathExists = { true }).twinPassesCodesThrough
+        assertTrue(passes(rp6Entries))
+        assertFalse(passes(rp5Entries))
+        assertFalse(passes(unlistedEntries))
+    }
+
+    @Test
     fun unlistedHandheldRepublishingAPadIsInferred() {
         assertEquals(setOf(0x1234), inferredFirmwareVendors(unlistedEntries) { it != "/dev/input/event6" })
     }

@@ -73,14 +73,15 @@ internal class ControllerProfiles(
                 target = targetLayout,
                 users = profiles.users(key),
                 database = { database(key) },
+                twinPassesCodesThrough = devices.twinPassesCodesThrough(),
             )
         return compile(key, resolved, read, slots)
     }
 
     /**
      * The table for a pad playing as Player 2, 3 or 4: the same profile and remaps, compiled onto
-     * the Dock Pad's layout instead of the built-in pad's. A twin the firmware already republished
-     * in the built-in pad's layout counts as translated, as it does for Player 1.
+     * the Dock Pad's layout instead of the built-in pad's. A twin in the built-in pad's layout is
+     * read as it is for Player 1.
      */
     fun dockPadBindingsFor(
         key: MappingKey,
@@ -90,17 +91,15 @@ internal class ControllerProfiles(
         val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
         val slots = mappingSlots(DOCK_PAD_TRAITS)
         val resolved =
-            if (builtIn != null && read == builtIn) {
-                ResolvedProfile(ProfileSource.Firmware, null, null)
-            } else {
-                resolveGamepadProfile(
-                    read = read,
-                    real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
-                    target = Layout(DOCK_PAD_TRAITS.keys, DOCK_PAD_TRAITS.axes),
-                    users = profiles.users(key),
-                    database = { database(key) },
-                )
-            }
+            resolveGamepadProfile(
+                read = read,
+                real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
+                target = Layout(DOCK_PAD_TRAITS.keys, DOCK_PAD_TRAITS.axes),
+                users = profiles.users(key),
+                database = { database(key) },
+                twin = builtIn != null && read == builtIn,
+                twinPassesCodesThrough = devices.twinPassesCodesThrough(),
+            )
         return compile(key, resolved, read, slots)
     }
 
