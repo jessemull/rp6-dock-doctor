@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -63,6 +64,7 @@ internal fun SectionHeader(
             lineHeight = 24.sp,
         )
         if (description != null) {
+            Spacer(Modifier.height(1.dp))
             Text(
                 description,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
