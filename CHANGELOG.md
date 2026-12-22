@@ -63,7 +63,7 @@ First release of the RP6 Dock Doctor fork.
 - On-screen and notification text moved to string resources. Settings toggles announce as switches with their state, rail tabs as tabs, and the controller menu arrow has a label.
 - Shared test fakes moved to `testFixtures` in `:domain` and `:data`.
 - The Dock tab's Display, Forwarding and Controllers pills are one Dock Status line in plain words, such as "Ready. Plug in your TV." or "Playing with 8BitDo Pro 2".
-- Settings is grouped as Controllers, Notifications, Advanced and Troubleshooting. Advanced holds the TV connect and disconnect delays (moved from the Auto-Close tab, since they apply to every dock) and Retroid Gamepad Takeover (moved from Extras). Troubleshooting holds the Built-In Controller picker, logs and Reset.
+- Settings is grouped as Controllers, Notifications, Advanced and Troubleshooting. Advanced holds the TV connect and disconnect delays (moved from the Auto-Close tab, since they apply to every dock) and Retroid Gamepad Takeover (moved from Extras). Troubleshooting holds the Built-In Controller select (the same dropdown as the Controllers tab), logs and Reset. Clear Logs asks before deleting the log.
 - Packs can name a `requiresPresentProp` for an extra. On firmware where that property is unset, the extra is hidden and never applied. Run Fan Faster requires `persist.vendor.fan.mode`, which `RP6_V1.0.0.406_20260616` does not have.
 - Packs can mark an extra `"advanced": true` to list it under Settings → Advanced instead of the Extras tab.
 - Screenshot tests capture whole panes instead of cropping them.
@@ -72,7 +72,7 @@ First release of the RP6 Dock Doctor fork.
 
 - Automatic Forwarding, Use Built-In Controller While Docked and the stored TV/handheld override are replaced by the one Dock setting. Settings migrate once (schema 3): a stored override decides the choice, otherwise Automatic Forwarding does, and the old keys and rumble settings are deleted. A stale override can no longer keep forwarding on after Automatic Forwarding is turned off.
 - The Bluetooth reconnect bounce runs only while playing with your controller, never with the Retroid's buttons.
-- The Built-In Controller picker in Settings works without turning anything else off first.
+- The Built-In Controller select in Settings works without turning anything else off first.
 - Dock extras and Auto-Close follow the real dock and undock instead of the controller mode. A pad dropping, switching to the built-in controller, or turning the app on or off while docked no longer closes emulators or posts a dock notice, and docking with no controller connected applies dock extras.
 - Uninstalling (or Clear storage) while docked no longer leaves dock extras such as Run Fan Faster applied. While any extra is applied, a small keeper (`input_mirror --keeper`, no devices held) watches for the app's data to disappear and writes the saved values back. You no longer need to turn the app off before uninstalling.
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.

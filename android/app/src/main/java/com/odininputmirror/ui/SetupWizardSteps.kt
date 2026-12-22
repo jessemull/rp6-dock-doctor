@@ -207,11 +207,11 @@ private fun StepNumber(number: Int) {
         Text(
             number.toString(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             style =
                 TextStyle(
-                    lineHeight = 12.sp,
+                    lineHeight = 13.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
                 ),
@@ -219,5 +219,5 @@ private fun StepNumber(number: Int) {
     }
 }
 
-private val WizardMarker = 20.dp
+private val WizardMarker = 24.dp
 private val WizardMarkerGap = 10.dp

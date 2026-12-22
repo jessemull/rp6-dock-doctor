@@ -18,9 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +39,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
@@ -177,72 +173,16 @@ internal fun ControllerSlotCard(
                 )
             }
             Box(modifier = selectModifier) {
-                val selectShape = RoundedCornerShape(6.dp)
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(30.dp)
-                            .onSizeChanged { selectWidthPx = it.width }
-                            .focusRequester(selectFocus)
-                            .clip(selectShape)
-                            .background(
-                                if (selectFocused) {
-                                    MaterialTheme.dockColors.focusBg
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                },
-                            ).border(
-                                width = if (selectFocused) 2.dp else 1.dp,
-                                color =
-                                    if (selectFocused) {
-                                        MaterialTheme.dockColors.focus
-                                    } else {
-                                        MaterialTheme.colorScheme.outline
-                                    },
-                                shape = selectShape,
-                            )
-                            // Always focusable (SettingRow pattern). Gate open in onClick.
-                            .clickable(
-                                indication = null,
-                                interactionSource = selectInteraction,
-                            ) {
-                                if (!busy && canOpenSelect) menuOpen = true
-                            }.padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (showPresence) {
-                        PresenceIndicator(
-                            away = away,
-                            modifier = Modifier.padding(end = 8.dp),
-                        )
-                    }
-                    Text(
-                        text = valueLabel ?: stringResource(R.string.controllers_choose_a_controller),
-                        color =
-                            when {
-                                !canOpenSelect -> MaterialTheme.dockColors.textMuted
-                                valueLabel == null -> MaterialTheme.dockColors.textMuted
-                                else -> MaterialTheme.colorScheme.onSurface
-                            },
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = Icons.Filled.ArrowDropDown,
-                        contentDescription = stringResource(R.string.controllers_open_pad_list),
-                        tint =
-                            if (canOpenSelect) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.dockColors.textMuted
-                            },
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                SelectBox(
+                    label = valueLabel ?: stringResource(R.string.controllers_choose_a_controller),
+                    muted = !canOpenSelect || valueLabel == null,
+                    enabled = canOpenSelect,
+                    interaction = selectInteraction,
+                    focusRequester = selectFocus,
+                    presence = if (showPresence) (if (away) Presence.Away else Presence.Connected) else null,
+                    modifier = Modifier.fillMaxWidth().onSizeChanged { selectWidthPx = it.width },
+                    onClick = { if (!busy && canOpenSelect) menuOpen = true },
+                )
                 if (menuOpen && canOpenSelect && !busy) {
                     val close = {
                         menuOpen = false

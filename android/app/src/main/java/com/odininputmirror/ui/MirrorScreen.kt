@@ -57,7 +57,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
 
     var wizardOpen by rememberSaveable { mutableStateOf(false) }
     var wizardPromptChecked by rememberSaveable { mutableStateOf(false) }
-    var builtInPickerOpen by remember { mutableStateOf(false) }
     var screenHasFocus by remember { mutableStateOf(false) }
     val tabFocus =
         remember {
@@ -280,7 +279,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         SettingsPane(
                             mirror = state,
                             settingsViewModel = settingsViewModel,
-                            onOpenBuiltInPicker = { builtInPickerOpen = true },
+                            onSelectBuiltIn = { device -> viewModel.selectInternalController(device?.guid) },
                         )
                     RailTab.Help -> HelpPane()
                 }
@@ -291,25 +290,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
 
     SettingsFeedback(settingsViewModel, snackbar)
     ShowOnce(state.message, snackbar, viewModel::messageShown)
-
-    if (builtInPickerOpen) {
-        ControllerPicker(
-            title = stringResource(R.string.mirror_select_internal_controller),
-            emptyMessage = stringResource(R.string.mirror_no_controllers_detected_connect_the),
-            devices =
-                state.devices.filter { device ->
-                    val externalPath = state.externalDevice?.path
-                    externalPath.isNullOrEmpty() || device.path != externalPath
-                },
-            selectedGuid = state.manualInternalGuid,
-            selectInternal = true,
-            onSelect = { device ->
-                builtInPickerOpen = false
-                viewModel.selectInternalController(device?.guid)
-            },
-            onClose = { builtInPickerOpen = false },
-        )
-    }
 
     if (state.unsupported) {
         UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)

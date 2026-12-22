@@ -1,0 +1,130 @@
+package com.odininputmirror.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.odininputmirror.R
+import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.ui.theme.dockColors
+
+/**
+ * Settings' Built-In Controller choice: Automatic, or one of the connected pads. A guid is only
+ * vendor:product, so the first pad with the saved guid is the one shown as picked.
+ */
+@Composable
+internal fun BuiltInControllerSelect(
+    devices: List<ControllerDevice>,
+    selectedGuid: String?,
+    enabled: Boolean,
+    // The picked device, or null for automatic. Devices without a guid cannot be saved as a pick.
+    onSelect: (ControllerDevice?) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focus = remember { FocusRequester() }
+    var open by remember { mutableStateOf(false) }
+    var refocus by remember { mutableStateOf(false) }
+    var widthPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    // After the popup has left composition; asking while it is still attached loses focus to the rail.
+    LaunchedEffect(refocus) {
+        if (refocus) {
+            withFrameNanos { }
+            runCatching { focus.requestFocus() }
+            refocus = false
+        }
+    }
+    val picked = selectedGuid?.let { guid -> devices.firstOrNull { it.guid == guid } }
+    val label =
+        when {
+            selectedGuid == null -> stringResource(R.string.mirror_automatic_detect)
+            picked != null -> picked.name
+            else -> stringResource(R.string.mirror_saved_built_in_controller)
+        }
+    Box(modifier = Modifier.width(BuiltInSelectWidth)) {
+        SelectBox(
+            label = label,
+            muted = !enabled,
+            enabled = enabled,
+            interaction = interaction,
+            focusRequester = focus,
+            modifier = Modifier.fillMaxWidth().onSizeChanged { widthPx = it.width },
+            onClick = { if (enabled) open = true },
+        )
+        if (open && enabled) {
+            val close = {
+                open = false
+                refocus = true
+            }
+            ControllerMenu(width = with(density) { widthPx.toDp() }, onDismiss = close) {
+                ControllerMenuItem(
+                    focusFirst = selectedGuid == null || picked == null,
+                    onClick = {
+                        close()
+                        if (selectedGuid != null) onSelect(null)
+                    },
+                ) {
+                    ControllerMenuLabel(
+                        name = stringResource(R.string.mirror_automatic_detect),
+                        selected = selectedGuid == null,
+                        presence = null,
+                    )
+                }
+                Box(
+                    Modifier
+                        .padding(vertical = 4.dp)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.outline),
+                )
+                if (devices.isEmpty()) {
+                    ControllerMenuItem(enabled = false, onClick = {}) {
+                        Text(
+                            stringResource(R.string.settings_no_controllers_detected),
+                            color = MaterialTheme.dockColors.textMuted,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 16.sp,
+                        )
+                    }
+                }
+                devices.forEach { device ->
+                    val selected = device == picked
+                    ControllerMenuItem(
+                        enabled = device.guid.isNotEmpty(),
+                        focusFirst = selected,
+                        onClick = {
+                            close()
+                            if (!selected) onSelect(device)
+                        },
+                    ) {
+                        ControllerMenuLabel(name = device.name, selected = selected, presence = Presence.Connected)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val BuiltInSelectWidth = 216.dp

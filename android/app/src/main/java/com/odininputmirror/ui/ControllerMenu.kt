@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -145,7 +146,8 @@ internal enum class Presence { Connected, Away }
 internal fun ControllerMenuLabel(
     name: String,
     selected: Boolean,
-    presence: Presence,
+    // Null for an option that is not a controller, such as Automatic.
+    presence: Presence?,
     pressed: Boolean = false,
 ) {
     Row(
@@ -153,7 +155,7 @@ internal fun ControllerMenuLabel(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        PresenceIndicator(away = presence == Presence.Away)
+        if (presence != null) PresenceIndicator(away = presence == Presence.Away)
         Text(
             name,
             color = MaterialTheme.colorScheme.onSurface,
@@ -181,6 +183,59 @@ internal fun ControllerMenuLabel(
                 modifier = Modifier.size(16.dp),
             )
         }
+    }
+}
+
+/**
+ * The closed select: 30dp, the row's value, and a drop arrow. It stays focusable while disabled so
+ * D-pad navigation does not skip it; [onClick] decides whether it opens.
+ */
+@Composable
+internal fun SelectBox(
+    label: String,
+    muted: Boolean,
+    enabled: Boolean,
+    interaction: MutableInteractionSource,
+    focusRequester: FocusRequester,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    presence: Presence? = null,
+) {
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(6.dp)
+    Row(
+        modifier =
+            modifier
+                .height(30.dp)
+                .focusRequester(focusRequester)
+                .clip(shape)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
+                    shape = shape,
+                ).clickable(indication = null, interactionSource = interaction, onClick = onClick)
+                .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (presence != null) {
+            PresenceIndicator(away = presence == Presence.Away, modifier = Modifier.padding(end = 8.dp))
+        }
+        Text(
+            text = label,
+            color = if (muted) MaterialTheme.dockColors.textMuted else MaterialTheme.colorScheme.onSurface,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = Icons.Filled.ArrowDropDown,
+            contentDescription = stringResource(R.string.controllers_open_pad_list),
+            tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.dockColors.textMuted,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
