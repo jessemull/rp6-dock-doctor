@@ -14,7 +14,7 @@ rg -n "<name>" --hidden -g '!**/build/**' -g '!.gradle/**' -g '!.cursor/**'
 
 Contracts a reviewer must trace on both sides:
 
-- Daemon command line: built in `RootMirrorProcessRepository` and `InputMirrorFiles`, parsed in `input_mirror.c`, documented in the PROTOCOL options table.
+- Daemon command line: built in `RootMirrorProcessRepository` and `InputMirrorFiles`, parsed in `args.c`, documented in the PROTOCOL options table.
 - Config JSON (`input_mirror.config.json`): written by the app (temp file then rename), parsed in `config.c`.
 - Control fifo commands (`reload`, `capture button|stick|off`), heartbeat lines (wall-clock ms, `generation N`), capture-file lines, the hidden-state file, and the pid file.
 - Pack JSON: `assets/packs/**` versus `PackLoader` and `docs/PACKS.md`.
@@ -27,7 +27,7 @@ Contracts a reviewer must trace on both sides:
 
 - **CON-01** (MUST) Every changed or removed symbol, constant, or format has all its users found and updated. Verify: the repo-wide search with hits recorded.
 - **CON-02** (MUST) Deleted or renamed files and symbols leave no stale references in code, tests, scripts, docs, R8 keep rules, or the hooks. Verify: search the old name and the old path.
-- **CON-03** (MUST) Daemon command-line flags are identical where the app builds them, where `input_mirror.c` parses them, and in the PROTOCOL options table. Verify: read all three side by side.
+- **CON-03** (MUST) Daemon command-line flags are identical where the app builds them, where `args.c` parses them, and in the PROTOCOL options table. Verify: read all three side by side.
 - **CON-04** (MUST) Config JSON keys, types, and ranges are identical in the writer, `config.c`, and the PROTOCOL config section, including what a missing key means. Verify: read all three.
 - **CON-05** (MUST) Fifo commands, heartbeat lines, capture lines, and hidden-state lines are identical on both sides and in the docs. Verify: read the writer and the reader of each.
 - **CON-06** (MUST) Pack JSON fields match `PackLoader` and `docs/PACKS.md`, and unknown or missing fields behave as documented. Verify: read the loader against each changed pack.

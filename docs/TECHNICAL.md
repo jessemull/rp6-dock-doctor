@@ -271,8 +271,9 @@ adb install -r .\android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
 The daemon is one binary split across a few translation units — `input_mirror.c` holds the mirror
-loop and its handlers, `multi_pad.c` the P2–P4 virtual Dock Pads, `config.c` the live configuration
-and control fifo, `hide_nodes.c` the hide/restore/heal of `/dev/input` entries, `mapping.c` the
+loop and its handlers, `multi_pad.c` the P2–P4 virtual Dock Pads, `config.c` the live configuration,
+`control.c` the control fifo's commands, `args.c` the command line, `restore_plan.c` the keeper's
+restore plan, `hide_nodes.c` the hide/restore/heal of `/dev/input` entries, `mapping.c` the
 per-controller remapping, `capture.c` the wizard's capture step and monitor echo, `mouse.c` the
 virtual pointer (uinput identity `0x2323:0x0001`), `log_trim.c` the in-place trim that keeps the
 daemon's log bounded within one session, and `evdev.c` the few write primitives the rest share. The build script compiles every `.c` in that directory, so adding a module means dropping a
