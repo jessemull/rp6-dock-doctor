@@ -30,8 +30,8 @@ private object Palette {
     val textPrimary = Color(0xFFF7F8F8)
     val textSecondary = Color(0xFF8A8F98)
     val textMuted = Color(0xFF62666D)
-    val accent = Color(0xFFA8ACB3)
-    val accentSoft = Color(0xFF26282C)
+    val accent = Color(0xFF3D5670)
+    val accentSoft = Color(0xFF1A222B)
     val danger = Color(0xFFFF6B73)
     val dangerSoft = Color(0xFF3A1518)
     val statusGood = Color(0xFF4CB782)
@@ -45,7 +45,7 @@ private object Palette {
     val dangerLabel = Color(0xFFB83C4E)
     val statusOff = Color(0xFF8A8F98)
     val statusOffSoft = Color(0xFF18191A)
-    val focus = Color(0xFFB4B8BE)
+    val focus = Color(0xFF6A829C)
     val focusBg = Color(0xFF18191A)
     val scrim = Color(0xCC020304)
     val custom = Color(0xFF4ADE80)
@@ -107,7 +107,7 @@ private val DarkDockColors =
 private val DarkColors: ColorScheme =
     darkColorScheme(
         primary = Palette.accent,
-        onPrimary = Palette.surface,
+        onPrimary = Palette.textPrimary,
         primaryContainer = Palette.accentSoft,
         onPrimaryContainer = Palette.focus,
         background = Palette.screen,
