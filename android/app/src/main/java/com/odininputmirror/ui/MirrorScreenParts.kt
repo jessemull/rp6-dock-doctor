@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -24,8 +25,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +57,7 @@ internal fun SectionHeader(
             title,
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 20.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             letterSpacing = (-0.2).sp,
             lineHeight = 26.sp,
         )
@@ -116,6 +119,36 @@ internal fun StatusBadge(
     )
 }
 
+private val LocalInSettingsGroup = staticCompositionLocalOf { false }
+
+/** One bordered panel of related rows. Separate rows with [SettingsGroupDivider]. */
+@Composable
+internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    CompositionLocalProvider(LocalInSettingsGroup provides true) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, shape),
+            content = content,
+        )
+    }
+}
+
+@Composable
+internal fun SettingsGroupDivider() {
+    Box(
+        Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.outline),
+    )
+}
+
 @Composable
 internal fun SettingRow(
     title: String,
@@ -127,19 +160,22 @@ internal fun SettingRow(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val grouped = LocalInSettingsGroup.current
     val shape = RoundedCornerShape(12.dp)
+    val idleBackground = if (grouped) Color.Transparent else MaterialTheme.colorScheme.surface
+    val idleBorder = if (grouped) Color.Transparent else MaterialTheme.colorScheme.outline
     val toggleState = stringResource(if (checked) R.string.toggle_on else R.string.toggle_off)
     // Always focusable so D-pad can walk greyed rows (e.g. Extras children when master is off).
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 74.dp)
+                .heightIn(min = if (grouped) 64.dp else 74.dp)
                 .clip(shape)
-                .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surface)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else idleBackground)
                 .border(
                     width = if (focused) 2.dp else 1.dp,
-                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
+                    color = if (focused) MaterialTheme.dockColors.focus else idleBorder,
                     shape = shape,
                 ).semantics {
                     toggleableState = ToggleableState(checked)
@@ -147,7 +183,7 @@ internal fun SettingRow(
                     if (!enabled) disabled()
                 }.clickable(interactionSource = interaction, indication = null, role = Role.Switch) {
                     if (enabled) onCheckedChange(!checked)
-                }.padding(horizontal = 16.dp, vertical = 14.dp),
+                }.padding(horizontal = 16.dp, vertical = if (grouped) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -155,10 +191,10 @@ internal fun SettingRow(
             Text(
                 title,
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.dockColors.textMuted,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
                 description,
                 color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.dockColors.textMuted,
