@@ -187,16 +187,17 @@ fun ControllersScreen(
                 state.rows.forEach { row ->
                     SettingsGroupDivider()
                     androidx.compose.runtime.key(row.index) {
-                        val choices = choicesForSlot(row.index, state.rows, state.connectedExternals)
-                        // Keep selects focusable even when empty/busy — disabling under focus drops to rail.
-                        val canOpenSelect = row.stableId.isNotBlank() || choices.isNotEmpty()
+                        val choices =
+                            SlotChoices(
+                                connected = choicesForSlot(row.index, state.rows, state.connectedExternals),
+                                away = state.awayPads,
+                            )
                         ControllerSlotCard(
                             row = row,
                             choices = choices,
                             padLabels = state.padLabels,
                             pressedId = state.pressedId,
                             busy = state.busy,
-                            canOpenSelect = canOpenSelect,
                             pendingFocus = pendingFocus,
                             onPendingFocusConsumed = { pendingFocus = null },
                             onSelectDevice = { device ->
@@ -208,6 +209,7 @@ fun ControllersScreen(
                                     }
                                 }
                             },
+                            onSelectAway = { pad -> if (!state.busy) viewModel.assign(row.index, pad) },
                             onMoveUp = {
                                 if (!state.busy && row.canMoveUp) {
                                     pendingFocus = PendingSlotFocus(row.index - 1, SlotFocusTarget.Up)

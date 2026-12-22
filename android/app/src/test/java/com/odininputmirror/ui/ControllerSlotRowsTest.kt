@@ -163,6 +163,82 @@ class ControllerSlotRowsTest {
         )
     }
 
+    private val xbox = "40:8E:2C:22:D3:63"
+
+    @Test
+    fun aPairedPadThatIsOffAndInNoSlotStaysPickableAsAway() {
+        val labeled =
+            controllerSlotRows(
+                slots = listOf("", "", "", ""),
+                names = listOf("", "", "", ""),
+                devices = emptyList(),
+                favoriteExternalName = null,
+                bondedMacs = setOf(xbox),
+                seenPads = mapOf(xbox to "Xbox Wireless Controller"),
+            )
+        assertEquals(listOf(AwayPad("uniq/40:8e:2c:22:d3:63", "Xbox Wireless Controller")), labeled.awayPads)
+    }
+
+    @Test
+    fun aConnectedPadOrOneAlreadyInASlotIsNotListedAsAway() {
+        val connected = pad("uniq/40:8e:2c:22:d3:63", 2, name = "Xbox Wireless Controller")
+        val whileOn =
+            controllerSlotRows(
+                slots = listOf("", "", "", ""),
+                names = listOf("", "", "", ""),
+                devices = listOf(connected),
+                favoriteExternalName = null,
+                bondedMacs = setOf(xbox),
+                seenPads = mapOf(xbox to "Xbox Wireless Controller"),
+            )
+        assertTrue(whileOn.awayPads.isEmpty())
+        val inASlot =
+            controllerSlotRows(
+                slots = listOf("", "uniq/40:8e:2c:22:d3:63", "", ""),
+                names = listOf("", "Xbox Wireless Controller", "", ""),
+                devices = emptyList(),
+                favoriteExternalName = null,
+                bondedMacs = setOf(xbox),
+                seenPads = mapOf(xbox to "Xbox Wireless Controller"),
+            )
+        assertTrue(inASlot.awayPads.isEmpty())
+    }
+
+    @Test
+    fun aPadThatIsNoLongerPairedIsNotListedAndNothingIsClaimedWhenPairingCannotBeRead() {
+        val seen = mapOf(xbox to "Xbox Wireless Controller")
+        val forgotten =
+            controllerSlotRows(
+                listOf("", "", "", ""),
+                listOf("", "", "", ""),
+                emptyList(),
+                null,
+                setOf("AA:BB:CC:DD:EE:FF"),
+                seen,
+            )
+        assertTrue(forgotten.awayPads.isEmpty())
+        val unreadable =
+            controllerSlotRows(listOf("", "", "", ""), listOf("", "", "", ""), emptyList(), null, null, seen)
+        assertTrue(unreadable.awayPads.isEmpty())
+    }
+
+    @Test
+    fun twoAwayPadsOfOneNameAreToldApart() {
+        val labeled =
+            controllerSlotRows(
+                slots = listOf("", "", "", ""),
+                names = listOf("", "", "", ""),
+                devices = emptyList(),
+                favoriteExternalName = null,
+                bondedMacs = bothPaired,
+                seenPads = mapOf("E4:17:D8:A1:B2:C3" to "8BitDo N30 Pro 2", "E4:17:D8:D4:E5:F6" to "8BitDo N30 Pro 2"),
+            )
+        assertEquals(
+            setOf("8BitDo N30 Pro 2 (B2:C3)", "8BitDo N30 Pro 2 (E5:F6)"),
+            labeled.awayPads.map { labeled.padLabels.getValue(it.stableId) }.toSet(),
+        )
+    }
+
     @Test
     fun aUniqueNameGetsNoTag() {
         val only = pad("uniq/e4:17:d8:a1:b2:c3", 2)

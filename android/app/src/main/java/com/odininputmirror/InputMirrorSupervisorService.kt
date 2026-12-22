@@ -427,7 +427,13 @@ class InputMirrorSupervisorService : Service() {
             docked: Boolean,
             devices: List<ControllerDevice>,
             enumerated: Boolean,
-        ) = logChanges(docked, devices, enumerated)
+        ) {
+            logChanges(docked, devices, enumerated)
+            if (enumerated) {
+                runCatching { graph.seenPads.noteConnected(devices) }
+                    .onFailure { AppLog.w(TAG, "Could not remember connected pads", it) }
+            }
+        }
 
         override fun showState(state: SupervisorState) = showState(state, force = false)
 

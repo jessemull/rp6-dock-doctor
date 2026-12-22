@@ -23,6 +23,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.isOwnVirtualDockPad
+import com.odininputmirror.domain.model.sameStableId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -47,9 +48,17 @@ data class ControllerSlotRow(
     val canMoveDown: Boolean,
 )
 
+/** A pad Android has paired that is turned off now, and so is not among the connected controllers. */
+data class AwayPad(
+    val stableId: String,
+    val name: String,
+)
+
 data class ControllersUiState(
     val rows: List<ControllerSlotRow> = emptyList(),
     val connectedExternals: List<ControllerDevice> = emptyList(),
+    // Paired pads that are off and in no slot, so they can still be picked.
+    val awayPads: List<AwayPad> = emptyList(),
     // Stable id -> name with a short tag, for pads that share a name with another listed pad.
     val padLabels: Map<String, String> = emptyMap(),
     // The stable id of the pad whose button was just pressed, while its highlight lasts.
@@ -109,6 +118,20 @@ class ControllersViewModel(
         device: ControllerDevice,
     ) {
         val id = device.stableId ?: return
+        assign(slotIndex, id, device.name)
+    }
+
+    /** Put a paired pad that is off into a slot; it connects there when it is turned on. */
+    fun assign(
+        slotIndex: Int,
+        pad: AwayPad,
+    ) = assign(slotIndex, pad.stableId, pad.name)
+
+    private fun assign(
+        slotIndex: Int,
+        id: String,
+        name: String,
+    ) {
         persist {
             val settings = graph.settingsRepository.getSettings()
             val next =
@@ -117,7 +140,7 @@ class ControllersViewModel(
                     settings.controllerSlotNames,
                     slotIndex,
                     id,
-                    device.name,
+                    name,
                 ) ?: return@persist
             graph.settingsRepository.setControllerSlotIds(next.first, next.second)
         }
@@ -220,6 +243,7 @@ class ControllersViewModel(
                                 }
                         }
                     val bonded = graph.bondedGamepadReconnecter.bondedMacs()
+                    if (bonded != null) graph.seenPads.retainOnly(bonded)
                     var slots = ControllerSlots.normalize(settings.controllerSlotIds)
                     var names = ControllerSlots.normalize(settings.controllerSlotNames)
                     val forgotten = forgottenSlots(slots, devices, bonded)
@@ -237,6 +261,7 @@ class ControllersViewModel(
                             devices = devices,
                             favoriteExternalName = settings.favoriteExternalName,
                             bondedMacs = bonded,
+                            seenPads = graph.seenPads.all(),
                         )
                     if (labeled.namesToBackfill != null) {
                         val latest = graph.settingsRepository.getSettings()
@@ -247,6 +272,7 @@ class ControllersViewModel(
                     ControllersUiState(
                         rows = labeled.rows,
                         connectedExternals = labeled.externals,
+                        awayPads = labeled.awayPads,
                         padLabels = labeled.padLabels,
                         pressedId = _state.value.pressedId,
                         pickingSlot = _state.value.pickingSlot,
@@ -284,6 +310,7 @@ internal data class ControllerSlotLabels(
     val externals: List<ControllerDevice>,
     val namesToBackfill: List<String>?,
     val padLabels: Map<String, String> = emptyMap(),
+    val awayPads: List<AwayPad> = emptyList(),
 )
 
 /**
@@ -401,6 +428,10 @@ internal fun forgottenSlots(
  * [bondedMacs] decides which absent pads still count toward a shared name: a Bluetooth pad that is
  * off but still paired does, so its tag stays until it is forgotten. A pad with no Bluetooth MAC
  * (USB, 2.4 GHz dongle) counts only while connected. Null keeps every absent Bluetooth pad.
+ *
+ * [seenPads] (address to name) are pads seen connected before. Those still paired, off now and in
+ * no slot come back as `awayPads`, so they can be picked while off. Nothing can be said about them
+ * when [bondedMacs] is null: the pairing cannot be checked.
  */
 internal fun controllerSlotRows(
     slots: List<String>,
@@ -408,12 +439,25 @@ internal fun controllerSlotRows(
     devices: List<ControllerDevice>,
     favoriteExternalName: String?,
     bondedMacs: Set<String>? = null,
+    seenPads: Map<String, String> = emptyMap(),
 ): ControllerSlotLabels {
     val externals = externalsOf(devices)
     var namesToBackfill: List<String>? = null
+    val away =
+        if (bondedMacs == null) {
+            emptyList()
+        } else {
+            seenPads
+                .filter { (mac, _) -> mac in bondedMacs }
+                .map { (mac, name) -> AwayPad("uniq/${mac.lowercase()}", name) }
+                .filter { pad ->
+                    externals.none { it.isFavorite(pad.stableId) } && slots.none { sameStableId(it, pad.stableId) }
+                }.sortedWith(compareBy({ it.name.lowercase() }, { it.stableId }))
+        }
     val padLabels =
         distinctPadLabels(
             externals.map { it.stableId!! to it.name } +
+                away.map { it.stableId to it.name } +
                 slots.mapIndexedNotNull { index, id ->
                     if (id.isBlank() || externals.any { it.isFavorite(id) }) return@mapIndexedNotNull null
                     val mac = bluetoothMacOf(id) ?: return@mapIndexedNotNull null
@@ -448,5 +492,5 @@ internal fun controllerSlotRows(
                 canMoveDown = index < ControllerSlots.COUNT - 1,
             )
         }
-    return ControllerSlotLabels(rows, externals, namesToBackfill, padLabels)
+    return ControllerSlotLabels(rows, externals, namesToBackfill, padLabels, away)
 }

@@ -54,22 +54,30 @@ import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.ui.theme.dockColors
 
+/** What a slot's menu offers besides None: pads connected now, and paired pads that are off. */
+internal data class SlotChoices(
+    val connected: List<ControllerDevice>,
+    val away: List<AwayPad>,
+)
+
 @Composable
 internal fun ControllerSlotCard(
     row: ControllerSlotRow,
-    choices: List<ControllerDevice>,
+    choices: SlotChoices,
     padLabels: Map<String, String>,
     pressedId: String?,
     busy: Boolean,
-    canOpenSelect: Boolean,
     pendingFocus: PendingSlotFocus?,
     onPendingFocusConsumed: () -> Unit,
     onSelectDevice: (ControllerDevice?) -> Unit,
+    onSelectAway: (AwayPad) -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onTestButtons: (() -> Unit)? = null,
 ) {
     val empty = row.stableId.isBlank()
+    // Stays openable while empty if anything can be picked; a disabled select under focus drops to the rail.
+    val canOpenSelect = !empty || choices.connected.isNotEmpty() || choices.away.isNotEmpty()
     val shape = RoundedCornerShape(6.dp)
     val selectInteraction = remember { MutableInteractionSource() }
     val selectFocused by selectInteraction.collectIsFocusedAsState()
@@ -185,7 +193,7 @@ internal fun ControllerSlotCard(
                     ) {
                         ControllerMenuItem(
                             enabled = !empty,
-                            focusFirst = empty || choices.none { it.isFavorite(row.stableId) } && !away,
+                            focusFirst = empty || choices.connected.none { it.isFavorite(row.stableId) } && !away,
                             onClick = {
                                 close()
                                 onSelectDevice(null)
@@ -220,7 +228,7 @@ internal fun ControllerSlotCard(
                                 )
                             }
                         }
-                        choices.forEach { device ->
+                        choices.connected.forEach { device ->
                             val selected = device.isFavorite(row.stableId)
                             ControllerMenuItem(
                                 focusFirst = selected,
@@ -233,6 +241,21 @@ internal fun ControllerSlotCard(
                                     name = padLabels[device.stableId] ?: device.name,
                                     selected = selected,
                                     presence = Presence.Connected,
+                                )
+                            }
+                        }
+                        // Paired but off: still pickable, and it connects in the slot when turned on.
+                        choices.away.forEach { pad ->
+                            ControllerMenuItem(
+                                onClick = {
+                                    close()
+                                    onSelectAway(pad)
+                                },
+                            ) {
+                                ControllerMenuLabel(
+                                    name = padLabels[pad.stableId] ?: pad.name,
+                                    selected = false,
+                                    presence = Presence.Away,
                                 )
                             }
                         }
