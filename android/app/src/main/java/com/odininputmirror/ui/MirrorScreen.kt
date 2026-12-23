@@ -143,9 +143,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                 remember(viewModel) {
                     ControllerSetupActions(
                         onMapAll = { viewModel.mapControls() },
-                        onSkip = { viewModel.mappingWizard.skip() },
-                        onBack = { viewModel.mappingWizard.back() },
-                        onFinishMapping = { viewModel.mappingWizard.finishLeavingRest() },
                         onCancelMapping = { viewModel.cancelMapping() },
                         onPickRow = { viewModel.remapEditor.startPicking(it) },
                         onPick = { viewModel.remapEditor.pick(it) },
@@ -154,6 +151,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         onPreset = { viewModel.remapEditor.applyPreset(it) },
                         onResetToDefault = { viewModel.resetToDefault() },
                         onClose = { viewModel.closeControllerSetup() },
+                        onMapOne = { viewModel.mapControls(it) },
                     )
                 },
         )

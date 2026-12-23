@@ -1,0 +1,73 @@
+package com.odininputmirror.ui.profile
+
+import androidx.compose.runtime.Composable
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.odininputmirror.domain.model.GamepadRole
+import com.odininputmirror.domain.model.SlotIcon
+import com.odininputmirror.ui.theme.DockDoctorTheme
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Golden images of the controller setup screen in each of its modes, at the handheld's size. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
+class SetupScreenshotTest {
+    @Test
+    fun browse() =
+        capture("setup_browse") {
+            ControllerSetupScreen(
+                SetupFixtures.test(lit = setOf(SlotIcon.DPAD_LEFT, SlotIcon.B)),
+                WizardUiState(),
+                SetupFixtures.remap(),
+                "Using the community profile",
+                SetupFixtures.actions,
+            )
+        }
+
+    @Test
+    fun change() =
+        capture("setup_change") {
+            ControllerSetupScreen(
+                SetupFixtures.test(),
+                WizardUiState(),
+                SetupFixtures.remap(picking = GamepadRole.A),
+                null,
+                SetupFixtures.actions,
+            )
+        }
+
+    @Test
+    fun mapAll() =
+        capture("setup_map_all") {
+            ControllerSetupScreen(
+                SetupFixtures.test(),
+                SetupFixtures.mapping(),
+                SetupFixtures.remap(),
+                null,
+                SetupFixtures.actions,
+            )
+        }
+
+    @Test
+    fun mapAllStick() =
+        capture("setup_map_all_stick") {
+            ControllerSetupScreen(
+                SetupFixtures.test(),
+                SetupFixtures.mapping(index = SetupFixtures.steps.indexOfFirst { it.role == GamepadRole.LEFTX }),
+                SetupFixtures.remap(),
+                null,
+                SetupFixtures.actions,
+            )
+        }
+
+    private fun capture(
+        name: String,
+        content: @Composable () -> Unit,
+    ) {
+        captureRoboImage("src/test/screenshots/$name.png") { DockDoctorTheme { content() } }
+    }
+}
