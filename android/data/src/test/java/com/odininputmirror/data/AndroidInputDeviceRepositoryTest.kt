@@ -1220,7 +1220,8 @@ class AndroidInputDeviceRepositoryTest {
     fun anUntwinnedPadNeverHidesTheOtherSameNamePadsTwin() {
         val repo =
             AndroidInputDeviceRepository(pathExists = {
-                it.endsWith("event7") || it.endsWith("event10") ||
+                it.endsWith("event7") ||
+                    it.endsWith("event10") ||
                     it.endsWith("event12")
             })
         val candidates =
