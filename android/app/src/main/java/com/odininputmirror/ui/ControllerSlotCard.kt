@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
@@ -169,11 +171,7 @@ internal fun ControllerSlotCard(
                     lineHeight = 18.sp,
                 )
                 if (showPressed) {
-                    StatusBadge(
-                        label = stringResource(R.string.controllers_pressed),
-                        tone = StatusTone.Busy,
-                        modifier = Modifier.padding(start = 8.dp).graphicsLayer { alpha = pressedAlpha.value },
-                    )
+                    PressedBadge(Modifier.padding(start = 8.dp).graphicsLayer { alpha = pressedAlpha.value })
                 }
             }
             Spacer(Modifier.height(RowTextGap))
@@ -327,6 +325,32 @@ internal fun ControllerSlotCard(
 
 private const val PRESS_SHOW_MS = 1_500L
 private const val PRESS_FADE_MS = 250
+
+/** Filled like an on toggle. */
+@Composable
+private fun PressedBadge(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.controllers_pressed),
+        color = MaterialTheme.colorScheme.onPrimary,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 12.sp,
+        maxLines = 1,
+        softWrap = false,
+        modifier =
+            modifier
+                .layout { measurable, constraints ->
+                    // Takes no height, centred on the title line, so the row never grows while it shows.
+                    val placeable =
+                        measurable.measure(
+                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+                        )
+                    layout(placeable.width, 0) { placeable.place(0, -placeable.height / 2) }
+                }.clip(RoundedCornerShape(999.dp))
+                .background(MaterialTheme.colorScheme.primary)
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
 
 // Below this width the select drops under the title instead of sitting beside it.
 private val WideSlotRow = 560.dp

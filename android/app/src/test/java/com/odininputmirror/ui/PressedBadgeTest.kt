@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -73,6 +74,26 @@ class PressedBadgeTest {
         press(PressedButton(padId, 2))
         compose.mainClock.advanceTimeBy(1_200)
         assertEquals(1, badges())
+    }
+
+    @Test
+    fun theBadgeDoesNotChangeTheSlotsHeight() {
+        show()
+        val before =
+            compose
+                .onRoot()
+                .fetchSemanticsNode()
+                .size.height
+        press(PressedButton(padId, 1))
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(1, badges())
+        assertEquals(
+            before,
+            compose
+                .onRoot()
+                .fetchSemanticsNode()
+                .size.height,
+        )
     }
 
     @Test
