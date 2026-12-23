@@ -40,7 +40,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,6 +60,7 @@ import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.ui.theme.dockColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -63,14 +70,16 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SetupWizardScreen(
     returningUser: Boolean,
-    serviceStatus: PrivilegedServiceStatus?,
-    dockController: DockController,
-    busy: Boolean,
+    mirror: MirrorUiState,
     onDockController: (DockController) -> Unit,
+    onHomeAsBack: (Boolean) -> Unit,
+    onComboKill: (Boolean) -> Unit,
+    onVirtualMouse: (Boolean) -> Unit,
     controllersViewModel: ControllersViewModel,
     onFinished: () -> Unit,
     onSkip: () -> Unit,
 ) {
+    val serviceStatus = mirror.serviceStatus
     var step by rememberSaveable { mutableIntStateOf(0) }
     var confirmLeave by remember { mutableStateOf(false) }
     val leaveLabel =
@@ -96,12 +105,14 @@ fun SetupWizardScreen(
                 stringResource(R.string.setup_wizard_welcome)
             },
             stringResource(R.string.dock_dock_options),
+            stringResource(R.string.app_rail_gestures),
             stringResource(R.string.app_rail_controllers),
         )
     val descriptions =
         listOf(
             stringResource(R.string.setup_wizard_dock_a_display_and_keep),
             stringResource(R.string.dock_core_controls_for_docked_play),
+            stringResource(R.string.setup_wizard_gestures_all_optional),
             stringResource(R.string.setup_wizard_controllers_then_done),
         )
     val stepCount = titles.size
@@ -131,12 +142,42 @@ fun SetupWizardScreen(
     val scroll = rememberScrollState()
     LaunchedEffect(step) { scroll.scrollTo(0) }
 
+    // The rail's focus seeding does not run behind the wizard, and a pad's D-pad (injected key taps)
+    // cannot leave touch mode on its own, so without a seed nothing ever takes focus.
+    val primaryShown = step != 0 || serviceStatus == PrivilegedServiceStatus.Available
+    val primaryFocus = remember { FocusRequester() }
+    val leaveFocus = remember { FocusRequester() }
+    // The Options step's last row, which the buttons below walk back up to.
+    val lastRowFocus = remember { FocusRequester() }
+    val optionsStep = step == OPTIONS_STEP
+    val buttonsUp = if (optionsStep) Modifier.focusProperties { up = lastRowFocus } else Modifier
+    var wizardHasFocus by remember { mutableStateOf(false) }
+    val inputModeManager = LocalInputModeManager.current
+    val seedFocus: () -> Unit = {
+        inputModeManager.requestInputMode(InputMode.Keyboard)
+        runCatching { (if (primaryShown) primaryFocus else leaveFocus).requestFocus() }
+    }
+    val gamepad = LocalGamepadBridge.current
+    DisposableEffect(gamepad, primaryShown) {
+        val hook = { if (!wizardHasFocus) seedFocus() }
+        gamepad.onWindowFocused = hook
+        onDispose { if (gamepad.onWindowFocused === hook) gamepad.onWindowFocused = null }
+    }
+    LaunchedEffect(step, primaryShown) {
+        repeat(FOCUS_SEED_TRIES) {
+            if (wizardHasFocus) return@LaunchedEffect
+            seedFocus()
+            delay(FOCUS_SEED_DELAY_MS)
+        }
+    }
+
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .onFocusChanged { wizardHasFocus = it.hasFocus }
                 .padding(start = 24.dp, top = 15.dp, end = 24.dp, bottom = 16.dp),
     ) {
         WizardStepHeader(
@@ -167,25 +208,28 @@ fun SetupWizardScreen(
                         .fillMaxWidth()
                         .verticalScroll(scroll),
             ) {
-                if (step == 0) {
-                    WelcomeStep(serviceStatus)
-                } else {
-                    OptionsStep(
-                        notifState = notifState,
-                        onNotifications = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                                PackageManager.PERMISSION_GRANTED
-                            ) {
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                openAppNotificationSettings(context, "SetupWizard")
-                            }
-                        },
-                        dockController = dockController,
-                        busy = busy,
-                        onDockController = onDockController,
-                    )
+                when (step) {
+                    0 -> WelcomeStep(serviceStatus)
+                    GESTURES_STEP -> GestureSettings(mirror, onHomeAsBack, onComboKill, onVirtualMouse)
+                    else ->
+                        OptionsStep(
+                            notifState = notifState,
+                            onNotifications = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                    PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    openAppNotificationSettings(context, "SetupWizard")
+                                }
+                            },
+                            dockController = mirror.dockController,
+                            busy = mirror.busy,
+                            onDockController = onDockController,
+                            lastRowFocus = lastRowFocus,
+                            belowFocus = primaryFocus,
+                        )
                 }
                 Spacer(Modifier.height(20.dp))
             }
@@ -196,13 +240,19 @@ fun SetupWizardScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SettingsButton(leaveLabel, MaterialTheme.colorScheme.surface, onClick = requestLeave)
+            SettingsButton(
+                leaveLabel,
+                MaterialTheme.colorScheme.surface,
+                onClick = requestLeave,
+                modifier = buttonsUp.focusRequester(leaveFocus),
+            )
             Spacer(Modifier.weight(1f))
             if (step > 0) {
                 SettingsButton(
                     stringResource(R.string.help_back),
                     MaterialTheme.colorScheme.surface,
                     onClick = { step-- },
+                    modifier = buttonsUp,
                 )
             }
             when (step) {
@@ -211,6 +261,7 @@ fun SetupWizardScreen(
                         stringResource(R.string.settings_done),
                         MaterialTheme.colorScheme.primaryContainer,
                         onClick = onFinished,
+                        modifier = Modifier.focusRequester(primaryFocus),
                     )
                 // Nothing works without the privileged service, so setup does not go on past it.
                 0 ->
@@ -223,6 +274,7 @@ fun SetupWizardScreen(
                             onClick = {
                                 step++
                             },
+                            modifier = Modifier.focusRequester(primaryFocus),
                         )
                     }
                 else ->
@@ -234,6 +286,7 @@ fun SetupWizardScreen(
                         onClick = {
                             step++
                         },
+                        modifier = buttonsUp.focusRequester(primaryFocus),
                     )
             }
         }
@@ -249,6 +302,11 @@ fun SetupWizardScreen(
         )
     }
 }
+
+private const val OPTIONS_STEP = 1
+private const val GESTURES_STEP = 2
+private const val FOCUS_SEED_TRIES = 8
+private const val FOCUS_SEED_DELAY_MS = 40L
 
 @Composable
 private fun WizardLeaveConfirmDialog(

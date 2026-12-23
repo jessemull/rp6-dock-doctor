@@ -14,6 +14,9 @@ package com.odininputmirror.data
  *  - [nintendoLayoutProductIds]: the built-in pad's product id(s) in a mode with the Nintendo face
  *    layout (A right, B bottom). A mirrored pad then gets A/B and X/Y swapped so each button acts as
  *    its label. Leave it empty when the handheld has no such mode, or it has not been measured.
+ *  - [twinPassesCodesThrough]: true when a twin reports exactly the codes the real pad does (press a
+ *    pad's labelled A and B with `getevent` on both nodes). Its database entry then applies to the
+ *    twin. Leave it false until measured: false trusts the firmware to have translated the pad.
  *
  * Nothing else is needed: whether the built-in id is reserved, which nodes are twins and which
  * vendor the mirror may hide are all derived from these facts.
@@ -26,6 +29,7 @@ internal data class HandheldProfile(
     val builtInPadProductIds: Set<Int>,
     val twinProductIds: Set<Int> = emptySet(),
     val nintendoLayoutProductIds: Set<Int> = emptySet(),
+    val twinPassesCodesThrough: Boolean = false,
 ) {
     /**
      * True when the firmware never gives a twin the built-in pad's product id, so that id alone
@@ -35,23 +39,39 @@ internal data class HandheldProfile(
     val builtInIdIsReserved: Boolean
         get() = twinProductIds.isNotEmpty() && twinProductIds.none { it in builtInPadProductIds }
 
-    fun matchesBuiltInPad(vendorId: Int, productId: Int): Boolean =
-        vendorId == this.vendorId && productId in builtInPadProductIds
+    fun matchesBuiltInPad(
+        vendorId: Int,
+        productId: Int,
+    ): Boolean = vendorId == this.vendorId && productId in builtInPadProductIds
 }
 
 /** Supported handhelds. Add one line here to support a new device. */
-internal val HANDHELD_PROFILES: List<HandheldProfile> = listOf(
-    HandheldProfile(
-        "AYN Odin 2 / Portal",
-        vendorId = 0x2020,
-        builtInPadProductIds = setOf(0x0111, 0x0112),
-        twinProductIds = setOf(0x0111),
-        // 0x0111 is the pad's Nintendo mode, 0x0112 its Xbox mode.
-        nintendoLayoutProductIds = setOf(0x0111),
-    ),
-    HandheldProfile("Retroid Pocket 5", vendorId = 0x2022, builtInPadProductIds = setOf(0x3002), twinProductIds = setOf(0x3001)),
-    HandheldProfile("Retroid Pocket 6", vendorId = 0x2022, builtInPadProductIds = setOf(0x3001), twinProductIds = setOf(0x3001)),
-)
+internal val HANDHELD_PROFILES: List<HandheldProfile> =
+    listOf(
+        HandheldProfile(
+            "AYN Odin 2 / Portal",
+            vendorId = 0x2020,
+            builtInPadProductIds = setOf(0x0111, 0x0112),
+            twinProductIds = setOf(0x0111),
+            // 0x0111 is the pad's Nintendo mode, 0x0112 its Xbox mode.
+            nintendoLayoutProductIds = setOf(0x0111),
+        ),
+        HandheldProfile(
+            "Retroid Pocket 5",
+            vendorId = 0x2022,
+            builtInPadProductIds = setOf(0x3002),
+            twinProductIds = setOf(0x3001),
+        ),
+        HandheldProfile(
+            "Retroid Pocket 6",
+            vendorId = 0x2022,
+            builtInPadProductIds = setOf(0x3001),
+            twinProductIds = setOf(0x3001),
+            // An 8BitDo N30 Pro 2 (2dc8:2865) twin sends BTN_SOUTH for its labelled A and BTN_EAST
+            // for B, the real pad's own codes, where its database entry puts B at the bottom.
+            twinPassesCodesThrough = true,
+        ),
+    )
 
 /** Vendors whose firmware republishes external pads, from the profiles alone. */
 internal val PROFILE_FIRMWARE_VENDOR_IDS: Set<Int> = HANDHELD_PROFILES.map { it.vendorId }.toSet()
@@ -67,6 +87,10 @@ internal val PROFILE_FIRMWARE_VENDOR_IDS: Set<Int> = HANDHELD_PROFILES.map { it.
  * [learnedVendor] is a firmware vendor inferred on an earlier read and remembered, so an unlisted
  * handheld is still recognised with no external pad connected. It is dropped as soon as a read
  * contradicts it; see [learnedVendor].
+ *
+ * Nothing is inferred on a listed handheld, and a remembered vendor is dropped there: its profile
+ * already names the firmware vendor, and two same-name pads, one republished by the firmware and
+ * one hidden by the mirror, would otherwise read as a third vendor republishing pads.
  */
 internal class HandheldSnapshot(
     entries: List<AndroidInputDeviceRepository.ProcInputEntry>,
@@ -76,31 +100,43 @@ internal class HandheldSnapshot(
 ) {
     private val present: (String) -> Boolean = { pathExists(it) || it in hiddenByMirror }
 
+    private val listedProfiles: List<HandheldProfile> = activeProfiles(entries)
+
     /** Vendors caught republishing a pad in this very read. */
-    val inferredVendors: Set<Int> = inferredFirmwareVendors(entries, present)
+    val inferredVendors: Set<Int> =
+        if (listedProfiles.isEmpty()) inferredFirmwareVendors(entries, present) else emptySet()
 
     /** The remembered vendor after this read: confirmed, replaced, or dropped. */
-    val learnedVendor: Int? = nextLearnedVendor(learnedVendor, inferredVendors, entries, present)
+    val learnedVendor: Int? =
+        if (listedProfiles.isEmpty()) nextLearnedVendor(learnedVendor, inferredVendors, entries, present) else null
 
     private val unlistedVendors: Set<Int> = inferredVendors + listOfNotNull(this.learnedVendor)
 
     /** Every listed handheld's vendor, plus any vendor inferred now or remembered from before. */
     val firmwareVendors: Set<Int> = PROFILE_FIRMWARE_VENDOR_IDS + unlistedVendors
 
-    private val profiles: List<HandheldProfile> = activeProfiles(entries) + unlistedVendors.map { vendor ->
-        // An unlisted handheld: any of its vendor's nodes may be the built-in pad, told apart from
-        // twins by name, which is the rule the listed shared-id handhelds use too.
-        HandheldProfile(
-            name = "Unlisted handheld %04x".format(vendor),
-            vendorId = vendor,
-            builtInPadProductIds = entries.filter { it.vendorId == vendor }.map { it.productId }.toSet(),
-        )
-    }
+    private val profiles: List<HandheldProfile> =
+        listedProfiles +
+            unlistedVendors.map { vendor ->
+                // An unlisted handheld: any of its vendor's nodes may be the built-in pad, told apart from
+                // twins by name, which is the rule the listed shared-id handhelds use too.
+                HandheldProfile(
+                    name = "Unlisted handheld %04x".format(vendor),
+                    vendorId = vendor,
+                    builtInPadProductIds = entries.filter { it.vendorId == vendor }.map { it.productId }.toSet(),
+                )
+            }
 
-    fun builtInProfile(vendorId: Int, productId: Int): HandheldProfile? =
-        profiles.firstOrNull { it.matchesBuiltInPad(vendorId, productId) }
+    fun builtInProfile(
+        vendorId: Int,
+        productId: Int,
+    ): HandheldProfile? = profiles.firstOrNull { it.matchesBuiltInPad(vendorId, productId) }
 
     fun isFirmwareVendor(vendorId: Int): Boolean = vendorId in firmwareVendors
+
+    /** True only on a listed handheld measured to pass a pad's codes through to its twin. */
+    val twinPassesCodesThrough: Boolean =
+        listedProfiles.isNotEmpty() && listedProfiles.all { it.twinPassesCodesThrough }
 }
 
 /**
@@ -111,9 +147,10 @@ internal class HandheldSnapshot(
  * built-in pad.
  */
 private fun activeProfiles(entries: List<AndroidInputDeviceRepository.ProcInputEntry>): List<HandheldProfile> {
-    val present = HANDHELD_PROFILES.filter { profile ->
-        entries.any { profile.matchesBuiltInPad(it.vendorId, it.productId) }
-    }
+    val present =
+        HANDHELD_PROFILES.filter { profile ->
+            entries.any { profile.matchesBuiltInPad(it.vendorId, it.productId) }
+        }
     return present.groupBy { it.vendorId }.values.flatMap { sameVendor ->
         sameVendor.filter { it.builtInIdIsReserved }.ifEmpty { sameVendor }
     }
@@ -141,10 +178,11 @@ internal fun nextLearnedVendor(
     if (inferred.isNotEmpty() && learned !in inferred) {
         return null
     }
-    val seenAsRealPad = entries.groupBy { it.name.lowercase() }.values.any { sameName ->
-        sameName.any { it.vendorId == learned && !present(it.path) } &&
-            sameName.any { it.vendorId != learned && it.vendorId != 0 && present(it.path) }
-    }
+    val seenAsRealPad =
+        entries.groupBy { it.name.lowercase() }.values.any { sameName ->
+            sameName.any { it.vendorId == learned && !present(it.path) } &&
+                sameName.any { it.vendorId != learned && it.vendorId != 0 && present(it.path) }
+        }
     return if (seenAsRealPad) null else learned
 }
 
@@ -159,20 +197,23 @@ internal fun inferredFirmwareVendors(
     entries: List<AndroidInputDeviceRepository.ProcInputEntry>,
     present: (String) -> Boolean,
 ): Set<Int> =
-    entries.groupBy { it.name.lowercase() }.values
+    entries
+        .groupBy { it.name.lowercase() }
+        .values
         .filter { it.size >= 2 }
         .flatMap { sameName ->
             // `present` already counts what the mirror hid. A listed vendor is also never read as a
             // deleted real pad: a backstop for a hidden twin the app has lost track of (its settings
             // cleared mid-session), which would otherwise make the external pad the built-in one.
-            val deletedReal = sameName.filter {
-                it.vendorId != 0 && it.vendorId !in PROFILE_FIRMWARE_VENDOR_IDS && !present(it.path)
-            }
-            sameName.filter { twin ->
-                twin.vendorId != 0 &&
-                    twin.vendorId !in PROFILE_FIRMWARE_VENDOR_IDS &&
-                    present(twin.path) &&
-                    deletedReal.any { it.vendorId != twin.vendorId }
-            }.map { it.vendorId }
-        }
-        .toSet()
+            val deletedReal =
+                sameName.filter {
+                    it.vendorId != 0 && it.vendorId !in PROFILE_FIRMWARE_VENDOR_IDS && !present(it.path)
+                }
+            sameName
+                .filter { twin ->
+                    twin.vendorId != 0 &&
+                        twin.vendorId !in PROFILE_FIRMWARE_VENDOR_IDS &&
+                        present(twin.path) &&
+                        deletedReal.any { it.vendorId != twin.vendorId }
+                }.map { it.vendorId }
+        }.toSet()

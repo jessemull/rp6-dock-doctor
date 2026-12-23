@@ -64,6 +64,23 @@ class MirrorStartAnnouncerTest {
     }
 
     @Test
+    fun `a restart after the mirror was found running is not announced`() {
+        val announcer = MirrorStartAnnouncer()
+        assertNull(announcer.next(mirrorRunning = true))
+
+        announcer.onLaunch(delivered = true)
+        assertNull(announcer.next(mirrorRunning = true))
+    }
+
+    @Test
+    fun `a mirror found running is announced off when it stops`() {
+        val announcer = MirrorStartAnnouncer()
+        assertNull(announcer.next(mirrorRunning = true))
+
+        assertEquals(Notice.Off, announcer.next(mirrorRunning = false))
+    }
+
+    @Test
     fun `a launch that did not leave the mirror running is forgotten`() {
         val announcer = MirrorStartAnnouncer()
         announcer.onLaunch(delivered = true)

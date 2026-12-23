@@ -23,6 +23,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.isOwnVirtualDockPad
+import com.odininputmirror.domain.model.sameStableId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -47,13 +48,23 @@ data class ControllerSlotRow(
     val canMoveDown: Boolean,
 )
 
+/** A pad Android has paired that is turned off now, and so is not among the connected controllers. */
+data class AwayPad(
+    val stableId: String,
+    val name: String,
+)
+
 data class ControllersUiState(
     val rows: List<ControllerSlotRow> = emptyList(),
     val connectedExternals: List<ControllerDevice> = emptyList(),
+    // Paired pads that are off and in no slot, so they can still be picked.
+    val awayPads: List<AwayPad> = emptyList(),
     // Stable id -> name with a short tag, for pads that share a name with another listed pad.
     val padLabels: Map<String, String> = emptyMap(),
-    // The stable id of the pad whose button was just pressed, while its highlight lasts.
+    // The stable id of the pad whose button was just pressed, for a few seconds.
     val pressedId: String? = null,
+    // The latest press placed on a pad, for the Pressed badge on its slot.
+    val pressedButton: PressedButton? = null,
     val pickingSlot: Int? = null,
     val busy: Boolean = false,
     val error: String? = null,
@@ -63,6 +74,12 @@ data class ControllersUiState(
 data class PressedPad(
     val name: String,
     val controllerNumber: Int,
+)
+
+/** A press placed on the pad [stableId]; [seq] tells one press from the next. */
+data class PressedButton(
+    val stableId: String,
+    val seq: Long,
 )
 
 class ControllersViewModel(
@@ -109,6 +126,20 @@ class ControllersViewModel(
         device: ControllerDevice,
     ) {
         val id = device.stableId ?: return
+        assign(slotIndex, id, device.name)
+    }
+
+    /** Put a paired pad that is off into a slot; it connects there when it is turned on. */
+    fun assign(
+        slotIndex: Int,
+        pad: AwayPad,
+    ) = assign(slotIndex, pad.stableId, pad.name)
+
+    private fun assign(
+        slotIndex: Int,
+        id: String,
+        name: String,
+    ) {
         persist {
             val settings = graph.settingsRepository.getSettings()
             val next =
@@ -117,13 +148,13 @@ class ControllersViewModel(
                     settings.controllerSlotNames,
                     slotIndex,
                     id,
-                    device.name,
+                    name,
                 ) ?: return@persist
             graph.settingsRepository.setControllerSlotIds(next.first, next.second)
         }
     }
 
-    /** Highlight the pad behind [pressed] for a few seconds. Presses nobody can place are ignored. */
+    /** Mark the pad behind [pressed]. Presses nobody can place are ignored. */
     fun identify(pressed: PressedPad) {
         val snapshot = MirrorStateStore.snapshot.value ?: return
         val id =
@@ -133,7 +164,12 @@ class ControllersViewModel(
                 slots = _state.value.rows.map { it.stableId },
                 forwardedSource = snapshot.status.source.takeIf { snapshot.status.running },
             ) ?: return
-        _state.update { it.copy(pressedId = id) }
+        _state.update { current ->
+            current.copy(
+                pressedId = id,
+                pressedButton = PressedButton(id, (current.pressedButton?.seq ?: 0L) + 1),
+            )
+        }
         pressedClear?.cancel()
         pressedClear =
             viewModelScope.launch {
@@ -220,6 +256,7 @@ class ControllersViewModel(
                                 }
                         }
                     val bonded = graph.bondedGamepadReconnecter.bondedMacs()
+                    if (bonded != null) graph.seenPads.retainOnly(bonded)
                     var slots = ControllerSlots.normalize(settings.controllerSlotIds)
                     var names = ControllerSlots.normalize(settings.controllerSlotNames)
                     val forgotten = forgottenSlots(slots, devices, bonded)
@@ -237,6 +274,7 @@ class ControllersViewModel(
                             devices = devices,
                             favoriteExternalName = settings.favoriteExternalName,
                             bondedMacs = bonded,
+                            seenPads = graph.seenPads.all(),
                         )
                     if (labeled.namesToBackfill != null) {
                         val latest = graph.settingsRepository.getSettings()
@@ -247,8 +285,10 @@ class ControllersViewModel(
                     ControllersUiState(
                         rows = labeled.rows,
                         connectedExternals = labeled.externals,
+                        awayPads = labeled.awayPads,
                         padLabels = labeled.padLabels,
                         pressedId = _state.value.pressedId,
+                        pressedButton = _state.value.pressedButton,
                         pickingSlot = _state.value.pickingSlot,
                         busy = persistInFlight.get() > 0,
                         error = listingError ?: _state.value.error,
@@ -284,12 +324,14 @@ internal data class ControllerSlotLabels(
     val externals: List<ControllerDevice>,
     val namesToBackfill: List<String>?,
     val padLabels: Map<String, String> = emptyMap(),
+    val awayPads: List<AwayPad> = emptyList(),
 )
 
 /**
  * Names with a short tag for pads that share a name, keyed by stable id: the end of the Bluetooth
- * address (`Pad (B2:C3)`) or of a USB serial, else `Pad (#n)`. [pads] is stable id to name, in
- * list order. A pad whose name is unique gets no entry.
+ * address (`Pad (B2:C3)`) or of a USB serial, else `Pad (#n)`. When the short ends match, more of
+ * the address is shown (`Pad (8F:09:7D)`). [pads] is stable id to name, in list order. A pad whose
+ * name is unique gets no entry.
  */
 internal fun distinctPadLabels(pads: List<Pair<String, String>>): Map<String, String> {
     val labels = mutableMapOf<String, String>()
@@ -300,10 +342,13 @@ internal fun distinctPadLabels(pads: List<Pair<String, String>>): Map<String, St
         .values
         .filter { it.size > 1 }
         .forEach { group ->
-            val tags = group.map { (id, _) -> padTag(id) }
-            val usable = tags.none { it == null } && tags.toSet().size == tags.size
+            val options = group.map { (id, _) -> padTags(id) }
+            val tags =
+                (0 until (options.maxOfOrNull { it.size } ?: 0))
+                    .map { level -> options.map { it.getOrNull(level) ?: it.lastOrNull() } }
+                    .firstOrNull { level -> level.none { it == null } && level.toSet().size == level.size }
             group.forEachIndexed { index, (id, name) ->
-                val tag = if (usable) tags[index] else "#${index + 1}"
+                val tag = tags?.get(index) ?: "#${index + 1}"
                 labels[id] = "$name ($tag)"
             }
         }
@@ -312,12 +357,18 @@ internal fun distinctPadLabels(pads: List<Pair<String, String>>): Map<String, St
 
 private val NAME_ORDINAL = Regex("/name/.+/(\\d+)$")
 
-private fun padTag(stableId: String): String? {
-    BondedGamepadReconnecter.macFromStableId(stableId)?.let { return it.takeLast(5) }
-    if (stableId.startsWith("uniq/")) return stableId.removePrefix("uniq/").takeLast(4).uppercase()
-    NAME_ORDINAL.find(stableId)?.let { return "#${it.groupValues[1]}" }
-    if ("/name/" in stableId) return "#1"
-    return null
+/** A pad's tags, shortest first; the next one is used only when the shorter ones collide. */
+private fun padTags(stableId: String): List<String> {
+    BondedGamepadReconnecter.macFromStableId(stableId)?.let { mac ->
+        return listOf(mac.takeLast(5), mac.takeLast(8), mac)
+    }
+    if (stableId.startsWith("uniq/")) {
+        val serial = stableId.removePrefix("uniq/").uppercase()
+        return listOf(serial.takeLast(4), serial.takeLast(8), serial).distinct()
+    }
+    NAME_ORDINAL.find(stableId)?.let { return listOf("#${it.groupValues[1]}") }
+    if ("/name/" in stableId) return listOf("#1")
+    return emptyList()
 }
 
 private val DOCK_PAD_NUMBER = Regex("^Dock Pad ([2-4])$", RegexOption.IGNORE_CASE)
@@ -391,6 +442,10 @@ internal fun forgottenSlots(
  * [bondedMacs] decides which absent pads still count toward a shared name: a Bluetooth pad that is
  * off but still paired does, so its tag stays until it is forgotten. A pad with no Bluetooth MAC
  * (USB, 2.4 GHz dongle) counts only while connected. Null keeps every absent Bluetooth pad.
+ *
+ * [seenPads] (address to name) are pads seen connected before. Those still paired, off now and in
+ * no slot come back as `awayPads`, so they can be picked while off. Nothing can be said about them
+ * when [bondedMacs] is null: the pairing cannot be checked.
  */
 internal fun controllerSlotRows(
     slots: List<String>,
@@ -398,12 +453,25 @@ internal fun controllerSlotRows(
     devices: List<ControllerDevice>,
     favoriteExternalName: String?,
     bondedMacs: Set<String>? = null,
+    seenPads: Map<String, String> = emptyMap(),
 ): ControllerSlotLabels {
     val externals = externalsOf(devices)
     var namesToBackfill: List<String>? = null
+    val away =
+        if (bondedMacs == null) {
+            emptyList()
+        } else {
+            seenPads
+                .filter { (mac, _) -> mac in bondedMacs }
+                .map { (mac, name) -> AwayPad("uniq/${mac.lowercase()}", name) }
+                .filter { pad ->
+                    externals.none { it.isFavorite(pad.stableId) } && slots.none { sameStableId(it, pad.stableId) }
+                }.sortedWith(compareBy({ it.name.lowercase() }, { it.stableId }))
+        }
     val padLabels =
         distinctPadLabels(
             externals.map { it.stableId!! to it.name } +
+                away.map { it.stableId to it.name } +
                 slots.mapIndexedNotNull { index, id ->
                     if (id.isBlank() || externals.any { it.isFavorite(id) }) return@mapIndexedNotNull null
                     val mac = bluetoothMacOf(id) ?: return@mapIndexedNotNull null
@@ -438,5 +506,5 @@ internal fun controllerSlotRows(
                 canMoveDown = index < ControllerSlots.COUNT - 1,
             )
         }
-    return ControllerSlotLabels(rows, externals, namesToBackfill, padLabels)
+    return ControllerSlotLabels(rows, externals, namesToBackfill, padLabels, away)
 }

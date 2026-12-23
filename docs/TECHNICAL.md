@@ -66,7 +66,10 @@ shipped as an app asset:
    fixes, resolved against the Dock Pad's codes. A pad whose kernel driver uses the other layout
    (right stick on `ABS_RX`/`ABS_RY`, triggers on `ABS_Z`/`ABS_RZ`) lands on the Dock Pad's right
    stick and triggers, with trigger travel rescaled. Test and Fix work per slot through the
-   `slot-capture` and `slot-monitor` commands.
+   `slot-capture` and `slot-monitor` commands. A pad the firmware republished as a twin gets the
+   same profile as the pad itself on the RP6, whose twins carry the pad's own codes: the database
+   entry is counted over the real pad and applied to the twin, so a pad maps the same either way.
+   On handhelds not measured to do that, a twin is trusted as already translated.
 4. Writes `pid` and `heartbeat` files the app polls to track liveness.
 
 ## Running without root

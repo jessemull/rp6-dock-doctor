@@ -73,7 +73,7 @@ internal fun SectionHeader(
             lineHeight = 22.sp,
         )
         if (description != null) {
-            Spacer(Modifier.height(1.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 description,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -129,6 +129,9 @@ internal fun StatusBadge(
                 .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
+
+// Between a row's title and its description.
+internal val RowTextGap = 1.dp
 
 internal val LocalInSettingsGroup = staticCompositionLocalOf { false }
 
@@ -217,6 +220,7 @@ internal fun SettingRow(
                 fontWeight = FontWeight.Medium,
                 lineHeight = 18.sp,
             )
+            Spacer(Modifier.height(RowTextGap))
             Text(
                 description,
                 color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.dockColors.textMuted,
@@ -262,6 +266,7 @@ internal fun ActionRow(
                 fontWeight = FontWeight.Medium,
                 lineHeight = 18.sp,
             )
+            Spacer(Modifier.height(RowTextGap))
             Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 16.sp)
         }
         Row(
@@ -277,6 +282,7 @@ internal fun ActionRow(
 internal fun RowAction(
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     danger: Boolean = false,
     loading: Boolean = false,
@@ -317,7 +323,7 @@ internal fun RowAction(
         }
     Box(
         modifier =
-            Modifier
+            modifier
                 .then(if (compact) Modifier.width(64.dp) else Modifier.widthIn(min = 72.dp))
                 .height(30.dp)
                 .clip(shape)
