@@ -21,11 +21,10 @@ class GamepadBridge {
     var onWindowFocused: (() -> Unit)? = null
 
     /**
-     * Which pad a button or D-pad press came from, and its key code (a D-pad direction for a hat or
-     * stick push). Called on the main thread for the first event of each press; the event is still
-     * handled as usual.
+     * Which pad a button or D-pad press came from. Called on the main thread for the first event of
+     * each press; the event is still handled as usual.
      */
-    var padPressListener: ((InputDevice, Int) -> Unit)? = null
+    var padPressListener: ((InputDevice) -> Unit)? = null
 
     /** True while a text field holds focus / soft keyboard; window-focus re-anchoring must not steal it. */
     @Volatile

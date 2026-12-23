@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
     ) : Window.Callback by delegate {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isFromPad(event)) {
-                event.device?.let { gamepad.padPressListener?.invoke(it, event.keyCode) }
+                event.device?.let { gamepad.padPressListener?.invoke(it) }
             }
             if (event.action == KeyEvent.ACTION_UP &&
                 SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed &&
@@ -205,7 +205,7 @@ class MainActivity : ComponentActivity() {
         handler.removeCallbacks(hatRepeat)
         hatDirection = direction
         if (direction != 0) {
-            event.device?.let { gamepad.padPressListener?.invoke(it, direction) }
+            event.device?.let { gamepad.padPressListener?.invoke(it) }
             sendDpadTap(direction)
             handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
         }

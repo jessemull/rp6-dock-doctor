@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -64,7 +63,7 @@ data class ControllersUiState(
     val padLabels: Map<String, String> = emptyMap(),
     // The stable id of the pad whose button was just pressed, for a few seconds.
     val pressedId: String? = null,
-    // The latest press placed on a pad, for the button name its slot flashes.
+    // The latest press placed on a pad, for the Pressed badge on its slot.
     val pressedButton: PressedButton? = null,
     val pickingSlot: Int? = null,
     val busy: Boolean = false,
@@ -75,13 +74,11 @@ data class ControllersUiState(
 data class PressedPad(
     val name: String,
     val controllerNumber: Int,
-    val keyCode: Int = KeyEvent.KEYCODE_UNKNOWN,
 )
 
-/** A press placed on the pad [stableId]; [seq] tells two presses of the same button apart. */
+/** A press placed on the pad [stableId]; [seq] tells one press from the next. */
 data class PressedButton(
     val stableId: String,
-    val label: String,
     val seq: Long,
 )
 
@@ -157,7 +154,7 @@ class ControllersViewModel(
         }
     }
 
-    /** Mark the pad behind [pressed] and the button it was. Presses nobody can place are ignored. */
+    /** Mark the pad behind [pressed]. Presses nobody can place are ignored. */
     fun identify(pressed: PressedPad) {
         val snapshot = MirrorStateStore.snapshot.value ?: return
         val id =
@@ -167,13 +164,10 @@ class ControllersViewModel(
                 slots = _state.value.rows.map { it.stableId },
                 forwardedSource = snapshot.status.source.takeIf { snapshot.status.running },
             ) ?: return
-        val label = pressedButtonLabel(pressed.keyCode)
         _state.update { current ->
             current.copy(
                 pressedId = id,
-                pressedButton =
-                    label?.let { PressedButton(id, it, (current.pressedButton?.seq ?: 0L) + 1) }
-                        ?: current.pressedButton,
+                pressedButton = PressedButton(id, (current.pressedButton?.seq ?: 0L) + 1),
             )
         }
         pressedClear?.cancel()
@@ -378,29 +372,6 @@ private fun padTags(stableId: String): List<String> {
 }
 
 private val DOCK_PAD_NUMBER = Regex("^Dock Pad ([2-4])$", RegexOption.IGNORE_CASE)
-
-/** The name printed on most pads for [keyCode], or null for a key that is not a pad button. */
-internal fun pressedButtonLabel(keyCode: Int): String? =
-    when (keyCode) {
-        KeyEvent.KEYCODE_BUTTON_A -> "A"
-        KeyEvent.KEYCODE_BUTTON_B -> "B"
-        KeyEvent.KEYCODE_BUTTON_X -> "X"
-        KeyEvent.KEYCODE_BUTTON_Y -> "Y"
-        KeyEvent.KEYCODE_BUTTON_L1 -> "L1"
-        KeyEvent.KEYCODE_BUTTON_R1 -> "R1"
-        KeyEvent.KEYCODE_BUTTON_L2 -> "L2"
-        KeyEvent.KEYCODE_BUTTON_R2 -> "R2"
-        KeyEvent.KEYCODE_BUTTON_THUMBL -> "L3"
-        KeyEvent.KEYCODE_BUTTON_THUMBR -> "R3"
-        KeyEvent.KEYCODE_BUTTON_START -> "Start"
-        KeyEvent.KEYCODE_BUTTON_SELECT -> "Select"
-        KeyEvent.KEYCODE_BUTTON_MODE -> "Home"
-        KeyEvent.KEYCODE_DPAD_UP -> "Up"
-        KeyEvent.KEYCODE_DPAD_DOWN -> "Down"
-        KeyEvent.KEYCODE_DPAD_LEFT -> "Left"
-        KeyEvent.KEYCODE_DPAD_RIGHT -> "Right"
-        else -> null
-    }
 
 /**
  * The stable id of the physical pad behind a button press, or null when no pad can be named.

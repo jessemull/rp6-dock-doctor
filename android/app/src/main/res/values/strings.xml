@@ -378,6 +378,7 @@
     <string name="controllers_could_not_save_try_again">Could not save. Try again, or reopen Controllers.</string>
     <string name="controllers_could_not_list_controllers_reopen">Could not list controllers. Reopen Controllers to retry.</string>
     <string name="controllers_controller">Controller %1$d</string>
+    <string name="controllers_pressed">Pressed</string>
     <string name="notification_rp6_dock_doctor_is_stuck">RP6 Dock Doctor is stuck</string>
     <plurals name="notification_a_system_call_has_not">
         <item quantity="one">Something has been stuck for %1$d second. Undock, then reopen the app. If it keeps happening, share a report from Settings.</item>

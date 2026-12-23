@@ -1,26 +1,23 @@
 package com.odininputmirror.ui
 
-import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** A press on a slot's pad flashes the button's name beside its select, briefly, instead of outlining the row. */
+/** A press on a slot's pad shows a Pressed badge beside the slot's title for a moment. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
-class PressFlashTest {
+class PressedBadgeTest {
     @get:Rule
     val compose = createComposeRule()
 
@@ -54,48 +51,35 @@ class PressFlashTest {
         Snapshot.sendApplyNotifications()
     }
 
-    private fun shown(label: String) = compose.onAllNodesWithText(label).fetchSemanticsNodes().size
+    private fun badges() = compose.onAllNodesWithText("Pressed").fetchSemanticsNodes().size
 
     @Test
-    fun thePressedButtonShowsForAboutHalfASecondThenFades() {
+    fun aPressShowsTheBadgeForAMomentThenItFades() {
         show()
-        press(PressedButton(padId, "A", 1))
-        compose.mainClock.advanceTimeBy(100)
-        compose.onNodeWithText("A").assertExists()
-
+        assertEquals(0, badges())
+        press(PressedButton(padId, 1))
         compose.mainClock.advanceTimeBy(1_000)
-        assertEquals(0, shown("A"))
+        assertEquals(1, badges())
+
+        compose.mainClock.advanceTimeBy(1_500)
+        assertEquals(0, badges())
     }
 
     @Test
-    fun pressingAgainRestartsTheFlash() {
+    fun pressingAgainKeepsTheBadgeUp() {
         show()
-        press(PressedButton(padId, "A", 1))
-        compose.mainClock.advanceTimeBy(400)
-        press(PressedButton(padId, "A", 2))
+        press(PressedButton(padId, 1))
+        compose.mainClock.advanceTimeBy(1_200)
+        press(PressedButton(padId, 2))
+        compose.mainClock.advanceTimeBy(1_200)
+        assertEquals(1, badges())
+    }
+
+    @Test
+    fun anotherPadsPressLeavesThisSlotAlone() {
+        show()
+        press(PressedButton("uniq/40:8e:2c:22:d3:63", 1))
         compose.mainClock.advanceTimeBy(500)
-        assertEquals(1, shown("A"))
-
-        press(PressedButton(padId, "Up", 3))
-        compose.mainClock.advanceTimeBy(100)
-        assertEquals(0, shown("A"))
-        assertEquals(1, shown("Up"))
-    }
-
-    @Test
-    fun anotherPadsPressDoesNotFlashThisSlot() {
-        show()
-        press(PressedButton("uniq/40:8e:2c:22:d3:63", "B", 1))
-        compose.mainClock.advanceTimeBy(100)
-        assertEquals(0, shown("B"))
-    }
-
-    @Test
-    fun padButtonsAreNamedAndOtherKeysAreNot() {
-        assertEquals("A", pressedButtonLabel(KeyEvent.KEYCODE_BUTTON_A))
-        assertEquals("L1", pressedButtonLabel(KeyEvent.KEYCODE_BUTTON_L1))
-        assertEquals("Home", pressedButtonLabel(KeyEvent.KEYCODE_BUTTON_MODE))
-        assertEquals("Up", pressedButtonLabel(KeyEvent.KEYCODE_DPAD_UP))
-        assertNull(pressedButtonLabel(KeyEvent.KEYCODE_VOLUME_UP))
+        assertEquals(0, badges())
     }
 }

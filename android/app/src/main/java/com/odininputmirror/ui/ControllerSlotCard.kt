@@ -92,17 +92,17 @@ internal fun ControllerSlotCard(
     val downFocused by downInteraction.collectIsFocusedAsState()
     val testFocused by testInteraction.collectIsFocusedAsState()
     val rowChromeFocused = selectFocused || upFocused || downFocused || testFocused
-    val flash = pressedButton?.takeIf { !empty && sameStableId(row.stableId, it.stableId) }
-    val flashAlpha = remember { Animatable(0f) }
-    var flashLabel by remember { mutableStateOf("") }
-    LaunchedEffect(flash?.seq) {
-        if (flash != null) {
-            flashLabel = flash.label
-            flashAlpha.snapTo(1f)
+    val press = pressedButton?.takeIf { !empty && sameStableId(row.stableId, it.stableId) }
+    val pressedAlpha = remember { Animatable(0f) }
+    var showPressed by remember { mutableStateOf(false) }
+    LaunchedEffect(press?.seq) {
+        if (press != null) {
+            showPressed = true
+            pressedAlpha.snapTo(1f)
             delay(PRESS_SHOW_MS)
         }
-        flashAlpha.animateTo(0f, tween(PRESS_FADE_MS))
-        flashLabel = ""
+        pressedAlpha.animateTo(0f, tween(PRESS_FADE_MS))
+        showPressed = false
     }
     val selectFocus = remember { FocusRequester() }
     val upFocus = remember { FocusRequester() }
@@ -160,13 +160,22 @@ internal fun ControllerSlotCard(
     ) {
         val wide = maxWidth >= WideSlotRow
         val header: @Composable () -> Unit = {
-            Text(
-                text = stringResource(R.string.controllers_controller, row.index + 1),
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 18.sp,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.controllers_controller, row.index + 1),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp,
+                )
+                if (showPressed) {
+                    StatusBadge(
+                        label = stringResource(R.string.controllers_pressed),
+                        tone = StatusTone.Busy,
+                        modifier = Modifier.padding(start = 8.dp).graphicsLayer { alpha = pressedAlpha.value },
+                    )
+                }
+            }
             Spacer(Modifier.height(RowTextGap))
             Text(
                 text =
@@ -181,7 +190,6 @@ internal fun ControllerSlotCard(
             )
         }
         val controls: @Composable (Modifier) -> Unit = { selectModifier ->
-            PressFlash(label = flashLabel, alpha = { flashAlpha.value })
             Box(modifier = selectModifier) {
                 SelectBox(
                     label = valueLabel ?: stringResource(R.string.controllers_choose_a_controller),
@@ -317,31 +325,8 @@ internal fun ControllerSlotCard(
     }
 }
 
-private const val PRESS_SHOW_MS = 500L
+private const val PRESS_SHOW_MS = 1_500L
 private const val PRESS_FADE_MS = 250
-
-/** The name of the button just pressed on this slot's pad, beside its select; space is kept so nothing shifts. */
-@Composable
-private fun PressFlash(
-    label: String,
-    alpha: () -> Float,
-) {
-    Box(
-        modifier = Modifier.width(PressFlashWidth).graphicsLayer { this.alpha = alpha() },
-        contentAlignment = Alignment.CenterEnd,
-    ) {
-        Text(
-            text = label,
-            color = MaterialTheme.dockColors.highlight,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            lineHeight = 16.sp,
-            maxLines = 1,
-        )
-    }
-}
-
-private val PressFlashWidth = 44.dp
 
 // Below this width the select drops under the title instead of sitting beside it.
 private val WideSlotRow = 560.dp
