@@ -70,8 +70,8 @@ fun ControllersScreen(
     val gamepad = LocalGamepadBridge.current
     RightStickScroll(gamepad, scroll)
     DisposableEffect(gamepad, viewModel) {
-        gamepad.padPressListener = { device ->
-            viewModel.identify(PressedPad(device.name, device.controllerNumber))
+        gamepad.padPressListener = { device, keyCode ->
+            viewModel.identify(PressedPad(device.name, device.controllerNumber, keyCode))
         }
         onDispose { gamepad.padPressListener = null }
     }
@@ -196,7 +196,7 @@ fun ControllersScreen(
                             row = row,
                             choices = choices,
                             padLabels = state.padLabels,
-                            pressedId = state.pressedId,
+                            pressedButton = state.pressedButton,
                             busy = state.busy,
                             pendingFocus = pendingFocus,
                             onPendingFocusConsumed = { pendingFocus = null },

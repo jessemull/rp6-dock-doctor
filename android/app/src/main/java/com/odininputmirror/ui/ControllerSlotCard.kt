@@ -1,5 +1,7 @@
 package com.odininputmirror.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +40,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -53,6 +56,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.ui.theme.dockColors
+import kotlinx.coroutines.delay
 
 /** What a slot's menu offers besides None: pads connected now, and paired pads that are off. */
 internal data class SlotChoices(
@@ -65,7 +69,7 @@ internal fun ControllerSlotCard(
     row: ControllerSlotRow,
     choices: SlotChoices,
     padLabels: Map<String, String>,
-    pressedId: String?,
+    pressedButton: PressedButton?,
     busy: Boolean,
     pendingFocus: PendingSlotFocus?,
     onPendingFocusConsumed: () -> Unit,
@@ -88,7 +92,18 @@ internal fun ControllerSlotCard(
     val downFocused by downInteraction.collectIsFocusedAsState()
     val testFocused by testInteraction.collectIsFocusedAsState()
     val rowChromeFocused = selectFocused || upFocused || downFocused || testFocused
-    val pressed = !row.stableId.isBlank() && sameStableId(row.stableId, pressedId)
+    val flash = pressedButton?.takeIf { !empty && sameStableId(row.stableId, it.stableId) }
+    val flashAlpha = remember { Animatable(0f) }
+    var flashLabel by remember { mutableStateOf("") }
+    LaunchedEffect(flash?.seq) {
+        if (flash != null) {
+            flashLabel = flash.label
+            flashAlpha.snapTo(1f)
+            delay(PRESS_SHOW_MS)
+        }
+        flashAlpha.animateTo(0f, tween(PRESS_FADE_MS))
+        flashLabel = ""
+    }
     val selectFocus = remember { FocusRequester() }
     val upFocus = remember { FocusRequester() }
     val downFocus = remember { FocusRequester() }
@@ -138,13 +153,8 @@ internal fun ControllerSlotCard(
                 .clip(shape)
                 .background(if (rowChromeFocused) MaterialTheme.dockColors.focusBg else Color.Transparent)
                 .border(
-                    width = if (rowChromeFocused || pressed) 2.dp else 1.dp,
-                    color =
-                        when {
-                            rowChromeFocused -> MaterialTheme.dockColors.focus
-                            pressed -> MaterialTheme.dockColors.highlight
-                            else -> Color.Transparent
-                        },
+                    width = if (rowChromeFocused) 2.dp else 1.dp,
+                    color = if (rowChromeFocused) MaterialTheme.dockColors.focus else Color.Transparent,
                     shape = shape,
                 ).padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
@@ -171,6 +181,7 @@ internal fun ControllerSlotCard(
             )
         }
         val controls: @Composable (Modifier) -> Unit = { selectModifier ->
+            PressFlash(label = flashLabel, alpha = { flashAlpha.value })
             Box(modifier = selectModifier) {
                 SelectBox(
                     label = valueLabel ?: stringResource(R.string.controllers_choose_a_controller),
@@ -305,6 +316,32 @@ internal fun ControllerSlotCard(
         }
     }
 }
+
+private const val PRESS_SHOW_MS = 500L
+private const val PRESS_FADE_MS = 250
+
+/** The name of the button just pressed on this slot's pad, beside its select; space is kept so nothing shifts. */
+@Composable
+private fun PressFlash(
+    label: String,
+    alpha: () -> Float,
+) {
+    Box(
+        modifier = Modifier.width(PressFlashWidth).graphicsLayer { this.alpha = alpha() },
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Text(
+            text = label,
+            color = MaterialTheme.dockColors.highlight,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 16.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+private val PressFlashWidth = 44.dp
 
 // Below this width the select drops under the title instead of sitting beside it.
 private val WideSlotRow = 560.dp
