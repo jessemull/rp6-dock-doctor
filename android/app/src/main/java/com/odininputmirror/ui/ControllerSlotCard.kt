@@ -1,5 +1,7 @@
 package com.odininputmirror.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,10 +40,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
@@ -46,32 +58,54 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.ui.theme.dockColors
+import kotlinx.coroutines.delay
+
+/** What a slot's menu offers besides None: pads connected now, and paired pads that are off. */
+internal data class SlotChoices(
+    val connected: List<ControllerDevice>,
+    val away: List<AwayPad>,
+)
 
 @Composable
 internal fun ControllerSlotCard(
     row: ControllerSlotRow,
-    choices: List<ControllerDevice>,
+    choices: SlotChoices,
     padLabels: Map<String, String>,
-    pressedId: String?,
+    pressedButton: PressedButton?,
     busy: Boolean,
-    canOpenSelect: Boolean,
     pendingFocus: PendingSlotFocus?,
     onPendingFocusConsumed: () -> Unit,
     onSelectDevice: (ControllerDevice?) -> Unit,
+    onSelectAway: (AwayPad) -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onTestButtons: (() -> Unit)? = null,
 ) {
     val empty = row.stableId.isBlank()
+    // Stays openable while empty if anything can be picked; a disabled select under focus drops to the rail.
+    val canOpenSelect = !empty || choices.connected.isNotEmpty() || choices.away.isNotEmpty()
     val shape = RoundedCornerShape(6.dp)
     val selectInteraction = remember { MutableInteractionSource() }
     val selectFocused by selectInteraction.collectIsFocusedAsState()
     val upInteraction = remember { MutableInteractionSource() }
     val downInteraction = remember { MutableInteractionSource() }
+    val testInteraction = remember { MutableInteractionSource() }
     val upFocused by upInteraction.collectIsFocusedAsState()
     val downFocused by downInteraction.collectIsFocusedAsState()
-    val rowChromeFocused = selectFocused || upFocused || downFocused
-    val pressed = !row.stableId.isBlank() && sameStableId(row.stableId, pressedId)
+    val testFocused by testInteraction.collectIsFocusedAsState()
+    val rowChromeFocused = selectFocused || upFocused || downFocused || testFocused
+    val press = pressedButton?.takeIf { !empty && sameStableId(row.stableId, it.stableId) }
+    val pressedAlpha = remember { Animatable(0f) }
+    var showPressed by remember { mutableStateOf(false) }
+    LaunchedEffect(press?.seq) {
+        if (press != null) {
+            showPressed = true
+            pressedAlpha.snapTo(1f)
+            delay(PRESS_SHOW_MS)
+        }
+        pressedAlpha.animateTo(0f, tween(PRESS_FADE_MS))
+        showPressed = false
+    }
     val selectFocus = remember { FocusRequester() }
     val upFocus = remember { FocusRequester() }
     val downFocus = remember { FocusRequester() }
@@ -121,13 +155,8 @@ internal fun ControllerSlotCard(
                 .clip(shape)
                 .background(if (rowChromeFocused) MaterialTheme.dockColors.focusBg else Color.Transparent)
                 .border(
-                    width = if (rowChromeFocused || pressed) 2.dp else 1.dp,
-                    color =
-                        when {
-                            rowChromeFocused -> MaterialTheme.dockColors.focus
-                            pressed -> MaterialTheme.dockColors.highlight
-                            else -> Color.Transparent
-                        },
+                    width = if (rowChromeFocused) 2.dp else 1.dp,
+                    color = if (rowChromeFocused) MaterialTheme.dockColors.focus else Color.Transparent,
                     shape = shape,
                 ).padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
@@ -141,16 +170,11 @@ internal fun ControllerSlotCard(
                     fontWeight = FontWeight.Medium,
                     lineHeight = 18.sp,
                 )
-                if (pressed) {
-                    Text(
-                        text = stringResource(R.string.controllers_you_pressed_this_controller),
-                        color = MaterialTheme.dockColors.highlight,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        lineHeight = 18.sp,
-                    )
+                if (showPressed) {
+                    PressedBadge(Modifier.padding(start = 8.dp).graphicsLayer { alpha = pressedAlpha.value })
                 }
             }
+            Spacer(Modifier.height(RowTextGap))
             Text(
                 text =
                     if (row.index == 0) {
@@ -164,14 +188,6 @@ internal fun ControllerSlotCard(
             )
         }
         val controls: @Composable (Modifier) -> Unit = { selectModifier ->
-            if (onTestButtons != null && !empty) {
-                RowAction(
-                    label = stringResource(R.string.controllers_test_buttons),
-                    onClick = onTestButtons,
-                    enabled = row.connected && !busy,
-                    compact = true,
-                )
-            }
             Box(modifier = selectModifier) {
                 SelectBox(
                     label = valueLabel ?: stringResource(R.string.controllers_choose_a_controller),
@@ -194,7 +210,7 @@ internal fun ControllerSlotCard(
                     ) {
                         ControllerMenuItem(
                             enabled = !empty,
-                            focusFirst = empty || choices.none { it.isFavorite(row.stableId) } && !away,
+                            focusFirst = empty || choices.connected.none { it.isFavorite(row.stableId) } && !away,
                             onClick = {
                                 close()
                                 onSelectDevice(null)
@@ -229,7 +245,7 @@ internal fun ControllerSlotCard(
                                 )
                             }
                         }
-                        choices.forEach { device ->
+                        choices.connected.forEach { device ->
                             val selected = device.isFavorite(row.stableId)
                             ControllerMenuItem(
                                 focusFirst = selected,
@@ -242,12 +258,33 @@ internal fun ControllerSlotCard(
                                     name = padLabels[device.stableId] ?: device.name,
                                     selected = selected,
                                     presence = Presence.Connected,
-                                    pressed = device.isFavorite(pressedId),
+                                )
+                            }
+                        }
+                        // Paired but off: still pickable, and it connects in the slot when turned on.
+                        choices.away.forEach { pad ->
+                            ControllerMenuItem(
+                                onClick = {
+                                    close()
+                                    onSelectAway(pad)
+                                },
+                            ) {
+                                ControllerMenuLabel(
+                                    name = padLabels[pad.stableId] ?: pad.name,
+                                    selected = false,
+                                    presence = Presence.Away,
                                 )
                             }
                         }
                     }
                 }
+            }
+            if (onTestButtons != null) {
+                TestButton(
+                    active = !empty && row.connected && !busy,
+                    interaction = testInteraction,
+                    onClick = onTestButtons,
+                )
             }
             ReorderArrow(
                 up = true,
@@ -284,6 +321,35 @@ internal fun ControllerSlotCard(
             }
         }
     }
+}
+
+private const val PRESS_SHOW_MS = 1_500L
+private const val PRESS_FADE_MS = 250
+
+/** Filled like an on toggle. */
+@Composable
+private fun PressedBadge(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.controllers_pressed),
+        color = MaterialTheme.colorScheme.onPrimary,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 12.sp,
+        maxLines = 1,
+        softWrap = false,
+        modifier =
+            modifier
+                .layout { measurable, constraints ->
+                    // Takes no height, centred on the title line, so the row never grows while it shows.
+                    val placeable =
+                        measurable.measure(
+                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+                        )
+                    layout(placeable.width, 0) { placeable.place(0, -placeable.height / 2) }
+                }.clip(RoundedCornerShape(999.dp))
+                .background(MaterialTheme.colorScheme.primary)
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }
 
 // Below this width the select drops under the title instead of sitting beside it.
@@ -330,6 +396,53 @@ private fun ReorderArrow(
         contentAlignment = Alignment.Center,
     ) {
         FilledBlockArrow(up = up, color = color, modifier = Modifier.size(14.dp))
+    }
+}
+
+/** Opens Test. Same chrome as [ReorderArrow], and likewise focusable while inactive. */
+@Composable
+private fun TestButton(
+    active: Boolean,
+    interaction: MutableInteractionSource,
+    onClick: () -> Unit,
+) {
+    val focused by interaction.collectIsFocusedAsState()
+    val color =
+        when {
+            !active -> MaterialTheme.dockColors.textMuted.copy(alpha = 0.35f)
+            focused -> MaterialTheme.dockColors.focus
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    val shape = RoundedCornerShape(6.dp)
+    val label = stringResource(R.string.controllers_test_buttons)
+    Box(
+        modifier =
+            Modifier
+                .size(30.dp)
+                .clip(shape)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
+                    shape = shape,
+                ).clickable(
+                    indication = null,
+                    interactionSource = interaction,
+                    role = Role.Button,
+                    onClickLabel = label,
+                ) { if (active) onClick() }
+                .semantics {
+                    contentDescription = label
+                    if (!active) disabled()
+                },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.SportsEsports,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

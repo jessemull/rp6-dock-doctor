@@ -34,10 +34,13 @@ class DockPadProfilesTest {
         val read: Layout,
         val real: Layout,
         val identity: ControllerIdentity,
+        val passesThrough: Boolean,
     ) : InputDeviceRepository {
         override fun getConnectedControllers(): List<ControllerDevice> = emptyList()
 
         override fun targetTraits() = target
+
+        override fun twinPassesCodesThrough() = passesThrough
 
         override fun sourceTraits(key: MappingKey) = TargetTraits(real.keys, real.axes)
 
@@ -89,7 +92,13 @@ class DockPadProfilesTest {
         read: Layout,
         store: Profiles = Profiles(),
         lines: List<String> = listOf(dbLine),
-    ) = ControllerProfiles({ lines.asSequence() }, Devices(builtIn, read, real, identity), store, NoLegacy)
+        passesThrough: Boolean = false,
+    ) = ControllerProfiles(
+        { lines.asSequence() },
+        Devices(builtIn, read, real, identity, passesThrough),
+        store,
+        NoLegacy,
+    )
 
     @Test
     fun aDockPadGetsTheSameDatabaseProfile() {
@@ -108,6 +117,19 @@ class DockPadProfilesTest {
         val subject = profiles(read = Layout(builtIn.keys, builtIn.axes))
         assertTrue(subject.dockPadBindingsFor(key, "/dev/input/event9").isEmpty)
         assertEquals(ProfileSource.Firmware, subject.lastSource(key))
+    }
+
+    @Test
+    fun aDockPadFedATwinThatPassesCodesThroughGetsTheDatabaseProfile() {
+        val subject = profiles(read = Layout(builtIn.keys, builtIn.axes), passesThrough = true)
+        assertEquals(
+            setOf(
+                Binding(ControlRef.button(0x131), ControlRef.button(0x130)),
+                Binding(ControlRef.button(0x130), ControlRef.button(0x131)),
+            ),
+            subject.dockPadBindingsFor(key, "/dev/input/event9").bindings.toSet(),
+        )
+        assertEquals(ProfileSource.Database("8BitDo Ultimate"), subject.lastSource(key))
     }
 
     @Test

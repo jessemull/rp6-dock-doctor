@@ -31,6 +31,13 @@ interface InputDeviceRepository {
      */
     fun twinTraits(key: MappingKey): TargetTraits? = null
 
+    /**
+     * Whether this handheld's firmware republishes a pad with the pad's own codes, untranslated. A
+     * twin then needs the real pad's database entry like the real pad would; otherwise the firmware
+     * has already put it in the built-in pad's layout.
+     */
+    fun twinPassesCodesThrough(): Boolean = false
+
     /** Bus, ids, version and name of the REAL controller behind this key, for database matching. */
     fun identity(key: MappingKey): ControllerIdentity? = null
 

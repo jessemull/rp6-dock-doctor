@@ -3,11 +3,13 @@ package com.odininputmirror.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,11 +31,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -44,6 +53,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import com.odininputmirror.R
 import com.odininputmirror.data.pack.AutoCloseApp
+import com.odininputmirror.ui.theme.dockColors
 
 @Composable
 internal fun EmulatorsPane(
@@ -76,13 +86,13 @@ internal fun EmulatorsPane(
             }
             dockPad.autoCloseAppNames.sortedBy { (labels[it] ?: it).lowercase() }.forEach { pkg ->
                 SettingsGroupDivider()
-                AppRow(pkg, labels[pkg] ?: pkg) {
-                    FixedToggle(
-                        checked = pkg in dockPad.hookPackageNames,
-                        enabled = enabled,
-                        onCheckedChange = { on -> if (on) onToggleApp(pkg, true) else turningOff = pkg },
-                    )
-                }
+                AppRow(
+                    packageName = pkg,
+                    name = labels[pkg] ?: pkg,
+                    checked = pkg in dockPad.hookPackageNames,
+                    enabled = enabled,
+                    onCheckedChange = { on -> if (on) onToggleApp(pkg, true) else turningOff = pkg },
+                )
             }
         }
     }
@@ -111,24 +121,43 @@ internal fun EmulatorsPane(
     }
 }
 
+/** The row owns focus and the click, as in [SettingRow], so D-pad Down walks the apps. */
 @Composable
 private fun AppRow(
     packageName: String,
     name: String,
-    trailing: @Composable RowScope.() -> Unit,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(6.dp)
+    val toggleState = stringResource(if (checked) R.string.toggle_on else R.string.toggle_off)
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .clip(shape)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else Color.Transparent)
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
+                    shape = shape,
+                ).semantics {
+                    toggleableState = ToggleableState(checked)
+                    stateDescription = toggleState
+                    if (!enabled) disabled()
+                }.clickable(interactionSource = interaction, indication = null, role = Role.Switch) {
+                    if (enabled) onCheckedChange(!checked)
+                }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AppIcon(packageName, size = 24.dp)
         AppName(name, Modifier.weight(1f))
-        trailing()
+        FixedToggle(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
     }
 }
 

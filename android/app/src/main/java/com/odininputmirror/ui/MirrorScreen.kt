@@ -94,10 +94,11 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         Box(Modifier.fillMaxSize()) {
             SetupWizardScreen(
                 returningUser = setupCompleted == true,
-                serviceStatus = state.serviceStatus,
-                dockController = state.dockController,
-                busy = state.busy,
+                mirror = state,
                 onDockController = viewModel::setDockController,
+                onHomeAsBack = viewModel::toggleHomeAsBack,
+                onComboKill = viewModel::toggleComboHoldKillApp,
+                onVirtualMouse = viewModel::toggleVirtualMouse,
                 controllersViewModel = controllersViewModel,
                 onFinished = {
                     settingsViewModel.finishSetup {

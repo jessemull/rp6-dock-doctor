@@ -8,6 +8,7 @@ import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.SlotAssigner
 import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.model.bounceAllowlistIds
 import com.odininputmirror.domain.model.selectPlayerOne
@@ -33,11 +34,6 @@ class Supervisor(
 
     @Volatile
     var padMode: PadMode = PadMode.Handheld
-        private set
-
-    /** When the current tick began; the watchdog compares it with the clock. */
-    @Volatile
-    var tickStartedAtMs: Long = 0L
         private set
 
     val daemonIncompatible: Boolean get() = protocolGuard.isHolding
@@ -92,9 +88,8 @@ class Supervisor(
     fun tick(
         nowMs: Long,
         uiVisible: Boolean,
-    ): Long {
-        tickStartedAtMs = nowMs
-        return try {
+    ): Long =
+        try {
             runTick(nowMs, uiVisible)
         } catch (failure: Exception) {
             if (failure is CancellationException || failure is InterruptedException) throw failure
@@ -103,7 +98,6 @@ class Supervisor(
             setState(SupervisorState.Error)
             timing.errorIntervalMs
         }
-    }
 
     /** Stop the daemon; a failure is logged, not thrown. Also how a hook's `mirror.stop` lands. */
     fun stopMirror(reason: String) {
@@ -534,20 +528,26 @@ class Supervisor(
     }
 }
 
-/** Whether Player 1 has a pad among [devices]. */
+/**
+ * Whether a pad that plays this dock is among [devices]: Player 1's, or one assigned to Controllers
+ * 2–4, which play without Player 1.
+ */
 internal fun preferredPadPresent(
     devices: List<ControllerDevice>,
     settings: MirrorSettings,
 ): Boolean {
     val local = devices.firstOrNull { it.isInternal } ?: return false
-    return devices.selectPlayerOne(
-        local,
-        controllerSlotIds = settings.controllerSlotIds,
-        manualGuid = settings.manualExternalGuid,
-        manualName = settings.manualExternalName,
-        favoriteId = settings.favoriteExternalId,
-        manualId = settings.manualExternalId,
-    ) != null
+    val playerOne =
+        devices.selectPlayerOne(
+            local,
+            controllerSlotIds = settings.controllerSlotIds,
+            manualGuid = settings.manualExternalGuid,
+            manualName = settings.manualExternalName,
+            favoriteId = settings.favoriteExternalId,
+            manualId = settings.manualExternalId,
+        )
+    return playerOne != null ||
+        SlotAssigner.assignWithoutPlayerOne(devices, local, settings.controllerSlotIds).isNotEmpty()
 }
 
 private fun AutoMirrorDecision.changesMirror(): Boolean =

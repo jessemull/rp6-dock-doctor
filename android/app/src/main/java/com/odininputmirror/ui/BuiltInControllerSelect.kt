@@ -27,7 +27,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.isOwnVirtualDockPad
 import com.odininputmirror.ui.theme.dockColors
+
+/**
+ * What the Built-In Controller menu may offer: neither the pad forwarded as Player 1 nor the Dock
+ * Pads the app itself creates for Players 2–4 can be the Retroid's own controls.
+ */
+internal fun builtInControllerChoices(
+    devices: List<ControllerDevice>,
+    externalPath: String?,
+): List<ControllerDevice> =
+    devices.filter { device ->
+        !device.isOwnVirtualDockPad() && (externalPath.isNullOrEmpty() || device.path != externalPath)
+    }
 
 /**
  * Settings' Built-In Controller choice: Automatic, or one of the connected pads. A guid is only

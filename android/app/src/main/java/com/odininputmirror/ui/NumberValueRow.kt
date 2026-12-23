@@ -19,6 +19,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -177,6 +178,7 @@ internal fun NumberValueRow(
                 fontWeight = FontWeight.Medium,
                 lineHeight = 18.sp,
             )
+            Spacer(Modifier.height(RowTextGap))
             Text(
                 description,
                 color =

@@ -26,7 +26,7 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 - Same-name pads are told apart by their stable IDs.
 - A Test button on every controller, with SDL_GameControllerDB profiles and button fixes applied to all four players.
 - Auto-Close restarts the apps you add on dock and undock. Retroid system extras are defined in versioned JSON device packs.
-- A rail UI with a first-run setup wizard (a device check, then Options with Add to Quick Settings, then Controllers), a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
+- A rail UI with a first-run setup wizard (a device check, then Options with Add to Quick Settings, then Gestures, then Controllers), a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
 - Bluetooth recovery: when an assigned pad drops while docked, the app can bounce the adapter, at most three times per boot.
 
 **Safety and recovery**

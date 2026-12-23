@@ -162,12 +162,7 @@ internal fun SettingsPane(
                 description = stringResource(R.string.settings_choose_this_handheld_s_default),
             ) {
                 BuiltInControllerSelect(
-                    // The external pad is the one being forwarded, so it cannot be the built-in one.
-                    devices =
-                        mirror.devices.filter { device ->
-                            val externalPath = mirror.externalDevice?.path
-                            externalPath.isNullOrEmpty() || device.path != externalPath
-                        },
+                    devices = builtInControllerChoices(mirror.devices, mirror.externalDevice?.path),
                     selectedGuid = mirror.manualInternalGuid,
                     enabled = canPickBuiltIn,
                     onSelect = onSelectBuiltIn,

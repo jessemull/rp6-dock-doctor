@@ -17,14 +17,15 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun parseProcInputBlockExtractsIdentityNameAndEventPath() {
-        val block = """
+        val block =
+            """
             I: Bus=0003 Vendor=2020 Product=0112 Version=0000
             N: Name="Xbox Wireless Controller"
             P: Phys=
             S: Sysfs=/devices/virtual/input/input55
             U: Uniq=
             H: Handlers=event7 cpufreq
-        """.trimIndent()
+            """.trimIndent()
 
         val entry = repository.parseProcInputBlock(block)
 
@@ -37,32 +38,35 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun parseProcInputBlockReadsVersion() {
-        val block = """
+        val block =
+            """
             I: Bus=0005 Vendor=2dc8 Product=301c Version=0111
             N: Name="8BitDo Ultimate 2C Wireless"
             H: Handlers=event9
-        """.trimIndent()
+            """.trimIndent()
 
         assertEquals(0x0111, repository.parseProcInputBlock(block)?.version)
     }
 
     @Test
     fun parseProcInputBlockReturnsNullWhenIdentityLineMissing() {
-        val block = """
+        val block =
+            """
             N: Name="Orphan device"
             H: Handlers=event3
-        """.trimIndent()
+            """.trimIndent()
 
         assertNull(repository.parseProcInputBlock(block))
     }
 
     @Test
     fun parseProcInputBlockReturnsNullWhenNoEventHandler() {
-        val block = """
+        val block =
+            """
             I: Bus=0003 Vendor=2020 Product=0112 Version=0000
             N: Name="No event handler"
             H: Handlers=cpufreq kgsl
-        """.trimIndent()
+            """.trimIndent()
 
         assertNull(repository.parseProcInputBlock(block))
     }
@@ -71,11 +75,22 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun computeMirroredNamesIncludesOnlyNonQuirkVendorEntries() {
-        val entries = listOf(
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_BLUETOOTH, vendorId = 0x2dc8, productId = 0x301b),
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111),
-            procEntry(name = "Odin Controller", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111),
-        )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_BLUETOOTH,
+                    vendorId = 0x2dc8,
+                    productId = 0x301b,
+                ),
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                ),
+                procEntry(name = "Odin Controller", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111),
+            )
 
         val mirroredNames = repository.computeMirroredNames(entries)
 
@@ -85,10 +100,16 @@ class AndroidInputDeviceRepositoryTest {
     @Test
     fun computeMirroredNamesIsEmptyWhenNoMirroringQuirkDevicePresent() {
         // A generic handheld (no Odin-style mirroring quirk): nothing to disambiguate.
-        val entries = listOf(
-            procEntry(name = "Retro Pad", bus = BUS_USB, vendorId = 0x1234, productId = 0x5678),
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_BLUETOOTH, vendorId = 0x2dc8, productId = 0x301b),
-        )
+        val entries =
+            listOf(
+                procEntry(name = "Retro Pad", bus = BUS_USB, vendorId = 0x1234, productId = 0x5678),
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_BLUETOOTH,
+                    vendorId = 0x2dc8,
+                    productId = 0x301b,
+                ),
+            )
 
         assertTrue(repository.computeMirroredNames(entries).isEmpty())
     }
@@ -99,16 +120,18 @@ class AndroidInputDeviceRepositoryTest {
     fun internalControllerInXboxModeIsClassifiedAsInternal() {
         // The internal Odin controller reports a vendor/product that matches a known signature,
         // even though in Xbox mode its proc name is "Xbox Wireless Controller".
-        val candidate = ControllerCandidate(
-            name = "Xbox Wireless Controller",
-            vendorId = ODIN_VENDOR,
-            productId = 0x0112,
-            controllerNumber = 1,
-            guid = "guid-xbox-mode",
-        )
-        val entries = listOf(
-            procEntry(name = "Xbox Wireless Controller", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0112),
-        )
+        val candidate =
+            ControllerCandidate(
+                name = "Xbox Wireless Controller",
+                vendorId = ODIN_VENDOR,
+                productId = 0x0112,
+                controllerNumber = 1,
+                guid = "guid-xbox-mode",
+            )
+        val entries =
+            listOf(
+                procEntry(name = "Xbox Wireless Controller", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0112),
+            )
 
         val result = repository.resolveControllerDevice(candidate, entries, mirroredNames = emptySet())
 
@@ -117,18 +140,25 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun internalControllerInOdinModeIsClassifiedAsInternal() {
-        val candidate = ControllerCandidate(
-            name = "Odin Controller",
-            vendorId = ODIN_VENDOR,
-            productId = 0x0111,
-            controllerNumber = 1,
-            guid = "guid-odin-mode",
-        )
-        val entries = listOf(
-            procEntry(name = "Odin Controller", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111),
-            // The mouse HID Odin also exposes shares the same vendor/product id but a different name.
-            procEntry(name = "ODIN Station Virtual Mouse", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111),
-        )
+        val candidate =
+            ControllerCandidate(
+                name = "Odin Controller",
+                vendorId = ODIN_VENDOR,
+                productId = 0x0111,
+                controllerNumber = 1,
+                guid = "guid-odin-mode",
+            )
+        val entries =
+            listOf(
+                procEntry(name = "Odin Controller", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111),
+                // The mouse HID Odin also exposes shares the same vendor/product id but a different name.
+                procEntry(
+                    name = "ODIN Station Virtual Mouse",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                ),
+            )
 
         val result = repository.resolveControllerDevice(candidate, entries, mirroredNames = emptySet())
 
@@ -140,16 +170,23 @@ class AndroidInputDeviceRepositoryTest {
     fun externalControllerMirroredUnderQuirkVendorIdIsNotClassifiedAsInternal() {
         // Odin re-exposes a connected external controller as a virtual node carrying its own
         // vendor/product id. The mirroredNames guard keeps it from being seen as the internal pad.
-        val candidate = ControllerCandidate(
-            name = "8BitDo Ultimate 2C Wireless",
-            vendorId = ODIN_VENDOR,
-            productId = 0x0111,
-            controllerNumber = 3,
-            guid = "guid-8bitdo",
-        )
-        val entries = listOf(
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111),
-        )
+        val candidate =
+            ControllerCandidate(
+                name = "8BitDo Ultimate 2C Wireless",
+                vendorId = ODIN_VENDOR,
+                productId = 0x0111,
+                controllerNumber = 3,
+                guid = "guid-8bitdo",
+            )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                ),
+            )
         val mirroredNames = setOf("8bitdo ultimate 2c wireless")
 
         val result = repository.resolveControllerDevice(candidate, entries, mirroredNames)
@@ -159,17 +196,29 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun externalControllerWithDistinctVendorIsNotClassifiedAsInternal() {
-        val candidate = ControllerCandidate(
-            name = "8BitDo Ultimate 2C Wireless",
-            vendorId = 0x2dc8,
-            productId = 0x301b,
-            controllerNumber = 3,
-            guid = "guid-8bitdo-bt",
-        )
-        val entries = listOf(
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_BLUETOOTH, vendorId = 0x2dc8, productId = 0x301b),
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111),
-        )
+        val candidate =
+            ControllerCandidate(
+                name = "8BitDo Ultimate 2C Wireless",
+                vendorId = 0x2dc8,
+                productId = 0x301b,
+                controllerNumber = 3,
+                guid = "guid-8bitdo-bt",
+            )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_BLUETOOTH,
+                    vendorId = 0x2dc8,
+                    productId = 0x301b,
+                ),
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                ),
+            )
         val mirroredNames = repository.computeMirroredNames(entries)
 
         val result = repository.resolveControllerDevice(candidate, entries, mirroredNames)
@@ -182,17 +231,31 @@ class AndroidInputDeviceRepositoryTest {
     fun externalControllerResolvesItsOdinQuirkTwinPath() {
         // Real BT node + the Odin re-exposed twin. The resolved device is the real node; its twin
         // (quirk vendor 0x2020, same name) is what the hide-external feature unlinks.
-        val candidate = ControllerCandidate(
-            name = "8BitDo Ultimate 2C Wireless",
-            vendorId = 0x2dc8,
-            productId = 0x301b,
-            controllerNumber = 3,
-            guid = "guid-8bitdo-bt",
-        )
-        val entries = listOf(
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_BLUETOOTH, vendorId = 0x2dc8, productId = 0x301b, eventName = "event9"),
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event10"),
-        )
+        val candidate =
+            ControllerCandidate(
+                name = "8BitDo Ultimate 2C Wireless",
+                vendorId = 0x2dc8,
+                productId = 0x301b,
+                controllerNumber = 3,
+                guid = "guid-8bitdo-bt",
+            )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_BLUETOOTH,
+                    vendorId = 0x2dc8,
+                    productId = 0x301b,
+                    eventName = "event9",
+                ),
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                    eventName = "event10",
+                ),
+            )
         val mirroredNames = repository.computeMirroredNames(entries)
 
         val result = repository.resolveControllerDevice(candidate, entries, mirroredNames)
@@ -206,17 +269,31 @@ class AndroidInputDeviceRepositoryTest {
         // The firmware exposes only the Odin re-exposed node in /dev (the real BT node has no /dev
         // entry). The mirror source IS the quirk node, and that same node is the hide target.
         val repoNoRealDev = AndroidInputDeviceRepository(pathExists = { it != "/dev/input/event9" })
-        val candidate = ControllerCandidate(
-            name = "8BitDo Ultimate 2C Wireless",
-            vendorId = ODIN_VENDOR,
-            productId = 0x0111,
-            controllerNumber = 3,
-            guid = "guid-8bitdo",
-        )
-        val entries = listOf(
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_BLUETOOTH, vendorId = 0x2dc8, productId = 0x301b, eventName = "event9"),
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event10"),
-        )
+        val candidate =
+            ControllerCandidate(
+                name = "8BitDo Ultimate 2C Wireless",
+                vendorId = ODIN_VENDOR,
+                productId = 0x0111,
+                controllerNumber = 3,
+                guid = "guid-8bitdo",
+            )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_BLUETOOTH,
+                    vendorId = 0x2dc8,
+                    productId = 0x301b,
+                    eventName = "event9",
+                ),
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                    eventName = "event10",
+                ),
+            )
         val mirroredNames = repoNoRealDev.computeMirroredNames(entries)
 
         val result = repoNoRealDev.resolveControllerDevice(candidate, entries, mirroredNames)
@@ -230,21 +307,36 @@ class AndroidInputDeviceRepositoryTest {
     fun aTwinTheMirrorAlreadyHidStaysTheNodeToHide() {
         // Real pad in /dev, its twin unlinked by the running mirror. Answering the real node instead
         // would read as "hide something new" every tick and restart the mirror in a loop.
-        val repo = AndroidInputDeviceRepository(
-            pathExists = { it != "/dev/input/event10" },
-            hiddenNodesProvider = { setOf("/dev/input/event10") },
-        )
-        val candidate = ControllerCandidate(
-            name = "8BitDo Ultimate 2C Wireless",
-            vendorId = 0x2dc8,
-            productId = 0x301b,
-            controllerNumber = 3,
-            guid = "guid-8bitdo",
-        )
-        val entries = listOf(
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_BLUETOOTH, vendorId = 0x2dc8, productId = 0x301b, eventName = "event9"),
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event10"),
-        )
+        val repo =
+            AndroidInputDeviceRepository(
+                pathExists = { it != "/dev/input/event10" },
+                hiddenNodesProvider = { setOf("/dev/input/event10") },
+            )
+        val candidate =
+            ControllerCandidate(
+                name = "8BitDo Ultimate 2C Wireless",
+                vendorId = 0x2dc8,
+                productId = 0x301b,
+                controllerNumber = 3,
+                guid = "guid-8bitdo",
+            )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_BLUETOOTH,
+                    vendorId = 0x2dc8,
+                    productId = 0x301b,
+                    eventName = "event9",
+                ),
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                    eventName = "event10",
+                ),
+            )
 
         val result = repo.resolveControllerDevice(candidate, entries, repo.computeMirroredNames(entries))
 
@@ -256,14 +348,22 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun hiddenSourceIsRematerialisedWhenRunningAndItsDevNodeIsGone() {
-        val repo = AndroidInputDeviceRepository(
-            pathExists = { false }, // the source's /dev node was unlinked (hidden)
-            hiddenSourcePathProvider = { "/dev/input/event10" },
-            mirrorRunningProvider = { true },
-        )
-        val entries = listOf(
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event10"),
-        )
+        val repo =
+            AndroidInputDeviceRepository(
+                pathExists = { false }, // the source's /dev node was unlinked (hidden)
+                hiddenSourcePathProvider = { "/dev/input/event10" },
+                mirrorRunningProvider = { true },
+            )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                    eventName = "event10",
+                ),
+            )
 
         val result = repo.hiddenSourceDevice(resolved = emptyList(), procEntries = entries)
 
@@ -278,59 +378,98 @@ class AndroidInputDeviceRepositoryTest {
     fun hiddenSourceNotRematerialisedWhenMirrorNotRunning() {
         // A stale persisted source (its /dev node absent) must NOT be revived while nothing runs —
         // otherwise it blocks restarting on the live node after a reconnect.
-        val repo = AndroidInputDeviceRepository(
-            pathExists = { false },
-            hiddenSourcePathProvider = { "/dev/input/event10" },
-            mirrorRunningProvider = { false },
-        )
-        val entries = listOf(
-            procEntry(name = "8BitDo Ultimate 2C Wireless", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event10"),
-        )
+        val repo =
+            AndroidInputDeviceRepository(
+                pathExists = { false },
+                hiddenSourcePathProvider = { "/dev/input/event10" },
+                mirrorRunningProvider = { false },
+            )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "8BitDo Ultimate 2C Wireless",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                    eventName = "event10",
+                ),
+            )
 
         assertTrue(repo.hiddenSourceDevice(resolved = emptyList(), procEntries = entries).isEmpty())
     }
 
     @Test
     fun hiddenSourceNotRematerialisedWhenDevNodeStillPresent() {
-        val repo = AndroidInputDeviceRepository(
-            pathExists = { true }, // node present → not hidden, framework already has it
-            hiddenSourcePathProvider = { "/dev/input/event10" },
-            mirrorRunningProvider = { true },
-        )
-        val entries = listOf(
-            procEntry(name = "Pad", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event10"),
-        )
+        val repo =
+            AndroidInputDeviceRepository(
+                pathExists = { true }, // node present → not hidden, framework already has it
+                hiddenSourcePathProvider = { "/dev/input/event10" },
+                mirrorRunningProvider = { true },
+            )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "Pad",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                    eventName = "event10",
+                ),
+            )
 
         assertTrue(repo.hiddenSourceDevice(resolved = emptyList(), procEntries = entries).isEmpty())
     }
 
     @Test
     fun hiddenSourceNotRematerialisedWhenAlreadyResolved() {
-        val repo = AndroidInputDeviceRepository(
-            pathExists = { false },
-            hiddenSourcePathProvider = { "/dev/input/event10" },
-            mirrorRunningProvider = { true },
-        )
-        val entries = listOf(
-            procEntry(name = "Pad", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event10"),
-        )
-        val already = listOf(ControllerDevice(name = "Pad", path = "/dev/input/event10", guid = "g", controllerNumber = 1))
+        val repo =
+            AndroidInputDeviceRepository(
+                pathExists = { false },
+                hiddenSourcePathProvider = { "/dev/input/event10" },
+                mirrorRunningProvider = { true },
+            )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "Pad",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                    eventName = "event10",
+                ),
+            )
+        val already =
+            listOf(ControllerDevice(name = "Pad", path = "/dev/input/event10", guid = "g", controllerNumber = 1))
 
         assertTrue(repo.hiddenSourceDevice(resolved = already, procEntries = entries).isEmpty())
     }
 
     @Test
     fun hiddenExtraSourcesAreListedWhileForwardedAndDropOutWhenDisconnected() {
-        val repo = AndroidInputDeviceRepository(
-            pathExists = { false },
-            hiddenSourcePathProvider = { "/dev/input/event10" },
-            hiddenExtraSourcesProvider = { listOf("/dev/input/event12", "/dev/input/event14") },
-            mirrorRunningProvider = { true },
-        )
-        val entries = listOf(
-            procEntry(name = "Pad", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event10"),
-            procEntry(name = "Pad", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111, eventName = "event12"),
-        )
+        val repo =
+            AndroidInputDeviceRepository(
+                pathExists = { false },
+                hiddenSourcePathProvider = { "/dev/input/event10" },
+                hiddenExtraSourcesProvider = { listOf("/dev/input/event12", "/dev/input/event14") },
+                mirrorRunningProvider = { true },
+            )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "Pad",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                    eventName = "event10",
+                ),
+                procEntry(
+                    name = "Pad",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0111,
+                    eventName = "event12",
+                ),
+            )
 
         val result = repo.hiddenSourceDevice(resolved = emptyList(), procEntries = entries)
 
@@ -342,16 +481,24 @@ class AndroidInputDeviceRepositoryTest {
     @Test
     fun internalControllerHasNoQuirkTwinPath() {
         // The chosen node is itself the quirk-vendor one → there is no separate twin to hide.
-        val candidate = ControllerCandidate(
-            name = "Xbox Wireless Controller",
-            vendorId = ODIN_VENDOR,
-            productId = 0x0112,
-            controllerNumber = 1,
-            guid = "guid-xbox",
-        )
-        val entries = listOf(
-            procEntry(name = "Xbox Wireless Controller", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0112, eventName = "event7"),
-        )
+        val candidate =
+            ControllerCandidate(
+                name = "Xbox Wireless Controller",
+                vendorId = ODIN_VENDOR,
+                productId = 0x0112,
+                controllerNumber = 1,
+                guid = "guid-xbox",
+            )
+        val entries =
+            listOf(
+                procEntry(
+                    name = "Xbox Wireless Controller",
+                    bus = BUS_USB,
+                    vendorId = ODIN_VENDOR,
+                    productId = 0x0112,
+                    eventName = "event7",
+                ),
+            )
 
         val result = repository.resolveControllerDevice(candidate, entries, mirroredNames = emptySet())
 
@@ -362,16 +509,18 @@ class AndroidInputDeviceRepositoryTest {
     fun unknownHandheldInternalPadIsNotClassifiedAsInternalBySignature() {
         // A non-Odin handheld: its built-in pad uses an unrecognised vendor, so no signature
         // matches and it is NOT auto-flagged internal. Such devices rely on manual selection.
-        val candidate = ControllerCandidate(
-            name = "Anbernic Gamepad",
-            vendorId = 0x1234,
-            productId = 0x0001,
-            controllerNumber = 1,
-            guid = "guid-anbernic",
-        )
-        val entries = listOf(
-            procEntry(name = "Anbernic Gamepad", bus = BUS_USB, vendorId = 0x1234, productId = 0x0001),
-        )
+        val candidate =
+            ControllerCandidate(
+                name = "Anbernic Gamepad",
+                vendorId = 0x1234,
+                productId = 0x0001,
+                controllerNumber = 1,
+                guid = "guid-anbernic",
+            )
+        val entries =
+            listOf(
+                procEntry(name = "Anbernic Gamepad", bus = BUS_USB, vendorId = 0x1234, productId = 0x0001),
+            )
 
         val result = repository.resolveControllerDevice(candidate, entries, mirroredNames = emptySet())
 
@@ -381,16 +530,18 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun resolveControllerDeviceReturnsNullWhenNoCandidateMatches() {
-        val candidate = ControllerCandidate(
-            name = "Unknown Pad",
-            vendorId = 0x9999,
-            productId = 0x5678,
-            controllerNumber = 2,
-            guid = "guid-unknown",
-        )
-        val entries = listOf(
-            procEntry(name = "Odin Controller", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111),
-        )
+        val candidate =
+            ControllerCandidate(
+                name = "Unknown Pad",
+                vendorId = 0x9999,
+                productId = 0x5678,
+                controllerNumber = 2,
+                guid = "guid-unknown",
+            )
+        val entries =
+            listOf(
+                procEntry(name = "Odin Controller", bus = BUS_USB, vendorId = ODIN_VENDOR, productId = 0x0111),
+            )
 
         val result = repository.resolveControllerDevice(candidate, entries, mirroredNames = emptySet())
 
@@ -402,10 +553,11 @@ class AndroidInputDeviceRepositoryTest {
     @Test
     fun internalDefaultsToFirstDetectedControllerOnUnknownDeviceWithNoManualPick() {
         // Non-Odin handheld: the first detected controller is assumed to be the built-in one.
-        val devices = listOf(
-            device(name = "Anbernic Gamepad", guid = "guid-builtin"),
-            device(name = "8BitDo", guid = "guid-external"),
-        )
+        val devices =
+            listOf(
+                device(name = "Anbernic Gamepad", guid = "guid-builtin"),
+                device(name = "8BitDo", guid = "guid-external"),
+            )
 
         val result = repository.resolveInternalController(devices, manualGuid = null)
 
@@ -415,10 +567,11 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun manualPickOverridesTheDefaultFirstControllerOnUnknownDevice() {
-        val devices = listOf(
-            device(name = "Anbernic Gamepad", guid = "guid-builtin"),
-            device(name = "8BitDo", guid = "guid-external"),
-        )
+        val devices =
+            listOf(
+                device(name = "Anbernic Gamepad", guid = "guid-builtin"),
+                device(name = "8BitDo", guid = "guid-external"),
+            )
 
         val result = repository.resolveInternalController(devices, manualGuid = "guid-external")
 
@@ -438,10 +591,11 @@ class AndroidInputDeviceRepositoryTest {
     @Test
     fun signatureInternalIsUsedWhenNoManualPick() {
         // On Odin the signature internal is the default when the user has not overridden it.
-        val devices = listOf(
-            device(name = "Odin Controller", guid = "guid-odin", isInternal = true, isKnownInternal = true),
-            device(name = "8BitDo", guid = "guid-external"),
-        )
+        val devices =
+            listOf(
+                device(name = "Odin Controller", guid = "guid-odin", isInternal = true, isKnownInternal = true),
+                device(name = "8BitDo", guid = "guid-external"),
+            )
 
         val result = repository.resolveInternalController(devices, manualGuid = null)
 
@@ -451,10 +605,11 @@ class AndroidInputDeviceRepositoryTest {
     @Test
     fun manualPickOverridesEvenARecognisedSignatureInternal() {
         // The user can override auto-detection on Odin too, just in case it picked wrong.
-        val devices = listOf(
-            device(name = "Odin Controller", guid = "guid-odin", isInternal = true, isKnownInternal = true),
-            device(name = "8BitDo", guid = "guid-external"),
-        )
+        val devices =
+            listOf(
+                device(name = "Odin Controller", guid = "guid-odin", isInternal = true, isKnownInternal = true),
+                device(name = "8BitDo", guid = "guid-external"),
+            )
 
         val result = repository.resolveInternalController(devices, manualGuid = "guid-external")
 
@@ -481,14 +636,15 @@ class AndroidInputDeviceRepositoryTest {
     fun mappingKeyComesFromTheRealDeviceNotTheFirmwaresTwin() {
         // The firmware republishes the pad as a 0x2020 twin and deletes the original node. Both
         // entries carry the same name; only the real one carries an identity worth keying on.
-        val entries = listOf(
-            procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b),
-            procEntry("8BitDo Ultimate 2C Wireless", BUS_USB, 0x2020, 0x0111),
-        )
+        val entries =
+            listOf(
+                procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b),
+                procEntry("8BitDo Ultimate 2C Wireless", BUS_USB, 0x2020, 0x0111),
+            )
 
         assertEquals(
             MappingKey("2dc8:301b"),
-            repository.resolveMappingKey("8BitDo Ultimate 2C Wireless", entries),
+            repository.resolveMappingKey(entries[1], entries),
         )
     }
 
@@ -496,15 +652,16 @@ class AndroidInputDeviceRepositoryTest {
     fun twoDifferentPadsGetDifferentMappingKeysDespiteSharingAGuid() {
         // The regression this exists to prevent: both twins are 2020:0111, so keying on the twin
         // would hand the second pad the first pad's mapping.
-        val entries = listOf(
-            procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b),
-            procEntry("8BitDo Ultimate 2C Wireless", BUS_USB, 0x2020, 0x0111),
-            procEntry("Xbox Wireless Controller", BUS_BLUETOOTH, 0x045e, 0x0b13),
-            procEntry("Xbox Wireless Controller", BUS_USB, 0x2020, 0x0111),
-        )
+        val entries =
+            listOf(
+                procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b),
+                procEntry("8BitDo Ultimate 2C Wireless", BUS_USB, 0x2020, 0x0111),
+                procEntry("Xbox Wireless Controller", BUS_BLUETOOTH, 0x045e, 0x0b13),
+                procEntry("Xbox Wireless Controller", BUS_USB, 0x2020, 0x0111),
+            )
 
-        val first = repository.resolveMappingKey("8BitDo Ultimate 2C Wireless", entries)
-        val second = repository.resolveMappingKey("Xbox Wireless Controller", entries)
+        val first = repository.resolveMappingKey(entries[1], entries)
+        val second = repository.resolveMappingKey(entries[3], entries)
 
         assertEquals(MappingKey("2dc8:301b"), first)
         assertEquals(MappingKey("045e:0b13"), second)
@@ -516,36 +673,39 @@ class AndroidInputDeviceRepositoryTest {
         // and it is never the controller being remapped.
         val entries = listOf(procEntry("Xbox Wireless Controller", BUS_USB, 0x2020, 0x0112))
 
-        assertNull(repository.resolveMappingKey("Xbox Wireless Controller", entries))
+        assertNull(repository.resolveMappingKey(entries[0], entries))
     }
 
     // -- Retroid Pocket 5 ------------------------------------------------------
     // /proc/bus/input/devices as captured on an RP5 with a Switch Pro pad connected over Bluetooth.
     // The original node (event10) has been deleted by the firmware; only its 2022:3001 twin remains.
 
-    private val rp5Entries = listOf(
-        procEntry("Xbox Wireless Controller", BUS_USB, 0x2022, 0x3002, eventName = "event8"),
-        procEntry("Retroid Pocket Virtual Mouse", BUS_USB, 0x2022, 0x3001, eventName = "event9"),
-        procEntry("Nintendo Switch Pro Controller", BUS_BLUETOOTH, 0x057e, 0x2009, eventName = "event10"),
-        procEntry("Nintendo Switch Pro Controller", BUS_USB, 0x2022, 0x3001, eventName = "event11"),
-    )
+    private val rp5Entries =
+        listOf(
+            procEntry("Xbox Wireless Controller", BUS_USB, 0x2022, 0x3002, eventName = "event8"),
+            procEntry("Retroid Pocket Virtual Mouse", BUS_USB, 0x2022, 0x3001, eventName = "event9"),
+            procEntry("Nintendo Switch Pro Controller", BUS_BLUETOOTH, 0x057e, 0x2009, eventName = "event10"),
+            procEntry("Nintendo Switch Pro Controller", BUS_USB, 0x2022, 0x3001, eventName = "event11"),
+        )
     private val rp5Repository = AndroidInputDeviceRepository(pathExists = { it != "/dev/input/event10" })
 
     @Test
     fun rp5ExternalPadResolvesToItsTwinNotTheVirtualMouseSharingItsId() {
-        val candidate = ControllerCandidate(
-            name = "Nintendo Switch Pro Controller",
-            vendorId = 0x2022,
-            productId = 0x3001,
-            controllerNumber = 2,
-            guid = guidOf(0x2022, 0x3001),
-        )
+        val candidate =
+            ControllerCandidate(
+                name = "Nintendo Switch Pro Controller",
+                vendorId = 0x2022,
+                productId = 0x3001,
+                controllerNumber = 2,
+                guid = guidOf(0x2022, 0x3001),
+            )
 
-        val result = rp5Repository.resolveControllerDevice(
-            candidate,
-            rp5Entries,
-            rp5Repository.computeMirroredNames(rp5Entries),
-        )
+        val result =
+            rp5Repository.resolveControllerDevice(
+                candidate,
+                rp5Entries,
+                rp5Repository.computeMirroredNames(rp5Entries),
+            )
 
         assertEquals("/dev/input/event11", result?.path)
         assertEquals("Nintendo Switch Pro Controller", result?.name)
@@ -556,19 +716,21 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun rp5BuiltInPadIsRecognisedAsInternal() {
-        val candidate = ControllerCandidate(
-            name = "Xbox Wireless Controller",
-            vendorId = 0x2022,
-            productId = 0x3002,
-            controllerNumber = 1,
-            guid = guidOf(0x2022, 0x3002),
-        )
+        val candidate =
+            ControllerCandidate(
+                name = "Xbox Wireless Controller",
+                vendorId = 0x2022,
+                productId = 0x3002,
+                controllerNumber = 1,
+                guid = guidOf(0x2022, 0x3002),
+            )
 
-        val result = rp5Repository.resolveControllerDevice(
-            candidate,
-            rp5Entries,
-            rp5Repository.computeMirroredNames(rp5Entries),
-        )
+        val result =
+            rp5Repository.resolveControllerDevice(
+                candidate,
+                rp5Entries,
+                rp5Repository.computeMirroredNames(rp5Entries),
+            )
 
         assertEquals("/dev/input/event8", result?.path)
         assertTrue(result!!.isInternal)
@@ -576,18 +738,21 @@ class AndroidInputDeviceRepositoryTest {
     }
 
     private val rp5XboxName = "Xbox Wireless Controller"
-    private val rp5XboxEntries = rp5Entries.take(2) + listOf(
-        procEntry(rp5XboxName, BUS_BLUETOOTH, 0x045e, 0x0b13, eventName = "event10"),
-        procEntry(rp5XboxName, BUS_USB, 0x2022, 0x3001, eventName = "event11"),
-    )
+    private val rp5XboxEntries =
+        rp5Entries.take(2) +
+            listOf(
+                procEntry(rp5XboxName, BUS_BLUETOOTH, 0x045e, 0x0b13, eventName = "event10"),
+                procEntry(rp5XboxName, BUS_USB, 0x2022, 0x3001, eventName = "event11"),
+            )
 
     @Test
     fun rp5BuiltInPadKeepsItsNodeWhenXboxPadHasTheSameName() {
-        val result = rp5Repository.resolveControllerDevice(
-            rp5XboxCandidate(0x2022, 0x3002, controllerNumber = 1),
-            rp5XboxEntries,
-            rp5Repository.computeMirroredNames(rp5XboxEntries),
-        )
+        val result =
+            rp5Repository.resolveControllerDevice(
+                rp5XboxCandidate(0x2022, 0x3002, controllerNumber = 1),
+                rp5XboxEntries,
+                rp5Repository.computeMirroredNames(rp5XboxEntries),
+            )
 
         assertEquals("/dev/input/event8", result?.path)
         assertTrue(result!!.isKnownInternal)
@@ -597,11 +762,12 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun rp5XboxTwinHidesItselfInsteadOfTheSameNameBuiltInPad() {
-        val result = rp5Repository.resolveControllerDevice(
-            rp5XboxCandidate(0x2022, 0x3001, controllerNumber = 2),
-            rp5XboxEntries,
-            rp5Repository.computeMirroredNames(rp5XboxEntries),
-        )
+        val result =
+            rp5Repository.resolveControllerDevice(
+                rp5XboxCandidate(0x2022, 0x3001, controllerNumber = 2),
+                rp5XboxEntries,
+                rp5Repository.computeMirroredNames(rp5XboxEntries),
+            )
 
         assertEquals("/dev/input/event11", result?.path)
         assertFalse(result!!.isInternal)
@@ -611,11 +777,12 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun rp5XboxOriginalHidesItsTwinInsteadOfTheSameNameBuiltInPad() {
-        val result = repository.resolveControllerDevice(
-            rp5XboxCandidate(0x045e, 0x0b13, controllerNumber = 2),
-            rp5XboxEntries,
-            repository.computeMirroredNames(rp5XboxEntries),
-        )
+        val result =
+            repository.resolveControllerDevice(
+                rp5XboxCandidate(0x045e, 0x0b13, controllerNumber = 2),
+                rp5XboxEntries,
+                repository.computeMirroredNames(rp5XboxEntries),
+            )
 
         assertEquals("/dev/input/event10", result?.path)
         assertEquals("/dev/input/event11", result?.hideNodePath)
@@ -626,11 +793,12 @@ class AndroidInputDeviceRepositoryTest {
         // Untwinned on a handheld that republishes pads: its own node is what games list. The
         // built-in pad shares its name and must never be the answer.
         val entries = rp5XboxEntries.dropLast(1)
-        val result = repository.resolveControllerDevice(
-            rp5XboxCandidate(0x045e, 0x0b13, controllerNumber = 2),
-            entries,
-            repository.computeMirroredNames(entries),
-        )
+        val result =
+            repository.resolveControllerDevice(
+                rp5XboxCandidate(0x045e, 0x0b13, controllerNumber = 2),
+                entries,
+                repository.computeMirroredNames(entries),
+            )
 
         assertEquals("/dev/input/event10", result?.path)
         assertEquals("/dev/input/event10", result?.hideNodePath)
@@ -639,12 +807,14 @@ class AndroidInputDeviceRepositoryTest {
     @Test
     fun untwinnedPadOnAPlainPhoneIsNotHidden() {
         // No handheld vendor anywhere: a pad's own node is simply how it is listed.
-        val entries = listOf(procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event5"))
-        val result = repository.resolveControllerDevice(
-            ControllerCandidate("8BitDo Ultimate 2C Wireless", 0x2dc8, 0x301b, 1, "guid-8bitdo"),
-            entries,
-            repository.computeMirroredNames(entries),
-        )
+        val entries =
+            listOf(procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event5"))
+        val result =
+            repository.resolveControllerDevice(
+                ControllerCandidate("8BitDo Ultimate 2C Wireless", 0x2dc8, 0x301b, 1, "guid-8bitdo"),
+                entries,
+                repository.computeMirroredNames(entries),
+            )
 
         assertEquals("/dev/input/event5", result?.path)
         assertNull(result?.hideNodePath)
@@ -655,11 +825,12 @@ class AndroidInputDeviceRepositoryTest {
     // A handheld no profile lists (vendor 0x3333) with an 8BitDo connected: the firmware deleted the
     // pad's real node (event9) and published a 0x3333 twin (event10).
     private val acmeVendor = 0x3333
-    private val acmeEntries = listOf(
-        procEntry("Acme Gamepad", BUS_USB, 0x3333, 0x0001, eventName = "event4"),
-        procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event9"),
-        procEntry("8BitDo Ultimate 2C Wireless", BUS_USB, 0x3333, 0x0002, eventName = "event10"),
-    )
+    private val acmeEntries =
+        listOf(
+            procEntry("Acme Gamepad", BUS_USB, 0x3333, 0x0001, eventName = "event4"),
+            procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event9"),
+            procEntry("8BitDo Ultimate 2C Wireless", BUS_USB, 0x3333, 0x0002, eventName = "event10"),
+        )
     private val acmeBuiltIn = ControllerCandidate("Acme Gamepad", 0x3333, 0x0001, 1, guidOf(0x3333, 0x0001))
     private val acmeTwin = ControllerCandidate("8BitDo Ultimate 2C Wireless", 0x3333, 0x0002, 2, guidOf(0x3333, 0x0002))
 
@@ -748,10 +919,11 @@ class AndroidInputDeviceRepositoryTest {
     fun aRememberedVendorSeenOnARealPadIsDropped() {
         // A 0x3333 pad whose node was deleted next to a live same-name node of another vendor: here
         // 0x3333 is the republished pad, so it cannot be the firmware's vendor.
-        val entries = listOf(
-            procEntry("Acme Pad", BUS_BLUETOOTH, 0x3333, 0x0009, eventName = "event9"),
-            procEntry("Acme Pad", BUS_USB, 0x4444, 0x0001, eventName = "event10"),
-        )
+        val entries =
+            listOf(
+                procEntry("Acme Pad", BUS_BLUETOOTH, 0x3333, 0x0009, eventName = "event9"),
+                procEntry("Acme Pad", BUS_USB, 0x4444, 0x0001, eventName = "event10"),
+            )
         var stored: Int? = acmeVendor
         val repo = acmeRepo(dev = setOf("/dev/input/event10"), learned = acmeVendor, onLearned = { stored = it })
 
@@ -778,15 +950,43 @@ class AndroidInputDeviceRepositoryTest {
     private val odinPadAxes = setOf(0x00, 0x01, 0x02, 0x05, 0x09, 0x0a, 0x10, 0x11)
     private val eightBitDoKeys = (0x130..0x13f).toSet()
 
-    private fun AndroidInputDeviceRepository.ProcInputEntry.bits(keys: Set<Int>, axes: Set<Int> = odinPadAxes) = copy(keyBits = keys, absBits = axes)
+    private fun AndroidInputDeviceRepository.ProcInputEntry.bits(
+        keys: Set<Int>,
+        axes: Set<Int> = odinPadAxes,
+    ) = copy(keyBits = keys, absBits = axes)
 
     @Test
     fun theOdinTwinOfAn8BitDoCarriesTheInternalPadsBits() {
-        val entries = listOf(
-            procEntry("Xbox Wireless Controller", BUS_USB, ODIN_VENDOR, 0x0112, eventName = "event7").bits(odinPadKeys),
-            procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event9").bits(eightBitDoKeys),
-            procEntry("8BitDo Ultimate 2C Wireless", BUS_USB, ODIN_VENDOR, 0x0111, eventName = "event10").bits(odinPadKeys),
-        )
+        val entries =
+            listOf(
+                procEntry(
+                    "Xbox Wireless Controller",
+                    BUS_USB,
+                    ODIN_VENDOR,
+                    0x0112,
+                    eventName = "event7",
+                ).bits(
+                    odinPadKeys,
+                ),
+                procEntry(
+                    "8BitDo Ultimate 2C Wireless",
+                    BUS_BLUETOOTH,
+                    0x2dc8,
+                    0x301b,
+                    eventName = "event9",
+                ).bits(
+                    eightBitDoKeys,
+                ),
+                procEntry(
+                    "8BitDo Ultimate 2C Wireless",
+                    BUS_USB,
+                    ODIN_VENDOR,
+                    0x0111,
+                    eventName = "event10",
+                ).bits(
+                    odinPadKeys,
+                ),
+            )
         val repo = AndroidInputDeviceRepository(pathExists = { it != "/dev/input/event9" })
 
         val twin = repo.twinTraits(MappingKey.of(0x2dc8, 0x301b), entries)
@@ -799,11 +999,12 @@ class AndroidInputDeviceRepositoryTest {
     fun theRp6TwinIsFoundAndNotConfusedWithTheBuiltInPad() {
         // RP6: built-in pad and every twin share 2022:3001, so the twin is told apart by name.
         val builtIn = setOf(0x130, 0x131, 0x133, 0x134, 0x136, 0x137)
-        val entries = listOf(
-            procEntry("Retroid Pocket Controller", BUS_USB, 0x2022, 0x3001, eventName = "event5").bits(builtIn),
-            procEntry("Pro Controller", BUS_BLUETOOTH, 0x057e, 0x2009, eventName = "event9").bits(eightBitDoKeys),
-            procEntry("Pro Controller", BUS_USB, 0x2022, 0x3001, eventName = "event10").bits(builtIn),
-        )
+        val entries =
+            listOf(
+                procEntry("Retroid Pocket Controller", BUS_USB, 0x2022, 0x3001, eventName = "event5").bits(builtIn),
+                procEntry("Pro Controller", BUS_BLUETOOTH, 0x057e, 0x2009, eventName = "event9").bits(eightBitDoKeys),
+                procEntry("Pro Controller", BUS_USB, 0x2022, 0x3001, eventName = "event10").bits(builtIn),
+            )
         val repo = AndroidInputDeviceRepository(pathExists = { it != "/dev/input/event9" })
 
         assertEquals(builtIn, repo.twinTraits(MappingKey.of(0x057e, 0x2009), entries)?.keys)
@@ -811,20 +1012,30 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun aPadWithoutATwinHasNoTwinTraits() {
-        val entries = listOf(
-            procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event5").bits(eightBitDoKeys),
-        )
+        val entries =
+            listOf(
+                procEntry(
+                    "8BitDo Ultimate 2C Wireless",
+                    BUS_BLUETOOTH,
+                    0x2dc8,
+                    0x301b,
+                    eventName = "event5",
+                ).bits(
+                    eightBitDoKeys,
+                ),
+            )
 
         assertNull(repository.twinTraits(MappingKey.of(0x2dc8, 0x301b), entries))
     }
 
     // -- Nintendo layout -----------------------------------------------------------
 
-    private fun odinBuiltIn(productId: Int) = repository.resolveControllerDevice(
-        ControllerCandidate("Xbox Wireless Controller", ODIN_VENDOR, productId, 1, guidOf(ODIN_VENDOR, productId)),
-        listOf(procEntry("Xbox Wireless Controller", BUS_USB, ODIN_VENDOR, productId, eventName = "event7")),
-        emptySet(),
-    )
+    private fun odinBuiltIn(productId: Int) =
+        repository.resolveControllerDevice(
+            ControllerCandidate("Xbox Wireless Controller", ODIN_VENDOR, productId, 1, guidOf(ODIN_VENDOR, productId)),
+            listOf(procEntry("Xbox Wireless Controller", BUS_USB, ODIN_VENDOR, productId, eventName = "event7")),
+            emptySet(),
+        )
 
     @Test
     fun odinBuiltInPadInNintendoModeAsksForTheSwap() {
@@ -844,11 +1055,12 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun rp5BuiltInPadHasNoNintendoLayout() {
-        val result = rp5Repository.resolveControllerDevice(
-            rp5XboxCandidate(0x2022, 0x3002, controllerNumber = 1),
-            rp5XboxEntries,
-            rp5Repository.computeMirroredNames(rp5XboxEntries),
-        )
+        val result =
+            rp5Repository.resolveControllerDevice(
+                rp5XboxCandidate(0x2022, 0x3002, controllerNumber = 1),
+                rp5XboxEntries,
+                rp5Repository.computeMirroredNames(rp5XboxEntries),
+            )
 
         assertTrue(result!!.isInternal)
         assertFalse(result.nintendoLayout)
@@ -857,17 +1069,19 @@ class AndroidInputDeviceRepositoryTest {
     @Test
     fun anOdinTwinWithTheNintendoIdIsNotMarkedNintendoLayout() {
         // The twin carries 0x0111 too, but it is never the target: only the built-in pad asks.
-        val entries = listOf(
-            procEntry("Xbox Wireless Controller", BUS_USB, ODIN_VENDOR, 0x0112, eventName = "event7"),
-            procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event9"),
-            procEntry("8BitDo Ultimate 2C Wireless", BUS_USB, ODIN_VENDOR, 0x0111, eventName = "event10"),
-        )
+        val entries =
+            listOf(
+                procEntry("Xbox Wireless Controller", BUS_USB, ODIN_VENDOR, 0x0112, eventName = "event7"),
+                procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event9"),
+                procEntry("8BitDo Ultimate 2C Wireless", BUS_USB, ODIN_VENDOR, 0x0111, eventName = "event10"),
+            )
         val repo = AndroidInputDeviceRepository(pathExists = { it != "/dev/input/event9" })
-        val result = repo.resolveControllerDevice(
-            ControllerCandidate("8BitDo Ultimate 2C Wireless", ODIN_VENDOR, 0x0111, 2, guidOf(ODIN_VENDOR, 0x0111)),
-            entries,
-            repo.computeMirroredNames(entries),
-        )
+        val result =
+            repo.resolveControllerDevice(
+                ControllerCandidate("8BitDo Ultimate 2C Wireless", ODIN_VENDOR, 0x0111, 2, guidOf(ODIN_VENDOR, 0x0111)),
+                entries,
+                repo.computeMirroredNames(entries),
+            )
 
         assertFalse(result!!.isInternal)
         assertFalse(result.nintendoLayout)
@@ -876,11 +1090,12 @@ class AndroidInputDeviceRepositoryTest {
     @Test
     fun rp5BuiltInPadDoesNotFallBackToTheSameNameXboxPad() {
         val entries = rp5XboxEntries.drop(1)
-        val result = rp5Repository.resolveControllerDevice(
-            rp5XboxCandidate(0x2022, 0x3002, controllerNumber = 1),
-            entries,
-            rp5Repository.computeMirroredNames(entries),
-        )
+        val result =
+            rp5Repository.resolveControllerDevice(
+                rp5XboxCandidate(0x2022, 0x3002, controllerNumber = 1),
+                entries,
+                rp5Repository.computeMirroredNames(entries),
+            )
 
         assertNull(result)
     }
@@ -888,24 +1103,25 @@ class AndroidInputDeviceRepositoryTest {
     // -- stable identity (favourite) -------------------------------------------
 
     // Captured from an Odin 2 Portal with an 8BitDo Ultimate 2C on its 2.4 GHz dongle, through a hub.
-    private val dongleBlocks = listOf(
-        """
+    private val dongleBlocks =
+        listOf(
+            """
             I: Bus=0003 Vendor=2dc8 Product=301c Version=0111
             N: Name="8BitDo 8BitDo Ultimate 2C Wireless Controller"
             P: Phys=usb-xhci-hcd.2.auto-1.2.1/input0
             S: Sysfs=/devices/platform/soc/a600000.ssusb/xhci-hcd.2.auto/usb1/1-1/1-1.2/1-1.2.1/1-1.2.1:1.0/0003:2DC8:301C.002B/input/input240
             U: Uniq=E4AA8FA3BA
             H: Handlers=event9 cpufreq
-        """.trimIndent(),
-        """
+            """.trimIndent(),
+            """
             I: Bus=0003 Vendor=2020 Product=0111 Version=0000
             N: Name="8BitDo 8BitDo Ultimate 2C Wireless Controller"
             P: Phys=
             S: Sysfs=/devices/virtual/input/input241
             U: Uniq=
             H: Handlers=event10 cpufreq
-        """.trimIndent(),
-    )
+            """.trimIndent(),
+        )
 
     @Test
     fun parseProcInputBlockReadsUniqPhysAndInputNumber() {
@@ -937,12 +1153,13 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun twoIdenticalPadsEachGetTheirOwnRealPadsIdentity() {
-        val entries = listOf(
-            stableEntry("Pro Controller", 0x057e, 0x2009, input = 69, uniq = "aa:aa"),
-            stableEntry("Pro Controller", ODIN_VENDOR, 0x0111, input = 70),
-            stableEntry("Pro Controller", 0x057e, 0x2009, input = 71, uniq = "bb:bb"),
-            stableEntry("Pro Controller", ODIN_VENDOR, 0x0111, input = 72),
-        )
+        val entries =
+            listOf(
+                stableEntry("Pro Controller", 0x057e, 0x2009, input = 69, uniq = "aa:aa"),
+                stableEntry("Pro Controller", ODIN_VENDOR, 0x0111, input = 70),
+                stableEntry("Pro Controller", 0x057e, 0x2009, input = 71, uniq = "bb:bb"),
+                stableEntry("Pro Controller", ODIN_VENDOR, 0x0111, input = 72),
+            )
 
         assertEquals("uniq/aa:aa", repository.resolveStableId(entries[1], entries))
         assertEquals("uniq/bb:bb", repository.resolveStableId(entries[3], entries))
@@ -950,17 +1167,19 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun twoIdenticalPadsResolveToTwoDevicesInsteadOfOne() {
-        val entries = listOf(
-            stableEntry("Pro Controller", 0x057e, 0x2009, input = 69, uniq = "aa:aa", event = "event20"),
-            stableEntry("Pro Controller", ODIN_VENDOR, 0x0111, input = 70, event = "event21"),
-            stableEntry("Pro Controller", 0x057e, 0x2009, input = 71, uniq = "bb:bb", event = "event22"),
-            stableEntry("Pro Controller", ODIN_VENDOR, 0x0111, input = 72, event = "event23"),
-        )
+        val entries =
+            listOf(
+                stableEntry("Pro Controller", 0x057e, 0x2009, input = 69, uniq = "aa:aa", event = "event20"),
+                stableEntry("Pro Controller", ODIN_VENDOR, 0x0111, input = 70, event = "event21"),
+                stableEntry("Pro Controller", 0x057e, 0x2009, input = 71, uniq = "bb:bb", event = "event22"),
+                stableEntry("Pro Controller", ODIN_VENDOR, 0x0111, input = 72, event = "event23"),
+            )
         // As on the Odin: the real pads' nodes are gone, only the twins are in /dev.
         val repo = AndroidInputDeviceRepository(pathExists = { it.endsWith("event21") || it.endsWith("event23") })
-        val candidates = listOf(2, 3).map {
-            ControllerCandidate("Pro Controller", ODIN_VENDOR, 0x0111, it, guidOf(ODIN_VENDOR, 0x0111))
-        }
+        val candidates =
+            listOf(2, 3).map {
+                ControllerCandidate("Pro Controller", ODIN_VENDOR, 0x0111, it, guidOf(ODIN_VENDOR, 0x0111))
+            }
 
         val devices = repo.resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
 
@@ -972,17 +1191,58 @@ class AndroidInputDeviceRepositoryTest {
     // the 8BitDo on its real node, which games then listed despite the mirror reading it.
     @Test
     fun anUntwinnedPadOnTheOdinHidesItsOwnRealNode() {
-        val entries = listOf(
-            stableEntry("Xbox Wireless Controller", ODIN_VENDOR, 0x0112, input = 7, event = "event7"),
-            stableEntry("GameSir-Tegenaria Lite", ODIN_VENDOR, 0x0111, input = 287, event = "event9"),
-            stableEntry("8BitDo Ultimate 2C", 0x2dc8, 0x301c, input = 292, uniq = "e4aa8fa3ba", event = "event13"),
-        )
+        val entries =
+            listOf(
+                stableEntry("Xbox Wireless Controller", ODIN_VENDOR, 0x0112, input = 7, event = "event7"),
+                stableEntry("GameSir-Tegenaria Lite", ODIN_VENDOR, 0x0111, input = 287, event = "event9"),
+                stableEntry("8BitDo Ultimate 2C", 0x2dc8, 0x301c, input = 292, uniq = "e4aa8fa3ba", event = "event13"),
+            )
         val candidate = ControllerCandidate("8BitDo Ultimate 2C", 0x2dc8, 0x301c, 2, guidOf(0x2dc8, 0x301c))
 
         val result = repository.resolveControllerDevice(candidate, entries, repository.computeMirroredNames(entries))
 
         assertEquals("/dev/input/event13", result?.path)
         assertEquals("/dev/input/event13", result?.hideNodePath)
+    }
+
+    // Captured on a docked RP6 (2026-12-22): two 8BitDo N30 Pro 2 pads in the same mode, ending in
+    // the same two address bytes. The firmware twinned the first (input9 -> input10) but not the
+    // one paired after it (input16), which stays on its own node.
+    private val rp6SameModeEntries =
+        listOf(
+            stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7, event = "event7"),
+            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "e4:17:d8:c5:09:7d", event = "event9"),
+            stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10, event = "event10"),
+            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 16, uniq = "e4:17:d8:8f:09:7d", event = "event12"),
+        )
+
+    @Test
+    fun anUntwinnedPadNeverHidesTheOtherSameNamePadsTwin() {
+        val repo =
+            AndroidInputDeviceRepository(pathExists = {
+                it.endsWith("event7") ||
+                    it.endsWith("event10") ||
+                    it.endsWith("event12")
+            })
+        val candidates =
+            listOf(
+                ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 2, guidOf(0x2022, 0x3001)),
+                ControllerCandidate("8BitDo N30 Pro 2", 0x2dc8, 0x2865, 3, guidOf(0x2dc8, 0x2865)),
+            )
+
+        val devices =
+            repo.resolveControllerDevices(
+                candidates,
+                rp6SameModeEntries,
+                repo.computeMirroredNames(rp6SameModeEntries),
+            )
+
+        val twinned = devices.single { it.path == "/dev/input/event10" }
+        val untwinned = devices.single { it.path == "/dev/input/event12" }
+        assertEquals("/dev/input/event10", twinned.hideNodePath)
+        assertEquals("uniq/e4:17:d8:c5:09:7d", twinned.stableId)
+        assertEquals("/dev/input/event12", untwinned.hideNodePath)
+        assertEquals("uniq/e4:17:d8:8f:09:7d", untwinned.stableId)
     }
 
     private fun stableEntry(
@@ -1006,29 +1266,82 @@ class AndroidInputDeviceRepositoryTest {
         inputNumber = input,
     )
 
-    private fun rp5XboxCandidate(vendorId: Int, productId: Int, controllerNumber: Int) =
-        ControllerCandidate(rp5XboxName, vendorId, productId, controllerNumber, guidOf(vendorId, productId))
-
+    private fun rp5XboxCandidate(
+        vendorId: Int,
+        productId: Int,
+        controllerNumber: Int,
+    ) = ControllerCandidate(rp5XboxName, vendorId, productId, controllerNumber, guidOf(vendorId, productId))
 
     // -- Retroid Pocket 6 ------------------------------------------------------
     // /proc/bus/input/devices captured on a real RP6 (eng.RP6.20260616) with an Xbox pad over
     // Bluetooth. The built-in pad is "Retroid Pocket Controller" on 2022:3001, the SAME id as the
     // virtual mouse and the republished twin of the external pad (the event9 original is deleted).
 
-    private val rp6Entries = listOf(
-        procEntry("Retroid Pocket Virtual Mouse", BUS_USB, 0x2022, 0x3001, eventName = "event8"),
-        procEntry("Retroid Pocket Controller", BUS_USB, 0x2022, 0x3001, eventName = "event7"),
-        procEntry("Xbox Wireless Controller", BUS_BLUETOOTH, 0x045e, 0x02e0, eventName = "event9"),
-        procEntry("Xbox Wireless Controller", BUS_USB, 0x2022, 0x3001, eventName = "event10"),
-    )
+    private val rp6Entries =
+        listOf(
+            procEntry("Retroid Pocket Virtual Mouse", BUS_USB, 0x2022, 0x3001, eventName = "event8"),
+            procEntry("Retroid Pocket Controller", BUS_USB, 0x2022, 0x3001, eventName = "event7"),
+            procEntry("Xbox Wireless Controller", BUS_BLUETOOTH, 0x045e, 0x02e0, eventName = "event9"),
+            procEntry("Xbox Wireless Controller", BUS_USB, 0x2022, 0x3001, eventName = "event10"),
+        )
     private val rp6Repository = AndroidInputDeviceRepository(pathExists = { it != "/dev/input/event9" })
 
-    private fun rp6Resolve(name: String, vendorId: Int, productId: Int, controllerNumber: Int) =
-        rp6Repository.resolveControllerDevice(
-            ControllerCandidate(name, vendorId, productId, controllerNumber, guidOf(vendorId, productId)),
-            rp6Entries,
-            rp6Repository.computeMirroredNames(rp6Entries),
+    private fun rp6Resolve(
+        name: String,
+        vendorId: Int,
+        productId: Int,
+        controllerNumber: Int,
+    ) = rp6Repository.resolveControllerDevice(
+        ControllerCandidate(name, vendorId, productId, controllerNumber, guidOf(vendorId, productId)),
+        rp6Entries,
+        rp6Repository.computeMirroredNames(rp6Entries),
+    )
+
+    // Captured on a docked RP6 (2026-12-22) with one 8BitDo in each mode. The firmware republished
+    // the 2dc8 pad (event9 deleted, twin event10) but not the 045e one, and the mirror hid both
+    // event10 (Controller 2) and event11 (Controller 1).
+    private val rp6TwoModeEntries =
+        listOf(
+            procEntry("Retroid Pocket Controller", BUS_USB, 0x2022, 0x3001, eventName = "event7"),
+            procEntry("8BitDo N30 Pro 2", BUS_BLUETOOTH, 0x2dc8, 0x2865, eventName = "event9"),
+            procEntry("8BitDo N30 Pro 2", BUS_USB, 0x2022, 0x3001, eventName = "event10"),
+            procEntry("8BitDo N30 Pro 2", BUS_BLUETOOTH, 0x045e, 0x02e0, eventName = "event11"),
         )
+    private val rp6TwoModeDev = setOf("/dev/input/event7")
+    private val rp6TwoModeHidden = setOf("/dev/input/event10", "/dev/input/event11")
+
+    @Test
+    fun aPadTheMirrorHidIsNotTakenForAFirmwareTwinOnAListedHandheld() {
+        val snapshot = HandheldSnapshot(rp6TwoModeEntries, { it in rp6TwoModeDev }, rp6TwoModeHidden)
+        val repo =
+            AndroidInputDeviceRepository(
+                pathExists = { it in rp6TwoModeDev },
+                hiddenNodesProvider = { rp6TwoModeHidden },
+            )
+
+        assertTrue(snapshot.inferredVendors.isEmpty())
+        assertFalse(snapshot.isFirmwareVendor(0x045e))
+        assertEquals(
+            MappingKey.of(0x045e, 0x02e0),
+            repo.resolveMappingKey(rp6TwoModeEntries.single { it.eventName == "event11" }, rp6TwoModeEntries),
+        )
+    }
+
+    @Test
+    fun aVendorRememberedInErrorIsDroppedOnAListedHandheld() {
+        var stored: Int? = 0x045e
+        val repo =
+            AndroidInputDeviceRepository(
+                pathExists = { it in rp6TwoModeDev },
+                hiddenNodesProvider = { rp6TwoModeHidden },
+                learnedVendorProvider = { stored },
+                onLearnedVendorChanged = { stored = it },
+            )
+
+        repo.rememberLearnedVendor(rp6TwoModeEntries)
+
+        assertEquals(null, stored)
+    }
 
     @Test
     fun rp6BuiltInPadIsRecognisedAsInternalDespiteSharingItsIdWithTheTwin() {
@@ -1052,24 +1365,48 @@ class AndroidInputDeviceRepositoryTest {
     @Test
     fun twoSameNameRp6PadsKeepDistinctStableIds() {
         // Both 8BitDo pads twinned: real nodes gone from /dev, MACs still on the Bluetooth entries.
-        val entries = listOf(
-            stableEntry("Retroid Pocket Virtual Mouse", 0x2022, 0x3001, input = 8),
-            stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7),
-            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "e4:17:d8:a1:b2:c3", event = "event9"),
-            stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10, event = "event10"),
-            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 11, uniq = "e4:17:d8:d4:e5:f6", event = "event11"),
-            stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 12, event = "event12"),
-        )
-        val repo = AndroidInputDeviceRepository(
-            pathExists = { it == "/dev/input/event7" || it == "/dev/input/event8" || it == "/dev/input/event10" || it == "/dev/input/event12" },
-        )
-        val candidates = listOf(
-            ControllerCandidate("Retroid Pocket Controller", 0x2022, 0x3001, 1, guidOf(0x2022, 0x3001)),
-            ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 2, guidOf(0x2022, 0x3001)),
-            ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 3, guidOf(0x2022, 0x3001)),
-        )
-        val devices = repo.resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
-            .filter { !it.isInternal }
+        val entries =
+            listOf(
+                stableEntry("Retroid Pocket Virtual Mouse", 0x2022, 0x3001, input = 8),
+                stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7),
+                stableEntry(
+                    "8BitDo N30 Pro 2",
+                    0x2dc8,
+                    0x2865,
+                    input = 9,
+                    uniq = "e4:17:d8:a1:b2:c3",
+                    event = "event9",
+                ),
+                stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10, event = "event10"),
+                stableEntry(
+                    "8BitDo N30 Pro 2",
+                    0x2dc8,
+                    0x2865,
+                    input = 11,
+                    uniq = "e4:17:d8:d4:e5:f6",
+                    event = "event11",
+                ),
+                stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 12, event = "event12"),
+            )
+        val repo =
+            AndroidInputDeviceRepository(
+                pathExists = {
+                    it == "/dev/input/event7" ||
+                        it == "/dev/input/event8" ||
+                        it == "/dev/input/event10" ||
+                        it == "/dev/input/event12"
+                },
+            )
+        val candidates =
+            listOf(
+                ControllerCandidate("Retroid Pocket Controller", 0x2022, 0x3001, 1, guidOf(0x2022, 0x3001)),
+                ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 2, guidOf(0x2022, 0x3001)),
+                ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 3, guidOf(0x2022, 0x3001)),
+            )
+        val devices =
+            repo
+                .resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
+                .filter { !it.isInternal }
 
         assertEquals(listOf("/dev/input/event10", "/dev/input/event12"), devices.map { it.path })
         assertEquals(listOf("uniq/e4:17:d8:a1:b2:c3", "uniq/e4:17:d8:d4:e5:f6"), devices.map { it.stableId })
@@ -1079,18 +1416,34 @@ class AndroidInputDeviceRepositoryTest {
     fun mixedTwinnedAndUntwinnedSameNamePadsDoNotShareOneMac() {
         // Seen on this RP6: one 8BitDo stayed on its real node and the other was republished.
         // The surviving real pad must keep its own MAC, and the other pad must not inherit it.
-        val entries = listOf(
-            stableEntry("Retroid Pocket Virtual Mouse", 0x2022, 0x3001, input = 8),
-            stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7),
-            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "e4:17:d8:a1:b2:c3", event = "event9"),
-            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 10, uniq = "e4:17:d8:d4:e5:f6", event = "event10"),
-            stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 11, event = "event11"),
-        )
+        val entries =
+            listOf(
+                stableEntry("Retroid Pocket Virtual Mouse", 0x2022, 0x3001, input = 8),
+                stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7),
+                stableEntry(
+                    "8BitDo N30 Pro 2",
+                    0x2dc8,
+                    0x2865,
+                    input = 9,
+                    uniq = "e4:17:d8:a1:b2:c3",
+                    event = "event9",
+                ),
+                stableEntry(
+                    "8BitDo N30 Pro 2",
+                    0x2dc8,
+                    0x2865,
+                    input = 10,
+                    uniq = "e4:17:d8:d4:e5:f6",
+                    event = "event10",
+                ),
+                stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 11, event = "event11"),
+            )
         val repo = AndroidInputDeviceRepository(pathExists = { it != "/dev/input/event10" })
-        val candidates = listOf(
-            ControllerCandidate("8BitDo N30 Pro 2", 0x2dc8, 0x2865, 2, guidOf(0x2dc8, 0x2865)),
-            ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 3, guidOf(0x2022, 0x3001)),
-        )
+        val candidates =
+            listOf(
+                ControllerCandidate("8BitDo N30 Pro 2", 0x2dc8, 0x2865, 2, guidOf(0x2dc8, 0x2865)),
+                ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 3, guidOf(0x2022, 0x3001)),
+            )
         val devices = repo.resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
 
         assertEquals(2, devices.size)
@@ -1103,20 +1456,32 @@ class AndroidInputDeviceRepositoryTest {
     fun aTwinDoesNotStealTheMacOfASameNamePadThatIsStillOnItsOwnNode() {
         // RP6 firmware deletes the twinned pad's original /proc entry. One same-name pad can stay
         // on its real node. Pairing the leftover twin to that surviving pad gives both the same MAC.
-        val entries = listOf(
-            stableEntry("Retroid Pocket Virtual Mouse", 0x2022, 0x3001, input = 8),
-            stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7),
-            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "e4:17:d8:a1:b2:c3", event = "event9"),
-            stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10, event = "event10"),
-        )
+        val entries =
+            listOf(
+                stableEntry("Retroid Pocket Virtual Mouse", 0x2022, 0x3001, input = 8),
+                stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7),
+                stableEntry(
+                    "8BitDo N30 Pro 2",
+                    0x2dc8,
+                    0x2865,
+                    input = 9,
+                    uniq = "e4:17:d8:a1:b2:c3",
+                    event = "event9",
+                ),
+                stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10, event = "event10"),
+            )
         val repo = AndroidInputDeviceRepository(pathExists = { true })
-        val candidates = listOf(
-            ControllerCandidate("8BitDo N30 Pro 2", 0x2dc8, 0x2865, 2, guidOf(0x2dc8, 0x2865)),
-            ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 3, guidOf(0x2022, 0x3001)),
-        )
+        val candidates =
+            listOf(
+                ControllerCandidate("8BitDo N30 Pro 2", 0x2dc8, 0x2865, 2, guidOf(0x2dc8, 0x2865)),
+                ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 3, guidOf(0x2022, 0x3001)),
+            )
         val devices = repo.resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
 
-        assertEquals(listOf("uniq/e4:17:d8:a1:b2:c3"), devices.filter { it.path == "/dev/input/event9" }.map { it.stableId })
+        assertEquals(
+            listOf("uniq/e4:17:d8:a1:b2:c3"),
+            devices.filter { it.path == "/dev/input/event9" }.map { it.stableId },
+        )
         assertEquals(2, devices.map { it.stableId }.toSet().size)
         assertEquals(
             listOf("2022:3001/name/8bitdo n30 pro 2/2"),
@@ -1125,20 +1490,47 @@ class AndroidInputDeviceRepositoryTest {
     }
 
     @Test
+    fun sameNamePadsInDifferentModesEachKeepTheirOwnMappingKey() {
+        // Two N30 Pro 2s, one in 8BitDo mode and one in Xbox mode, each with its firmware twin. Keyed
+        // by name alone, both twins took whichever real pad was listed first and its button layout.
+        val entries =
+            listOf(
+                stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7),
+                stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "e4:17:d8:a1:b2:c3"),
+                stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10),
+                stableEntry("8BitDo N30 Pro 2", 0x045e, 0x02e0, input = 11, uniq = "e4:17:d8:d4:e5:f6"),
+                stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 12),
+            )
+        val repo = AndroidInputDeviceRepository(pathExists = { true })
+
+        assertEquals(MappingKey("2dc8:2865"), repo.resolveMappingKey(entries[1], entries))
+        assertEquals(MappingKey("2dc8:2865"), repo.resolveMappingKey(entries[2], entries))
+        assertEquals(MappingKey("045e:02e0"), repo.resolveMappingKey(entries[3], entries))
+        assertEquals(MappingKey("045e:02e0"), repo.resolveMappingKey(entries[4], entries))
+    }
+
+    @Test
     fun sameNamePadsWithoutAMacKeepTheirIdsAcrossAReconnect() {
         // Neither pad reports a MAC or a port, so both resolve to the model and name. The kernel gives
         // both new input numbers on reconnect; the ids a slot was saved against must not move.
         val repo = AndroidInputDeviceRepository(pathExists = { true })
-        fun idsFor(first: Int, second: Int): List<String?> {
-            val entries = listOf(
-                stableEntry("Generic Pad", 0x1234, 0x5678, input = first, event = "event20"),
-                stableEntry("Generic Pad", 0x1234, 0x5678, input = second, event = "event21"),
-            )
-            val candidates = listOf(
-                ControllerCandidate("Generic Pad", 0x1234, 0x5678, 2, guidOf(0x1234, 0x5678)),
-                ControllerCandidate("Generic Pad", 0x1234, 0x5678, 3, guidOf(0x1234, 0x5678)),
-            )
-            return repo.resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
+
+        fun idsFor(
+            first: Int,
+            second: Int,
+        ): List<String?> {
+            val entries =
+                listOf(
+                    stableEntry("Generic Pad", 0x1234, 0x5678, input = first, event = "event20"),
+                    stableEntry("Generic Pad", 0x1234, 0x5678, input = second, event = "event21"),
+                )
+            val candidates =
+                listOf(
+                    ControllerCandidate("Generic Pad", 0x1234, 0x5678, 2, guidOf(0x1234, 0x5678)),
+                    ControllerCandidate("Generic Pad", 0x1234, 0x5678, 3, guidOf(0x1234, 0x5678)),
+                )
+            return repo
+                .resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
                 .sortedBy { it.path }
                 .map { it.stableId }
         }
@@ -1167,16 +1559,18 @@ class AndroidInputDeviceRepositoryTest {
         // 2022:3001 is the RP6's built-in id but an RP5 twin. Should the real entry's name differ
         // from the twin's, the RP6 name rule alone would call the twin built-in. The RP5's reserved
         // 3002 being present says which handheld this is, so the twin is not.
-        val entries = listOf(
-            procEntry("Xbox Wireless Controller", BUS_USB, 0x2022, 0x3002, eventName = "event8"),
-            procEntry("Pro Controller", BUS_BLUETOOTH, 0x057e, 0x2009, eventName = "event10"),
-            procEntry("Nintendo Switch Pro Controller", BUS_USB, 0x2022, 0x3001, eventName = "event11"),
-        )
-        val result = rp5Repository.resolveControllerDevice(
-            ControllerCandidate("Nintendo Switch Pro Controller", 0x2022, 0x3001, 2, guidOf(0x2022, 0x3001)),
-            entries,
-            rp5Repository.computeMirroredNames(entries),
-        )
+        val entries =
+            listOf(
+                procEntry("Xbox Wireless Controller", BUS_USB, 0x2022, 0x3002, eventName = "event8"),
+                procEntry("Pro Controller", BUS_BLUETOOTH, 0x057e, 0x2009, eventName = "event10"),
+                procEntry("Nintendo Switch Pro Controller", BUS_USB, 0x2022, 0x3001, eventName = "event11"),
+            )
+        val result =
+            rp5Repository.resolveControllerDevice(
+                ControllerCandidate("Nintendo Switch Pro Controller", 0x2022, 0x3001, 2, guidOf(0x2022, 0x3001)),
+                entries,
+                rp5Repository.computeMirroredNames(entries),
+            )
 
         assertEquals("/dev/input/event11", result?.path)
         assertFalse(result!!.isInternal)
@@ -1197,12 +1591,22 @@ class AndroidInputDeviceRepositoryTest {
     // A handheld with no profile that behaves like the others: it republishes the external pad under
     // its own vendor (0x1234 here) and deletes the original node.
 
-    private val unlistedEntries = listOf(
-        procEntry("Anbernic Gamepad", BUS_USB, 0x1234, 0x0001, eventName = "event5"),
-        procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event6"),
-        procEntry("8BitDo Ultimate 2C Wireless", BUS_USB, 0x1234, 0x0001, eventName = "event7"),
-    )
+    private val unlistedEntries =
+        listOf(
+            procEntry("Anbernic Gamepad", BUS_USB, 0x1234, 0x0001, eventName = "event5"),
+            procEntry("8BitDo Ultimate 2C Wireless", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event6"),
+            procEntry("8BitDo Ultimate 2C Wireless", BUS_USB, 0x1234, 0x0001, eventName = "event7"),
+        )
     private val unlistedRepository = AndroidInputDeviceRepository(pathExists = { it != "/dev/input/event6" })
+
+    @Test
+    fun onlyTheRp6IsTrustedToPassAPadsCodesThroughToItsTwin() {
+        fun passes(entries: List<AndroidInputDeviceRepository.ProcInputEntry>) =
+            HandheldSnapshot(entries, pathExists = { true }).twinPassesCodesThrough
+        assertTrue(passes(rp6Entries))
+        assertFalse(passes(rp5Entries))
+        assertFalse(passes(unlistedEntries))
+    }
 
     @Test
     fun unlistedHandheldRepublishingAPadIsInferred() {
@@ -1218,16 +1622,18 @@ class AndroidInputDeviceRepositoryTest {
     @Test
     fun unlistedHandheldBuiltInPadIsDetectedWhenAPadIsRepublished() {
         val mirrored = unlistedRepository.computeMirroredNames(unlistedEntries)
-        val internal = unlistedRepository.resolveControllerDevice(
-            ControllerCandidate("Anbernic Gamepad", 0x1234, 0x0001, 2, guidOf(0x1234, 0x0001)),
-            unlistedEntries,
-            mirrored,
-        )!!
-        val external = unlistedRepository.resolveControllerDevice(
-            ControllerCandidate("8BitDo Ultimate 2C Wireless", 0x1234, 0x0001, 1, guidOf(0x1234, 0x0001)),
-            unlistedEntries,
-            mirrored,
-        )!!
+        val internal =
+            unlistedRepository.resolveControllerDevice(
+                ControllerCandidate("Anbernic Gamepad", 0x1234, 0x0001, 2, guidOf(0x1234, 0x0001)),
+                unlistedEntries,
+                mirrored,
+            )!!
+        val external =
+            unlistedRepository.resolveControllerDevice(
+                ControllerCandidate("8BitDo Ultimate 2C Wireless", 0x1234, 0x0001, 1, guidOf(0x1234, 0x0001)),
+                unlistedEntries,
+                mirrored,
+            )!!
 
         assertTrue(internal.isKnownInternal)
         assertFalse(external.isInternal)
@@ -1237,7 +1643,6 @@ class AndroidInputDeviceRepositoryTest {
         val resolved = unlistedRepository.resolveInternalController(listOf(external, internal), null)
         assertEquals("/dev/input/event5", resolved.single { it.isInternal }.path)
     }
-
 
     private fun procEntry(
         name: String,
