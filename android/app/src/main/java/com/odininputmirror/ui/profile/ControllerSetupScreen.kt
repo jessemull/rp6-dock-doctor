@@ -55,6 +55,8 @@ class ControllerSetupActions(
     val onClose: () -> Unit,
     /** Map one control by pressing it. */
     val onMapOne: (GamepadRole) -> Unit = {},
+    /** Draw the pad the other way; only the drawing changes. */
+    val onLayout: (PadLayout) -> Unit = {},
 )
 
 /** What the screen is doing; one at a time. */
@@ -78,6 +80,7 @@ fun ControllerSetupScreen(
     remap: RemapUiState,
     profileStatus: String?,
     actions: ControllerSetupActions,
+    layout: PadLayout = PadLayout.OFFSET,
 ) {
     var selected by remember { mutableStateOf<SlotIcon?>(null) }
     var presets by remember { mutableStateOf(false) }
@@ -145,6 +148,19 @@ fun ControllerSetupScreen(
                     val enabled = mode == SetupMode.BROWSE
                     Header(test.controllerName, profileStatus) {
                         RowAction(
+                            stringResource(R.string.controller_setup_stick_on_top),
+                            { actions.onLayout(PadLayout.OFFSET) },
+                            enabled = enabled,
+                            selected = layout == PadLayout.OFFSET,
+                        )
+                        RowAction(
+                            stringResource(R.string.controller_setup_dpad_on_top),
+                            { actions.onLayout(PadLayout.SYMMETRIC) },
+                            enabled = enabled,
+                            selected = layout == PadLayout.SYMMETRIC,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        RowAction(
                             stringResource(R.string.controller_setup_presets),
                             { presets = true },
                             enabled = enabled,
@@ -171,6 +187,7 @@ fun ControllerSetupScreen(
                         tiles = setupTiles(test, wizard, mode, shown, summary),
                         art = setupArt(test, wizard, mode),
                         modifier = Modifier.fillMaxSize(),
+                        layout = layout,
                         focusable = mode == SetupMode.BROWSE,
                         anchor = if (mode == SetupMode.BROWSE) focus else null,
                         anchorIcon = selected,

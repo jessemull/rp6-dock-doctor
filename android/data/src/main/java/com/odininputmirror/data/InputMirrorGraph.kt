@@ -190,6 +190,7 @@ class InputMirrorGraph(
     val packLoader = PackLoader(appContext)
     val bondedGamepadReconnecter = BondedGamepadReconnecter(appContext, shell)
     val seenPads = SeenPads(appContext.getSharedPreferences(SeenPads.PREFS, Context.MODE_PRIVATE))
+    val padLayouts = PadLayouts(appContext.getSharedPreferences(PadLayouts.PREFS, Context.MODE_PRIVATE))
 
     private val extrasStore by lazy {
         SystemExtrasRestoreStore(
@@ -236,6 +237,7 @@ class InputMirrorGraph(
                 controllerProfiles.forgetResolved()
                 bondedGamepadReconnecter.forgetPads()
                 seenPads.clear()
+                padLayouts.clear()
             },
         )
 

@@ -319,6 +319,8 @@
     <string name="controller_setup_map_all_again">Map All Again</string>
     <string name="controller_setup_done">Done</string>
     <string name="controller_setup_presets">Presets</string>
+    <string name="controller_setup_stick_on_top">Stick on Top</string>
+    <string name="controller_setup_dpad_on_top">D-Pad on Top</string>
     <string name="controller_setup_press_anything">Press anything on the controller to see what the console gets.</string>
     <string name="controller_setup_hint_change">Change</string>
     <string name="controller_setup_hint_reset">Reset this button</string>

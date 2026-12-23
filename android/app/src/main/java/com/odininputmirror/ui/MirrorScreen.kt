@@ -47,6 +47,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val wizardState by viewModel.mappingWizard.state.collectAsStateWithLifecycle()
     val testState by viewModel.controllerTest.state.collectAsStateWithLifecycle()
     val remapState by viewModel.remapEditor.state.collectAsStateWithLifecycle()
+    val padLayout by viewModel.padLayout.layout.collectAsStateWithLifecycle()
 
     var railTab by rememberSaveable { mutableStateOf(RailTab.Dock.name) }
     val selectedTab =
@@ -129,6 +130,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             test = testState,
             wizard = wizardState,
             remap = remapState,
+            layout = padLayout,
             profileStatus =
                 listOfNotNull(
                     (if (state.setupPlayer > 1) state.setupProfileSource else state.profileSource)
@@ -152,6 +154,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         onResetToDefault = { viewModel.resetToDefault() },
                         onClose = { viewModel.closeControllerSetup() },
                         onMapOne = { viewModel.mapControls(it) },
+                        onLayout = { viewModel.padLayout.set(it) },
                     )
                 },
         )

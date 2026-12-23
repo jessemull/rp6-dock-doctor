@@ -31,6 +31,7 @@ import com.odininputmirror.domain.profile.acceptsProfiles
 import com.odininputmirror.domain.profile.isCustomized
 import com.odininputmirror.ui.profile.ControllerTestController
 import com.odininputmirror.ui.profile.MappingWizardController
+import com.odininputmirror.ui.profile.PadLayoutController
 import com.odininputmirror.ui.profile.RemapController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -146,6 +147,8 @@ class MirrorViewModel(
             scope = viewModelScope,
         )
 
+    val padLayout = PadLayoutController(graph.padLayouts, viewModelScope, io)
+
     // What the setup screen is open for: its player, its pad's mapping key, and (Players 2–4) the
     // node its Dock Pad reads.
     private data class SetupTarget(
@@ -174,6 +177,7 @@ class MirrorViewModel(
             }
             setupTarget = target
             _state.update { it.copy(setupPlayer = player, setupProfileSource = null) }
+            padLayout.open(target.key.value)
             controllerTest.open(target.name, startMonitor = true, player = player)
             remapEditor.open(target.name, target.key, player)
             if (player > 1) refreshMappingBadges()
@@ -200,6 +204,7 @@ class MirrorViewModel(
             controllerTest.close()
             remapEditor.close()
             setupTarget = null
+            padLayout.close()
             _state.update { it.copy(setupPlayer = 1, setupProfileSource = null) }
         }
     }

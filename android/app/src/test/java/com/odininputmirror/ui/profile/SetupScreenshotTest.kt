@@ -29,6 +29,19 @@ class SetupScreenshotTest {
         }
 
     @Test
+    fun browseSymmetric() =
+        capture("setup_browse_symmetric") {
+            ControllerSetupScreen(
+                SetupFixtures.test(lit = setOf(SlotIcon.DPAD_UP, SlotIcon.LEFT_STICK_RIGHT)),
+                WizardUiState(),
+                SetupFixtures.remap(),
+                "Using the community profile",
+                SetupFixtures.actions,
+                layout = PadLayout.SYMMETRIC,
+            )
+        }
+
+    @Test
     fun change() =
         capture("setup_change") {
             ControllerSetupScreen(

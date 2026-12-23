@@ -55,6 +55,7 @@ class ControllerSetupScreenTest {
             onResetToDefault = { calls += "factory" },
             onClose = { calls += "close" },
             onMapOne = { calls += "mapOne:$it" },
+            onLayout = { calls += "layout:$it" },
         )
 
     private fun show() {
@@ -63,7 +64,8 @@ class ControllerSetupScreenTest {
                 ControllerSetupScreen(SetupFixtures.test(), wizard, remap, null, actions)
             }
         }
-        compose.waitForIdle()
+        // Past the focus anchor's retries, so they cannot pull focus back mid-test.
+        compose.mainClock.advanceTimeBy(2_000)
     }
 
     private fun set(change: () -> Unit) {
@@ -102,6 +104,14 @@ class ControllerSetupScreenTest {
         tile(SlotIcon.A).requestFocus()
         press(Key.ButtonY)
         assertEquals(listOf("pickRow:A", "clear:A"), calls)
+    }
+
+    @Test
+    fun theLayoutToggleAsksForTheOtherDrawing() {
+        show()
+        compose.onNodeWithText("D-Pad on Top").performClick()
+        compose.onNodeWithText("Stick on Top").performClick()
+        assertEquals(listOf("layout:SYMMETRIC", "layout:OFFSET"), calls)
     }
 
     @Test
