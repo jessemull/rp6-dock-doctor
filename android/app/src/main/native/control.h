@@ -20,6 +20,7 @@ enum control_command {
     CONTROL_ADD_EXTRA,
     CONTROL_SLOT_CAPTURE,
     CONTROL_SLOT_MONITOR,
+    CONTROL_CAPTURE_PRESS,
 };
 
 // One fifo read is this many bytes. Each rumble line keeps its own copy of that size so two

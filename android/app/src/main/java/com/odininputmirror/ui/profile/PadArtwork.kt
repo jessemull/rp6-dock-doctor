@@ -26,6 +26,9 @@ import kotlin.math.sin
  */
 enum class PadLayout { OFFSET, SYMMETRIC }
 
+/** Where a label stands from the drawing, so its line can meet the side of the part facing it. */
+internal enum class Side { LEFT, RIGHT, TOP }
+
 /** What a shape is to its part: the surface, the outline, or a letter or symbol printed on it. */
 private enum class Role { FACE, LINE, MARK }
 
@@ -47,8 +50,15 @@ private class Region(
     val center: Offset,
 )
 
+private const val BODY = "BODY"
 private const val DPAD = "DPAD"
 private const val BUMPERS = "BUMPERS"
+
+/** Parts too large to steer round: lines cross these rather than bend away from them. */
+private val OPEN_PARTS = setOf(BODY, BUMPERS, "LEFT_BUMPER", "RIGHT_BUMPER", "LEFT_TRIGGER", "RIGHT_TRIGGER")
+
+/** cos 45°: a point on a part's outline halfway between its side and its top or bottom. */
+private const val DIAGONAL = 0.7071f
 
 /** How far into a shared bumper shape each side's bumper reaches. */
 private const val BUMPER_SIDE = 0.3f
@@ -88,8 +98,34 @@ internal class PadDrawing private constructor(
 
     private val regionsByPart: Map<String, List<Region>> = regions.values.groupBy { it.part }
 
-    /** Where [icon]'s leader line ends, in drawing units. */
+    /** The middle of [icon]'s part, in drawing units. */
     fun anchor(icon: SlotIcon): Offset? = regions[icon]?.center
+
+    /**
+     * Where [icon]'s leader line ends, in drawing units: the side of its part facing a label on [side], so
+     * the line stops at the part instead of running over it. A wedge of a shared shape keeps its middle.
+     *
+     * Given where the line starts ([from], in drawing units), a line that would run through another
+     * button comes in at the part's lower or upper shoulder instead, if either way is clear.
+     */
+    fun lineEnd(
+        icon: SlotIcon,
+        side: Side,
+        from: Offset? = null,
+    ): Offset? {
+        val region = regions[icon] ?: return null
+        if (region.clip != null) return region.center
+        val box = bounds.getValue(region.part)
+        if (side == Side.TOP) return Offset(box.center.x, box.top)
+        val toward = if (side == Side.LEFT) -1f else 1f
+        val edge = Offset(box.center.x + toward * box.width / 2f, box.center.y)
+        if (from == null) return edge
+        val across = box.center.x + toward * box.width / 2f * DIAGONAL
+        val rise = box.height / 2f * DIAGONAL
+        val others = bounds.filterKeys { it != region.part && it !in OPEN_PARTS }.values
+        return listOf(edge, Offset(across, box.center.y + rise), Offset(across, box.center.y - rise))
+            .firstOrNull { end -> others.none { it.crossedBy(from, end) } } ?: edge
+    }
 
     /** A stick's centre and radius, in drawing units, for the arcs that show which way it is pushed. */
     fun stick(click: SlotIcon): Pair<Offset, Float>? =
@@ -185,6 +221,19 @@ internal class PadDrawing private constructor(
 
         private fun colour(hex: String): Color? = if (hex == "-") null else Color(hex.toLong(16))
     }
+}
+
+/** Whether the line from [a] to [b] passes through the oval that fills this box. */
+private fun Rect.crossedBy(
+    a: Offset,
+    b: Offset,
+): Boolean {
+    fun unit(p: Offset) = Offset((p.x - center.x) / (width / 2f), (p.y - center.y) / (height / 2f))
+    val p = unit(a)
+    val d = unit(b) - p
+    val length = d.getDistanceSquared()
+    val t = if (length == 0f) 0f else (-(p.x * d.x + p.y * d.y) / length).coerceIn(0f, 1f)
+    return (p + d * t).getDistance() < 1f
 }
 
 /** A wedge from [center] reaching [reach] out, a quarter turn wide, centred on [angle] degrees clockwise from 3 o'clock. */

@@ -7,8 +7,11 @@ import com.odininputmirror.data.pack.PackLoader
 import com.odininputmirror.data.pack.SystemExtraSupport
 import com.odininputmirror.data.pack.SystemExtrasRestoreStore
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import com.odininputmirror.domain.model.mappingSlots
+import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.profile.ProfileSource
 import com.odininputmirror.domain.profile.ResolvedProfile
 import com.odininputmirror.domain.repository.DockStateRepository
@@ -138,6 +141,34 @@ class InputMirrorGraph(
 
     /** Where the profile the last push used for [key] came from; null before any push. */
     fun profileSource(key: MappingKey): ProfileSource? = controllerProfiles.lastSource(key)
+
+    /**
+     * How Player [player]'s controller, read from [sourcePath], plays: with no remaps, what the setup
+     * screen navigates by; [withRemaps], what docked play sends. Null when either side cannot be
+     * read. Never throws.
+     */
+    fun meaningFor(
+        key: MappingKey,
+        sourcePath: String,
+        player: Int,
+        withRemaps: Boolean = false,
+    ): ControllerMeaning? =
+        runCatching {
+            val read = inputDeviceRepository.readNodeLayout(sourcePath) ?: return@runCatching null
+            val target = if (player > 1) DOCK_PAD_TRAITS else inputDeviceRepository.targetTraits()
+            target?.let {
+                val mapping =
+                    if (player > 1) {
+                        controllerProfiles.dockPadBindingsFor(key, sourcePath, withRemaps)
+                    } else {
+                        controllerProfiles.bindingsFor(key, sourcePath, withRemaps)
+                    }
+                ControllerMeaning(mapping, read.axes, it.axes, mappingSlots(it))
+            }
+        }.getOrElse { failure ->
+            AppLog.w("ControllerProfiles", "Could not read how ${key.value} plays", failure)
+            null
+        }
 
     /** The profile the last push used for [key], to prefill the wizard with; null before any push. */
     fun currentProfile(key: MappingKey): ResolvedProfile? = controllerProfiles.lastProfile(key)

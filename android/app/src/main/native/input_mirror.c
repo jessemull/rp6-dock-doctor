@@ -43,7 +43,7 @@ static const int LOG_TRIM_EVERY_BEATS = 60;
 
 // The app ↔ daemon contract this build speaks. PROTOCOL_VERSION in android/protocol must match;
 // the golden files both test suites read are what hold the two to it.
-#define INPUT_MIRROR_PROTOCOL_VERSION 2
+#define INPUT_MIRROR_PROTOCOL_VERSION 4
 
 struct hide_persist_ctx {
     const char *path;
@@ -382,7 +382,7 @@ struct mirror_state {
 
 // Optional control-fifo commands this build carries out. `rumble` stays out until
 // apply_rumble_command drives EV_FF: the app does not send what is not advertised here.
-#define INPUT_MIRROR_CAPABILITIES "capture monitor pads-only add-extra slot-capture slot-mapping"
+#define INPUT_MIRROR_CAPABILITIES "capture monitor raw-monitor pads-only add-extra slot-capture slot-mapping"
 
 // Line 1 stays exactly the timestamp: the app judges liveness by the file's mtime and
 // non-emptiness, and nothing after it may disturb that. `generation` is the config actually in
@@ -671,6 +671,8 @@ static void apply_slot_session(struct multi_pad_state *extras, enum control_comm
             multi_pad_capture(extras, slot, CAPTURE_BUTTON, now);
         } else if (strcmp(word, "stick") == 0) {
             multi_pad_capture(extras, slot, CAPTURE_STICK, now);
+        } else if (strcmp(word, "press") == 0) {
+            multi_pad_capture(extras, slot, CAPTURE_PRESS, now);
         } else if (strcmp(word, "off") == 0) {
             multi_pad_capture(extras, slot, CAPTURE_OFF, now);
         }
@@ -1359,6 +1361,10 @@ int main(int argc, char **argv) {
                 release_mapping_holds(&s);
                 capture_begin(&s.capture, CAPTURE_STICK, now_ms());
                 reset_combos(&s);
+            } else if (command == CONTROL_CAPTURE_PRESS) {
+                release_mapping_holds(&s);
+                capture_begin(&s.capture, CAPTURE_PRESS, now_ms());
+                reset_combos(&s);
             } else if (command == CONTROL_CAPTURE_OFF) {
                 capture_end(&s.capture);
                 reset_combos(&s);
@@ -1443,6 +1449,7 @@ int main(int argc, char **argv) {
         int fatal_write_error = 0;
         for (size_t i = 0; i < event_count; i++) {
             struct input_event *event = &events[i];
+            monitor_source(&s.capture, event);
 
             // The pointer keeps its own view of the sticks current in every mode. Tracked only while
             // it was up, a stick still deflected when it went down (R3 is half of the toggle combo,

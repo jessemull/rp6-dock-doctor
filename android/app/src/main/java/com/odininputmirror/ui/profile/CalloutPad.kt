@@ -9,11 +9,13 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,23 +38,30 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.ui.theme.dockColors
+import kotlin.math.abs
 
 /** How a tile and its part of the drawing look. */
 internal enum class TileLook { IDLE, LIT, TARGET, DONE, DIM }
@@ -65,6 +74,12 @@ internal data class CalloutTile(
     /** [text] says the control acts as something else. */
     val remapped: Boolean = false,
     val look: TileLook = TileLook.IDLE,
+    /** Press to Map: what was pressed for it this session, shown in place of [badge]. */
+    val pressed: String? = null,
+    /** Press to Map: nothing is set for it, from this session or before. */
+    val unset: Boolean = false,
+    /** The tile stands for the whole stick, not only its press, and carries a stick's mark. */
+    val stick: Boolean = false,
 )
 
 /** What the drawing shows apart from the tiles: parts held down, the part asked for, and dimming. */
@@ -99,6 +114,14 @@ internal val RIGHT_TILES =
         SlotIcon.RIGHT_STICK_CLICK,
     )
 
+/**
+ * Tiles that stand above the drawing on a layout, left then right, lines dropping straight down. On the
+ * offset pad View and Menu sit between the left stick and the face buttons, where a line from either
+ * column would cross a part.
+ */
+internal fun topTiles(layout: PadLayout): List<SlotIcon> =
+    if (layout == PadLayout.OFFSET) listOf(SlotIcon.VIEW, SlotIcon.MENU) else emptyList()
+
 /** The tile a slot is shown on: a stick's directions share the tile of its click. */
 internal fun tileFor(icon: SlotIcon): SlotIcon =
     when (icon) {
@@ -111,8 +134,13 @@ internal fun tileFor(icon: SlotIcon): SlotIcon =
 
 internal fun calloutTileTag(icon: SlotIcon): String = "callout:${icon.name}"
 
-private val TILE_COLUMN_WIDTH = 184.dp
+private val TILE_COLUMN_WIDTH = 212.dp
 private val COLUMN_GAP = 40.dp
+private val TILE_GAP = 8.dp
+private val TILE_HEIGHT = 28.dp
+
+/** Between the tiles above the drawing, so each sits toward its own column. */
+private val TOP_TILES_APART = 160.dp
 private val MAX_ART_WIDTH = 430.dp
 private const val DIM_ALPHA = 0.35f
 
@@ -135,32 +163,102 @@ internal fun CalloutPad(
     /** Takes focus when the screen asks for it: on the tile for [anchorIcon], or the first tile. */
     anchor: FocusAnchor? = null,
     anchorIcon: SlotIcon? = null,
+    /** Where down goes from the bottom tile of either column. */
+    below: FocusRequester = FocusRequester.Cancel,
     onFocus: (SlotIcon) -> Unit = {},
     onOpen: (SlotIcon) -> Unit = {},
     onReset: (SlotIcon) -> Unit = {},
+    /** The stick tile whose parts menu is open, if any. */
+    stickMenuIcon: SlotIcon? = null,
+    stickMenu: @Composable () -> Unit = {},
 ) {
+    val drawing = rememberPadDrawing(layout)
     val byIcon = tiles.associateBy { it.icon }
-    val left = LEFT_TILES.mapNotNull { byIcon[it] }
-    val right = RIGHT_TILES.mapNotNull { byIcon[it] }
+    val actions = TileActions(onFocus, onOpen, onReset)
+    val topIcons = topTiles(layout)
+    val top = topIcons.mapNotNull { byIcon[it] }
+
+    // Top to bottom by where each line meets the drawing, so no two lines cross; at the same height the
+    // part nearer the column comes first.
+    fun column(
+        icons: List<SlotIcon>,
+        side: Side,
+    ) = icons
+        .filter { it !in topIcons }
+        .mapNotNull { byIcon[it] }
+        .sortedWith(
+            compareBy<CalloutTile> { drawing.lineEnd(it.icon, side)?.y ?: 0f }
+                .thenBy { (drawing.lineEnd(it.icon, side)?.x ?: 0f) * if (side == Side.LEFT) 1f else -1f },
+        )
+    val left = column(LEFT_TILES, Side.LEFT)
+    val right = column(RIGHT_TILES, Side.RIGHT)
+    val sides =
+        left.associate { it.icon to Side.LEFT } +
+            right.associate { it.icon to Side.RIGHT } +
+            top.associate { it.icon to Side.TOP }
     val requesters = remember { mutableMapOf<SlotIcon, FocusRequester>() }
 
     fun requester(icon: SlotIcon) = requesters.getOrPut(icon) { FocusRequester() }
     val anchored = anchorIcon?.takeIf { it in byIcon } ?: (left.firstOrNull() ?: right.firstOrNull())?.icon
 
     // Window positions, so lines join tiles and parts that live in different layouts.
-    val tileEnds = remember { mutableStateMapOf<SlotIcon, Offset>() }
+    val tileBoxes = remember { mutableStateMapOf<SlotIcon, Rect>() }
     var origin by remember { mutableStateOf(Offset.Zero) }
     var artOrigin by remember { mutableStateOf(Offset.Zero) }
     var artScale by remember { mutableStateOf(0f) }
 
-    val line = MaterialTheme.colorScheme.outline
+    val line = MaterialTheme.colorScheme.onSurfaceVariant
     val lineLit = MaterialTheme.dockColors.focus
     val lookOf = tiles.associate { it.icon to it.look }
-    val drawing = rememberPadDrawing(layout)
+    val density = LocalDensity.current
 
     BoxWithConstraints(modifier.onGloballyPositioned { origin = it.positionInWindow() }) {
         val artWidth =
             minOf(maxWidth - TILE_COLUMN_WIDTH * 2 - COLUMN_GAP * 2, maxHeight * drawing.aspect, MAX_ART_WIDTH)
+        val artHeight = artWidth / drawing.aspect
+        // The height, in pixels from the top, that each tile would like its middle at: level with its part.
+        val artTop = with(density) { ((maxHeight - artHeight) / 2).toPx() }
+        val artBottom = artTop + with(density) { artHeight.toPx() }
+        val unit = with(density) { artWidth.toPx() } / drawing.width
+
+        val tileHeight = with(density) { TILE_HEIGHT.roundToPx() }
+        val gap = with(density) { TILE_GAP.roundToPx() }
+
+        fun tops(column: List<CalloutTile>) =
+            settle(
+                wants = column.map { artTop + (drawing.lineEnd(it.icon, sides.getValue(it.icon))?.y ?: 0f) * unit },
+                height = tileHeight,
+                gap = gap,
+                space = constraints.maxHeight,
+            )
+        // Everything moves together so the drawing and its tiles sit in the middle, top to bottom.
+        // Both columns start level, the higher one moving down, so the triggers' tiles face each other.
+        val leftSettled = tops(left)
+        val rightSettled = tops(right)
+        val level = maxOf(leftSettled.firstOrNull() ?: 0, rightSettled.firstOrNull() ?: 0)
+        // One tile gap above both columns, like the tiles below it, so a long top tile can never meet a trigger's.
+        val rowTop = level - gap - tileHeight
+        val leftLevel = leftSettled.map { it + level - leftSettled.first() }
+        val rightLevel = rightSettled.map { it + level - rightSettled.first() }
+        val placed = leftLevel + rightLevel
+        val highest = (placed + listOfNotNull(artTop.toInt(), rowTop.takeIf { top.isNotEmpty() })).min()
+        val lowest = maxOf(artBottom.toInt(), (placed.maxOrNull() ?: 0) + tileHeight)
+        val shift = maxOf((constraints.maxHeight - (lowest - highest)) / 2, 0) - highest
+        val leftTops = leftLevel.map { it + shift }
+        val rightTops = rightLevel.map { it + shift }
+
+        // Across to the tile on the other side nearest in height, now that tiles stand level with parts.
+        fun across(
+            from: List<Int>,
+            to: List<CalloutTile>,
+            toTops: List<Int>,
+        ) = from
+            .map { top -> to.getOrNull(toTops.indices.minByOrNull { abs(toTops[it] - top) } ?: -1) }
+            .map { it?.let { tile -> requester(tile.icon) } ?: FocusRequester.Cancel }
+
+        fun requesterOf(tile: CalloutTile?) = tile?.let { requester(it.icon) }
+        val topLeft = top.getOrNull(0)
+        val topRight = top.getOrNull(1)
         Row(
             Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.Center,
@@ -168,21 +266,25 @@ internal fun CalloutPad(
         ) {
             TileColumn(
                 tiles = left,
+                tops = leftTops,
                 alignEnd = true,
                 focusable = focusable,
                 requester = ::requester,
-                across = right.map { requester(it.icon) },
+                above = requesterOf(topLeft) ?: FocusRequester.Default,
+                below = below,
+                across = across(leftTops, right, rightTops),
                 anchor = anchor,
                 anchored = anchored,
-                onFocus = onFocus,
-                onOpen = onOpen,
-                onReset = onReset,
-                onEnd = { icon, at -> tileEnds[icon] = at },
+                actions = actions,
+                onBox = { icon, box -> tileBoxes[icon] = box },
+                stickMenuIcon = stickMenuIcon,
+                stickMenu = stickMenu,
             )
             Spacer(Modifier.width(COLUMN_GAP))
             Canvas(
                 Modifier
-                    .size(artWidth, artWidth / drawing.aspect)
+                    .offset { IntOffset(0, shift) }
+                    .size(artWidth, artHeight)
                     .onGloballyPositioned {
                         artOrigin = it.positionInWindow()
                         artScale = it.size.width / drawing.width
@@ -193,33 +295,77 @@ internal fun CalloutPad(
             Spacer(Modifier.width(COLUMN_GAP))
             TileColumn(
                 tiles = right,
+                tops = rightTops,
                 alignEnd = false,
                 focusable = focusable,
                 requester = ::requester,
-                across = left.map { requester(it.icon) },
+                above = requesterOf(topRight) ?: requesterOf(topLeft) ?: FocusRequester.Default,
+                below = below,
+                across = across(rightTops, left, leftTops),
                 anchor = anchor,
                 anchored = anchored,
-                onFocus = onFocus,
-                onOpen = onOpen,
-                onReset = onReset,
-                onEnd = { icon, at -> tileEnds[icon] = at },
+                actions = actions,
+                onBox = { icon, box -> tileBoxes[icon] = box },
+                stickMenuIcon = stickMenuIcon,
+                stickMenu = stickMenu,
             )
+        }
+        // Side by side about the middle, above the drawing; up goes on to the header's buttons.
+        if (top.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().offset { IntOffset(0, rowTop + shift) }) {
+                top.forEachIndexed { index, tile ->
+                    val first = index == 0
+                    if (!first) Spacer(Modifier.width(TOP_TILES_APART))
+                    Box(
+                        Modifier.weight(1f),
+                        contentAlignment = if (first) Alignment.CenterEnd else Alignment.CenterStart,
+                    ) {
+                        CalloutTileView(
+                            tile = tile,
+                            alignEnd = first,
+                            maxWidth = Dp.Unspecified,
+                            focusable = focusable,
+                            own = requester(tile.icon),
+                            moves =
+                                Moves(
+                                    up = FocusRequester.Default,
+                                    down =
+                                        requesterOf(
+                                            (if (first) left else right).firstOrNull(),
+                                        ) ?: FocusRequester.Cancel,
+                                    left = requesterOf(topLeft.takeIf { !first }) ?: FocusRequester.Cancel,
+                                    right = requesterOf(topRight.takeIf { first }) ?: FocusRequester.Cancel,
+                                ),
+                            anchor = anchor,
+                            anchored = anchored,
+                            actions = actions,
+                            onBox = { tileBoxes[tile.icon] = it },
+                            stickMenuIcon = stickMenuIcon,
+                            stickMenu = stickMenu,
+                        )
+                    }
+                }
+            }
         }
         // Over the drawing, so each line reaches its part rather than stopping at the body's edge.
         Canvas(Modifier.matchParentSize()) {
             if (artScale == 0f) return@Canvas
             val stub = 12.dp.toPx()
+            val artAt = artOrigin - origin
             tiles.forEach { tile ->
-                val end = tileEnds[tile.icon] ?: return@forEach
-                val part = drawing.anchor(tile.icon)?.times(artScale) ?: return@forEach
-                val from = end - origin
-                val to = artOrigin - origin + part
+                val side = sides[tile.icon] ?: return@forEach
+                val box = tileBoxes[tile.icon]?.translate(-origin) ?: return@forEach
+                // Each line leaves its tile's inner end, beside the key, and bends after a short level stub.
+                val fromRight = side == Side.LEFT || (side == Side.TOP && tile == topLeft)
+                val start = Offset(if (fromRight) box.right else box.left, box.center.y)
+                val elbow = start + Offset(if (fromRight) stub else -stub, 0f)
+                val part = drawing.lineEnd(tile.icon, side, (elbow - artAt) / artScale) ?: return@forEach
+                val to = artAt + part * artScale
                 val strong = tile.look == TileLook.LIT || tile.look == TileLook.TARGET
                 val fade = if (tile.look == TileLook.DIM) DIM_ALPHA else 1f
                 val colour = (if (strong) lineLit else line).copy(alpha = fade)
-                val elbow = Offset(from.x + if (to.x > from.x) stub else -stub, from.y)
                 val width = if (strong) 1.5.dp.toPx() else 1.dp.toPx()
-                drawLine(colour, from, elbow, strokeWidth = width)
+                drawLine(colour, start, elbow, strokeWidth = width)
                 drawLine(colour, elbow, to, strokeWidth = width)
                 drawCircle(colour, radius = 2.dp.toPx(), center = to)
             }
@@ -227,66 +373,163 @@ internal fun CalloutPad(
     }
 }
 
+/** What a tile reports: taking focus, A to open it, and Y to reset it. */
+private class TileActions(
+    val onFocus: (SlotIcon) -> Unit,
+    val onOpen: (SlotIcon) -> Unit,
+    val onReset: (SlotIcon) -> Unit,
+)
+
+/** Where the D-pad goes from a tile. */
+private class Moves(
+    val up: FocusRequester,
+    val down: FocusRequester,
+    val left: FocusRequester,
+    val right: FocusRequester,
+)
+
 @Composable
 private fun TileColumn(
     tiles: List<CalloutTile>,
+    /** Each tile's top, in pixels from the column's top. */
+    tops: List<Int>,
     alignEnd: Boolean,
     focusable: Boolean,
     requester: (SlotIcon) -> FocusRequester,
+    /** Where up goes from the top tile: a tile above the drawing, or the header's buttons. */
+    above: FocusRequester,
+    /** Where down goes from the bottom tile. */
+    below: FocusRequester,
     across: List<FocusRequester>,
     anchor: FocusAnchor?,
     anchored: SlotIcon?,
-    onFocus: (SlotIcon) -> Unit,
-    onOpen: (SlotIcon) -> Unit,
-    onReset: (SlotIcon) -> Unit,
-    onEnd: (SlotIcon, Offset) -> Unit,
+    actions: TileActions,
+    onBox: (SlotIcon, Rect) -> Unit,
+    stickMenuIcon: SlotIcon?,
+    stickMenu: @Composable () -> Unit,
 ) {
-    Column(
-        modifier = Modifier.width(TILE_COLUMN_WIDTH),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
-    ) {
-        tiles.forEachIndexed { index, tile ->
-            val own = requester(tile.icon)
-            // Up from the top falls through to the header's buttons.
-            val up = tiles.getOrNull(index - 1)?.let { requester(it.icon) } ?: FocusRequester.Default
-            val down = tiles.getOrNull(index + 1)?.let { requester(it.icon) } ?: FocusRequester.Cancel
-            val side = across.getOrNull(index.coerceAtMost(across.lastIndex)) ?: FocusRequester.Cancel
-            PadTileView(
-                tile = tile,
-                alignEnd = alignEnd,
-                modifier =
-                    Modifier
-                        .then(if (anchor != null && tile.icon == anchored) Modifier.anchoredBy(anchor) else Modifier)
-                        .focusRequester(own)
-                        .focusProperties {
-                            canFocus = focusable
-                            this.up = up
-                            this.down = down
-                            if (alignEnd) {
-                                right = side
-                                left = FocusRequester.Cancel
-                            } else {
-                                left = side
-                                right = FocusRequester.Cancel
-                            }
-                        }.onGloballyPositioned {
-                            val at = it.positionInWindow()
-                            val x = if (alignEnd) at.x + it.size.width else at.x
-                            onEnd(tile.icon, Offset(x, at.y + it.size.height / 2f))
-                        },
-                onFocus = { onFocus(tile.icon) },
-                onOpen = { onOpen(tile.icon) },
-                onReset = { onReset(tile.icon) },
-            )
+    Layout(
+        modifier = Modifier.width(TILE_COLUMN_WIDTH).fillMaxHeight(),
+        content = {
+            tiles.forEachIndexed { index, tile ->
+                val side = across.getOrNull(index) ?: FocusRequester.Cancel
+                CalloutTileView(
+                    tile = tile,
+                    alignEnd = alignEnd,
+                    focusable = focusable,
+                    own = requester(tile.icon),
+                    moves =
+                        Moves(
+                            up = tiles.getOrNull(index - 1)?.let { requester(it.icon) } ?: above,
+                            down = tiles.getOrNull(index + 1)?.let { requester(it.icon) } ?: below,
+                            left = if (alignEnd) FocusRequester.Cancel else side,
+                            right = if (alignEnd) side else FocusRequester.Cancel,
+                        ),
+                    anchor = anchor,
+                    anchored = anchored,
+                    actions = actions,
+                    onBox = { onBox(tile.icon, it) },
+                    stickMenuIcon = stickMenuIcon,
+                    stickMenu = stickMenu,
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeables.forEachIndexed { i, p ->
+                p.place(if (alignEnd) constraints.maxWidth - p.width else 0, tops.getOrElse(i) { 0 })
+            }
         }
     }
+}
+
+@Composable
+private fun CalloutTileView(
+    tile: CalloutTile,
+    alignEnd: Boolean,
+    // A column's width keeps tiles in their column; the top row has room for whole labels.
+    maxWidth: Dp = TILE_COLUMN_WIDTH,
+    focusable: Boolean,
+    own: FocusRequester,
+    moves: Moves,
+    anchor: FocusAnchor?,
+    anchored: SlotIcon?,
+    actions: TileActions,
+    onBox: (Rect) -> Unit,
+    stickMenuIcon: SlotIcon? = null,
+    stickMenu: @Composable () -> Unit = {},
+) {
+    Box {
+        PadTileView(
+            tile = tile,
+            alignEnd = alignEnd,
+            maxWidth = maxWidth,
+            modifier =
+                Modifier
+                    .then(if (anchor != null && tile.icon == anchored) Modifier.anchoredBy(anchor) else Modifier)
+                    .focusRequester(own)
+                    .focusProperties {
+                        canFocus = focusable
+                        up = moves.up
+                        down = moves.down
+                        left = moves.left
+                        right = moves.right
+                    }.onGloballyPositioned { onBox(it.boundsInWindow()) },
+            onFocus = { actions.onFocus(tile.icon) },
+            onOpen = { actions.onOpen(tile.icon) },
+            onReset = { actions.onReset(tile.icon) },
+        )
+        if (tile.stick && tile.icon == stickMenuIcon) stickMenu()
+    }
+}
+
+/**
+ * Tops for tiles [height] tall that would like their middles at [wants], top to bottom, at least [gap]
+ * apart and inside [space]. Tiles that crowd each other stand as a block centred on what they want, so a
+ * crowd spreads both ways from its parts rather than only downward.
+ */
+private fun settle(
+    wants: List<Float>,
+    height: Int,
+    gap: Int,
+    space: Int,
+): List<Int> {
+    val step = height + gap
+
+    // The top a block's first tile is best at: the average of what each of its tiles would give it.
+    fun best(
+        first: Int,
+        count: Int,
+    ) = (0 until count).map { wants[first + it] - height / 2f - it * step }.average().toFloat()
+
+    // Blocks of tiles packed a step apart, each as (first tile, tile count, first tile's top).
+    val blocks = ArrayDeque<Triple<Int, Int, Float>>()
+    for (i in wants.indices) {
+        var block = Triple(i, 1, best(i, 1))
+        while (blocks.isNotEmpty() && blocks.last().let { it.third + it.second * step > block.third }) {
+            val before = blocks.removeLast()
+            val count = before.second + block.second
+            block = Triple(before.first, count, best(before.first, count))
+        }
+        blocks.addLast(block)
+    }
+    val tops = IntArray(wants.size)
+    blocks.forEach { (at, size, top) -> for (k in 0 until size) tops[at + k] = (top + k * step).toInt() }
+    for (i in tops.indices) tops[i] = maxOf(tops[i], if (i == 0) 0 else tops[i - 1] + step)
+    for (i in tops.indices.reversed()) {
+        tops[i] =
+            minOf(tops[i], if (i == tops.lastIndex) space - height else tops[i + 1] - step)
+    }
+    for (i in tops.indices) tops[i] = maxOf(tops[i], if (i == 0) 0 else tops[i - 1] + step)
+    return tops.toList()
 }
 
 @Composable
 private fun PadTileView(
     tile: CalloutTile,
     alignEnd: Boolean,
+    maxWidth: Dp,
     modifier: Modifier,
     onFocus: () -> Unit,
     onOpen: () -> Unit,
@@ -304,8 +547,8 @@ private fun PadTileView(
             modifier
                 .testTag(calloutTileTag(tile.icon))
                 .alpha(if (tile.look == TileLook.DIM) DIM_ALPHA else 1f)
-                .widthIn(max = TILE_COLUMN_WIDTH)
-                .height(28.dp)
+                .widthIn(max = maxWidth)
+                .height(TILE_HEIGHT)
                 .clip(shape)
                 .background(
                     when {
@@ -319,6 +562,7 @@ private fun PadTileView(
                         when {
                             ringed -> colors.focus
                             lit -> MaterialTheme.colorScheme.primary
+                            tile.remapped -> colors.custom
                             else -> MaterialTheme.colorScheme.outline
                         },
                     shape = shape,
@@ -332,7 +576,14 @@ private fun PadTileView(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val keyColour = if (lit) colors.highlight.copy(alpha = 0.7f) else colors.textMuted
-        val key: @Composable () -> Unit = { TileKey(tile, keyColour) }
+        val key: @Composable () -> Unit = {
+            val mapped = tile.pressed ?: "—".takeIf { tile.unset }
+            if (mapped == null) {
+                TileKey(tile, keyColour)
+            } else {
+                MarkText(mapped, if (tile.pressed != null) colors.custom else colors.textMuted)
+            }
+        }
         val text: @Composable () -> Unit = {
             Text(
                 tile.text,
@@ -360,37 +611,58 @@ private fun PadTileView(
     }
 }
 
-/** The control's own mark, as plain muted characters; the D-pad's are drawn so they sit centred. */
+/** The control's own mark, as plain muted characters; the D-pad's and a whole stick's are drawn. */
 @Composable
 private fun TileKey(
     tile: CalloutTile,
     colour: Color,
 ) {
+    if (tile.stick) StickMark(colour) else KeyMark(tile.icon, tile.badge, colour)
+}
+
+/** A thumbstick seen from above: a ring with its cap in the middle. */
+@Composable
+private fun StickMark(colour: Color) {
+    Canvas(Modifier.size(12.dp)) {
+        val stroke = 1.4.dp.toPx()
+        drawCircle(colour, radius = size.minDimension / 2 - stroke / 2, style = Stroke(stroke))
+        drawCircle(colour, radius = size.minDimension * 0.22f)
+    }
+}
+
+/**
+ * [icon]'s mark: [badge] as muted characters, or for a direction an arrow drawn so it sits centred, after
+ * L or R for a stick's.
+ */
+@Composable
+internal fun KeyMark(
+    icon: SlotIcon,
+    badge: String,
+    colour: Color,
+) {
     val turn =
-        when (tile.icon) {
-            SlotIcon.DPAD_UP -> 0f
-            SlotIcon.DPAD_RIGHT -> 90f
-            SlotIcon.DPAD_DOWN -> 180f
-            SlotIcon.DPAD_LEFT -> 270f
+        when (icon) {
+            SlotIcon.DPAD_UP, SlotIcon.LEFT_STICK_UP, SlotIcon.RIGHT_STICK_UP -> 0f
+            SlotIcon.DPAD_RIGHT, SlotIcon.LEFT_STICK_RIGHT, SlotIcon.RIGHT_STICK_RIGHT -> 90f
+            SlotIcon.DPAD_DOWN, SlotIcon.LEFT_STICK_DOWN, SlotIcon.RIGHT_STICK_DOWN -> 180f
+            SlotIcon.DPAD_LEFT, SlotIcon.LEFT_STICK_LEFT, SlotIcon.RIGHT_STICK_LEFT -> 270f
             else -> null
         }
     if (turn == null) {
-        Text(tile.badge, color = colour, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(badge, color = colour, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         return
     }
-    Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(9.dp)) {
-            rotate(turn) {
-                val tri =
-                    Path().apply {
-                        moveTo(size.width / 2f, 0f)
-                        lineTo(size.width, size.height * 0.8f)
-                        lineTo(0f, size.height * 0.8f)
-                        close()
-                    }
-                drawPath(tri, colour)
-            }
+    val stick =
+        when (icon.role) {
+            GamepadRole.LEFTX, GamepadRole.LEFTY -> "L"
+            GamepadRole.RIGHTX, GamepadRole.RIGHTY -> "R"
+            else -> null
         }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (stick != null) {
+            Text(stick, color = colour, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+        Arrow(turn, colour)
     }
 }
 

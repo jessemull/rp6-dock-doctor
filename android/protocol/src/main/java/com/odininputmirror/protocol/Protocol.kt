@@ -8,4 +8,4 @@ package com.odininputmirror.protocol
  *
  * Version 1 is every daemon that predates the handshake (it reports no version at all).
  */
-const val PROTOCOL_VERSION = 2
+const val PROTOCOL_VERSION = 4

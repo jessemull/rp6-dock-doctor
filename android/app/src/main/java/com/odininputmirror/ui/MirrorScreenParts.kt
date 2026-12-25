@@ -290,6 +290,11 @@ internal fun RowAction(
     selected: Boolean? = null,
     // Shorter and one fixed width, for dense lists where buttons swap labels.
     compact: Boolean = false,
+    // The one to choose: filled with the accent.
+    filled: Boolean = false,
+    // Drawn either side of the label, centred on it, in the label's colour.
+    leading: (@Composable (Color) -> Unit)? = null,
+    trailing: (@Composable (Color) -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -327,26 +332,31 @@ internal fun RowAction(
                 .then(if (compact) Modifier.width(64.dp) else Modifier.widthIn(min = 72.dp))
                 .height(30.dp)
                 .clip(shape)
-                .background(if (focused) MaterialTheme.dockColors.focusBg else bg)
-                .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
+                .background(
+                    when {
+                        filled && canClick -> MaterialTheme.colorScheme.primary
+                        focused -> MaterialTheme.dockColors.focusBg
+                        else -> bg
+                    },
+                ).border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
                 .then(action)
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        // Keep label in composition (invisible) so width stays stable while the spinner shows.
-        Text(
-            label,
-            color =
-                when {
-                    loading -> Color.Transparent
-                    !enabled -> MaterialTheme.dockColors.textMuted
-                    danger -> MaterialTheme.dockColors.dangerLabel
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            style = CenteredLabel,
-        )
+        val labelColour =
+            when {
+                loading -> Color.Transparent
+                !enabled -> MaterialTheme.dockColors.textMuted
+                danger -> MaterialTheme.dockColors.dangerLabel
+                filled -> MaterialTheme.colorScheme.onPrimary
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            leading?.invoke(labelColour)
+            // Keep label in composition (invisible) so width stays stable while the spinner shows.
+            Text(label, color = labelColour, fontSize = 13.sp, fontWeight = FontWeight.Medium, style = CenteredLabel)
+            trailing?.invoke(labelColour)
+        }
         if (loading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
@@ -358,7 +368,7 @@ internal fun RowAction(
 }
 
 // The inherited body line height is taller than a compact button's content area and pushes the label low.
-private val CenteredLabel =
+internal val CenteredLabel =
     TextStyle(
         fontFamily = Inter,
         lineHeight = 16.sp,

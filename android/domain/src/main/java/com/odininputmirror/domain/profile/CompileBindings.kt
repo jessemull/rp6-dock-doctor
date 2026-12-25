@@ -21,6 +21,10 @@ fun compileBindings(
 ): ControllerMapping {
     val bindings = mutableListOf<Binding>()
     for ((role, source) in sources) {
+        if (role.isStick && source.kind == ControlKind.AXIS && remaps.halves.keys.any { it.role == role }) {
+            bindings += halfBindings(role, source, slots, remaps)
+            continue
+        }
         val wanted = remaps.map[role] ?: RoleTarget(role)
         // A remap onto a role this target lacks lands nowhere; the role keeps its own place instead.
         val targets = landing(source, wanted, slots).ifEmpty { landing(source, RoleTarget(role), slots) }
@@ -41,7 +45,11 @@ fun identitySources(slots: List<MappingSlot>): Map<GamepadRole, ControlRef> {
     return sources
 }
 
-private fun landing(source: ControlRef, wanted: RoleTarget, slots: List<MappingSlot>): List<Binding> {
+private fun landing(
+    source: ControlRef,
+    wanted: RoleTarget,
+    slots: List<MappingSlot>,
+): List<Binding> {
     val candidates = slots.filter { it.role == wanted.role }
     if (candidates.isEmpty()) return emptyList()
     if (!wanted.role.isStick) {
@@ -61,6 +69,23 @@ private fun landing(source: ControlRef, wanted: RoleTarget, slots: List<MappingS
     val positive = candidates.firstOrNull { it.roleDirection > 0 } ?: return emptyList()
     return listOf(Binding(source, positive.target))
 }
+
+/**
+ * A stick axis with a direction remapped, one binding per half. Both halves are bound, even a half
+ * left as itself: once any binding names an axis the daemon stops forwarding it untouched, so a half
+ * left out would go dead.
+ */
+private fun halfBindings(
+    role: GamepadRole,
+    source: ControlRef,
+    slots: List<MappingSlot>,
+    remaps: Remaps,
+): List<Binding> =
+    listOf(-1, 1).flatMap { direction ->
+        val own = RoleTarget(role, direction)
+        val half = ControlRef.half(source.code, source.direction * direction)
+        landing(half, remaps.targetOf(own), slots).ifEmpty { landing(half, own, slots) }
+    }
 
 // A whole axis landing on a single slot drives it with the half its orientation points to.
 private fun asHalf(source: ControlRef): ControlRef =

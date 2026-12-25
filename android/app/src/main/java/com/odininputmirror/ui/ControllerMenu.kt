@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,6 +85,7 @@ private object BelowOrAbove : PopupPositionProvider {
 internal fun ControllerMenu(
     width: Dp,
     onDismiss: () -> Unit,
+    maxWidth: Dp = width * 2,
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(6.dp)
@@ -94,7 +98,7 @@ internal fun ControllerMenu(
             modifier =
                 Modifier
                     .width(IntrinsicSize.Max)
-                    .widthIn(min = width, max = width * 2)
+                    .widthIn(min = width, max = maxWidth)
                     .clip(shape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .border(1.dp, MaterialTheme.colorScheme.outline, shape)
@@ -107,14 +111,17 @@ internal fun ControllerMenu(
 @Composable
 internal fun ControllerMenuItem(
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     focusFirst: Boolean = false,
+    onFocus: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val requester = remember { FocusRequester() }
     val shape = RoundedCornerShape(4.dp)
+    if (onFocus != null) LaunchedEffect(focused) { if (focused) onFocus() }
     if (focusFirst && enabled) {
         // The popup window takes focus a few frames after it opens; keep asking until it sticks.
         LaunchedEffect(Unit) {
@@ -127,9 +134,9 @@ internal fun ControllerMenuItem(
     }
     Box(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
-                .height(32.dp)
+                .heightIn(min = 32.dp)
                 .focusRequester(requester)
                 .clip(shape)
                 .background(if (focused) MaterialTheme.dockColors.focusBg else Color.Transparent)
@@ -148,6 +155,8 @@ internal fun ControllerMenuLabel(
     selected: Boolean,
     // Null for an option that is not a controller, such as Automatic.
     presence: Presence?,
+    // A second, muted line under the name; wraps rather than truncating.
+    note: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -155,21 +164,30 @@ internal fun ControllerMenuLabel(
         modifier = Modifier.fillMaxWidth(),
     ) {
         if (presence != null) PresenceIndicator(away = presence == Presence.Away)
-        Text(
-            name,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            lineHeight = 16.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f).padding(vertical = if (note != null) 6.dp else 0.dp)) {
+            Text(
+                name,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (note != null) {
+                Text(
+                    note,
+                    color = MaterialTheme.dockColors.textMuted,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+        }
         if (selected) {
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
-                tint = MaterialTheme.dockColors.highlight,
+                tint = MaterialTheme.dockColors.custom,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -190,6 +208,8 @@ internal fun SelectBox(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     presence: Presence? = null,
+    // What the select chooses, as a darker section at its start, inside the same outline.
+    prefix: String? = null,
 ) {
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(6.dp)
@@ -205,9 +225,29 @@ internal fun SelectBox(
                     color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
                     shape = shape,
                 ).clickable(indication = null, interactionSource = interaction, onClick = onClick)
-                .padding(horizontal = 12.dp),
+                // The arrow's glyph sits ~6dp inside its box, so 6dp here reads as the 12dp at the start.
+                .padding(start = if (prefix != null) 0.dp else 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (prefix != null) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .background(MaterialTheme.dockColors.borderStrong)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    prefix,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    style = CenteredLabel,
+                )
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
+            Spacer(Modifier.width(12.dp))
+        }
         if (presence != null) {
             PresenceIndicator(away = presence == Presence.Away, modifier = Modifier.padding(end = 8.dp))
         }

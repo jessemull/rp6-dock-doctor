@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
+import com.odininputmirror.domain.profile.Remaps
+import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,7 +16,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Golden images of the controller setup screen in each of its modes, at the handheld's size. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w960dp-h540dp-land-xhdpi")
+@Config(sdk = [35], qualifiers = RETROID_POCKET_6)
 class SetupScreenshotTest {
     @Test
     fun browse() =
@@ -23,7 +25,19 @@ class SetupScreenshotTest {
                 SetupFixtures.test(lit = setOf(SlotIcon.DPAD_LEFT, SlotIcon.B)),
                 WizardUiState(),
                 SetupFixtures.remap(),
-                "Using the community profile",
+                null,
+                SetupFixtures.actions,
+            )
+        }
+
+    @Test
+    fun loading() =
+        capture("setup_loading") {
+            ControllerSetupScreen(
+                SetupFixtures.test().copy(slots = emptyList()),
+                WizardUiState(),
+                SetupFixtures.remap(),
+                null,
                 SetupFixtures.actions,
             )
         }
@@ -35,7 +49,7 @@ class SetupScreenshotTest {
                 SetupFixtures.test(lit = setOf(SlotIcon.DPAD_UP, SlotIcon.LEFT_STICK_RIGHT)),
                 WizardUiState(),
                 SetupFixtures.remap(),
-                "Using the community profile",
+                null,
                 SetupFixtures.actions,
                 layout = PadLayout.SYMMETRIC,
             )
@@ -66,12 +80,45 @@ class SetupScreenshotTest {
         }
 
     @Test
+    fun mapAllUndocked() =
+        capture("setup_map_all_undocked") {
+            ControllerSetupScreen(
+                SetupFixtures.test(),
+                SetupFixtures.mapping(index = 1),
+                SetupFixtures.remap(),
+                null,
+                SetupFixtures.actions,
+                undocked = true,
+            )
+        }
+
+    @Test
     fun mapAllStick() =
         capture("setup_map_all_stick") {
             ControllerSetupScreen(
                 SetupFixtures.test(),
                 SetupFixtures.mapping(index = SetupFixtures.steps.indexOfFirst { it.role == GamepadRole.LEFTX }),
                 SetupFixtures.remap(),
+                null,
+                SetupFixtures.actions,
+            )
+        }
+
+    @Test
+    fun browseLongTopRow() =
+        capture("setup_browse_long_top") {
+            ControllerSetupScreen(
+                SetupFixtures.test(),
+                WizardUiState(),
+                SetupFixtures.remap(
+                    remaps =
+                        Remaps(
+                            mapOf(
+                                GamepadRole.BACK to RoleTarget(GamepadRole.RIGHTSTICK),
+                                GamepadRole.START to RoleTarget(GamepadRole.LEFTSTICK),
+                            ),
+                        ),
+                ),
                 null,
                 SetupFixtures.actions,
             )

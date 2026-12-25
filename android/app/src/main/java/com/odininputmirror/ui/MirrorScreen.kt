@@ -34,9 +34,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
-import com.odininputmirror.domain.profile.describeProfileSource
 import com.odininputmirror.ui.profile.ControllerSetupActions
 import com.odininputmirror.ui.profile.ControllerSetupScreen
+import com.odininputmirror.ui.profile.MappingActions
+import com.odininputmirror.ui.profile.SessionActions
 import kotlinx.coroutines.delay
 
 /** RP6 Dock Doctor shell: left rail + right pane. */
@@ -122,39 +123,56 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         return
     }
 
-    if (testState.open) {
+    // Up from the moment it is asked for: until the controller is read it says so, so a press never
+    // looks like it did nothing.
+    if (testState.open || state.setupShown) {
         LaunchedEffect(wizardState.saved) {
             if (wizardState.saved) viewModel.mappingSaved()
         }
+        val bridge = LocalGamepadBridge.current
+        LaunchedEffect(viewModel, bridge) { viewModel.rawNav.presses.collect { bridge.navigate?.invoke(it) } }
         ControllerSetupScreen(
-            test = testState,
+            test = if (testState.open) testState else testState.copy(controllerName = state.setupName),
             wizard = wizardState,
             remap = remapState,
             layout = padLayout,
-            profileStatus =
-                listOfNotNull(
-                    (if (state.setupPlayer > 1) state.setupProfileSource else state.profileSource)
-                        ?.let(::describeProfileSource),
-                    if (state.setupPlayer == 1 && state.migrationLost > 0) {
-                        stringResource(R.string.mirror_part_of_your_old_mapping_was_lost)
-                    } else {
-                        null
-                    },
-                ).joinToString("\n").ifEmpty { null },
+            undocked = state.setupUndocked,
+            warning =
+                if (state.setupPlayer == 1 && state.migrationLost > 0) {
+                    stringResource(R.string.mirror_part_of_your_old_mapping_was_lost)
+                } else {
+                    null
+                },
             actions =
                 remember(viewModel) {
                     ControllerSetupActions(
                         onMapAll = { viewModel.mapControls() },
-                        onCancelMapping = { viewModel.cancelMapping() },
+                        onCancelMapping = { viewModel.mappingWizard.cancel() },
                         onPickRow = { viewModel.remapEditor.startPicking(it) },
                         onPick = { viewModel.remapEditor.pick(it) },
                         onCancelPick = { viewModel.remapEditor.cancelPicking() },
                         onClearRemap = { viewModel.remapEditor.clear(it) },
+                        onPickPart = { viewModel.remapEditor.startPicking(it) },
                         onPreset = { viewModel.remapEditor.applyPreset(it) },
                         onResetToDefault = { viewModel.resetToDefault() },
                         onClose = { viewModel.closeControllerSetup() },
-                        onMapOne = { viewModel.mapControls(it) },
-                        onLayout = { viewModel.padLayout.set(it) },
+                        session =
+                            SessionActions(
+                                onLayout = { viewModel.padLayout.set(it) },
+                                onTesting = { viewModel.setTesting(it) },
+                                onNavigable = { viewModel.navigation.navigable(it) },
+                            ),
+                        mapping =
+                            MappingActions(
+                                onPause = { viewModel.mappingWizard.pause() },
+                                onResume = { viewModel.mappingWizard.resume() },
+                                onSkip = { viewModel.mappingWizard.skip() },
+                                onBack = { viewModel.mappingWizard.back() },
+                                onRedo = { viewModel.mappingWizard.redo(it) },
+                                onDone = { viewModel.mappingWizard.done() },
+                                onKeepGoing = { viewModel.mappingWizard.keepGoing() },
+                                onSave = { viewModel.mappingWizard.finishLeavingRest() },
+                            ),
                     )
                 },
         )

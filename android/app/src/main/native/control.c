@@ -32,6 +32,9 @@ enum control_command parse_control_line(const char *line, char *payload, size_t 
     if (strncmp(line, "capture stick", 13) == 0) {
         return CONTROL_CAPTURE_STICK;
     }
+    if (strncmp(line, "capture press", 13) == 0) {
+        return CONTROL_CAPTURE_PRESS;
+    }
     if (strncmp(line, "capture off", 11) == 0) {
         return CONTROL_CAPTURE_OFF;
     }

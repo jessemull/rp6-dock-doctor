@@ -7,20 +7,58 @@ package com.odininputmirror.domain.model
  * button was asked for, and half of a stick when a stick was. Asking, rather than guessing from what
  * arrives, is what lets a d-pad fill a stick slot and an analog trigger fill a button slot.
  */
-enum class CaptureKind { BUTTON, STICK }
+enum class CaptureKind {
+    BUTTON,
+    STICK,
+
+    /** Every control going down and coming back up: the app decides what counts. */
+    PRESS,
+}
 
 /** One control the user pressed, as the daemon saw it on the grabbed controller. */
 sealed interface CaptureResult {
-    data class Button(val code: Int) : CaptureResult
+    data class Button(
+        val code: Int,
+    ) : CaptureResult
 
     /** A control the user's pad reports as an axis where a button was asked for (a trigger). */
-    data class AxisButton(val code: Int, val sign: Int) : CaptureResult
+    data class AxisButton(
+        val code: Int,
+        val sign: Int,
+    ) : CaptureResult
 
     /** Both axes of a stick, captured from one gesture: the user rolls it and two axes move. */
-    data class Stick(val axisX: Int, val axisY: Int, val signX: Int, val signY: Int) : CaptureResult
+    data class Stick(
+        val axisX: Int,
+        val axisY: Int,
+        val signX: Int,
+        val signY: Int,
+    ) : CaptureResult
+
+    /**
+     * Press capture: a control going [down] or coming back up. A key has sign 0; an axis is [axis]
+     * with the way it was pushed past the threshold.
+     */
+    data class Press(
+        val axis: Boolean,
+        val code: Int,
+        val sign: Int,
+        val down: Boolean,
+    ) : CaptureResult
 
     /** Monitor mode: one event the daemon wrote to the TARGET, after mapping. */
-    data class Forwarded(val type: Int, val code: Int, val value: Int) : CaptureResult
+    data class Forwarded(
+        val type: Int,
+        val code: Int,
+        val value: Int,
+    ) : CaptureResult
+
+    /** Monitor mode: one event as read from the controller, before mapping. */
+    data class Raw(
+        val type: Int,
+        val code: Int,
+        val value: Int,
+    ) : CaptureResult
 }
 
 /**

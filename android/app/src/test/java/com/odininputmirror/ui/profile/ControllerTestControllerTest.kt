@@ -23,6 +23,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -158,6 +160,45 @@ class ControllerTestControllerTest {
             )
         }
 
+    @Test
+    fun aProbeOnOpenSaysWhetherTheMirrorForwardsWithoutLeavingTheMonitorOn() =
+        runControllerTest {
+            val process = FakeProcess().apply { monitorAccepted = false }
+            val controller = controller(process)
+            controller.open("Pad", probe = true)
+            awaitUntil("slots never loaded") { controller.state.value.open }
+            assertEquals(MappingBlocker.TestNeedsForwarding, controller.state.value.blocker)
+
+            val live = FakeProcess()
+            val second = controller(live)
+            second.open("Pad", probe = true)
+            awaitUntil("slots never loaded") { second.state.value.open }
+            assertEquals(null, second.state.value.blocker)
+            assertEquals(listOf("beginMonitor", "endMonitor"), live.calls.toList())
+        }
+
+    @Test
+    fun holdingSelectAndStartAsksToStopTestingButEitherAloneDoesNot() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = controller(process)
+            controller.open("Pad")
+            awaitUntil("slots never loaded") {
+                controller.state.value.slots
+                    .isNotEmpty()
+            }
+            controller.resume()
+            awaitUntil("the monitor never started") { "beginMonitor" in process.calls }
+            process.push(CaptureResult.Forwarded(EV_KEY, 0x13b, 1))
+            awaitUntil("Start never lit") { SlotIcon.MENU in controller.state.value.lit }
+            scheduler.advanceTimeBy(2_000)
+            scheduler.runCurrent()
+            assertFalse(controller.state.value.exitRequested)
+
+            process.push(CaptureResult.Forwarded(EV_KEY, 0x13a, 1))
+            awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
+        }
+
     /** Cancel the monitor before runTest drains the scheduler, or the poll loop never goes idle. */
     private fun runControllerTest(block: suspend kotlinx.coroutines.test.TestScope.() -> Unit) =
         runTest(dispatcher) {
@@ -178,6 +219,7 @@ class ControllerTestControllerTest {
         scope,
         ioDispatcher = dispatcher,
         mainDispatcher = dispatcher,
+        nowMs = { scheduler.currentTime },
     )
 
     private fun awaitUntil(

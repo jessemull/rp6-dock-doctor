@@ -258,8 +258,9 @@ internal class RootMirrorProcessRepository(
     ): Boolean =
         send(
             when {
-                player > 1 -> ControlCommand.SlotCapture(player, if (kind == CaptureKind.BUTTON) "button" else "stick")
+                player > 1 -> ControlCommand.SlotCapture(player, kind.name.lowercase())
                 kind == CaptureKind.BUTTON -> ControlCommand.CaptureButton
+                kind == CaptureKind.PRESS -> ControlCommand.CapturePress
                 else -> ControlCommand.CaptureStick
             },
         )
@@ -385,6 +386,8 @@ internal class RootMirrorProcessRepository(
 
 // One line of the daemon's capture log. Unknown verbs are ignored rather than treated as an error,
 // so an older app talking to a newer daemon skips what it doesn't understand instead of failing.
+private val PRESS_VERBS = setOf("down", "up")
+
 internal fun parseCaptureLine(line: String): CaptureResult? {
     val parts = line.trim().split(' ').filter { it.isNotBlank() }
     return when {
@@ -409,6 +412,26 @@ internal fun parseCaptureLine(line: String): CaptureResult? {
         parts.size == 4 && parts[0] == "out" -> {
             val values = parts.drop(1).map { it.toIntOrNull() }
             if (values.any { it == null }) null else CaptureResult.Forwarded(values[0]!!, values[1]!!, values[2]!!)
+        }
+
+        parts.size == 3 && parts[0] in PRESS_VERBS && parts[1] == "button" ->
+            parts[2].toIntOrNull()?.let { CaptureResult.Press(axis = false, it, 0, down = parts[0] == "down") }
+
+        parts.size == 4 && parts[0] in PRESS_VERBS && parts[1] == "axis" -> {
+            val code = parts[2].toIntOrNull()
+            val sign = parts[3].toIntOrNull()
+            if (code != null &&
+                sign != null
+            ) {
+                CaptureResult.Press(axis = true, code, sign, down = parts[0] == "down")
+            } else {
+                null
+            }
+        }
+
+        parts.size == 4 && parts[0] == "in" -> {
+            val values = parts.drop(1).map { it.toIntOrNull() }
+            if (values.any { it == null }) null else CaptureResult.Raw(values[0]!!, values[1]!!, values[2]!!)
         }
 
         else -> null
