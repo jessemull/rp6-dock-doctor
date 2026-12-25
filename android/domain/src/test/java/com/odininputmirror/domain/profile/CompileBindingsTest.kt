@@ -1,11 +1,12 @@
 package com.odininputmirror.domain.profile
 
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.model.Binding
+import com.odininputmirror.domain.model.ControlKind
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.model.mappingSlots
-import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,9 +65,40 @@ class CompileBindingsTest {
     }
 
     @Test
+    fun stickDirectionOntoButtonKeepsTheOtherHalfBound() {
+        // Left stick up acts as A (0x130); down must still be bound to itself or the daemon would drop it.
+        val remaps = Remaps(halves = mapOf(RoleTarget(GamepadRole.LEFTY, -1) to RoleTarget(GamepadRole.A)))
+        val mapping = compileBindings(identitySources(slots), slots, remaps)
+        val fromLeftY = mapping.bindings.filter { it.source.code == 0x01 && it.source.kind == ControlKind.HALF_AXIS }
+        assertEquals(
+            setOf(
+                Binding(ControlRef.half(0x01, -1), ControlRef.button(0x130)),
+                Binding(ControlRef.half(0x01, 1), ControlRef.half(0x01, 1)),
+            ),
+            fromLeftY.toSet(),
+        )
+    }
+
+    @Test
+    fun stickDirectionOntoOtherStickDirection() {
+        val remaps = Remaps(halves = mapOf(RoleTarget(GamepadRole.LEFTX, 1) to RoleTarget(GamepadRole.LEFTX, -1)))
+        val mapping = compileBindings(identitySources(slots), slots, remaps)
+        assertEquals(
+            setOf(
+                Binding(ControlRef.half(0x00, 1), ControlRef.half(0x00, -1)),
+                Binding(ControlRef.half(0x00, -1), ControlRef.half(0x00, -1)),
+            ),
+            mapping.bindings.toSet(),
+        )
+    }
+
+    @Test
     fun remapToMissingRoleIsSkipped() {
         // A target without any right stick: a remap onto RIGHTX has nowhere to land, so A stays A.
-        val noRightStick = odinFallbackTraits().let { TargetTraits(it.keys, it.axes - setOf(0x02, 0x05), it.keyLabels, it.axisLabels) }
+        val noRightStick =
+            odinFallbackTraits().let {
+                TargetTraits(it.keys, it.axes - setOf(0x02, 0x05), it.keyLabels, it.axisLabels)
+            }
         val small = mappingSlots(noRightStick)
         val remaps = Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.RIGHTX, 1)))
         val mapping = compileBindings(mapOf(GamepadRole.A to ControlRef.button(0x131)), small, remaps)

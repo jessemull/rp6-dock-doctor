@@ -28,6 +28,7 @@ internal data class ProfileRecord(
  * v1
  * user	a:b1,b:b0	130,131	0,1,10,11
  * remap	a	b	0
+ * half	lefty	-1	a	0
  * lost	2
  * ```
  *
@@ -37,42 +38,63 @@ internal data class ProfileRecord(
 internal object ProfileCodec {
     private const val HEADER = "v1"
 
-    fun encode(record: ProfileRecord): String = buildList {
-        add(HEADER)
-        record.users.forEach { user ->
-            add(listOf("user", user.mapping.format(), hex(user.fingerprint.keys), hex(user.fingerprint.axes)).joinToString("\t"))
-        }
-        record.remaps.map.forEach { (role, to) ->
-            add(listOf("remap", role.sdlName, to.role.sdlName, to.direction.toString()).joinToString("\t"))
-        }
-        if (record.lost > 0) add("lost\t${record.lost}")
-    }.joinToString("\n")
+    fun encode(record: ProfileRecord): String =
+        buildList {
+            add(HEADER)
+            record.users.forEach { user ->
+                add(line("user", user.mapping.format(), hex(user.fingerprint.keys), hex(user.fingerprint.axes)))
+            }
+            record.remaps.map.forEach { (role, to) ->
+                add(line("remap", role.sdlName, to.role.sdlName, to.direction.toString()))
+            }
+            record.remaps.halves.forEach { (from, to) ->
+                add(line("half", from.role.sdlName, "${from.direction}", to.role.sdlName, "${to.direction}"))
+            }
+            if (record.lost > 0) add("lost\t${record.lost}")
+        }.joinToString("\n")
 
     fun decode(text: String?): ProfileRecord {
         val lines = text?.lines() ?: return ProfileRecord()
         if (lines.firstOrNull() != HEADER) return ProfileRecord()
         val users = mutableListOf<UserProfile>()
         val remaps = mutableMapOf<GamepadRole, RoleTarget>()
+        val halves = mutableMapOf<RoleTarget, RoleTarget>()
         var lost = 0
         for (line in lines.drop(1)) {
             val parts = line.split('\t')
             when (parts.firstOrNull()) {
-                "user" -> if (parts.size == 4) {
-                    val keys = codes(parts[2]) ?: continue
-                    val axes = codes(parts[3]) ?: continue
-                    users += UserProfile(SdlMapping.parseFields(parts[1].split(',')), Layout(keys, axes))
-                }
-                "remap" -> if (parts.size == 4) {
-                    val from = GamepadRole.fromSdl(parts[1]) ?: continue
-                    val to = GamepadRole.fromSdl(parts[2]) ?: continue
-                    val direction = parts[3].toIntOrNull()?.coerceIn(-1, 1) ?: continue
-                    remaps[from] = RoleTarget(to, direction)
-                }
+                "user" ->
+                    if (parts.size == 4) {
+                        val keys = codes(parts[2]) ?: continue
+                        val axes = codes(parts[3]) ?: continue
+                        users += UserProfile(SdlMapping.parseFields(parts[1].split(',')), Layout(keys, axes))
+                    }
+                "remap" ->
+                    if (parts.size == 4) {
+                        val from = GamepadRole.fromSdl(parts[1]) ?: continue
+                        val to = GamepadRole.fromSdl(parts[2]) ?: continue
+                        val direction = parts[3].toIntOrNull()?.coerceIn(-1, 1) ?: continue
+                        remaps[from] = RoleTarget(to, direction)
+                    }
+                "half" -> half(parts)?.let { (from, to) -> halves[from] = to }
                 "lost" -> if (parts.size == 2) lost = parts[1].toIntOrNull()?.coerceAtLeast(0) ?: 0
             }
         }
-        return ProfileRecord(users, Remaps(remaps), lost)
+        return ProfileRecord(users, Remaps(remaps, halves), lost)
     }
+
+    // One direction of a stick and what it acts as; null for anything unreadable.
+    private fun half(parts: List<String>): Pair<RoleTarget, RoleTarget>? {
+        if (parts.size != 5) return null
+        val from = GamepadRole.fromSdl(parts[1])?.takeIf { it.isStick }
+        val fromDirection = parts[2].toIntOrNull()?.takeIf { it == 1 || it == -1 }
+        val to = GamepadRole.fromSdl(parts[3])
+        val direction = parts[4].toIntOrNull()?.coerceIn(-1, 1)
+        if (from == null || fromDirection == null || to == null || direction == null) return null
+        return RoleTarget(from, fromDirection) to RoleTarget(to, direction)
+    }
+
+    private fun line(vararg fields: String) = fields.joinToString("\t")
 
     private fun hex(codes: Set<Int>) = codes.sorted().joinToString(",") { it.toString(16) }
 

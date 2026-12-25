@@ -19,6 +19,9 @@ sealed class ControlCommand(
     /** Stop forwarding and report the next two axes moved. */
     data object CaptureStick : ControlCommand("capture stick")
 
+    /** Stop forwarding and report every control going down and coming back up. */
+    data object CapturePress : ControlCommand("capture press")
+
     /** End the capture step and resume forwarding. */
     data object CaptureOff : ControlCommand("capture off")
 

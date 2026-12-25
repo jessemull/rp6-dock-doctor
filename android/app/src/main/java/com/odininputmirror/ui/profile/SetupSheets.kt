@@ -1,0 +1,409 @@
+package com.odininputmirror.ui.profile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.odininputmirror.R
+import com.odininputmirror.domain.model.GamepadRole
+import com.odininputmirror.domain.model.SlotIcon
+import com.odininputmirror.domain.profile.Remaps
+import com.odininputmirror.domain.profile.RoleTarget
+import com.odininputmirror.ui.ControllerMenu
+import com.odininputmirror.ui.ControllerMenuItem
+import com.odininputmirror.ui.ControllerMenuLabel
+import com.odininputmirror.ui.RowAction
+import com.odininputmirror.ui.SelectBox
+import com.odininputmirror.ui.theme.dockColors
+
+private const val GRID_COLUMNS = 4
+
+internal const val DONE_CHOICE_TAG = "change:done"
+
+internal fun choiceTag(target: RoleTarget): String = "change:${target.role.name}:${target.direction}"
+
+internal const val PRESET_FIELD_TAG = "preset:field"
+
+internal fun presetTag(index: Int): String = "$PRESET_FIELD_TAG:$index"
+
+internal const val LAYOUT_FIELD_TAG = "layout:field"
+
+/** The change sheet's rows, one kind of control to each, in the order they are listed. */
+private val CHOICE_ROWS =
+    listOf(
+        listOf(GamepadRole.A, GamepadRole.B, GamepadRole.X, GamepadRole.Y).map(::RoleTarget),
+        listOf(GamepadRole.LEFTSHOULDER, GamepadRole.RIGHTSHOULDER, GamepadRole.LEFTTRIGGER, GamepadRole.RIGHTTRIGGER)
+            .map(::RoleTarget),
+        listOf(GamepadRole.DPUP, GamepadRole.DPDOWN, GamepadRole.DPLEFT, GamepadRole.DPRIGHT).map(::RoleTarget),
+        stickWays(GamepadRole.LEFTX, GamepadRole.LEFTY),
+        stickWays(GamepadRole.RIGHTX, GamepadRole.RIGHTY),
+        listOf(GamepadRole.BACK, GamepadRole.START, GamepadRole.LEFTSTICK, GamepadRole.RIGHTSTICK).map(::RoleTarget),
+    )
+
+// Up, down, left, right; negative is up on a vertical axis and left on a horizontal one.
+private fun stickWays(
+    x: GamepadRole,
+    y: GamepadRole,
+) = listOf(RoleTarget(y, -1), RoleTarget(y, 1), RoleTarget(x, -1), RoleTarget(x, 1))
+
+/**
+ * What [from], a control or one direction of a stick, acts as: every choice at once, a row per kind of
+ * control, each named as its tile on the drawing is with its mark at the end, and the chosen one green
+ * and checked. A chooses, as often as wanted; Done saves the choice and Cancel or B leaves it as it
+ * was. Reset chooses the control's own cell, so Done puts it back to acting as itself.
+ */
+@Composable
+internal fun ChangeSheet(
+    from: RoleTarget,
+    remap: RemapUiState,
+    focus: FocusAnchor,
+    onPick: (RoleTarget) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var current by remember(from) { mutableStateOf(remap.remaps.targetOf(from)) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 740.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                .padding(18.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    choiceName(from),
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                RowAction(stringResource(R.string.controller_setup_hint_cancel), onCancel)
+                RowAction(stringResource(R.string.controller_setup_reset), { current = from })
+                RowAction(
+                    stringResource(R.string.controller_setup_done),
+                    { onPick(current) },
+                    Modifier.testTag(DONE_CHOICE_TAG),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            val anchored = remember(from) { if (current in remap.choices) current else remap.choices.firstOrNull() }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CHOICE_ROWS.forEach { row ->
+                    val line = row.filter { it in remap.choices }
+                    if (line.isEmpty()) return@forEach
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        line.forEach { choice ->
+                            SheetCell(
+                                text = choiceName(choice),
+                                mark = SlotIcon.entries.firstOrNull { RoleTarget(it.role, it.roleDirection) == choice },
+                                selected = choice == current,
+                                onClick = { current = choice },
+                                modifier =
+                                    (if (choice == anchored) Modifier.anchoredBy(focus) else Modifier)
+                                        .testTag(choiceTag(choice))
+                                        .weight(1f),
+                            )
+                        }
+                        repeat(GRID_COLUMNS - line.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetCell(
+    text: String,
+    mark: SlotIcon?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(6.dp)
+    Row(
+        modifier =
+            modifier
+                .height(32.dp)
+                .clip(shape)
+                .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    width = if (focused) 2.dp else 1.dp,
+                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
+                    shape = shape,
+                ).clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                .padding(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            modifier = Modifier.weight(1f),
+            color = if (selected) MaterialTheme.dockColors.custom else MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+        )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = MaterialTheme.dockColors.custom,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        if (mark != null) KeyMark(mark, badgeFor(mark), MaterialTheme.dockColors.textMuted)
+    }
+}
+
+/** A preset: what applying it does to the remaps. */
+internal class Preset(
+    val title: String,
+    val note: String,
+    val remaps: Remaps,
+    val kind: Kind,
+) {
+    enum class Kind { APPLY, FACTORY, KEEP }
+}
+
+/** Every preset, with [current] as Custom. */
+@Composable
+internal fun presets(current: Remaps): List<Preset> =
+    listOf(
+        Preset(
+            stringResource(R.string.controller_setup_preset_standard),
+            stringResource(R.string.controller_setup_preset_standard_note),
+            Remaps(),
+            Preset.Kind.APPLY,
+        ),
+        Preset(
+            stringResource(R.string.controller_setup_swap_a_b_x_y),
+            stringResource(R.string.controller_setup_swap_note),
+            Remaps.swapFaceButtons(),
+            Preset.Kind.APPLY,
+        ),
+        Preset(
+            stringResource(R.string.controller_setup_d_pad_as_stick),
+            stringResource(R.string.controller_setup_d_pad_as_stick_note),
+            Remaps.dpadAsLeftStick(),
+            Preset.Kind.APPLY,
+        ),
+        Preset(
+            stringResource(R.string.controller_setup_factory_default),
+            stringResource(R.string.controller_setup_factory_default_note),
+            Remaps(),
+            Preset.Kind.FACTORY,
+        ),
+        Preset(
+            stringResource(R.string.controller_setup_custom),
+            stringResource(R.string.controller_setup_custom_note),
+            current,
+            Preset.Kind.KEEP,
+        ),
+    )
+
+/** The preset [current] amounts to: one that applies exactly these remaps, or Custom. */
+internal fun List<Preset>.matching(current: Remaps): Preset =
+    firstOrNull { it.kind == Preset.Kind.APPLY && it.remaps == current } ?: last { it.kind == Preset.Kind.KEEP }
+
+/** What the preset select needs from the screen: opening and closing it, previewing and applying. */
+internal class PresetActions(
+    val onOpen: () -> Unit,
+    val onPreview: (Remaps) -> Unit,
+    val onApply: (Remaps) -> Unit,
+    val onFactoryDefault: () -> Unit,
+    val onClose: () -> Unit,
+)
+
+/** One choice in a [LabeledSelect]'s menu. */
+internal class SelectOption(
+    val title: String,
+    val note: String,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+    val onFocus: (() -> Unit)? = null,
+)
+
+/**
+ * A select with what it chooses written in a lighter section at its start: [value] closed, and while
+ * [open] a menu of [options] as wide as the whole select, the selected one checked.
+ */
+@Composable
+internal fun LabeledSelect(
+    label: String,
+    value: String,
+    options: List<SelectOption>,
+    open: Boolean,
+    focusable: Boolean,
+    width: Dp,
+    tag: String,
+    onOpen: () -> Unit,
+    onClose: () -> Unit,
+    requester: FocusRequester = remember { FocusRequester() },
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Box {
+        SelectBox(
+            label = value,
+            muted = false,
+            enabled = focusable,
+            interaction = interaction,
+            focusRequester = requester,
+            onClick = { if (focusable) onOpen() },
+            modifier =
+                Modifier
+                    .testTag(tag)
+                    .width(width)
+                    .focusProperties { canFocus = focusable },
+            prefix = label,
+        )
+        if (open) {
+            ControllerMenu(width = width, onDismiss = onClose, maxWidth = width) {
+                options.forEachIndexed { index, option ->
+                    ControllerMenuItem(
+                        onClick = option.onClick,
+                        modifier = Modifier.testTag("$tag:$index"),
+                        focusFirst = option.selected,
+                        onFocus = option.onFocus,
+                    ) {
+                        ControllerMenuLabel(option.title, option.selected, presence = null, note = option.note)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The preset in force, under the drawing. Focusing a preset in the menu previews it on the drawing
+ * without saving; A applies it, and B or a tap outside closes the menu. Custom is offered only while the
+ * remaps match no preset.
+ */
+@Composable
+internal fun PresetSelect(
+    current: Remaps,
+    open: Boolean,
+    focusable: Boolean,
+    requester: FocusRequester,
+    actions: PresetActions,
+) {
+    val all = presets(current)
+    val inForce = all.matching(current)
+    LabeledSelect(
+        label = stringResource(R.string.controller_setup_preset),
+        value = inForce.title,
+        options =
+            all.filter { it.kind != Preset.Kind.KEEP || it === inForce }.map { preset ->
+                SelectOption(
+                    title = preset.title,
+                    note = preset.note,
+                    selected = preset === inForce,
+                    onFocus = { actions.onPreview(preset.remaps) },
+                    onClick = {
+                        when (preset.kind) {
+                            Preset.Kind.APPLY -> actions.onApply(preset.remaps)
+                            Preset.Kind.KEEP -> actions.onClose()
+                            Preset.Kind.FACTORY -> actions.onFactoryDefault()
+                        }
+                    },
+                )
+            },
+        open = open,
+        focusable = focusable,
+        width = FIELD_WIDTH,
+        tag = PRESET_FIELD_TAG,
+        onOpen = actions.onOpen,
+        onClose = actions.onClose,
+        requester = requester,
+    )
+}
+
+/** The drawing's layout, in the header: A opens the layouts and A on one switches to it. */
+@Composable
+internal fun LayoutSelect(
+    layout: PadLayout,
+    focusable: Boolean,
+    onLayout: (PadLayout) -> Unit,
+    requester: FocusRequester = remember { FocusRequester() },
+) {
+    var open by remember { mutableStateOf(false) }
+    val options =
+        listOf(
+            PadLayout.OFFSET to
+                (R.string.controller_setup_layout_offset to R.string.controller_setup_layout_offset_note),
+            PadLayout.SYMMETRIC to
+                (R.string.controller_setup_layout_side_by_side to R.string.controller_setup_layout_side_by_side_note),
+        ).map { (each, text) ->
+            SelectOption(
+                title = stringResource(text.first),
+                note = stringResource(text.second),
+                selected = each == layout,
+                onClick = {
+                    open = false
+                    onLayout(each)
+                },
+            )
+        }
+    LabeledSelect(
+        label = stringResource(R.string.controller_setup_layout),
+        value = options.first { it.selected }.title,
+        options = options,
+        open = open,
+        focusable = focusable,
+        width = FIELD_WIDTH,
+        tag = LAYOUT_FIELD_TAG,
+        onOpen = { open = true },
+        onClose = { open = false },
+        requester = requester,
+    )
+}
+
+// Both selects alike and compact; a longer value ends in an ellipsis rather than widening the select.
+private val FIELD_WIDTH = 200.dp

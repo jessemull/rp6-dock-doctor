@@ -58,24 +58,24 @@ class MappingWizardControllerTest {
 
     @Test
     fun pressAdvances() =
-        runTest(dispatcher) {
+        runWizardTest {
             val process = FakeProcess()
             val controller = controllerWith(process = process)
             controller.openAndAwait()
-            process.deliver(CaptureResult.Button(0x131))
+            process.tap(0x131)
             awaitUntil("the press never advanced the wizard") { controller.state.value.wizard.index == 1 }
             assertEquals(SdlSource.Button(1), controller.state.value.wizard.captured[GamepadRole.A])
         }
 
     @Test
     fun finishSavesWithReadFingerprintAndBumps() =
-        runTest(dispatcher) {
+        runWizardTest {
             val process = FakeProcess()
             val profiles = FakeProfiles()
             val settings = FakeSettings()
             val controller = controllerWith(process = process, profiles = profiles, settings = settings)
             controller.openAndAwait()
-            process.deliver(CaptureResult.Button(0x131))
+            process.tap(0x131)
             awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
             controller.finishLeavingRest()
             awaitUntil("never saved") { profiles.saved != null }
@@ -86,7 +86,7 @@ class MappingWizardControllerTest {
 
     @Test
     fun finishWithoutPressesSavesNothing() =
-        runTest(dispatcher) {
+        runWizardTest {
             val profiles = FakeProfiles()
             val controller = controllerWith(profiles = profiles)
             controller.openAndAwait()
@@ -97,12 +97,12 @@ class MappingWizardControllerTest {
 
     @Test
     fun cancelWritesNothing() =
-        runTest(dispatcher) {
+        runWizardTest {
             val process = FakeProcess()
             val profiles = FakeProfiles()
             val controller = controllerWith(process = process, profiles = profiles)
             controller.openAndAwait()
-            process.deliver(CaptureResult.Button(0x131))
+            process.tap(0x131)
             awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
             controller.cancel()
             scheduler.advanceUntilIdle()
@@ -112,7 +112,7 @@ class MappingWizardControllerTest {
 
     @Test
     fun cancelAndWaitEndsCaptureAndCloses() =
-        runTest(dispatcher) {
+        runWizardTest {
             val process = FakeProcess()
             val controller = controllerWith(process = process)
             controller.openAndAwait()
@@ -124,162 +124,88 @@ class MappingWizardControllerTest {
         }
 
     @Test
-    fun closeAfterSaveResetsState() =
-        runTest(dispatcher) {
-            val process = FakeProcess()
-            val profiles = FakeProfiles()
-            val controller = controllerWith(process = process, profiles = profiles)
-            controller.open("Test pad", key, startFrom = null, only = GamepadRole.X)
-            awaitUntil("the wizard never opened") { controller.state.value.open }
-            process.deliver(CaptureResult.Button(0x134))
-            awaitUntil("one press never saved") { controller.state.value.saved }
-            controller.close()
-            assertFalse(controller.state.value.open)
-            assertEquals(null, controller.state.value.current)
-        }
-
-    @Test
-    fun mappingOneControlSavesAfterOnePress() =
-        runTest(dispatcher) {
-            val process = FakeProcess()
-            val profiles = FakeProfiles()
-            val controller = controllerWith(process = process, profiles = profiles)
-            controller.open("Test pad", key, startFrom = null, only = GamepadRole.X)
-            awaitUntil("the wizard never opened") { controller.state.value.open }
-            assertEquals(
-                GamepadRole.X,
-                controller.state.value.current
-                    ?.role,
-            )
-            process.deliver(CaptureResult.Button(0x134))
-            awaitUntil("one press never saved") { controller.state.value.saved }
-            assertEquals(
-                setOf(GamepadRole.X),
-                profiles.saved
-                    ?.mapping
-                    ?.entries
-                    ?.keys,
-            )
-        }
-
-    @Test
-    fun skippingTheOnlyControlLeavesWithoutSaving() =
-        runTest(dispatcher) {
-            val profiles = FakeProfiles()
-            val controller = controllerWith(profiles = profiles)
-            controller.open("Test pad", key, startFrom = null, only = GamepadRole.X)
-            awaitUntil("the wizard never opened") { controller.state.value.open }
-            controller.skip()
-            awaitUntil("skip did not leave") { !controller.state.value.open }
-            assertEquals(null, profiles.saved)
-        }
-
-    @Test
-    fun aStepWithNoPressIsSkippedSoTheControllerAloneCanGetThrough() =
-        runTest(dispatcher) {
-            val controller = controllerWith(stepTimeoutMs = 150L)
-            controller.openAndAwait()
-            // Step timeout uses wall clock; pump the poll loop until it fires.
-            awaitUntil("an idle step was never skipped") { controller.state.value.wizard.index >= 1 }
-        }
-
-    @Test
-    fun mappingOneControlWithNoPressLeavesWithoutSaving() =
-        runTest(dispatcher) {
-            val profiles = FakeProfiles()
-            val controller = controllerWith(profiles = profiles, stepTimeoutMs = 150L)
-            controller.open("Test pad", key, startFrom = null, only = GamepadRole.X)
-            awaitUntil("an idle single mapping never ended") { controller.state.value.saved }
-            assertEquals(null, profiles.saved)
-        }
-
-    @Test
     fun onAPadTheConsoleTranslatesPressesBecomeRemaps() =
-        runTest(dispatcher) {
+        runWizardTest {
             val process = FakeProcess()
             val profiles = FakeProfiles()
             val controller = controllerWith(process = process, profiles = profiles)
-            controller.open("Test pad", key, startFrom = null, only = GamepadRole.A, asRemaps = true)
+            controller.open("Test pad", key, startFrom = null, asRemaps = true)
             awaitUntil("the wizard never opened") { controller.state.value.open }
             // B's code, pressed when asked for A: B should act as A.
-            process.deliver(CaptureResult.Button(0x131))
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            controller.finishLeavingRest()
             awaitUntil("never saved") { controller.state.value.saved }
             assertEquals(null, profiles.saved)
             assertEquals(RoleTarget(GamepadRole.A), profiles.remapsSaved?.targetOf(GamepadRole.B))
         }
 
     @Test
-    fun theTailOfAnAcceptedPressDoesNotFillTheNextStep() =
-        runTest(dispatcher) {
-            // A trigger reports its axis first and its digital button at the end of its travel: the
-            // second event must not answer the step after the one the first answered.
+    fun aStepIsAnsweredOnlyOnceEverythingIsLetGo() =
+        runWizardTest {
             val process = FakeProcess()
             val controller = controllerWith(process = process)
             controller.openAndAwait()
-            process.deliver(CaptureResult.Button(0x131))
-            awaitUntil("the press never advanced the wizard") { controller.state.value.wizard.index == 1 }
-            // Still settling: a tail press during SETTLE_MS must be ignored.
-            scheduler.advanceTimeBy(100)
+            awaitUntil("never listened") { process.isCapturing }
+            process.deliver(press(0x131, down = true))
+            scheduler.advanceTimeBy(500)
             scheduler.runCurrent()
-            process.deliver(CaptureResult.Button(0x130))
-            scheduler.advanceTimeBy(1_500)
-            scheduler.runCurrent()
-            assertEquals(1, controller.state.value.wizard.index)
+            assertEquals(0, controller.state.value.wizard.index)
+            process.deliver(press(0x131, down = false))
+            awaitUntil("letting go never answered the step") { controller.state.value.wizard.index == 1 }
         }
 
     @Test
-    fun theScreenIsToldWhileAPressSettles() =
-        runTest(dispatcher) {
+    fun holdingAControlPausesAndMapsNothing() =
+        runWizardTest {
             val process = FakeProcess()
             val controller = controllerWith(process = process)
             controller.openAndAwait()
-            process.deliver(CaptureResult.Button(0x131))
-            awaitUntil("never said it was settling") { controller.state.value.settling }
-            awaitUntil("never stopped settling") { !controller.state.value.settling }
-            assertEquals(1, controller.state.value.wizard.index)
+            awaitUntil("never listened") { process.isCapturing }
+            process.deliver(press(0x131, down = true))
+            awaitUntil("holding never paused") { controller.state.value.paused }
+            assertEquals(0, controller.state.value.wizard.index)
+            assertFalse(GamepadRole.A in controller.state.value.wizard.captured)
         }
 
     @Test
-    fun pressingAControlAlreadySetSkipsTheStep() =
-        runTest(dispatcher) {
+    fun aClickOnATiltStepIsRefusedWithAHint() =
+        runWizardTest {
             val process = FakeProcess()
             val controller = controllerWith(process = process)
             controller.openAndAwait()
-            process.deliver(CaptureResult.Button(0x131))
-            awaitUntil("the press never advanced the wizard") { controller.state.value.wizard.index == 1 }
-            awaitUntil("never stopped settling") { !controller.state.value.settling }
-            process.deliver(CaptureResult.Button(0x131))
-            awaitUntil("the repeat never skipped") { controller.state.value.wizard.index == 2 }
-            assertEquals(false, GamepadRole.B in controller.state.value.wizard.captured)
-        }
-
-    @Test
-    fun timingOutOnTheLastStepSavesWhatWasPressed() =
-        runTest(dispatcher) {
-            val process = FakeProcess()
-            val profiles = FakeProfiles()
-            val controller = controllerWith(process = process, profiles = profiles, stepTimeoutMs = 400L)
-            controller.openAndAwait()
-            process.deliver(CaptureResult.Button(0x131))
-            awaitUntil("the press never advanced the wizard") { controller.state.value.wizard.index == 1 }
-            controller.skipToIndex(controller.state.value.steps.size - 1)
-            awaitUntil("the last step never timed out into a save") { controller.state.value.saved }
-            assertEquals("a:b1", profiles.saved?.mapping?.format())
+            val tilt =
+                controller.state.value.steps
+                    .indexOfFirst { it.role == GamepadRole.LEFTX }
+            controller.skipToIndex(tilt)
+            awaitUntil("capture never reopened on the tilt step") { process.isCapturing }
+            process.tap(0x131)
+            awaitUntil(
+                "the click was never refused",
+            ) {
+                controller.state.value.wizard.notice
+                    ?.startsWith("Tilt") == true
+            }
+            assertEquals(tilt, controller.state.value.wizard.index)
+            awaitUntil("capture never reopened") { process.isCapturing }
+            process.deliverAll(axisPress(0x00, 1, down = true), axisPress(0x00, 1, down = false))
+            awaitUntil("the tilt never answered the step") { controller.state.value.wizard.index == tilt + 1 }
+            assertEquals(SdlSource.Axis(0), controller.state.value.wizard.captured[GamepadRole.LEFTX])
         }
 
     @Test
     fun aPressBehindAnIgnoredResultInTheSameReadIsNotLost() =
-        runTest(dispatcher) {
+        runWizardTest {
             val process = FakeProcess()
             val controller = controllerWith(process = process)
             controller.openAndAwait()
-            process.deliverAll(CaptureResult.Forwarded(1, 0x130, 1), CaptureResult.Button(0x131))
+            process.deliverAll(CaptureResult.Forwarded(1, 0x130, 1), press(0x131, true), press(0x131, false))
             awaitUntil("the press behind the echo was dropped") { controller.state.value.wizard.index == 1 }
         }
 
     @Test
     fun anAnalogAndADigitalTriggerArrivingTogetherFillOnlyTheirOwnStep() =
-        runTest(dispatcher) {
+        runWizardTest {
             // A trigger with both an axis (BRAKE/LTRIGGER = 0x0a) and an end-of-travel button (0x138)
             // reports both for one pull; only the axis should fill LEFTTRIGGER.
             val withTriggers = Layout(read.keys + 0x138, read.axes + 0x0a)
@@ -293,9 +219,13 @@ class MappingWizardControllerTest {
             controller.skipToIndex(lt)
             // skipToIndex restarts listen(): wait for the fresh capture before delivering.
             awaitUntil("capture never reopened on the trigger step") { process.isCapturing }
-            process.deliverAll(CaptureResult.AxisButton(0x0a, 1), CaptureResult.Button(0x138))
+            process.deliverAll(
+                axisPress(0x0a, 1, down = true),
+                press(0x138, down = true),
+                press(0x138, down = false),
+                axisPress(0x0a, 1, down = false),
+            )
             awaitUntil("the trigger never filled its step") { controller.state.value.wizard.index == lt + 1 }
-            awaitUntil("never stopped settling") { !controller.state.value.settling }
             scheduler.advanceTimeBy(300)
             scheduler.runCurrent()
             val wizard = controller.state.value.wizard
@@ -307,11 +237,11 @@ class MappingWizardControllerTest {
 
     @Test
     fun reopeningCaptureAfterAnAcceptedPressShowsTheBlocker() =
-        runTest(dispatcher) {
+        runWizardTest {
             val process = FakeProcess().apply { acceptBegins = 1 }
             val controller = controllerWith(process = process)
             controller.openAndAwait()
-            process.deliver(CaptureResult.Button(0x131))
+            process.tap(0x131)
             awaitUntil("the failed reopen was never shown") { controller.state.value.blocker != null }
             assertEquals(1, controller.state.value.wizard.index)
             assertFalse(controller.state.value.saved)
@@ -319,7 +249,7 @@ class MappingWizardControllerTest {
 
     @Test
     fun aMirrorThatRefusesTheCaptureShowsTheBlocker() =
-        runTest(dispatcher) {
+        runWizardTest {
             val process = FakeProcess().apply { refuseCapture = true }
             val controller = controllerWith(process = process)
             controller.openAndAwait()
@@ -329,7 +259,7 @@ class MappingWizardControllerTest {
 
     @Test
     fun unreadablePadsShowTheBlocker() =
-        runTest(dispatcher) {
+        runWizardTest {
             val controller =
                 MappingWizardController(
                     profiles = FakeProfiles(),
@@ -351,25 +281,168 @@ class MappingWizardControllerTest {
         }
 
     @Test
-    fun aStickCannotBeRemappedOnItsOwn() =
-        runTest(dispatcher) {
+    fun onATranslatedPadTheSticksAreNotAskedFor() =
+        runWizardTest {
             val controller = controllerWith()
-            controller.open("Test pad", key, startFrom = null, only = GamepadRole.LEFTX, asRemaps = true)
+            controller.open("Test pad", key, startFrom = null, asRemaps = true)
             awaitUntil("the wizard never opened") { controller.state.value.open }
-            assertTrue(controller.state.value.blocker != null)
             assertTrue(
                 controller.state.value.steps
+                    .none { it.role.isStick },
+            )
+        }
+
+    @Test
+    fun aRefusedPressKeepsTheStepAndSaysWhy() =
+        runWizardTest {
+            val process = FakeProcess()
+            val controller = controllerWith(process = process)
+            controller.openAndAwait()
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            awaitUntil("never reopened") { process.isCapturing }
+            process.tap(0x131)
+            awaitUntil("the refusal was never shown") { controller.state.value.wizard.notice != null }
+            scheduler.advanceTimeBy(60_000)
+            scheduler.runCurrent()
+            assertEquals(1, controller.state.value.wizard.index)
+        }
+
+    @Test
+    fun aWaitingStepNeverMovesOnButKeepsItsCaptureAlive() =
+        runWizardTest {
+            val process = FakeProcess()
+            val controller = controllerWith(process = process)
+            controller.openAndAwait()
+            awaitUntil("never listened") { process.isCapturing }
+            scheduler.advanceTimeBy(45_000)
+            scheduler.runCurrent()
+            assertEquals(0, controller.state.value.wizard.index)
+            assertTrue(process.calls.count { it == "beginCapture" } >= 3)
+        }
+
+    @Test
+    fun homePausesAndResumeListensAgain() =
+        runWizardTest {
+            val process = FakeProcess()
+            val controller = controllerWith(process = process)
+            controller.openAndAwait()
+            awaitUntil("never listened") { process.isCapturing }
+            process.tap(0x13c)
+            awaitUntil("Home never paused") { controller.state.value.paused }
+            awaitUntil("the capture was left open") { !process.isCapturing }
+            assertEquals(0, controller.state.value.wizard.index)
+            controller.resume()
+            awaitUntil("resume never listened") { process.isCapturing && !controller.state.value.paused }
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+        }
+
+    @Test
+    fun theLastControlLeadsToAReviewAndOnlySaveWrites() =
+        runWizardTest {
+            val process = FakeProcess()
+            val profiles = FakeProfiles()
+            val controller = controllerWith(process = process, profiles = profiles)
+            controller.openAndAwait()
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            controller.skipToIndex(controller.state.value.steps.size)
+            awaitUntil("never asked whether to save") { controller.state.value.confirming }
+            assertFalse(process.isCapturing)
+            scheduler.advanceTimeBy(60_000)
+            scheduler.runCurrent()
+            assertEquals(null, profiles.saved)
+            assertEquals(CaptureResult.Button(0x131), controller.state.value.wizard.pressed[GamepadRole.A])
+            controller.finishLeavingRest()
+            awaitUntil("never saved") { profiles.saved != null }
+        }
+
+    @Test
+    fun redoingFromTheReviewAsksForThatControlThenReturns() =
+        runWizardTest {
+            val process = FakeProcess()
+            val controller = controllerWith(process = process)
+            controller.openAndAwait()
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            awaitUntil("never reopened") { process.isCapturing }
+            process.tap(0x130)
+            awaitUntil("B never set") { controller.state.value.wizard.index == 2 }
+            controller.skipToIndex(controller.state.value.steps.size)
+            awaitUntil("never asked whether to save") { controller.state.value.confirming }
+            controller.keepGoing()
+            assertTrue(controller.state.value.paused)
+            assertFalse(controller.state.value.confirming)
+            controller.redo(GamepadRole.A)
+            awaitUntil("redo never listened") {
+                process.isCapturing &&
+                    controller.state.value.current
+                        ?.role == GamepadRole.A
+            }
+            // B's control, now pressed for A: taken from B, which shows as not set in the review.
+            process.tap(0x130)
+            awaitUntil("never asked again") { controller.state.value.confirming }
+            val wizard = controller.state.value.wizard
+            assertEquals(CaptureResult.Button(0x130), wizard.pressed[GamepadRole.A])
+            assertFalse(GamepadRole.B in wizard.pressed)
+        }
+
+    @Test
+    fun holdingL1AndR1StepBackAndOnByWhatTheyAreNow() =
+        runWizardTest {
+            val process = FakeProcess()
+            val controller = controllerWith(process = process)
+            val roles = mapOf(0x136 to GamepadRole.LEFTSHOULDER, 0x137 to GamepadRole.RIGHTSHOULDER)
+            controller.open("Test pad", key, startFrom = null, roleOf = { roles[it] })
+            awaitUntil("never listened") { process.isCapturing }
+            process.deliver(press(0x137, down = true))
+            awaitUntil("holding R1 never moved on") { controller.state.value.wizard.index == 1 }
+            // Kept held, it goes on: every 0.4s, then faster.
+            awaitUntil("holding R1 never went on") { controller.state.value.wizard.index == 4 }
+            process.deliver(press(0x137, down = false))
+            awaitUntil("letting go never ended the hold") { controller.state.value.held == null }
+            process.deliver(press(0x136, down = true))
+            awaitUntil("holding L1 never went back") { controller.state.value.wizard.index == 3 }
+            assertFalse(controller.state.value.paused)
+            assertTrue(
+                controller.state.value.wizard.captured
                     .isEmpty(),
             )
         }
 
+    @Test
+    fun doneAsksAndKeepGoingListensAgainWhereItWas() =
+        runWizardTest {
+            val process = FakeProcess()
+            val controller = controllerWith(process = process)
+            controller.openAndAwait()
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            controller.done()
+            awaitUntil("never asked") { controller.state.value.confirming && !process.isCapturing }
+            controller.keepGoing()
+            awaitUntil("never listened again") { process.isCapturing && !controller.state.value.confirming }
+            assertEquals(1, controller.state.value.wizard.index)
+        }
+
     // ---- harness ----------------------------------------------------------------------------
+
+    /** Cancel the listening loop before runTest drains the scheduler: a waiting step never ends on its own. */
+    private fun runWizardTest(block: suspend kotlinx.coroutines.test.TestScope.() -> Unit) =
+        runTest(dispatcher) {
+            try {
+                block()
+            } finally {
+                scope.cancel()
+                scheduler.advanceUntilIdle()
+            }
+        }
 
     private fun controllerWith(
         process: FakeProcess = FakeProcess(),
         profiles: FakeProfiles = FakeProfiles(),
         settings: FakeSettings = FakeSettings(),
-        stepTimeoutMs: Long = 60_000L,
         read: Layout = this.read,
     ) = MappingWizardController(
         profiles = profiles,
@@ -378,7 +451,6 @@ class MappingWizardControllerTest {
         settings = settings,
         runtime = FakeRuntime(),
         scope = scope,
-        stepTimeoutMs = stepTimeoutMs,
         ioDispatcher = dispatcher,
         mainDispatcher = dispatcher,
         nowMs = { scheduler.currentTime },
@@ -541,6 +613,9 @@ class MappingWizardControllerTest {
         @Volatile var acceptBegins: Int = Int.MAX_VALUE
         private var begins = 0
 
+        /** A button pressed and let go, read back in one go. */
+        fun tap(code: Int) = deliverAll(press(code, down = true), press(code, down = false))
+
         fun deliver(result: CaptureResult) {
             check(capturing) { "deliver before capture opened — advance the test dispatcher first" }
             pending = listOf(result)
@@ -600,3 +675,14 @@ class MappingWizardControllerTest {
         override fun appliedConfigGeneration(): Long? = 0L
     }
 }
+
+private fun press(
+    code: Int,
+    down: Boolean,
+) = CaptureResult.Press(axis = false, code, 0, down)
+
+private fun axisPress(
+    code: Int,
+    sign: Int,
+    down: Boolean,
+) = CaptureResult.Press(axis = true, code, sign, down)

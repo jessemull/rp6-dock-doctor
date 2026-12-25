@@ -1,9 +1,9 @@
 package com.odininputmirror.domain.profile
 
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.mappingSlots
-import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,20 +12,78 @@ import org.junit.Test
 
 class MappingWizardTest {
     private val slots = mappingSlots(odinFallbackTraits())
+
     // A pad read through its own node: xpad sticks, a hat, triggers on Z/RZ.
-    private val read = Layout(
-        keys = setOf(0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13a, 0x13b, 0x13d, 0x13e),
-        axes = setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x11),
-    )
+    private val read =
+        Layout(
+            keys = setOf(0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13a, 0x13b, 0x13d, 0x13e),
+            axes = setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x11),
+        )
     private val wizard = MappingWizard(wizardSteps(slots), read)
 
     @Test
     fun stepsFollowThePadOrderAndOnlyTargetRoles() {
-        val roles = wizardSteps(slots).map { it.role }
+        val steps = wizardSteps(slots)
+        val roles = steps.map { it.role }
         assertEquals(listOf(GamepadRole.A, GamepadRole.B, GamepadRole.X, GamepadRole.Y), roles.take(4))
+        assertEquals(24, roles.size)
+        // Select and Start before the sticks; each stick tilted all four ways, then clicked.
+        val leftX = roles.indexOf(GamepadRole.LEFTX)
+        assertEquals(listOf(GamepadRole.BACK, GamepadRole.START), roles.subList(leftX - 2, leftX))
+        assertEquals(
+            listOf(
+                "Tilt the left stick right",
+                "Tilt the left stick left",
+                "Tilt the left stick down",
+                "Tilt the left stick up",
+                "Press Left stick click",
+            ),
+            steps.subList(leftX, leftX + 5).map { it.prompt },
+        )
+        assertEquals(listOf(1, -1, 1, -1, 0), steps.subList(leftX, leftX + 5).map { it.direction })
         assertEquals(GamepadRole.RIGHTSTICK, roles.last())
-        assertEquals(20, roles.size)
-        assertEquals("Push the left stick right", wizardSteps(slots).first { it.role == GamepadRole.LEFTX }.prompt)
+    }
+
+    private val leftX = wizardSteps(slots).indexOfFirst { it.role == GamepadRole.LEFTX }
+
+    @Test
+    fun theOtherEndOfAStickMustBeTheSameAxisTheOtherWay() {
+        val right = wizard.accept(wizard.start().copy(index = leftX), CaptureResult.AxisButton(0x00, 1)).state
+        val sameWay = wizard.accept(right, CaptureResult.AxisButton(0x00, 1))
+        assertEquals(WizardVerdict.REFUSED, sameWay.verdict)
+        assertEquals("That isn't the same stick tilted the other way. Tilt it left.", sameWay.state.notice)
+        assertEquals(WizardVerdict.REFUSED, wizard.accept(right, CaptureResult.AxisButton(0x01, -1)).verdict)
+        val left = wizard.accept(right, CaptureResult.AxisButton(0x00, -1))
+        assertEquals(WizardVerdict.ACCEPTED, left.verdict)
+        assertEquals(leftX + 2, left.state.index)
+        assertEquals(SdlSource.Axis(0), left.state.captured[GamepadRole.LEFTX])
+    }
+
+    @Test
+    fun theOtherEndOfAnInvertedAxisIsItsPositiveValues() {
+        val right = wizard.accept(wizard.start().copy(index = leftX), CaptureResult.AxisButton(0x00, -1)).state
+        assertEquals(WizardVerdict.ACCEPTED, wizard.accept(right, CaptureResult.AxisButton(0x00, 1)).verdict)
+    }
+
+    @Test
+    fun theOtherEndAloneSetsTheAxis() {
+        val skipped = wizard.skip(wizard.start().copy(index = leftX))
+        // Tilted left, the axis went negative: not inverted.
+        val left = wizard.accept(skipped, CaptureResult.AxisButton(0x00, -1)).state
+        assertEquals(SdlSource.Axis(0), left.captured[GamepadRole.LEFTX])
+        assertTrue(GamepadRole.LEFTX in left.fresh)
+    }
+
+    @Test
+    fun redoingAStickFromTheReviewAsksForBothEnds() {
+        val review = wizard.start().copy(index = wizardSteps(slots).size)
+        val redo = wizard.redo(review, GamepadRole.LEFTX, fromReview = true)
+        assertEquals(leftX, redo.index)
+        val right = wizard.accept(redo, CaptureResult.AxisButton(0x00, 1)).state
+        assertEquals(leftX + 1, right.index)
+        val left = wizard.accept(right, CaptureResult.AxisButton(0x00, -1)).state
+        assertTrue(left.done)
+        assertFalse(left.redoing)
     }
 
     @Test
@@ -41,7 +99,7 @@ class MappingWizardTest {
         val first = wizard.accept(wizard.start(), CaptureResult.Button(0x131)).state
         val again = wizard.accept(first, CaptureResult.Button(0x131))
         assertEquals(WizardVerdict.REFUSED, again.verdict)
-        assertEquals("That control is already A", again.state.notice)
+        assertEquals("A is already assigned.", again.state.notice)
         assertEquals(1, again.state.index)
     }
 
@@ -73,9 +131,15 @@ class MappingWizardTest {
     fun triggerAxisStoresItsHalfAndHatStoresDirection() {
         val steps = wizardSteps(slots)
         val atTrigger = wizard.start().copy(index = steps.indexOfFirst { it.role == GamepadRole.LEFTTRIGGER })
-        assertEquals(SdlSource.Axis(2, half = 1), wizard.accept(atTrigger, CaptureResult.AxisButton(0x02, 1)).state.captured[GamepadRole.LEFTTRIGGER])
+        assertEquals(
+            SdlSource.Axis(2, half = 1),
+            wizard.accept(atTrigger, CaptureResult.AxisButton(0x02, 1)).state.captured[GamepadRole.LEFTTRIGGER],
+        )
         val atUp = wizard.start().copy(index = steps.indexOfFirst { it.role == GamepadRole.DPUP })
-        assertEquals(SdlSource.Hat(0, 1), wizard.accept(atUp, CaptureResult.AxisButton(0x11, -1)).state.captured[GamepadRole.DPUP])
+        assertEquals(
+            SdlSource.Hat(0, 1),
+            wizard.accept(atUp, CaptureResult.AxisButton(0x11, -1)).state.captured[GamepadRole.DPUP],
+        )
     }
 
     @Test
@@ -87,7 +151,8 @@ class MappingWizardTest {
 
     @Test
     fun startFromPrefillsAndFinishProducesTheMapping() {
-        val prefilled = MappingWizard(wizardSteps(slots), read, SdlMapping.parseFields(listOf("a:b1", "b:b0", "guide:b9")))
+        val prefilled =
+            MappingWizard(wizardSteps(slots), read, SdlMapping.parseFields(listOf("a:b1", "b:b0", "guide:b9")))
         val state = prefilled.start()
         assertEquals(SdlSource.Button(1), state.captured[GamepadRole.A])
         assertEquals("a:b1,b:b0", prefilled.finish(state).format())

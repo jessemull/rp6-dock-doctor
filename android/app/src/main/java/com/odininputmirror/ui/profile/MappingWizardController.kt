@@ -1,6 +1,7 @@
 package com.odininputmirror.ui.profile
 
 import com.odininputmirror.domain.model.CaptureKind
+import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
@@ -8,6 +9,8 @@ import com.odininputmirror.domain.model.MappingSlot
 import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.profile.MappingWizard
+import com.odininputmirror.domain.profile.PressTracker
+import com.odininputmirror.domain.profile.PressVerdict
 import com.odininputmirror.domain.profile.SdlMapping
 import com.odininputmirror.domain.profile.UserProfile
 import com.odininputmirror.domain.profile.WizardState
@@ -16,9 +19,9 @@ import com.odininputmirror.domain.profile.WizardVerdict
 import com.odininputmirror.domain.profile.remapsFromMapping
 import com.odininputmirror.domain.profile.wizardSteps
 import com.odininputmirror.domain.repository.InputDeviceRepository
-import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import com.odininputmirror.domain.repository.PressSource
 import com.odininputmirror.domain.repository.ProfileRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -43,16 +46,26 @@ data class WizardUiState(
     val blocker: MappingBlocker? = null,
     /** Set once the profile has been written, so the screen can move on to the test view. */
     val saved: Boolean = false,
-    /** Mapping one control only: one press saves, and Skip leaves. */
-    val single: Boolean = false,
-    /** Seconds before the current step moves on by itself; 0 when not counting. */
-    val secondsLeft: Int = 0,
-    /** A press was just taken and the next step is not listening yet: the user should let go. */
-    val settling: Boolean = false,
-    /** The press being settled skipped its step (it repeated a control already set) rather than set it. */
-    val settlingSkip: Boolean = false,
+    /** Navigating instead of mapping: the controller moves around the screen, to pick a step or a control. */
+    val paused: Boolean = false,
+    /** The control being held, once it has been held long enough to show. */
+    val held: CaptureResult? = null,
+    /** Which hold of this gesture is filling: each one restarts the bar, which fills over [holdCycleMs]. */
+    val holdCycle: Int = 0,
+    val holdCycleMs: Long = 0,
+    /** Press to Map was asked for and the controller is still being read. */
+    val loading: Boolean = false,
+    /** Asking whether to save what was pressed: nothing is listening, and nothing is written until Save. */
+    val confirming: Boolean = false,
 ) {
     val current: WizardStep? get() = steps.getOrNull(wizard.index)
+
+    /** Every control has been asked for: what is left is choosing one to redo, or saving. */
+    val reviewing: Boolean get() = open && blocker == null && steps.isNotEmpty() && wizard.done && !saved
+
+    /** A capture step is open or about to be: the controller's presses belong to it. */
+    val listening: Boolean
+        get() = open && blocker == null && steps.isNotEmpty() && !paused && !confirming && !wizard.done && !saved
 }
 
 /**
@@ -61,22 +74,23 @@ data class WizardUiState(
  * Every press comes from the daemon, because while the mirror runs the controller is grabbed and its
  * node unlinked: the app never sees it. The rules — what a press becomes, what is refused — live in
  * [MappingWizard]; this only moves presses in and the result out.
+ *
+ * Nothing moves on by itself: a step waits for a press that counts, taken when it is let go. Held
+ * instead, L1 goes to the previous step and R1 to the next, by what they are on the controller now,
+ * and on again for as long as they stay held;
+ * any other control (or Home) switches to navigating, which closes the capture so the controller
+ * moves around the screen, and B switches back. Done, or the last step, asks whether to save, and
+ * only Save writes anything.
  */
 class MappingWizardController(
     private val profiles: ProfileRepository,
     private val devices: InputDeviceRepository,
-    private val process: MirrorProcessRepository,
+    private val process: PressSource,
     private val settings: MirrorSettingsRepository,
     private val runtime: MirrorRuntimeRepository,
     private val scope: CoroutineScope,
     /** Called after the profile is written, so whatever displays it can catch up. */
     private val onSaved: () -> Unit = {},
-    /**
-     * How long a step waits for a press before moving on. While a capture is open the daemon forwards
-     * nothing, so the external pad cannot reach Skip: waiting is how it skips, and how a single
-     * mapping ends when nothing is pressed.
-     */
-    private val stepTimeoutMs: Long = STEP_TIMEOUT_MS,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
     /** Injectable for virtual-time tests; production uses wall clock. */
@@ -92,29 +106,37 @@ class MappingWizardController(
     private var asRemaps = false
     private var slots: List<MappingSlot> = emptyList()
     private var player = 1
+    private var roleOf: (Int) -> GamepadRole? = { null }
 
-    /**
-     * Start mapping. With [only], just that role is asked for, and its first accepted press saves.
-     */
+    /** Up at once while what [open] needs is read, so the screen answers the press that asked for it. */
+    fun opening(controllerName: String) {
+        if (_state.value.open) return
+        _state.value = WizardUiState(open = true, controllerName = controllerName, loading = true)
+    }
+
+    /** Start mapping every control this target has, from the first. */
     fun open(
         controllerName: String,
         key: MappingKey,
         startFrom: SdlMapping?,
-        only: GamepadRole? = null,
         /** The console already translates this pad: save what is pressed as remaps, not a profile. */
         asRemaps: Boolean = false,
-        /** 1 for Player 1; 2–4 maps the pad behind that Dock Pad, read through [sourcePath]. */
+        /** 1 for Player 1; 2–4 maps the pad behind that Dock Pad. */
         player: Int = 1,
+        /** The node the pad is read through: a Dock Pad's source, or Player 1's undocked. Null: the mirror's. */
         sourcePath: String? = null,
+        /** What a button code is on the controller as it plays now, for the L1 and R1 holds. */
+        roleOf: (Int) -> GamepadRole? = { null },
     ) {
-        if (_state.value.open) return
+        if (_state.value.open && !_state.value.loading) return
+        this.roleOf = roleOf
         this.key = key
         this.asRemaps = asRemaps
         this.player = player
         scope.launch {
             val (traits, layout) =
                 withContext(ioDispatcher) {
-                    val source = if (player > 1) sourcePath else runtime.getRuntime().source
+                    val source = sourcePath ?: if (player > 1) null else runtime.getRuntime().source
                     val target = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
                     target to source?.let { runCatching { devices.readNodeLayout(it) }.getOrNull() }
                 }
@@ -131,33 +153,60 @@ class MappingWizardController(
             this@MappingWizardController.slots = slots
             // Remaps cannot move a stick, so on a translated pad the sticks are not asked for.
             val steps = wizardSteps(slots).filter { !asRemaps || !it.role.isStick }
-            val built = MappingWizard(steps, layout, startFrom)
-            val index = if (only == null) 0 else steps.indexOfFirst { it.role == only }
-            if (index < 0) {
+            if (steps.isEmpty()) {
                 _state.value =
                     WizardUiState(open = true, controllerName = controllerName, blocker = MappingBlocker.NotMappable)
                 return@launch
             }
+            val built = MappingWizard(steps, layout, startFrom)
             wizard = built
             read = layout
             _state.value =
-                WizardUiState(
-                    open = true,
-                    controllerName = controllerName,
-                    steps = steps,
-                    wizard = built.start().copy(index = index),
-                    single = only != null,
-                )
+                WizardUiState(open = true, controllerName = controllerName, steps = steps, wizard = built.start())
             listen()
         }
     }
 
-    fun skip() {
-        if (_state.value.single) cancel() else move { it.skip(_state.value.wizard) }
+    /** Leave this control as it is and ask for the next, or back to the review when redoing one. */
+    fun skip() = move { it.skip(_state.value.wizard) }
+
+    fun back() = move { it.back(_state.value.wizard) }
+
+    /** Ask for [role] again; from the review, the press after it returns there. */
+    fun redo(role: GamepadRole) {
+        val fromReview = _state.value.reviewing
+        move { it.redo(_state.value.wizard, role, fromReview) }
     }
 
-    fun back() {
-        if (!_state.value.single) move { it.back(_state.value.wizard) }
+    /** Stop listening, so the controller can move around the screen. */
+    fun pause() {
+        val now = _state.value
+        if (!now.open || now.loading || now.paused || now.reviewing || now.confirming) return
+        stopListening()
+        _state.update { it.copy(paused = true, held = null, wizard = it.wizard.copy(notice = null)) }
+        val capturing = player
+        scope.launch(ioDispatcher) { process.endCapture(capturing) }
+    }
+
+    /** Listen again for the step the wizard is on. */
+    fun resume() = move { _state.value.wizard }
+
+    /** Ask whether to save, from wherever the mapping is. */
+    fun done() {
+        val now = _state.value
+        if (!now.open || now.loading || now.saved || now.blocker != null) return
+        confirm()
+    }
+
+    /** Leave the question unanswered: back to mapping, or after the last step, to choosing a control to redo. */
+    fun keepGoing() {
+        if (!_state.value.confirming) return
+        if (_state.value.wizard.done) {
+            _state.update { it.copy(confirming = false, paused = true) }
+        } else {
+            _state.update { it.copy(confirming = false) }
+            move { _state.value.wizard }
+        }
     }
 
     /** Save what has been captured so far; roles never reached are forwarded as the pad reports. */
@@ -219,6 +268,7 @@ class MappingWizardController(
     }
 
     private fun reset() {
+        roleOf = { null }
         wizard = null
         read = null
         key = null
@@ -229,109 +279,118 @@ class MappingWizardController(
 
     private fun move(change: (MappingWizard) -> WizardState) {
         val built = wizard ?: return
-        _state.update { it.copy(wizard = change(built)) }
-        if (_state.value.wizard.done) finishLeavingRest() else listen()
+        _state.update { it.copy(wizard = change(built), paused = false, held = null) }
+        if (_state.value.wizard.done) confirm() else listen()
+    }
+
+    // Close the capture and ask whether to save.
+    private fun confirm() {
+        stopListening()
+        _state.update {
+            it.copy(paused = false, held = null, confirming = true, wizard = it.wizard.copy(notice = null))
+        }
+        val capturing = player
+        scope.launch(ioDispatcher) { process.endCapture(capturing) }
     }
 
     /**
-     * Open a capture and poll its log until the current step is filled.
+     * Open a press capture and poll its log until the current step is filled.
      *
      * Opening and polling are one coroutine so the log is cleared before anything reads it: as two,
-     * a press left over from the previous step could fill the next one.
+     * a press left over from the previous step could fill the next one. A step is answered when the
+     * controller is let go, so whatever else the gesture moved (a trigger's end-of-travel button, a
+     * stick wobbling under a click) is part of it and never answers the next one.
      */
     private fun listen() {
         poller?.cancel()
         poller =
             scope.launch(ioDispatcher) {
-                process.clearCaptures()
+                if (!reopenCapture()) return@launch
+                val presses = PressTracker()
                 var offset = 0L
-                if (!process.beginCapture(CaptureKind.BUTTON, player)) {
-                    withContext(
-                        mainDispatcher,
-                    ) { _state.update { it.copy(blocker = MappingBlocker.WizardNeedsForwarding) } }
-                    return@launch
-                }
-                var stepStarted = nowMs()
+                var renewedAt = nowMs()
                 while (isActive) {
-                    val idle = nowMs() - stepStarted
-                    if (idle >= stepTimeoutMs) {
-                        withContext(mainDispatcher) {
-                            // A single mapping ends saving nothing; the full one moves to the next control.
-                            if (_state.value.single) finishLeavingRest() else skip()
-                        }
-                        return@launch
-                    }
-                    val secondsLeft = ((stepTimeoutMs - idle + 999) / 1000).toInt()
-                    if (secondsLeft != _state.value.secondsLeft) {
-                        withContext(mainDispatcher) { _state.update { it.copy(secondsLeft = secondsLeft) } }
+                    // The daemon drops a capture left alone for 30s, so a step waiting on the user is
+                    // renewed well before then; renewing keeps what is held.
+                    if (nowMs() - renewedAt >= CAPTURE_RENEW_MS) {
+                        if (!beginCapture()) return@launch
+                        renewedAt = nowMs()
                     }
                     val log = process.readCaptures(offset)
                     offset = log.offset
-                    // Every result of the read, in order, up to the first one that counts: an echo or a
-                    // stick gesture ahead of a real press must not swallow it. What follows a press that
-                    // counted is its tail, and the capture is reopened clean below.
-                    val built = if (log.results.isEmpty()) null else wizard ?: return@launch
-                    val outcome =
-                        built?.let { wizard ->
-                            log.results
-                                .asSequence()
-                                .map { wizard.accept(_state.value.wizard, it) }
-                                .firstOrNull { it.verdict != WizardVerdict.IGNORED }
-                        }
-                    if (outcome != null) {
+                    val verdict =
+                        log.results
+                            .filterIsInstance<CaptureResult.Press>()
+                            .firstNotNullOfOrNull { verdictOf(presses, it) } ?: presses.tick(nowMs())
+                    if (verdict is PressVerdict.Hold && withContext(mainDispatcher) { shortcut(verdict) }) {
+                        return@launch
+                    }
+                    showHold(presses)
+                    if (verdict is PressVerdict.Commit) {
+                        val built = wizard ?: return@launch
+                        val outcome = built.accept(_state.value.wizard, verdict.result)
                         withContext(mainDispatcher) { _state.update { it.copy(wizard = outcome.state) } }
-                        when (outcome.verdict) {
-                            WizardVerdict.ACCEPTED -> {
-                                if (outcome.state.done || _state.value.single) {
-                                    withContext(mainDispatcher) { finishLeavingRest() }
-                                    return@launch
-                                }
-                                // The daemon latched on this press. Let the control settle before reopening:
-                                // a trigger sends its axis first and its digital button at the end of the
-                                // travel, and that tail would otherwise answer the next step.
-                                withContext(mainDispatcher) { _state.update { it.copy(settling = true) } }
-                                delay(SETTLE_MS)
-                                withContext(mainDispatcher) { _state.update { it.copy(settling = false) } }
-                                if (!reopenCapture()) return@launch
-                                offset = 0L
-                                stepStarted = nowMs()
-                            }
-                            WizardVerdict.REFUSED -> {
-                                // Pressing a control already set this session skips the step: the
-                                // external pad is busy answering prompts and cannot reach a Skip button.
-                                if (!_state.value.single && outcome.repeatOf != null) {
-                                    withContext(mainDispatcher) {
-                                        _state.update {
-                                            it.copy(
-                                                settling = true,
-                                                settlingSkip = true,
-                                                wizard = it.wizard.copy(notice = null),
-                                            )
-                                        }
-                                    }
-                                    delay(SETTLE_MS)
-                                    withContext(mainDispatcher) {
-                                        _state.update { it.copy(settling = false, settlingSkip = false) }
-                                        skip()
-                                    }
-                                    return@launch
-                                }
-                                if (!reopenCapture()) return@launch
-                                offset = 0L
-                                stepStarted = nowMs()
-                            }
-                            WizardVerdict.IGNORED -> Unit
+                        if (outcome.verdict == WizardVerdict.ACCEPTED && outcome.state.done) {
+                            withContext(mainDispatcher) { confirm() }
+                            return@launch
                         }
+                        // A refused press keeps the step: its notice says why, and the user presses again.
+                        presses.reset()
+                        if (!reopenCapture()) return@launch
+                        offset = 0L
+                        renewedAt = nowMs()
                     }
                     delay(POLL_INTERVAL_MS)
                 }
             }
     }
 
+    // Home switches to navigating at once: no step ever asks for it.
+    private fun verdictOf(
+        presses: PressTracker,
+        press: CaptureResult.Press,
+    ): PressVerdict? =
+        if (press.down && !press.axis && press.code in HOME_CODES) {
+            PressVerdict.Hold(null)
+        } else {
+            presses.feed(press, nowMs())
+        }
+
+    // L1 and R1 step back and on, again each time the hold repeats, with the capture left open; anything
+    // else, A included, switches to navigating once, so a pad whose A is not yet where the app thinks
+    // it is can still get out. True when listening is over.
+    private fun shortcut(hold: PressVerdict.Hold): Boolean {
+        val built = wizard ?: return true
+        val role = hold.held?.takeIf { !it.axis }?.let { roleOf(it.code) }
+        if (role != GamepadRole.LEFTSHOULDER && role != GamepadRole.RIGHTSHOULDER) {
+            if (hold.count == 1) pause()
+            return hold.count == 1
+        }
+        val now = _state.value.wizard
+        val next = if (role == GamepadRole.RIGHTSHOULDER) built.skip(now) else built.back(now)
+        _state.update { it.copy(wizard = next) }
+        if (next.done) confirm()
+        return next.done
+    }
+
+    // Only when what shows changes: the screen fills the bar itself, every frame, from these.
+    private suspend fun showHold(presses: PressTracker) {
+        val now = nowMs()
+        val held = presses.holdingControl.takeIf { presses.holding(now) }
+        val cycle = presses.holdCount
+        if (held == _state.value.held && cycle == _state.value.holdCycle) return
+        val ms = presses.untilNextHold(now)
+        withContext(mainDispatcher) { _state.update { it.copy(held = held, holdCycle = cycle, holdCycleMs = ms) } }
+    }
+
     /** Clear the log and open a fresh capture. False means the mirror is not listening. */
     private suspend fun reopenCapture(): Boolean {
         process.clearCaptures()
-        if (process.beginCapture(CaptureKind.BUTTON, player)) return true
+        return beginCapture()
+    }
+
+    private suspend fun beginCapture(): Boolean {
+        if (process.beginCapture(CaptureKind.PRESS, player)) return true
         withContext(mainDispatcher) { _state.update { it.copy(blocker = MappingBlocker.WizardNeedsForwarding) } }
         return false
     }
@@ -343,7 +402,9 @@ class MappingWizardController(
 
     private companion object {
         const val POLL_INTERVAL_MS = 80L
-        const val STEP_TIMEOUT_MS = 8_000L
-        const val SETTLE_MS = 1_000L
+        const val CAPTURE_RENEW_MS = 20_000L
+
+        // BTN_MODE, KEY_HOMEPAGE and KEY_HOME.
+        val HOME_CODES = setOf(0x13c, 172, 102)
     }
 }

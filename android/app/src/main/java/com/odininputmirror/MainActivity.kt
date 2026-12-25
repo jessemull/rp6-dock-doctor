@@ -24,6 +24,10 @@ import com.odininputmirror.ui.GamepadBridge
 import com.odininputmirror.ui.LocalGamepadBridge
 import com.odininputmirror.ui.MirrorScreen
 import com.odininputmirror.ui.MirrorViewModel
+import com.odininputmirror.ui.profile.AndroidPadInput
+import com.odininputmirror.ui.profile.NavKey
+import com.odininputmirror.ui.profile.NavPress
+import com.odininputmirror.ui.profile.RawNavGate
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import kotlin.math.abs
 
@@ -98,6 +102,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         installActivationKeyGuard()
+        gamepad.navigate = ::navigate
     }
 
     override fun onStart() {
@@ -129,6 +134,10 @@ class MainActivity : ComponentActivity() {
         private val delegate: Window.Callback,
     ) : Window.Callback by delegate {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            // Undocked setup: the pad being set up feeds the screen and never moves around it.
+            if (AndroidPadInput.active?.offerKey(event) == true) return true
+            // The setup screen is navigating from the raw stream: what Android gets is remapped.
+            if (isFromPad(event) && RawNavGate.shared.shouldDrop()) return true
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isFromPad(event)) {
                 event.device?.let { gamepad.padPressListener?.invoke(it) }
             }
@@ -139,6 +148,11 @@ class MainActivity : ComponentActivity() {
                 return true
             }
             return delegate.dispatchKeyEvent(event)
+        }
+
+        override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+            if (AndroidPadInput.active?.offerMotion(event) == true) return true
+            return delegate.dispatchGenericMotionEvent(event)
         }
     }
 
@@ -159,6 +173,7 @@ class MainActivity : ComponentActivity() {
     // Left stick and D-pad move Compose focus. Right stick free-scrolls the pane.
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
+            if (RawNavGate.shared.shouldDrop()) return true
             // While a text field owns focus / IME, do not inject D-pad focus walks or free-scroll —
             // those steal the caret and dismiss editing on Retroid. Scroll still works via touch.
             if (gamepad.suppressFocusAnchor) return true
@@ -209,6 +224,36 @@ class MainActivity : ComponentActivity() {
             sendDpadTap(direction)
             handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
         }
+    }
+
+    // A press from the docked controller's raw stream, by what the control is on the pad itself.
+    private fun navigate(press: NavPress) {
+        val keyCode =
+            when (press.key) {
+                NavKey.UP -> KeyEvent.KEYCODE_DPAD_UP
+                NavKey.DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+                NavKey.LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+                NavKey.RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+                NavKey.ACTIVATE -> KeyEvent.KEYCODE_DPAD_CENTER
+                NavKey.BACK -> KeyEvent.KEYCODE_BACK
+                NavKey.RESET -> KeyEvent.KEYCODE_BUTTON_Y
+            }
+        val direction = press.key in setOf(NavKey.UP, NavKey.DOWN, NavKey.LEFT, NavKey.RIGHT)
+        if (direction) {
+            // The same tap-then-repeat as the hat, so holding a direction walks the tiles.
+            if (press.down) {
+                handler.removeCallbacks(hatRepeat)
+                hatDirection = keyCode
+                sendDpadTap(keyCode)
+                handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
+            } else if (hatDirection == keyCode) {
+                handler.removeCallbacks(hatRepeat)
+                hatDirection = 0
+            }
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        injectKey(KeyEvent(now, now, if (press.down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, keyCode, 0))
     }
 
     private fun sendDpadTap(keyCode: Int) {

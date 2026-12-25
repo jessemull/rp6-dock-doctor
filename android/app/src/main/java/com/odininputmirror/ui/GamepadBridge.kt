@@ -5,6 +5,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.odininputmirror.ui.profile.NavPress
 
 /**
  * What the activity's gamepad handling and the screen hand each other. The activity owns one and
@@ -25,6 +26,13 @@ class GamepadBridge {
      * each press; the event is still handled as usual.
      */
     var padPressListener: ((InputDevice) -> Unit)? = null
+
+    /**
+     * How to act on a press read from the docked controller's raw stream, by its own meaning: the
+     * setup screen navigates this way while [com.odininputmirror.ui.profile.RawNavGate] drops what
+     * Android receives from it.
+     */
+    var navigate: ((NavPress) -> Unit)? = null
 
     /** True while a text field holds focus / soft keyboard; window-focus re-anchoring must not steal it. */
     @Volatile

@@ -423,6 +423,86 @@ static void monitor_echoes_forwarded_events(void) {
     unlink(monitor_path);
 }
 
+static void monitor_writes_source_events_before_mapping(void) {
+    struct mirror_state s;
+    monitored_state(&s);
+    char log[512];
+    struct input_event ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = EV_KEY;
+    ev.code = BTN_SOUTH;
+    ev.value = 1;
+
+    monitor_source(&s.capture, &ev);
+    read_monitor(log, sizeof(log));
+    CHECK(log[0] == '\0');  // off: nothing written
+
+    monitor_begin(&s.capture, now_ms());
+    monitor_source(&s.capture, &ev);
+    ev.type = EV_SYN;
+    ev.code = SYN_REPORT;
+    ev.value = 0;
+    monitor_source(&s.capture, &ev);
+    ev.type = EV_ABS;
+    ev.code = ABS_HAT0Y;
+    ev.value = -1;
+    monitor_source(&s.capture, &ev);
+    read_monitor(log, sizeof(log));
+    CHECK(strcmp(log, "in 1 304 1\nin 3 17 -1\n") == 0);  // SYN is not written
+
+    // A capture step closes monitoring, so the step's presses are never also navigation.
+    capture_begin(&s.capture, CAPTURE_BUTTON, now_ms());
+    monitor_source(&s.capture, &ev);
+    read_monitor(log, sizeof(log));
+    CHECK(strcmp(log, "in 1 304 1\nin 3 17 -1\n") == 0);
+    unlink(monitor_path);
+}
+
+static void press_capture_reports_down_and_up(void) {
+    struct mirror_state s;
+    monitored_state(&s);
+    struct axis_range axes[ABS_CNT];
+    int neutral[ABS_CNT];
+    memset(axes, 0, sizeof(axes));
+    memset(neutral, 0, sizeof(neutral));
+    axes[ABS_X].present = 1;
+    axes[ABS_X].minimum = -100;
+    axes[ABS_X].maximum = 100;
+    char log[512];
+    struct input_event ev;
+    memset(&ev, 0, sizeof(ev));
+
+    capture_begin(&s.capture, CAPTURE_PRESS, now_ms());
+    ev.type = EV_KEY;
+    ev.code = BTN_THUMBL;
+    ev.value = 1;
+    CHECK(capture_feed(&s.capture, &ev, axes, neutral, now_ms()) == 1);  // swallowed
+    ev.value = 2;
+    capture_feed(&s.capture, &ev, axes, neutral, now_ms());  // a repeat is not a press
+    ev.value = 0;
+    capture_feed(&s.capture, &ev, axes, neutral, now_ms());
+    ev.type = EV_ABS;
+    ev.code = ABS_X;
+    ev.value = 60;  // under 35% of the travel: a click's wobble
+    capture_feed(&s.capture, &ev, axes, neutral, now_ms());
+    ev.value = 80;
+    capture_feed(&s.capture, &ev, axes, neutral, now_ms());
+    // Renewing keeps what is held, so the axis still reports letting go.
+    capture_begin(&s.capture, CAPTURE_PRESS, now_ms());
+    ev.value = 55;  // still over the 25% release share
+    capture_feed(&s.capture, &ev, axes, neutral, now_ms());
+    ev.value = 10;
+    capture_feed(&s.capture, &ev, axes, neutral, now_ms());
+    ev.value = -90;
+    capture_feed(&s.capture, &ev, axes, neutral, now_ms());
+    read_monitor(log, sizeof(log));
+    CHECK(strcmp(log, "down button 317\nup button 317\ndown axis 0 1\nup axis 0 1\ndown axis 0 -1\n") == 0);
+
+    char payload[CONTROL_LINE_MAX];
+    CHECK(parse_control_line("capture press", payload, sizeof(payload)) == CONTROL_CAPTURE_PRESS);
+    unlink(monitor_path);
+}
+
 static void monitor_expires_and_yields_to_capture(void) {
     struct capture c;
     memset(&c, 0, sizeof(c));
@@ -1092,7 +1172,7 @@ static void golden_control_commands_parse(void) {
     static const enum control_command expected[] = {
         CONTROL_RELOAD, CONTROL_CAPTURE_BUTTON, CONTROL_CAPTURE_STICK, CONTROL_CAPTURE_OFF,
         CONTROL_MONITOR_ON, CONTROL_MONITOR_OFF, CONTROL_RUMBLE, CONTROL_ADD_EXTRA,
-        CONTROL_SLOT_CAPTURE, CONTROL_SLOT_MONITOR,
+        CONTROL_SLOT_CAPTURE, CONTROL_SLOT_MONITOR, CONTROL_CAPTURE_PRESS,
     };
     CHECK(count == (int)(sizeof(expected) / sizeof(expected[0])));
     for (int i = 0; i < count && i < (int)(sizeof(expected) / sizeof(expected[0])); i++) {
@@ -1570,6 +1650,8 @@ int main(void) {
         {"a kernel-layout pad is bridged to a HID target", a_kernel_layout_pad_is_bridged_to_a_hid_target},
         {"a stick sampled at its limit rests in the middle", a_stick_sampled_at_its_limit_rests_in_the_middle},
         {"monitor echoes forwarded events", monitor_echoes_forwarded_events},
+        {"monitor writes source events before mapping", monitor_writes_source_events_before_mapping},
+        {"press capture reports down and up", press_capture_reports_down_and_up},
         {"monitor expires and yields to capture", monitor_expires_and_yields_to_capture},
         {"control parses monitor commands", control_parses_monitor_commands},
         {"control drains every queued line", control_drains_every_queued_line},

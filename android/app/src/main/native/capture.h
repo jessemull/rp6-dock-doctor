@@ -16,6 +16,9 @@ enum capture_want {
     CAPTURE_OFF = 0,
     CAPTURE_BUTTON,
     CAPTURE_STICK,
+    // Every control going down and coming back up, for the app to decide what counts: what makes
+    // mapping on release and holding to pause possible.
+    CAPTURE_PRESS,
 };
 
 struct capture {
@@ -23,6 +26,8 @@ struct capture {
     int latched;           // this step already produced a result; ignore input until the next one
     int first_axis;        // stick capture: the axis seen first, waiting for a different second
     int first_axis_sign;
+    // Press capture: which way each axis is held past the deflection (-1, 1), or 0 at rest.
+    int held_sign[ABS_CNT];
     long long last_command_ms;
     const char *log_path;
     // Monitor mode: echo every event forwarded to the target into the same log, for the app's live
@@ -31,7 +36,10 @@ struct capture {
     long long monitor_command_ms;
 };
 
-/** Open a capture step, clearing the latch and any half-captured stick. */
+/**
+ * Open a capture step, clearing the latch and any half-captured stick. Renewing a press capture keeps
+ * what is held, so a control held across the renewal still reports coming back up.
+ */
 void capture_begin(struct capture *c, enum capture_want want, long long now_ms);
 
 /** Close capture and resume normal forwarding. */
@@ -67,6 +75,13 @@ void monitor_end(struct capture *c);
 
 /** Append one forwarded event as `out <type> <code> <value>`; SYN is skipped. No-op when off. */
 void monitor_note(const struct capture *c, const struct input_event *event);
+
+/**
+ * Append one event as read from the controller, before any mapping, as `in <type> <code> <value>`;
+ * SYN is skipped. No-op when off. The setup screen navigates from these, so a remap it is editing can
+ * never take away the controls that would undo it.
+ */
+void monitor_source(const struct capture *c, const struct input_event *event);
 
 /** True once monitor mode has gone 30 s without a command: its owner is presumably gone. */
 int monitor_expired(const struct capture *c, long long now_ms);
