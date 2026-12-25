@@ -121,6 +121,7 @@ class GoldenFilesTest {
                 ControlCommand.AddExtra(ExtraSource("/dev/input/event14", 3, listOf("/dev/input/event15"))),
                 ControlCommand.SlotCapture(slot = 2, want = "button"),
                 ControlCommand.SlotMonitor(slot = 3, on = true),
+                ControlCommand.CapturePress,
             )
         assertEquals(goldenLines("control-commands.txt"), commands.map { it.wire })
         commands.forEach { assertEquals("${it.wire}\n", it.line) }
@@ -156,6 +157,7 @@ class GoldenFilesTest {
                     setOf(
                         Capability.CAPTURE,
                         Capability.MONITOR,
+                        Capability.RAW_MONITOR,
                         Capability.PADS_ONLY,
                         Capability.ADD_EXTRA,
                         Capability.SLOT_CAPTURE,
@@ -177,7 +179,8 @@ class GoldenFilesTest {
 
     @Test
     fun anotherProtocolOrFormatIsAMismatch() {
-        assertFalse(Heartbeat.decode("1\nformat 1\nprotocol 3\n").speaksOurProtocol)
+        assertFalse(Heartbeat.decode("1\nformat 1\nprotocol ${PROTOCOL_VERSION + 1}\n").speaksOurProtocol)
+        assertFalse(Heartbeat.decode("1\nformat 1\nprotocol 2\n").speaksOurProtocol)
         assertFalse(Heartbeat.decode("1\nformat 2\nprotocol $PROTOCOL_VERSION\n").speaksOurProtocol)
     }
 

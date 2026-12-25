@@ -12,6 +12,12 @@ object Capability {
     const val MONITOR = "monitor"
     const val RUMBLE = "rumble"
 
+    /**
+     * Monitor mode also writes each event as read from the controller, before mapping, as
+     * `in TYPE CODE VALUE`: the setup screen navigates from those.
+     */
+    const val RAW_MONITOR = "raw-monitor"
+
     /** The daemon can run Players 2–4 with no Player 1 (`--no-primary`). */
     const val PADS_ONLY = "pads-only"
 

@@ -433,6 +433,7 @@ static int forward_source_batch(struct multi_pad_state *state, struct extra_pad_
         if (event->type != EV_KEY && event->type != EV_ABS && event->type != EV_SYN) {
             continue;
         }
+        monitor_source(&slot->capture, event);
         if (capture_feed(&slot->capture, event, slot->source_axes, slot->neutral, now)) {
             continue;
         }

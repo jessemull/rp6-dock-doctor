@@ -1,0 +1,123 @@
+package com.odininputmirror.domain.profile
+
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
+import com.odininputmirror.domain.model.Binding
+import com.odininputmirror.domain.model.ControlRef
+import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.GamepadRole
+import com.odininputmirror.domain.model.mappingSlots
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BindingSimulatorTest {
+    private val target = odinFallbackTraits()
+    private val slots = mappingSlots(target)
+
+    private fun simulator(
+        mapping: ControllerMapping,
+        sourceAxes: Set<Int> = target.axes,
+        sourceRanges: Map<Int, AxisRange> = emptyMap(),
+    ) = BindingSimulator(mapping, sourceAxes, target.axes, sourceRanges)
+
+    @Test
+    fun anUnboundControlPassesThroughUntouched() {
+        val sim = simulator(ControllerMapping())
+        assertEquals(listOf(PadEvent(EV_KEY, 0x130, 1)), sim.apply(PadEvent(EV_KEY, 0x130, 1)))
+        assertEquals(listOf(PadEvent(EV_ABS, 0x11, -1)), sim.apply(PadEvent(EV_ABS, 0x11, -1)))
+    }
+
+    @Test
+    fun aButtonBindingMovesTheCodeAndKeepsTheValue() {
+        val sim = simulator(ControllerMapping(listOf(Binding(ControlRef.button(0x131), ControlRef.button(0x130)))))
+        assertEquals(listOf(PadEvent(EV_KEY, 0x130, 2)), sim.apply(PadEvent(EV_KEY, 0x131, 2)))
+    }
+
+    @Test
+    fun aHatHalfOntoAButtonPressesAndReleasesOnce() {
+        val sim = simulator(ControllerMapping(listOf(Binding(ControlRef.half(0x11, -1), ControlRef.button(0x220)))))
+        assertEquals(listOf(PadEvent(EV_KEY, 0x220, 1)), sim.apply(PadEvent(EV_ABS, 0x11, -1)))
+        assertTrue(sim.apply(PadEvent(EV_ABS, 0x11, -1)).isEmpty())
+        assertEquals(listOf(PadEvent(EV_KEY, 0x220, 0)), sim.apply(PadEvent(EV_ABS, 0x11, 0)))
+    }
+
+    @Test
+    fun aButtonOntoAHatHalfDrivesItFully() {
+        val sim = simulator(ControllerMapping(listOf(Binding(ControlRef.button(0x220), ControlRef.half(0x11, -1)))))
+        assertEquals(listOf(PadEvent(EV_ABS, 0x11, -1)), sim.apply(PadEvent(EV_KEY, 0x220, 1)))
+        assertEquals(listOf(PadEvent(EV_ABS, 0x11, 0)), sim.apply(PadEvent(EV_KEY, 0x220, 0)))
+    }
+
+    @Test
+    fun aTriggerPressesAButtonPastItsThresholdWithHysteresis() {
+        val sim =
+            simulator(
+                ControllerMapping(listOf(Binding(ControlRef.half(0x0a, 1), ControlRef.button(0x136)))),
+                sourceRanges = mapOf(0x0a to AxisRange(0, 255, 0)),
+            )
+        assertTrue(sim.apply(PadEvent(EV_ABS, 0x0a, 120)).isEmpty())
+        assertEquals(listOf(PadEvent(EV_KEY, 0x136, 1)), sim.apply(PadEvent(EV_ABS, 0x0a, 150)))
+        assertTrue(sim.apply(PadEvent(EV_ABS, 0x0a, 120)).isEmpty())
+        assertEquals(listOf(PadEvent(EV_KEY, 0x136, 0)), sim.apply(PadEvent(EV_ABS, 0x0a, 100)))
+    }
+
+    @Test
+    fun anUnboundKernelRightStickIsRoutedOntoTheHidOne() {
+        // An xpad-style pad: right stick on RX/RY, which the Odin's pad reads as Z/RZ.
+        val sim = simulator(ControllerMapping(), sourceAxes = setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05))
+        assertEquals(listOf(PadEvent(EV_ABS, 0x02, 7)), sim.apply(PadEvent(EV_ABS, 0x03, 7)))
+    }
+
+    @Test
+    fun aButtonIsWhatItPlaysAsNotWhatItIsNamed() {
+        val mapping = ControllerMapping(listOf(Binding(ControlRef.button(0x131), ControlRef.button(0x130))))
+        val meaning = ControllerMeaning(mapping, target.axes, target.axes, slots)
+        assertEquals(GamepadRole.A, meaning.roleOfButton(0x131))
+        assertEquals(null, meaning.roleOfButton(0x2ff))
+    }
+
+    @Test
+    fun synIsPassedOn() {
+        val sim = simulator(ControllerMapping())
+        assertEquals(listOf(PadEvent(0, 0, 0)), sim.apply(PadEvent(0, 0, 0)))
+    }
+
+    @Test
+    fun targetRolesReadButtonsAndHatHalves() {
+        val roles = TargetRoles(slots)
+        assertEquals(listOf(RoleChange(GamepadRole.A, 0, true)), roles.changes(PadEvent(EV_KEY, 0x130, 1)))
+        assertTrue(roles.changes(PadEvent(EV_KEY, 0x130, 2)).isEmpty())
+        assertEquals(listOf(RoleChange(GamepadRole.A, 0, false)), roles.changes(PadEvent(EV_KEY, 0x130, 0)))
+        assertEquals(
+            listOf(RoleChange(GamepadRole.DPUP, 0, true)),
+            roles.changes(PadEvent(EV_ABS, 0x11, -1)),
+        )
+        assertEquals(
+            listOf(RoleChange(GamepadRole.DPUP, 0, false), RoleChange(GamepadRole.DPDOWN, 0, true)),
+            roles.changes(PadEvent(EV_ABS, 0x11, 1)),
+        )
+    }
+
+    @Test
+    fun withNoRemapsTheControllerKeepsItsOwnMeaning() {
+        // B's code bound to A by a remap: compiled without remaps, B is still B.
+        val sources = identitySources(slots)
+        val own = compileBindings(sources, slots, Remaps())
+        val remapped = compileBindings(sources, slots, Remaps(mapOf(GamepadRole.B to RoleTarget(GamepadRole.A))))
+        val roles = TargetRoles(slots)
+        val press = PadEvent(EV_KEY, 0x131, 1)
+        assertEquals(
+            listOf(RoleChange(GamepadRole.B, 0, true)),
+            simulator(own).apply(press).flatMap { roles.changes(it) },
+        )
+        assertEquals(
+            listOf(RoleChange(GamepadRole.A, 0, true)),
+            simulator(remapped).apply(press).flatMap { TargetRoles(slots).changes(it) },
+        )
+    }
+
+    private companion object {
+        const val EV_KEY = 0x01
+        const val EV_ABS = 0x03
+    }
+}

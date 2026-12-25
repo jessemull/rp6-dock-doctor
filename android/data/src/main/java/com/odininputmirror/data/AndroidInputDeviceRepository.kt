@@ -2,6 +2,7 @@ package com.odininputmirror.data
 
 import android.view.InputDevice
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.FrameworkDevice
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.model.sameStableId
@@ -10,6 +11,7 @@ import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 internal class AndroidInputDeviceRepository(
     private val shell: MirrorShell = UnavailableShell,
@@ -36,12 +38,18 @@ internal class AndroidInputDeviceRepository(
     private fun handheldSnapshot(entries: List<ProcInputEntry>): HandheldSnapshot =
         HandheldSnapshot(entries, pathExists, hiddenNodesProvider(), learnedVendorProvider())
 
+    // Read once and kept until the controllers change ([forgetLayouts]), since every setup screen asks.
+    @Volatile
+    private var builtIn: TargetTraits? = null
+    private val nodeLayouts = ConcurrentHashMap<String, Layout>()
+
     /**
      * What the internal pad can actually receive, straight from the running system: its capability
-     * bitmasks out of /proc, and its Android key layout for what the codes mean. Built fresh per
-     * call — the editor opens rarely, and a cached answer would survive a controller swap.
+     * bitmasks out of /proc, and its Android key layout for what the codes mean.
      */
-    override fun targetTraits(): TargetTraits? {
+    override fun targetTraits(): TargetTraits? = builtIn ?: readTargetTraits()?.also { builtIn = it }
+
+    private fun readTargetTraits(): TargetTraits? {
         val procEntries = readProcEntries()
         val internal = getConnectedControllers().firstOrNull { it.isInternal } ?: return null
         val entry = procEntries.firstOrNull { it.path == internal.path } ?: return null
@@ -89,11 +97,20 @@ internal class AndroidInputDeviceRepository(
         return ControllerIdentity(entry.bus, entry.vendorId, entry.productId, entry.version, entry.name)
     }
 
+    override fun frameworkDevice(path: String): FrameworkDevice? =
+        parseDumpsysInput(shell.read("dumpsys input")).firstOrNull { it.path == path }
+
     // What the daemon actually reads: the twin when the firmware republished the pad, else the pad.
     override fun readNodeLayout(path: String): Layout? {
+        nodeLayouts[path]?.let { return it }
         val entry = readProcEntries().firstOrNull { it.path == path } ?: return null
         if (entry.keyBits.isEmpty() && entry.absBits.isEmpty()) return null
-        return Layout(keys = entry.keyBits, axes = entry.absBits)
+        return Layout(keys = entry.keyBits, axes = entry.absBits).also { nodeLayouts[path] = it }
+    }
+
+    override fun forgetLayouts() {
+        builtIn = null
+        nodeLayouts.clear()
     }
 
     // The twin is a firmware-vendor node under the real pad's name, and not the built-in pad. With

@@ -56,6 +56,8 @@ internal class ControllerProfiles(
     fun bindingsFor(
         key: MappingKey,
         sourcePath: String,
+        /** False gives the controller's own meaning, which the setup screen navigates by. */
+        withRemaps: Boolean = true,
     ): ControllerMapping {
         // Without either layout nothing can be resolved honestly: forward everything untouched, and
         // leave migration for a push that can see both.
@@ -75,7 +77,7 @@ internal class ControllerProfiles(
                 database = { database(key) },
                 twinPassesCodesThrough = devices.twinPassesCodesThrough(),
             )
-        return compile(key, resolved, read, slots)
+        return compile(key, resolved, read, slots, withRemaps)
     }
 
     /**
@@ -86,6 +88,7 @@ internal class ControllerProfiles(
     fun dockPadBindingsFor(
         key: MappingKey,
         sourcePath: String,
+        withRemaps: Boolean = true,
     ): ControllerMapping {
         val read = devices.readNodeLayout(sourcePath) ?: return ControllerMapping()
         val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
@@ -100,7 +103,7 @@ internal class ControllerProfiles(
                 twin = builtIn != null && read == builtIn,
                 twinPassesCodesThrough = devices.twinPassesCodesThrough(),
             )
-        return compile(key, resolved, read, slots)
+        return compile(key, resolved, read, slots, withRemaps)
     }
 
     private fun compile(
@@ -108,15 +111,16 @@ internal class ControllerProfiles(
         resolved: ResolvedProfile,
         read: Layout,
         slots: List<MappingSlot>,
+        withRemaps: Boolean,
     ): ControllerMapping {
-        lastResolved[key] = resolved
+        if (withRemaps) lastResolved[key] = resolved
         val named = resolved.mapping?.resolve(resolved.layout ?: read).orEmpty()
         // Roles the profile does not name still get their own code as a source, so a remap reaches
         // them too — unless that code already plays another role in the profile.
         val claimed = named.values.toSet()
         val unnamed = identitySources(slots).filter { (role, ref) -> role !in named && ref !in claimed }
         val sources: Map<GamepadRole, ControlRef> = unnamed + named
-        return compileBindings(sources, slots, profiles.remaps(key))
+        return compileBindings(sources, slots, if (withRemaps) profiles.remaps(key) else Remaps())
     }
 
     // What the old seeder would have written for this pad: the database entry over the REAL pad.

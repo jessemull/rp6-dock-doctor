@@ -12,21 +12,61 @@ import org.junit.Test
 class ProfileCodecTest {
     @Test
     fun roundTrip() {
-        val record = ProfileRecord(
-            users = listOf(
-                UserProfile(SdlMapping.parseFields(listOf("a:b1", "lefty:a1~", "dpup:h0.1")), Layout(setOf(0x130, 0x131), setOf(0, 1, 0x10, 0x11))),
-                UserProfile(SdlMapping.parseFields(listOf("a:b0")), Layout(setOf(0x130), emptySet())),
-            ),
-            remaps = Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.B), GamepadRole.DPUP to RoleTarget(GamepadRole.LEFTY, -1))),
-        )
+        val record =
+            ProfileRecord(
+                users =
+                    listOf(
+                        UserProfile(
+                            SdlMapping.parseFields(listOf("a:b1", "lefty:a1~", "dpup:h0.1")),
+                            Layout(setOf(0x130, 0x131), setOf(0, 1, 0x10, 0x11)),
+                        ),
+                        UserProfile(SdlMapping.parseFields(listOf("a:b0")), Layout(setOf(0x130), emptySet())),
+                    ),
+                remaps =
+                    Remaps(
+                        mapOf(
+                            GamepadRole.A to RoleTarget(GamepadRole.B),
+                            GamepadRole.DPUP to RoleTarget(GamepadRole.LEFTY, -1),
+                        ),
+                    ),
+            )
         assertEquals(record, ProfileCodec.decode(ProfileCodec.encode(record)))
+    }
+
+    @Test
+    fun stickDirectionRemapsRoundTrip() {
+        val record =
+            ProfileRecord(
+                remaps =
+                    Remaps(
+                        mapOf(GamepadRole.A to RoleTarget(GamepadRole.B)),
+                        mapOf(
+                            RoleTarget(GamepadRole.LEFTY, -1) to RoleTarget(GamepadRole.X),
+                            RoleTarget(GamepadRole.RIGHTX, 1) to RoleTarget(GamepadRole.LEFTX, -1),
+                        ),
+                    ),
+            )
+        assertEquals(record, ProfileCodec.decode(ProfileCodec.encode(record)))
+    }
+
+    @Test
+    fun malformedStickDirectionLinesAreSkipped() {
+        // A button cannot be a stick direction, and a direction must be 1 or -1.
+        val text = "v1\nhalf\ta\t1\tb\t0\nhalf\tlefty\t0\tb\t0\nhalf\tlefty\t-1\tb\t0"
+        assertEquals(
+            Remaps(halves = mapOf(RoleTarget(GamepadRole.LEFTY, -1) to RoleTarget(GamepadRole.B))),
+            ProfileCodec.decode(text).remaps,
+        )
     }
 
     @Test
     fun lostCountSurvivesAndAnyNewWorkClearsIt() {
         val record = ProfileRecord(lost = 2)
         assertEquals(record, ProfileCodec.decode(ProfileCodec.encode(record)))
-        assertEquals(0, record.withUser(UserProfile(SdlMapping.parseFields(listOf("a:b0")), Layout(setOf(0x130), emptySet()))).lost)
+        assertEquals(
+            0,
+            record.withUser(UserProfile(SdlMapping.parseFields(listOf("a:b0")), Layout(setOf(0x130), emptySet()))).lost,
+        )
         assertEquals(0, record.withRemaps(Remaps.swapFaceButtons()).lost)
     }
 
@@ -40,10 +80,17 @@ class ProfileCodecTest {
     fun replacingAUserProfileKeepsOtherLayouts() {
         val usb = Layout(setOf(0x130), emptySet())
         val bt = Layout(setOf(0x131), emptySet())
-        val record = ProfileRecord(users = listOf(UserProfile(SdlMapping.parseFields(listOf("a:b0")), usb)))
-            .withUser(UserProfile(SdlMapping.parseFields(listOf("b:b0")), bt))
-            .withUser(UserProfile(SdlMapping.parseFields(listOf("x:b0")), usb))
+        val record =
+            ProfileRecord(users = listOf(UserProfile(SdlMapping.parseFields(listOf("a:b0")), usb)))
+                .withUser(UserProfile(SdlMapping.parseFields(listOf("b:b0")), bt))
+                .withUser(UserProfile(SdlMapping.parseFields(listOf("x:b0")), usb))
         assertEquals(2, record.users.size)
-        assertEquals("x:b0", record.users.first { it.fingerprint == usb }.mapping.format())
+        assertEquals(
+            "x:b0",
+            record.users
+                .first { it.fingerprint == usb }
+                .mapping
+                .format(),
+        )
     }
 }

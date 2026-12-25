@@ -445,7 +445,7 @@ class RootMirrorProcessRepositoryTest {
 
     @Test
     fun theHandshakeReportsAMatchingProtocol() {
-        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 2\ngeneration 3\ncapabilities capture monitor rumble\n")
+        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 4\ngeneration 3\ncapabilities capture monitor rumble\n")
         files.heartbeatFile.setLastModified(now)
 
         assertEquals(DaemonHandshake(compatible = true), repository.daemonHandshake())
@@ -615,6 +615,12 @@ class RootMirrorProcessRepositoryTest {
         assertEquals(CaptureResult.Forwarded(1, 305, 1), parseCaptureLine("out 1 305 1"))
         assertEquals(CaptureResult.Forwarded(3, 0, -42), parseCaptureLine("out 3 0 -42"))
         assertEquals(null, parseCaptureLine("out 3 x 1"))
+        assertEquals(CaptureResult.Raw(1, 304, 1), parseCaptureLine("in 1 304 1"))
+        assertEquals(CaptureResult.Raw(3, 17, -1), parseCaptureLine("in 3 17 -1"))
+        assertEquals(CaptureResult.Press(axis = false, 317, 0, down = true), parseCaptureLine("down button 317"))
+        assertEquals(CaptureResult.Press(axis = true, 0, -1, down = false), parseCaptureLine("up axis 0 -1"))
+        assertEquals(null, parseCaptureLine("down axis 0"))
+        assertEquals(null, parseCaptureLine("in 3 17"))
         assertEquals(CaptureResult.Button(304), parseCaptureLine("button 304"))
         assertEquals(CaptureResult.AxisButton(304, -1), parseCaptureLine("axis_button 304 -1"))
         assertEquals(CaptureResult.Stick(0, 1, 1, -1), parseCaptureLine("stick 0 1 1 -1"))

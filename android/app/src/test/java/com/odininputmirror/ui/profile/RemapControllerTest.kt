@@ -135,6 +135,31 @@ class RemapControllerTest {
     }
 
     @Test
+    fun pickingAStickDirectionSavesItOnItsOwn() {
+        openAndAwait()
+        val up = RoleTarget(GamepadRole.LEFTY, -1)
+        controller.startPicking(up)
+        assertEquals(up, controller.state.value.picking)
+        controller.pick(RoleTarget(GamepadRole.A))
+        awaitUntil { settings.bumps == 1 }
+        assertEquals(RoleTarget(GamepadRole.A), profiles.stored.targetOf(up))
+        assertTrue(profiles.stored.map.isEmpty())
+    }
+
+    @Test
+    fun clearingAStickPressClearsEveryDirectionOfThatStickOnly() {
+        profiles.stored =
+            Remaps()
+                .with(GamepadRole.LEFTSTICK, RoleTarget(GamepadRole.A))
+                .with(RoleTarget(GamepadRole.LEFTX, 1), RoleTarget(GamepadRole.B))
+                .with(RoleTarget(GamepadRole.RIGHTY, -1), RoleTarget(GamepadRole.X))
+        openAndAwait()
+        controller.clear(GamepadRole.LEFTSTICK)
+        awaitUntil { settings.bumps == 1 }
+        assertEquals(Remaps().with(RoleTarget(GamepadRole.RIGHTY, -1), RoleTarget(GamepadRole.X)), profiles.stored)
+    }
+
+    @Test
     fun pickingItselfOnARowWithNoRemapWritesNothing() {
         openAndAwait()
         controller.startPicking(GamepadRole.A)

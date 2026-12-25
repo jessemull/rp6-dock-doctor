@@ -1,11 +1,11 @@
 package com.odininputmirror.domain.profile
 
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.mappingSlots
-import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,7 +35,12 @@ class BindingEdgeCasesTest {
     @Test
     fun aRemapChainIsNotFollowedTransitively() {
         // A acts as B, and B acts as X: pressing A must give B, not X.
-        val remaps = Remaps().with(GamepadRole.A, RoleTarget(GamepadRole.B)).with(GamepadRole.B, RoleTarget(GamepadRole.X))
+        val remaps =
+            Remaps()
+                .with(
+                    GamepadRole.A,
+                    RoleTarget(GamepadRole.B),
+                ).with(GamepadRole.B, RoleTarget(GamepadRole.X))
         val bindings = compileBindings(identity, slots, remaps).bindings
         assertEquals(
             listOf(targetOf(GamepadRole.B)),
@@ -64,7 +69,12 @@ class BindingEdgeCasesTest {
 
     @Test
     fun twoRolesRemappedOntoOneTargetBothDriveIt() {
-        val remaps = Remaps().with(GamepadRole.X, RoleTarget(GamepadRole.A)).with(GamepadRole.Y, RoleTarget(GamepadRole.A))
+        val remaps =
+            Remaps()
+                .with(
+                    GamepadRole.X,
+                    RoleTarget(GamepadRole.A),
+                ).with(GamepadRole.Y, RoleTarget(GamepadRole.A))
         val ontoA = compileBindings(identity, slots, remaps).bindings.filter { it.target == targetOf(GamepadRole.A) }
         assertEquals(setOf(targetOf(GamepadRole.X), targetOf(GamepadRole.Y)), ontoA.map { it.source }.toSet())
     }
@@ -85,11 +95,15 @@ class BindingEdgeCasesTest {
     fun everyRoleOfAFullProfileReachesItsSlot() {
         // A pad whose every control sits somewhere other than the Odin's, so no binding is identity.
         val read = Layout(keys = (0x120..0x12b).toSet(), axes = setOf(0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x12, 0x13))
-        val mapping = SdlMapping.parseFields(
-            ("a:b0,b:b1,x:b2,y:b3,back:b4,start:b5,leftstick:b6,rightstick:b7,leftshoulder:b8,rightshoulder:b9," +
-                "dpup:h1.1,dpdown:h1.4,dpleft:h1.8,dpright:h1.2," +
-                "leftx:a0,lefty:a1,rightx:a3,righty:a5,lefttrigger:a4,righttrigger:a2").split(','),
-        )
+        val mapping =
+            SdlMapping.parseFields(
+                (
+                    "a:b0,b:b1,x:b2,y:b3,back:b4,start:b5,leftstick:b6,rightstick:b7," +
+                        "leftshoulder:b8,rightshoulder:b9," +
+                        "dpup:h1.1,dpdown:h1.4,dpleft:h1.8,dpright:h1.2," +
+                        "leftx:a0,lefty:a1,rightx:a3,righty:a5,lefttrigger:a4,righttrigger:a2"
+                ).split(','),
+            )
         assertEquals(GamepadRole.entries.toSet(), mapping.entries.keys)
 
         val bindings = compileBindings(mapping.resolve(read), slots, Remaps()).bindings
@@ -104,7 +118,10 @@ class BindingEdgeCasesTest {
 
     private val axisPad = Layout(keys = setOf(0x130, 0x131), axes = setOf(0x00, 0x01, 0x02, 0x05, 0x06, 0x07))
 
-    private fun wizardAt(role: GamepadRole, read: Layout): Pair<MappingWizard, WizardState> {
+    private fun wizardAt(
+        role: GamepadRole,
+        read: Layout,
+    ): Pair<MappingWizard, WizardState> {
         val wizard = MappingWizard(wizardSteps(slots), read)
         val index = wizard.steps.indexOfFirst { it.role == role }
         return wizard to wizard.start().copy(index = index)
@@ -145,17 +162,28 @@ class BindingEdgeCasesTest {
     fun aHalfOfAnAxisAStickAlreadyUsesIsARepeat() {
         val (wizard, start) = wizardAt(GamepadRole.LEFTX, axisPad)
         val stick = wizard.accept(start, CaptureResult.AxisButton(0x00, 1))
-        val dpad = wizard.accept(stick.state.copy(index = wizard.steps.indexOfFirst { it.role == GamepadRole.DPUP }), CaptureResult.AxisButton(0x00, -1))
+        val dpad =
+            wizard.accept(
+                stick.state.copy(
+                    index =
+                        wizard.steps.indexOfFirst {
+                            it.role == GamepadRole.DPUP
+                        },
+                ),
+                CaptureResult.AxisButton(0x00, -1),
+            )
         assertEquals(WizardVerdict.REFUSED, dpad.verdict)
         assertEquals(GamepadRole.LEFTX, dpad.repeatOf)
     }
 
     @Test
     fun aStickAxisIsStillOneControlWhicheverWayItIsPushed() {
-        // A whole axis covers both halves: a stick step must not take an axis already used.
+        // A whole axis covers both halves: another stick axis must not take one already used.
         val (wizard, start) = wizardAt(GamepadRole.LEFTX, axisPad)
-        val x = wizard.accept(start, CaptureResult.AxisButton(0x00, 1))
-        val again = wizard.accept(x.state, CaptureResult.AxisButton(0x00, -1))
+        val right = wizard.accept(start, CaptureResult.AxisButton(0x00, 1))
+        val left = wizard.accept(right.state, CaptureResult.AxisButton(0x00, -1))
+        assertEquals(WizardVerdict.ACCEPTED, left.verdict)
+        val again = wizard.accept(left.state, CaptureResult.AxisButton(0x00, 1))
         assertEquals(WizardVerdict.REFUSED, again.verdict)
         assertEquals(GamepadRole.LEFTX, again.repeatOf)
     }
@@ -195,27 +223,32 @@ class BindingEdgeCasesTest {
 
     @Test
     fun everySourceKindSurvivesExportAndImport() {
-        val mapping = SdlMapping(
-            mapOf(
-                GamepadRole.A to SdlSource.Button(12),
-                GamepadRole.DPLEFT to SdlSource.Hat(2, 8),
-                GamepadRole.LEFTX to SdlSource.Axis(0),
-                GamepadRole.LEFTY to SdlSource.Axis(1, inverted = true),
-                GamepadRole.LEFTTRIGGER to SdlSource.Axis(2, half = 1),
-                GamepadRole.RIGHTTRIGGER to SdlSource.Axis(2, half = -1, inverted = true),
-            ),
-        )
+        val mapping =
+            SdlMapping(
+                mapOf(
+                    GamepadRole.A to SdlSource.Button(12),
+                    GamepadRole.DPLEFT to SdlSource.Hat(2, 8),
+                    GamepadRole.LEFTX to SdlSource.Axis(0),
+                    GamepadRole.LEFTY to SdlSource.Axis(1, inverted = true),
+                    GamepadRole.LEFTTRIGGER to SdlSource.Axis(2, half = 1),
+                    GamepadRole.RIGHTTRIGGER to SdlSource.Axis(2, half = -1, inverted = true),
+                ),
+            )
         val line = exportLine(ControllerIdentity(3, 0x045e, 0x028e, 0x0114, "Pad, with a comma"), mapping)
         assertEquals(mapping, importLine(line))
     }
 
     @Test
     fun malformedFieldsAreSkippedAndTheRestKept() {
-        val mapping = SdlMapping.parseFields(
-            listOf("a:", "b:bX", "x:h0.3", "y:b-1", ":b1", "dpup:h0", "back:z4", "start:b9", "leftx:-a0~"),
-        )
+        val mapping =
+            SdlMapping.parseFields(
+                listOf("a:", "b:bX", "x:h0.3", "y:b-1", ":b1", "dpup:h0", "back:z4", "start:b9", "leftx:-a0~"),
+            )
         assertEquals(
-            mapOf(GamepadRole.START to SdlSource.Button(9), GamepadRole.LEFTX to SdlSource.Axis(0, half = -1, inverted = true)),
+            mapOf(
+                GamepadRole.START to SdlSource.Button(9),
+                GamepadRole.LEFTX to SdlSource.Axis(0, half = -1, inverted = true),
+            ),
             mapping.entries,
         )
     }
@@ -223,7 +256,11 @@ class BindingEdgeCasesTest {
     @Test
     fun indicesPastTheLayoutDropOnlyTheirRole() {
         val read = Layout(keys = setOf(0x130, 0x131), axes = setOf(0x00, 0x10, 0x11))
-        val resolved = SdlMapping.parseFields(listOf("a:b0", "b:b5", "dpup:h4.1", "dpdown:h0.4", "leftx:a3")).resolve(read)
+        val resolved =
+            SdlMapping
+                .parseFields(
+                    listOf("a:b0", "b:b5", "dpup:h4.1", "dpdown:h0.4", "leftx:a3"),
+                ).resolve(read)
         assertEquals(setOf(GamepadRole.A, GamepadRole.DPDOWN), resolved.keys)
     }
 
@@ -239,10 +276,15 @@ class BindingEdgeCasesTest {
 
     @Test
     fun onlyAFirmwareTranslatedPadRefusesProfiles() {
-        val sources = listOf(
-            null, ProfileSource.User, ProfileSource.Database("x"), ProfileSource.StaleUser,
-            ProfileSource.UnrecognisedLayout, ProfileSource.Unknown,
-        )
+        val sources =
+            listOf(
+                null,
+                ProfileSource.User,
+                ProfileSource.Database("x"),
+                ProfileSource.StaleUser,
+                ProfileSource.UnrecognisedLayout,
+                ProfileSource.Unknown,
+            )
         sources.forEach { assertTrue("$it should accept profiles", acceptsProfiles(it)) }
         assertFalse(acceptsProfiles(ProfileSource.Firmware))
     }

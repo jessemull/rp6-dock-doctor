@@ -9,6 +9,7 @@ import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.remapChoices
 import com.odininputmirror.domain.profile.remapRows
+import com.odininputmirror.domain.profile.stickDirections
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.repository.ProfileRepository
@@ -29,8 +30,8 @@ data class RemapUiState(
     val rows: List<GamepadRole> = emptyList(),
     val choices: List<RoleTarget> = emptyList(),
     val remaps: Remaps = Remaps(),
-    /** The row whose choice list is open. */
-    val picking: GamepadRole? = null,
+    /** The control, or one direction of a stick, whose choice list is open. */
+    val picking: RoleTarget? = null,
     val blocker: MappingBlocker? = null,
 )
 
@@ -97,21 +98,29 @@ class RemapController(
         }
     }
 
-    fun startPicking(role: GamepadRole) = _state.update { it.copy(picking = role) }
+    fun startPicking(role: GamepadRole) = startPicking(RoleTarget(role))
+
+    fun startPicking(from: RoleTarget) = _state.update { it.copy(picking = from) }
 
     fun cancelPicking() = _state.update { it.copy(picking = null) }
 
     fun pick(target: RoleTarget) {
         _state.update { state ->
-            val role = state.picking ?: return@update state
-            state.copy(remaps = state.remaps.with(role, target), picking = null)
+            val from = state.picking ?: return@update state
+            state.copy(remaps = state.remaps.with(from, target), picking = null)
         }
         persist()
     }
 
-    /** Make [role] act as itself again. */
+    /** Make [role] act as itself again; for a stick's press, every direction of that stick too. */
     fun clear(role: GamepadRole) {
-        _state.update { it.copy(remaps = it.remaps.with(role, RoleTarget(role)), picking = null) }
+        _state.update { state ->
+            val cleared =
+                stickDirections(role).fold(state.remaps.with(role, RoleTarget(role))) { remaps, way ->
+                    remaps.with(way, way)
+                }
+            state.copy(remaps = cleared, picking = null)
+        }
         persist()
     }
 

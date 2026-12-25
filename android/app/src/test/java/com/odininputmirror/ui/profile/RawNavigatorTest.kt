@@ -1,0 +1,228 @@
+package com.odininputmirror.ui.profile
+
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
+import com.odininputmirror.domain.model.Binding
+import com.odininputmirror.domain.model.CaptureKind
+import com.odininputmirror.domain.model.CaptureRead
+import com.odininputmirror.domain.model.CaptureResult
+import com.odininputmirror.domain.model.ControlRef
+import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.MirrorSettings
+import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.model.mappingSlots
+import com.odininputmirror.domain.profile.ControllerMeaning
+import com.odininputmirror.domain.repository.MirrorProcessRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RawNavigatorTest {
+    private val scheduler = TestCoroutineScheduler()
+    private val dispatcher = StandardTestDispatcher(scheduler)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val traits = odinFallbackTraits()
+    private val gate = RawNavGate { scheduler.currentTime }
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private fun meaning(mapping: ControllerMapping = ControllerMapping()) =
+        ControllerMeaning(mapping, traits.axes, traits.axes, mappingSlots(traits))
+
+    @Test
+    fun rawPressesNavigateByTheControllersOwnMeaning() =
+        runNavTest {
+            val process = FakeProcess()
+            val presses = mutableListOf<NavPress>()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            scope.launch { navigator.presses.collect { presses += it } }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+
+            process.push(
+                CaptureResult.Forwarded(EV_KEY, 0x131, 1),
+                CaptureResult.Raw(EV_KEY, 0x130, 1),
+                CaptureResult.Raw(EV_KEY, 0x130, 0),
+                CaptureResult.Raw(EV_ABS, 0x11, 1),
+                CaptureResult.Raw(EV_KEY, 0x131, 1),
+                CaptureResult.Raw(EV_KEY, 0x134, 1),
+            )
+            awaitUntil("the presses never came through") { presses.size == 5 }
+            assertEquals(
+                listOf(
+                    NavPress(NavKey.ACTIVATE, true),
+                    NavPress(NavKey.ACTIVATE, false),
+                    NavPress(NavKey.DOWN, true),
+                    NavPress(NavKey.BACK, true),
+                    NavPress(NavKey.RESET, true),
+                ),
+                presses,
+            )
+        }
+
+    @Test
+    fun theProfileStillApplies() {
+        // A pad whose A arrives on B's code: its own meaning still says A.
+        runNavTest {
+            val process = FakeProcess()
+            val presses = mutableListOf<NavPress>()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            scope.launch { navigator.presses.collect { presses += it } }
+            val swapped = ControllerMapping(listOf(Binding(ControlRef.button(0x131), ControlRef.button(0x130))))
+            navigator.start(1, canMonitor = { true }) { meaning(swapped) }
+            awaitUntil("the monitor never started") { gate.live }
+            process.push(CaptureResult.Raw(EV_KEY, 0x131, 1))
+            awaitUntil("the press never came through") { presses.isNotEmpty() }
+            assertEquals(listOf(NavPress(NavKey.ACTIVATE, true)), presses)
+        }
+    }
+
+    @Test
+    fun aListeningStepIsNeverReopenedAsAMonitor() =
+        runNavTest {
+            val process = FakeProcess()
+            var listening = true
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            navigator.start(1, canMonitor = { !listening }) { meaning() }
+            scheduler.advanceTimeBy(1_000)
+            scheduler.runCurrent()
+            assertFalse("beginMonitor" in process.calls)
+            assertFalse(gate.live)
+
+            listening = false
+            navigator.stop(endMonitor = false)
+            navigator.start(1, canMonitor = { !listening }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+            val began = process.calls.count { it == "beginMonitor" }
+            listening = true
+            scheduler.advanceTimeBy(12_000)
+            scheduler.runCurrent()
+            assertEquals(began, process.calls.count { it == "beginMonitor" })
+        }
+
+    @Test
+    fun stoppingEndsTheMonitorOnlyWhenAsked() =
+        runNavTest {
+            val process = FakeProcess()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+            navigator.stop(endMonitor = false)
+            scheduler.runCurrent()
+            assertFalse(gate.live)
+            assertFalse("endMonitor" in process.calls)
+
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never restarted") { gate.live }
+            navigator.stop(endMonitor = true)
+            awaitUntil("the monitor never ended") { "endMonitor" in process.calls }
+        }
+
+    @Test
+    fun theGateDropsPadEventsOnlyWhileRawLinesKeepAnswering() {
+        assertFalse(gate.shouldDrop())
+        gate.live = true
+        assertTrue(gate.shouldDrop())
+        scheduler.advanceTimeBy(1_000)
+        gate.rawSeen()
+        scheduler.advanceTimeBy(1_000)
+        assertTrue(gate.shouldDrop())
+        // No raw line has answered for longer than the stream ever takes: let the pad through.
+        scheduler.advanceTimeBy(1_600)
+        assertFalse(gate.shouldDrop())
+        gate.rawSeen()
+        assertTrue(gate.shouldDrop())
+        gate.live = false
+        assertFalse(gate.shouldDrop())
+    }
+
+    /** Cancel the loop before runTest drains the scheduler, or it never goes idle. */
+    private fun runNavTest(block: suspend kotlinx.coroutines.test.TestScope.() -> Unit) =
+        runTest(dispatcher) {
+            try {
+                block()
+            } finally {
+                scope.cancel()
+                scheduler.advanceUntilIdle()
+            }
+        }
+
+    private fun awaitUntil(
+        message: String,
+        condition: () -> Boolean,
+    ) {
+        repeat(2_000) {
+            scheduler.runCurrent()
+            if (condition()) return
+            scheduler.advanceTimeBy(5)
+        }
+        throw AssertionError(message)
+    }
+
+    private class FakeProcess : MirrorProcessRepository {
+        val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+        private val log = java.util.Collections.synchronizedList(mutableListOf<CaptureResult>())
+
+        fun push(vararg results: CaptureResult) {
+            log.addAll(results)
+        }
+
+        override fun beginMonitor(player: Int): Boolean {
+            calls += "beginMonitor"
+            return true
+        }
+
+        override fun endMonitor(player: Int): Boolean {
+            calls += "endMonitor"
+            return true
+        }
+
+        override fun readCaptures(offset: Long): CaptureRead =
+            synchronized(log) {
+                CaptureRead(results = log.drop(offset.toInt()), offset = log.size.toLong())
+            }
+
+        override fun clearCaptures() = log.clear()
+
+        override fun beginCapture(
+            kind: CaptureKind,
+            player: Int,
+        ) = false
+
+        override fun endCapture(player: Int) = true
+
+        override fun start(request: MirrorStartRequest) = Unit
+
+        override fun stop() = Unit
+
+        override fun isRunning() = true
+
+        override fun clearProcessFiles() = Unit
+
+        override fun healOrphanedHideNodes() = Unit
+
+        override fun applyLiveSettings(
+            settings: MirrorSettings,
+            mapping: ControllerMapping,
+            extraMappings: Map<Int, ControllerMapping>,
+        ) = true
+
+        override fun appliedConfigGeneration(): Long? = 0L
+    }
+
+    private companion object {
+        const val EV_KEY = 1
+        const val EV_ABS = 3
+    }
+}

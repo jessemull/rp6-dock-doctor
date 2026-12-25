@@ -1,6 +1,7 @@
 package com.odininputmirror.domain.repository
 
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.FrameworkDevice
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.profile.ControllerIdentity
@@ -43,4 +44,10 @@ interface InputDeviceRepository {
 
     /** The capability sets of the node at [path] — the one the daemon reads — or null if unreadable. */
     fun readNodeLayout(path: String): Layout? = null
+
+    /** The controllers changed: a layout read before may now be another pad's, or another built-in. */
+    fun forgetLayouts() = Unit
+
+    /** How Android lists the node at [path], key layout file included; null when it does not list it. */
+    fun frameworkDevice(path: String): FrameworkDevice? = null
 }

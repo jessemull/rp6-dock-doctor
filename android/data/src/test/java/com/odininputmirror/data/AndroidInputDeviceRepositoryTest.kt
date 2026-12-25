@@ -1453,6 +1453,47 @@ class AndroidInputDeviceRepositoryTest {
     }
 
     @Test
+    fun twoSameNamePadsWithOneTwinEachKeepTheirOwnId() {
+        // Read off an RP6 with two N30 Pro 2s: the firmware twinned the first and left the second on
+        // its own node, and the first's real node may or may not still be in /dev.
+        val entries =
+            listOf(
+                stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7, event = "event7"),
+                stableEntry("Retroid Pocket Virtual Mouse", 0x2022, 0x3001, input = 8, event = "event8"),
+                stableEntry(
+                    "8BitDo N30 Pro 2",
+                    0x2dc8,
+                    0x2865,
+                    input = 37,
+                    uniq = "e4:17:d8:8f:09:7d",
+                    event = "event9",
+                ).copy(bus = BUS_BLUETOOTH),
+                stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 38, event = "event10"),
+                stableEntry(
+                    "8BitDo N30 Pro 2",
+                    0x2dc8,
+                    0x2865,
+                    input = 39,
+                    uniq = "e4:17:d8:c5:09:7d",
+                    event = "event11",
+                ).copy(bus = BUS_BLUETOOTH),
+            )
+        val twin = ControllerCandidate("8BitDo N30 Pro 2", 0x2022, 0x3001, 2, guidOf(0x2022, 0x3001))
+        val real = ControllerCandidate("8BitDo N30 Pro 2", 0x2dc8, 0x2865, 3, guidOf(0x2dc8, 0x2865))
+        for (exists in listOf(true, false)) {
+            val repo = AndroidInputDeviceRepository(pathExists = { exists || it != "/dev/input/event9" })
+            for (order in listOf(listOf(twin, real), listOf(real, twin))) {
+                val ids =
+                    repo
+                        .resolveControllerDevices(order, entries, repo.computeMirroredNames(entries))
+                        .associate { it.path to it.stableId }
+                assertEquals("uniq/e4:17:d8:c5:09:7d", ids["/dev/input/event11"])
+                assertEquals("uniq/e4:17:d8:8f:09:7d", ids[if (exists) "/dev/input/event9" else "/dev/input/event10"])
+            }
+        }
+    }
+
+    @Test
     fun aTwinDoesNotStealTheMacOfASameNamePadThatIsStillOnItsOwnNode() {
         // RP6 firmware deletes the twinned pad's original /proc entry. One same-name pad can stay
         // on its real node. Pairing the leftover twin to that surviving pad gives both the same MAC.

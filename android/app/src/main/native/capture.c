@@ -16,6 +16,10 @@ static const long long CAPTURE_IDLE_TIMEOUT_MS = 30000;
 // is drift or a neighbouring axis twitching, which would otherwise capture the wrong control.
 static const double CAPTURE_DEFLECTION = 0.35;
 
+// Press capture: a held axis counts as let go once back under this share of its travel. Lower than
+// the deflection, so an axis hovering at the threshold does not flicker down and up.
+static const double CAPTURE_RELEASE = 0.25;
+
 // Append one result. Opened per line because capture is not a hot path — nothing is being forwarded
 // while it is open — and appending is what makes a fast double press impossible to lose.
 static void capture_emit(const struct capture *c, const char *line) {
@@ -41,6 +45,9 @@ static void capture_emit(const struct capture *c, const char *line) {
 void capture_begin(struct capture *c, enum capture_want want, long long now_ms) {
     // A capture step swallows events; echoing "what was forwarded" meanwhile would be a lie.
     c->monitoring = 0;
+    if (want != CAPTURE_PRESS || c->want != CAPTURE_PRESS) {
+        memset(c->held_sign, 0, sizeof(c->held_sign));
+    }
     c->want = want;
     c->latched = 0;
     c->first_axis = -1;
@@ -49,6 +56,7 @@ void capture_begin(struct capture *c, enum capture_want want, long long now_ms) 
 }
 
 void capture_end(struct capture *c) {
+    memset(c->held_sign, 0, sizeof(c->held_sign));
     c->want = CAPTURE_OFF;
     c->latched = 0;
     c->first_axis = -1;
@@ -69,19 +77,65 @@ void monitor_end(struct capture *c) {
     c->monitoring = 0;
 }
 
-void monitor_note(const struct capture *c, const struct input_event *event) {
+static void monitor_emit(const struct capture *c, const char *kind, const struct input_event *event) {
     if (!c->monitoring || event->type == EV_SYN) {
         return;
     }
     char line[64];
-    snprintf(line, sizeof(line), "out %u %u %d\n", (unsigned)event->type, (unsigned)event->code, event->value);
+    snprintf(line, sizeof(line), "%s %u %u %d\n", kind, (unsigned)event->type, (unsigned)event->code, event->value);
     capture_emit(c, line);
+}
+
+void monitor_note(const struct capture *c, const struct input_event *event) {
+    monitor_emit(c, "out", event);
+}
+
+void monitor_source(const struct capture *c, const struct input_event *event) {
+    monitor_emit(c, "in", event);
 }
 
 // Same reasoning as capture: the log grows with every event, so an app that died with the test view
 // open must not leave the daemon appending to it for the rest of the session.
 int monitor_expired(const struct capture *c, long long now_ms) {
     return c->monitoring && now_ms - c->monitor_command_ms >= CAPTURE_IDLE_TIMEOUT_MS;
+}
+
+// Press capture: a key reports its press and release (not repeats); an axis reports crossing the
+// deflection one way or the other, and coming back under the release share.
+static void press_feed(struct capture *c,
+                       const struct input_event *event,
+                       const struct axis_range *axes,
+                       const int *neutral) {
+    char line[64];
+    if (event->type == EV_KEY) {
+        if (event->value == 0 || event->value == 1) {
+            snprintf(line, sizeof(line), "%s button %u\n", event->value ? "down" : "up", (unsigned)event->code);
+            capture_emit(c, line);
+        }
+        return;
+    }
+    if (event->type != EV_ABS || event->code >= ABS_CNT || !axes[event->code].present) {
+        return;
+    }
+    long span = (long)axes[event->code].maximum - (long)axes[event->code].minimum;
+    if (span <= 0) {
+        return;
+    }
+    long moved = (long)event->value - (long)neutral[event->code];
+    long distance = moved < 0 ? -moved : moved;
+    int sign = moved < 0 ? -1 : 1;
+    int held = c->held_sign[event->code];
+    if (held != 0 && (sign != held || (double)distance < (double)span * CAPTURE_RELEASE)) {
+        snprintf(line, sizeof(line), "up axis %u %d\n", (unsigned)event->code, held);
+        capture_emit(c, line);
+        c->held_sign[event->code] = 0;
+        held = 0;
+    }
+    if (held == 0 && (double)distance >= (double)span * CAPTURE_DEFLECTION) {
+        snprintf(line, sizeof(line), "down axis %u %d\n", (unsigned)event->code, sign);
+        capture_emit(c, line);
+        c->held_sign[event->code] = sign;
+    }
 }
 
 int capture_feed(struct capture *c,
@@ -95,6 +149,10 @@ int capture_feed(struct capture *c,
     }
     // Everything is swallowed while a step is open, including the events we ignore below: the point
     // is that the controller drives the wizard and nothing else.
+    if (c->want == CAPTURE_PRESS) {
+        press_feed(c, event, axes, neutral);
+        return 1;
+    }
     if (c->latched) {
         return 1;
     }

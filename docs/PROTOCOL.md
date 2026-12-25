@@ -6,7 +6,7 @@ the daemon.
 
 The contract is defined once, in the `:protocol` Gradle module (Kotlin), and pinned by golden files in
 `android/protocol/src/test/resources/golden/` that both the Kotlin tests and the native tests read
-byte for byte. `PROTOCOL_VERSION` is 2; a daemon that writes no `protocol` line is treated as
+byte for byte. `PROTOCOL_VERSION` is 4; a daemon that writes no `protocol` line is treated as
 version 1. The daemon refuses any flag it does not know with exit status 2 (heal mode too), and the app
 only ever builds flags of its own protocol version and launches the binary it bundles.
 
@@ -14,7 +14,7 @@ only ever builds flags of its own protocol version and launches the binary it bu
 do not match the app, the supervisor relaunches the bundled daemon once; if the relaunched one still
 does not match, it stops forwarding and holds, with a notification and a status message, for the rest
 of the process. Optional commands are only sent when the matching capability is advertised:
-`capture`, `monitor`, `pads-only`, `add-extra`, `slot-capture` and `slot-mapping` today. `rumble` is not advertised while the fifo command is a stub, and the
+`capture`, `monitor`, `raw-monitor`, `pads-only`, `add-extra`, `slot-capture` and `slot-mapping` today. `rumble` is not advertised while the fifo command is a stub, and the
 app sends no rumble commands.
 
 **Command line.** `input_mirror SOURCE TARGET [options]`, where `SOURCE` and `TARGET` are
@@ -108,9 +108,10 @@ file may be at most 16 KB; a larger one is ignored.
 | `reload` | Re-read the config file. |
 | `capture button` | Stop forwarding and report the next button press (or trigger pull). |
 | `capture stick` | Stop forwarding and report the next two axes moved. |
+| `capture press` | Stop forwarding and report every control going down and coming back up, for the app to decide what counts (mapping on release, holding to pause). Renewing it keeps what is held. |
 | `capture off` | End the capture step and resume forwarding. |
-| `monitor on` / `monitor off` | Echo forwarded events into the capture file for the on-device live view. |
-| `slot-capture SLOT button\|stick\|off` | The same capture step for Dock Pad `SLOT` (2–4): that pad stops reaching its Dock Pad and its next press is reported in the source pad's codes. Ignored when the slot is not running. |
+| `monitor on` / `monitor off` | Echo forwarded events, and the events read from the controller before mapping, into the capture file for the on-device live view and setup navigation. |
+| `slot-capture SLOT button\|stick\|press\|off` | The same capture step for Dock Pad `SLOT` (2–4): that pad stops reaching its Dock Pad and its next press is reported in the source pad's codes. Ignored when the slot is not running. |
 | `slot-monitor SLOT on\|off` | Echo what Dock Pad `SLOT` sends into the capture file, in the Dock Pad's codes. |
 | `add-extra SLOT SOURCE [HIDE_NODE ...]` | Start Dock Pad `SLOT` (2–4) from `SOURCE` without a restart, hiding the given nodes. Ignored when the slot is busy, a path is not `/dev/input/eventN`, or a path is the Player 1 source or the built-in pad. Works in both modes. |
 | `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). The app does not send it today. |
@@ -121,8 +122,8 @@ view cannot leave the pad mute or keep growing the capture file.
 **Heartbeat.** Rewritten in place while the daemon runs so the file's **mtime** advances. The app
 judges liveness by non-empty file + mtime freshness (stale after 5 s), not by parsing line 1. Line 1
 is a `CLOCK_MONOTONIC` timestamp in milliseconds (`now_ms()` in `evdev.c`);
-the lines after it are `key value` pairs: `format 1`, `protocol 2`, `generation N` (the config the
-daemon is actually running, used for the live-option ack), and `capabilities capture monitor pads-only add-extra slot-capture slot-mapping`.
+the lines after it are `key value` pairs: `format 1`, `protocol 4`, `generation N` (the config the
+daemon is actually running, used for the live-option ack), and `capabilities capture monitor raw-monitor pads-only add-extra slot-capture slot-mapping`.
 The whole file is at most 160 bytes. Unknown keys are ignored. The
 pid file holds the daemon's pid. The daemon deletes both on exit only if they are still its own. If the
 heartbeat **path** stays missing for several beats, the daemon shuts itself down (restoring hidden
@@ -133,7 +134,10 @@ nodes) — deleting the file is how the owner asks a live daemon to leave.
 - `button CODE` — a key press.
 - `axis_button CODE SIGN` — an axis pushed past the threshold in a button step (an analog trigger).
 - `stick FIRST SECOND FIRST_SIGN SECOND_SIGN` — the two axes moved in a stick step, in order.
+- `down button CODE` / `up button CODE` — a key pressed or let go in a press step (repeats are not reported).
+- `down axis CODE SIGN` / `up axis CODE SIGN` — an axis pushed past the threshold one way in a press step, and back under a quarter of its travel (or pushed the other way).
 - `out TYPE CODE VALUE` — a forwarded event while monitor mode is on (decimal evdev fields).
+- `in TYPE CODE VALUE` — an event as read from the controller, before mapping, while monitor mode is on. The setup screen navigates from these, so a remap being edited cannot break navigation.
 
 Why the config is pushed over a fifo instead of restarting the daemon, and how the supervisor waits
 for the generation echo, is in [Changing a setting without restarting](TECHNICAL.md#changing-a-setting-without-restarting).

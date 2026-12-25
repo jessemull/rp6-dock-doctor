@@ -1,5 +1,5 @@
 123456
 format 1
-protocol 2
+protocol 4
 generation 7
-capabilities capture monitor pads-only add-extra slot-capture slot-mapping
+capabilities capture monitor raw-monitor pads-only add-extra slot-capture slot-mapping
