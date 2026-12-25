@@ -168,9 +168,8 @@ internal fun CalloutPad(
     onFocus: (SlotIcon) -> Unit = {},
     onOpen: (SlotIcon) -> Unit = {},
     onReset: (SlotIcon) -> Unit = {},
-    /** The stick tile whose parts menu is open, if any. */
-    stickMenuIcon: SlotIcon? = null,
-    stickMenu: @Composable () -> Unit = {},
+    /** The stick tile whose parts menu is open, and the menu drawn on it. */
+    stickMenu: OpenStickMenu? = null,
 ) {
     val drawing = rememberPadDrawing(layout)
     val byIcon = tiles.associateBy { it.icon }
@@ -273,11 +272,9 @@ internal fun CalloutPad(
                 above = requesterOf(topLeft) ?: FocusRequester.Default,
                 below = below,
                 across = across(leftTops, right, rightTops),
-                anchor = anchor,
-                anchored = anchored,
+                tileAnchor = TileAnchor(anchor, anchored),
                 actions = actions,
                 onBox = { icon, box -> tileBoxes[icon] = box },
-                stickMenuIcon = stickMenuIcon,
                 stickMenu = stickMenu,
             )
             Spacer(Modifier.width(COLUMN_GAP))
@@ -302,11 +299,9 @@ internal fun CalloutPad(
                 above = requesterOf(topRight) ?: requesterOf(topLeft) ?: FocusRequester.Default,
                 below = below,
                 across = across(rightTops, left, leftTops),
-                anchor = anchor,
-                anchored = anchored,
+                tileAnchor = TileAnchor(anchor, anchored),
                 actions = actions,
                 onBox = { icon, box -> tileBoxes[icon] = box },
-                stickMenuIcon = stickMenuIcon,
                 stickMenu = stickMenu,
             )
         }
@@ -340,7 +335,6 @@ internal fun CalloutPad(
                             anchored = anchored,
                             actions = actions,
                             onBox = { tileBoxes[tile.icon] = it },
-                            stickMenuIcon = stickMenuIcon,
                             stickMenu = stickMenu,
                         )
                     }
@@ -373,11 +367,23 @@ internal fun CalloutPad(
     }
 }
 
+/** The stick tile whose parts menu is open, and the menu drawn on that tile. */
+internal class OpenStickMenu(
+    val icon: SlotIcon,
+    val menu: @Composable () -> Unit,
+)
+
 /** What a tile reports: taking focus, A to open it, and Y to reset it. */
 private class TileActions(
     val onFocus: (SlotIcon) -> Unit,
     val onOpen: (SlotIcon) -> Unit,
     val onReset: (SlotIcon) -> Unit,
+)
+
+/** Focus the screen asked for, and the tile that should take it. */
+private class TileAnchor(
+    val anchor: FocusAnchor?,
+    val icon: SlotIcon?,
 )
 
 /** Where the D-pad goes from a tile. */
@@ -401,12 +407,10 @@ private fun TileColumn(
     /** Where down goes from the bottom tile. */
     below: FocusRequester,
     across: List<FocusRequester>,
-    anchor: FocusAnchor?,
-    anchored: SlotIcon?,
+    tileAnchor: TileAnchor,
     actions: TileActions,
     onBox: (SlotIcon, Rect) -> Unit,
-    stickMenuIcon: SlotIcon?,
-    stickMenu: @Composable () -> Unit,
+    stickMenu: OpenStickMenu?,
 ) {
     Layout(
         modifier = Modifier.width(TILE_COLUMN_WIDTH).fillMaxHeight(),
@@ -425,11 +429,10 @@ private fun TileColumn(
                             left = if (alignEnd) FocusRequester.Cancel else side,
                             right = if (alignEnd) side else FocusRequester.Cancel,
                         ),
-                    anchor = anchor,
-                    anchored = anchored,
+                    anchor = tileAnchor.anchor,
+                    anchored = tileAnchor.icon,
                     actions = actions,
                     onBox = { onBox(tile.icon, it) },
-                    stickMenuIcon = stickMenuIcon,
                     stickMenu = stickMenu,
                 )
             }
@@ -457,8 +460,7 @@ private fun CalloutTileView(
     anchored: SlotIcon?,
     actions: TileActions,
     onBox: (Rect) -> Unit,
-    stickMenuIcon: SlotIcon? = null,
-    stickMenu: @Composable () -> Unit = {},
+    stickMenu: OpenStickMenu? = null,
 ) {
     Box {
         PadTileView(
@@ -480,7 +482,8 @@ private fun CalloutTileView(
             onOpen = { actions.onOpen(tile.icon) },
             onReset = { actions.onReset(tile.icon) },
         )
-        if (tile.stick && tile.icon == stickMenuIcon) stickMenu()
+        val openMenu = stickMenu
+        if (tile.stick && openMenu != null && tile.icon == openMenu.icon) openMenu.menu()
     }
 }
 

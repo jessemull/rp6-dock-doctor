@@ -260,23 +260,21 @@ fun ControllerSetupScreen(
                                 ?.role
                                 ?.let(actions.onClearRemap)
                         },
-                        stickMenuIcon =
+                        stickMenu =
                             stick
                                 ?.takeIf { remap.picking == null }
                                 ?.let { press ->
-                                    test.slots.firstOrNull { it.role == press }?.icon
+                                    test.slots.firstOrNull { it.role == press }?.icon?.let { icon ->
+                                        OpenStickMenu(icon) {
+                                            StickMenu(
+                                                press = press,
+                                                remap = remap,
+                                                onOpen = actions.onPickPart,
+                                                onClose = { stick = null },
+                                            )
+                                        }
+                                    }
                                 },
-                        stickMenu = {
-                            val press = stick
-                            if (press != null && remap.picking == null) {
-                                StickMenu(
-                                    press = press,
-                                    remap = remap,
-                                    onOpen = actions.onPickPart,
-                                    onClose = { stick = null },
-                                )
-                            }
-                        },
                     )
                 }
             }
