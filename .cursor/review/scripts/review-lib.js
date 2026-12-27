@@ -68,7 +68,7 @@ const REQUIRED_GATES = [
   {
     name: 'review-scripts',
     command:
-      'node --test .cursor/review/scripts/*.test.js && scripts/tests/pre-commit.test.sh && scripts/tests/device-check.test.sh',
+      'node --test .cursor/review/scripts/*.test.js && for t in scripts/tests/*.test.sh; do "$t" || exit 1; done',
   },
   { name: 'pack-schemas', command: './scripts/validate-packs.sh' },
   {
