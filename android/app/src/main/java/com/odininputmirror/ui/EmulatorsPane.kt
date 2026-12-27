@@ -54,6 +54,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import com.odininputmirror.R
+import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.ui.theme.dockColors
 import kotlinx.coroutines.Dispatchers
@@ -240,7 +241,7 @@ private fun AppPicker(
             ) {
                 SettingsButton(
                     stringResource(R.string.settings_done),
-                    MaterialTheme.colorScheme.primaryContainer,
+                    ButtonKind.Primary,
                     onClick = onClose,
                 )
             }
@@ -259,7 +260,8 @@ private fun AppIcon(
             withContext(Dispatchers.IO) {
                 runCatching {
                     packageManager.getApplicationIcon(packageName).toBitmap(ICON_PX, ICON_PX).asImageBitmap()
-                }.getOrNull()
+                }.onFailure { AppLog.i("EmulatorsPane", "No icon for $packageName: ${it.message}") }
+                    .getOrNull()
             }
     }
     val loaded = icon
@@ -329,12 +331,12 @@ private fun TurnOffAppDialog(
             ) {
                 SettingsButton(
                     stringResource(R.string.emulators_keep_it_off),
-                    MaterialTheme.colorScheme.surface,
+                    ButtonKind.Plain,
                     onKeepOff,
                 )
                 SettingsButton(
                     stringResource(R.string.emulators_remove),
-                    MaterialTheme.colorScheme.errorContainer,
+                    ButtonKind.Danger,
                     onRemove,
                 )
             }

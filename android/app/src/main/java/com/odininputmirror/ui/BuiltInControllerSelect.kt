@@ -66,6 +66,7 @@ internal fun BuiltInControllerSelect(
     LaunchedEffect(refocus) {
         if (refocus) {
             withFrameNanos { }
+            // requestFocus throws while the node is not attached; the D-pad still reaches it.
             runCatching { focus.requestFocus() }
             refocus = false
         }

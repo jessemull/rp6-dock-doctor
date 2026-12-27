@@ -79,6 +79,7 @@ internal fun LeftRail(
     // Focus the newly selected tab only when the selection changes (user picked a tab).
     // Do not fight text fields / IME on unrelated recompositions.
     LaunchedEffect(selected) {
+        // requestFocus throws while the item is not attached; the D-pad still reaches it.
         tabFocus[selected]?.let { runCatching { it.requestFocus() } }
     }
 
@@ -128,6 +129,7 @@ internal fun LeftRail(
                             ).semantics { this.selected = active }
                             .clickable(interactionSource = interaction, indication = null, role = Role.Tab) {
                                 onSelect(tab)
+                                // Throws while the item is not attached; the D-pad still reaches it.
                                 requester?.let { runCatching { it.requestFocus() } }
                             },
                     verticalAlignment = Alignment.CenterVertically,
@@ -180,11 +182,6 @@ internal fun PaneColumn(
     ) {
         content()
     }
-}
-
-@Composable
-internal fun QuietStatus(text: String) {
-    Text(text, color = MaterialTheme.dockColors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
 }
 
 /** Fixed-geometry toggle: same size on/off; color only. */

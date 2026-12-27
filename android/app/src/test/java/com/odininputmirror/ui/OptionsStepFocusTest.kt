@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -66,12 +65,12 @@ class OptionsStepFocusTest {
                         Spacer(Modifier.height(20.dp))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SettingsButton("Cancel", MaterialTheme.colorScheme.surface, {})
+                        SettingsButton("Cancel", ButtonKind.Plain, {})
                         Spacer(Modifier.weight(1f))
-                        SettingsButton("Back", MaterialTheme.colorScheme.surface, {})
+                        SettingsButton("Back", ButtonKind.Plain, {})
                         SettingsButton(
                             "Next",
-                            MaterialTheme.colorScheme.primaryContainer,
+                            ButtonKind.Primary,
                             {},
                             Modifier.focusRequester(primary),
                         )

@@ -49,7 +49,6 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
@@ -97,45 +96,13 @@ internal fun statusToneColor(tone: StatusTone): Color =
         StatusTone.Off -> MaterialTheme.dockColors.statusOff
     }
 
-@Composable
-internal fun StatusBadge(
-    label: String,
-    tone: StatusTone,
-    modifier: Modifier = Modifier,
-    overflow: TextOverflow = TextOverflow.Ellipsis,
-) {
-    val (toneColor, toneSoft) =
-        when (tone) {
-            StatusTone.Good -> MaterialTheme.dockColors.statusGood to MaterialTheme.dockColors.statusGoodSoft
-            StatusTone.Busy -> MaterialTheme.dockColors.statusBusy to MaterialTheme.dockColors.statusBusySoft
-            StatusTone.Wait -> MaterialTheme.dockColors.statusWait to MaterialTheme.dockColors.statusWaitSoft
-            StatusTone.Bad -> MaterialTheme.dockColors.statusBad to MaterialTheme.dockColors.statusBadSoft
-            StatusTone.Off -> MaterialTheme.dockColors.statusOff to MaterialTheme.dockColors.statusOffSoft
-        }
-    Text(
-        label,
-        color = toneColor,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        lineHeight = 11.sp,
-        maxLines = 1,
-        softWrap = false,
-        overflow = overflow,
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(toneSoft.copy(alpha = 0.55f))
-                .border(1.dp, toneColor.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
-}
-
 // Between a row's title and its description.
 internal val RowTextGap = 1.dp
 
 internal val LocalInSettingsGroup = staticCompositionLocalOf { false }
 
 /** One bordered panel of related rows. Separate rows with [SettingsGroupDivider]. */
+
 @Composable
 internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(6.dp)
@@ -379,19 +346,21 @@ internal val CenteredLabel =
 // Accent and danger buttons are outlines; these mute the neon slightly against the dark surface.
 private const val BUTTON_BORDER_ALPHA = 0.8f
 
+/** [Primary] is the screen's main action, [Danger] a destructive one. */
+internal enum class ButtonKind { Plain, Primary, Danger }
+
 @Composable
 internal fun SettingsButton(
     text: String,
-    background: Color,
+    kind: ButtonKind,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(6.dp)
-    // Callers pass a role colour: primaryContainer is the main action, errorContainer a destructive one.
-    val primary = background == MaterialTheme.colorScheme.primaryContainer
-    val danger = background == MaterialTheme.colorScheme.errorContainer
+    val primary = kind == ButtonKind.Primary
+    val danger = kind == ButtonKind.Danger
     // The main action is the one filled button, so it stays filled under focus and only gains the focus ring.
     val fill =
         when {
@@ -419,7 +388,7 @@ internal fun SettingsButton(
                 .clip(shape)
                 .background(fill)
                 .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
-                .clickable(interactionSource = interaction, indication = null) { onClick() }
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button) { onClick() }
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {

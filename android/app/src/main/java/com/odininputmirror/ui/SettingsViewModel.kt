@@ -61,6 +61,8 @@ data class SettingsUiState(
     // What the last action did, in words, or null before the first one.
     val result: String? = null,
     val resultIsError: Boolean = false,
+    // How many setting writes failed; a field showing an unstored value watches it.
+    val saveFailures: Int = 0,
     val dockPad: DockPadSettingsUiState = DockPadSettingsUiState(),
     // The steps of a Turn Off that did not finish, shown until dismissed.
     val undoReport: UndoSystemChanges.Report? = null,
@@ -284,6 +286,7 @@ class SettingsViewModel(
                     it.copy(
                         result = appContext.getString(R.string.settings_result_could_not_save_that_setting),
                         resultIsError = true,
+                        saveFailures = it.saveFailures + 1,
                     )
                 }
             }

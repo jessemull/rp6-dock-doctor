@@ -115,6 +115,7 @@ internal fun SettingsPane(
                 value = dockPad.connectDebounceMs,
                 disabled = !dockPad.masterEnabled || mirror.busy,
                 onChange = settingsViewModel::setConnectDebounceMs,
+                saveFailures = state.saveFailures,
             )
             SettingsGroupDivider()
             NumberValueRow(
@@ -123,6 +124,7 @@ internal fun SettingsPane(
                 value = dockPad.disconnectDebounceMs,
                 disabled = !dockPad.masterEnabled || mirror.busy,
                 onChange = settingsViewModel::setDisconnectDebounceMs,
+                saveFailures = state.saveFailures,
             )
             dockPad.systemExtras.filter { it.advanced }.forEach { extra ->
                 SettingsGroupDivider()
@@ -224,12 +226,12 @@ internal fun SettingsPane(
         ) {
             SettingsButton(
                 stringResource(R.string.settings_cancel),
-                MaterialTheme.colorScheme.surface,
+                ButtonKind.Plain,
                 onClick = { confirmClear = false },
             )
             SettingsButton(
                 stringResource(R.string.settings_clear),
-                MaterialTheme.colorScheme.errorContainer,
+                ButtonKind.Danger,
                 onClick = {
                     confirmClear = false
                     helpAction = "clear"
@@ -248,12 +250,12 @@ internal fun SettingsPane(
         ) {
             SettingsButton(
                 stringResource(R.string.settings_cancel),
-                MaterialTheme.colorScheme.surface,
+                ButtonKind.Plain,
                 onClick = { if (!state.working) confirmReset = false },
             )
             SettingsButton(
                 stringResource(R.string.settings_reset),
-                MaterialTheme.colorScheme.errorContainer,
+                ButtonKind.Danger,
                 onClick = {
                     helpAction = "reset"
                     settingsViewModel.resetProduct { confirmReset = false }
@@ -288,7 +290,7 @@ internal fun SettingsFeedback(
         ) {
             SettingsButton(
                 stringResource(R.string.settings_done),
-                MaterialTheme.colorScheme.surface,
+                ButtonKind.Plain,
                 onClick = settingsViewModel::dismissUndoReport,
             )
         }

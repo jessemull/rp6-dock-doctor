@@ -127,6 +127,7 @@ internal fun ControllerMenuItem(
         LaunchedEffect(Unit) {
             repeat(MENU_FOCUS_ATTEMPTS) {
                 if (focused) return@LaunchedEffect
+                // requestFocus throws while the node is not attached; the D-pad still reaches it.
                 runCatching { requester.requestFocus() }
                 delay(MENU_FOCUS_RETRY_MS)
             }

@@ -271,12 +271,12 @@ private fun MapButtonsPrompt(
             ) {
                 SettingsButton(
                     stringResource(R.string.setup_wizard_not_now),
-                    MaterialTheme.colorScheme.surface,
+                    ButtonKind.Plain,
                     onClick = onNotNow,
                 )
                 SettingsButton(
                     stringResource(R.string.setup_wizard_map),
-                    MaterialTheme.colorScheme.primaryContainer,
+                    ButtonKind.Primary,
                     onClick = onMap,
                 )
             }

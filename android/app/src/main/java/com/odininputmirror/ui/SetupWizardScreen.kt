@@ -237,7 +237,7 @@ fun SetupWizardScreen(
         ) {
             SettingsButton(
                 leaveLabel,
-                MaterialTheme.colorScheme.surface,
+                ButtonKind.Plain,
                 onClick = requestLeave,
                 modifier = buttonsUp.focusRequester(leaveFocus),
             )
@@ -245,7 +245,7 @@ fun SetupWizardScreen(
             if (step > 0) {
                 SettingsButton(
                     stringResource(R.string.help_back),
-                    MaterialTheme.colorScheme.surface,
+                    ButtonKind.Plain,
                     onClick = { savedStep = step - 1 },
                     modifier = buttonsUp,
                 )
@@ -254,7 +254,7 @@ fun SetupWizardScreen(
                 controllersStep ->
                     SettingsButton(
                         stringResource(R.string.settings_done),
-                        MaterialTheme.colorScheme.primaryContainer,
+                        ButtonKind.Primary,
                         onClick = onFinished,
                         modifier = Modifier.focusRequester(primaryFocus),
                     )
@@ -265,7 +265,7 @@ fun SetupWizardScreen(
                             stringResource(
                                 R.string.setup_wizard_get_started,
                             ),
-                            MaterialTheme.colorScheme.primaryContainer,
+                            ButtonKind.Primary,
                             onClick = { savedStep = step + 1 },
                             modifier = Modifier.focusRequester(primaryFocus),
                         )
@@ -275,7 +275,7 @@ fun SetupWizardScreen(
                         stringResource(
                             R.string.setup_wizard_next,
                         ),
-                        MaterialTheme.colorScheme.primaryContainer,
+                        ButtonKind.Primary,
                         onClick = { savedStep = step + 1 },
                         modifier = buttonsUp.focusRequester(primaryFocus),
                     )
@@ -337,12 +337,12 @@ private fun WizardLeaveConfirmDialog(
                 // The confirming action goes on the right, as in every confirmation dialog.
                 SettingsButton(
                     stringResource(R.string.setup_wizard_stay),
-                    MaterialTheme.colorScheme.surface,
+                    ButtonKind.Plain,
                     onClick = onStay,
                 )
                 SettingsButton(
                     stringResource(R.string.setup_wizard_leave),
-                    MaterialTheme.colorScheme.primaryContainer,
+                    ButtonKind.Primary,
                     onClick = onLeave,
                 )
             }
