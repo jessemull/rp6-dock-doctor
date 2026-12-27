@@ -74,10 +74,7 @@ class MainActivity : ComponentActivity() {
 
             override fun onInputDeviceRemoved(deviceId: Int) {
                 ignoreActivationUntilElapsed = SystemClock.elapsedRealtime() + INPUT_REMOVE_GUARD_MS
-                handler.removeCallbacks(hatRepeat)
-                handler.removeCallbacks(scrollRunnable)
-                hatDirection = 0
-                stickY = 0f
+                stopRepeats()
             }
         }
 
@@ -273,11 +270,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !gamepad.suppressFocusAnchor) gamepad.onWindowFocused?.invoke()
+        if (!hasFocus) {
+            // A dialog has its own window and receives the release, so a held direction would repeat on.
+            stopRepeats()
+        } else if (!gamepad.suppressFocusAnchor) {
+            gamepad.onWindowFocused?.invoke()
+        }
     }
 
     override fun onPause() {
         super.onPause()
+        stopRepeats()
+    }
+
+    private fun stopRepeats() {
         handler.removeCallbacks(scrollRunnable)
         handler.removeCallbacks(hatRepeat)
         stickY = 0f
