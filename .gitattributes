@@ -35,3 +35,5 @@ android/app/src/main/assets/input_mirror/input_mirror binary
 *.aab     binary
 *.jks     binary
 *.keystore binary
+*.ttf     binary
+*.jar     binary
