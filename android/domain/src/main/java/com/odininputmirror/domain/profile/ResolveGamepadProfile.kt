@@ -72,7 +72,8 @@ fun resolveGamepadProfile(
     // firmware republished it) does not shut the database out: if an entry fits this layout, use it.
     // "Map again" is only worth saying when nothing else applies.
     val hit = database()
-    if (hit != null && real != null) {
+    // An entry whose every source falls outside the real layout would translate nothing.
+    if (hit != null && real != null && hit.second.resolve(real).isNotEmpty()) {
         if (read == real) return ResolvedProfile(ProfileSource.Database(hit.first), hit.second, read)
         if (twin &&
             hit.second

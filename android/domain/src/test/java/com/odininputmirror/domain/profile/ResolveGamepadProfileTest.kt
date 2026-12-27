@@ -61,6 +61,17 @@ class ResolveGamepadProfileTest {
     }
 
     @Test
+    fun aDatabaseEntryThatResolvesToNothingIsNotApplied() {
+        val outOfRange = { "8BitDo" to SdlMapping.parseFields(listOf("a:b40")) }
+
+        val twin = resolveGamepadProfile(target, real, target, emptyList(), outOfRange, twinPassesCodesThrough = true)
+        val own = resolveGamepadProfile(real, real, target, emptyList(), outOfRange)
+
+        assertSame(ProfileSource.UnrecognisedLayout, twin.source)
+        assertSame(ProfileSource.UnrecognisedLayout, own.source)
+    }
+
+    @Test
     fun aDockPadFedATwinIsReadAsATwinThoughItIsNotTheDockPadsLayout() {
         val dockPad = Layout(keys = setOf(0x130, 0x131), axes = setOf(0, 1))
         val firmware = resolveGamepadProfile(target, real, dockPad, emptyList(), database, twin = true)
