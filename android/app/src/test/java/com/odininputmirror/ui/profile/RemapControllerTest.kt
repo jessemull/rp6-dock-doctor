@@ -4,13 +4,11 @@ import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
-import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.UserProfile
 import com.odininputmirror.domain.repository.InputDeviceRepository
-import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.repository.ProfileRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -224,57 +222,5 @@ class RemapControllerTest {
         ) {
             stored = remaps
         }
-    }
-
-    private class FakeSettings : MirrorSettingsRepository {
-        @Volatile var bumps = 0
-
-        override fun getSettings() = MirrorSettings()
-
-        override fun setHomeAsBackEnabled(enabled: Boolean) = Unit
-
-        override fun setComboHoldKillAppEnabled(enabled: Boolean) = Unit
-
-        override fun setVirtualMouseEnabled(enabled: Boolean) = Unit
-
-        override fun setDockController(choice: com.odininputmirror.domain.model.DockController) = Unit
-
-        override fun setManualInternalController(
-            guid: String?,
-            id: String?,
-        ) = Unit
-
-        override fun setManualExternalController(
-            guid: String?,
-            name: String?,
-            id: String?,
-        ) = Unit
-
-        override fun setControllerSlotIds(
-            ids: List<String>,
-            names: List<String>?,
-        ) = Unit
-
-        override fun bumpConfigGeneration() {
-            bumps++
-        }
-
-        override fun setMasterEnabled(enabled: Boolean) = Unit
-
-        override fun setConnectDebounceMs(ms: Long) = Unit
-
-        override fun setDisconnectDebounceMs(ms: Long) = Unit
-
-        override fun setHookPackageNames(packages: List<String>) = Unit
-
-        override fun setAutoCloseAppNames(packages: List<String>) = Unit
-
-        override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
-
-        override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
-
-        override fun setSetupCompleted(completed: Boolean) = Unit
-
-        override fun resetToDefaults() = Unit
     }
 }
