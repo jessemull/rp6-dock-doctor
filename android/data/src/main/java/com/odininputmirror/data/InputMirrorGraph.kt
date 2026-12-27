@@ -25,7 +25,6 @@ import com.odininputmirror.domain.usecase.DaemonLock
 import com.odininputmirror.domain.usecase.GetConnectedDevicesUseCase
 import com.odininputmirror.domain.usecase.GetMirrorStatusUseCase
 import com.odininputmirror.domain.usecase.ResetProductUseCase
-import com.odininputmirror.domain.usecase.ResolveAutoMirrorDecisionUseCase
 import com.odininputmirror.domain.usecase.SetComboHoldKillAppEnabledUseCase
 import com.odininputmirror.domain.usecase.SetDockControllerUseCase
 import com.odininputmirror.domain.usecase.SetHomeAsBackEnabledUseCase
@@ -238,7 +237,6 @@ class InputMirrorGraph(
     val setVirtualMouseEnabled = SetVirtualMouseEnabledUseCase(settingsRepository)
     val setDockController = SetDockControllerUseCase(settingsRepository)
     val setManualInternalController = SetManualInternalControllerUseCase(settingsRepository)
-    val resolveAutoMirrorDecision = ResolveAutoMirrorDecisionUseCase()
 
     val packLoader = PackLoader(appContext)
     val bondedGamepadReconnecter = BondedGamepadReconnecter(appContext, shell)
