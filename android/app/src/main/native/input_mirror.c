@@ -563,10 +563,21 @@ static void leave_mouse_mode(struct mirror_state *s) {
 
 // Poll timeout for the next iteration: fast while a hold combo is pending (to catch the threshold
 // without new events) or in mouse mode (frame cadence), otherwise idle at 1s (heartbeat rate).
+// The pointer holds still while a capture step is open: the stick being mapped must not drive it.
+static int pointer_is_live(const struct mirror_state *s) {
+    return s->mouse.mode && s->capture.want == CAPTURE_OFF;
+}
+
+static void drive_pointer(struct mirror_state *s) {
+    if (pointer_is_live(s)) {
+        mouse_emit_frame(&s->mouse);
+    }
+}
+
 static int compute_loop_timeout(const struct mirror_state *s) {
     int timeout_ms = 1000;
     // Frame cadence only while the pointer has somewhere to go. A pointer at rest emits nothing.
-    if (s->mouse.mode && mouse_wants_frames(&s->mouse, now_ms())) {
+    if (pointer_is_live(s) && mouse_wants_frames(&s->mouse, now_ms())) {
         timeout_ms = (int)MOUSE_FRAME_INTERVAL_MS;
     } else if (s->combo_hold_kill_app && s->select_pressed && s->start_pressed && !s->combo_triggered) {
         timeout_ms = 50;
@@ -1318,9 +1329,7 @@ int main(int argc, char **argv) {
             s.last_heartbeat_ms = heartbeat_now_ms;
         }
 
-        if (s.mouse.mode) {
-            mouse_emit_frame(&s.mouse);
-        }
+        drive_pointer(&s);
 
         // Watch the source and the control fifo together. Adding the fifo here rather than checking
         // it on a timer is what keeps a settings change effectively instant while leaving the grab,

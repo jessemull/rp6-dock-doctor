@@ -2571,6 +2571,33 @@ static void control_refuses_a_line_its_payload_cannot_hold(void) {
     close(fds[1]);
 }
 
+static void a_capture_step_holds_the_pointer_still(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    s.mouse.mode = 1;
+    s.mouse.uinput_fd = fds[1];
+    s.mouse.left_x = (struct axis){.code = ABS_X, .present = 1, .center = 0, .half_range = 32767, .raw = 32767};
+    struct input_event out[32];
+
+    capture_begin(&s.capture, CAPTURE_PRESS, now_ms());
+    drive_pointer(&s);
+    CHECK(read(fds[0], out, sizeof(out)) < 0);
+    CHECK(compute_loop_timeout(&s) == 1000);  // nothing to draw, so the loop may idle
+
+    capture_end(&s.capture);
+    CHECK(compute_loop_timeout(&s) == (int)MOUSE_FRAME_INTERVAL_MS);
+    for (int i = 0; i < 4; i++) {  // a frame moves a fraction of a pixel at first
+        s.mouse.last_frame_ms = 0;
+        drive_pointer(&s);
+    }
+    CHECK(read(fds[0], out, sizeof(out)) > 0);
+    close(fds[0]);
+    close(fds[1]);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2676,6 +2703,7 @@ int main(void) {
         {"a pad the firmware republished stays hidden", a_pad_the_firmware_republished_stays_hidden},
         {"a node replaced while recording is not unlinked", a_node_replaced_while_recording_is_not_unlinked},
         {"control refuses a line its payload cannot hold", control_refuses_a_line_its_payload_cannot_hold},
+        {"a capture step holds the pointer still", a_capture_step_holds_the_pointer_still},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {
