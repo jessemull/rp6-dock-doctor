@@ -18,7 +18,7 @@ internal fun DockSettingsTopic() {
         stringResource(R.string.help_settings_opens_the_guided_setup_use),
     )
     HelpSetting(
-        stringResource(R.string.dock_dock_status),
+        stringResource(R.string.dock_status_heading),
         stringResource(R.string.help_settings_display_shows_docked_or_undocked),
     )
     HelpBadgeGroup(

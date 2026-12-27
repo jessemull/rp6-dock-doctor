@@ -94,7 +94,6 @@ class MappingWizardController(
     private val runtime: MirrorRuntimeRepository,
     private val scope: CoroutineScope,
     /** Called after the profile is written, so whatever displays it can catch up. */
-    private val onSaved: () -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
     /** Injectable for virtual-time tests. */
@@ -288,7 +287,6 @@ class MappingWizardController(
             }
             withContext(mainDispatcher) {
                 _state.update { it.copy(saved = true) }
-                onSaved()
             }
         }
     }

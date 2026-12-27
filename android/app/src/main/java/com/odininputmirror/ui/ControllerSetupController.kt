@@ -42,7 +42,6 @@ internal class ControllerSetupController(
     private val controllerTest: ControllerTestController,
     private val padLayout: PadLayoutController,
     private val navigation: SetupNavigation,
-    private val refreshMappingBadges: () -> Unit,
 ) {
     var target: SetupTarget? = null
         private set
@@ -124,7 +123,6 @@ internal class ControllerSetupController(
                 state.update {
                     it.copy(
                         setupPlayer = player,
-                        setupProfileSource = null,
                         setupUndocked = foundTarget.undocked,
                     )
                 }
@@ -139,7 +137,6 @@ internal class ControllerSetupController(
                     axesRestAtZero = foundTarget.undocked,
                 )
                 remapEditor.open(foundTarget.name, foundTarget.key, player)
-                if (player > 1) refreshMappingBadges()
                 state.update { it.copy(setupPads = graph.setupPadsNow(it.devices, it.externalDevice)) }
                 controllerTest.state.first { it.open }
                 AppLog.i(
@@ -166,7 +163,6 @@ internal class ControllerSetupController(
             state.update {
                 it.copy(
                     setupPlayer = 1,
-                    setupProfileSource = null,
                     setupUndocked = false,
                     setupShown = false,
                     setupName = "",
@@ -284,7 +280,6 @@ internal class ControllerSetupController(
             }
             remapEditor.reload()
             controllerTest.say(appContext.getString(R.string.mirror_back_to_default_the_controller))
-            refreshMappingBadges()
         }
     }
 

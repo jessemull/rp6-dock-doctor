@@ -5,8 +5,8 @@ import com.odininputmirror.R
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 
-// Every failure the screen shows is worded here. Exception text is for the log: it names files,
-// commands and binder internals, and it changes with the firmware.
+// Wording for privileged-service failures. Exception text is for the log, never for the screen: it
+// names files, commands and binder internals, and it changes with the firmware.
 
 internal fun PrivilegedServiceStatus.userMessage(context: Context): String =
     context.getString(
