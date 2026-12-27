@@ -9,51 +9,47 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  # The release certificate's fingerprint, as published for users to check against.
+  PUBLISHED_CERT_SHA256: "A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14"
+
 # Jobs that do not set their own permissions inherit this. Publish overrides contents for the release.
 permissions:
   contents: read
 
 jobs:
+  # Everything that runs third-party build code. No environment, no OIDC token, no signing
+  # material: the APK leaves this job unsigned.
   build:
     runs-on: ubuntu-latest
-    environment: release
     timeout-minutes: 45
-    permissions:
-      contents: read
-      # Used by actions/attest-build-provenance and the AWS OIDC role in
-      # infra/release-keystore-role.yaml.
-      id-token: write
-      attestations: write
     steps:
       - name: Checkout
-        # actions/checkout@v7.0.1
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
 
       - name: Set up JDK 17
-        # actions/setup-java@v6.3.0
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Android SDK
-        # android-actions/setup-android@v4.0.4
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: platform-tools platforms;android-37.1
+          packages: platform-tools platforms;android-37.1 ndk;28.2.13676358
 
       - name: Set up Gradle
-        # gradle/actions/setup-gradle@v6.5.0. Validates the wrapper jar. Caching stays off on the
-        # release job so a poisoned dependency cache cannot reach the signed APK.
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        # Validates the wrapper jar. Caching stays off on the release build so a poisoned
+        # dependency cache cannot reach the signed APK.
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
 
       - name: Check tag against version and changelog
-        # Fails before signing material is loaded. Gradle repeats the version check at build time.
+        # Gradle repeats the version check at build time.
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
@@ -64,8 +60,22 @@ jobs:
           fi
           ./scripts/changelog-section.sh "${tag#v}" > /dev/null
 
+      - name: Require the tagged commit on main
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::${GITHUB_REF_NAME} is not on main; releases are built from merged commits only."
+            exit 1
+          fi
+
       - name: Verify native binary sync
         run: ./scripts/check-input-mirror-sync.sh
+
+      - name: Rebuild the daemon and compare it with the committed binary
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/28.2.13676358"
+          ./scripts/verify-input-mirror-linux-ndk.sh
 
       - name: Native daemon tests
         # Same image digest as the review native-test gate (.cursor/review/scripts/review-lib.js).
@@ -83,6 +93,42 @@ jobs:
         working-directory: android
         run: ./gradlew :data:lintDebug :app:lintDebug :domain:lint :protocol:lint --no-daemon
 
+      - name: Assemble unsigned release APK
+        working-directory: android
+        run: ./gradlew :app:assembleRelease -PreleaseTag="${GITHUB_REF_NAME}" --no-daemon
+
+      - name: Upload unsigned APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rp6-dock-doctor-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
+  # Holds the OIDC token and the keystore, so it runs no Gradle and no build plugin: only the SDK's
+  # zipalign and apksigner on the APK from the build job.
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Used by actions/attest-build-provenance and the AWS OIDC role in
+      # infra/release-keystore-role.yaml.
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download unsigned APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rp6-dock-doctor-unsigned
+          path: unsigned
+
       - name: Require AWS OIDC role
         env:
           AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
@@ -93,148 +139,101 @@ jobs:
           fi
 
       - name: Configure AWS credentials (OIDC)
-        # aws-actions/configure-aws-credentials@v6.3.3
-        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: us-west-2
 
-      - name: Load signing material from AWS Secrets Manager
+      # The keystore is loaded, used and removed in one step, so no password becomes a step output
+      # or reaches a later step's environment.
+      - name: Sign with the keystore from AWS Secrets Manager
         id: signing
         env:
           KEYSTORE_SECRET_ID: ${{ vars.AWS_KEYSTORE_SECRET_ID || 'rp6-dock-pad-swap-release-keystore' }}
         run: |
           set -euo pipefail
           json="$(aws secretsmanager get-secret-value --secret-id "$KEYSTORE_SECRET_ID" --query SecretString --output text)"
-          store_file="$(printf '%s' "$json" | jq -r '.keystore_base64 // empty')"
-          store_password="$(printf '%s' "$json" | jq -r '.store_password // empty')"
+          # A mask covers one line, so the base64 is unwrapped first.
+          store_file="$(printf '%s' "$json" | jq -r '.keystore_base64 // empty' | tr -d '[:space:]')"
+          STORE_PASSWORD="$(printf '%s' "$json" | jq -r '.store_password // empty')"
           key_alias="$(printf '%s' "$json" | jq -r '.key_alias // empty')"
-          key_password="$(printf '%s' "$json" | jq -r '.key_password // empty')"
-          if [ -z "$store_file" ] || [ -z "$store_password" ] || [ -z "$key_alias" ] || [ -z "$key_password" ]; then
+          KEY_PASSWORD="$(printf '%s' "$json" | jq -r '.key_password // empty')"
+          if [ -z "$store_file" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$key_alias" ] || [ -z "$KEY_PASSWORD" ]; then
             echo "::error::AWS keystore secret is missing one of keystore_base64, store_password, key_alias, key_password"
             exit 1
           fi
-          echo "::add-mask::$store_file"
-          for v in "$store_password" "$key_password"; do echo "::add-mask::$v"; done
-          KEYSTORE_PATH="${RUNNER_TEMP}/rp6-dock-doctor-release.keystore"
-          printf '%s' "$store_file" | base64 -d > "$KEYSTORE_PATH"
-          chmod 600 "$KEYSTORE_PATH"
-          {
-            echo "keystore_path=$KEYSTORE_PATH"
-            echo "store_password=$store_password"
-            echo "key_alias=$key_alias"
-            echo "key_password=$key_password"
-          } >> "$GITHUB_OUTPUT"
+          for v in "$store_file" "$STORE_PASSWORD" "$key_alias" "$KEY_PASSWORD"; do echo "::add-mask::$v"; done
+          export STORE_PASSWORD KEY_PASSWORD
 
-      - name: Assemble release APK
-        working-directory: android
-        env:
-          KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
-          STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
-          KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
-          KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
-        run: |
-          set -euo pipefail
-          if [ -z "${KEYSTORE_PATH:-}" ] || [ ! -f "$KEYSTORE_PATH" ] || [ -z "${STORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
-            echo "::error::Release signing secrets are required; refusing to build an unsigned APK."
-            exit 1
-          fi
-          cleanup_signing() {
-            rm -f keystore.properties
-            shred -u "$KEYSTORE_PATH" 2>/dev/null || rm -f "$KEYSTORE_PATH"
-          }
-          trap cleanup_signing EXIT
-          printf '%s\n' \
-            "storeFile=${KEYSTORE_PATH}" \
-            "storePassword=${STORE_PASSWORD}" \
-            "keyAlias=${KEY_ALIAS}" \
-            "keyPassword=${KEY_PASSWORD}" \
-            > keystore.properties
-          ./gradlew :app:assembleRelease -PreleaseTag="${GITHUB_REF_NAME}" --no-daemon
+          keystore="${RUNNER_TEMP}/rp6-dock-doctor-release.keystore"
+          trap 'shred -u "$keystore" 2>/dev/null || rm -f "$keystore"' EXIT
+          (umask 077 && printf '%s' "$store_file" | base64 -d > "$keystore")
+
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          out="${RUNNER_TEMP}/release-assets"
+          apk="$out/rp6-dock-doctor-${GITHUB_REF_NAME}.apk"
+          mkdir -p "$out"
+          "$build_tools/zipalign" -f -P 16 4 unsigned/app-release-unsigned.apk "${RUNNER_TEMP}/aligned.apk"
+          # v2 only, which minSdk 28 verifies and which earlier releases carry.
+          "$build_tools/apksigner" sign \
+            --ks "$keystore" --ks-key-alias "$key_alias" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false \
+            --v4-signing-enabled false \
+            --out "$apk" "${RUNNER_TEMP}/aligned.apk"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+          echo "dir=$out" >> "$GITHUB_OUTPUT"
 
       - name: Verify release certificate
-        # Signing assumes the role from infra/release-keystore-role.yaml and reads the keystore
-        # from Secrets Manager. This step rejects any other certificate.
-        # Published release cert SHA-256 (compare to ANDROID_CERT_SHA256):
-        # A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14
-        # Required environment secret: ANDROID_CERT_SHA256 (colon-separated or bare hex).
+        # The signer must be the certificate published in README.md and docs/RELEASING.md, and
+        # agree with the release environment's ANDROID_CERT_SHA256 (colon-separated or bare hex).
         env:
           ANDROID_CERT_SHA256: ${{ secrets.ANDROID_CERT_SHA256 }}
+          APK: ${{ steps.signing.outputs.apk }}
         run: |
           set -euo pipefail
           if [ -z "${ANDROID_CERT_SHA256:-}" ]; then
             echo "::error::ANDROID_CERT_SHA256 is required; refusing to publish an APK whose signer was not checked."
             exit 1
           fi
-          APK=
-          for f in android/app/build/outputs/apk/release/*.apk; do
-            [ -f "$f" ] || continue
-            APK=$f
-            break
-          done
-          if [ -z "$APK" ]; then
-            echo "::error::No release APK under android/app/build/outputs/apk/release"
-            exit 1
-          fi
+          ./scripts/verify-apk-cert.sh "$APK" "$PUBLISHED_CERT_SHA256"
           ./scripts/verify-apk-cert.sh "$APK"
 
       - name: Checksum APK
-        id: checksum
-        run: |
-          set -euo pipefail
-          APK=
-          for f in android/app/build/outputs/apk/release/*.apk; do
-            [ -f "$f" ] || continue
-            APK=$f
-            break
-          done
-          if [ -z "$APK" ]; then
-            echo "::error::No release APK under android/app/build/outputs/apk/release"
-            exit 1
-          fi
-          # Release assets are staged flat in one directory: upload-artifact keeps paths relative
-          # to the common parent of its inputs, and gh release create cannot upload a directory.
-          OUT="${RUNNER_TEMP}/release-assets"
-          NAME="rp6-dock-doctor-${GITHUB_REF_NAME}.apk"
-          mkdir -p "$OUT"
-          cp "$APK" "$OUT/$NAME"
-          (cd "$OUT" && sha256sum "$NAME" > SHA256SUMS)
-          echo "dir=$OUT" >> "$GITHUB_OUTPUT"
+        env:
+          OUT: ${{ steps.signing.outputs.dir }}
+        run: cd "$OUT" && sha256sum -- *.apk > SHA256SUMS
 
       - name: Attest build provenance
-        # actions/attest-build-provenance@v4.2.2
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            ${{ steps.checksum.outputs.dir }}/*.apk
-            ${{ steps.checksum.outputs.dir }}/SHA256SUMS
+            ${{ steps.signing.outputs.dir }}/*.apk
+            ${{ steps.signing.outputs.dir }}/SHA256SUMS
 
       - name: Upload APK artifact
-        # actions/upload-artifact@v7.0.2
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rp6-dock-doctor-apk
-          path: ${{ steps.checksum.outputs.dir }}/
+          path: ${{ steps.signing.outputs.dir }}/
           if-no-files-found: error
 
   publish:
-    # No environment: the build job's approval covers the release, and this job needs no AWS
+    # No environment: the sign job's approval covers the release, and this job needs no AWS
     # role or environment secret, only contents: write.
-    needs: build
+    needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
       - name: Checkout
-        # actions/checkout@v7.0.1
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Download APK artifact
-        # actions/download-artifact@v8.0.2
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rp6-dock-doctor-apk
           path: dist
@@ -257,7 +256,7 @@ jobs:
             echo "Signer certificate SHA-256:"
             echo
             echo '```'
-            echo 'A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14'
+            echo "$PUBLISHED_CERT_SHA256"
             echo '```'
             echo
             echo "Check with \`apksigner verify --print-certs <apk>\`, \`sha256sum -c SHA256SUMS\`, and \`gh attestation verify <apk> -R ${GITHUB_REPOSITORY}\`."
