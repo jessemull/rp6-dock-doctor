@@ -246,35 +246,55 @@ static int apply_node_attrs(const char *node, const char *name, mode_t mode, uid
     return ok;
 }
 
-// Remove staging nodes left in `dir` by a restore that was killed between mknod and unlink. The
-// suffix is the restoring process's pid; one still alive may be mid-restore and is left alone.
-// Its record stays active in the state file, so the heal that follows recreates the real node.
-void sweep_restore_staging(const char *dir) {
+// Remove files in `dir` named `prefix` plus the pid of a process that is gone: what a kill left
+// between creating one and moving or unlinking it. A live pid may still be using its file.
+static void sweep_dead_pid_files(const char *dir, const char *prefix) {
     DIR *d = opendir(dir);
     if (d == NULL) {
         return;
     }
-    static const char prefix[] = RESTORE_STAGING_PREFIX;
+    size_t prefix_length = strlen(prefix);
     struct dirent *entry;
     while ((entry = readdir(d)) != NULL) {
-        if (strncmp(entry->d_name, prefix, sizeof(prefix) - 1) != 0) {
+        if (strncmp(entry->d_name, prefix, prefix_length) != 0) {
             continue;
         }
         char *end = NULL;
-        long pid = strtol(entry->d_name + sizeof(prefix) - 1, &end, 10);
+        long pid = strtol(entry->d_name + prefix_length, &end, 10);
         if (end == NULL || *end != '\0' || pid <= 0) {
             continue;
         }
         if (kill((pid_t)pid, 0) == 0 || errno != ESRCH) {
             continue;
         }
-        char path[320];
+        char path[600];
         snprintf(path, sizeof(path), "%s/%s", dir, entry->d_name);
         if (unlink(path) == 0) {
-            fprintf(stderr, "heal: removed leftover staging node %s\n", path);
+            fprintf(stderr, "heal: removed leftover %s\n", path);
         }
     }
     closedir(d);
+}
+
+// A staging node's record stays active in the state file, so the heal that follows recreates the
+// real node.
+void sweep_restore_staging(const char *dir) {
+    sweep_dead_pid_files(dir, RESTORE_STAGING_PREFIX);
+}
+
+// Remove the `<path>.tmp.<pid>` files write_hidden_state leaves if killed before its rename.
+static void sweep_state_temp_files(const char *path) {
+    char dir[320];
+    char prefix[320];
+    const char *slash = strrchr(path, '/');
+    if (slash == NULL || (size_t)(slash - path) >= sizeof(dir)) {
+        return;
+    }
+    snprintf(dir, sizeof(dir), "%.*s", (int)(slash - path), path);
+    int written = snprintf(prefix, sizeof(prefix), "%s.tmp.", slash + 1);
+    if (written > 0 && (size_t)written < sizeof(prefix)) {
+        sweep_dead_pid_files(dir, prefix);
+    }
 }
 
 // Recreate the nodes hidden by hide_node so the framework re-enumerates them when the mirror stops.
@@ -516,6 +536,7 @@ int restore_from_state_file_in(const char *path, const char *staging_dir, struct
         return 0;
     }
     sweep_restore_staging(staging_dir);
+    sweep_state_temp_files(path);
     FILE *f = fopen(path, "r");
     if (f == NULL) {
         return 0;
