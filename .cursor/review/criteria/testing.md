@@ -6,7 +6,7 @@
 
 ## How to review
 
-There are JVM unit tests in each module's `src/test`, the daemon's host tests in `android/app/src/test/native/daemon_test.c`, and no instrumentation tests. Coverage is not measured. For each changed branch, name the test that fails if the branch is flipped; if only the handheld can prove it, name the device check instead.
+There are JVM unit tests in each module's `src/test` (`:app` uses Robolectric and Roborazzi screenshots), the daemon's host tests in `android/app/src/test/native/daemon_test.c` and fuzz harnesses in `test/native/fuzz/`, node tests for the review scripts, shell tests in `scripts/tests/`, and no instrumentation tests. Kover measures JVM line coverage, and `koverVerify` fails below each module's floor (the `kover` block in its `build.gradle`); a lowered floor is a weakened test. Screenshot verification is non-blocking in CI. For each changed branch, name the test that fails if the branch is flipped; if only the handheld can prove it, name the device check instead.
 
 ## Criteria
 

@@ -6,7 +6,7 @@
 
 ## How to review
 
-Read `AndroidManifest.xml` in full on every review that touches `:app`. For each component, ask who can reach it and with what input. For each new API call, check the minimum SDK (28) and the target SDK (35) behavior.
+Read `AndroidManifest.xml` in full, and `:data`'s debug manifest, on every review that touches `:app`. For each component, ask who can reach it and with what input. For each new API call, check the minimum SDK (28) and the target SDK (35) behavior.
 
 ```bash
 rg -n "exported|intent-filter|permission|foregroundServiceType" android/app/src/main/AndroidManifest.xml
@@ -15,8 +15,8 @@ rg -n "PendingIntent\.|registerReceiver|getParcelableExtra|getStringExtra|Build\
 
 ## Criteria
 
-- **AND-01** (MUST) Exported components stay minimal: the launcher activity, the tile service behind `BIND_QUICK_SETTINGS_TILE`, and the boot receiver. A new exported component or intent filter is protected by a permission or validates every input. Verify: the manifest diff.
-- **AND-02** (MUST) Intents from outside the app are validated: actions are checked (the boot receiver ignores anything but `BOOT_COMPLETED`), and extras are treated as untrusted. Verify: read each `onReceive`, `onStartCommand`, and `onCreate` that reads an intent.
+- **AND-01** (MUST) Exported components stay minimal: the launcher activity, the tile service behind `BIND_QUICK_SETTINGS_TILE`, the boot receiver, and in debug builds only `DeviceCheckReceiver` behind `android.permission.DUMP` (`android/data/src/debug/AndroidManifest.xml`). A new exported component or intent filter is protected by a permission or validates every input. Verify: the manifest diff.
+- **AND-02** (MUST) Intents from outside the app are validated: actions are checked (the boot receiver ignores anything but `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`), and extras are treated as untrusted. Verify: read each `onReceive`, `onStartCommand`, and `onCreate` that reads an intent.
 - **AND-03** (MUST) PendingIntents are explicit and `FLAG_IMMUTABLE` on API 23+. Verify: the second search.
 - **AND-04** (MUST) Every permission is justified; runtime permissions (`POST_NOTIFICATIONS`, `BLUETOOTH_CONNECT`) are requested before use, and the code works or degrades visibly when they are denied. Verify: the manifest diff and each permission's call sites.
 - **AND-05** (MUST) The foreground service keeps a declared `specialUse` type, shows its notification promptly, and is started only from contexts Android 13–15 allow, including after boot. Verify: read the service start paths.
