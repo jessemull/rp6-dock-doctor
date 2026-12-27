@@ -2093,6 +2093,15 @@ static void the_kill_combo_spares_the_default_home_app(void) {
     CHECK(kill_command_stops("com.example.game"));
 }
 
+static void a_failing_target_write_backs_off_before_giving_up(void) {
+    struct input_event ev;
+    memset(&ev, 0, sizeof(ev));
+    long long start = now_ms();
+    CHECK(write_event_tolerant(-1, &ev) == -1);
+    CHECK(errno == EBADF);
+    CHECK(now_ms() - start >= 6);  // 1 + 2 + 4 ms, less clock rounding
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2175,6 +2184,7 @@ int main(void) {
         {"multi_pad shutdown keeps unrestored nodes collectable", multi_pad_shutdown_keeps_unrestored_nodes_collectable},
         {"an unrestored node survives the next session", an_unrestored_node_survives_the_next_session},
         {"the kill combo spares the default home app", the_kill_combo_spares_the_default_home_app},
+        {"a failing target write backs off", a_failing_target_write_backs_off_before_giving_up},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

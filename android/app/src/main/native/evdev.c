@@ -14,6 +14,7 @@
 // disappears) are retried this many times before giving up — so a momentary hiccup doesn't tear
 // down the whole mirror.
 static const int TARGET_WRITE_RETRIES = 3;
+static const long TARGET_WRITE_BACKOFF_NS = 1000000;  // 1 ms, doubled on each retry
 
 long long now_ms(void) {
     struct timespec ts;
@@ -68,6 +69,10 @@ int write_event_tolerant(int fd, const struct input_event *event) {
         if (attempt >= TARGET_WRITE_RETRIES) {
             return -1;
         }
+        int failed_with = errno;
+        struct timespec pause = {0, TARGET_WRITE_BACKOFF_NS << attempt};
+        nanosleep(&pause, NULL);
+        errno = failed_with;  // the caller reports why the write failed, not the sleep
     }
 }
 
