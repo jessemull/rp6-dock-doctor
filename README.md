@@ -82,7 +82,7 @@ Through Retroid’s `PServerBinder` the app can:
 
 The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.
 
-The daemon runs as root and hides or restores the `/dev/input` nodes it forwards. It also runs a few fixed commands of its own, not from pack JSON: `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `collapse` (virtual-mouse shade), and a Select+Start hold that may `am force-stop` the foreground app (this app, SystemUI, and launchers are skipped).
+The daemon runs as root and hides or restores the `/dev/input` nodes it forwards. It also runs a few fixed commands of its own, not from pack JSON: `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `collapse` (virtual-mouse shade), and a Select+Start hold that closes the foreground app: it reads it with `dumpsys activity` / `dumpsys window`, drops it from recents with `cmd activity stack remove` and `am force-stop`s it. Your default home app, this app, SystemUI, and launchers are skipped.
 
 Nothing else is sent as free-form shell from pack JSON.
 

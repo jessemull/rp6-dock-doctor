@@ -46,7 +46,8 @@ Shared test fakes live in test fixtures: `domain/src/testFixtures` (`java-test-f
 behaviour, such as `ScriptedShell`, stay with that test.
 
 `PanePreviews.kt` holds `@Preview`s of the main panes. `PaneScreenshotTest` renders them with
-Roborazzi under Robolectric native graphics at `w640dp-h1000dp-port-mdpi`, tall enough for a whole pane; the goldens live in
+Roborazzi under Robolectric native graphics at `w640dp-h1000dp-port-mdpi`, tall enough for a whole pane. `SetupScreenshotTest`
+and `ControllerSetupScreenTest` render the controller setup screens the same way. All their goldens live in
 `android/app/src/test/screenshots/`. `./gradlew test` only renders them;
 `./gradlew :app:recordRoborazziDebug` rewrites the goldens and `:app:verifyRoborazziDebug` compares.
 CI runs the compare in its own non-blocking job because the goldens are recorded on macOS.
@@ -84,6 +85,8 @@ Two properties of the service shape the implementation:
   through a file the app reads back, and status checks use a token in stdout rather than an exit
   code. Staging files live under `/data/local/tmp`; the app cannot list or unlink that directory, so
   PServer deletes each staging file after the read and sweeps leftovers as root.
+- A command longer than about 250 bytes returns an empty success **without running**, so long ones are written to a script in the app's own directory and run with `sh`.
+- A transaction blocks for as long as its command runs, so every command runs under `timeout` and is killed after 20 s.
 - Separate PServer processes can run at the same time. Calls that share one transaction path stay serialized.
 
 The daemon runs in the foreground of a launcher script. `PServerShell.launchDaemon` writes that
@@ -176,9 +179,9 @@ specified in [PROTOCOL.md](PROTOCOL.md).
 
 ## Stored state and versions
 
-Every file the app or the daemon keeps across runs says which version wrote it, and each reader follows
-the same rule: it reads the older format once and rewrites it in the current one, and it keeps a file
-from a newer version as it is, without acting on it.
+The files whose format can matter across an upgrade or downgrade say which version wrote them, and
+their readers keep a file from a newer version as it is, without acting on it. The rest carry no
+version: each is a small value that is rebuilt or rewritten in normal use.
 
 | File | Version | Newer than this build |
 |---|---|---|
@@ -187,7 +190,11 @@ from a newer version as it is, without acting on it.
 | Hidden-state file | Header line, version 1. | Kept as `.future-<time>`, not healed. |
 | Restore plan (`input_mirror.restore`) | Header line, format 1. Rewritten from the baselines whenever they change. | Not replayed. |
 | Extras baselines (`system_extras_baselines.json`) | `"version": 1`. | Kept untouched. Nothing is restored from it, no new baselines are saved over it, and dock writes that would need one are skipped. A notification says so. |
+| Controller profiles and remaps (`input_mirror` prefs, one record per controller) | Header line `v1`. | Kept as it is. It reads as empty, and changes are not saved over it. |
 | Packs | `"version": 1`. | Rejected and reported (see [PACKS.md](PACKS.md)). |
+
+Unversioned: the config JSON (rewritten for each session), the Bluetooth allowlist and bounce
+counters (`known_bt_pads`), and the `seen_pads`, `pad_layouts` and `learned_handheld` preferences.
 
 ## Latency
 
@@ -285,8 +292,8 @@ file in rather than editing the script.
 
 It builds with `-Werror` and the usual hardening for something that runs as root
 (`-fstack-protector-strong`, `-D_FORTIFY_SOURCE=2`, PIE, full RELRO, non-executable stack). Because
-the artifact is committed rather than built by CI, a warning that nobody's local build surfaces would
-otherwise ship unnoticed — `-Werror` is what makes the build itself the thing that refuses.
+the artifact is committed, a warning nobody notices in a local build would otherwise ship —
+`-Werror` is what makes the build itself the thing that refuses.
 
 `scripts/build-input-mirror.sh` / `.ps1` record the binary's SHA-256 beside it
 (`input_mirror.sha256`) and a content-only digest of all `native/*.c` / `*.h`
@@ -295,8 +302,10 @@ otherwise ship unnoticed — `-Werror` is what makes the build itself the thing 
 that the native tree matches `input_mirror.sources.sha256` when present (otherwise they fall back to
 mtime-vs-binary). The tracked `pre-commit` hook (install once with `scripts/install-hooks.sh` or `.ps1`)
 runs `spotlessCheck` when it finds a JDK, and refuses a commit that touches `native/*.c` / `*.h` without
-staging the rebuilt binary and refreshed hash files. That
-trio is as close to CI as a project needing a handheld to test can get.
+staging the rebuilt binary and refreshed hash files; `commit-msg`
+checks the message. CI repeats the sync check and also rebuilds the daemon with the Linux NDK
+(`scripts/verify-input-mirror-linux-ndk.sh`), failing if it differs from the committed binary; the
+release workflow does the same before it builds.
 
 It targets `arm64-v8a` and drops the result into
 `android/app/src/main/assets/input_mirror/input_mirror`, which is tracked intentionally so users
@@ -340,7 +349,14 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
 - Launch/stop the daemon (`sh` on the launcher script, backgrounded; `pidof`/`kill` for stop and heal).
   The daemon binary itself runs in the foreground of that script. Config JSON and the control fifo
   are written by the app, not through PServer.
-- Read `/proc/bus/input/devices` (and other staged reads) via `PServerShell.read`.
+- Read `/proc/bus/input/devices` and `dumpsys input` (which node is which controller) via
+  `PServerShell.read`. Staged reads create root-written files under `/data/local/tmp`, removed after
+  each read and swept at start.
+- The diagnostics report runs `getprop ro.build.display.id` and `getenforce`.
+- `dumpsys activity activities`, to see which app is on screen before Auto-Close closes it.
+- Debug builds only: `DeviceCheckReceiver` runs any command it is sent through `PServerShell`, for
+  `scripts/device-check.sh`. It requires `android.permission.DUMP`, which adb's shell holds and an
+  installed app gets only if someone grants it over adb. Release builds do not contain it.
 - Pack hooks (`PrivilegedHookShell`): `am force-stop`, `monkey` launch, `setprop`, `settings put` /
   `settings get` / `settings delete`, `getprop` — only keys allowlisted on the device pack.
   Force-stop and launch reach only packages the user turned on in Auto-Close, out of the
@@ -363,8 +379,9 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
 - Commands the **daemon** runs as root (fixed strings in `input_mirror.c`, never pack JSON):
   `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `cmd statusbar collapse`
   (virtual-mouse shade), and the Select+Start hold (`dumpsys activity` / `dumpsys window`,
-  `cmd activity stack remove`, `am force-stop` of the resumed app, skipping this package, the
-  upstream package, SystemUI, and launchers).
+  `cmd package resolve-activity`, `cmd activity stack remove`, `am force-stop` of the resumed app,
+  skipping the default home app, this app's packages, the upstream package, SystemUI, and
+  launchers).
 
 ## Testing
 
@@ -374,8 +391,8 @@ compiler (`cc`, or `$CC`), with AddressSanitizer and UndefinedBehaviorSanitizer,
 no device. They cover the combos, capture, mouse mode, config reload, exit cleanup, `--heal` and the `--keeper` restore plan.
 They need Linux or WSL (or Docker) for the `linux/input.h` headers.
 
-Unit tests, Android Lint, `scripts/check-input-mirror-sync`, the Docker native daemon tests, and
-the gitleaks scan run in the release workflow without a device. Run
+Unit tests, Android Lint, `scripts/check-input-mirror-sync`, the daemon rebuild, the Docker native
+daemon tests, and the gitleaks scan run in the release workflow without a device. Run
 `android/app/src/test/native/run.sh` (or the Docker gate) locally before shipping native changes.
 Paths that only break on real hardware — evdev grabs, node lifetimes, SELinux labels, Bluetooth
 reconnect — still need a handheld.
