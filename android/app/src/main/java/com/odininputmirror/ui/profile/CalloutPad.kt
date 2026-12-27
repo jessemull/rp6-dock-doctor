@@ -53,6 +53,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -67,6 +69,9 @@ import kotlin.math.abs
 
 /** How a tile and its part of the drawing look. */
 internal enum class TileLook { IDLE, LIT, TARGET, DONE, DIM }
+
+/** A tile's [TileLook], which is only drawn, published so a test can read it. */
+internal val TileLookKey = SemanticsPropertyKey<TileLook>("TileLook")
 
 /** One label beside the drawing: the control ([badge]) and what it does ([text]). */
 internal data class CalloutTile(
@@ -564,6 +569,7 @@ private fun PadTileView(
         modifier =
             modifier
                 .testTag(calloutTileTag(tile.icon))
+                .semantics { this[TileLookKey] = tile.look }
                 .alpha(if (tile.look == TileLook.DIM && !focused) DIM_ALPHA else 1f)
                 .widthIn(max = maxWidth)
                 .height(TILE_HEIGHT)

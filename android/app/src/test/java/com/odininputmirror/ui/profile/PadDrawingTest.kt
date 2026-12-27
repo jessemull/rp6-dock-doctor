@@ -77,8 +77,9 @@ class PadDrawingTest {
             val b = drawing.anchor(SlotIcon.B)!!
             assertTrue("X should sit above A", x.y < a.y)
             assertTrue("Y should sit left of A", y.x < a.x)
-            assertTrue("A should sit right of Y", a.x > y.x)
             assertTrue("B should sit below A", b.y > a.y)
+            assertTrue("B should sit between Y and A", b.x > y.x && b.x < a.x)
+            assertTrue("X should sit between Y and A", x.x > y.x && x.x < a.x)
         }
     }
 }
