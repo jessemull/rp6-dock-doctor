@@ -355,8 +355,6 @@
     <string name="controller_setup_swap_note">For games laid out the Nintendo way.</string>
     <string name="controller_setup_d_pad_as_stick">D-Pad as Left Stick</string>
     <string name="controller_setup_d_pad_as_stick_note">For games that only read the stick.</string>
-    <string name="controller_setup_factory_default">Factory Default</string>
-    <string name="controller_setup_factory_default_note">Also forgets Press to Map.</string>
     <string name="controller_setup_custom">Custom</string>
     <string name="controller_setup_custom_note">Your own remaps, as they are now.</string>
     <string name="controller_setup_name_a">A Button</string>
