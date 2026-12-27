@@ -1,0 +1,1 @@
+add-extra 3 /dev/input/event14 id 045e 028e uniq pad-3 /dev/input/event15
