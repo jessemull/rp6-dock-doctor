@@ -254,6 +254,47 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun turnOffDuringAnotherActionRunsWhenThatOneEnds() =
+        runTest(dispatcher) {
+            var turnedOff = 0
+            val (vm, _) =
+                viewModel(onTurnOff = {
+                    turnedOff++
+                    settings.setMasterEnabled(false)
+                    UndoSystemChanges.Report(emptyList())
+                })
+            advanceUntilIdle()
+
+            vm.clearLogs()
+            vm.setMasterEnabled(false)
+            assertFalse(vm.state.value.dockPad.masterEnabled)
+            advanceUntilIdle()
+
+            assertEquals(1, turnedOff)
+            assertFalse(settings.state.masterEnabled)
+        }
+
+    @Test
+    fun turningBackOnCancelsAQueuedTurnOff() =
+        runTest(dispatcher) {
+            var turnedOff = 0
+            val (vm, _) =
+                viewModel(onTurnOff = {
+                    turnedOff++
+                    UndoSystemChanges.Report(emptyList())
+                })
+            advanceUntilIdle()
+
+            vm.clearLogs()
+            vm.setMasterEnabled(false)
+            vm.setMasterEnabled(true)
+            advanceUntilIdle()
+
+            assertEquals(0, turnedOff)
+            assertTrue(settings.state.masterEnabled)
+        }
+
+    @Test
     fun connectDebouncePersistUpdatesRepository() =
         runTest(dispatcher) {
             val (vm, wakes) = viewModel()
