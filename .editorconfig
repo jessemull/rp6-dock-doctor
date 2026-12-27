@@ -6,6 +6,10 @@ end_of_line = lf
 insert_final_newline = true
 trim_trailing_whitespace = true
 
+# Windows tooling reads these with CRLF; .gitattributes checks them out that way.
+[*.{ps1,bat,cmd}]
+end_of_line = crlf
+
 [*.{kt,kts}]
 indent_style = space
 indent_size = 4
