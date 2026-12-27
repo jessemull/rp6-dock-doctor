@@ -149,16 +149,18 @@ enum restore_load restore_plan_load(const char *path, struct restore_plan *out) 
     memset(out, 0, sizeof(*out));
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
-        return errno == ENOENT ? RESTORE_MISSING : RESTORE_REJECTED;
+        return errno == ENOENT ? RESTORE_MISSING : RESTORE_UNREADABLE;
     }
     char buffer[RESTORE_FILE_MAX_BYTES + 1];
     size_t total = 0;
+    ssize_t failed = 0;
     while (total < RESTORE_FILE_MAX_BYTES) {
         ssize_t got = read(fd, buffer + total, RESTORE_FILE_MAX_BYTES - total);
         if (got < 0 && errno == EINTR) {
             continue;
         }
         if (got <= 0) {
+            failed = got;
             break;
         }
         total += (size_t)got;
@@ -172,6 +174,10 @@ enum restore_load restore_plan_load(const char *path, struct restore_plan *out) 
         } while (more < 0 && errno == EINTR);
     }
     close(fd);
+    // A cut-off read would otherwise parse as a shorter plan, possibly with a cut-off value.
+    if (failed < 0 || more < 0) {
+        return RESTORE_UNREADABLE;
+    }
     if (more > 0) {
         return RESTORE_REJECTED;
     }
@@ -214,6 +220,10 @@ int restore_watch_poll(struct restore_watch *watch) {
     }
     if (result == RESTORE_REJECTED) {
         fprintf(stderr, "restore plan %s not understood; nothing will be replayed\n", watch->path);
+    }
+    if (result == RESTORE_UNREADABLE) {
+        fprintf(stderr, "restore plan %s could not be read; retrying\n", watch->path);
+        watch->have_stat = 0;  // an unchanged file is read again on the next beat
     }
     int changed = memcmp(&next, &watch->plan, sizeof(next)) != 0;
     watch->plan = next;

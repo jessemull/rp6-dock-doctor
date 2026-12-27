@@ -2181,6 +2181,20 @@ static void control_drops_an_over_long_line_and_keeps_going(void) {
     close(fds[1]);
 }
 
+static void a_restore_plan_that_cannot_be_read_is_retried(void) {
+    char dir[] = "/tmp/restore_unreadable_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    // A directory opens and then fails in read().
+    struct restore_plan plan;
+    CHECK(restore_plan_load(dir, &plan) == RESTORE_UNREADABLE);
+    CHECK(plan.count == 0);
+    struct restore_watch watch;
+    restore_watch_init(&watch, dir);
+    restore_watch_poll(&watch);
+    CHECK(!watch.have_stat);
+    rmdir(dir);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2269,6 +2283,7 @@ int main(void) {
         {"a Dock Pad capture resets the mapping drive", a_dock_pad_capture_resets_the_mapping_drive},
         {"control runs lines left by a full drain", control_reports_and_runs_lines_left_by_a_full_drain},
         {"control drops an over-long line", control_drops_an_over_long_line_and_keeps_going},
+        {"an unreadable restore plan is retried", a_restore_plan_that_cannot_be_read_is_retried},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

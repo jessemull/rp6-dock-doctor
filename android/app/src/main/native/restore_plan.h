@@ -33,6 +33,8 @@ enum restore_load {
     RESTORE_MISSING = -1,
     // A file this build does not understand (another format, or a bad line): replay nothing.
     RESTORE_REJECTED = -2,
+    // The file is there but could not be opened or read through: replay nothing, and try again.
+    RESTORE_UNREADABLE = -3,
 };
 
 // Parse `text` into `out`. Every line must be valid or the whole plan is rejected: a half-read plan
