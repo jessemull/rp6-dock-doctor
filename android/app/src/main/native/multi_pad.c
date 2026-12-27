@@ -248,6 +248,7 @@ void multi_pad_capture(struct multi_pad_state *state, int slot, enum capture_wan
     }
     // The pad stops reaching the Dock Pad while a step is open, so nothing may stay held on it.
     release_slot_holds(entry);
+    mapping_release(table_for(state, slot));
     capture_begin(&entry->capture, want, now);
 }
 
