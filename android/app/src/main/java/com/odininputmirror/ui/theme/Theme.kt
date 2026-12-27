@@ -19,7 +19,7 @@ import com.odininputmirror.R
 
 /**
  * Linear-style dark palette: a near-black canvas, a charcoal surface ladder with hairline borders,
- * four steps of gray ink and one lavender accent.
+ * four steps of gray ink and one slate-blue accent.
  */
 private object Palette {
     val screen = Color(0xFF010102)

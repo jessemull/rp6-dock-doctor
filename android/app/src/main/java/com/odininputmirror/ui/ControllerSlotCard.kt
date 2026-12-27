@@ -112,6 +112,7 @@ internal fun ControllerSlotCard(
     LaunchedEffect(refocusSelect) {
         if (refocusSelect) {
             withFrameNanos { }
+            // requestFocus throws while the node is not attached; the D-pad still reaches it.
             runCatching { selectFocus.requestFocus() }
             refocusSelect = false
         }

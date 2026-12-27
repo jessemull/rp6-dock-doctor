@@ -3,7 +3,6 @@ package com.odininputmirror.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -60,8 +59,7 @@ internal fun HelpBackArrow(
                     if (focused) 2.dp else 1.dp,
                     if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
                     shape,
-                ).clickable(interactionSource = interaction, indication = null, onClick = onClick)
-                .focusable(interactionSource = interaction),
+                ).clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -95,9 +93,9 @@ internal fun HelpTopicRow(
                     width = if (focused) 2.dp else 1.dp,
                     color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
                     shape = shape,
-                ).clickable(interactionSource = interaction, indication = null, onClick = onClick)
-                .focusable(interactionSource = interaction)
-                .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
+                    // Ahead of clickable: it reports the focus targets that follow it.
+                ).onFocusChanged { if (it.isFocused) onFocused?.invoke() }
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
