@@ -475,6 +475,7 @@ class Supervisor(
             daemonIncompatible = protocolGuard.isHolding,
             inDockSession = inDockSession,
             sessionChoice = sessionChoice,
+            startFailed = state == SupervisorState.MirrorStartFailed,
         ),
     )
 

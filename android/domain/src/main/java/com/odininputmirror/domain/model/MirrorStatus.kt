@@ -36,4 +36,6 @@ data class SupervisorView(
     val sessionChoice: DockController? = null,
     /** The bundled daemon itself reports another protocol: forwarding is held until the app is reinstalled. */
     val daemonIncompatible: Boolean = false,
+    /** The last launch failed and is waiting to be retried. */
+    val startFailed: Boolean = false,
 )

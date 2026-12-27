@@ -1,10 +1,15 @@
 package com.odininputmirror.ui.profile
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
@@ -12,6 +17,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
@@ -23,8 +29,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.lifecycle.Lifecycle
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -55,6 +63,7 @@ class ControllerSetupScreenTest {
     private var wizard by mutableStateOf(WizardUiState())
     private var remap by mutableStateOf(SetupFixtures.remap())
     private val calls = mutableListOf<String>()
+    private val shown = mutableListOf<Boolean>()
 
     private val actions =
         ControllerSetupActions(
@@ -72,6 +81,7 @@ class ControllerSetupScreenTest {
                 SessionActions(
                     onLayout = { calls += "layout:$it" },
                     onTesting = { calls += if (it) "test" else "endTest" },
+                    onShown = { shown += it },
                 ),
             mapping =
                 MappingActions(
@@ -227,6 +237,55 @@ class ControllerSetupScreenTest {
         set { testState = testState.copy(exitRequested = true) }
         compose.onNodeWithText("Hold Select + Start to Exit").assertDoesNotExist()
         assertEquals(listOf("test", "endTest"), calls)
+    }
+
+    @Test
+    fun losingTheMonitorWhileTestingEndsTheTest() {
+        show()
+        compose.onNodeWithText("Test").performClick()
+        set { testState = testState.copy(blocker = MappingBlocker.TestNeedsForwarding) }
+        assertEquals(listOf("test", "endTest"), calls)
+    }
+
+    @Test
+    fun leavingTheAppSaysTheScreenIsNoLongerShowing() {
+        show()
+        assertEquals(listOf(true), shown)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertEquals(listOf(true, false), shown)
+    }
+
+    @Test
+    fun theResetQuestionTakesTheFocus() {
+        show()
+        compose.onNodeWithTag(RESET_FOOTER_TAG).performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithTag(RESET_CONFIRM_TAG).assertIsFocused()
+    }
+
+    @Test
+    fun downFromAColumnReachesDoneWhileNavigating() {
+        wizard = SetupFixtures.mapping(paused = true)
+        show()
+        tile(SlotIcon.DPAD_UP).requestFocus()
+        repeat(TILES_IN_A_COLUMN) { press(Key.DirectionDown) }
+        compose.onNodeWithText("Done").assertIsFocused()
+    }
+
+    @Test
+    fun aTapOnABlankPartOfSetupDoesNotReachWhatItCovers() {
+        var taps = 0
+        compose.setContent {
+            DockDoctorTheme {
+                Box {
+                    Box(Modifier.fillMaxSize().clickable { taps++ })
+                    ControllerSetupScreen(testState, wizard, remap, actions)
+                }
+            }
+        }
+        compose.onRoot().performTouchInput { click(Offset(2f, 2f)) }
+        compose.waitForIdle()
+        assertEquals(0, taps)
     }
 
     @Test
@@ -563,4 +622,8 @@ class ControllerSetupScreenTest {
     }
 
     private fun field() = compose.onNodeWithTag(PRESET_FIELD_TAG)
+
+    private companion object {
+        const val TILES_IN_A_COLUMN = 10
+    }
 }

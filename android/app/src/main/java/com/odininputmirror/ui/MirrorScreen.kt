@@ -338,6 +338,7 @@ private fun ControllerSetupOverlay(
                             onLayout = { viewModel.padLayout.set(it) },
                             onTesting = { viewModel.setTesting(it) },
                             onNavigable = { viewModel.navigation.navigable(it) },
+                            onShown = { viewModel.mappingWizard.setShown(it) },
                         ),
                     mapping =
                         MappingActions(

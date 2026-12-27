@@ -28,7 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -177,16 +179,19 @@ private fun DoneButton(
     wizard: WizardUiState,
     focus: FocusAnchor,
     mapping: MappingActions,
+    requester: FocusRequester,
 ) {
     val navigating = wizard.paused && !wizard.confirming
     RowAction(
         stringResource(R.string.controller_setup_done),
         mapping.onDone,
-        when {
-            navigating && wizard.current == null -> Modifier.anchoredBy(focus)
-            navigating -> Modifier
-            else -> Modifier.focusProperties { canFocus = false }
-        },
+        // Where Down from a column's bottom tile goes.
+        Modifier.focusRequester(requester) then
+            when {
+                navigating && wizard.current == null -> Modifier.anchoredBy(focus)
+                navigating -> Modifier
+                else -> Modifier.focusProperties { canFocus = false }
+            },
         enabled = !wizard.loading,
     )
 }
@@ -250,14 +255,23 @@ internal fun ConfirmWindow(
             )
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RowAction(stringResource(R.string.controller_setup_hint_cancel), actions.mapping.onKeepGoing)
+                RowAction(
+                    stringResource(R.string.controller_setup_hint_cancel),
+                    actions.mapping.onKeepGoing,
+                    enabled = !wizard.saving,
+                )
                 Spacer(Modifier.width(24.dp))
-                RowAction(stringResource(R.string.controller_setup_discard), actions.onCancelMapping, danger = true)
+                RowAction(
+                    stringResource(R.string.controller_setup_discard),
+                    actions.onCancelMapping,
+                    enabled = !wizard.saving,
+                    danger = true,
+                )
                 RowAction(
                     stringResource(R.string.controller_setup_save),
                     actions.mapping.onSave,
                     Modifier.anchoredBy(focus),
-                    loading = wizard.saved,
+                    loading = wizard.saving,
                     filled = true,
                 )
             }
@@ -355,6 +369,7 @@ internal fun MappingFooter(
     wizard: WizardUiState,
     focus: FocusAnchor,
     actions: ControllerSetupActions,
+    doneButton: FocusRequester,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         val held = wizard.held
@@ -376,7 +391,7 @@ internal fun MappingFooter(
                     actions.onCancelMapping,
                     Modifier.anchoredBy(focus),
                 )
-            else -> DoneButton(wizard, focus, actions.mapping)
+            else -> DoneButton(wizard, focus, actions.mapping, doneButton)
         }
     }
 }

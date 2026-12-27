@@ -1,0 +1,188 @@
+package com.odininputmirror.ui
+
+import android.app.Application
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import com.odininputmirror.R
+import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.PrivilegedError
+import com.odininputmirror.domain.model.PrivilegedResult
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.profile.LocalPadCapture
+import com.odininputmirror.ui.profile.AndroidPadInput
+import com.odininputmirror.ui.profile.PadMatch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class MirrorViewModelTest {
+    private val context: Application = RuntimeEnvironment.getApplication()
+    private val graph = InputMirrorGraph(context, false)
+    private val scheduler = TestCoroutineScheduler()
+    private val dispatcher = StandardTestDispatcher(scheduler)
+    private val store = ViewModelStore()
+
+    // Not answering, so the view model only reacts to what a test calls.
+    private var service = PrivilegedServiceStatus.Unresponsive
+
+    @Before
+    fun installMainDispatcher() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() {
+        store.clear()
+        scheduler.runCurrent()
+        Dispatchers.resetMain()
+    }
+
+    private fun viewModel(
+        setHomeAsBack: (Boolean) -> Unit = {},
+        setDockController: (DockController) -> Unit = {},
+        setSetupCompleted: (Boolean) -> Unit = {},
+        resetProduct: () -> PrivilegedResult<Unit> = { PrivilegedResult.Ok(Unit) },
+    ): MirrorViewModel {
+        val deps =
+            MirrorDependencies(
+                privilegedStatus = { service },
+                setHomeAsBack = setHomeAsBack,
+                setComboHoldKillApp = {},
+                setVirtualMouse = {},
+                setDockController = setDockController,
+                setManualInternalController = { _, _ -> },
+                setSetupCompleted = setSetupCompleted,
+                resetProduct = resetProduct,
+            )
+        val factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    MirrorViewModel(context, graph, dispatcher, deps) as T
+            }
+        return ViewModelProvider(store, factory)[MirrorViewModel::class.java].also { scheduler.runCurrent() }
+    }
+
+    private fun status() = graph.getMirrorStatus(running = false)
+
+    @Test
+    fun applyStatusShowsWhatTheSupervisorSaysIncludingAClearedSwitch() {
+        val vm = viewModel()
+        val view =
+            SupervisorView(
+                padMode = PadMode.Pending,
+                inDockSession = true,
+                sessionChoice = DockController.BuiltIn,
+                daemonIncompatible = true,
+                startFailed = true,
+            )
+        vm.applyStatus(status().copy(running = true, docked = true, supervisor = view), emptyList())
+        with(vm.state.value) {
+            assertTrue(enabled)
+            assertTrue(docked)
+            assertTrue(inDockSession)
+            assertTrue(daemonIncompatible)
+            assertTrue(startFailed)
+            assertEquals(PadMode.Pending, padMode)
+            assertEquals(DockController.BuiltIn, sessionChoice)
+        }
+
+        // A read with no supervisor view keeps the last answer; a view with no switch clears it.
+        vm.applyStatus(status(), emptyList())
+        assertEquals(DockController.BuiltIn, vm.state.value.sessionChoice)
+        vm.applyStatus(status().copy(supervisor = SupervisorView(PadMode.Handheld)), emptyList())
+        assertNull(vm.state.value.sessionChoice)
+    }
+
+    @Test
+    fun aToggleThatCannotBeSavedGoesBack() {
+        val vm = viewModel(setHomeAsBack = { error("disk full") })
+
+        vm.toggleHomeAsBack(true)
+        assertTrue(vm.state.value.homeAsBack)
+        scheduler.runCurrent()
+
+        assertFalse(vm.state.value.homeAsBack)
+        assertEquals(context.getString(R.string.settings_result_could_not_save_that_setting), vm.state.value.message)
+    }
+
+    @Test
+    fun aSecondChoiceIsIgnoredWhileTheFirstIsBeingStored() {
+        val stored = mutableListOf<DockController>()
+        val vm = viewModel(setDockController = { stored += it })
+
+        vm.setDockController(DockController.BuiltIn)
+        vm.setDockController(DockController.External)
+        scheduler.runCurrent()
+
+        assertEquals(listOf(DockController.BuiltIn), stored)
+        assertFalse(vm.state.value.busy)
+    }
+
+    @Test
+    fun aResetThatFailsSaysWhyAndStopsBeingBusy() {
+        val vm = viewModel(resetProduct = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")) })
+
+        vm.resetTooNewSettings()
+        assertTrue(vm.state.value.busy)
+        scheduler.runCurrent()
+
+        assertFalse(vm.state.value.busy)
+        assertTrue(
+            vm.state.value.message
+                .orEmpty()
+                .startsWith("Dock extras"),
+        )
+    }
+
+    @Test
+    fun skippingSetupThatCannotBeStoredStaysInSetup() {
+        val vm = viewModel(setSetupCompleted = { error("disk full") })
+        var left = false
+
+        vm.markSetupDone { left = true }
+        scheduler.runCurrent()
+
+        assertFalse(left)
+        assertEquals(context.getString(R.string.setup_wizard_could_not_save_try_again), vm.state.value.setupSaveError)
+    }
+
+    @Test
+    fun aServiceThatComesBackClearsTheUnsupportedNotice() {
+        val vm = viewModel()
+        assertTrue(vm.state.value.unsupported)
+
+        service = PrivilegedServiceStatus.Available
+        scheduler.advanceTimeBy(6_000)
+        scheduler.runCurrent()
+
+        assertFalse(vm.state.value.unsupported)
+    }
+
+    @Test
+    fun anUndockedSessionDoesNotOutliveTheViewModel() {
+        viewModel()
+        AndroidPadInput.active = AndroidPadInput(LocalPadCapture(), PadMatch("Pad", 0, 0))
+
+        store.clear()
+
+        assertNull(AndroidPadInput.active)
+    }
+}
