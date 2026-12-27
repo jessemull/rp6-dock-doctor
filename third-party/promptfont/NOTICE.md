@@ -5,6 +5,11 @@ mapping editor.
 
 > PromptFont by Shinmera (Yukari Hafner), available at https://shinmera.com/promptfont
 
+The font's name table carries these copyright lines:
+
+> Copyright 2018-2026, Yukari Hafner
+> Copyright 2011-2016, Severin Meyer
+
 Licensed under the SIL Open Font License 1.1 — see [LICENSE.txt](LICENSE.txt). The attribution notice
 above is a condition of use and belongs anywhere the app credits its dependencies. Trademarks depicted
 by the glyphs remain their owners'.
