@@ -58,9 +58,6 @@ object DaemonFlag {
         )
 }
 
-/** Exit status the daemon uses for a command line it does not understand. */
-const val DAEMON_EXIT_USAGE = 2
-
 /** Slot numbers `--slot` accepts: Player 1 is the mirror itself. */
 val EXTRA_SLOTS: IntRange = 2..4
 
@@ -80,6 +77,13 @@ data class ExtraSource(
 
 internal fun hexId(value: Int): String = String.format(Locale.ROOT, "%04x", value)
 
+// The daemon holds a serial in 128 bytes and refuses a whole request over a longer one.
+private const val MAX_UNIQ_BYTES = 127
+
+/** [uniq] as the daemon can take it, or null to leave the serial check out. */
+internal fun sendableUniq(uniq: String?): String? =
+    uniq?.takeIf { it.isNotBlank() && it.toByteArray().size <= MAX_UNIQ_BYTES }
+
 internal fun MutableList<String>.addSourceIdentity(
     vendorFlag: String,
     productFlag: String,
@@ -91,7 +95,7 @@ internal fun MutableList<String>.addSourceIdentity(
     if (vendor != null && product != null) {
         addAll(listOf(vendorFlag, hexId(vendor), productFlag, hexId(product)))
     }
-    if (!uniq.isNullOrBlank()) addAll(listOf(uniqFlag, uniq))
+    sendableUniq(uniq)?.let { addAll(listOf(uniqFlag, it)) }
 }
 
 /** A mirror launch: `input_mirror SOURCE TARGET [options]`. */

@@ -30,15 +30,7 @@ sealed class ControlCommand(
 
     data object MonitorOff : ControlCommand("monitor off")
 
-    /** Parsed and logged by the daemon; no EV_FF upload yet. */
-    data class Rumble(
-        val slot: Int,
-        val strong: Int,
-        val weak: Int,
-        val durationMs: Int,
-    ) : ControlCommand("rumble $slot $strong $weak $durationMs")
-
-    /** Start a Player 2–4 Dock Pad for a pad that joined after launch; needs [Capability.ADD_EXTRA]. */
+    /** Start a Player 2–4 Dock Pad for a pad that joined after launch. */
     data class AddExtra(
         val source: ExtraSource,
     ) : ControlCommand(
@@ -51,26 +43,36 @@ sealed class ControlCommand(
                     add(hexId(source.vendor))
                     add(hexId(source.product))
                 }
-                if (!source.uniq.isNullOrBlank()) {
+                // The line is split on spaces, so a serial holding one cannot travel: the daemon
+                // then checks the vendor and product alone.
+                val uniq = sendableUniq(source.uniq)?.takeIf { value -> value.none { it.isWhitespace() } }
+                if (uniq != null) {
                     add("uniq")
-                    add(source.uniq)
+                    add(uniq)
                 }
                 addAll(source.hideNodes)
             }.joinToString(" "),
         )
 
-    /**
-     * Open or close a capture step on Dock Pad [slot] (2–4); needs [Capability.SLOT_CAPTURE].
-     * [want] is `button`, `stick`, `press` or `off`.
-     */
+    /** Open or close a capture step on Dock Pad [slot] (2–4). */
     data class SlotCapture(
         val slot: Int,
-        val want: String,
-    ) : ControlCommand("slot-capture $slot $want")
+        val want: SlotCaptureWant,
+    ) : ControlCommand("slot-capture $slot ${want.wire}")
 
-    /** Echo what Dock Pad [slot] receives into the capture file, or stop; needs [Capability.SLOT_CAPTURE]. */
+    /** Echo what Dock Pad [slot] receives into the capture file, or stop. */
     data class SlotMonitor(
         val slot: Int,
         val on: Boolean,
     ) : ControlCommand("slot-monitor $slot ${if (on) "on" else "off"}")
+}
+
+/** What a Dock Pad's capture step listens for; [OFF] ends it. */
+enum class SlotCaptureWant(
+    val wire: String,
+) {
+    BUTTON("button"),
+    STICK("stick"),
+    PRESS("press"),
+    OFF("off"),
 }

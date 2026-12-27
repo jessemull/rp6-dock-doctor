@@ -19,6 +19,7 @@ import com.odininputmirror.protocol.DaemonLaunch
 import com.odininputmirror.protocol.DaemonPadsOnly
 import com.odininputmirror.protocol.ExtraSource
 import com.odininputmirror.protocol.Heartbeat
+import com.odininputmirror.protocol.SlotCaptureWant
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -258,7 +259,7 @@ internal class RootMirrorProcessRepository(
     ): Boolean =
         send(
             when {
-                player > 1 -> ControlCommand.SlotCapture(player, kind.name.lowercase())
+                player > 1 -> ControlCommand.SlotCapture(player, slotWant(kind))
                 kind == CaptureKind.BUTTON -> ControlCommand.CaptureButton
                 kind == CaptureKind.PRESS -> ControlCommand.CapturePress
                 else -> ControlCommand.CaptureStick
@@ -266,7 +267,16 @@ internal class RootMirrorProcessRepository(
         )
 
     override fun endCapture(player: Int): Boolean =
-        send(if (player > 1) ControlCommand.SlotCapture(player, "off") else ControlCommand.CaptureOff)
+        send(
+            if (player > 1) ControlCommand.SlotCapture(player, SlotCaptureWant.OFF) else ControlCommand.CaptureOff,
+        )
+
+    private fun slotWant(kind: CaptureKind): SlotCaptureWant =
+        when (kind) {
+            CaptureKind.BUTTON -> SlotCaptureWant.BUTTON
+            CaptureKind.STICK -> SlotCaptureWant.STICK
+            CaptureKind.PRESS -> SlotCaptureWant.PRESS
+        }
 
     override fun beginMonitor(player: Int): Boolean =
         send(if (player > 1) ControlCommand.SlotMonitor(player, true) else ControlCommand.MonitorOn)

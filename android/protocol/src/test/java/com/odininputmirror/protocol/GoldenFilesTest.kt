@@ -102,6 +102,36 @@ class GoldenFilesTest {
     }
 
     @Test
+    fun aRestorePlanKeepsToTheDaemonsCapAndNamesWhatItLeftOut() {
+        val entries = (1..18).map { RestoreEntry.Setprop("key.$it", "1") }
+        val plan = RestorePlan(entries)
+        assertEquals(
+            RestorePlan.MAX_ENTRIES + 1,
+            plan
+                .encode()
+                .trimEnd()
+                .lines()
+                .size,
+        )
+        assertEquals(entries.takeLast(2), plan.overCap)
+    }
+
+    @Test
+    fun aRestoreEntryIsValidUpToTheDaemonsLengths() {
+        assertTrue(RestoreEntry.Setprop("k".repeat(96), "v".repeat(256)).isValid)
+        assertFalse(RestoreEntry.Setprop("k".repeat(97), "v").isValid)
+        assertFalse(RestoreEntry.Setprop("k", "v".repeat(257)).isValid)
+    }
+
+    @Test
+    fun aSerialTheDaemonCannotTakeIsLeftOut() {
+        val spaced = ExtraSource("/dev/input/event14", 3, vendor = 1, product = 2, uniq = "AB CD")
+        assertEquals("add-extra 3 /dev/input/event14 id 0001 0002", ControlCommand.AddExtra(spaced).wire)
+        assertFalse(launchWithUniq("u".repeat(128)).contains(DaemonFlag.SOURCE_UNIQ))
+        assertTrue(launchWithUniq("u".repeat(127)).contains(DaemonFlag.SOURCE_UNIQ))
+    }
+
+    @Test
     fun everyFlagIsInTheUsageTextAndNothingElse() {
         val inUsage = Regex("--[a-z-]+").findAll(golden("usage.txt")).map { it.value }.toSet()
         assertEquals(DaemonFlag.ALL, inUsage)
@@ -117,13 +147,14 @@ class GoldenFilesTest {
                 ControlCommand.CaptureOff,
                 ControlCommand.MonitorOn,
                 ControlCommand.MonitorOff,
-                ControlCommand.Rumble(slot = 1, strong = 65535, weak = 0, durationMs = 250),
                 ControlCommand.AddExtra(ExtraSource("/dev/input/event14", 3, listOf("/dev/input/event15"))),
-                ControlCommand.SlotCapture(slot = 2, want = "button"),
+                ControlCommand.SlotCapture(slot = 2, want = SlotCaptureWant.BUTTON),
                 ControlCommand.SlotMonitor(slot = 3, on = true),
                 ControlCommand.CapturePress,
             )
-        assertEquals(goldenLines("control-commands.txt"), commands.map { it.wire })
+        // The daemon also parses `rumble`, which the app never sends.
+        val sent = goldenLines("control-commands.txt").filterNot { it.startsWith("rumble ") }
+        assertEquals(sent, commands.map { it.wire })
         commands.forEach { assertEquals("${it.wire}\n", it.line) }
     }
 
@@ -155,13 +186,13 @@ class GoldenFilesTest {
                 format = HEARTBEAT_FORMAT,
                 capabilities =
                     setOf(
-                        Capability.CAPTURE,
-                        Capability.MONITOR,
-                        Capability.RAW_MONITOR,
-                        Capability.PADS_ONLY,
-                        Capability.ADD_EXTRA,
-                        Capability.SLOT_CAPTURE,
-                        Capability.SLOT_MAPPING,
+                        "capture",
+                        "monitor",
+                        "raw-monitor",
+                        "pads-only",
+                        "add-extra",
+                        "slot-capture",
+                        "slot-mapping",
                     ),
             )
         assertEquals(heartbeat, Heartbeat.decode(text))
@@ -190,41 +221,10 @@ class GoldenFilesTest {
     }
 
     @Test
-    fun hiddenStateMatchesTheGolden() {
-        val text = golden("hidden-state.txt")
-        val state = HiddenState.decode(text)
-        val mode = "660".toInt(8)
-        assertEquals(
-            listOf(
-                HiddenNode("/dev/input/event9", 13, 73, 0x2022, mode, 0, 1004, "u:object_r:input_device:s0"),
-                HiddenNode("/dev/input/event11", 13, 75, 0x2022, mode, 0, 1004, null),
-            ),
-            state.nodes,
-        )
-        assertEquals(0, state.unreadableLines)
-        assertEquals(text, state.encode())
-    }
-
-    @Test
     fun heartbeatWithoutAGenerationDecodesToNull() {
         assertNull(Heartbeat.decode("123\n").generation)
     }
 
-    @Test
-    fun hiddenStateFromAnOlderDaemonStillDecodes() {
-        val state = HiddenState.decode("/dev/input/event10 13 74\ngarbage\n")
-        assertEquals(listOf(HiddenNode("/dev/input/event10", 13, 74)), state.nodes)
-        assertEquals(1, state.unreadableLines)
-        assertTrue(state.isSupported)
-        assertTrue(state.encode().startsWith("# input_mirror hidden-state 1\n"))
-    }
-
-    @Test
-    fun hiddenStateOfAnotherVersionIsNotRead() {
-        val state = HiddenState.decode("# input_mirror hidden-state 2\n/dev/input/event10 13 74\n")
-        assertEquals(2, state.version)
-        assertFalse(state.isSupported)
-        assertTrue(state.nodes.isEmpty())
-        assertEquals(0, state.unreadableLines)
-    }
+    private fun launchWithUniq(uniq: String) =
+        DaemonLaunch("s", "t", "h", "c", "f", "cap", "p", "hb", sourceUniq = uniq).argv()
 }

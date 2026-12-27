@@ -13,6 +13,9 @@ const val RESTORE_PLAN_FORMAT = 1
 data class RestorePlan(
     val entries: List<RestoreEntry>,
 ) {
+    /** Entries past the daemon's [MAX_ENTRIES], which [encode] leaves out. */
+    val overCap: List<RestoreEntry> get() = entries.filter { it.isValid }.drop(MAX_ENTRIES)
+
     fun encode(): String =
         buildString {
             append("rp6dd-restore ").append(RESTORE_PLAN_FORMAT).append('\n')
