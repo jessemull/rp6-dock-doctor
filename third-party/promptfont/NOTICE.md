@@ -14,6 +14,15 @@ Licensed under the SIL Open Font License 1.1 — see [LICENSE.txt](LICENSE.txt).
 above is a condition of use and belongs anywhere the app credits its dependencies. Trademarks depicted
 by the glyphs remain their owners'.
 
+## Which file this is
+
+`promptfont.ttf` reports font version 1.0 in its name table; its SHA-256 is
+`300d61196b274087b9cddeca2081af12df63e64d7101428a1afe7add5d5c136d`. It does not match the
+`promptfont.ttf` of any upstream release from v1.1 to v1.10, and the upstream revision it was taken
+from was not recorded. Replace it from a tagged release
+(https://github.com/Shinmera/promptfont/releases), after checking every glyph `PromptFont.kt` names,
+and record that tag here.
+
 ## Why a font rather than drawings or an icon library
 
 There is no maintained Android or Compose library that provides controller button art. The realistic
