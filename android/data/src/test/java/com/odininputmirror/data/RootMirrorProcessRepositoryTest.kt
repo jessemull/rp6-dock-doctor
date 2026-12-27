@@ -655,6 +655,22 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
+    fun aHealThatSetsTheStateFileAsideIsNotReportedAsDone() {
+        val state = files.hiddenStateFile
+        for (kind in listOf("corrupt", "future")) {
+            state.writeText("/dev/input/event10 13 74\n")
+            shell.onExec = { assertTrue(state.renameTo(java.io.File("${state.path}.$kind-1"))) }
+
+            assertFalse(kind, repository.healNow())
+        }
+
+        // A copy kept by an earlier heal does not fail a later one that restores everything.
+        state.writeText("/dev/input/event10 13 74\n")
+        shell.onExec = { state.writeText("") }
+        assertTrue(repository.healNow())
+    }
+
+    @Test
     fun anUndeliveredHealLeavesTheNodesAndReportsIt() {
         files.hiddenStateFile.writeText("/dev/input/event10 13 74\n")
         shell.deliver = false

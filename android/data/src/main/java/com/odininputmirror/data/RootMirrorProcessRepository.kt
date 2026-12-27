@@ -149,7 +149,7 @@ internal class RootMirrorProcessRepository(
 
     /**
      * Heal regardless of the backoff, for Turn Off and Reset. True when the hidden-state file is empty
-     * afterwards, which is the only evidence the nodes are back.
+     * afterwards and the daemon set no copy of it aside, the only evidence the nodes are back.
      */
     fun healNow(): Boolean {
         val now = monoNow()
@@ -164,6 +164,7 @@ internal class RootMirrorProcessRepository(
         // the very node it still has hidden and hand the framework a duplicate pad mid-session. The
         // daemon restores its own nodes on exit, so a live one is never the orphan we are after.
         files.ensureDaemonLog()
+        val keptBefore = keptStateCopies(stateFile)
         val delivered =
             shell.exec(
                 "${ownDaemonPids(binary)}; [ -n \"\$pids\" ] && exit 0; " +
@@ -181,8 +182,20 @@ internal class RootMirrorProcessRepository(
             return false
         }
         healBackoffUntilMs = 0L
+        // A state file the daemon could not act on is renamed, not emptied: its nodes are not restored.
+        if ((keptStateCopies(stateFile) - keptBefore).isNotEmpty()) {
+            AppLog.w("RootMirrorProcess", "Heal set the hidden-state file aside; some nodes may still be hidden")
+            return false
+        }
         return true
     }
+
+    private fun keptStateCopies(stateFile: File): Set<String> =
+        stateFile.parentFile
+            ?.list()
+            .orEmpty()
+            .filter { it.startsWith("${stateFile.name}.corrupt-") || it.startsWith("${stateFile.name}.future-") }
+            .toSet()
 
     override fun stop() {
         if (!shell.exec(stopMirrorCommand(files.installedBinary))) {
