@@ -7,19 +7,11 @@ import com.odininputmirror.domain.model.GamepadRole
 enum class FaceSide { TOP, RIGHT, BOTTOM, LEFT }
 
 /**
- * Where each named face button sits on this pad.
+ * How the setup screen names face buttons, where each one sits, and which profile role each fills.
  *
  * The database names positions the Xbox way: `a` is the bottom button, `b` the right, `x` the left
  * and `y` the top. The letter a button is called by is the name of the code it sends, which is what
- * the setup screen and Press to Map already show. Empty when the database cannot place all four.
- */
-fun faceButtonSides(
-    mapping: SdlMapping,
-    layout: Layout,
-): Map<GamepadRole, FaceSide> = faceLink(mapping, layout).sides
-
-/**
- * How the setup screen names face buttons, and which profile role each of those buttons fills.
+ * the setup screen and Press to Map show.
  *
  * Empty when the database cannot place all four. An empty link leaves every role as it is, which is
  * also right for a pad whose codes already match the names on the screen.
@@ -95,7 +87,7 @@ data class FaceLink(
 private fun Remaps.converted(rename: (GamepadRole) -> GamepadRole): Remaps =
     Remaps(
         map = map.entries.associate { (role, target) -> rename(role) to target.copy(role = rename(target.role)) },
-        halves = halves,
+        halves = halves.mapValues { (_, to) -> to.copy(role = rename(to.role)) },
     )
 
 /** Positions used when the database cannot place the pad: each code sits where its Linux name says. */

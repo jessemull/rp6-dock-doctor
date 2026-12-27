@@ -25,7 +25,7 @@ class FacePlacesTest {
                 GamepadRole.X to FaceSide.TOP,
                 GamepadRole.Y to FaceSide.LEFT,
             ),
-            faceButtonSides(mapping, layout),
+            faceLink(mapping, layout).sides,
         )
     }
 
@@ -33,7 +33,7 @@ class FacePlacesTest {
     fun positionalCodesPlaceEachNameWhereThatCodeSits() {
         // North sends the X code and west sends the Y code, so those names follow the positions.
         val mapping = SdlMapping.parseFields(listOf("a:b0", "b:b1", "x:b4", "y:b3"))
-        assertEquals(positionalFaceSides(), faceButtonSides(mapping, layout))
+        assertEquals(positionalFaceSides(), faceLink(mapping, layout).sides)
     }
 
     @Test
@@ -46,7 +46,7 @@ class FacePlacesTest {
                 GamepadRole.X to FaceSide.LEFT,
                 GamepadRole.Y to FaceSide.TOP,
             ),
-            faceButtonSides(mapping, layout),
+            faceLink(mapping, layout).sides,
         )
     }
 
@@ -70,6 +70,6 @@ class FacePlacesTest {
     @Test
     fun anIncompleteMappingPlacesNothing() {
         val mapping = SdlMapping.parseFields(listOf("a:b0", "b:b1"))
-        assertTrue(faceButtonSides(mapping, layout).isEmpty())
+        assertTrue(faceLink(mapping, layout).sides.isEmpty())
     }
 }
