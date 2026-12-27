@@ -26,7 +26,6 @@ import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.ProfileSource
-import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.isCustomized
 import com.odininputmirror.ui.profile.ControllerTestController
 import com.odininputmirror.ui.profile.MappingWizardController
@@ -38,16 +37,12 @@ import com.odininputmirror.ui.profile.RemapController
 import com.odininputmirror.ui.profile.SetupNavigation
 import com.odininputmirror.ui.profile.SetupPressSource
 import com.odininputmirror.ui.profile.UndockedSetup
-import com.odininputmirror.ui.profile.screenButtonRole
-import com.odininputmirror.ui.profile.screenButtonTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -185,13 +180,13 @@ class MirrorViewModel(
      * The setup screen can be moved around (not testing, no capture step listening): it is driven
      * from the controller's raw stream, so a remap being edited never changes how it navigates.
      */
-    val navigation =
+    val navigation: SetupNavigation =
         SetupNavigation(
             rawNav,
             canMonitor = { !mappingWizard.state.value.listening },
             onUndocked = undocked::navigable,
         ) {
-            setupTarget?.takeIf { !it.undocked }?.let { target ->
+            controllerSetup.target?.takeIf { !it.undocked }?.let { target ->
                 NavSession(target.player) {
                     val source = if (target.player > 1) target.source else graph.runtimeRepository.getRuntime().source
                     source?.let { graph.meaningFor(target.key, it, target.player) }
@@ -199,251 +194,37 @@ class MirrorViewModel(
             }
         }
 
-    private var setupTarget: SetupTarget? = null
-    private var replacingSetup = false
-    private var setupSwitching: Job? = null
-
-    /**
-     * Open the controller setup for [player]: the pad live, its remaps, and mapping, all on one
-     * screen. Remaps are written as they are made, so the live view shows each change straight away.
-     */
-    fun openControllerSetup(player: Int = 1) {
-        if (setupOpening?.isActive == true && !replacingSetup) return
-        if (!replacingSetup && _state.value.setupShown) {
-            if (player == _state.value.setupPlayer && setupTarget != null) return
-            setupOpening?.cancel()
-            setupOpening = null
-            setupSwitching?.cancel()
-            navigation.close()
-            setupSwitching =
-                viewModelScope.launch {
-                    if (mappingWizard.state.value.open) mappingWizard.cancelAndWait()
-                    controllerTest.close()
-                    remapEditor.close()
-                    setupTarget = null
-                    undocked.close()
-                    replacingSetup = true
-                    openControllerSetup(player)
-                }
-            return
-        }
-        replacingSetup = false
-        if (setupOpening?.isActive == true) return
-        _state.update {
-            it.copy(
-                setupShown = true,
-                setupName = if (player <= 1) it.externalDevice?.name.orEmpty() else "",
-                setupPads = graph.setupPadsNow(it.devices, it.externalDevice),
-            )
-        }
-        setupOpening =
-            viewModelScope.launch {
-                val started = System.nanoTime()
-
-                fun elapsed() = (System.nanoTime() - started) / NANOS_PER_MS
-                val refuseSetup = { message: Int ->
-                    _state.update { it.copy(setupShown = false, message = appContext.getString(message)) }
-                }
-                val target =
-                    withContext(io) {
-                        setupTargetFor(player, graph, _state.value.devices, _state.value.externalDevice)
-                    }
-                val found = elapsed()
-                if (target == null) {
-                    refuseSetup(R.string.mirror_turn_this_controller_on)
-                    return@launch
-                }
-                _state.update { it.copy(setupName = target.name) }
-                val reading =
-                    try {
-                        !target.undocked ||
-                            withContext(io) { undocked.open(target.key, checkNotNull(target.source), player) }
-                    } catch (cancelled: CancellationException) {
-                        // Closed while the pad was being opened: never leave it swallowed by a screen that is gone.
-                        undocked.close()
-                        throw cancelled
-                    }
-                if (!reading) {
-                    refuseSetup(R.string.mirror_set_this_controller_up_docked)
-                    return@launch
-                }
-                val read = elapsed()
-                setupTarget = target
-                AppLog.i(
-                    TAG,
-                    "Setup open player $player source=${target.source ?: "mirror"} undocked=${target.undocked}",
-                )
-                _state.update {
-                    it.copy(
-                        setupPlayer = player,
-                        setupProfileSource = null,
-                        setupUndocked = target.undocked,
-                    )
-                }
-                padLayout.open(target.key.model().value)
-                _state.update { it.copy(setupFaceLink = withContext(io) { graph.faceLink(target.key) }) }
-                controllerTest.open(
-                    target.name,
-                    player = player,
-                    probe = !target.undocked,
-                    key = target.key,
-                    sourcePath = target.source ?: target.nodePath,
-                )
-                remapEditor.open(target.name, target.key, player)
-                if (player > 1) refreshMappingBadges()
-                _state.update { it.copy(setupPads = graph.setupPadsNow(it.devices, it.externalDevice)) }
-                controllerTest.state.first { it.open }
-                AppLog.i(
-                    TAG,
-                    "Setup for player $player ready in ${elapsed()} ms: found ${found}ms, read ${read - found}ms",
-                )
-            }
-    }
-
-    private var setupOpening: Job? = null
+    private val controllerSetup =
+        ControllerSetupController(
+            appContext = appContext,
+            graph = graph,
+            io = io,
+            scope = viewModelScope,
+            state = _state,
+            undocked = undocked,
+            mappingWizard = mappingWizard,
+            remapEditor = remapEditor,
+            controllerTest = controllerTest,
+            padLayout = padLayout,
+            navigation = navigation,
+            refreshMappingBadges = ::refreshMappingBadges,
+        )
 
     private val layouts = LayoutPrefetch(graph.inputDeviceRepository, viewModelScope, io)
 
-    fun closeControllerSetup() {
-        setupOpening?.cancel()
-        setupOpening = null
-        setupSwitching?.cancel()
-        setupSwitching = null
-        replacingSetup = false
-        navigation.close()
-        viewModelScope.launch {
-            if (mappingWizard.state.value.open) mappingWizard.cancelAndWait()
-            controllerTest.close()
-            remapEditor.close()
-            setupTarget = null
-            undocked.close()
-            padLayout.close()
-            _state.update {
-                it.copy(
-                    setupPlayer = 1,
-                    setupProfileSource = null,
-                    setupUndocked = false,
-                    setupShown = false,
-                    setupName = "",
-                    setupPads = emptyList(),
-                    setupFaceLink = FaceLink.NONE,
-                )
-            }
-        }
-    }
+    fun openControllerSetup(player: Int = 1) = controllerSetup.open(player)
 
-    /**
-     * Map every control on the setup screen. Prefilled with the profile in force (the user's or the
-     * database's), so skipping keeps what already works.
-     */
-    fun mapControls() {
-        val target = setupTarget ?: return
-        val key = target.key
-        if (mappingWizard.state.value.open) return
-        mappingWizard.opening(target.name)
-        viewModelScope.launch {
-            val started = System.nanoTime()
-            val source = mappingSourceFor(target, graph)
-            val (current, meaning) =
-                withContext(io) {
-                    // Only the supervisor's pushes record what is in force; right after the app starts
-                    // there may not have been one yet. Resolve now rather than guess, because guessing
-                    // "a profile applies" on a pad the console translates would save one that never does.
-                    val resolved =
-                        if (target.player > 1) {
-                            source?.let { graph.dockPadBindingsFor(key, it) }
-                            graph.currentProfile(key)
-                        } else {
-                            graph.currentProfile(key)
-                                ?: source?.let {
-                                    graph.bindingsFor(key, it)
-                                    graph.currentProfile(key)
-                                }
-                        }
-                    resolved to source?.let { graph.meaningFor(key, it, target.player) }
-                }
-            // Both screens edit the same remaps whenever a profile already makes the pad playable.
-            // A pad with no usable profile still needs Press to Map to write one.
-            val asRemaps =
-                current?.source == ProfileSource.Firmware ||
-                    current?.source == ProfileSource.User ||
-                    current?.source is ProfileSource.Database
-            val read = (System.nanoTime() - started) / NANOS_PER_MS
-            controllerTest.pause()
-            val stopped = (System.nanoTime() - started) / NANOS_PER_MS - read
-            AppLog.i(
-                TAG,
-                "Press to Map for player ${target.player}: source=${source ?: "none"} " +
-                    "profile=${current?.source} asRemaps=$asRemaps meaning=${meaning != null} " +
-                    "read ${read}ms, stopping the test ${stopped}ms",
-            )
-            // Closed while it was reading: nothing to open.
-            if (!mappingWizard.state.value.loading) return@launch
-            mappingWizard.open(
-                target.name,
-                key,
-                // Prefill is display only: the walk still starts at the first control this session.
-                startFrom = current?.mapping,
-                asRemaps = asRemaps,
-                player = target.player,
-                sourcePath = source,
-                faceLink = _state.value.setupFaceLink,
-                roleOf = { code -> screenButtonRole(code, meaning, _state.value.setupFaceLink) },
-                roleOfAxis = { code, sign -> meaning?.roleOfAxis(code, sign) },
-                roleTargetOf = { code -> screenButtonTarget(code, meaning, _state.value.setupFaceLink) },
-                roleTargetOfAxis = { code, sign -> meaning?.roleTargetOfAxis(code, sign) },
-            )
-        }
-    }
+    fun closeControllerSetup() = controllerSetup.close()
 
-    /** Light presses as the console receives them (true), with nothing on screen moving, or stop. */
-    fun setTesting(on: Boolean) {
-        if (on) controllerTest.resume() else viewModelScope.launch { controllerTest.pause() }
-    }
+    fun mapControls() = controllerSetup.mapControls()
 
-    /** The wizard wrote its profile: back to the live view, which now shows it. */
-    fun mappingSaved() {
-        val changed = mappingWizard.state.value.wizard.changed
-        mappingWizard.close()
-        remapEditor.reload()
-        controllerTest.resume()
-        controllerTest.say(
-            if (changed) {
-                appContext.getString(R.string.mirror_saved_try_it_the_controller)
-            } else {
-                appContext.getString(R.string.mirror_nothing_was_pressed_so_nothing)
-            },
-        )
-    }
+    fun setTesting(on: Boolean) = controllerSetup.setTesting(on)
 
-    /** Leave Press to Map and light the pad again. */
-    fun cancelMapping() {
-        mappingWizard.cancel()
-        controllerTest.resume()
-    }
+    fun mappingSaved() = controllerSetup.mappingSaved()
 
-    /**
-     * Put this pad back exactly as the console first detected it: drop the user's own profiles
-     * and every remap, handing it back to the database or the firmware.
-     */
-    fun resetToDefault() {
-        val key = setupTarget?.key ?: _state.value.externalDevice?.mappingKey ?: return
-        viewModelScope.launch {
-            withContext(io) {
-                // The per-pad record is what setup writes. The model-wide key is the older fallback
-                // AndroidProfileRepository still reads when the per-pad record is missing.
-                for (stored in listOf(key, key.model()).distinct()) {
-                    graph.profileRepository.clearUsers(stored)
-                    graph.profileRepository.saveRemaps(stored, Remaps())
-                }
-                graph.forgetResolvedProfiles()
-                graph.settingsRepository.bumpConfigGeneration()
-            }
-            remapEditor.reload()
-            controllerTest.say(appContext.getString(R.string.mirror_back_to_default_the_controller))
-            refreshMappingBadges()
-        }
-    }
+    fun cancelMapping() = controllerSetup.cancelMapping()
+
+    fun resetToDefault() = controllerSetup.resetToDefault()
 
     init {
         viewModelScope.launch {
@@ -665,7 +446,7 @@ class MirrorViewModel(
      * happens to move the supervisor.
      */
     fun refreshMappingBadges() {
-        setupTarget?.takeIf { it.player > 1 }?.let { target ->
+        controllerSetup.target?.takeIf { it.player > 1 }?.let { target ->
             viewModelScope.launch {
                 val source = withContext(io) { graph.profileSource(target.key) }
                 _state.update { it.copy(setupProfileSource = source) }
@@ -846,7 +627,6 @@ class MirrorViewModel(
 
     companion object {
         private const val TAG = "MirrorUi"
-        private const val NANOS_PER_MS = 1_000_000L
 
         val factory: ViewModelProvider.Factory =
             viewModelFactory {

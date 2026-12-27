@@ -278,13 +278,6 @@ class AndroidMirrorSettingsRepository internal constructor(
         }
     }
 
-    private fun setOptionalGuid(
-        key: String,
-        guid: String?,
-    ) = write {
-        if (guid.isNullOrBlank()) remove(key) else putString(key, guid)
-    }
-
     override fun setMasterEnabled(enabled: Boolean) = write { putBoolean(KEY_MASTER_ENABLED, enabled) }
 
     override fun setConnectDebounceMs(ms: Long) = write { putLong(KEY_CONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
