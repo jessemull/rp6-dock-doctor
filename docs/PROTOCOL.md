@@ -155,6 +155,7 @@ nodes) — deleting the file is how the owner asks a live daemon to leave.
 - `down button CODE` / `up button CODE` — a key pressed or let go in a press step (repeats are not reported).
 - `down axis CODE SIGN` / `up axis CODE SIGN` — an axis pushed past the threshold one way in a press step, and back under a quarter of its travel (or pushed the other way).
 - `out TYPE CODE VALUE` — a forwarded event while monitor mode is on (decimal evdev fields).
+- `rest CODE VALUE` — where an absolute axis of the controller rested when it was grabbed, one line per axis, written on every `monitor on` / `slot-monitor SLOT on`. An axis is only echoed when it changes, so the test view needs this to tell a movement from rest.
 - `in TYPE CODE VALUE` — an event as read from the controller, before mapping, while monitor mode is on. The setup screen navigates from these, so a remap being edited cannot break navigation.
 
 Why the config is pushed over a fifo instead of restarting the daemon, and how the supervisor waits

@@ -8,7 +8,7 @@
 
 #define MAX_EXTRA_SOURCE_ARGS 3
 
-// Exit status for a command line this build does not understand (DAEMON_EXIT_USAGE in the app).
+// Exit status for a command line this build does not understand.
 #define EXIT_USAGE 2
 
 struct extra_source_arg {

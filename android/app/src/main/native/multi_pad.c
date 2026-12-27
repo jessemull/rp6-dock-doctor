@@ -259,6 +259,7 @@ void multi_pad_monitor(struct multi_pad_state *state, int slot, int on, long lon
     }
     if (on) {
         monitor_begin(&entry->capture, now);
+        monitor_rest(&entry->capture, entry->source_axes, entry->neutral);
     } else {
         monitor_end(&entry->capture);
     }

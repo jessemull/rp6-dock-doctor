@@ -1382,6 +1382,7 @@ int main(int argc, char **argv) {
                 reset_combos(&s);
             } else if (command == CONTROL_MONITOR_ON) {
                 monitor_begin(&s.capture, now_ms());
+                monitor_rest(&s.capture, s.source_axes, s.abs_neutral);
             } else if (command == CONTROL_MONITOR_OFF) {
                 monitor_end(&s.capture);
             } else if (command == CONTROL_RUMBLE) {

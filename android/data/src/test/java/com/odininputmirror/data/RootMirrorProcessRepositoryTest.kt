@@ -762,4 +762,26 @@ class RootMirrorProcessRepositoryTest {
     private companion object {
         val FAKE_BINARY = "fake-binary".toByteArray()
     }
+
+    @Test
+    fun anAxisRestLineIsReadAndAMalformedOneIsSkipped() {
+        assertEquals(CaptureResult.Rest(3, 32_768), parseCaptureLine("rest 3 32768"))
+        assertNull(parseCaptureLine("rest 3 centre"))
+    }
+
+    @Test
+    fun aLiveSettingsChangeTheDaemonNeverHearsAboutIsReported() {
+        val deaf =
+            RootMirrorProcessRepository(
+                mirrorRuntimeRepository = runtime,
+                files = files,
+                shell = shell,
+                nowMillis = { now },
+                monoNow = { mono },
+                procRoot = procRoot,
+                sendCommand = { _, _ -> false },
+            )
+
+        assertFalse(deaf.applyLiveSettings(MirrorSettings(), ControllerMapping(emptyList()), emptyMap()))
+    }
 }
