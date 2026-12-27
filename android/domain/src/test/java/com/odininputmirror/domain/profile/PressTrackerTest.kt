@@ -51,6 +51,20 @@ class PressTrackerTest {
     }
 
     @Test
+    fun lettingGoOfTheFirstControlStopsItsHoldWhileAnotherStaysDown() {
+        val tracker = PressTracker()
+        tracker.feed(key(0x136, true), 0)
+        tracker.feed(key(0x130, true), 100)
+        assertEquals(PressVerdict.Hold(key(0x136, true), 1), tracker.tick(750))
+        tracker.feed(key(0x136, false), 800)
+
+        assertNull(tracker.tick(5_000))
+        assertFalse(tracker.holding(5_000))
+        assertNull(tracker.holdingControl)
+        assertNull(tracker.feed(key(0x130, false), 5_100))
+    }
+
+    @Test
     fun theHoldShowsOnlyOnceItOutlastsAPress() {
         val tracker = PressTracker()
         tracker.feed(key(0x130, true), 0)
