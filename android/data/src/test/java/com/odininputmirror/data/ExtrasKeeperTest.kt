@@ -40,6 +40,26 @@ class ExtrasKeeperTest {
     }
 
     @Test
+    fun theDaemonLogExistsBeforeRootIsAskedToAppendToIt() {
+        val files = files()
+        var existedAtLaunch = false
+        val observing =
+            object : MirrorShell by shell {
+                override fun launchDaemon(
+                    command: String,
+                    binary: File,
+                ): Boolean {
+                    existedAtLaunch = files.daemonLogFile.exists()
+                    return true
+                }
+            }
+
+        ExtrasKeeper(files, observing, nowMillis = { wallMs }, monoNow = { monoMs }).ensureRunning()
+
+        assertTrue(existedAtLaunch)
+    }
+
+    @Test
     fun aBeatingKeeperIsLeftAlone() {
         val files = files()
         files.keeperHeartbeatFile.writeText("1\n")

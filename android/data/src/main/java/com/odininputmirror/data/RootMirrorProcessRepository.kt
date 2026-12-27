@@ -163,10 +163,12 @@ internal class RootMirrorProcessRepository(
         // a mirror starved of CPU for a few seconds reads as dead — healing on that would recreate
         // the very node it still has hidden and hand the framework a duplicate pad mid-session. The
         // daemon restores its own nodes on exit, so a live one is never the orphan we are after.
+        files.ensureDaemonLog()
         val delivered =
             shell.exec(
                 "${ownDaemonPids(binary)}; [ -n \"\$pids\" ] && exit 0; " +
-                    shellCommand(binary, DaemonHeal(stateFile.absolutePath).argv()).joinToString(" "),
+                    shellCommand(binary, DaemonHeal(stateFile.absolutePath).argv()).joinToString(" ") +
+                    " >>${files.daemonLogFile.absolutePath.shellQuote()} 2>&1",
             )
         if (!delivered) {
             AppLog.w("RootMirrorProcess", "Heal command was not delivered")
