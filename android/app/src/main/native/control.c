@@ -72,10 +72,21 @@ enum control_command parse_control_line(const char *line, char *payload, size_t 
 // here, so the next poll still runs every queued line.
 static char control_pending[CONTROL_LINE_MAX * 4];
 static size_t control_pending_len = 0;
+// Set while the rest of an over-long line is still to be thrown away.
+static int control_discarding = 0;
+
+int control_has_queued_line(void) {
+    return memchr(control_pending, '\n', control_pending_len) != NULL;
+}
 
 static int take_control_lines(struct control_event *out, int max, int count) {
     char *cursor = control_pending;
     char *end = control_pending + control_pending_len;
+    if (control_discarding) {
+        char *line_end = memchr(cursor, '\n', (size_t)(end - cursor));
+        control_discarding = line_end == NULL;
+        cursor = line_end == NULL ? end : line_end + 1;
+    }
     while (cursor < end && count < max) {
         char *line_end = memchr(cursor, '\n', (size_t)(end - cursor));
         if (line_end == NULL) {
@@ -104,7 +115,11 @@ int drain_control(int fd, struct control_event *out, int max) {
     int count = take_control_lines(out, max, 0);
     while (count < max) {
         if (control_pending_len + 1 >= sizeof(control_pending)) {
-            break;
+            // Full with no newline in it (complete lines were taken above): no command is this long,
+            // and keeping it would block every later one.
+            fprintf(stderr, "control: discarding an over-long line\n");
+            control_pending_len = 0;
+            control_discarding = 1;
         }
         ssize_t got = read(fd, control_pending + control_pending_len,
                            sizeof(control_pending) - 1 - control_pending_len);

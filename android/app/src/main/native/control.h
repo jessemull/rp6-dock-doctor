@@ -44,7 +44,10 @@ struct add_extra_request {
 };
 
 enum control_command parse_control_line(const char *line, char *payload, size_t payload_size);
+// Returns up to `max` commands and keeps the rest for the next call.
 int drain_control(int fd, struct control_event *out, int max);
+// Whether a kept line is waiting. The fifo may already be empty, so poll() alone would not say so.
+int control_has_queued_line(void);
 int parse_add_extra(const char *payload, struct add_extra_request *out);
 // Whether `path` is the request's pad or one of its hide nodes.
 int add_extra_touches(const struct add_extra_request *request, const char *path);

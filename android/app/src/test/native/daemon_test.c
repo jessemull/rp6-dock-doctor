@@ -2149,6 +2149,38 @@ static void a_dock_pad_capture_resets_the_mapping_drive(void) {
     unlink("/tmp/dock_pad_drive");
 }
 
+static void control_reports_and_runs_lines_left_by_a_full_drain(void) {
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    struct control_event cmds[2];
+    const char *lines = "reload\nreload\ncapture off\n";
+    CHECK(write(fds[1], lines, strlen(lines)) == (ssize_t)strlen(lines));
+    CHECK(drain_control(fds[0], cmds, 2) == 2);
+    CHECK(control_has_queued_line());
+    CHECK(drain_control(fds[0], cmds, 2) == 1 && cmds[0].command == CONTROL_CAPTURE_OFF);
+    CHECK(!control_has_queued_line());
+    close(fds[0]);
+    close(fds[1]);
+}
+
+static void control_drops_an_over_long_line_and_keeps_going(void) {
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    char junk[CONTROL_LINE_MAX * 6];
+    memset(junk, 'x', sizeof(junk));
+    CHECK(write(fds[1], junk, sizeof(junk)) == (ssize_t)sizeof(junk));
+    struct control_event cmds[4];
+    CHECK(drain_control(fds[0], cmds, 4) == 0);
+    // The tail of the long line, then a real command.
+    const char *rest = "capture off\nreload\n";
+    CHECK(write(fds[1], rest, strlen(rest)) == (ssize_t)strlen(rest));
+    CHECK(drain_control(fds[0], cmds, 4) == 1 && cmds[0].command == CONTROL_RELOAD);
+    close(fds[0]);
+    close(fds[1]);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2235,6 +2267,8 @@ int main(void) {
         {"releasing holds covers unbound controls", releasing_holds_covers_controls_no_binding_names},
         {"a capture forgets a swallowed Home press", a_capture_forgets_a_swallowed_home_press},
         {"a Dock Pad capture resets the mapping drive", a_dock_pad_capture_resets_the_mapping_drive},
+        {"control runs lines left by a full drain", control_reports_and_runs_lines_left_by_a_full_drain},
+        {"control drops an over-long line", control_drops_an_over_long_line_and_keeps_going},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {
