@@ -63,7 +63,7 @@ running Shizuku.
 - **Reapplying the hide on reconnect.** Hidden-node durability depends on the same root
   operations.
 - **System properties.** `setprop` for non-`debug.*` properties, and the root-only extras such as
-  Performance Fan Mode and Gamepad Takeover, if they go through properties or sysfs.
+  Run Fan Faster and Gamepad Takeover, which the RP6 pack sets with `setprop`.
 - **PServer itself.** PServer is the root channel. Nothing reachable from shell replaces it.
 
 ## Open questions before any code

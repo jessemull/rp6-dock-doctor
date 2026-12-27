@@ -11,7 +11,7 @@ Rumble was removed from the app in 0.2.0 (settings, `RumbleBridge`, the test pul
 worked end to end. The daemon still parses the protocol's `rumble` command so the protocol is unchanged:
 
 - The daemon's `rumble` command is parsed and logged, then dropped (`apply_rumble_command` in
-  `input_mirror.c` has a TODO).
+  `input_mirror.c` is a stub).
 - Nothing picks up a game's rumble. Android sends it to the handheld motor.
 
 Plan:
@@ -27,16 +27,11 @@ Plan:
 - Then add a Rumble section, shown only when it works (the daemon's `rumble` capability alone is
   not enough).
 
-## Simplifying the model (internals leaking into the UI)
-
-- Add "does this expose an internal concept the user doesn't have?" to the audit alongside the
-  dead-feature checks.
-
 ## Checks on device
 
 Before 0.2.0 ships, run the manual list in [DEVICE_TESTING.md](DEVICE_TESTING.md) on hardware,
 including M2b (Players 2–4 without Controller 1), M2c (Map on Player 2), M2d (an Xbox-style pad as
-Player 2), M5 (fan and takeover extras) and M17–M24, and record the results in
+Player 2), M5 (fan and takeover extras) and M17–M26, and record the results in
 [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Small cleanups

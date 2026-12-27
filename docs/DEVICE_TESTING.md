@@ -2,7 +2,9 @@
 
 ## Automated
 
-With a debug build (`com.jessemull.rp6dockdoctor.debug`) installed on the handheld:
+Build the debug APK (`./android/gradlew -p android :app:assembleDebug`) and install it
+(`com.jessemull.rp6dockdoctor.debug`) on the handheld. The update check reinstalls that file, so it
+must exist locally:
 
 ```bash
 scripts/device-check.sh all
@@ -19,7 +21,7 @@ controller, so the script cannot do them.
 |---|---|---|---|
 | M1 | Dock, one pad | Dock with one Bluetooth pad connected. Play, then undock. | Forwarding starts and Player 1 works. After undock the built-in controls work. |
 | M2 | Players 2-4 | Dock with two to four pads. | Each pad gets the slot shown in Controllers. |
-| M2b | Players 2-4 without Controller 1 | Assign Controllers 1, 2 and 3. Dock with only Controller 2 on, then turn on Controller 3, then Controller 1. | Dock Pad 2 appears with Controller 1 off and Dock Status says Players 2–4 are playing. Controller 3 joins without Dock Pad 2 dropping. Controller 1 joins as Player 1 (the Dock Pads reconnect once). |
+| M2b | Players 2-4 without Controller 1 | Assign Controllers 1, 2 and 3. Dock with only Controller 2 on, then turn on Controller 3, then Controller 1. | Dock Pad 2 appears with Controller 1 off and the Dock tab says Players 2–4 are playing. Controller 3 joins without Dock Pad 2 dropping. Controller 1 joins as Player 1 (the Dock Pads reconnect once). |
 | M2c | Map on Player 2 | Assign a pad to Controller 2 and dock. Controllers > Controller 2 > Map: press each button, then change two buttons and map again. Open an emulator's input settings for Player 2. | Each press lights up the right control. After the change the two buttons are swapped on the mapping screen and in the emulator; Player 1 is unchanged. |
 | M2d | Xbox-style pad as Player 2 | Assign a pad that uses the `xpad` driver (an Xbox controller over USB) to Controller 2. Dock and open Map, then an emulator's input settings for Player 2. | The right stick moves the right stick and both triggers travel fully, on the mapping screen and in the emulator. |
 | M3 | Force stop during restore | Undock, then at once Settings > Apps > RP6 Dock Doctor > Force stop. Reopen the app. | Built-in controls work and no input device stays hidden. |
@@ -27,9 +29,9 @@ controller, so the script cannot do them.
 | M5 | Fan and takeover extras | Docked, turn Retroid Gamepad Takeover (Settings > Advanced) on, then off. If the Extras tab lists Run Fan Faster, turn it on and listen for the fan. | Note whether the pad or fan behaves differently, and record it in [COMPATIBILITY.md](COMPATIBILITY.md#dock-extras-per-build). An extra with no effect is removed. On a build without `persist.vendor.fan.mode`, Run Fan Faster is not listed. |
 | M6 | Bluetooth re-enable | Docked with a pad that drops, let the app bounce Bluetooth, and force stop it mid-bounce. Reopen. | Bluetooth comes back on by itself. |
 | M7 | Reset while docked | Docked, Settings > Reset Everything. | Forwarding stays off until you turn it on. |
-| M8 | Upgrade over a running daemon | Docked and forwarding on 0.1.x (or any build before protocol 2), install this build over it without undocking. | Within a few seconds the old daemon is replaced once and forwarding continues. No "daemon incompatible" notification. |
+| M8 | Upgrade over a running daemon | Docked and forwarding on an earlier build of this app whose daemon differs, install this build over it without undocking. | Within a few seconds the old daemon is replaced once and forwarding continues. No "daemon incompatible" notification. |
 | M9 | Settings from a newer version | Install a newer build, open it once, then downgrade to this one (`adb install -r -d`). Open the app. | Forwarding is off, the notification says settings are from a newer version, and a dialog offers only Reset. After Reset the app works normally. |
-| M10 | Upgrade keeps settings | With slots, options and extras set on 0.1.x, install this build. | The same Player slots, options and extras are still selected. |
+| M10 | Upgrade keeps settings | With slots, options and extras set on an earlier build of this app, install this build over it. | The same Player slots, options and extras are still selected. |
 | M11 | No privileged service | Install on a handheld or ROM without `PServerBinder` (a custom ROM, or an emulator image), and if one is available, on firmware that refuses the app access. Open the app. | Without the service the dialog is titled "Unsupported Device" and mentions custom ROMs. On refusing firmware it is titled "Access Denied" and points at the compatibility list. Neither shows exception text. |
 | M12 | Diagnostics contents | Docked and forwarding with a Bluetooth pad, Settings > Share Report. | The report has the firmware build, SELinux mode, "Privileged service: Available", a heartbeat a few seconds old with a generation, the hidden node for the pad, the extras baselines, the Bluetooth bounce counters and the hook events. No Bluetooth address appears unmasked. |
 | M13 | Reboot while docked | Reboot with the dock, display and an assigned pad attached. Wait a minute, then undock. | Forwarding starts once after boot settles, with no "stalled" notification. After undock the built-in controls work and no input device stays hidden. |
@@ -43,4 +45,6 @@ controller, so the script cannot do them.
 | M21 | Uninstall while docked | Docked with Lock to Landscape and Turn Off Handheld Screen Sooner on, uninstall the app (or Clear storage). Wait a few seconds. | Rotation and the screen timeout are back to their values from before docking. `adb shell pidof rp6dd_keeper` prints nothing afterwards. |
 | M22 | Setup after Reset | Settings > Reset Everything, then reopen the app and finish setup. | Setup checks the device first, then Options and Controllers. Done on Controllers turns RP6 Dock Doctor on. |
 | M23 | Quick Settings steps | On Retroid firmware, follow Help's steps to add the tile, and on Android 13 or later use Add to Quick Settings on the Dock tab. | Both put the RP6 Dock Doctor tile in Quick Settings; Help's steps match the firmware's screens. |
-| M24 | Long labels | Pair a controller with a long name. Check the Dock Status line while playing with it, the Controller row titles with the "Choose a controller for each player" hint and the "You pressed … It is not assigned yet" line, and the Settings rows. | Nothing is cut off or overlaps at the default font size and at the largest. |
+| M24 | Long labels | Pair a controller with a long name. Check the Dock tab's status rows while playing with it, the Controller row titles with the "Choose a controller for each player" hint and the "You pressed … It is not assigned yet" line, and the Settings rows. | Nothing is cut off or overlaps at the default font size and at the largest. |
+| M25 | Map and test undocked | Undocked, connect a pad. Controllers > Map: run Press to Map, then use the live test, pushing both sticks, both triggers and the D-pad. Close the screen. | Each press lights the matching control and nothing behind the screen moves. After closing, the pad moves around the app again. A pad Android reads through its own key layout asks to be set up docked. |
+| M26 | Stick rest in the docked test | Docked, open a controller's screen and, without touching the sticks first, flick each stick fully in one direction and let go. | The pushed direction lights, and nothing stays lit after letting go. |
