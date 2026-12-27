@@ -2207,6 +2207,27 @@ static void a_hidden_state_line_with_out_of_range_fields_is_refused(void) {
     CHECK(node.mode == 0664);
 }
 
+static void heal_sweeps_temp_state_files_of_dead_processes(void) {
+    char dir[] = "/tmp/daemon_temp_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    pid_t child = fork();
+    if (child == 0) {
+        _exit(0);
+    }
+    waitpid(child, NULL, 0);
+    char path[300], dead[340], live[340];
+    snprintf(path, sizeof(path), "%s/hidden", dir);
+    snprintf(dead, sizeof(dead), "%s.tmp.%d", path, (int)child);
+    snprintf(live, sizeof(live), "%s.tmp.%d", path, (int)getpid());
+    write_file_text(dead, "x");
+    write_file_text(live, "x");
+    restore_from_state_file_in(path, dir, NULL, 0);
+    CHECK(access(dead, F_OK) != 0);
+    CHECK(access(live, F_OK) == 0);
+    unlink(live);
+    rmdir(dir);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2297,6 +2318,7 @@ int main(void) {
         {"control drops an over-long line", control_drops_an_over_long_line_and_keeps_going},
         {"an unreadable restore plan is retried", a_restore_plan_that_cannot_be_read_is_retried},
         {"out-of-range hidden-state fields are refused", a_hidden_state_line_with_out_of_range_fields_is_refused},
+        {"heal sweeps dead temp state files", heal_sweeps_temp_state_files_of_dead_processes},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {
