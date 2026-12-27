@@ -126,21 +126,8 @@ class BindingSimulator(
 
     private fun forwardUnbound(event: PadEvent): PadEvent? {
         if (event.type != EV_ABS) return event
-        val code = unboundAxisRoute(event.code) ?: return null
+        val code = unboundAxisRoute(sourceAxes, targetAxes, event.code) ?: return null
         return event.copy(code = code, value = scale(event.code, code, event.value, flip = false))
-    }
-
-    // The kernel's gamepad axes and plain HID's disagree about what Z and RZ are; see mapping.c.
-    private fun unboundAxisRoute(code: Int): Int? {
-        val from = layoutOf(sourceAxes)
-        val to = layoutOf(targetAxes)
-        val routed =
-            when {
-                from == AxisLayout.KERNEL && to == AxisLayout.HID -> KERNEL_TO_HID[code] ?: code
-                from == AxisLayout.HID && to == AxisLayout.KERNEL -> HID_TO_KERNEL[code] ?: code
-                else -> code
-            }
-        return if (routed != code && routed !in targetAxes) null else routed
     }
 
     private fun scale(
@@ -159,31 +146,13 @@ class BindingSimulator(
         return (to.minimum + travelled * targetSpan / sourceSpan).toInt()
     }
 
-    private enum class AxisLayout { OTHER, KERNEL, HID }
-
-    private fun layoutOf(axes: Set<Int>): AxisLayout =
-        when {
-            ABS_RX in axes && ABS_RY in axes -> AxisLayout.KERNEL
-            ABS_Z in axes && ABS_RZ in axes -> AxisLayout.HID
-            else -> AxisLayout.OTHER
-        }
-
     private companion object {
         const val EV_KEY = 0x01
         const val EV_ABS = 0x03
-        const val ABS_Z = 0x02
-        const val ABS_RX = 0x03
-        const val ABS_RY = 0x04
-        const val ABS_RZ = 0x05
-        const val ABS_GAS = 0x09
-        const val ABS_BRAKE = 0x0a
         const val PRESS_ENTER = 0.55f
         const val PRESS_LEAVE = 0.45f
         val HATS = 0x10..0x17
         val HAT_RANGE = AxisRange(-1, 1, 0)
-
-        val KERNEL_TO_HID = mapOf(ABS_RX to ABS_Z, ABS_RY to ABS_RZ, ABS_Z to ABS_BRAKE, ABS_RZ to ABS_GAS)
-        val HID_TO_KERNEL = mapOf(ABS_Z to ABS_RX, ABS_RZ to ABS_RY, ABS_BRAKE to ABS_Z, ABS_GAS to ABS_RZ)
 
         fun direction(value: Int) = if (value < 0) -1 else 1
 
@@ -270,7 +239,7 @@ data class ControllerMeaning(
     fun roleTargetOfButton(code: Int): RoleTarget? {
         val roles = roles()
         val played =
-            simulator()
+            BindingSimulator(mapping, sourceAxes, targetAxes, targetRanges = fullRanges(targetAxes))
                 .apply(PadEvent(EV_KEY_TYPE, code, 1))
                 .flatMap { roles.changes(it) }
                 .firstOrNull { it.down }
@@ -306,10 +275,7 @@ data class ControllerMeaning(
         val roles = roles()
         // A half-axis binding reads as untouched without a range. Test lighting asks at full
         // deflection, so a missing range is treated as that travel.
-        val ranges =
-            (sourceAxes + targetAxes).associateWith { axis ->
-                if (axis in HAT_CODES) AxisRange(-1, 1, 0) else AxisRange(-AXIS_FULL, AXIS_FULL, 0)
-            }
+        val ranges = fullRanges(sourceAxes + targetAxes)
         val played =
             BindingSimulator(mapping, sourceAxes, targetAxes, ranges, ranges)
                 .apply(PadEvent(EV_ABS_TYPE, code, value))
@@ -318,6 +284,11 @@ data class ControllerMeaning(
                 ?: return null
         return RoleTarget(played.role, played.direction)
     }
+
+    private fun fullRanges(axes: Set<Int>): Map<Int, AxisRange> =
+        axes.associateWith { axis ->
+            if (axis in HAT_CODES) AxisRange(-1, 1, 0) else AxisRange(-AXIS_FULL, AXIS_FULL, 0)
+        }
 
     private companion object {
         const val EV_KEY_TYPE = 0x01

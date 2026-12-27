@@ -93,7 +93,7 @@ internal class ControllerProfiles(
                 database = { database(key) },
                 twinPassesCodesThrough = devices.twinPassesCodesThrough(),
             )
-        return compile(key, resolved, read, slots, withRemaps)
+        return compile(key, resolved, read, targetLayout, slots, withRemaps)
     }
 
     /**
@@ -121,13 +121,14 @@ internal class ControllerProfiles(
                 twin = builtIn != null && read == builtIn,
                 twinPassesCodesThrough = devices.twinPassesCodesThrough(),
             )
-        return compile(key, resolved, read, slots, withRemaps)
+        return compile(key, resolved, read, targetLayout, slots, withRemaps)
     }
 
     private fun compile(
         key: MappingKey,
         resolved: ResolvedProfile,
         read: Layout,
+        target: Layout,
         slots: List<MappingSlot>,
         withRemaps: Boolean,
     ): ControllerMapping {
@@ -138,7 +139,8 @@ internal class ControllerProfiles(
         val claimed = named.values.toSet()
         val unnamed = identitySources(slots).filter { (role, ref) -> role !in named && ref !in claimed }
         val sources: Map<GamepadRole, ControlRef> = unnamed + named
-        return compileBindings(sources, slots, if (withRemaps) profiles.remaps(key) else Remaps())
+        val remaps = if (withRemaps) profiles.remaps(key) else Remaps()
+        return compileBindings(sources, slots, remaps, read, target)
     }
 
     // What the old seeder would have written for this pad: the database entry over the REAL pad.
