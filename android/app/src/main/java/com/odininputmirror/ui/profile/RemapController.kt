@@ -45,9 +45,7 @@ class RemapController(
     private val devices: InputDeviceRepository,
     private val settings: MirrorSettingsRepository,
     private val scope: CoroutineScope,
-    private val onSaved: () -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
     private val _state = MutableStateFlow(RemapUiState())
     val state: StateFlow<RemapUiState> = _state.asStateFlow()
@@ -167,7 +165,6 @@ class RemapController(
                     profiles.saveRemaps(profileKey, remaps)
                     settings.bumpConfigGeneration()
                 }
-                withContext(mainDispatcher) { onSaved() }
             }
     }
 

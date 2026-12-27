@@ -42,7 +42,6 @@ class RemapControllerTest {
             settings,
             scope,
             ioDispatcher = dispatcher,
-            mainDispatcher = dispatcher,
         )
 
     @Before
@@ -178,7 +177,6 @@ class RemapControllerTest {
                 settings,
                 scope,
                 ioDispatcher = dispatcher,
-                mainDispatcher = dispatcher,
             )
         blocked.open("Pad", key)
         awaitUntil { blocked.state.value.open }

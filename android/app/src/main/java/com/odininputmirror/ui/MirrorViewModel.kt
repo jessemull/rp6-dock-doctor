@@ -1,14 +1,12 @@
 package com.odininputmirror.ui
 
 import android.content.Context
-import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
@@ -17,7 +15,6 @@ import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.DockController
-import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedResult
@@ -25,8 +22,7 @@ import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.profile.FaceLink
-import com.odininputmirror.domain.profile.ProfileSource
-import com.odininputmirror.domain.profile.isCustomized
+import com.odininputmirror.startSupervisor
 import com.odininputmirror.ui.profile.ControllerTestController
 import com.odininputmirror.ui.profile.MappingWizardController
 import com.odininputmirror.ui.profile.NavSession
@@ -45,6 +41,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class MirrorUiState(
@@ -63,20 +61,9 @@ data class MirrorUiState(
     val docked: Boolean = false,
     val manualInternalGuid: String? = null,
     val manualInternalId: String? = null,
-    val manualExternalGuid: String? = null,
-    val manualExternalName: String? = null,
-    val manualExternalId: String? = null,
-    val favoriteExternalId: String? = null,
-    val favoriteExternalName: String? = null,
     val unsupported: Boolean = false,
-    // The user made something for the external pad: a profile of their own or a remap.
-    val hasCustomizations: Boolean = false,
-    // Where the external pad's profile came from, as the last push resolved it; null before one.
-    val profileSource: ProfileSource? = null,
     // The controller the setup screen is open for: 1, or a Dock Pad's player number.
     val setupPlayer: Int = 1,
-    // Where that Dock Pad's profile came from; Player 1 uses [profileSource].
-    val setupProfileSource: ProfileSource? = null,
     // The setup screen reads its pad through Android, with no mirror running.
     val setupUndocked: Boolean = false,
     // The setup screen is up from the moment it is asked for, reading the controller until it is ready.
@@ -86,9 +73,8 @@ data class MirrorUiState(
     // Assigned connected pads the mapping screen can switch to from its title.
     val setupPads: List<SetupPadChoice> = emptyList(),
     val setupFaceLink: FaceLink = FaceLink.NONE,
-    // The service is published but never answers (Odin 2 Mini). Distinct from absent, because
-    // telling that owner their device "doesn't have it" would be flatly wrong.
-    // Why [unsupported] is true.
+    // Why [unsupported] is true. A service that is published but never answers (Odin 2 Mini) is
+    // told apart from an absent one: "your device does not have it" would be wrong for that owner.
     val serviceStatus: PrivilegedServiceStatus? = null,
     val virtualMouse: Boolean = false,
     val padMode: PadMode? = null,
@@ -106,13 +92,7 @@ data class MirrorUiState(
     // Null until read: the first-run wizard opens only once this says setup never finished.
     val setupCompleted: Boolean? = null,
     val setupSaveError: String? = null,
-) {
-    // On a recognised handheld (e.g. Odin) the native layer flags the internal controller by
-    // hardware signature and locks it. Otherwise the internal defaults to the first detected
-    // controller and the user can re-pick it manually.
-    val hasKnownInternalProfile: Boolean
-        get() = devices.any { it.isKnownInternal }
-}
+)
 
 /** One pad the mapping screen's title can switch to. */
 data class SetupPadChoice(
@@ -134,6 +114,7 @@ class MirrorViewModel(
         )
     private val _state = MutableStateFlow(MirrorUiState())
     val state: StateFlow<MirrorUiState> = _state.asStateFlow()
+    private val optionWrites = Mutex()
 
     private val presses = SetupPressSource(graph.processRepository)
 
@@ -150,7 +131,6 @@ class MirrorViewModel(
             settings = graph.settingsRepository,
             runtime = graph.runtimeRepository,
             scope = viewModelScope,
-            onSaved = ::refreshMappingBadges,
         )
 
     val remapEditor =
@@ -159,7 +139,6 @@ class MirrorViewModel(
             devices = graph.inputDeviceRepository,
             settings = graph.settingsRepository,
             scope = viewModelScope,
-            onSaved = ::refreshMappingBadges,
         )
 
     val controllerTest =
@@ -205,7 +184,6 @@ class MirrorViewModel(
             controllerTest = controllerTest,
             padLayout = padLayout,
             navigation = navigation,
-            refreshMappingBadges = ::refreshMappingBadges,
         )
 
     private val layouts = LayoutPrefetch(graph.inputDeviceRepository, viewModelScope, io)
@@ -242,7 +220,7 @@ class MirrorViewModel(
             }
             _state.update { it.copy(serviceStatus = service) }
 
-            withContext(io) { startSupervisor() }
+            withContext(io) { appContext.startSupervisor(TAG) }
             // Cold start: the supervisor may not have published a snapshot yet, so read once
             // directly to fill the screen immediately. Then observe the shared snapshot the
             // supervisor keeps fresh.
@@ -251,7 +229,9 @@ class MirrorViewModel(
             }
             MirrorStateStore.snapshot.collect { snapshot ->
                 if (snapshot != null) {
-                    applyStatus(snapshot.status, snapshot.devices)
+                    // A bad reading is logged and the screen keeps the last one.
+                    runCatching { applyStatus(snapshot.status, snapshot.devices) }
+                        .onFailure { AppLog.w(TAG, "Could not show the latest reading", it) }
                     _state.update { it.copy(loading = false) }
                 }
             }
@@ -282,8 +262,10 @@ class MirrorViewModel(
 
     private suspend fun refresh() {
         try {
+            val published = MirrorStateStore.snapshot.value
             val (devices, status) = readDevicesAndStatus()
-            applyStatus(status, devices)
+            // A snapshot published during the read is newer than the read, and the collector shows it.
+            if (MirrorStateStore.snapshot.value === published) applyStatus(status, devices)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             // Transient root/device failures are expected during reconnects; keep last state.
@@ -337,17 +319,12 @@ class MirrorViewModel(
         }
     }
 
-    private suspend fun applyStatus(
+    private fun applyStatus(
         status: MirrorStatus,
         available: List<ControllerDevice>,
     ) {
         val (localDevice, externalDevice) = displayedControllers(status, available, placeholders)
         layouts.onControllers(available, status.manualInternalGuid, status.manualInternalId)
-        val mappingKey = externalDevice?.mappingKey
-        val (hasCustomizations, profileSource) =
-            withContext(io) {
-                (mappingKey?.let(::hasCustomizationsFor) ?: false) to mappingKey?.let(graph::profileSource)
-            }
 
         _state.update {
             it.copy(
@@ -365,16 +342,6 @@ class MirrorViewModel(
                 docked = status.docked,
                 manualInternalGuid = status.manualInternalGuid,
                 manualInternalId = status.manualInternalId,
-                manualExternalGuid = status.manualExternalGuid,
-                manualExternalName = status.manualExternalName,
-                manualExternalId = status.manualExternalId,
-                favoriteExternalId = status.favoriteExternalId,
-                favoriteExternalName = status.favoriteExternalName,
-                // Database profiles deliberately do not count: the green border and CUSTOM MAPPING
-                // badge mean "the user made this", and a pad that merely matched its profile would
-                // otherwise wear them out of the box.
-                hasCustomizations = hasCustomizations,
-                profileSource = profileSource,
                 daemonIncompatible = status.supervisor?.daemonIncompatible == true,
                 playersTwoToFourOnly = status.running && status.source.isNullOrEmpty(),
                 // Before the supervisor's first publish there is no pad mode; keep the last one.
@@ -426,78 +393,43 @@ class MirrorViewModel(
         }
     }
 
-    private fun hasCustomizationsFor(key: MappingKey): Boolean =
-        isCustomized(graph.profileSource(key), graph.profileRepository.remaps(key))
-
-    /**
-     * Recompute just the badge fields after the editor writes.
-     *
-     * Needed because the rest of this screen's state arrives on the supervisor's snapshot, and that
-     * only re-emits when the mirror or the device list changes — neither of which a mapping edit
-     * does. Without this the card keeps whatever badge it had when the last snapshot landed, so a
-     * freshly seeded or freshly cleared pad shows the previous answer until something unrelated
-     * happens to move the supervisor.
-     */
-    fun refreshMappingBadges() {
-        controllerSetup.target?.takeIf { it.player > 1 }?.let { target ->
-            viewModelScope.launch {
-                val source = withContext(io) { graph.profileSource(target.key) }
-                _state.update { it.copy(setupProfileSource = source) }
-            }
-        }
-        viewModelScope.launch {
-            val key = _state.value.externalDevice?.mappingKey ?: return@launch
-            val (custom, source) = withContext(io) { hasCustomizationsFor(key) to graph.profileSource(key) }
-            _state.update { it.copy(hasCustomizations = custom, profileSource = source) }
-        }
-    }
-
     // Option toggles only persist the setting and advance its config generation. The supervisor
     // pushes the new options to the running daemon over the control fifo and waits for the daemon to
     // echo that generation; it restarts the daemon only if the echo never comes (LiveSettingsWatch).
-    fun toggleHomeAsBack(nextValue: Boolean) {
-        val current = _state.value
-        if (current.busy) return
-        _state.update { it.copy(homeAsBack = nextValue) }
-        viewModelScope.launch {
-            try {
-                withContext(io) {
-                    AppLog.i(TAG, "User: Home as Back $nextValue")
-                    graph.setHomeAsBackEnabled(nextValue)
-                }
-                MirrorStateStore.wake()
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                _state.update {
-                    it.copy(
-                        homeAsBack = !nextValue,
-                        message =
-                            failed(
-                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
-                                error,
-                            ),
-                    )
-                }
-            }
+    fun toggleHomeAsBack(nextValue: Boolean) =
+        toggle("Home as Back $nextValue", { copy(homeAsBack = nextValue) }, { copy(homeAsBack = !nextValue) }) {
+            graph.setHomeAsBackEnabled(nextValue)
         }
-    }
 
-    fun toggleComboHoldKillApp(nextValue: Boolean) {
-        val current = _state.value
-        if (current.busy) return
-        _state.update { it.copy(comboHoldKillApp = nextValue) }
+    fun toggleComboHoldKillApp(nextValue: Boolean) =
+        toggle(
+            "Select+Start closes app $nextValue",
+            { copy(comboHoldKillApp = nextValue) },
+            { copy(comboHoldKillApp = !nextValue) },
+        ) { graph.setComboHoldKillAppEnabled(nextValue) }
+
+    // Show the switch at once, then store it. Writes queue, so the last tap is the one stored.
+    private fun toggle(
+        log: String,
+        show: MirrorUiState.() -> MirrorUiState,
+        revert: MirrorUiState.() -> MirrorUiState,
+        write: () -> Unit,
+    ) {
+        if (_state.value.busy) return
+        _state.update { it.show() }
         viewModelScope.launch {
             try {
-                withContext(io) {
-                    AppLog.i(TAG, "User: Select+Start closes app $nextValue")
-                    graph.setComboHoldKillAppEnabled(nextValue)
+                optionWrites.withLock {
+                    withContext(io) {
+                        AppLog.i(TAG, "User: $log")
+                        write()
+                    }
                 }
                 MirrorStateStore.wake()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 _state.update {
-                    it.copy(
-                        comboHoldKillApp = !nextValue,
+                    it.revert().copy(
                         message =
                             failed(
                                 appContext.getString(R.string.settings_result_could_not_save_that_setting),
@@ -521,7 +453,7 @@ class MirrorViewModel(
                     graph.setDockController(choice)
                 }
                 MirrorStateStore.wake()
-                startSupervisor()
+                appContext.startSupervisor(TAG)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 _state.update {
@@ -571,36 +503,10 @@ class MirrorViewModel(
         }
     }
 
-    fun toggleVirtualMouse(nextValue: Boolean) {
-        val current = _state.value
-        if (current.busy) return
-        _state.update { it.copy(virtualMouse = nextValue) }
-        viewModelScope.launch {
-            try {
-                withContext(io) {
-                    AppLog.i(TAG, "User: virtual mouse $nextValue")
-                    graph.setVirtualMouseEnabled(nextValue)
-                }
-                MirrorStateStore.wake()
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                _state.update {
-                    it.copy(
-                        virtualMouse = !nextValue,
-                        message =
-                            failed(
-                                appContext.getString(R.string.settings_result_could_not_save_that_setting),
-                                error,
-                            ),
-                    )
-                }
-            }
+    fun toggleVirtualMouse(nextValue: Boolean) =
+        toggle("virtual mouse $nextValue", { copy(virtualMouse = nextValue) }, { copy(virtualMouse = !nextValue) }) {
+            graph.setVirtualMouseEnabled(nextValue)
         }
-    }
-
-    private fun startSupervisor() {
-        appContext.startForegroundService(Intent(appContext, InputMirrorSupervisorService::class.java))
-    }
 
     // The user sees [message]; the exception goes to the log only.
     private fun failed(
@@ -695,11 +601,12 @@ internal fun displayedControllers(
     return localDevice to externalDevice
 }
 
+// The guid decides when one was saved: event numbers are reused, so a path alone does not name a pad.
 private fun savedIdentityMatches(
     path: String?,
     guid: String?,
     device: ControllerDevice,
-): Boolean = (guid != null && device.guid == guid) || (path != null && device.path == path)
+): Boolean = if (!guid.isNullOrBlank()) device.guid == guid else path != null && device.path == path
 
 private fun deviceFromSavedIdentity(
     path: String?,

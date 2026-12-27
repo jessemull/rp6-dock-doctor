@@ -129,6 +129,13 @@ internal fun dockStatus(
                     R.string.dock_detail_your_controller,
                     externalName,
                 )
+            mirror.loading ->
+                DockStatusRow(
+                    R.string.dock_controller,
+                    R.string.dock_scanning,
+                    StatusTone.Busy,
+                    R.string.dock_detail_scanning,
+                )
             mirror.localDevice == null ->
                 DockStatusRow(
                     R.string.dock_controller,
