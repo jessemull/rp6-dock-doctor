@@ -767,6 +767,8 @@ static void capture_releases_mapping_holds(void) {
     CHECK(s.capture.want == CAPTURE_BUTTON);
 }
 
+static void write_file_text(const char *path, const char *text);
+
 static int persist_always_fail(void *ctx) {
     (void)ctx;
     return 0;
@@ -1077,7 +1079,7 @@ static void heal_keeps_a_file_it_could_not_read(void) {
         if (nobody == NULL || setgid(nobody->pw_gid) != 0 || setuid(nobody->pw_uid) != 0) {
             _exit(2);
         }
-        restore_from_state_file_in(path, dir);
+        restore_from_state_file_in(path, dir, NULL, 0);
         _exit(access(path, F_OK) == 0 ? 0 : 1);
     }
     int status = 0;
@@ -1099,7 +1101,7 @@ static void heal_keeps_lines_past_the_cap(void) {
     }
     fclose(f);
 
-    restore_from_state_file_in(path, dir);
+    restore_from_state_file_in(path, dir, NULL, 0);
 
     CHECK(count_copies(dir, "hidden", "corrupt") == 1);
     rmdir(dir);
@@ -1114,7 +1116,7 @@ static void heal_drops_a_clean_settled_file(void) {
     fputs("/dev/input/event250 13 4000 18d1 660 0 1004 -\n", f);
     fclose(f);
 
-    restore_from_state_file_in(path, dir);
+    restore_from_state_file_in(path, dir, NULL, 0);
 
     CHECK(access(path, F_OK) != 0);
     CHECK(count_copies(dir, "hidden", "corrupt") == 0);
@@ -1130,7 +1132,7 @@ static void heal_reads_a_current_header_and_drops_the_settled_file(void) {
     fputs(HIDDEN_STATE_HEADER " 1\n/dev/input/event250 13 4000 18d1 660 0 1004 -\n", f);
     fclose(f);
 
-    restore_from_state_file_in(path, dir);
+    restore_from_state_file_in(path, dir, NULL, 0);
 
     CHECK(access(path, F_OK) != 0);
     CHECK(count_copies(dir, "hidden", "corrupt") == 0);
@@ -1147,7 +1149,7 @@ static void heal_keeps_but_never_acts_on_a_future_version(void) {
     fputs(HIDDEN_STATE_HEADER " 2\n/dev/input/event250 13 4000 18d1 660 0 1004 -\n", f);
     fclose(f);
 
-    restore_from_state_file_in(path, dir);
+    restore_from_state_file_in(path, dir, NULL, 0);
 
     CHECK(access(path, F_OK) != 0);
     CHECK(count_copies(dir, "hidden", "future") == 1);
@@ -2002,6 +2004,46 @@ static void multi_pad_shutdown_keeps_unrestored_nodes_collectable(void) {
     CHECK(multi_pad_collect_hidden(&state, out, 4) == 2);
 }
 
+static void an_unrestored_node_survives_the_next_session(void) {
+    char dir[] = "/tmp/daemon_heal_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/hidden", dir);
+    write_file_text(path, "# input_mirror hidden-state 1\n/dev/input/event9 13 73 18d1 660 0 1004 -\n");
+
+    struct multi_pad_state extras;
+    multi_pad_init(&extras, 0x18d1, 0);
+    struct hidden_node primary;
+    memset(&primary, 0, sizeof(primary));
+    snprintf(primary.path, sizeof(primary.path), "/dev/input/event11");
+    primary.rdev = makedev(13, 75);
+    primary.active = 1;
+
+    restore_test_leave_active = 1;
+    heal_before_session(path);
+    CHECK(carried_count == 1);
+    CHECK(write_combined_hidden_state(path, &primary, 1, &extras) == 0);
+    primary.active = 0;  // this session's own node came back
+    settle_hidden_state(path, &primary, 1, &extras);
+    restore_test_leave_active = 0;
+
+    char text[512] = {0};
+    FILE *f = fopen(path, "r");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        CHECK(fread(text, 1, sizeof(text) - 1, f) > 0);
+        fclose(f);
+    }
+    CHECK(strstr(text, "/dev/input/event9 ") != NULL);
+    CHECK(strstr(text, "/dev/input/event11 ") == NULL);
+
+    // Once it can be restored (here: its device is gone) the record is dropped.
+    settle_hidden_state(path, NULL, 0, &extras);
+    CHECK(access(path, F_OK) != 0);
+    carried_count = 0;
+    rmdir(dir);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2082,6 +2124,7 @@ int main(void) {
         {"the keeper puts extras back when the app data is gone", the_keeper_puts_extras_back_when_the_app_data_is_gone},
         {"the keeper replays nothing while the app is alive", the_keeper_replays_nothing_while_the_app_is_alive},
         {"multi_pad shutdown keeps unrestored nodes collectable", multi_pad_shutdown_keeps_unrestored_nodes_collectable},
+        {"an unrestored node survives the next session", an_unrestored_node_survives_the_next_session},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

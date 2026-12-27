@@ -52,6 +52,25 @@ struct hide_persist_ctx {
     const struct multi_pad_state *extras;
 };
 
+// Nodes an earlier session hid and the heal at this start could not restore. Every write of the state
+// file includes them, so this session never drops their only record.
+static struct hidden_node carried[MAX_HIDDEN_STATE_NODES - MAX_SESSION_HIDDEN_NODES];
+static int carried_count = 0;
+
+static void heal_before_session(const char *path) {
+    carried_count = restore_from_state_file(path, carried, (int)(sizeof(carried) / sizeof(carried[0])));
+}
+
+// Whether `node` is already among the first `count` entries of `nodes` as still hidden.
+static int already_recorded(const struct hidden_node *nodes, int count, const struct hidden_node *node) {
+    for (int i = 0; i < count; i++) {
+        if (nodes[i].active && nodes[i].rdev == node->rdev && strcmp(nodes[i].path, node->path) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int write_combined_hidden_state(const char *path, const struct hidden_node *primary, int primary_count,
                                         const struct multi_pad_state *extras) {
     if (path == NULL) {
@@ -66,6 +85,11 @@ static int write_combined_hidden_state(const char *path, const struct hidden_nod
         memcpy(all, primary, (size_t)total * sizeof(all[0]));
     }
     total += multi_pad_collect_hidden(extras, all + total, MAX_HIDDEN_STATE_NODES - total);
+    for (int i = 0; i < carried_count && total < MAX_HIDDEN_STATE_NODES; i++) {
+        if (carried[i].active && !already_recorded(all, total, &carried[i])) {
+            all[total++] = carried[i];
+        }
+    }
     // At the cap a further hidden node would have no heal record; hide_node is only reached with
     // room left, so reaching it is worth saying out loud rather than truncating in silence.
     if (total >= MAX_HIDDEN_STATE_NODES) {
@@ -79,6 +103,24 @@ static int persist_hidden_progress(void *ctx) {
     struct hide_persist_ctx *progress = ctx;
     return write_combined_hidden_state(progress->path, progress->primary, progress->primary_count,
                                        progress->extras) == 0;
+}
+
+// The end of a session, after its own nodes were restored: retry what an earlier one left, then keep
+// the state file while anything is still hidden and remove it otherwise.
+static void settle_hidden_state(const char *path, const struct hidden_node *primary, int primary_count,
+                                const struct multi_pad_state *extras) {
+    restore_hidden_nodes(carried, carried_count);
+    if (path == NULL) {
+        return;
+    }
+    struct hidden_node extra_left[MAX_SESSION_HIDDEN_NODES];
+    if ((primary != NULL && count_active_hidden(primary, primary_count) > 0) ||
+        multi_pad_collect_hidden(extras, extra_left, MAX_SESSION_HIDDEN_NODES) > 0 ||
+        count_active_hidden(carried, carried_count) > 0) {
+        write_combined_hidden_state(path, primary, primary_count, extras);
+    } else if (unlink(path) != 0 && errno != ENOENT) {
+        fprintf(stderr, "hidden-state: unlink %s: %s\n", path, strerror(errno));
+    }
 }
 
 // Virtual mouse mode (opt-in via --virtual-mouse). Select+R3 held this long toggles the mode; while
@@ -982,7 +1024,7 @@ static int run_pads_only(const struct daemon_args *args) {
     write_pid_file(args->pid_file_path);
     write_heartbeat(&s);
     // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
-    restore_from_state_file(args->hidden_state_path);
+    heal_before_session(args->hidden_state_path);
 
     struct multi_pad_state extras;
     multi_pad_init(&extras, hide_vendor_for_target(have_target_id, target_id.vendor), target_st.st_rdev);
@@ -1064,14 +1106,7 @@ static int run_pads_only(const struct daemon_args *args) {
     }
 
     multi_pad_shutdown(&extras);
-    if (args->hidden_state_path != NULL) {
-        struct hidden_node left[MAX_HIDDEN_STATE_NODES];
-        if (multi_pad_collect_hidden(&extras, left, MAX_HIDDEN_STATE_NODES) > 0) {
-            write_combined_hidden_state(args->hidden_state_path, NULL, 0, &extras);
-        } else if (unlink(args->hidden_state_path) != 0 && errno != ENOENT) {
-            fprintf(stderr, "hidden-state: unlink %s: %s\n", args->hidden_state_path, strerror(errno));
-        }
-    }
+    settle_hidden_state(args->hidden_state_path, NULL, 0, &extras);
     if (s.control_fd >= 0) {
         close(s.control_fd);
     }
@@ -1099,7 +1134,7 @@ int main(int argc, char **argv) {
         signal(SIGINT, SIG_IGN);
         signal(SIGHUP, SIG_IGN);
         // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
-        restore_from_state_file(args.hidden_state_path);
+        restore_from_state_file(args.hidden_state_path, NULL, 0);
         return EXIT_SUCCESS;
     }
     if (args.keeper) {
@@ -1252,7 +1287,7 @@ int main(int argc, char **argv) {
     // Heal anything a previous crashed session left hidden before we hide this session's set —
     // self-cleaning across hard kills, independent of which controller is now connected.
     // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
-    restore_from_state_file(hidden_state_path);
+    heal_before_session(hidden_state_path);
 
     // Hide requested duplicate nodes now that the mirror is committed (source grabbed). Done after
     // the grab so a failed start never disturbs the framework's device list. Record the hidden set
@@ -1509,20 +1544,11 @@ int main(int argc, char **argv) {
     multi_pad_shutdown(&extras);
 
     // Restore the hidden nodes FIRST — highest-priority cleanup, so a KILL escalation racing this
-    // shutdown is least likely to leave them orphaned. Then drop the state file only when both the
-    // primary set and any extra-slot leftovers have settled; extras that failed restore stay active
-    // so the next --heal can finish them.
+    // shutdown is least likely to leave them orphaned. Then drop the state file only when the
+    // primary set, any extra-slot leftovers and anything carried from before have all settled; what
+    // failed to restore stays recorded so the next --heal can finish it.
     restore_hidden_nodes(hidden, hide_count);
-    if (hidden_state_path != NULL) {
-        int primary_left = count_active_hidden(hidden, hide_count);
-        struct hidden_node extra_left[MAX_HIDDEN_STATE_NODES];
-        int extras_left = multi_pad_collect_hidden(&extras, extra_left, MAX_HIDDEN_STATE_NODES);
-        if (primary_left > 0 || extras_left > 0) {
-            write_combined_hidden_state(hidden_state_path, hidden, hide_count, &extras);
-        } else if (unlink(hidden_state_path) != 0 && errno != ENOENT) {
-            fprintf(stderr, "hidden-state: unlink %s: %s\n", hidden_state_path, strerror(errno));
-        }
-    }
+    settle_hidden_state(hidden_state_path, hidden, hide_count, &extras);
 
     if (ioctl(s.source_fd, EVIOCGRAB, 0) < 0) {
         fprintf(stderr, "Failed to release source %s: %s\n", source_path, strerror(errno));

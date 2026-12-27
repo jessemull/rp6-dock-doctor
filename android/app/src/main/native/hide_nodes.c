@@ -497,18 +497,19 @@ static int keep_unhealed(const char *path, const char *suffix, const char *why) 
 // be the only record of a hidden node, and the app shows the kept copy in diagnostics.
 // A file whose header names another version is kept the same way, as `<path>.future-<time>`, and not
 // acted on at all.
-void restore_from_state_file(const char *path) {
-    restore_from_state_file_in(path, "/dev");
+int restore_from_state_file(const char *path, struct hidden_node *left, int max) {
+    return restore_from_state_file_in(path, "/dev", left, max);
 }
 
-void restore_from_state_file_in(const char *path, const char *staging_dir) {
+int restore_from_state_file_in(const char *path, const char *staging_dir, struct hidden_node *left,
+                               int max) {
     if (path == NULL) {
-        return;
+        return 0;
     }
     sweep_restore_staging(staging_dir);
     FILE *f = fopen(path, "r");
     if (f == NULL) {
-        return;
+        return 0;
     }
     struct hidden_node nodes[MAX_HIDDEN_STATE_NODES];
     memset(nodes, 0, sizeof(nodes));
@@ -530,7 +531,7 @@ void restore_from_state_file_in(const char *path, const char *staging_dir) {
                 // Written by a different daemon: its lines may not mean what this one reads them as.
                 fclose(f);
                 keep_unhealed(path, "future", "is another hidden-state version; not healing it");
-                return;
+                return 0;
             }
         }
         if (count >= MAX_HIDDEN_STATE_NODES) {
@@ -545,11 +546,22 @@ void restore_from_state_file_in(const char *path, const char *staging_dir) {
     }
     fclose(f);
     restore_hidden_nodes(nodes, count);
+    int kept = 0;
+    for (int i = 0; i < count; i++) {
+        if (!nodes[i].active) {
+            continue;
+        }
+        if (kept < max) {
+            left[kept++] = nodes[i];
+        } else if (max > 0) {
+            fprintf(stderr, "heal: no room to carry %s forward\n", nodes[i].path);
+        }
+    }
     if (unread > 0) {
         char why[64];
         snprintf(why, sizeof(why), "has %d line(s) that could not be used", unread);
         if (!keep_unhealed(path, "corrupt", why)) {
-            return;  // leave the original in place rather than lose those lines
+            return kept;  // leave the original in place rather than lose those lines
         }
     }
     // Keep whatever refused to come back so the next heal tries again; a heal that restored
@@ -559,4 +571,5 @@ void restore_from_state_file_in(const char *path, const char *staging_dir) {
     } else if (unread == 0) {
         unlink(path);
     }
+    return kept;
 }

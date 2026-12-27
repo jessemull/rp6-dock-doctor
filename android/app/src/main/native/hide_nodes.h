@@ -11,8 +11,11 @@
 // Nodes hidden from the Android framework for the lifetime of one mirror (the external controller's
 // firmware quirk twin). See hide_node / restore_hidden_nodes.
 #define MAX_HIDE_NODES 8
-// P1 plus three extra Dock Pad slots, each with up to MAX_HIDE_NODES twins.
-#define MAX_HIDDEN_STATE_NODES (MAX_HIDE_NODES * 4)
+// One session hides at most this many: P1 plus three extra Dock Pad slots, each with up to
+// MAX_HIDE_NODES twins.
+#define MAX_SESSION_HIDDEN_NODES (MAX_HIDE_NODES * 4)
+// A state file also carries what earlier sessions could not restore, so it holds twice that.
+#define MAX_HIDDEN_STATE_NODES (MAX_SESSION_HIDDEN_NODES * 2)
 
 // First line of a hidden-state file: `# input_mirror hidden-state <version>`. A file without it is
 // from before the header and is read as version 1.
@@ -82,10 +85,14 @@ int hidden_state_header_version(const char *line);
 // Restore nodes recorded by a previous session that never got to clean up, then drop the record.
 // Sweeps leftover staging nodes from /dev first, and keeps an unreadable file as .corrupt-<time>.
 // A file of another version is not acted on: it is kept as .future-<time> and nothing is restored.
-void restore_from_state_file(const char *path);
+// Up to `max` of the nodes that would not come back are copied to `left` (which may be NULL when
+// `max` is 0), and their count is returned. A caller that goes on to write the same file must include
+// them, or their only record is lost.
+int restore_from_state_file(const char *path, struct hidden_node *left, int max);
 
 // restore_from_state_file with the staging directory named, for tests.
-void restore_from_state_file_in(const char *path, const char *staging_dir);
+int restore_from_state_file_in(const char *path, const char *staging_dir, struct hidden_node *left,
+                               int max);
 
 // restore_hidden_nodes stages each node as <dir>/<prefix><pid> before linking it into place.
 #define RESTORE_STAGING_PREFIX ".input_mirror_restore."
