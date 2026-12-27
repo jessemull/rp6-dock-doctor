@@ -55,11 +55,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val padLayout by viewModel.padLayout.layout.collectAsStateWithLifecycle()
 
     var railTab by rememberSaveable { mutableStateOf(RailTab.Dock.name) }
-    val selectedTab =
-        when (railTab) {
-            "Players" -> RailTab.Controllers
-            else -> RailTab.entries.find { it.name == railTab } ?: RailTab.Dock
-        }
+    val selectedTab = RailTab.entries.find { it.name == railTab } ?: RailTab.Dock
 
     var wizardOpen by rememberSaveable { mutableStateOf(false) }
     var wizardPromptChecked by rememberSaveable { mutableStateOf(false) }
@@ -77,6 +73,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val snackbar = remember { SnackbarHostState() }
     val tileAdded = stringResource(R.string.dock_tile_added)
     val tileNotAdded = stringResource(R.string.dock_tile_not_added)
+    val notificationSettingsFailed = stringResource(R.string.settings_could_not_open_notification_settings)
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory)
 
@@ -115,6 +112,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                     }
                 },
                 onSkip = { viewModel.markSetupDone { wizardOpen = false } },
+                onNotificationSettingsFailed = { settingsViewModel.noteFailure(notificationSettingsFailed) },
             )
             if (testState.open || state.setupShown) {
                 ControllerSetupOverlay(
@@ -129,6 +127,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
         SettingsFeedback(settingsViewModel, snackbar)
+        ShowOnce(state.message, snackbar, viewModel::messageShown)
         ShowOnce(state.setupSaveError, snackbar, viewModel::setupSaveErrorShown)
         if (state.unsupported) {
             UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)
