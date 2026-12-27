@@ -47,6 +47,26 @@ class MappingWizardTest {
     private val leftX = wizardSteps(slots).indexOfFirst { it.role == GamepadRole.LEFTX }
 
     @Test
+    fun aTriggerAlreadyMappedIsRefusedOnAStickStep() {
+        val trigger = wizardSteps(slots).indexOfFirst { it.role == GamepadRole.LEFTTRIGGER }
+        val pulled = wizard.accept(wizard.start().copy(index = trigger), CaptureResult.AxisButton(0x02, 1)).state
+
+        val outcome = wizard.accept(pulled.copy(index = leftX), CaptureResult.AxisButton(0x02, 1))
+
+        assertEquals(WizardVerdict.REFUSED, outcome.verdict)
+        assertEquals("Tilt the stick for this one, not a trigger", outcome.state.notice)
+        assertNull(outcome.state.captured[GamepadRole.LEFTX])
+    }
+
+    @Test
+    fun aGasOrBrakeAxisIsRefusedOnAStickStepEvenWithNoTriggerMapped() {
+        for (code in listOf(0x09, 0x0a)) {
+            val outcome = wizard.accept(wizard.start().copy(index = leftX), CaptureResult.AxisButton(code, 1))
+            assertEquals("Tilt the stick for this one, not a trigger", outcome.state.notice)
+        }
+    }
+
+    @Test
     fun theOtherEndOfAStickMustBeTheSameAxisTheOtherWay() {
         val right = wizard.accept(wizard.start().copy(index = leftX), CaptureResult.AxisButton(0x00, 1)).state
         val sameWay = wizard.accept(right, CaptureResult.AxisButton(0x00, 1))

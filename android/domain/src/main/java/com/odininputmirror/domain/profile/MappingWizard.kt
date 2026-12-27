@@ -171,6 +171,13 @@ class MappingWizard(
                 WizardVerdict.REFUSED,
             )
         }
+        // A trigger rests at one end of its travel, so it cannot drive a stick both ways.
+        if (step.role.isStick && result is CaptureResult.AxisButton && isTriggerAxis(result.code, state)) {
+            return WizardOutcome(
+                state.copy(notice = "Tilt the stick for this one, not a trigger"),
+                WizardVerdict.REFUSED,
+            )
+        }
         // The other end of an axis set this session only has to agree with it; it sets nothing new.
         if (step.direction < 0 && step.role in state.fresh) return confirmOtherEnd(state, step, result)
         val source =
@@ -201,6 +208,16 @@ class MappingWizard(
                 stepPresses = state.stepPresses + (state.index to result),
             )
         return WizardOutcome(advance(filled), WizardVerdict.ACCEPTED)
+    }
+
+    // The codes that only triggers use, and whatever this profile already reads a trigger from.
+    private fun isTriggerAxis(
+        code: Int,
+        state: WizardState,
+    ): Boolean {
+        if (code == ABS_GAS || code == ABS_BRAKE) return true
+        val index = SdlJoystickIndex.axisIndexOf(code, read.axes) ?: return false
+        return TRIGGER_ROLES.any { (state.captured[it] as? SdlSource.Axis)?.index == index }
     }
 
     private fun confirmOtherEnd(
@@ -348,6 +365,9 @@ class MappingWizard(
     private companion object {
         const val ABS_HAT0X = 0x10
         const val ABS_HAT3Y = 0x17
+        const val ABS_GAS = 0x09
+        const val ABS_BRAKE = 0x0a
+        val TRIGGER_ROLES = listOf(GamepadRole.LEFTTRIGGER, GamepadRole.RIGHTTRIGGER)
     }
 }
 
