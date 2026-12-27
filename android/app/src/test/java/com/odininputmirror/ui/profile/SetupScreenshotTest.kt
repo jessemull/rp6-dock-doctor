@@ -5,7 +5,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.odininputmirror.domain.model.GamepadRole
-import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.ui.theme.DockDoctorTheme
@@ -25,7 +24,7 @@ class SetupScreenshotTest {
     fun browse() =
         capture("setup_browse") {
             ControllerSetupScreen(
-                SetupFixtures.test(lit = setOf(SlotIcon.DPAD_LEFT, SlotIcon.B)),
+                SetupFixtures.test(),
                 WizardUiState(),
                 SetupFixtures.remap(),
                 SetupFixtures.actions,
@@ -36,7 +35,7 @@ class SetupScreenshotTest {
     fun browseSymmetric() =
         capture("setup_browse_symmetric") {
             ControllerSetupScreen(
-                SetupFixtures.test(lit = setOf(SlotIcon.DPAD_UP, SlotIcon.LEFT_STICK_RIGHT)),
+                SetupFixtures.test(),
                 WizardUiState(),
                 SetupFixtures.remap(),
                 SetupFixtures.actions,
