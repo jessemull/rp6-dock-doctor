@@ -40,6 +40,7 @@ internal fun pressedLabel(result: CaptureResult): String =
         is CaptureResult.Stick -> axisName(result.axisX, result.signX)
         is CaptureResult.Forwarded -> "Code ${result.code}"
         is CaptureResult.Raw -> "Code ${result.code}"
+        is CaptureResult.Rest -> "Code ${result.code}"
         is CaptureResult.Press ->
             if (result.axis) {
                 axisName(result.code, result.sign)
