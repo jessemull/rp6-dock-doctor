@@ -1,11 +1,6 @@
 package com.odininputmirror.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -81,9 +76,10 @@ fun SetupWizardScreen(
     covered: Boolean = false,
     onFinished: () -> Unit,
     onSkip: () -> Unit,
+    onNotificationSettingsFailed: () -> Unit = {},
 ) {
     val serviceStatus = mirror.serviceStatus
-    var step by rememberSaveable { mutableIntStateOf(0) }
+    var savedStep by rememberSaveable { mutableIntStateOf(0) }
     var confirmLeave by remember { mutableStateOf(false) }
     val leaveLabel =
         if (returningUser) {
@@ -95,7 +91,7 @@ fun SetupWizardScreen(
         }
     val requestLeave = { confirmLeave = true }
     BackHandler(enabled = !covered) {
-        if (step > 0) step-- else requestLeave()
+        if (savedStep > 0) savedStep-- else requestLeave()
     }
 
     val titles =
@@ -120,15 +116,18 @@ fun SetupWizardScreen(
         )
     val stepCount = titles.size
     val controllersStep = stepCount - 1
-    if (step >= stepCount) step = controllersStep
+    // A restored step can be out of range.
+    val step = savedStep.coerceIn(0, controllersStep)
 
     val context = LocalContext.current
     var notifState by remember { mutableStateOf<AppNotificationState?>(null) }
     var notifRead by remember { mutableIntStateOf(0) }
-    val permissionLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission(),
-        ) { notifRead++ }
+    val requestNotifications =
+        rememberNotificationRequest(
+            logTag = "SetupWizard",
+            onAnswered = { notifRead++ },
+            onFailed = onNotificationSettingsFailed,
+        )
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer =
@@ -219,16 +218,7 @@ fun SetupWizardScreen(
                     else ->
                         OptionsStep(
                             notifState = notifState,
-                            onNotifications = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                                    PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    openAppNotificationSettings(context, "SetupWizard")
-                                }
-                            },
+                            onNotifications = requestNotifications,
                             dockController = mirror.dockController,
                             busy = mirror.busy,
                             onDockController = onDockController,
@@ -256,7 +246,7 @@ fun SetupWizardScreen(
                 SettingsButton(
                     stringResource(R.string.help_back),
                     MaterialTheme.colorScheme.surface,
-                    onClick = { step-- },
+                    onClick = { savedStep = step - 1 },
                     modifier = buttonsUp,
                 )
             }
@@ -276,9 +266,7 @@ fun SetupWizardScreen(
                                 R.string.setup_wizard_get_started,
                             ),
                             MaterialTheme.colorScheme.primaryContainer,
-                            onClick = {
-                                step++
-                            },
+                            onClick = { savedStep = step + 1 },
                             modifier = Modifier.focusRequester(primaryFocus),
                         )
                     }
@@ -288,9 +276,7 @@ fun SetupWizardScreen(
                             R.string.setup_wizard_next,
                         ),
                         MaterialTheme.colorScheme.primaryContainer,
-                        onClick = {
-                            step++
-                        },
+                        onClick = { savedStep = step + 1 },
                         modifier = buttonsUp.focusRequester(primaryFocus),
                     )
             }

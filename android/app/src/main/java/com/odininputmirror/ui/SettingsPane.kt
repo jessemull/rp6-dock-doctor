@@ -1,14 +1,10 @@
 package com.odininputmirror.ui
 
-import android.Manifest
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,10 +59,12 @@ internal fun SettingsPane(
 
     var notifications by remember { mutableStateOf<AppNotificationState?>(null) }
     var notificationRead by remember { mutableIntStateOf(0) }
-    val notificationPermissionLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission(),
-        ) { notificationRead++ }
+    val requestNotifications =
+        rememberNotificationRequest(
+            logTag = SETTINGS_PANE_TAG,
+            onAnswered = { notificationRead++ },
+            onFailed = { settingsViewModel.noteFailure(notificationSettingsFailed) },
+        )
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer =
@@ -102,18 +99,7 @@ internal fun SettingsPane(
                 description = stringResource(R.string.settings_allow_the_status_notification_or),
                 checked = notifAllowed,
                 enabled = notifications != null,
-                onCheckedChange = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                        PackageManager.PERMISSION_GRANTED
-                    ) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        if (!openAppNotificationSettings(context, "SettingsPane")) {
-                            settingsViewModel.noteFailure(notificationSettingsFailed)
-                        }
-                    }
-                },
+                onCheckedChange = { requestNotifications() },
             )
         }
 
@@ -260,10 +246,11 @@ internal fun SettingsPane(
                 stringResource(R.string.settings_this_restores_stock_then_restores),
             onDismiss = { if (!state.working) confirmReset = false },
         ) {
-            SettingsButton(stringResource(R.string.settings_cancel), MaterialTheme.colorScheme.surface, onClick = {
-                confirmReset =
-                    false
-            })
+            SettingsButton(
+                stringResource(R.string.settings_cancel),
+                MaterialTheme.colorScheme.surface,
+                onClick = { if (!state.working) confirmReset = false },
+            )
             SettingsButton(
                 stringResource(R.string.settings_reset),
                 MaterialTheme.colorScheme.errorContainer,
