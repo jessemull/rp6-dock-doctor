@@ -185,7 +185,7 @@ describe('inventory main', () => {
       0,
     );
     expect(out[out.length - 1]).toContain(
-      'Wrote .review/test/ledger.json: 2 files, 3 criteria, 10 gates, all pending.',
+      'Wrote .review/test/ledger.json: 2 files, 3 criteria, 17 gates, all pending.',
     );
 
     const ledger = JSON.parse(repo.read(ledgerArg));

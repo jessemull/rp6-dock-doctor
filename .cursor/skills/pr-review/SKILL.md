@@ -45,13 +45,20 @@ Run every gate in the ledger's `gates[]`, in order, from the repository root, an
 | build        | Exit code and any warnings in changed files                                                          |
 | test         | Test counts per module from `android/*/build/test-results/`                                          |
 | lint         | Exit code and the issues in changed files from `android/app/build/reports/lint-results-debug.txt`    |
+| format       | Exit code; `spotlessCheck` only covers files that differ from `origin/main`                          |
+| static-analysis | Detekt issues and the Kover floor result                                                          |
+| release-build | Exit code of the R8 build                                                                           |
+| review-scripts | Node test counts and the script test output                                                        |
+| pack-schemas | Each pack validated                                                                                  |
+| fuzz         | Harnesses run and any crash                                                                          |
+| clang-tidy   | Exit code and findings                                                                               |
 | native-test  | The `N tests, 0 failed checks` line                                                                  |
 | daemon-sync  | Exit code and output                                                                                 |
 | secrets      | Commits scanned and leaks found                                                                      |
-| dependencies | Open alert count; if the API returns 403 or 404, `not-run` because Dependabot alerts are off          |
+| dependencies | Open alerts per severity; if the API returns 403 or 404, `not-run` because Dependabot alerts are off  |
 | device       | The `device.md` checklist results, or `not-applicable` with the inventory's reason                    |
 
-Also run the suppression search from GATE-12, and the release build from GATE-11 when it applies.
+Also run the suppression search from GATE-12, and install the release build when GATE-11 applies.
 
 For the `device` gate: when it is required, connect to the RP6 over wireless debugging and run `device.md`. Ask the owner for the pairing code and port and for every physical step (plugging the display, turning pads on or off), and record only what was observed. If the handheld or the owner is unavailable, record `not-run`; that forces `incomplete`, which is the honest result.
 

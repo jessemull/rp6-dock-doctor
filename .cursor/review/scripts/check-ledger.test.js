@@ -73,7 +73,7 @@ describe('check-ledger main', () => {
         `Ledger ${ledgerArg}`,
         '  files:    pending 1',
         '  criteria: pending 3',
-        '  gates:    pending 10',
+        '  gates:    pending 17',
         '  findings: none',
         '  verdict:  pending',
       ]),
