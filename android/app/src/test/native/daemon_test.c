@@ -884,14 +884,19 @@ static int find_uinput_event(const char *sysname, char *path, size_t path_size) 
     return -1;
 }
 
-static int create_test_uinput(struct test_uinput *dev, unsigned short vendor) {
+static int create_named_test_uinput(struct test_uinput *dev, unsigned short vendor, const char *name) {
     dev->fd = -1;
     dev->path[0] = '\0';
     dev->fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
     if (dev->fd < 0) {
         return -1;
     }
-    if (ioctl(dev->fd, UI_SET_EVBIT, EV_KEY) != 0 || ioctl(dev->fd, UI_SET_KEYBIT, BTN_SOUTH) != 0) {
+    static const int keys[] = {BTN_SOUTH, BTN_TR, BTN_SELECT, BTN_START, BTN_THUMBR};
+    int ok = ioctl(dev->fd, UI_SET_EVBIT, EV_KEY) == 0;
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+        ok = ok && ioctl(dev->fd, UI_SET_KEYBIT, keys[i]) == 0;
+    }
+    if (!ok) {
         destroy_test_uinput(dev);
         return -1;
     }
@@ -901,7 +906,7 @@ static int create_test_uinput(struct test_uinput *dev, unsigned short vendor) {
     setup.id.vendor = vendor;
     setup.id.product = 0x3001;
     setup.id.version = 1;
-    snprintf(setup.name, sizeof(setup.name), "rp6-host-test-pad");
+    snprintf(setup.name, sizeof(setup.name), "%s", name);
     if (ioctl(dev->fd, UI_DEV_SETUP, &setup) != 0 || ioctl(dev->fd, UI_DEV_CREATE) != 0) {
         destroy_test_uinput(dev);
         return -1;
@@ -915,6 +920,10 @@ static int create_test_uinput(struct test_uinput *dev, unsigned short vendor) {
         return -1;
     }
     return 0;
+}
+
+static int create_test_uinput(struct test_uinput *dev, unsigned short vendor) {
+    return create_named_test_uinput(dev, vendor, "rp6-host-test-pad");
 }
 
 static void write_hidden_state_reports_failure(void) {
@@ -2456,6 +2465,60 @@ static void source_identity_checks_the_unique_string(void) {
     destroy_test_uinput(&dev);
 }
 
+#define TWIN_TEST_PAD "rp6-host-test-twins"
+#define TWIN_VENDOR 0x18d1
+
+// Hide a real pad's own node, as the daemon does when the firmware has not twinned it.
+static void hide_real_pad(const struct test_uinput *dev, struct hidden_node *slot) {
+    struct stat st;
+    CHECK(stat(dev->path, &st) == 0);
+    hide_node(dev->path, slot, TWIN_VENDOR, st.st_rdev, 0, NULL, NULL);
+    CHECK(slot->active == 1);
+    CHECK(access(dev->path, F_OK) != 0);
+}
+
+static void another_pads_twin_does_not_keep_a_pad_hidden(void) {
+    struct test_uinput first;
+    struct test_uinput twin;
+    struct test_uinput second;
+    CHECK(create_named_test_uinput(&first, 0x045e, TWIN_TEST_PAD) == 0);
+    CHECK(create_named_test_uinput(&twin, TWIN_VENDOR, TWIN_TEST_PAD) == 0);
+    CHECK(create_named_test_uinput(&second, 0x045e, TWIN_TEST_PAD) == 0);
+
+    struct hidden_node slot;
+    hide_real_pad(&second, &slot);
+    restore_hidden_nodes(&slot, 1);
+    CHECK(access(second.path, F_OK) == 0);
+    CHECK(slot.active == 0);
+
+    destroy_test_uinput(&second);
+    destroy_test_uinput(&twin);
+    destroy_test_uinput(&first);
+}
+
+static void a_pad_the_firmware_republished_stays_hidden(void) {
+    struct test_uinput pad;
+    struct test_uinput other;
+    struct test_uinput other_twin;
+    struct test_uinput twin;
+    CHECK(create_named_test_uinput(&pad, 0x045e, TWIN_TEST_PAD) == 0);
+    CHECK(create_named_test_uinput(&other, 0x045e, TWIN_TEST_PAD) == 0);
+    CHECK(create_named_test_uinput(&other_twin, TWIN_VENDOR, TWIN_TEST_PAD) == 0);
+
+    struct hidden_node slot;
+    hide_real_pad(&pad, &slot);
+    // Twinned after it was hidden; the later pad already has its own.
+    CHECK(create_named_test_uinput(&twin, TWIN_VENDOR, TWIN_TEST_PAD) == 0);
+    restore_hidden_nodes(&slot, 1);
+    CHECK(access(pad.path, F_OK) != 0);
+    CHECK(slot.active == 0);
+
+    destroy_test_uinput(&twin);
+    destroy_test_uinput(&other_twin);
+    destroy_test_uinput(&other);
+    destroy_test_uinput(&pad);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2557,6 +2620,8 @@ int main(void) {
         {"the restore plan limits are enforced", the_restore_plan_limits_are_enforced},
         {"golden source identity parses", golden_source_identity_parses},
         {"source identity checks the unique string", source_identity_checks_the_unique_string},
+        {"another pads twin does not keep a pad hidden", another_pads_twin_does_not_keep_a_pad_hidden},
+        {"a pad the firmware republished stays hidden", a_pad_the_firmware_republished_stays_hidden},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {
