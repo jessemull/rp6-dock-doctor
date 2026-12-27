@@ -48,7 +48,7 @@ running Shizuku.
 - **Write settings.** It could make `settings put` changes for system, secure and global, which is
   enough for the settings-based extras (rotation, screen timeout). Each extra in the device pack
   still has to be checked one by one.
-- **Restart emulators.** `am force-stop` and `monkey -p`, used by the emulator restart hooks, are
+- **Restart emulators.** `am force-stop` and `monkey -p`, used by the Auto-Close hooks, are
   allowed for shell.
 - **Run the daemon.** The C daemon could run as shell if it is started from the Shizuku process.
   Hiding the pad would then be skipped or replaced, as below.

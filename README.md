@@ -92,7 +92,7 @@ Nothing else is sent as free-form shell from pack JSON.
 1. Download the APK from [Releases](../../releases).
 2. Install, open once, allow notifications.
 3. Run **RP6 Dock Doctor setup** from Dock (or complete the first-launch wizard): assign Controller 1–4. Assigned Controllers 2–4 are the only extras used. If Controller 1 is empty, the first connected pad that is not reserved for Controllers 2–4 becomes Player 1. Clearing every slot returns to using any connected pad.
-4. Dock + HDMI; assigned pads take their slots. Optionally add apps to restart on dock and undock on the Auto-Close tab.
+4. Dock + HDMI; assigned pads take their slots. Optionally add apps to close on dock and undock on the Auto-Close tab; the one on screen is reopened.
 
 ## Development
 

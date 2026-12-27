@@ -52,7 +52,7 @@ behaviour, such as `ScriptedShell`, stay with that test.
 `PanePreviews.kt` holds `@Preview`s of the main panes. `PaneScreenshotTest` renders them with
 Roborazzi under Robolectric native graphics at `w640dp-h1000dp-port-mdpi`, tall enough for a whole pane. `SetupScreenshotTest`
 and `ControllerSetupScreenTest` render the controller setup screens the same way. All their goldens live in
-`android/app/src/test/screenshots/`. `./gradlew test` only renders them;
+`android/app/src/test/screenshots/`. `./gradlew test` composes these screens without capturing or comparing images;
 `./gradlew :app:recordRoborazziDebug` rewrites the goldens and `:app:verifyRoborazziDebug` compares.
 CI runs the compare in its own non-blocking job because the goldens are recorded on macOS.
 
