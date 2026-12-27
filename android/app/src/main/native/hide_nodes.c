@@ -17,6 +17,10 @@
 
 // Only an evdev event node (major 13, /dev/input/event plus digits) may be unlinked or recreated.
 #define INPUT_MAJOR 13
+// Bounds on a record read back from the state file. An input node belongs to root or a system group,
+// and a device minor has 20 bits.
+#define MINOR_LIMIT (1u << 20)
+#define FIRST_APP_ID 10000u
 
 // Host tests set this so restore_hidden_nodes leaves the node active without mknod, the same
 // outcome as a recreate that did not settle. Production leaves it 0.
@@ -459,12 +463,17 @@ int parse_hidden_state_line(const char *line, struct hidden_node *out) {
     if (fields < 3 || !is_restorable_input_node(parsed, maj)) {
         return 0;
     }
+    if (min >= MINOR_LIMIT ||
+        (fields >= 7 && (mode > 0777 || uid >= FIRST_APP_ID || gid >= FIRST_APP_ID))) {
+        fprintf(stderr, "heal: refusing out-of-range record for %s\n", parsed);
+        return 0;
+    }
     memset(out, 0, sizeof(*out));
     snprintf(out->path, sizeof(out->path), "%s", parsed);
     out->rdev = makedev(maj, min);
     out->twin_vendor = (unsigned short)twin_vendor;
     if (fields >= 7) {
-        out->mode = (mode_t)mode;
+        out->mode = (mode_t)(mode & ~0002u);  // never recreate an input node world-writable
         out->uid = (uid_t)uid;
         out->gid = (gid_t)gid;
     }
