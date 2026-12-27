@@ -68,7 +68,7 @@ import com.odininputmirror.ui.theme.dockColors
 import kotlin.math.abs
 
 /** How a tile and its part of the drawing look. */
-internal enum class TileLook { IDLE, LIT, TARGET, DONE, DIM }
+internal enum class TileLook { IDLE, LIT, TARGET, DIM }
 
 /** A tile's [TileLook], which is only drawn, published so a test can read it. */
 internal val TileLookKey = SemanticsPropertyKey<TileLook>("TileLook")
@@ -337,7 +337,6 @@ internal fun CalloutPad(
                     ) {
                         CalloutTileView(
                             tile = tile,
-                            alignEnd = first,
                             maxWidth = Dp.Unspecified,
                             focusable = focusable,
                             own = requester(tile.icon),
@@ -439,7 +438,6 @@ private fun TileColumn(
                 val side = across.getOrNull(index) ?: FocusRequester.Cancel
                 CalloutTileView(
                     tile = tile,
-                    alignEnd = alignEnd,
                     focusable = focusable,
                     own = requester(tile.icon),
                     moves =
@@ -470,7 +468,6 @@ private fun TileColumn(
 @Composable
 private fun CalloutTileView(
     tile: CalloutTile,
-    alignEnd: Boolean,
     // A column's width keeps tiles in their column; the top row has room for whole labels.
     maxWidth: Dp = TILE_COLUMN_WIDTH,
     focusable: Boolean,
@@ -485,7 +482,6 @@ private fun CalloutTileView(
     Box {
         PadTileView(
             tile = tile,
-            alignEnd = alignEnd,
             maxWidth = maxWidth,
             modifier =
                 Modifier
@@ -551,7 +547,6 @@ private fun settle(
 @Composable
 private fun PadTileView(
     tile: CalloutTile,
-    alignEnd: Boolean,
     maxWidth: Dp,
     modifier: Modifier,
     onFocus: () -> Unit,
@@ -621,12 +616,10 @@ private fun PadTileView(
                 overflow = TextOverflow.Clip,
             )
         }
-        if (tile.look == TileLook.DONE && alignEnd) DoneMark()
         // Both sides read the same way: the button, then the action it sends. A changed action is green.
         key()
         MapArrow(markColour)
         text()
-        if (tile.look == TileLook.DONE && !alignEnd) DoneMark()
     }
 }
 
@@ -683,9 +676,4 @@ internal fun KeyMark(
         }
         Arrow(turn, colour)
     }
-}
-
-@Composable
-private fun DoneMark() {
-    Text("✓", color = MaterialTheme.dockColors.custom, fontSize = 13.sp, fontWeight = FontWeight.Bold)
 }
