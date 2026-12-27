@@ -102,7 +102,8 @@ internal fun ChangeSheet(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.6f)),
+            .background(Color.Black.copy(alpha = 0.6f))
+            .blocksTouches(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -362,7 +363,7 @@ internal fun PresetSelect(
     )
 }
 
-/** The drawing's layout, in the header: A opens the layouts and A on one switches to it. */
+/** The drawing's layout, in the footer: A opens the layouts and A on one switches to it. */
 @Composable
 internal fun LayoutSelect(
     layout: PadLayout,
