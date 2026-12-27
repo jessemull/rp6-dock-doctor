@@ -484,7 +484,10 @@ void multi_pad_shutdown(struct multi_pad_state *state) {
     for (int i = 0; i < state->configured_count; i++) {
         if (state->slots[i].active || state->slots[i].source_fd >= 0 || state->slots[i].uinput_fd >= 0) {
             teardown_slot(&state->slots[i]);
+        } else {
+            // Released earlier; try once more for anything that did not come back then.
+            restore_hidden_nodes(state->slots[i].hidden, state->slots[i].hide_count);
         }
     }
-    state->configured_count = 0;
+    // configured_count stays: multi_pad_collect_hidden still has to report what did not restore.
 }

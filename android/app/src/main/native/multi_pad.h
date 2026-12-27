@@ -84,7 +84,8 @@ void multi_pad_expire_sessions(struct multi_pad_state *state, long long now);
 // Append still-active hidden nodes from all extra slots into [out] (up to [max]).
 int multi_pad_collect_hidden(const struct multi_pad_state *state, struct hidden_node *out, int max);
 
-// Release grabs, restore hidden nodes, destroy uinput devices.
+// Release grabs, restore hidden nodes, destroy uinput devices. A node that would not restore stays
+// recorded, so multi_pad_collect_hidden still returns it afterwards.
 void multi_pad_shutdown(struct multi_pad_state *state);
 
 #endif  // MULTI_PAD_H
