@@ -1981,6 +1981,27 @@ static void pads_only_runs_and_stops_cleanly_without_player_one(void) {
     rmdir(dir);
 }
 
+static void multi_pad_shutdown_keeps_unrestored_nodes_collectable(void) {
+    struct multi_pad_state state;
+    multi_pad_init(&state, 0x18d1, 0);
+    state.configured_count = 2;
+    for (int i = 0; i < 2; i++) {
+        state.slots[i].slot = 2 + i;
+        state.slots[i].hide_count = 1;
+        snprintf(state.slots[i].hidden[0].path, sizeof(state.slots[i].hidden[0].path), "/dev/input/event%d", 3 + i);
+        state.slots[i].hidden[0].rdev = makedev(13, 3 + i);
+        state.slots[i].hidden[0].active = 1;
+    }
+    state.slots[0].active = 1;  // running at shutdown; slot 3 disconnected earlier
+
+    restore_test_leave_active = 1;
+    multi_pad_shutdown(&state);
+    restore_test_leave_active = 0;
+
+    struct hidden_node out[4];
+    CHECK(multi_pad_collect_hidden(&state, out, 4) == 2);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2060,6 +2081,7 @@ int main(void) {
         {"replay runs each entry without a shell", replay_runs_each_entry_without_a_shell},
         {"the keeper puts extras back when the app data is gone", the_keeper_puts_extras_back_when_the_app_data_is_gone},
         {"the keeper replays nothing while the app is alive", the_keeper_replays_nothing_while_the_app_is_alive},
+        {"multi_pad shutdown keeps unrestored nodes collectable", multi_pad_shutdown_keeps_unrestored_nodes_collectable},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {
