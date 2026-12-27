@@ -40,7 +40,7 @@ The `name` and `description` of every skill in `.cursor/skills/*/SKILL.md`. Read
 
 ## 4. Build and tooling
 
-`android/settings.gradle`, `android/build.gradle`, every module `build.gradle`, `android/gradle/libs.versions.toml`, `android/gradle.properties`, `android/gradle/wrapper/gradle-wrapper.properties`, `android/app/proguard-rules.pro` when that file exists (release builds use the default optimize rules when it does not), `.gitignore`, every file in `scripts/` and `scripts/hooks/`, and every file in `.github/` and `infra/` when present.
+`android/settings.gradle`, `android/build.gradle`, every module `build.gradle`, every file in `android/build-logic/`, `android/detekt.yml`, `android/lint.xml`, `android/gradle/libs.versions.toml`, `android/gradle.properties`, `android/gradle/wrapper/gradle-wrapper.properties`, `android/app/proguard-rules.pro` when that file exists (release builds use the default optimize rules when it does not), `.gitignore`, every file in `scripts/` and `scripts/hooks/`, and every file in `.github/` and `infra/` when present.
 
 ## 5. Android app
 

@@ -43,10 +43,10 @@ Split `files[]` into partitions of roughly 1,500–2,500 lines of required cover
 1. `android/app/src/main/native/`, `android/app/src/test/native/`, `scripts/build-input-mirror.*`, `scripts/check-input-mirror-sync.*`
 2. `android/data/src/main/` shell, PServer, process, and files code (`PServer*`, `pack/PrivilegedHookShell`, `ShellQuote`, `RootMirrorProcessRepository`, `InputMirrorFiles`, `MirrorShell`), with their tests
 3. The rest of `android/data/src/main/` (Bluetooth, devices, packs, diagnostics, preferences, `InputMirrorGraph`), with their tests
-4. `android/domain/` (main and test)
+4. `android/domain/` and `android/protocol/` (main, test and the golden files)
 5. `android/app/src/main/` Kotlin outside `ui/`, the manifest, resources, `proguard-rules.pro` when present, and `android/app/src/test/` Kotlin
 6. `android/app/src/main/java/**/ui/`
-7. `android/app/src/main/assets/` (pack JSON, `input_mirror/README.txt`), Gradle files, `libs.versions.toml`, the wrapper
+7. `android/app/src/main/assets/` (pack JSON, `input_mirror/README.txt`), Gradle files, `android/build-logic/`, `detekt.yml`, `lint.xml`, `libs.versions.toml`, the wrapper
 8. `scripts/` (the rest), `scripts/hooks/`, `.github/`, `infra/` when present
 9. `README.md`, `docs/`, `third-party/`, `LICENSE`, `.gitignore`, other root files
 
@@ -75,6 +75,6 @@ Sample at least 20% of `pass` rows for the verifier, MUST criteria first.
 
 ## Phase 7 — Report and backlog
 
-Write the report with `.cursor/review/REPORT_TEMPLATE.md`. `approve` means ready; `changes-required` means needs work.
+Write the report with `.cursor/review/REPORT_TEMPLATE.md`, and save the same text to `.review/repo-<short head sha>/REPORT.md` beside the ledger; `product-audit` reads it from there. `approve` means ready; `changes-required` means needs work.
 
 Then add a **Remediation backlog**: group findings into proposed fix PRs, each with a Conventional branch name, the finding IDs it closes, the files it touches, the tests it needs, whether the device gate applies, and its risk. Order MUST groups first, then by blast radius: root and `/dev/input` safety, then secrets and release signing, then the app ↔ daemon contract and correctness, then CI and dependencies, then the rest. Keep each PR small enough to review in one sitting.

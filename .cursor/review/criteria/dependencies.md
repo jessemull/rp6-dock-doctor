@@ -11,7 +11,7 @@ Dependencies come from `android/gradle/libs.versions.toml` through the module `b
 ## Criteria
 
 - **DEP-01** (MUST) A new dependency is justified, comes from Google Maven or Maven Central, and has a license compatible with GPL-2.0. Verify: the dependency's POM and license.
-- **DEP-02** (MUST) Versions are declared in `libs.versions.toml` with no dynamic versions (`+`, `latest.release`, ranges). Verify: `rg -n '\+"|latest\.' android -g '*.gradle' -g '*.toml'`.
+- **DEP-02** (MUST) Versions are declared in `libs.versions.toml` with no dynamic versions (`+`, `latest.release`, ranges). Verify: `rg -n '\+"|latest\.' android -g '*.gradle' -g '*.gradle.kts' -g '*.toml'`.
 - **DEP-03** (MUST) A Gradle wrapper change updates the jar and the properties together, from an official distribution, with `distributionSha256Sum` set. Verify: `android/gradle/wrapper/gradle-wrapper.properties` and the jar diff.
 - **DEP-04** (SHOULD) Open Dependabot alerts are triaged. Verify: the `dependencies` gate.
 - **DEP-05** (SHOULD) A major upgrade (AGP, Kotlin, Compose BOM, coroutines) had its changelog checked against how this repo uses it. Verify: name the breaking changes and the call sites read.

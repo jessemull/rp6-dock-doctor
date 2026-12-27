@@ -14,7 +14,7 @@ Known blind spots (check by hand):
 - `./gradlew test` does not run the daemon's host tests; only the `native-test` gate does, and only inside Linux (Docker), because they need `linux/input.h`.
 - `daemon-sync` compares the binary with its `.sha256` and, when `input_mirror.sources.sha256` exists, with that sources digest. File mtimes are only the fallback when the sources hash is absent. The gate does not rebuild, so a binary built from other sources with matching hash files passes. Confirm the binary and both hashes changed in the same commit as the sources.
 - `build` is a debug build. R8 (`minifyEnabled true`) only runs for release. The only reflection is `PServerExec` calling the platform's `android.os.ServiceManager`, which R8 does not rename, so the app ships no `proguard-rules.pro`. A release build still has to be run on the handheld once before a release.
-- Android Lint reads `android/lint.xml` for severity overrides and `android/app/lint-baseline.xml` for accepted findings. A new entry in either needs a reason in the PR.
+- Android Lint reads `android/lint.xml` for severity overrides and each module's `lint-baseline.xml` (`app`, `data`, `domain`) for accepted findings. A new entry in either needs a reason in the PR.
 - Nothing off the handheld exercises PServer, `/dev/input`, Bluetooth, or the display dock. That is the `device` gate.
 
 ## Criteria
@@ -27,10 +27,10 @@ Known blind spots (check by hand):
 - **GATE-06** (MUST) The daemon host tests pass under ASan and UBSan. Verify: the `native-test` gate; record the `N tests, 0 failed checks` line.
 - **GATE-07** (MUST) The committed daemon matches its sources: `daemon-sync` passes, and when any `android/app/src/main/native/*.c|h` changed, the binary and its `.sha256` changed in the same commit. Verify: the gate plus `git log --format=%h --name-only <base>..HEAD -- android/app/src/main/native android/app/src/main/assets/input_mirror`.
 - **GATE-08** (MUST) No secret is in the scanned history. Verify: the `secrets` gate reports no leaks.
-- **GATE-09** (SHOULD) Open Dependabot alerts are counted and every high or critical one is triaged. Verify: the `dependencies` gate output.
+- **GATE-09** (SHOULD) Open Dependabot alerts are counted and every high or critical one is triaged: fixed, or dismissed on GitHub with a reason. Verify: the `dependencies` gate output, which fails while one is open.
 - **GATE-10** (MUST) The `device` gate ran the checklist in `device.md` whenever a file that ships in the APK is in scope; `not-applicable` only when the inventory says it may be, with the reason. Verify: the inventory's "Device gate" line and the gate evidence.
 - **GATE-11** (SHOULD) A release build was produced and installed when `proguard-rules.pro`, `minifyEnabled`, reflection in `PServerExec`, or JSON model classes changed. Verify: `cd android && ./gradlew assembleRelease` and DEV-09.
-- **GATE-12** (MUST) No suppression was added to get a gate green. Verify: `git diff <base>...HEAD | rg -n "@Suppress|@SuppressLint|noinspection|@Ignore|-Wno-|#pragma|continue-on-error|--no-verify|\|\| true|abortOnError|lint-baseline|warningsAsErrors"` and read each hit.
+- **GATE-12** (MUST) No suppression was added to get a gate green. Verify: `git diff <base>...HEAD | rg -n "@(file:)?Suppress|@SuppressLint|noinspection|@Ignore|codeql\[|-Wno-|#pragma|continue-on-error|--no-verify|\|\| true|abortOnError|lint-baseline|warningsAsErrors|minBound"` and read each hit, and read any change to `android/detekt.yml`, `android/lint.xml`, a `lint-baseline.xml` or `.clang-tidy`. CodeQL alerts marked `// codeql[...]` are dismissed automatically on `main` (`.github/workflows/codeql.yml`).
 
 ## Automatic-fail signals
 
