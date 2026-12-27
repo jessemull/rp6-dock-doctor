@@ -35,43 +35,7 @@ class SourceIdentityTest {
                 sourceProduct = 0x3106,
                 sourceUniq = "built-in",
             )
-        assertEquals(
-            listOf(
-                "/dev/input/event9",
-                "/dev/input/event2",
-                "--source-vendor",
-                "2dc8",
-                "--source-product",
-                "3106",
-                "--source-uniq",
-                "built-in",
-                "--extra-source",
-                "/dev/input/event12",
-                "--slot",
-                "2",
-                "--extra-vendor",
-                "045e",
-                "--extra-product",
-                "028e",
-                "--extra-uniq",
-                "pad-2",
-                "--extra-hide-node",
-                "/dev/input/event13",
-                "--hidden-state-file",
-                "$files/input_mirror.hidden",
-                "--config-file",
-                "$files/input_mirror.config.json",
-                "--control-fifo",
-                "$files/input_mirror.ctl",
-                "--capture-file",
-                "$files/input_mirror.capture",
-                "--pid-file",
-                "$files/input_mirror.pid",
-                "--heartbeat-file",
-                "$files/input_mirror.heartbeat",
-            ),
-            launch.argv(),
-        )
+        assertEquals(golden("launch-args-identity.txt"), launch.argv())
     }
 
     @Test
@@ -140,7 +104,7 @@ class SourceIdentityTest {
                     uniq = "pad-3",
                 ),
             )
-        assertEquals("add-extra 3 /dev/input/event14 id 045e 028e uniq pad-3 /dev/input/event15", command.wire)
+        assertEquals(golden("add-extra-identity.txt"), listOf(command.wire))
     }
 
     @Test
@@ -175,4 +139,11 @@ class SourceIdentityTest {
         assertFalse(launch.argv().contains("--source-vendor"))
         assertFalse(launch.argv().contains("--source-uniq"))
     }
+
+    /** The lines of a golden file, which the daemon's host tests read as well. */
+    private fun golden(name: String): List<String> =
+        checkNotNull(javaClass.getResource("/golden/$name")) { "missing golden file $name" }
+            .readText()
+            .lines()
+            .filter { it.isNotEmpty() }
 }
