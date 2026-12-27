@@ -2374,6 +2374,30 @@ static void the_restore_plan_limits_are_enforced(void) {
     unlink(path);
 }
 
+static void golden_source_identity_parses(void) {
+    char *argv[64];
+    argv[0] = "input_mirror";
+    int argc = 1 + golden_lines(read_golden("launch-args-identity.txt"), argv + 1, 63);
+    struct daemon_args args;
+    CHECK(parse_args(argc, argv, &args) == 0);
+    CHECK(args.source_vendor == 0x2dc8 && args.source_product == 0x3106);
+    CHECK(strcmp(args.source_uniq, "built-in") == 0);
+    CHECK(args.extra_source_count == 1);
+    CHECK(args.extra_sources[0].vendor == 0x045e && args.extra_sources[0].product == 0x028e);
+    CHECK(strcmp(args.extra_sources[0].uniq, "pad-2") == 0);
+    CHECK(args.extra_sources[0].hide_count == 1);
+
+    char *lines[2];
+    CHECK(golden_lines(read_golden("add-extra-identity.txt"), lines, 2) == 1);
+    char payload[CONTROL_LINE_MAX];
+    CHECK(parse_control_line(lines[0], payload, sizeof(payload)) == CONTROL_ADD_EXTRA);
+    struct add_extra_request request;
+    CHECK(parse_add_extra(payload, &request) == 0);
+    CHECK(request.slot == 3 && request.vendor == 0x045e && request.product == 0x028e);
+    CHECK(strcmp(request.uniq, "pad-3") == 0);
+    CHECK(request.hide_count == 1 && strcmp(request.hide_paths[0], "/dev/input/event15") == 0);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2472,6 +2496,7 @@ int main(void) {
         {"a disconnected Dock Pad source frees its slot", a_disconnected_dock_pad_source_frees_its_slot},
         {"the pointer clicks and releases on leaving", the_pointer_clicks_and_releases_on_leaving},
         {"the restore plan limits are enforced", the_restore_plan_limits_are_enforced},
+        {"golden source identity parses", golden_source_identity_parses},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {
