@@ -41,6 +41,10 @@ void mapping_load(struct mapping_table *table, const struct binding *entries, in
     table->count = count;
     // Deliberately cleared rather than carried over: the new table's row 3 has nothing to do with the
     // old one's, so keeping the drives would leave a target held by a binding that no longer exists.
+    mapping_release(table);
+}
+
+void mapping_release(struct mapping_table *table) {
     memset(table->drive, 0, sizeof(table->drive));
     memset(table->pressed, 0, sizeof(table->pressed));
 }

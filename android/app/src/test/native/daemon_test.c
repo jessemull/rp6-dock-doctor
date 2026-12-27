@@ -756,7 +756,7 @@ static void capture_releases_mapping_holds(void) {
 
     char payload[CONTROL_LINE_MAX];
     CHECK(parse_control_line("capture button", payload, sizeof(payload)) == CONTROL_CAPTURE_BUTTON);
-    release_mapping_holds(&s);
+    release_target_holds(&s);
     capture_begin(&s.capture, CAPTURE_BUTTON, now_ms());
 
     struct input_event out[4];
@@ -764,6 +764,7 @@ static void capture_releases_mapping_holds(void) {
     CHECK(n == 2);
     CHECK(out[0].type == EV_KEY && out[0].code == BTN_TR && out[0].value == 0);
     CHECK(s.key_down[BTN_TR] == 0);
+    CHECK(s.mapping.pressed[0] == 0);  // the next pull presses again
     CHECK(s.capture.want == CAPTURE_BUTTON);
 }
 
@@ -2102,6 +2103,52 @@ static void a_failing_target_write_backs_off_before_giving_up(void) {
     CHECK(now_ms() - start >= 6);  // 1 + 2 + 4 ms, less clock rounding
 }
 
+static void releasing_holds_covers_controls_no_binding_names(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    s.target_axes[ABS_X] = (struct axis_range){.present = 1, .minimum = -100, .maximum = 100, .rest = 0};
+    s.key_down[BTN_SOUTH] = 1;
+    s.abs_last[ABS_X] = 100;
+
+    // A new table that claims the held button: it is let go under the old meaning.
+    struct config next = {.generation = 2, .binding_count = 1};
+    next.bindings[0] = (struct binding){BIND_KEY, BTN_SOUTH, 0, BIND_KEY, BTN_EAST, 0};
+    apply_config(&s, &next);
+
+    struct input_event out[8];
+    CHECK(read_target(out, 8) == 3);
+    CHECK(s.key_down[BTN_SOUTH] == 0 && s.abs_last[ABS_X] == 0);
+    release_target_holds(&s);
+    CHECK(read_target(out, 8) == 0);  // nothing held, nothing written
+}
+
+static void a_capture_forgets_a_swallowed_home_press(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    s.home_swallowed = 1;
+    reset_combos(&s);
+    CHECK(s.home_swallowed == 0);
+}
+
+static void a_dock_pad_capture_resets_the_mapping_drive(void) {
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, "/tmp/dock_pad_drive");
+    struct binding pull = trigger_to_button();
+    multi_pad_set_mapping(&rig.state, 2, &pull, 1);
+    struct input_event out[8];
+    dock_pad_feed(&rig, EV_ABS, ABS_Z, 255);
+    CHECK(dock_pad_drain(&rig, out, 8) == 1 && out[0].code == BTN_TR && out[0].value == 1);
+
+    multi_pad_capture(&rig.state, 2, CAPTURE_BUTTON, now_ms());
+    multi_pad_capture(&rig.state, 2, CAPTURE_OFF, now_ms());
+    dock_pad_drain(&rig, out, 8);
+
+    dock_pad_feed(&rig, EV_ABS, ABS_Z, 255);
+    CHECK(dock_pad_drain(&rig, out, 8) == 1 && out[0].code == BTN_TR && out[0].value == 1);
+    dock_pad_rig_close(&rig);
+    unlink("/tmp/dock_pad_drive");
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2185,6 +2232,9 @@ int main(void) {
         {"an unrestored node survives the next session", an_unrestored_node_survives_the_next_session},
         {"the kill combo spares the default home app", the_kill_combo_spares_the_default_home_app},
         {"a failing target write backs off", a_failing_target_write_backs_off_before_giving_up},
+        {"releasing holds covers unbound controls", releasing_holds_covers_controls_no_binding_names},
+        {"a capture forgets a swallowed Home press", a_capture_forgets_a_swallowed_home_press},
+        {"a Dock Pad capture resets the mapping drive", a_dock_pad_capture_resets_the_mapping_drive},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {
