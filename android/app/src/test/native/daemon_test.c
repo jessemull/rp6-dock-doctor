@@ -41,7 +41,7 @@ static int failures = 0;
     } while (0)
 
 static int commands_run = 0;
-static char last_command[1024];
+static char last_command[4096];
 static void record_command(const char *command) {
     commands_run++;
     snprintf(last_command, sizeof(last_command), "%s", command == NULL ? "" : command);
@@ -2044,6 +2044,55 @@ static void an_unrestored_node_survives_the_next_session(void) {
     rmdir(dir);
 }
 
+// Runs the real Select+Start command against stand-ins for dumpsys, cmd and am.
+static int kill_command_stops(const char *resumed_package) {
+    char dir[] = "/tmp/kill_cmd_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[128], script[1024], log[128];
+    snprintf(log, sizeof(log), "%s/log", dir);
+    static const char *const names[] = {"dumpsys", "cmd", "am"};
+    for (int i = 0; i < 3; i++) {
+        snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
+        if (i == 0) {
+            snprintf(script, sizeof(script),
+                     "#!/bin/sh\necho '  ResumedActivity: ActivityRecord{1a u0 %s/.Main t12}'\n",
+                     resumed_package);
+        } else if (i == 1) {
+            snprintf(script, sizeof(script),
+                     "#!/bin/sh\nif [ \"$1\" = package ]; then echo 'priority=0'; "
+                     "echo 'org.es_de.frontend/.MainActivity'; fi\n");
+        } else {
+            snprintf(script, sizeof(script), "#!/bin/sh\necho \"$*\" >> %s\n", log);
+        }
+        write_file_text(path, script);
+        CHECK(chmod(path, 0755) == 0);
+    }
+    commands_run = 0;
+    force_stop_foreground_app();
+    CHECK(commands_run == 1);
+    char old_path[1024];
+    snprintf(old_path, sizeof(old_path), "%s", getenv("PATH"));
+    char new_path[1200];
+    snprintf(new_path, sizeof(new_path), "%s:%s", dir, old_path);
+    setenv("PATH", new_path, 1);
+    CHECK(system(last_command) != -1);
+    setenv("PATH", old_path, 1);
+    int stopped = access(log, F_OK) == 0;
+    unlink(log);
+    for (int i = 0; i < 3; i++) {
+        snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
+        unlink(path);
+    }
+    rmdir(dir);
+    return stopped;
+}
+
+static void the_kill_combo_spares_the_default_home_app(void) {
+    CHECK(!kill_command_stops("org.es_de.frontend"));
+    CHECK(!kill_command_stops("com.android.launcher3"));
+    CHECK(kill_command_stops("com.example.game"));
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2125,6 +2174,7 @@ int main(void) {
         {"the keeper replays nothing while the app is alive", the_keeper_replays_nothing_while_the_app_is_alive},
         {"multi_pad shutdown keeps unrestored nodes collectable", multi_pad_shutdown_keeps_unrestored_nodes_collectable},
         {"an unrestored node survives the next session", an_unrestored_node_survives_the_next_session},
+        {"the kill combo spares the default home app", the_kill_combo_spares_the_default_home_app},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

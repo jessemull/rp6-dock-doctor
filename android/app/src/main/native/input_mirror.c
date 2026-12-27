@@ -265,6 +265,8 @@ static int is_start_button(unsigned short code) {
 // shell; the daemon itself never changes it.
 static void (*run_command)(const char *command) = run_detached;
 
+// The default home app is never stopped, whatever its package is called: front ends such as ES-DE
+// have no "launcher" in theirs.
 static void force_stop_foreground_app(void) {
     // Each dumpsys is read once and reused: the activity dump alone can take a few hundred ms.
     run_command(
@@ -274,7 +276,9 @@ static void force_stop_foreground_app(void) {
         "if [ -z \"$pkg\" ] || [ -z \"$task\" ]; then win=$(dumpsys window 2>/dev/null); fi; "
         "[ -z \"$pkg\" ] && pkg=$(printf '%s\\n' \"$win\" | sed -n 's/.*mFocusedApp=ActivityRecord{[^ ]* [^ ]* \\([^/ ]*\\)\\/.*/\\1/p' | head -n 1); "
         "[ -z \"$task\" ] && task=$(printf '%s\\n' \"$win\" | sed -n 's/.*mFocusedApp=ActivityRecord{.* t\\([0-9][0-9]*\\)}.*/\\1/p' | head -n 1); "
-        "case \"$pkg\" in ''|com.jessemull.rp6dockdoctor|com.jessemull.rp6dockdoctor.debug|com.odininputmirror|com.android.systemui|com.android.launcher*|*launcher*) ;; *) [ -n \"$task\" ] && cmd activity stack remove \"$task\" 2>/dev/null; am force-stop \"$pkg\" ;; esac"
+        "home=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -n 1); "
+        "home=${home%%/*}; "
+        "case \"$pkg\" in ''|\"$home\"|com.jessemull.rp6dockdoctor|com.jessemull.rp6dockdoctor.debug|com.odininputmirror|com.android.systemui|com.android.launcher*|*launcher*) ;; *) [ -n \"$task\" ] && cmd activity stack remove \"$task\" 2>/dev/null; am force-stop \"$pkg\" ;; esac"
     );
 }
 
