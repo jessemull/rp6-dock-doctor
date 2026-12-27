@@ -181,6 +181,9 @@ enum restore_load restore_plan_load(const char *path, struct restore_plan *out) 
     if (more > 0) {
         return RESTORE_REJECTED;
     }
+    if (total >= sizeof(buffer)) {
+        return RESTORE_REJECTED;
+    }
     buffer[total] = '\0';
     if (strlen(buffer) != total) {
         return RESTORE_REJECTED;
