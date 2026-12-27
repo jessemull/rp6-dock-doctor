@@ -6,7 +6,6 @@ import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
-import com.odininputmirror.domain.model.MappingSlot
 import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.Layout
@@ -32,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,8 +97,8 @@ class MappingWizardController(
     private val onSaved: () -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
-    /** Injectable for virtual-time tests; production uses wall clock. */
-    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    /** Injectable for virtual-time tests. */
+    private val nowMs: () -> Long = ::monotonicMs,
 ) {
     private val _state = MutableStateFlow(WizardUiState())
     val state: StateFlow<WizardUiState> = _state.asStateFlow()
@@ -107,9 +107,11 @@ class MappingWizardController(
     private var read: Layout? = null
     private var key: MappingKey? = null
     private var poller: Job? = null
+
+    // Dropping the capture, which the next one waits for so it is never the one dropped.
+    private var closing: Job? = null
     private var asRemaps = false
     private var faceLink = FaceLink.NONE
-    private var slots: List<MappingSlot> = emptyList()
     private var player = 1
     private var roleOf: (Int) -> GamepadRole? = { null }
     private var roleOfAxis: (Int, Int) -> GamepadRole? = { _, _ -> null }
@@ -158,7 +160,12 @@ class MappingWizardController(
                 withContext(ioDispatcher) {
                     val source = sourcePath ?: if (player > 1) null else runtime.getRuntime().source
                     val target = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
-                    target to source?.let { runCatching { devices.readNodeLayout(it) }.getOrNull() }
+                    target to
+                        source?.let {
+                            runCatching { devices.readNodeLayout(it) }
+                                .onFailure { error -> AppLog.w(TAG, "Could not read the pad's layout", error) }
+                                .getOrNull()
+                        }
                 }
             if (traits == null || layout == null) {
                 _state.value =
@@ -170,7 +177,6 @@ class MappingWizardController(
                 return@launch
             }
             val slots = mappingSlots(traits).map { it.namedOnScreen(faceLink) }
-            this@MappingWizardController.slots = slots
             val steps = wizardSteps(slots)
             if (steps.isEmpty()) {
                 _state.value =
@@ -205,10 +211,8 @@ class MappingWizardController(
     fun pause() {
         val now = _state.value
         if (!now.open || now.loading || now.paused || now.reviewing || now.confirming) return
-        stopListening()
+        dropCapture()
         _state.update { it.copy(paused = true, held = null, wizard = it.wizard.copy(notice = null)) }
-        val capturing = player
-        scope.launch(ioDispatcher) { process.endCapture(capturing) }
     }
 
     /** Listen again for the step the wizard is on. */
@@ -237,6 +241,7 @@ class MappingWizardController(
         val built = wizard ?: return
         val layout = read ?: return
         val profileKey = key ?: return
+        val listener = poller
         stopListening()
         val finished = _state.value.wizard
         val steps = _state.value.steps
@@ -244,6 +249,7 @@ class MappingWizardController(
         val remapMode = asRemaps
         val capturing = player
         scope.launch(ioDispatcher) {
+            listener?.join()
             process.endCapture(capturing)
             // One unit: a cancel between the save and the bump would store a profile the daemon never
             // hears about until something unrelated restarts it.
@@ -289,17 +295,18 @@ class MappingWizardController(
 
     /** Leave without writing anything. */
     fun cancel() {
-        stopListening()
-        val capturing = player
-        scope.launch(ioDispatcher) { process.endCapture(capturing) }
+        dropCapture()
         reset()
     }
 
     /** [cancel], returning once the daemon has dropped the capture, so a monitor can follow safely. */
     suspend fun cancelAndWait() {
-        stopListening()
+        val listener = poller
+        poller = null
+        val capturing = player
         reset()
-        withContext(ioDispatcher) { process.endCapture(player) }
+        listener?.cancelAndJoin()
+        withContext(ioDispatcher) { process.endCapture(capturing) }
     }
 
     /** Close after a save (the screen has moved on). */
@@ -318,7 +325,6 @@ class MappingWizardController(
         key = null
         asRemaps = false
         faceLink = FaceLink.NONE
-        slots = emptyList()
         _state.value = WizardUiState()
     }
 
@@ -330,12 +336,10 @@ class MappingWizardController(
 
     // Close the capture and ask whether to save.
     private fun confirm() {
-        stopListening()
+        dropCapture()
         _state.update {
             it.copy(paused = false, held = null, confirming = true, wizard = it.wizard.copy(notice = null))
         }
-        val capturing = player
-        scope.launch(ioDispatcher) { process.endCapture(capturing) }
     }
 
     /**
@@ -348,8 +352,10 @@ class MappingWizardController(
      */
     private fun listen() {
         poller?.cancel()
+        val dropped = closing
         poller =
             scope.launch(ioDispatcher) {
+                dropped?.join()
                 if (!reopenCapture()) return@launch
                 val presses = PressTracker()
                 var offset = 0L
@@ -461,6 +467,18 @@ class MappingWizardController(
     private fun stopListening() {
         poller?.cancel()
         poller = null
+    }
+
+    // Stop listening, then drop the capture once the poller has really left.
+    private fun dropCapture() {
+        val listener = poller
+        stopListening()
+        val capturing = player
+        closing =
+            scope.launch(ioDispatcher) {
+                listener?.join()
+                process.endCapture(capturing)
+            }
     }
 
     private companion object {

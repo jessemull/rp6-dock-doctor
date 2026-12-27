@@ -136,6 +136,7 @@ internal class ControllerSetupController(
                     probe = !foundTarget.undocked,
                     key = foundTarget.key,
                     sourcePath = foundTarget.source ?: foundTarget.nodePath,
+                    axesRestAtZero = foundTarget.undocked,
                 )
                 remapEditor.open(foundTarget.name, foundTarget.key, player)
                 if (player > 1) refreshMappingBadges()
@@ -268,18 +269,16 @@ internal class ControllerSetupController(
 
     /**
      * Put this pad back exactly as the console first detected it: drop the user's own profiles
-     * and every remap, handing it back to the database or the firmware.
+     * and every remap, handing it back to the database or the firmware. Other pads of the same model
+     * keep theirs.
      */
     fun resetToDefault() {
         val key = target?.key ?: state.value.externalDevice?.mappingKey ?: return
         scope.launch {
             withContext(io) {
-                // The per-pad record is what setup writes. The model-wide key is the older fallback
-                // AndroidProfileRepository still reads when the per-pad record is missing.
-                for (stored in listOf(key, key.model()).distinct()) {
-                    graph.profileRepository.clearUsers(stored)
-                    graph.profileRepository.saveRemaps(stored, Remaps())
-                }
+                // The emptied per-pad record also hides the model-wide one it would fall back to.
+                graph.profileRepository.clearUsers(key)
+                graph.profileRepository.saveRemaps(key, Remaps())
                 graph.forgetResolvedProfiles()
                 graph.settingsRepository.bumpConfigGeneration()
             }

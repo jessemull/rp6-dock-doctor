@@ -1,0 +1,117 @@
+package com.odininputmirror.ui.profile
+
+import android.view.InputDevice
+import android.view.KeyEvent
+import com.odininputmirror.domain.model.CaptureKind
+import com.odininputmirror.domain.model.CaptureRead
+import com.odininputmirror.domain.model.CaptureResult
+import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.FrameworkDevice
+import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.profile.LocalPadCapture
+import com.odininputmirror.domain.repository.InputDeviceRepository
+import com.odininputmirror.domain.repository.PressSource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowInputDevice
+
+@RunWith(RobolectricTestRunner::class)
+class UndockedInputTest {
+    private val pad = ShadowInputDevice.makeInputDeviceNamed("Pad")
+    private val other = ShadowInputDevice.makeInputDeviceNamed("Other")
+    private val capture = LocalPadCapture().apply { beginCapture(CaptureKind.PRESS, 1) }
+    private val input = AndroidPadInput(capture, PadMatch("Pad", 0, 0))
+
+    private fun key(
+        action: Int,
+        deviceId: Int = 1,
+        scanCode: Int = 0x130,
+        repeat: Int = 0,
+    ) = KeyEvent(0L, 0L, action, KeyEvent.KEYCODE_BUTTON_A, repeat, 0, deviceId, scanCode)
+
+    private fun offer(
+        event: KeyEvent,
+        device: InputDevice = pad,
+    ) = input.offerKey(event, device)
+
+    private val pressed get() = capture.readCaptures(0L).results.filterIsInstance<CaptureResult.Press>()
+
+    @Test
+    fun thePadBeingSetUpIsConsumedAndFedByScanCode() {
+        assertTrue(offer(key(KeyEvent.ACTION_DOWN)))
+        // A repeat and a key with no scan code (a hat's synthesized D-pad key) add nothing.
+        assertTrue(offer(key(KeyEvent.ACTION_DOWN, repeat = 1)))
+        assertTrue(offer(key(KeyEvent.ACTION_DOWN, scanCode = 0)))
+        assertTrue(offer(key(KeyEvent.ACTION_UP)))
+        assertEquals(listOf(true, false), pressed.map { it.down })
+        assertFalse(offer(key(KeyEvent.ACTION_DOWN), other))
+    }
+
+    @Test
+    fun releasesOfKeysHeldIntoNavigatingAreConsumedForEachDevice() {
+        offer(key(KeyEvent.ACTION_DOWN, deviceId = 1))
+        offer(key(KeyEvent.ACTION_DOWN, deviceId = 2))
+        input.navigating = true
+        assertTrue(offer(key(KeyEvent.ACTION_UP, deviceId = 1)))
+        assertTrue(offer(key(KeyEvent.ACTION_UP, deviceId = 2)))
+        assertFalse(offer(key(KeyEvent.ACTION_DOWN)))
+    }
+
+    @Test
+    fun undockedSetupRefusesAPadAndroidReadsItsOwnWay() {
+        val daemon = RecordingPresses()
+        val presses = SetupPressSource(daemon)
+        var listed: FrameworkDevice? = null
+        val devices =
+            object : InputDeviceRepository {
+                override fun getConnectedControllers() = emptyList<ControllerDevice>()
+
+                override fun frameworkDevice(path: String) = listed
+            }
+        val setup = UndockedSetup(presses, devices) { _, _, _ -> null }
+
+        assertFalse(setup.open(MappingKey("045e:02e0"), "/dev/input/event9", 1))
+        listed = FrameworkDevice("/dev/input/event9", "Pad", 1, 2, keyLayoutFile = "/system/usr/keylayout/Vendor.kl")
+        assertFalse(setup.open(MappingKey("045e:02e0"), "/dev/input/event9", 1))
+        assertNull(AndroidPadInput.active)
+    }
+
+    @Test
+    fun setupPressSourceReadsWhicheverSourceIsInUse() {
+        val daemon = RecordingPresses()
+        val local = RecordingPresses()
+        val presses = SetupPressSource(daemon)
+        presses.use(local)
+        presses.clearCaptures()
+        presses.useDaemon()
+        presses.clearCaptures()
+        assertEquals(1, local.clears)
+        assertEquals(1, daemon.clears)
+    }
+
+    private class RecordingPresses : PressSource {
+        var clears = 0
+
+        override fun beginCapture(
+            kind: CaptureKind,
+            player: Int,
+        ) = true
+
+        override fun endCapture(player: Int) = true
+
+        override fun beginMonitor(player: Int) = true
+
+        override fun endMonitor(player: Int) = true
+
+        override fun readCaptures(offset: Long) = CaptureRead(emptyList(), offset)
+
+        override fun clearCaptures() {
+            clears++
+        }
+    }
+}

@@ -12,7 +12,6 @@ import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.ForwardedTracker
-import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.faceScreenRole
 import com.odininputmirror.domain.repository.InputDeviceRepository
@@ -21,6 +20,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.yield
 
 data class TestUiState(
     val open: Boolean = false,
@@ -58,7 +57,7 @@ class ControllerTestController(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
-    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val nowMs: () -> Long = ::monotonicMs,
     private val meaningFor: (MappingKey, String, Int) -> ControllerMeaning? = { _, _, _ -> null },
 ) {
     private val _state = MutableStateFlow(TestUiState())
@@ -68,6 +67,12 @@ class ControllerTestController(
     // Volatile covers a reader that has not yet hopped to that dispatcher.
     @Volatile
     private var poller: Job? = null
+
+    // The slot read [open] started, so closing before it ends leaves nothing behind.
+    private var loader: Job? = null
+
+    @Volatile
+    private var restsAtZero = false
 
     @Volatile
     private var faceLink = FaceLink.NONE
@@ -79,70 +84,64 @@ class ControllerTestController(
     private var meaningSource: String? = null
 
     /**
-     * The setup screen's face names and remaps. A press lights the button that was pressed, named
-     * the way that screen names it. The tile says what the press does.
+     * The setup screen's face names. A press lights the button that was pressed, named the way that
+     * screen names it. The tile says what the press does.
      */
-    fun follow(
-        link: FaceLink,
-        @Suppress("UNUSED_PARAMETER") remaps: Remaps = Remaps(),
-    ) {
+    fun follow(link: FaceLink) {
         faceLink = link
     }
 
-    /**
-     * Load slots for [controllerName]. Monitor stays off unless [startMonitor] is true (setup screen);
-     * tests leave it false and call [resume] explicitly.
-     */
+    /** Load slots for [controllerName]. The monitor stays off until [resume]. */
     fun open(
         controllerName: String,
-        startMonitor: Boolean = false,
         player: Int = 1,
         /** Ask the daemon once whether it is forwarding, so the screen knows before anything lights. */
         probe: Boolean = false,
         key: MappingKey? = null,
         sourcePath: String? = null,
+        /** The values come from Android, which centres every axis on zero. */
+        axesRestAtZero: Boolean = false,
     ) {
         if (_state.value.open) return
         meaningKey = key
         meaningSource = sourcePath
+        restsAtZero = axesRestAtZero
         poller?.cancel()
         poller = null
-        scope.launch(ioDispatcher) {
-            val started = nowMs()
-            val traits = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
-            val traitsAt = nowMs()
-            if (traits == null) {
+        loader?.cancel()
+        loader =
+            scope.launch(ioDispatcher) {
+                val started = nowMs()
+                val traits = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
+                val traitsAt = nowMs()
+                if (traits == null) {
+                    withContext(mainDispatcher) {
+                        _state.value =
+                            TestUiState(
+                                open = true,
+                                controllerName = controllerName,
+                                player = player,
+                                blocker = MappingBlocker.BuiltInUnreadable,
+                            )
+                    }
+                    return@launch
+                }
+                val slots = mappingSlots(traits)
+                meaning = key?.let { sourcePath?.let { source -> meaningFor(it, source, player) } }
+                val forwarding = !probe || process.beginMonitor(player).also { if (it) process.endMonitor(player) }
+                AppLog.i(TAG, "Test for player $player: traits ${traitsAt - started}ms, probe ${nowMs() - traitsAt}ms")
+                // Published on the thread close() uses, so a cancelled load never reopens the screen.
                 withContext(mainDispatcher) {
                     _state.value =
                         TestUiState(
                             open = true,
                             controllerName = controllerName,
                             player = player,
-                            blocker = MappingBlocker.BuiltInUnreadable,
+                            slots = slots,
+                            blocker = if (forwarding) null else MappingBlocker.TestNeedsForwarding,
                         )
                 }
-                return@launch
             }
-            val slots = mappingSlots(traits)
-            meaning = key?.let { sourcePath?.let { source -> meaningFor(it, source, player) } }
-            val forwarding = !probe || process.beginMonitor(player).also { if (it) process.endMonitor(player) }
-            AppLog.i(TAG, "Test for player $player: traits ${traitsAt - started}ms, probe ${nowMs() - traitsAt}ms")
-            // State and the job are published together on the thread that pause() and close() use,
-            // so a pause cannot observe "open" and then miss the job that is about to start.
-            withContext(mainDispatcher) {
-                _state.value =
-                    TestUiState(
-                        open = true,
-                        controllerName = controllerName,
-                        player = player,
-                        slots = slots,
-                        blocker = if (forwarding) null else MappingBlocker.TestNeedsForwarding,
-                    )
-                if (startMonitor) {
-                    poller = scope.launch(ioDispatcher) { watch(slots, player) }
-                }
-            }
-        }
     }
 
     /**
@@ -154,12 +153,7 @@ class ControllerTestController(
             withContext(mainDispatcher) {
                 poller.also { poller = null }
             }
-        // Cancel, then yield until the watch loop has left. Joining on the same dispatcher the
-        // watch uses (a test dispatcher, or a caller already on it) never runs the cancellation.
-        job?.cancel()
-        while (job != null && job.isActive) {
-            yield()
-        }
+        job?.cancelAndJoin()
         val player = _state.value.player
         withContext(ioDispatcher) {
             process.endMonitor(player)
@@ -189,7 +183,7 @@ class ControllerTestController(
         player: Int = _state.value.player,
     ) {
         val tracker = ForwardedTracker(slots)
-        val held = RawHold()
+        val held = RawHold(restsAtZero)
         val exit = ExitChord(slots)
         process.clearCaptures()
         var offset = 0L
@@ -234,6 +228,8 @@ class ControllerTestController(
         meaning = null
         meaningKey = null
         meaningSource = null
+        loader?.cancel()
+        loader = null
         _state.value = TestUiState()
         val job = poller
         poller = null
@@ -280,12 +276,15 @@ private fun SlotIcon.onScreen(link: FaceLink): SlotIcon {
 }
 
 /** Controls held on the pad, as the role each press is before the user's remaps. */
-private class RawHold {
+private class RawHold(
+    private val restsAtZero: Boolean,
+) {
     var sawRaw = false
         private set
     private val keys = mutableMapOf<Int, RoleTarget>()
     private val axes = mutableMapOf<Int, RoleTarget>()
     private val rest = mutableMapOf<Int, Int>()
+    private val widest = mutableMapOf<Int, Int>()
 
     fun feed(
         raw: CaptureResult.Raw,
@@ -315,9 +314,15 @@ private class RawHold {
         link: FaceLink,
         meaning: ControllerMeaning?,
     ) {
-        val base = rest.getOrPut(raw.code) { if (raw.code in HAT_CODES || raw.code in TRIGGER_AXES) 0 else raw.value }
+        val oneWay = raw.code in HAT_CODES || isTrigger(raw.code, meaning)
+        // A stick's rest is not reported while docked, so the first value seen stands in for it.
+        val base = rest.getOrPut(raw.code) { if (restsAtZero || oneWay) 0 else raw.value }
         val delta = raw.value - base
-        if (raw.code !in HAT_CODES && raw.code !in TRIGGER_AXES && kotlin.math.abs(delta) < AXIS_MOVE) {
+        val reach = maxOf(widest[raw.code] ?: 0, kotlin.math.abs(raw.value), kotlin.math.abs(base))
+        widest[raw.code] = reach
+        // Jitter scales with the axis: a wide one moves by more than a narrow one's whole step at rest.
+        val move = if (reach > NARROW_REACH) WIDE_MOVE else AXIS_MOVE
+        if (raw.code !in HAT_CODES && !isTrigger(raw.code, meaning) && kotlin.math.abs(delta) < move) {
             axes.remove(raw.code)
             return
         }
@@ -329,9 +334,21 @@ private class RawHold {
         axes[raw.code] = source
     }
 
+    // Z and RZ are the triggers on a pad that reports its right stick as RX and RY.
+    private fun isTrigger(
+        code: Int,
+        meaning: ControllerMeaning?,
+    ): Boolean =
+        code in TRIGGER_AXES ||
+            (code in Z_AXES && meaning?.sourceAxes?.containsAll(RIGHT_STICK_AXES) == true)
+
     private companion object {
         const val EV_ABS = 0x03
         const val AXIS_MOVE = 8
+        const val NARROW_REACH = 1_023
+        const val WIDE_MOVE = 4_096
+        val Z_AXES = setOf(0x02, 0x05)
+        val RIGHT_STICK_AXES = setOf(0x03, 0x04)
         val HAT_CODES = 0x10..0x17
         val TRIGGER_AXES = setOf(0x09, 0x0a)
     }
@@ -350,7 +367,7 @@ private fun rawTarget(
             meaning?.roleTargetOfButton(code)
         } else {
             meaning?.roleTargetOfAxis(code, sign)
-        } ?: standardTarget(code, sign)
+        } ?: standardTarget(code, sign) ?: sign?.let { hidRightStick(code, it) }
     return played?.let(link::screenOf)
 }
 
@@ -366,45 +383,16 @@ private fun iconOf(
         }?.icon
 }
 
-private fun standardTarget(
+// A HID pad's right stick is Z and RZ, used only when nothing better says what they are.
+private fun hidRightStick(
     code: Int,
-    sign: Int?,
-): RoleTarget? {
-    if (sign == null) {
-        val role =
-            when (code) {
-                0x136 -> GamepadRole.LEFTSHOULDER
-                0x137 -> GamepadRole.RIGHTSHOULDER
-                0x138 -> GamepadRole.LEFTTRIGGER
-                0x139 -> GamepadRole.RIGHTTRIGGER
-                0x13a -> GamepadRole.BACK
-                0x13b -> GamepadRole.START
-                0x13d -> GamepadRole.LEFTSTICK
-                0x13e -> GamepadRole.RIGHTSTICK
-                0x220 -> GamepadRole.DPUP
-                0x221 -> GamepadRole.DPDOWN
-                0x222 -> GamepadRole.DPLEFT
-                0x223 -> GamepadRole.DPRIGHT
-                else -> return null
-            }
-        return RoleTarget(role)
+    sign: Int,
+): RoleTarget? =
+    when (code) {
+        0x02 -> RoleTarget(GamepadRole.RIGHTX, sign)
+        0x05 -> RoleTarget(GamepadRole.RIGHTY, sign)
+        else -> null
     }
-    val role =
-        when (code) {
-            0x00 -> GamepadRole.LEFTX
-            0x01 -> GamepadRole.LEFTY
-            0x02 -> GamepadRole.RIGHTX
-            0x03 -> GamepadRole.RIGHTX
-            0x04 -> GamepadRole.RIGHTY
-            0x05 -> GamepadRole.RIGHTY
-            0x09 -> GamepadRole.RIGHTTRIGGER
-            0x0a -> GamepadRole.LEFTTRIGGER
-            0x10 -> if (sign < 0) GamepadRole.DPLEFT else GamepadRole.DPRIGHT
-            0x11 -> if (sign < 0) GamepadRole.DPUP else GamepadRole.DPDOWN
-            else -> return null
-        }
-    return RoleTarget(role, if (role.isStick) sign else 0)
-}
 
 private const val EV_KEY = 0x01
 private val FACE_ICONS = setOf(SlotIcon.A, SlotIcon.B, SlotIcon.X, SlotIcon.Y)
