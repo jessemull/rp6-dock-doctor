@@ -129,7 +129,7 @@ Before unlinking anything the daemon confirms the node's identity via `EVIOCGID`
 the grabbed source (`own_rdev`). It also refuses the built-in target's device number. Event numbers
 get recycled across reconnects, so a path resolved a moment ago may point at a different device by
 the time the daemon acts on it. Immediately before a grab, the daemon confirms `EVIOCGID` against the
-vendor, product, and uniq the app named. What it hid is recorded to a state file, so a crash can be healed rather
+vendor, product, and uniq the app named (a uniq only for a node that reports one). What it hid is recorded to a state file, so a crash can be healed rather
 than leaving a controller invisible. The supervisor heals orphans on its next tick.
 
 ## Changing a setting without restarting

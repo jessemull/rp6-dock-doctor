@@ -58,8 +58,9 @@ permit) rejects its pack rather than being dropped from it.
 | `systemExtras[]` | Optional toggles: `id`, `label`, `description`, `dockActions[]`, `advanced` (`true` lists the toggle under Settings > Advanced instead of the Extras tab), and `requiresPresentProp` (a property from `permittedSetprops`; when it is unset on this firmware the toggle is hidden and never applied). On undock, previous values are restored when captured. `undockActions[]` supplies **restore sentinels** (fallback `setprop` / `settings put` values when the pre-dock read was empty, unset, or failed); undock restore writes captured baselines only and does **not** re-run `undockActions` as hooks. Keys listed only in `undockActions` still participate in baseline capture. |
 | `dockHooks[]` / `undockHooks[]` | Device-level hooks run on a real dock and undock. |
 
-A rejected device pack, or no pack naming this model, turns device hooks and system extras off (and is
-reported as above).
+A rejected device pack, or no pack naming this model, turns device hooks and system extras off. A
+rejection is reported as above; a model no pack names gets a "No dock extras for this model"
+notification instead. Values already applied are still restored.
 
 Auto-Close needs no pack: the user adds a non-system app with a launcher icon. System apps, the home screen, and this app are not offered.
 

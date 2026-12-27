@@ -37,7 +37,9 @@ advertised while the fifo command is a stub, and the app sends no rumble command
 | `--source-vendor XXXX`, `--source-product XXXX`, `--source-uniq VALUE` | Identity `SOURCE` must still have when it is opened: USB/Bluetooth ids in hex, and the kernel's unique string (compared without case, under 128 bytes). The daemon refuses to grab a node that differs. A node with no unique string, as the firmware's copy of a pad has none, is checked by its ids alone. |
 | `--extra-vendor XXXX`, `--extra-product XXXX`, `--extra-uniq VALUE` | The same for the latest `--extra-source`; that slot does not start if it differs. |
 
-The app sends a vendor only together with its product, and omits a blank uniq. A vendor or product
+The app sends a vendor only together with its product. It omits a blank uniq, and any uniq when
+`SOURCE`'s own `/proc/bus/input/devices` entry has none: a firmware twin reports no unique string,
+even when the pad behind it has one. A vendor or product
 that is not a 16-bit hex number, or a uniq that is too long, refuses the whole launch with exit
 status 2.
 
