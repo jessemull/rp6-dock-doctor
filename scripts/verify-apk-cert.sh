@@ -21,7 +21,9 @@ if [[ ! -f "$apk" ]]; then
 fi
 
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
-apksigner="$(command -v apksigner || find "$sdk/build-tools" -type f -name apksigner 2>/dev/null | sort | tail -n 1)"
+# `|| true` keeps a missing SDK or an unexpected output format from ending the script (set -e)
+# before the message below says what was wrong.
+apksigner="$(command -v apksigner || find "$sdk/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
 if [[ -z "$apksigner" ]]; then
   echo "apksigner not found on PATH or under $sdk/build-tools" >&2
   exit 1
@@ -33,7 +35,7 @@ printf '%s\n' "$certs"
 # One line per signer and scheme, e.g. "Signer #1 certificate SHA-256 digest: <hex>" or
 # "V2 Signer: certificate SHA-256 digest: <hex>". The digest is the text after the last colon;
 # the label itself contains hex letters, so it must not be included.
-digests="$(printf '%s\n' "$certs" | grep -F 'certificate SHA-256 digest:' | sed 's/.*://' | tr -d '[:space:]:' | tr 'A-F' 'a-f' | sort -u)"
+digests="$(printf '%s\n' "$certs" | grep -F 'certificate SHA-256 digest:' | sed 's/.*://' | tr -d '[:space:]:' | tr 'A-F' 'a-f' | sort -u || true)"
 want="$(printf '%s' "$expected" | tr -d '[:space:]:' | tr 'A-F' 'a-f')"
 
 if [[ -z "$digests" ]]; then
