@@ -397,7 +397,7 @@ int multi_pad_poll_sources(const struct multi_pad_state *state, struct pollfd *f
 
 int multi_pad_collect_hidden(const struct multi_pad_state *state, struct hidden_node *out, int max) {
     int total = 0;
-    for (int i = 0; i < state->configured_count && total < max; i++) {
+    for (int i = 0; i < state->configured_count && i < MAX_EXTRA_PAD_SLOTS && total < max; i++) {
         const struct extra_pad_slot *slot = &state->slots[i];
         for (int j = 0; j < slot->hide_count && total < max; j++) {
             if (slot->hidden[j].active) {
