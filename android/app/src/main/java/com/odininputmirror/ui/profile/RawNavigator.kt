@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /** What a control does on the setup screen, by the controller's own meaning. */
 enum class NavKey { UP, DOWN, LEFT, RIGHT, ACTIVATE, BACK, RESET }
@@ -87,7 +88,11 @@ class RawNavigator(
     val presses: SharedFlow<NavPress> = _presses
 
     private var job: Job? = null
+    private var stopped: Job? = null
     private var monitoredPlayer: Int? = null
+
+    // Keys sent down and not yet up, so stopping can release them.
+    private val held: MutableSet<NavKey> = ConcurrentHashMap.newKeySet()
 
     /** Navigate Player [player]'s screen from its raw stream, read by [meaning]. */
     fun start(
@@ -96,14 +101,25 @@ class RawNavigator(
         meaning: suspend () -> ControllerMeaning?,
     ) {
         if (job?.isActive == true) return
-        job = scope.launch(ioDispatcher) { watch(player, canMonitor, meaning) }
+        val previous = stopped
+        job =
+            scope.launch(ioDispatcher) {
+                // Its last act closes the gate, which must not land after this one opens it.
+                previous?.join()
+                watch(player, canMonitor, meaning)
+            }
     }
 
     /** Stop navigating from the raw stream; [endMonitor] once the screen is closing. */
     fun stop(endMonitor: Boolean) {
         job?.cancel()
+        stopped = job ?: stopped
         job = null
         gate.live = false
+        held.toList().forEach { key ->
+            held -= key
+            _presses.tryEmit(NavPress(key, down = false))
+        }
         val player = monitoredPlayer
         if (endMonitor && player != null) {
             monitoredPlayer = null
@@ -150,7 +166,11 @@ class RawNavigator(
         simulator
             .apply(PadEvent(raw.type, raw.code, raw.value))
             .flatMap { roles.changes(it) }
-            .forEach { change -> navKey(change.role)?.let { _presses.tryEmit(NavPress(it, change.down)) } }
+            .forEach { change ->
+                val key = navKey(change.role) ?: return@forEach
+                if (change.down) held += key else held -= key
+                _presses.tryEmit(NavPress(key, change.down))
+            }
     }
 
     private companion object {
@@ -188,7 +208,10 @@ class SetupNavigation(
     private val onUndocked: (Boolean) -> Unit = {},
     private val session: () -> NavSession?,
 ) {
+    private var navigable = false
+
     fun navigable(on: Boolean) {
+        navigable = on
         onUndocked(on)
         val current = session()
         if (!on || current == null) {
@@ -198,6 +221,16 @@ class SetupNavigation(
         navigator.start(current.player, canMonitor, current.meaning)
     }
 
+    /** Read the controller's meaning again, after a profile or remap reset changed it. */
+    fun refresh() {
+        if (!navigable) return
+        navigator.stop(endMonitor = false)
+        navigable(true)
+    }
+
     /** The screen is closing: stop, and drop the monitor this started. */
-    fun close() = navigator.stop(endMonitor = true)
+    fun close() {
+        navigable = false
+        navigator.stop(endMonitor = true)
+    }
 }

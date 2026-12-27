@@ -147,6 +147,51 @@ class RawNavigatorTest {
         assertFalse(gate.shouldDrop())
     }
 
+    @Test
+    fun stoppingReleasesADirectionStillHeld() =
+        runNavTest {
+            val process = FakeProcess()
+            val presses = mutableListOf<NavPress>()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            scope.launch { navigator.presses.collect { presses += it } }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+            process.push(CaptureResult.Raw(EV_ABS, 0x11, 1))
+            awaitUntil("the press never came through") { presses.isNotEmpty() }
+
+            navigator.stop(endMonitor = false)
+            scheduler.runCurrent()
+
+            assertEquals(listOf(NavPress(NavKey.DOWN, true), NavPress(NavKey.DOWN, false)), presses)
+        }
+
+    @Test
+    fun refreshingReadsTheMeaningAgainOnlyWhileNavigable() =
+        runNavTest {
+            val process = FakeProcess()
+            var reads = 0
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            val navigation =
+                SetupNavigation(navigator, canMonitor = { true }) {
+                    NavSession(1) {
+                        reads++
+                        meaning()
+                    }
+                }
+            navigation.navigable(true)
+            awaitUntil("the monitor never started") { gate.live }
+
+            navigation.refresh()
+            awaitUntil("the meaning was not read again") { reads == 2 && gate.live }
+
+            navigation.navigable(false)
+            navigation.refresh()
+            scheduler.advanceTimeBy(100)
+            scheduler.runCurrent()
+            assertEquals(2, reads)
+            assertFalse(gate.live)
+        }
+
     /** Cancel the loop before runTest drains the scheduler, or it never goes idle. */
     private fun runNavTest(block: suspend kotlinx.coroutines.test.TestScope.() -> Unit) =
         runTest(dispatcher) {

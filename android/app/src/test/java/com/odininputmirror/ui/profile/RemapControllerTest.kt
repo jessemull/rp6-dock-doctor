@@ -185,6 +185,41 @@ class RemapControllerTest {
         )
     }
 
+    @Test
+    fun closingBeforeTheNextPadIsReadKeepsItsRemaps() {
+        profiles.stored = Remaps.swapFaceButtons()
+        openAndAwait()
+        controller.close()
+        controller.open("Other pad", MappingKey("045e:02e0"))
+        controller.close()
+        scheduler.advanceUntilIdle()
+        assertEquals(0, settings.bumps)
+        assertEquals(Remaps.swapFaceButtons(), profiles.stored)
+    }
+
+    @Test
+    fun closingAnUnreadablePadAfterOneWithRemapsWritesNothing() {
+        profiles.stored = Remaps.swapFaceButtons()
+        var traits: TargetTraits? = odinFallbackTraits()
+        val devices =
+            object : InputDeviceRepository {
+                override fun getConnectedControllers(): List<ControllerDevice> = emptyList()
+
+                override fun targetTraits() = traits
+            }
+        val editor = RemapController(profiles, devices, settings, scope, ioDispatcher = dispatcher)
+        editor.open("Pad", key)
+        awaitUntil { editor.state.value.open }
+        editor.close()
+        traits = null
+        editor.open("Other pad", MappingKey("045e:02e0"))
+        awaitUntil { editor.state.value.blocker != null }
+        editor.close()
+        scheduler.advanceUntilIdle()
+        assertEquals(0, settings.bumps)
+        assertEquals(Remaps.swapFaceButtons(), profiles.stored)
+    }
+
     private fun awaitUntil(condition: () -> Boolean) {
         repeat(2_000) {
             scheduler.runCurrent()

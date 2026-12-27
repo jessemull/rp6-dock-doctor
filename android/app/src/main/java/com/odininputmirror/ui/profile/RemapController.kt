@@ -51,6 +51,9 @@ class RemapController(
     val state: StateFlow<RemapUiState> = _state.asStateFlow()
     private var key: MappingKey? = null
     private var openedWith = Remaps()
+
+    // Whether [key]'s remaps have been read. Until then the state's empty remaps must not be written.
+    private var loaded = false
     private var loader: Job? = null
 
     // The latest write. Each waits for the one before, so an older change never lands last.
@@ -63,6 +66,7 @@ class RemapController(
     ) {
         if (_state.value.open) return
         this.key = key
+        loaded = false
         loader?.cancel()
         loader =
             scope.launch {
@@ -82,6 +86,7 @@ class RemapController(
                 }
                 val slots = mappingSlots(traits)
                 openedWith = remaps
+                loaded = true
                 _state.value =
                     RemapUiState(
                         open = true,
@@ -145,6 +150,7 @@ class RemapController(
         loader?.cancel()
         loader = null
         key = null
+        loaded = false
         _state.value = RemapUiState()
     }
 
@@ -153,7 +159,7 @@ class RemapController(
      * still open and the live view shows the result straight away.
      */
     private fun persist() {
-        val profileKey = key ?: return
+        val profileKey = key?.takeIf { loaded } ?: return
         val remaps = _state.value.remaps
         if (remaps == openedWith) return
         openedWith = remaps

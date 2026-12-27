@@ -1,5 +1,6 @@
 package com.odininputmirror.ui.profile
 
+import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.model.CaptureKind
 import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.MappingKey
@@ -62,9 +63,12 @@ class UndockedSetup(
         node: String,
         player: Int,
     ): Boolean {
-        val listed = devices.frameworkDevice(node)?.takeIf { it.usesGenericLayout } ?: return false
+        val listed = devices.frameworkDevice(node) ?: return refused("$node is not listed by Android")
+        if (!listed.usesGenericLayout) return refused("$node is read through ${listed.keyLayoutFile}")
         val reads = PadMatch(listed.name, listed.vendorId, listed.productId, listed.descriptor)
-        val travels = AndroidPadInput.deviceFor(reads)?.let(AndroidPadInput::travelsOf) ?: return false
+        val travels =
+            AndroidPadInput.deviceFor(reads)?.let(AndroidPadInput::travelsOf)
+                ?: return refused("no input device matches $node")
         // Only this pad's real node. Matching every same-name pad would swallow the other controller.
         val realListed =
             devices
@@ -81,6 +85,11 @@ class UndockedSetup(
             AndroidPadInput(capture, reads, listOfNotNull(real)).also { it.navigating = navigating }
         presses.use(capture)
         return true
+    }
+
+    private fun refused(why: String): Boolean {
+        AppLog.i("UndockedSetup", "Undocked setup refused: $why")
+        return false
     }
 
     @Volatile
