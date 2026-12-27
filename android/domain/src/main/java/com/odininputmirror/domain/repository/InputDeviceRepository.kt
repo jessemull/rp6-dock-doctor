@@ -26,13 +26,6 @@ interface InputDeviceRepository {
     fun sourceTraits(key: MappingKey): TargetTraits? = null
 
     /**
-     * The capability bitmasks of the firmware's twin of the controller behind this mapping key — the
-     * node the mirror actually reads. Null when the pad has no twin (a handheld that does not
-     * republish pads, a phone, a pad the firmware left on its own node).
-     */
-    fun twinTraits(key: MappingKey): TargetTraits? = null
-
-    /**
      * Whether this handheld's firmware republishes a pad with the pad's own codes, untranslated. A
      * twin then needs the real pad's database entry like the real pad would; otherwise the firmware
      * has already put it in the built-in pad's layout.

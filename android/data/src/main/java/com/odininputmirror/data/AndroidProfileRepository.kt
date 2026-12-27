@@ -11,8 +11,8 @@ internal class AndroidProfileRepository(
 ) : ProfileRepository {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    // Every write is read-modify-write of one record, so concurrent writers (supervisor migrating,
-    // the wizard saving) are serialised here rather than trusted to take turns.
+    // Every write is read-modify-write of one record, so concurrent writers are serialised here
+    // rather than trusted to take turns.
     private val lock = Any()
 
     override fun users(key: MappingKey): List<UserProfile> = read(key).users
@@ -22,7 +22,7 @@ internal class AndroidProfileRepository(
         profile: UserProfile,
     ) = update(key) { it.withUser(profile) }
 
-    override fun clearUsers(key: MappingKey) = update(key) { it.copy(users = emptyList(), lost = 0) }
+    override fun clearUsers(key: MappingKey) = update(key) { it.copy(users = emptyList()) }
 
     override fun remaps(key: MappingKey): Remaps = read(key).remaps
 
@@ -30,18 +30,6 @@ internal class AndroidProfileRepository(
         key: MappingKey,
         remaps: Remaps,
     ) = update(key) { it.withRemaps(remaps) }
-
-    // A record exists once anything was written, and migration writes one even when nothing moved.
-    // A pad also counts as migrated when only the older model-wide record exists.
-    override fun isMigrated(key: MappingKey): Boolean =
-        prefs.contains(keyOf(key)) || (key.model() != key && prefs.contains(keyOf(key.model())))
-
-    override fun markMigrated(
-        key: MappingKey,
-        lost: Int,
-    ) = update(key) { it.copy(lost = lost) }
-
-    override fun migrationLost(key: MappingKey): Int = read(key).lost
 
     private fun read(key: MappingKey): ProfileRecord {
         prefs.getString(keyOf(key), null)?.let { return ProfileCodec.decode(it) }
@@ -57,7 +45,12 @@ internal class AndroidProfileRepository(
         change: (ProfileRecord) -> ProfileRecord,
     ) {
         synchronized(lock) {
-            prefs.edit().putString(keyOf(key), ProfileCodec.encode(change(read(key)))).commit()
+            val record = read(key)
+            if (!record.writable) {
+                AppLog.w("ProfileRepository", "Left a profile from a newer version as it is; the change was not saved")
+                return
+            }
+            prefs.edit().putString(keyOf(key), ProfileCodec.encode(change(record))).commit()
         }
     }
 

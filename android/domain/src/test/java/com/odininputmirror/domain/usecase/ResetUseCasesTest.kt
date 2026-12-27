@@ -42,10 +42,14 @@ class ResetUseCasesTest {
 
     @Test
     fun turnOffTurnsTheMasterOffUndoesChangesAndBumpsTheResetGeneration() {
+        var masterWhenStopping: Boolean? = null
         val restore =
             UndoSystemChanges(
                 serviceStatus = { PrivilegedServiceStatus.Available },
-                stopDaemon = { true },
+                stopDaemon = {
+                    masterWhenStopping = settings.state.masterEnabled
+                    true
+                },
                 healHiddenNodes = { true },
                 restoreExtras = { ExtrasOutcome.NothingSaved },
                 finishBluetooth = { BluetoothOutcome.NothingPending },
@@ -54,6 +58,7 @@ class ResetUseCasesTest {
         val report = TurnOffUseCase(lock, settings, restore).invoke()
 
         assertTrue(report.ok)
+        assertEquals(false, masterWhenStopping)
         assertFalse(settings.state.masterEnabled)
         assertEquals(1L, lock.resetGeneration)
     }

@@ -86,8 +86,6 @@ data class MirrorUiState(
     // Assigned connected pads the mapping screen can switch to from its title.
     val setupPads: List<SetupPadChoice> = emptyList(),
     val setupFaceLink: FaceLink = FaceLink.NONE,
-    // Old-editor bindings the upgrade could not carry over; cleared once the user maps or remaps.
-    val migrationLost: Int = 0,
     // The service is published but never answers (Odin 2 Mini). Distinct from absent, because
     // telling that owner their device "doesn't have it" would be flatly wrong.
     // Why [unsupported] is true.
@@ -346,13 +344,9 @@ class MirrorViewModel(
         val (localDevice, externalDevice) = displayedControllers(status, available, placeholders)
         layouts.onControllers(available, status.manualInternalGuid, status.manualInternalId)
         val mappingKey = externalDevice?.mappingKey
-        val (hasCustomizations, profileSource, migrationLost) =
+        val (hasCustomizations, profileSource) =
             withContext(io) {
-                Triple(
-                    mappingKey?.let(::hasCustomizationsFor) ?: false,
-                    mappingKey?.let(graph::profileSource),
-                    mappingKey?.let(graph.profileRepository::migrationLost) ?: 0,
-                )
+                (mappingKey?.let(::hasCustomizationsFor) ?: false) to mappingKey?.let(graph::profileSource)
             }
 
         _state.update {
@@ -381,7 +375,6 @@ class MirrorViewModel(
                 // otherwise wear them out of the box.
                 hasCustomizations = hasCustomizations,
                 profileSource = profileSource,
-                migrationLost = migrationLost,
                 daemonIncompatible = status.supervisor?.daemonIncompatible == true,
                 playersTwoToFourOnly = status.running && status.source.isNullOrEmpty(),
                 // Before the supervisor's first publish there is no pad mode; keep the last one.
@@ -454,15 +447,8 @@ class MirrorViewModel(
         }
         viewModelScope.launch {
             val key = _state.value.externalDevice?.mappingKey ?: return@launch
-            val (custom, source, lost) =
-                withContext(io) {
-                    Triple(
-                        hasCustomizationsFor(key),
-                        graph.profileSource(key),
-                        graph.profileRepository.migrationLost(key),
-                    )
-                }
-            _state.update { it.copy(hasCustomizations = custom, profileSource = source, migrationLost = lost) }
+            val (custom, source) = withContext(io) { hasCustomizationsFor(key) to graph.profileSource(key) }
+            _state.update { it.copy(hasCustomizations = custom, profileSource = source) }
         }
     }
 

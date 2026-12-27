@@ -9,15 +9,4 @@ enum class PadMode {
     Handheld,
     TvPad,
     Pending,
-    ;
-
-    companion object {
-        fun fromStorage(value: String?): PadMode? =
-            when (value) {
-                Handheld.name -> Handheld
-                TvPad.name -> TvPad
-                Pending.name -> Pending
-                else -> null
-            }
-    }
 }

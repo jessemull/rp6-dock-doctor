@@ -104,10 +104,6 @@ internal const val KEY_AUTO_CLOSE_APP_NAMES = "auto_close_app_names"
 internal const val KEY_SYSTEM_EXTRAS_ENABLED = "system_extras_enabled"
 internal const val KEY_ENABLED_SYSTEM_EXTRA_IDS = "enabled_system_extra_ids"
 
-// Namespace for per-controller mappings, keyed by the REAL device's vendor:product. Namespaced
-// because these share a preferences file with the mirror's own settings.
-internal const val KEY_MAPPING_PREFIX = "mapping_"
-
 /** Per-controller profile records (see ProfileCodec); `mapping_` entries are only read to migrate. */
 internal const val KEY_PROFILE_PREFIX = "profile_v1_"
 

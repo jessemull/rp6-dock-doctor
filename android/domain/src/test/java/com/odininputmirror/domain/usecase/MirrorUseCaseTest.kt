@@ -543,7 +543,7 @@ class MirrorUseCaseTest {
     }
 
     @Test
-    fun autoMirrorIgnoresAManualExternalPickThatIsTheInternalController() {
+    fun autoMirrorWaitsWhenTheManualExternalPickIsTheInternalController() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 dockActive = true,
@@ -1184,6 +1184,7 @@ class MirrorUseCaseTest {
                 dockActive = true,
                 devices = listOf(localController(), externalController(hideNodePath = "/dev/input/event12")),
                 settings = restartableSettings(),
+                runtime = runningRuntime(),
                 mirrorRunning = true,
             )
 
@@ -1377,41 +1378,24 @@ private class FakeMirrorProcessRepository(
 
     override fun healOrphanedHideNodes() = Unit
 
-    val liveSettingsPushes = mutableListOf<MirrorSettings>()
-    var reloadDelivered = true
-    var reportedGeneration: Long? = null
-
     override fun applyLiveSettings(
         settings: MirrorSettings,
         mapping: ControllerMapping,
         extraMappings: Map<Int, ControllerMapping>,
-    ): Boolean {
-        liveSettingsPushes += settings
-        return reloadDelivered
-    }
+    ): Boolean = true
 
-    override fun appliedConfigGeneration(): Long? = reportedGeneration
-
-    val captureCommands = mutableListOf<String>()
+    override fun appliedConfigGeneration(): Long? = null
 
     override fun beginCapture(
         kind: CaptureKind,
         player: Int,
-    ): Boolean {
-        captureCommands += "begin:$kind"
-        return true
-    }
+    ): Boolean = true
 
-    override fun endCapture(player: Int): Boolean {
-        captureCommands += "end"
-        return true
-    }
+    override fun endCapture(player: Int): Boolean = true
 
     override fun readCaptures(offset: Long): CaptureRead = CaptureRead(offset = offset)
 
-    override fun clearCaptures() {
-        captureCommands += "clear"
-    }
+    override fun clearCaptures() = Unit
 }
 
 internal class FakeMirrorSettingsRepository(
@@ -1463,59 +1447,7 @@ internal class FakeMirrorSettingsRepository(
         ids: List<String>,
         names: List<String>?,
     ) {
-        val slots =
-            com.odininputmirror.domain.model.ControllerSlots
-                .normalize(ids)
-        val slotNames =
-            if (names != null) {
-                com.odininputmirror.domain.model.ControllerSlots.normalize(names).mapIndexed { index, label ->
-                    if (slots[index].isBlank()) "" else label
-                }
-            } else {
-                com.odininputmirror.domain.model.ControllerSlots.alignNames(
-                    state.controllerSlotIds,
-                    state.controllerSlotNames,
-                    slots,
-                )
-            }
-        val playerOne =
-            com.odininputmirror.domain.model.ControllerSlots
-                .playerOneId(slots)
-        state =
-            state.copy(
-                controllerSlotIds = slots,
-                controllerSlotNames = slotNames,
-                favoriteExternalId = playerOne,
-                favoriteExternalName = slotNames.getOrNull(0)?.takeIf { playerOne != null && it.isNotBlank() },
-                padPriorityIds =
-                    com.odininputmirror.domain.model.ControllerSlots
-                        .extraIds(slots)
-                        .filter { it.isNotBlank() },
-                manualExternalGuid =
-                    if (com.odininputmirror.domain.model.ControllerSlots
-                            .isConfigured(slots)
-                    ) {
-                        null
-                    } else {
-                        state.manualExternalGuid
-                    },
-                manualExternalName =
-                    if (com.odininputmirror.domain.model.ControllerSlots
-                            .isConfigured(slots)
-                    ) {
-                        null
-                    } else {
-                        state.manualExternalName
-                    },
-                manualExternalId =
-                    if (com.odininputmirror.domain.model.ControllerSlots
-                            .isConfigured(slots)
-                    ) {
-                        null
-                    } else {
-                        state.manualExternalId
-                    },
-            )
+        state = state.copy(controllerSlotIds = ids, controllerSlotNames = names ?: state.controllerSlotNames)
     }
 
     override fun setMasterEnabled(enabled: Boolean) {

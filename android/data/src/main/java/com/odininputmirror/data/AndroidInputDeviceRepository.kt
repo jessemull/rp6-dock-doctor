@@ -83,8 +83,6 @@ internal class AndroidInputDeviceRepository(
         return TargetTraits(keys = entry.keyBits, axes = entry.absBits)
     }
 
-    override fun twinTraits(key: MappingKey): TargetTraits? = twinTraits(key, readProcEntries())
-
     override fun twinPassesCodesThrough(): Boolean = handheldSnapshot(readProcEntries()).twinPassesCodesThrough
 
     // The real pad's own /proc entry, which keeps its bus, version and name while its node is hidden.
@@ -117,6 +115,21 @@ internal class AndroidInputDeviceRepository(
         val pad = key.value.substringAfter('/', missingDelimiterValue = "")
         if (pad.isBlank()) return reals.firstOrNull()
         return reals.firstOrNull { sameStableId(resolveStableId(it, entries), pad) }
+            ?: numberedEntry(pad, reals)
+    }
+
+    // The second and later pads sharing one id are named `<model>/name/<name>/<n>` (see
+    // [disambiguateStableIds]): the pad carrying the serial, else the oldest, keeps the id, and the
+    // rest count from 2 in input order.
+    private fun numberedEntry(
+        pad: String,
+        reals: List<ProcInputEntry>,
+    ): ProcInputEntry? {
+        val match = NUMBERED_PAD.find(pad) ?: return null
+        val (name, ordinal) = match.destructured
+        val named = reals.filter { it.name.equals(name, ignoreCase = true) }.sortedBy { it.inputNumber }
+        val keeper = named.firstOrNull { it.uniq.isNotBlank() } ?: named.firstOrNull()
+        return named.filter { it !== keeper }.getOrNull(ordinal.toInt() - 2)
     }
 
     override fun frameworkDevice(path: String): FrameworkDevice? =
@@ -138,27 +151,6 @@ internal class AndroidInputDeviceRepository(
     override fun forgetLayouts() {
         builtIn = null
         nodeLayouts.clear()
-    }
-
-    // The twin is a firmware-vendor node under the real pad's name, and not the built-in pad. With
-    // two pads of one name, the pairing by creation order says which twin is this pad's.
-    internal fun twinTraits(
-        key: MappingKey,
-        entries: List<ProcInputEntry>,
-    ): TargetTraits? {
-        val handheld = handheldSnapshot(entries)
-        val real = realEntryFor(key, entries) ?: return null
-        val twin =
-            entries.firstOrNull { entry ->
-                handheld.isFirmwareVendor(entry.vendorId) &&
-                    handheld.builtInProfile(entry.vendorId, entry.productId)?.builtInIdIsReserved != true &&
-                    entry.name.equals(real.name, ignoreCase = true) &&
-                    pairedRealEntry(entry, entries)?.path == real.path
-            } ?: return null
-        if (twin.keyBits.isEmpty() && twin.absBits.isEmpty()) {
-            return null
-        }
-        return TargetTraits(keys = twin.keyBits, axes = twin.absBits)
     }
 
     private fun readProcEntries(): List<ProcInputEntry> {
@@ -739,3 +731,5 @@ internal fun guidOf(
 ): String = String.format(Locale.ROOT, "%016x%016x", productId, vendorId)
 
 private fun Int.hasSource(source: Int): Boolean = (this and source) == source
+
+private val NUMBERED_PAD = Regex("/name/(.+)/(\\d{1,3})$")

@@ -21,21 +21,21 @@ object ControllerSlots {
     }
 
     /** True when the user has assigned at least one pad (setup / Controllers in use). */
-    fun isConfigured(ids: List<String>): Boolean =
-        normalize(ids).any { it.isNotBlank() }
+    fun isConfigured(ids: List<String>): Boolean = normalize(ids).any { it.isNotBlank() }
 
-    fun playerOneId(ids: List<String>): String? =
-        normalize(ids)[0].takeIf { it.isNotBlank() }
+    fun playerOneId(ids: List<String>): String? = normalize(ids)[0].takeIf { it.isNotBlank() }
 
     /** Stable ids for Dock Pad 2–4 (index 0 = player 2). */
-    fun extraIds(ids: List<String>): List<String> =
-        normalize(ids).drop(1)
+    fun extraIds(ids: List<String>): List<String> = normalize(ids).drop(1)
 
     /**
      * One-time migration from Favorite (P1) + pad-priority (P2–P4).
      * Does not invent slots when both sources are empty.
      */
-    fun migrateFromLegacy(favoriteId: String?, padPriorityIds: List<String>): List<String> {
+    fun migrateFromLegacy(
+        favoriteId: String?,
+        padPriorityIds: List<String>,
+    ): List<String> {
         val slots = empty().toMutableList()
         if (!favoriteId.isNullOrBlank()) {
             slots[0] = favoriteId.trim()
@@ -44,8 +44,8 @@ object ControllerSlots {
         for (id in padPriorityIds) {
             if (i >= COUNT) break
             val trimmed = id.trim()
-            if (trimmed.isBlank() || trimmed == slots[0]) continue
-            if (slots.take(i).any { it == trimmed }) continue
+            if (trimmed.isBlank()) continue
+            if (slots.take(i).any { sameStableId(it, trimmed) }) continue
             slots[i] = trimmed
             i++
         }
@@ -53,7 +53,11 @@ object ControllerSlots {
     }
 
     /** Swap slot contents by index (−1 up / +1 down). Null if out of bounds. */
-    fun move(ids: List<String>, index: Int, delta: Int): List<String>? {
+    fun move(
+        ids: List<String>,
+        index: Int,
+        delta: Int,
+    ): List<String>? {
         val slots = normalize(ids).toMutableList()
         val target = index + delta
         if (index !in slots.indices || target !in slots.indices) return null
@@ -63,7 +67,11 @@ object ControllerSlots {
         return slots
     }
 
-    fun setSlot(ids: List<String>, index: Int, stableId: String?): List<String>? {
+    fun setSlot(
+        ids: List<String>,
+        index: Int,
+        stableId: String?,
+    ): List<String>? {
         if (index !in 0 until COUNT) return null
         val slots = normalize(ids).toMutableList()
         val value = stableId?.trim().orEmpty()

@@ -322,12 +322,6 @@ private fun ControllerSetupOverlay(
         pads = state.setupPads,
         setupPlayer = state.setupPlayer,
         onSelectPad = viewModel::openControllerSetup,
-        warning =
-            if (state.setupPlayer == 1 && state.migrationLost > 0) {
-                stringResource(R.string.mirror_part_of_your_old_mapping_was_lost)
-            } else {
-                null
-            },
         actions =
             remember(viewModel) {
                 ControllerSetupActions(

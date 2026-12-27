@@ -102,7 +102,6 @@ class ControllerSetupScreenTest {
                     testState,
                     wizard,
                     remap,
-                    null,
                     actions,
                     undocked = undocked,
                     pads = pads,

@@ -682,15 +682,6 @@ class MappingWizardControllerTest {
         ) {
             remapsSaved = remaps
         }
-
-        override fun isMigrated(key: MappingKey) = true
-
-        override fun markMigrated(
-            key: MappingKey,
-            lost: Int,
-        ) = Unit
-
-        override fun migrationLost(key: MappingKey) = 0
     }
 
     private class FakeRuntime : MirrorRuntimeRepository {

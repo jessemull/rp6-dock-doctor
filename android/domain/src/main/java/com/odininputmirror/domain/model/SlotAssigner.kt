@@ -24,8 +24,6 @@ object SlotAssigner {
         playerOne: ControllerDevice,
         controllerSlotIds: List<String> = emptyList(),
         previousExtras: List<ExtraPadSlot> = emptyList(),
-        /** Legacy soft-priority reorder when slots are empty. Prefer [controllerSlotIds]. */
-        padPriorityIds: List<String> = emptyList(),
     ): Assignment {
         val others = eligibleExtras(devices, local, playerOne)
 
@@ -36,8 +34,8 @@ object SlotAssigner {
             )
         }
 
-        // Pre-setup / empty slots: soft discovery (optional legacy padPriorityIds reorder).
-        return softAssign(others, padPriorityIds, previousExtras, playerOne)
+        // Pre-setup / empty slots: soft discovery.
+        return softAssign(others, previousExtras, playerOne)
     }
 
     /**
@@ -64,55 +62,27 @@ object SlotAssigner {
 
     private fun softAssign(
         others: List<ControllerDevice>,
-        padPriorityIds: List<String>,
         previousExtras: List<ExtraPadSlot>,
         playerOne: ControllerDevice,
     ): Assignment {
-        val ordered = orderByPriority(padPriorityIds, others)
+        val ordered = others.sortedBy { it.controllerNumber }
         val previousByStableId =
             previousExtras
                 .mapNotNull { slot -> slot.sourceStableId?.let { it to slot } }
                 .toMap()
-        val held =
-            ordered.mapNotNull { device ->
-                val stableId = device.stableId ?: return@mapNotNull null
-                val prior = previousByStableId[stableId] ?: return@mapNotNull null
-                if (prior.slot !in 2..4) return@mapNotNull null
-                device to prior.slot
-            }
-        val (ranked, pinned) =
-            held.partition { (device, _) ->
-                padPriorityIds.any { id -> device.isFavorite(id) }
-            }
         val usedSlots = mutableSetOf<Int>()
         val assigned = mutableListOf<ExtraPadSlot>()
 
-        for ((device, slot) in pinned) {
-            if (slot in usedSlots) continue
+        for (device in ordered) {
+            val slot = previousByStableId[device.stableId]?.slot ?: continue
+            if (slot !in 2..4 || !usedSlots.add(slot)) continue
             assigned.add(device.toExtraPadSlot(slot))
-            usedSlots.add(slot)
-        }
-
-        val rankSlots =
-            ranked
-                .map { it.second }
-                .distinct()
-                .filter { it !in usedSlots }
-                .sorted()
-        val rankDevices =
-            ordered.filter { device ->
-                ranked.any { (heldDevice, _) -> heldDevice.stableId == device.stableId }
-            }
-        for ((device, slot) in rankDevices.zip(rankSlots)) {
-            assigned.add(device.toExtraPadSlot(slot))
-            usedSlots.add(slot)
         }
 
         val remaining =
             ordered
-                .filter { device ->
-                    assigned.none { it.sourceStableId != null && it.sourceStableId == device.stableId }
-                }.toMutableList()
+                .filter { device -> assigned.none { it.sourceStableId == device.stableId } }
+                .toMutableList()
         for (slot in 2..4) {
             if (slot in usedSlots) continue
             val device = remaining.removeFirstOrNull() ?: break
@@ -167,23 +137,4 @@ object SlotAssigner {
             sourceStableId = stableId,
             hideNodes = listOfNotNull(hideNodePath),
         )
-
-    private fun orderByPriority(
-        padPriorityIds: List<String>,
-        devices: List<ControllerDevice>,
-    ): List<ControllerDevice> {
-        if (padPriorityIds.isEmpty()) {
-            return devices.sortedBy { it.controllerNumber }
-        }
-        val remaining = devices.toMutableList()
-        val ordered = mutableListOf<ControllerDevice>()
-        for (id in padPriorityIds) {
-            val index = remaining.indexOfFirst { it.isFavorite(id) }
-            if (index >= 0) {
-                ordered.add(remaining.removeAt(index))
-            }
-        }
-        ordered.addAll(remaining.sortedBy { it.controllerNumber })
-        return ordered
-    }
 }

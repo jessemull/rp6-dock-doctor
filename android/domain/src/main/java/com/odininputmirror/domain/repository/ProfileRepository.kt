@@ -12,21 +12,18 @@ interface ProfileRepository {
     fun users(key: MappingKey): List<UserProfile>
 
     /** Save [profile], replacing any profile of this controller for the same layout. */
-    fun saveUser(key: MappingKey, profile: UserProfile)
+    fun saveUser(
+        key: MappingKey,
+        profile: UserProfile,
+    )
 
     /** Forget every user profile of this controller; the database or the firmware takes over. */
     fun clearUsers(key: MappingKey)
 
     fun remaps(key: MappingKey): Remaps
 
-    fun saveRemaps(key: MappingKey, remaps: Remaps)
-
-    /** True once this controller's old-editor mapping, if any, has been carried over. */
-    fun isMigrated(key: MappingKey): Boolean
-
-    /** Record that migration ran, and how many old bindings it could not carry over. */
-    fun markMigrated(key: MappingKey, lost: Int)
-
-    /** Old bindings migration could not carry over; zero again once the user maps or remaps. */
-    fun migrationLost(key: MappingKey): Int
+    fun saveRemaps(
+        key: MappingKey,
+        remaps: Remaps,
+    )
 }

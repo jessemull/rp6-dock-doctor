@@ -317,17 +317,3 @@ private const val DPAD = "D-pad"
 private const val LEFT_STICK = "Left stick"
 private const val RIGHT_STICK = "Right stick"
 private const val OTHER = "Other"
-
-/**
- * How a bound control reads in the list.
- *
- * Named by its raw code, because that is all we honestly know: the source is whatever the external
- * pad chose to report, and dressing 0x130 up as "A" would be a guess of exactly the kind the user
- * came here to correct.
- */
-fun describeSource(source: ControlRef): String =
-    when (source.kind) {
-        ControlKind.BUTTON -> "Button ${source.code}"
-        ControlKind.AXIS -> if (source.direction < 0) "Axis ${source.code} (inverted)" else "Axis ${source.code}"
-        ControlKind.HALF_AXIS -> "${if (source.direction < 0) "−" else "+"}Axis ${source.code}"
-    }

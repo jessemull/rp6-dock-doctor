@@ -77,6 +77,7 @@ interface MirrorSettingsRepository {
     /**
      * Drop every saved setting and mapping so the next read returns
      * [com.odininputmirror.domain.model.MirrorSettings] defaults, stamped with this version's schema.
+     * The master switch alone is written off in the same step, so no tick reads it on in between.
      */
     fun resetToDefaults()
 }

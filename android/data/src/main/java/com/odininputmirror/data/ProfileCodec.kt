@@ -11,14 +11,13 @@ import com.odininputmirror.domain.profile.UserProfile
 internal data class ProfileRecord(
     val users: List<UserProfile> = emptyList(),
     val remaps: Remaps = Remaps(),
-    /** Old bindings migration could not carry over; any new work by the user clears it. */
-    val lost: Int = 0,
+    /** False for a record a newer version wrote, which is kept as it is. */
+    val writable: Boolean = true,
 ) {
     /** This record with [profile] in place of any profile for the same layout. */
-    fun withUser(profile: UserProfile) =
-        copy(users = users.filter { it.fingerprint != profile.fingerprint } + profile, lost = 0)
+    fun withUser(profile: UserProfile) = copy(users = users.filter { it.fingerprint != profile.fingerprint } + profile)
 
-    fun withRemaps(remaps: Remaps) = copy(remaps = remaps, lost = 0)
+    fun withRemaps(remaps: Remaps) = copy(remaps = remaps)
 }
 
 /**
@@ -29,14 +28,15 @@ internal data class ProfileRecord(
  * user	a:b1,b:b0	130,131	0,1,10,11
  * remap	a	b	0
  * half	lefty	-1	a	0
- * lost	2
  * ```
  *
  * Capability codes in hex. Anything unreadable decodes to an empty record rather than failing: a
- * corrupt entry costs the user their customisation, never the mirror.
+ * corrupt entry costs the user their customisation, never the mirror. A record with another
+ * version's header also reads as empty, and is marked so it is not written over.
  */
 internal object ProfileCodec {
     private const val HEADER = "v1"
+    private val NEWER_HEADER = Regex("v([2-9]|[1-9][0-9]+)")
 
     fun encode(record: ProfileRecord): String =
         buildList {
@@ -50,16 +50,15 @@ internal object ProfileCodec {
             record.remaps.halves.forEach { (from, to) ->
                 add(line("half", from.role.sdlName, "${from.direction}", to.role.sdlName, "${to.direction}"))
             }
-            if (record.lost > 0) add("lost\t${record.lost}")
         }.joinToString("\n")
 
     fun decode(text: String?): ProfileRecord {
         val lines = text?.lines() ?: return ProfileRecord()
-        if (lines.firstOrNull() != HEADER) return ProfileRecord()
+        val header = lines.firstOrNull()
+        if (header != HEADER) return ProfileRecord(writable = !NEWER_HEADER.matches(header.orEmpty()))
         val users = mutableListOf<UserProfile>()
         val remaps = mutableMapOf<GamepadRole, RoleTarget>()
         val halves = mutableMapOf<RoleTarget, RoleTarget>()
-        var lost = 0
         for (line in lines.drop(1)) {
             val parts = line.split('\t')
             when (parts.firstOrNull()) {
@@ -77,10 +76,9 @@ internal object ProfileCodec {
                         remaps[from] = RoleTarget(to, direction)
                     }
                 "half" -> half(parts)?.let { (from, to) -> halves[from] = to }
-                "lost" -> if (parts.size == 2) lost = parts[1].toIntOrNull()?.coerceAtLeast(0) ?: 0
             }
         }
-        return ProfileRecord(users, Remaps(remaps, halves), lost)
+        return ProfileRecord(users, Remaps(remaps, halves))
     }
 
     // One direction of a stick and what it acts as; null for anything unreadable.

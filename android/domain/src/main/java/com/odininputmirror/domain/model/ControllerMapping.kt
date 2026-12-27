@@ -65,9 +65,6 @@ data class ControllerMapping(
     val bindings: List<Binding> = emptyList(),
 ) {
     val isEmpty: Boolean get() = bindings.isEmpty()
-
-    /** True when some binding already reads this exact control, so a second one would fight it. */
-    fun claims(source: ControlRef): Boolean = bindings.any { it.source == source }
 }
 
 /**
