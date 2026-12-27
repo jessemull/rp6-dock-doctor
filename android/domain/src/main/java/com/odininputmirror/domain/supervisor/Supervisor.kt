@@ -174,7 +174,10 @@ class Supervisor(
         // A list read before a Reset is not remembered after it.
         env.observed(docked, allDevices, enumerated && !resetSinceTickStarted())
 
-        when (val edge = dockSession.observe(docked, settings.masterEnabled)) {
+        // Settings read before a Reset or Turn Off must not apply extras again after it restored them;
+        // the next tick reads them afresh. One that lands while a hook runs is undone by that tick.
+        val edge = if (resetSinceTickStarted()) null else dockSession.observe(docked, settings.masterEnabled)
+        when (edge) {
             is DockSessionTracker.Edge.Started -> env.onDockSessionStarted(edge.reason, settings)
             is DockSessionTracker.Edge.Ended -> {
                 sessionChoice = null
@@ -263,14 +266,7 @@ class Supervisor(
                 }
                 is AutoMirrorDecision.AddExtraPads -> {
                     // The joining pad's table goes into the config first, so its Dock Pad starts mapped.
-                    val tablesSent =
-                        runCatching { pushConfig(settings, devices, runtime.source, decision.all) }.getOrDefault(false)
-                    if (!tablesSent || !env.addExtraPads(decision.joined, decision.all)) {
-                        stopMirror("could not add a joining pad")
-                        stoppedForLiveSettings = true
-                    } else {
-                        extraPadWatch.onRequested(decision.joined)
-                    }
+                    stoppedForLiveSettings = !addJoinedPads(decision, settings, devices, runtime)
                     setState(if (stoppedForLiveSettings) SupervisorState.Restarting else forwardingState())
                     timing.intervalMs
                 }
@@ -289,21 +285,60 @@ class Supervisor(
         return sleepMs
     }
 
-    /** Hands the running daemon its options and tables; false when they could not be delivered. */
+    /** False when the daemon could not be told and was stopped, for a fresh start with every pad. */
+    private fun addJoinedPads(
+        decision: AutoMirrorDecision.AddExtraPads,
+        settings: MirrorSettings,
+        devices: List<ControllerDevice>,
+        runtime: MirrorRuntimeState,
+    ): Boolean {
+        val tablesSent =
+            runCatching { pushConfig(settings, devices, runtime.source, decision.all) }.getOrDefault(false)
+        // Null after a reset: nothing to add to, and nothing to record as started.
+        val added =
+            when (tablesSent) {
+                true -> unlessReset { env.addExtraPads(decision.joined, decision.all) }
+                false -> false
+                null -> null
+            }
+        if (added == true) extraPadWatch.onRequested(decision.joined)
+        if (added == false) stopMirror("could not add a joining pad")
+        return added != false
+    }
+
+    /**
+     * Hands the running daemon its options and tables; false when they could not be delivered, null
+     * when nothing was sent because of a reset since the tick started.
+     */
     private fun pushConfig(
         settings: MirrorSettings,
         devices: List<ControllerDevice>,
         source: String?,
         extras: List<ExtraPadSlot>,
-    ): Boolean =
-        env.applyLiveSettings(
-            settings,
-            env.mappingFor(devices, source?.ifEmpty { null }),
-            env.extraMappingsFor(devices, extras),
-        )
+    ): Boolean? {
+        // The tables are slow privileged reads, so they are built before the lock is taken.
+        val mapping = env.mappingFor(devices, source?.ifEmpty { null })
+        val extraMappings = env.extraMappingsFor(devices, extras)
+        return unlessReset { env.applyLiveSettings(settings, mapping, extraMappings) }
+    }
+
+    /** Runs [block] under the daemon lock, or not at all (null) after a reset since the tick started. */
+    private fun <T> unlessReset(block: () -> T): T? =
+        env.withDaemonLock { if (resetSinceTickStarted()) null else block() }
 
     /** True when the daemon was stopped so the next tick starts a fresh one with the new options. */
     private fun applyLiveSettings(
+        settings: MirrorSettings,
+        devices: List<ControllerDevice>,
+        runtime: MirrorRuntimeState,
+    ): Boolean =
+        if (resetSinceTickStarted()) {
+            false
+        } else {
+            actOnLiveSettings(settings, devices, runtime)
+        }
+
+    private fun actOnLiveSettings(
         settings: MirrorSettings,
         devices: List<ControllerDevice>,
         runtime: MirrorRuntimeState,
@@ -315,12 +350,12 @@ class Supervisor(
                     runCatching { pushConfig(settings, devices, runtime.source, runtime.startedExtraPads) }
                         .onFailure { deliveryError = it }
                         .getOrDefault(false)
-                if (!delivered) {
+                if (delivered == false) {
                     // Alive but deaf on its control channel: a restart carries the new options.
                     env.warn("Could not deliver settings to the daemon; restarting it", deliveryError)
                     stopMirror("live settings undelivered")
                 }
-                !delivered
+                delivered == false
             }
             LiveSettingsWatch.Action.Restart -> {
                 // Delivered but never adopted. A fresh daemon also gets the options as flags.

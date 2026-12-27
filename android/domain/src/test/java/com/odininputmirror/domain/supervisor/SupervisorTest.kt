@@ -303,6 +303,75 @@ class SupervisorTest {
     }
 
     @Test
+    fun `a Turn Off during the tick keeps its session hooks from running`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.dockWithPad()
+        env.onListControllers = { env.turnOff() }
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertTrue(env.sessionStarts.isEmpty())
+    }
+
+    @Test
+    fun `a session skipped by a reset starts on the next tick`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.dockWithPad()
+        env.onListControllers = { env.resetGeneration++ }
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.onListControllers = {}
+
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.Docked), env.sessionStarts)
+    }
+
+    @Test
+    fun `a Turn Off during the tick keeps a joining pad from being added`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.onListControllers = { env.turnOff() }
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertTrue(env.calls.isEmpty())
+        assertTrue(env.added.isEmpty())
+        assertEquals(0, env.stops)
+    }
+
+    @Test
+    fun `a Turn Off while a joining pad's tables are built sends nothing`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.onBuildTables = { env.turnOff() }
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertTrue(env.calls.isEmpty())
+        assertTrue(env.added.isEmpty())
+        assertEquals(0, env.stops)
+    }
+
+    @Test
+    fun `a Turn Off during the tick keeps changed settings from being pushed`() {
+        env.dockWithPad()
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        env.settings = env.settings.copy(configGeneration = 2)
+        env.appliedGeneration = 1
+        env.onListControllers = { env.turnOff() }
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertTrue(env.calls.isEmpty())
+        assertEquals(0, env.stops)
+    }
+
+    @Test
     fun `a daemon of another protocol is relaunched once, then held`() {
         env.dockWithPad()
         env.running = true
@@ -692,6 +761,7 @@ class SupervisorTest {
         var liveDelivered = true
         var resetGeneration = 0L
         var onListControllers: () -> Unit = {}
+        var onBuildTables: () -> Unit = {}
 
         val starts = mutableListOf<MirrorStartRequest>()
         var stops = 0
@@ -718,6 +788,11 @@ class SupervisorTest {
         fun dockWithPad() {
             docked = true
             devices = listOf(INTERNAL, PAD)
+        }
+
+        fun turnOff() {
+            settings = settings.copy(masterEnabled = false)
+            resetGeneration++
         }
 
         override fun settings() = settings
@@ -759,7 +834,10 @@ class SupervisorTest {
         override fun extraMappingsFor(
             devices: List<ControllerDevice>,
             extras: List<ExtraPadSlot>,
-        ) = extras.associate { it.slot to ControllerMapping() }
+        ): Map<Int, ControllerMapping> {
+            onBuildTables()
+            return extras.associate { it.slot to ControllerMapping() }
+        }
 
         override fun applyLiveSettings(
             settings: MirrorSettings,
