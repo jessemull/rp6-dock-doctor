@@ -5,6 +5,7 @@ import com.odininputmirror.domain.pack.DevicePack
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.HookActionCatalog
 import com.odininputmirror.domain.pack.SettingsPermit
+import com.odininputmirror.domain.pack.SystemExtraPack
 
 /**
  * Executes only typed actions from packs. Free-form shell from JSON is never passed to PServer.
@@ -52,16 +53,31 @@ internal class HookRunner(
                         )
                         return@forEach
                     }
-                    runCatchingLog("systemExtra dock ${extra.id}") {
-                        if (extras.captureUndockBaseline(privileged, extra, device)) {
-                            runActions(extra.dockActions, device, null)
-                        } else {
-                            HookEventLog.record("SKIP systemExtra ${extra.id}: baseline not saved")
-                        }
-                    }
+                    runCatchingLog("systemExtra dock ${extra.id}") { applyExtra(extra, device) }
                 }
         }
         if (realDock) restartApps(offeredApps, enabledHookPackages, device)
+    }
+
+    // The baseline and the writes it undoes are one step against a restore on another thread: a
+    // restore landing between them would drop the baseline before the value changed. Other actions
+    // run outside it, since mirror.stop takes the daemon lock that a restoring caller may hold.
+    private fun applyExtra(
+        extra: SystemExtraPack,
+        device: DevicePack,
+    ) {
+        val (writes, others) = extra.dockActions.partition { it.type == "setprop" || it.type == "settings" }
+        val saved =
+            extras.exclusive {
+                extras.captureUndockBaseline(privileged, extra, device).also {
+                    if (it) runActions(writes, device, null)
+                }
+            }
+        if (saved) {
+            runActions(others, device, null)
+        } else {
+            HookEventLog.record("SKIP systemExtra ${extra.id}: baseline not saved")
+        }
     }
 
     /**
@@ -79,17 +95,13 @@ internal class HookRunner(
         // Restore every applied extra regardless of current toggles (toggles only gate dock apply).
         // Do not re-run fixed undockActions — those pack values would overwrite the baseline.
         runCatchingLog("systemExtra undock restoreAll") {
-            extras.restoreAll(privileged, device)
+            extras.restoreAll(privileged)
         }
         if (realUndock) runActions(device.undockHooks, device, null)
     }
 
-    fun restoreAllSystemExtras(device: DevicePack) {
-        extras.restoreAll(privileged, device)
-    }
-
-    fun restoreTrackedSystemExtras() {
-        extras.restoreTracked(privileged)
+    fun restoreAllSystemExtras() {
+        extras.restoreAll(privileged)
     }
 
     // Closes each chosen app. The one on screen is opened again, so docking or undocking mid-game
@@ -165,22 +177,24 @@ internal class HookRunner(
             "setprop" -> {
                 val key = action.key ?: return
                 val value = action.value ?: return
-                if (!privileged.setprop(key, value, device.permittedSetprops)) {
-                    HookEventLog.record("SKIP setprop not permitted: $key")
-                    return
+                when {
+                    key !in device.permittedSetprops -> HookEventLog.record("SKIP setprop not permitted: $key")
+                    privileged.setprop(key, value, device.permittedSetprops) -> HookEventLog.record("setprop $key")
+                    else -> HookEventLog.record("FAIL setprop $key not delivered")
                 }
-                HookEventLog.record("setprop $key")
             }
             "settings" -> {
                 val ns = action.namespace ?: return
                 val key = action.key ?: return
                 val value = action.value ?: return
                 val permit = SettingsPermit(ns, key)
-                if (!privileged.settingsPut(permit, value, device.permittedSettings)) {
-                    HookEventLog.record("SKIP settings not permitted: $ns/$key")
-                    return
+                when {
+                    permit !in device.permittedSettings ->
+                        HookEventLog.record("SKIP settings not permitted: $ns/$key")
+                    privileged.settingsPut(permit, value, device.permittedSettings) ->
+                        HookEventLog.record("settings $ns/$key")
+                    else -> HookEventLog.record("FAIL settings $ns/$key not delivered")
                 }
-                HookEventLog.record("settings $ns/$key")
             }
             else -> HookEventLog.record("SKIP unimplemented ${action.type}")
         }

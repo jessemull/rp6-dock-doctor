@@ -1,6 +1,7 @@
 package com.odininputmirror.data
 
 import com.odininputmirror.protocol.DaemonKeeper
+import java.io.File
 
 /**
  * Runs `input_mirror --keeper` while dock extras are applied, so an uninstall (or Clear storage)
@@ -31,10 +32,7 @@ internal class ExtrasKeeper(
                     return
                 }
         // A keeper whose heartbeat went stale is wedged or gone; never run two.
-        shell.exec(stopMirrorCommand(binary))
-        shell.exec(
-            "rm -f ${files.keeperPidFile.absolutePath.shellQuote()} ${files.keeperHeartbeatFile.absolutePath.shellQuote()}",
-        )
+        if (!clearKeeper(binary)) return
         val argv =
             DaemonKeeper(
                 restoreFile = files.restorePlanFile.absolutePath,
@@ -56,11 +54,20 @@ internal class ExtrasKeeper(
         lastLaunchAtMs = null
         if (!files.keeperPidFile.exists() && !files.keeperHeartbeatFile.exists()) return
         if (!shell.isAvailable) return
-        shell.exec(stopMirrorCommand(files.keeperBinary))
-        shell.exec(
-            "rm -f ${files.keeperPidFile.absolutePath.shellQuote()} ${files.keeperHeartbeatFile.absolutePath.shellQuote()}",
-        )
-        AppLog.i(TAG, "Keeper stopped")
+        if (clearKeeper(files.keeperBinary)) AppLog.i(TAG, "Keeper stopped")
+    }
+
+    // Kill, then remove the pid and heartbeat. False, with the files left for a later attempt, when
+    // PServer did not deliver either command.
+    private fun clearKeeper(binary: File): Boolean {
+        val delivered =
+            shell.exec(stopMirrorCommand(binary)) &&
+                shell.exec(
+                    "rm -f ${files.keeperPidFile.absolutePath.shellQuote()} " +
+                        files.keeperHeartbeatFile.absolutePath.shellQuote(),
+                )
+        if (!delivered) AppLog.w(TAG, "PServer could not deliver the keeper stop")
+        return delivered
     }
 
     private fun isAlive(): Boolean {

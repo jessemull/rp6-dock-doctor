@@ -268,7 +268,15 @@ class InputMirrorGraph(
     val systemExtraSupport = SystemExtraSupport(shell)
 
     fun dockPadHookOrchestrator(callbacks: DockPadHookOrchestrator.Callbacks): DockPadHookOrchestrator =
-        DockPadHookOrchestrator(appContext, shell, extrasStore, callbacks, extrasKeeper, systemExtraSupport)
+        DockPadHookOrchestrator(
+            appContext,
+            shell,
+            extrasStore,
+            callbacks,
+            packLoader,
+            extrasKeeper,
+            systemExtraSupport,
+        )
 
     val daemonLock = DaemonLock()
 
