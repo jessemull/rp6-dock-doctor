@@ -15,7 +15,8 @@ class ResolveAutoMirrorDecisionUseCase {
         dockActive: Boolean,
         devices: List<ControllerDevice>,
         settings: MirrorSettings,
-        // What was last launched; compared with what the settings now ask for.
+        // What was last launched; compared with what the settings now ask for. Its extra pads are
+        // the ones the daemon still runs.
         runtime: MirrorRuntimeState = MirrorRuntimeState(),
         mirrorRunning: Boolean,
         restartAllowed: Boolean = true,
@@ -34,7 +35,6 @@ class ResolveAutoMirrorDecisionUseCase {
             devices.firstOrNull { it.isInternal }
                 ?: return AutoMirrorDecision.WaitingForInternalController
         val slotsConfigured = ControllerSlots.isConfigured(settings.controllerSlotIds)
-        val playerOneId = ControllerSlots.playerOneId(settings.controllerSlotIds)
         val external =
             devices.selectPlayerOne(
                 local,
@@ -56,11 +56,7 @@ class ResolveAutoMirrorDecisionUseCase {
                 )
                     ?: if (
                         mirrorRunning &&
-                        (
-                            !playerOneId.isNullOrBlank() ||
-                                slotsConfigured ||
-                                (!slotsConfigured && !settings.manualExternalGuid.isNullOrBlank())
-                        )
+                        (slotsConfigured || !settings.manualExternalGuid.isNullOrBlank())
                     ) {
                         // The assigned or picked pad is absent, or every connected pad is reserved for
                         // Controllers 2–4, so whatever the daemon is reading is not Player 1. Waiting with
@@ -247,7 +243,7 @@ internal fun extraPadsStable(
     return true
 }
 
-private fun deviceMatchesExtra(
+internal fun deviceMatchesExtra(
     device: ControllerDevice,
     slot: ExtraPadSlot,
 ): Boolean {
