@@ -2519,6 +2519,38 @@ static void a_pad_the_firmware_republished_stays_hidden(void) {
     destroy_test_uinput(&pad);
 }
 
+// Stands in for a reconnect during the state file's disk sync: a new node takes the path.
+struct replace_ctx {
+    const char *path;
+    dev_t rdev;
+    int writes;
+};
+
+static int replace_node_while_persisting(void *ctx) {
+    struct replace_ctx *replace = ctx;
+    if (replace->writes++ == 0) {
+        char next[96];
+        snprintf(next, sizeof(next), "%s.next", replace->path);
+        CHECK(mknod(next, S_IFCHR | 0660, replace->rdev) == 0);
+        CHECK(rename(next, replace->path) == 0);
+    }
+    return 1;
+}
+
+static void a_node_replaced_while_recording_is_not_unlinked(void) {
+    struct test_uinput dev;
+    CHECK(create_test_uinput(&dev, 0x045e) == 0);
+    struct stat st;
+    CHECK(stat(dev.path, &st) == 0);
+    struct replace_ctx replace = {.path = dev.path, .rdev = st.st_rdev};
+    struct hidden_node slot;
+    hide_node(dev.path, &slot, 0, st.st_rdev, 0, replace_node_while_persisting, &replace);
+    CHECK(access(dev.path, F_OK) == 0);
+    CHECK(slot.active == 0);
+    CHECK(replace.writes == 2);  // the record is taken back out
+    destroy_test_uinput(&dev);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2622,6 +2654,7 @@ int main(void) {
         {"source identity checks the unique string", source_identity_checks_the_unique_string},
         {"another pads twin does not keep a pad hidden", another_pads_twin_does_not_keep_a_pad_hidden},
         {"a pad the firmware republished stays hidden", a_pad_the_firmware_republished_stays_hidden},
+        {"a node replaced while recording is not unlinked", a_node_replaced_while_recording_is_not_unlinked},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

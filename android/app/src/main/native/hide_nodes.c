@@ -121,6 +121,7 @@ void hide_node(const char *path, struct hidden_node *slot, unsigned short expect
     slot->mode = st.st_mode & 0777;
     slot->uid = st.st_uid;
     slot->gid = st.st_gid;
+    const ino_t checked_inode = st.st_ino;
     slot->selinux[0] = '\0';
     ssize_t label_len = fgetxattr(probe, "security.selinux", slot->selinux, sizeof(slot->selinux) - 1);
     if (label_len > 0) {
@@ -138,17 +139,21 @@ void hide_node(const char *path, struct hidden_node *slot, unsigned short expect
             return;
         }
     }
-    if (unlink(path) == 0) {
-        if (persist == NULL) {
-            slot->active = 1;
-        }
+    // unlink() goes by name, and persisting took a disk sync: a reconnect since the check may have
+    // put a new node at this path.
+    struct stat now;
+    if (lstat(path, &now) != 0 || now.st_ino != checked_inode || now.st_rdev != slot->rdev) {
+        fprintf(stderr, "hide: %s changed while being recorded, leaving it\n", path);
+    } else if (unlink(path) == 0) {
+        slot->active = 1;
+        return;
     } else {
         fprintf(stderr, "hide: unlink %s failed: %s\n", path, strerror(errno));
-        if (slot->active) {
-            slot->active = 0;
-            if (persist != NULL) {
-                persist(persist_ctx);
-            }
+    }
+    if (slot->active) {
+        slot->active = 0;
+        if (persist != NULL) {
+            persist(persist_ctx);
         }
     }
 }
