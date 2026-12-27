@@ -9,7 +9,8 @@ BUILT="$(mktemp)"
 STRIP_COMMITTED="$(mktemp)"
 STRIP_BUILT="$(mktemp)"
 cleanup() {
-  rm -f "$BUILT" "$STRIP_COMMITTED" "$STRIP_BUILT"
+  # The build script writes the two hash files beside its output.
+  rm -f "$BUILT" "$BUILT.sha256" "$BUILT.sources.sha256" "$STRIP_COMMITTED" "$STRIP_BUILT"
 }
 trap cleanup EXIT
 
