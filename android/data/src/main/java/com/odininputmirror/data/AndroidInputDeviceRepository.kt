@@ -153,6 +153,9 @@ internal class AndroidInputDeviceRepository(
         nodeLayouts.clear()
     }
 
+    /** Every node's own unique string, empty for a node that has none (a firmware twin). */
+    fun nodeUniqs(): Map<String, String> = readProcEntries().associate { it.path to it.uniq }
+
     private fun readProcEntries(): List<ProcInputEntry> {
         // Prefer PServer (same view the daemon uses). If the staging readback fails — observed
         // on-device as empty/ENOENT while Controllers stayed "(none)" with pads clearly present —

@@ -28,6 +28,8 @@ import java.util.Locale
 internal class RootMirrorProcessRepository(
     private val mirrorRuntimeRepository: MirrorRuntimeRepository,
     private val files: InputMirrorFiles,
+    // Each /dev/input node's own unique string, from /proc/bus/input/devices.
+    private val nodeUniqs: () -> Map<String, String>,
     private val shell: MirrorShell = UnavailableShell,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     // Grace uses the same monotonic clock [StartMirrorUseCase] stores in startedAt. Heartbeat
@@ -70,7 +72,7 @@ internal class RootMirrorProcessRepository(
         )
         files.ensureControlFifo()
 
-        val extraSources = request.extraPads.map { it.toExtraSource() }
+        val extraSources = toExtraSources(request.extraPads)
         val argv =
             if (!request.playerOne) {
                 DaemonPadsOnly(
@@ -285,7 +287,7 @@ internal class RootMirrorProcessRepository(
         send(if (player > 1) ControlCommand.SlotMonitor(player, false) else ControlCommand.MonitorOff)
 
     override fun addExtraPads(pads: List<ExtraPadSlot>): Boolean =
-        pads.all { send(ControlCommand.AddExtra(it.toExtraSource())) }
+        toExtraSources(pads).all { send(ControlCommand.AddExtra(it)) }
 
     override fun clearCaptures() {
         files.captureFile.delete()
@@ -312,8 +314,28 @@ internal class RootMirrorProcessRepository(
             extraSources = extraSources,
             sourceVendor = vendorProduct(request.sourceGuid)?.first,
             sourceProduct = vendorProduct(request.sourceGuid)?.second,
-            sourceUniq = uniqOf(request.sourceStableId),
+            sourceUniq = checkableUniq(request.source, request.sourceStableId, readNodeUniqs()),
         ).argv()
+
+    private fun toExtraSources(pads: List<ExtraPadSlot>): List<ExtraSource> {
+        if (pads.isEmpty()) return emptyList()
+        val uniqs = readNodeUniqs()
+        return pads.map { it.toExtraSource(checkableUniq(it.source, it.sourceStableId, uniqs)) }
+    }
+
+    private fun readNodeUniqs(): Map<String, String> =
+        runCatching(nodeUniqs)
+            .onFailure { AppLog.w("RootMirrorProcess", "Could not read the input nodes' unique strings", it) }
+            .getOrDefault(emptyMap())
+
+    // The daemon compares this with what the node it opens reports. A firmware twin reports nothing,
+    // while its stable id carries the real pad's address or serial, so sending that would have the
+    // daemon refuse the pad. A node with its own string is still held to the expected one.
+    private fun checkableUniq(
+        path: String,
+        stableId: String?,
+        uniqs: Map<String, String>,
+    ): String? = uniqOf(stableId)?.takeIf { !uniqs[path].isNullOrEmpty() }
 
     private fun send(command: ControlCommand): Boolean = sendCommand(files.ensureControlFifo(), command.line)
 
@@ -491,7 +513,7 @@ internal fun vendorProduct(guid: String?): Pair<Int, Int>? {
 internal fun uniqOf(stableId: String?): String? =
     stableId?.takeIf { it.startsWith("uniq/") }?.removePrefix("uniq/")?.takeIf { it.isNotBlank() }
 
-private fun ExtraPadSlot.toExtraSource(): ExtraSource {
+private fun ExtraPadSlot.toExtraSource(uniq: String?): ExtraSource {
     val identity = vendorProduct(sourceGuid)
     return ExtraSource(
         path = source,
@@ -499,7 +521,7 @@ private fun ExtraPadSlot.toExtraSource(): ExtraSource {
         hideNodes = hideNodes,
         vendor = identity?.first,
         product = identity?.second,
-        uniq = uniqOf(sourceStableId),
+        uniq = uniq,
     )
 }
 

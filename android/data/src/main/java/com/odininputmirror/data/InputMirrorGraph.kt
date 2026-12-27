@@ -71,6 +71,7 @@ class InputMirrorGraph(
         RootMirrorProcessRepository(
             mirrorRuntimeRepository = runtimeRepository,
             files = files,
+            nodeUniqs = { androidInputDevices.nodeUniqs() },
             shell = shell,
         )
     val processRepository: MirrorProcessRepository = rootProcess
@@ -78,7 +79,7 @@ class InputMirrorGraph(
     val profileRepository: ProfileRepository = AndroidProfileRepository(appContext)
     private val learnedHandheldStore = LearnedHandheldStore(appContext)
 
-    val inputDeviceRepository: InputDeviceRepository =
+    private val androidInputDevices =
         AndroidInputDeviceRepository(
             shell = shell,
             manualInternalGuidProvider = { settingsRepository.getSettings().manualInternalGuid },
@@ -95,6 +96,7 @@ class InputMirrorGraph(
             learnedVendorProvider = learnedHandheldStore::firmwareVendor,
             onLearnedVendorChanged = learnedHandheldStore::setFirmwareVendor,
         )
+    val inputDeviceRepository: InputDeviceRepository = androidInputDevices
 
     // Profiles from the user, the bundled SDL_GameControllerDB (see third-party/gamecontrollerdb) or
     // the firmware, resolved on every push. What is read from the asset is cached per controller identity,

@@ -41,7 +41,14 @@ class DiagnosticsReportBuildTest {
                     object : DockStateRepository {
                         override fun isDockActive() = false
                     },
-                process = RootMirrorProcessRepository(FakeMirrorRuntimeRepository(), files, shell, monoNow = { 0L }),
+                process =
+                    RootMirrorProcessRepository(
+                        FakeMirrorRuntimeRepository(),
+                        files,
+                        { emptyMap() },
+                        shell,
+                        monoNow = { 0L },
+                    ),
                 devices = AndroidInputDeviceRepository(shell = shell),
                 extrasBaselines = { null },
                 bounceCounters = { "none" },

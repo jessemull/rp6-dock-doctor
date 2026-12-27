@@ -1,5 +1,6 @@
 package com.odininputmirror.data
 
+import com.odininputmirror.data.fixtures.RecordingShell
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.MappingKey
 import org.junit.Assert.assertEquals
@@ -1731,4 +1732,28 @@ class AndroidInputDeviceRepositoryTest {
     )
 
     private var entrySequence = 0
+
+    @Test
+    fun nodeUniqsTellsATwinFromTheRealPadBehindIt() {
+        val proc =
+            """
+            I: Bus=0005 Vendor=2dc8 Product=301b Version=0001
+            N: Name="Pad"
+            S: Sysfs=/devices/virtual/misc/uhid/input/input69
+            U: Uniq=e4:17:d8:c5:09:7d
+            H: Handlers=event9
+
+            I: Bus=0003 Vendor=2022 Product=3001 Version=0000
+            N: Name="Pad"
+            S: Sysfs=/devices/virtual/input/input70
+            U: Uniq=
+            H: Handlers=event10
+            """.trimIndent()
+        val repo = AndroidInputDeviceRepository(shell = RecordingShell(readResult = { proc }))
+
+        assertEquals(
+            mapOf("/dev/input/event9" to "e4:17:d8:c5:09:7d", "/dev/input/event10" to ""),
+            repo.nodeUniqs(),
+        )
+    }
 }

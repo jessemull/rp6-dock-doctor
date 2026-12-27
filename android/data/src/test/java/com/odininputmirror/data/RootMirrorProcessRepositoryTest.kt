@@ -31,6 +31,7 @@ class RootMirrorProcessRepositoryTest {
     private val now = 1_000_000L
     private var mono = now
     private val sent = mutableListOf<String>()
+    private var nodeUniqs = emptyMap<String, String>()
     private lateinit var files: InputMirrorFiles
     private lateinit var runtime: FakeMirrorRuntimeRepository
     private lateinit var shell: RecordingShell
@@ -47,6 +48,7 @@ class RootMirrorProcessRepositoryTest {
             RootMirrorProcessRepository(
                 mirrorRuntimeRepository = runtime,
                 files = files,
+                nodeUniqs = { nodeUniqs },
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { mono },
@@ -67,6 +69,7 @@ class RootMirrorProcessRepositoryTest {
             RootMirrorProcessRepository(
                 mirrorRuntimeRepository = runtime,
                 files = InputMirrorFiles(dir) { error("asset unavailable") },
+                nodeUniqs = { nodeUniqs },
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { now },
@@ -427,6 +430,7 @@ class RootMirrorProcessRepositoryTest {
             RootMirrorProcessRepository(
                 mirrorRuntimeRepository = runtime,
                 files = files,
+                nodeUniqs = { nodeUniqs },
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { now },
@@ -664,35 +668,76 @@ class RootMirrorProcessRepositoryTest {
 
     @Test
     fun startPassesTheIdentityOfEveryPadForTheDaemonToCheck() {
-        repository.start(
-            MirrorStartRequest(
-                source = "/dev/input/event9",
-                target = "/dev/input/event2",
-                homeAsBack = false,
-                comboHoldKillApp = false,
-                // Product then vendor, as Android writes a controller guid.
-                sourceGuid = "000000000000301b0000000000002dc8",
-                sourceStableId = "uniq/aa:bb:cc:dd:ee:ff",
-                extraPads =
-                    listOf(
-                        ExtraPadSlot(
-                            slot = 2,
-                            source = "/dev/input/event12",
-                            sourceGuid = "00000000000020090000000000000057",
-                            sourceStableId = "uniq/serial2",
-                        ),
-                    ),
-            ),
-        )
+        nodeUniqs = mapOf("/dev/input/event9" to "AA:BB:CC:DD:EE:FF", "/dev/input/event12" to "serial2")
+
+        repository.start(identifiedPads())
 
         val command = shell.launchedDaemons.single()
-        assertTrue(command, command.contains("'--source-vendor' '2dc8'"))
-        assertTrue(command, command.contains("'--source-product' '301b'"))
-        assertTrue(command, command.contains("'--source-uniq' 'aa:bb:cc:dd:ee:ff'"))
-        assertTrue(command, command.contains("'--extra-vendor'"))
-        assertTrue(command, command.contains("'--extra-uniq'"))
-        assertTrue(command, command.contains("'serial2'") || command.contains(":serial2'"))
+        assertTrue(
+            command,
+            command.contains(
+                "'--source-vendor' '2dc8' '--source-product' '301b' '--source-uniq' 'aa:bb:cc:dd:ee:ff'",
+            ),
+        )
+        assertTrue(
+            command,
+            command.contains("'--extra-vendor' '0057' '--extra-product' '2009' '--extra-uniq' 'serial2'"),
+        )
     }
+
+    @Test
+    fun aTwinWithoutAUniqueStringIsNeverAskedForTheRealPads() {
+        // The sources are firmware twins: listed in /proc with an empty Uniq.
+        nodeUniqs = mapOf("/dev/input/event9" to "", "/dev/input/event12" to "")
+
+        repository.start(identifiedPads())
+        repository.addExtraPads(identifiedPads().extraPads)
+
+        val command = shell.launchedDaemons.single()
+        assertFalse(command, command.contains("-uniq'"))
+        assertTrue(command, command.contains("'--source-vendor' '2dc8'"))
+        assertTrue(command, command.contains("'--extra-vendor' '0057'"))
+        assertFalse(sent.single(), sent.single().contains("serial2"))
+    }
+
+    @Test
+    fun anAddedPadWithItsOwnUniqueStringIsHeldToTheExpectedOne() {
+        // Whatever sits at the path now reports a string, so the daemon can tell it from the pad.
+        nodeUniqs = mapOf("/dev/input/event12" to "somebody-else")
+
+        repository.addExtraPads(identifiedPads().extraPads)
+
+        assertTrue(sent.single(), sent.single().contains("serial2"))
+    }
+
+    @Test
+    fun aPadsOnlyLaunchSendsNoUniqueStringToATwin() {
+        nodeUniqs = mapOf("/dev/input/event12" to "")
+
+        repository.start(identifiedPads().copy(playerOne = false, source = ""))
+
+        assertFalse(shell.launchedDaemons.single().contains("-uniq'"))
+    }
+
+    private fun identifiedPads() =
+        MirrorStartRequest(
+            source = "/dev/input/event9",
+            target = "/dev/input/event2",
+            homeAsBack = false,
+            comboHoldKillApp = false,
+            // Product then vendor, as Android writes a controller guid.
+            sourceGuid = "000000000000301b0000000000002dc8",
+            sourceStableId = "uniq/aa:bb:cc:dd:ee:ff",
+            extraPads =
+                listOf(
+                    ExtraPadSlot(
+                        slot = 2,
+                        source = "/dev/input/event12",
+                        sourceGuid = "00000000000020090000000000000057",
+                        sourceStableId = "uniq/serial2",
+                    ),
+                ),
+        )
 
     @Test
     fun capturesAreReadWholeLinesAtATimeFromTheOffset() {
@@ -775,6 +820,7 @@ class RootMirrorProcessRepositoryTest {
             RootMirrorProcessRepository(
                 mirrorRuntimeRepository = runtime,
                 files = files,
+                nodeUniqs = { nodeUniqs },
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { mono },
