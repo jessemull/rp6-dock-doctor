@@ -95,28 +95,6 @@ fun remapChoices(slots: List<MappingSlot>): List<RoleTarget> =
             if (slot.role.isStick) RoleTarget(slot.role, slot.roleDirection) else RoleTarget(slot.role)
         }.distinct()
 
-/** How a choice reads on screen. */
-fun describeChoice(target: RoleTarget): String {
-    if (!target.role.isStick || target.direction == 0) return roleLabel(target.role)
-    val stick =
-        if (target.role == GamepadRole.LEFTX ||
-            target.role == GamepadRole.LEFTY
-        ) {
-            "Left stick"
-        } else {
-            "Right stick"
-        }
-    val horizontal = target.role == GamepadRole.LEFTX || target.role == GamepadRole.RIGHTX
-    val way =
-        when {
-            horizontal && target.direction < 0 -> "left"
-            horizontal -> "right"
-            target.direction < 0 -> "up"
-            else -> "down"
-        }
-    return "$stick $way"
-}
-
 /**
  * Press to Map presses, turned into the same remaps the browse screen saves.
  *
