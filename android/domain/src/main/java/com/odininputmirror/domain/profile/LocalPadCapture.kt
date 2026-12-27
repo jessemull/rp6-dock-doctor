@@ -32,6 +32,9 @@ class LocalPadCapture(
     private val heldSigns = mutableMapOf<Int, Int>()
     private var simulator: BindingSimulator? = null
 
+    // Bumped by every change of step, so a simulator built for an earlier one is not installed.
+    private var epoch = 0
+
     /** Feed one event as read from the controller, with its axis's travel when it is an axis. */
     @Synchronized
     fun feed(
@@ -120,6 +123,7 @@ class LocalPadCapture(
         kind: CaptureKind,
         player: Int,
     ): Boolean {
+        epoch++
         monitoring = false
         if (kind != CaptureKind.PRESS || want != CaptureKind.PRESS) heldSigns.clear()
         want = kind
@@ -131,6 +135,7 @@ class LocalPadCapture(
 
     @Synchronized
     override fun endCapture(player: Int): Boolean {
+        epoch++
         heldSigns.clear()
         want = null
         latched = false
@@ -138,16 +143,28 @@ class LocalPadCapture(
         return true
     }
 
-    @Synchronized
+    // [forwarded] blocks on privileged reads, so it runs outside the lock: [feed] takes that lock on
+    // the main thread.
     override fun beginMonitor(player: Int): Boolean {
-        endCapture(player)
-        if (!monitoring) simulator = forwarded()
-        monitoring = true
+        val started =
+            synchronized(this) {
+                endCapture(player)
+                if (monitoring) return true
+                epoch
+            }
+        val built = forwarded()
+        synchronized(this) {
+            if (epoch == started) {
+                simulator = built
+                monitoring = true
+            }
+        }
         return true
     }
 
     @Synchronized
     override fun endMonitor(player: Int): Boolean {
+        epoch++
         monitoring = false
         simulator = null
         return true

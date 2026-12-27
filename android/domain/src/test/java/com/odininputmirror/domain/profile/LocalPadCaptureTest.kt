@@ -8,6 +8,7 @@ import com.odininputmirror.domain.model.ControllerMapping
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.concurrent.thread
 
 class LocalPadCaptureTest {
     private val stick = AxisRange(-32767, 32767, 0)
@@ -117,5 +118,41 @@ class LocalPadCaptureTest {
         assertEquals(2, capture.readCaptures(0).results.size)
         capture.clearCaptures()
         assertEquals(0L, capture.readCaptures(0).offset)
+    }
+
+    @Test
+    fun inputIsNotBlockedWhileTheMonitorBuildsItsSimulator() {
+        lateinit var capture: LocalPadCapture
+        var fed = false
+        capture =
+            LocalPadCapture(forwarded = {
+                val input = thread { capture.feed(key(0x130, 1)) }
+                input.join(TIMEOUT_MS)
+                fed = !input.isAlive
+                null
+            })
+
+        capture.beginMonitor(1)
+
+        assertTrue(fed)
+    }
+
+    @Test
+    fun aMonitorEndedWhileItsSimulatorIsBuiltStaysEnded() {
+        lateinit var capture: LocalPadCapture
+        capture =
+            LocalPadCapture(forwarded = {
+                capture.endMonitor(1)
+                null
+            })
+
+        capture.beginMonitor(1)
+        capture.feed(key(0x130, 1))
+
+        assertTrue(capture.readCaptures(0).results.isEmpty())
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 2_000L
     }
 }
