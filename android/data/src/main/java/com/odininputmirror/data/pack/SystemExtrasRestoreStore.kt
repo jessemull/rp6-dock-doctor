@@ -27,6 +27,9 @@ internal class SystemExtrasRestoreStore(
     private val restorePlanFile: File? = null,
 ) {
     private val lock = Any()
+
+    // Held across device writes and restores; [lock] only guards the in-memory and on-disk baselines.
+    private val deviceLock = Any()
     private val baselines = mutableMapOf<String, List<RestoredValue>>()
     private var loadProblem: String? = null
 
@@ -44,6 +47,9 @@ internal class SystemExtrasRestoreStore(
 
     /** Why the baselines file could not be loaded, or null when it loaded (or did not exist). */
     fun loadProblem(): String? = synchronized(lock) { loadProblem }
+
+    /** Run [block] with no restore running until it returns. */
+    fun <T> exclusive(block: () -> T): T = synchronized(deviceLock, block)
 
     /**
      * Record the values [extra]'s dock actions will overwrite. Returns false when the baseline
@@ -69,81 +75,36 @@ internal class SystemExtrasRestoreStore(
         }
     }
 
-    fun restore(
-        shell: PrivilegedHookShell,
-        device: DevicePack,
-        extraId: String,
-    ) {
-        val saved = synchronized(lock) { baselines[extraId]?.toList() } ?: return
-        if (!applyRestored(shell, device, extraId, saved)) {
-            AppLog.w(TAG, "Restore incomplete; keeping baseline for $extraId")
-            return
-        }
-        synchronized(lock) {
-            if (baselines[extraId] == saved) {
-                baselines.remove(extraId)
-                persistLocked()
-            }
-        }
-    }
-
-    /** Restore every captured extra, ignoring current toggle state. */
-    fun restoreAll(
-        shell: PrivilegedHookShell,
-        device: DevicePack,
-    ) {
-        val snapshot = synchronized(lock) { baselines.mapValues { it.value.toList() } }
-        if (snapshot.isEmpty()) return
-        val succeeded = mutableListOf<String>()
-        snapshot.forEach { (extraId, saved) ->
-            if (applyRestored(shell, device, extraId, saved)) {
-                succeeded += extraId
-            } else {
-                AppLog.w(TAG, "Restore incomplete; keeping baseline for $extraId")
-            }
-        }
-        if (succeeded.isEmpty()) return
-        synchronized(lock) {
-            var removed = false
-            for (extraId in succeeded) {
-                if (baselines[extraId] == snapshot[extraId]) {
-                    baselines.remove(extraId)
-                    removed = true
+    /**
+     * Restore every captured extra, ignoring current toggle state. Each write uses the permit
+     * recorded with its baseline, so a missing device pack, or one that no longer permits a key,
+     * does not leave dock extras applied.
+     */
+    fun restoreAll(shell: PrivilegedHookShell) =
+        exclusive {
+            val snapshot = synchronized(lock) { baselines.mapValues { it.value.toList() } }
+            val succeeded =
+                snapshot.keys.filter { extraId ->
+                    applyRestored(shell, extraId, snapshot.getValue(extraId)).also { restored ->
+                        if (!restored) AppLog.w(TAG, "Restore incomplete; keeping baseline for $extraId")
+                    }
+                }
+            if (succeeded.isNotEmpty()) {
+                synchronized(lock) {
+                    succeeded.forEach { baselines.remove(it) }
+                    persistLocked()
                 }
             }
-            if (removed) persistLocked()
         }
-    }
+
+    fun trackedExtraIds(): Set<String> = synchronized(lock) { baselines.keys.toSet() }
 
     /**
-     * Restore saved baselines when the device pack cannot be loaded. Each write uses the permit
-     * recorded with that baseline, so a missing pack does not leave dock extras applied.
+     * False when any write failed or did not read back as the saved value, so the caller keeps
+     * the baseline and can try again. PServer reports no exit status, so the read-back is the only
+     * evidence a restore took effect.
      */
-    fun restoreTracked(shell: PrivilegedHookShell) {
-        val snapshot = synchronized(lock) { baselines.mapValues { it.value.toList() } }
-        if (snapshot.isEmpty()) return
-        val succeeded = mutableListOf<String>()
-        snapshot.forEach { (extraId, saved) ->
-            if (applyRestoredWithoutPack(shell, extraId, saved)) {
-                succeeded += extraId
-            } else {
-                AppLog.w(TAG, "Restore incomplete; keeping baseline for $extraId")
-            }
-        }
-        if (succeeded.isEmpty()) return
-        synchronized(lock) {
-            var removed = false
-            for (extraId in succeeded) {
-                if (baselines[extraId] == snapshot[extraId]) {
-                    baselines.remove(extraId)
-                    removed = true
-                }
-            }
-            if (removed) persistLocked()
-        }
-    }
-
-    private fun applyRestoredWithoutPack(
+    private fun applyRestored(
         shell: PrivilegedHookShell,
         extraId: String,
         saved: List<RestoredValue>,
@@ -155,41 +116,6 @@ internal class SystemExtrasRestoreStore(
                     is RestoredValue.Setprop -> shell.setprop(value.key, value.value, setOf(value.key))
                     is RestoredValue.Settings -> shell.settingsPut(value.permit, value.value, setOf(value.permit))
                     is RestoredValue.DeleteSetting -> shell.settingsDelete(value.permit, setOf(value.permit))
-                }
-            if (!wrote) {
-                ok = false
-                AppLog.w(TAG, "SKIP restore failed: $value ($extraId)")
-            } else if (!readsBack(shell, value)) {
-                ok = false
-                AppLog.w(TAG, "Restore did not read back: $value ($extraId)")
-            }
-        }
-        return ok
-    }
-
-    fun trackedExtraIds(): Set<String> = synchronized(lock) { baselines.keys.toSet() }
-
-    /**
-     * False when any write failed or did not read back as the saved value, so the caller keeps
-     * the baseline and can try again. PServer reports no exit status, so the read-back is the only
-     * evidence a restore took effect.
-     */
-    private fun applyRestored(
-        shell: PrivilegedHookShell,
-        device: DevicePack,
-        extraId: String,
-        saved: List<RestoredValue>,
-    ): Boolean {
-        var ok = true
-        saved.forEach { value ->
-            val wrote =
-                when (value) {
-                    is RestoredValue.Setprop ->
-                        shell.setprop(value.key, value.value, device.permittedSetprops)
-                    is RestoredValue.Settings ->
-                        shell.settingsPut(value.permit, value.value, device.permittedSettings)
-                    is RestoredValue.DeleteSetting ->
-                        shell.settingsDelete(value.permit, device.permittedSettings)
                 }
             if (!wrote) {
                 ok = false
@@ -344,10 +270,14 @@ internal class SystemExtrasRestoreStore(
         entries.filterNot { it.isValid }.forEach {
             AppLog.w(TAG, "Not in the uninstall restore plan (the daemon would refuse it): ${it.line}")
         }
+        val plan = RestorePlan(entries)
+        plan.overCap.forEach {
+            AppLog.w(TAG, "Not in the uninstall restore plan (over its entry limit): ${it.line}")
+        }
         runCatching {
             val tmp = File(file.absolutePath + ".tmp")
             FileOutputStream(tmp).use { out ->
-                out.write(RestorePlan(entries).encode().toByteArray())
+                out.write(plan.encode().toByteArray())
                 out.fd.sync()
             }
             check(tmp.renameTo(file)) { "rename ${tmp.name} -> ${file.name} failed" }

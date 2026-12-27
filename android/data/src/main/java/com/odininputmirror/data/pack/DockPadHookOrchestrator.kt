@@ -24,13 +24,14 @@ class DockPadHookOrchestrator private constructor(
         shell: MirrorShell,
         extras: SystemExtrasRestoreStore,
         callbacks: Callbacks,
+        loader: PackLoader,
         keeper: ExtrasKeeper? = null,
         support: SystemExtraSupport? = null,
     ) : this(
         extras = extras,
         keeper = keeper,
-        loader = PackLoader(context),
-        runner = runnerFor(shell, extras, callbacks, PackLoader(context), support),
+        loader = loader,
+        runner = runnerFor(shell, extras, callbacks, loader, support),
         offeredApps = {
             autoCloseApps(context.applicationContext.packageManager, context.applicationContext.packageName)
                 .map { it.packageName }
@@ -112,14 +113,8 @@ class DockPadHookOrchestrator private constructor(
         val last = lastReconcileAtMs
         if (last != null && nowMs - last < RECONCILE_RETRY_MS) return
         lastReconcileAtMs = nowMs
-        val device = devicePack()
-        if (device == null) {
-            HookEventLog.record("reconcile — restore leftover extras without a device pack")
-            runner.restoreTrackedSystemExtras()
-            return
-        }
         HookEventLog.record("reconcile — restore leftover extras")
-        runner.restoreAllSystemExtras(device)
+        runner.restoreAllSystemExtras()
     }
 
     fun devicePack(): DevicePack? = loader.loadDevicePack()
@@ -132,7 +127,7 @@ class DockPadHookOrchestrator private constructor(
         if (device == null) {
             if (hasPendingRestores()) {
                 HookEventLog.record("dock session start ($reason) without a device pack")
-                runner.restoreTrackedSystemExtras()
+                runner.restoreAllSystemExtras()
                 syncKeeper()
             }
             return
@@ -156,7 +151,7 @@ class DockPadHookOrchestrator private constructor(
         val device = devicePack()
         if (device == null) {
             HookEventLog.record("dock session end ($reason) without a device pack")
-            runner.restoreTrackedSystemExtras()
+            runner.restoreAllSystemExtras()
             syncKeeper()
             return
         }
@@ -176,15 +171,8 @@ class DockPadHookOrchestrator private constructor(
      * the only copy of a baseline.
      */
     fun restoreAllExtras() {
-        val device = devicePack()
-        if (device == null) {
-            HookEventLog.record("restore all extras without a device pack")
-            runner.restoreTrackedSystemExtras()
-            syncKeeper()
-            return
-        }
         HookEventLog.record("restore all extras")
-        runner.restoreAllSystemExtras(device)
+        runner.restoreAllSystemExtras()
         syncKeeper()
     }
 

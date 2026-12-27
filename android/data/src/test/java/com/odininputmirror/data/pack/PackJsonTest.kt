@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -127,5 +128,27 @@ class PackJsonTest {
             files.keys.filter { it.substringBeforeLast('/') == dir }.map { it.substringAfterLast('/') }
 
         override fun open(path: String): InputStream = files.getValue(path).byteInputStream()
+    }
+
+    @Test
+    fun aHookMissingWhatItActsOnRejectsThePack() {
+        val incomplete =
+            listOf(
+                """{"type":"setprop","key":"k"}""",
+                """{"type":"settings","key":"k","value":"1"}""",
+                """{"type":"forceStop"}""",
+                """{"type":"notify"}""",
+            )
+        for (hook in incomplete) {
+            val pack = """{"version":1,"id":"x","models":["X"],"dockHooks":[$hook]}"""
+            assertThrows(hook, IllegalArgumentException::class.java) { parseDevicePack(JSONObject(pack)) }
+        }
+    }
+
+    @Test
+    fun anEmptyValueIsKept() {
+        val pack = """{"version":1,"id":"x","models":["X"],"dockHooks":[{"type":"setprop","key":"k","value":""}]}"""
+
+        assertEquals("", parseDevicePack(JSONObject(pack)).dockHooks.single().value)
     }
 }

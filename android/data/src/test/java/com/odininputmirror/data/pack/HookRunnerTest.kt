@@ -293,6 +293,30 @@ class HookRunnerTest {
         assertEquals(listOf("undocked"), notified)
     }
 
+    @Test
+    fun aPermittedWriteThatPServerDropsIsReportedAsNotDelivered() {
+        shell.deliver = false
+        val device =
+            devicePack(
+                permitted = setOf("allowed.key"),
+                dockHooks = listOf(HookAction("setprop", key = "allowed.key", value = "1")),
+            )
+
+        runner.runDockStart(device, emptyList(), emptySet(), emptySet(), false, realDock = true)
+
+        assertTrue(HookEventLog.snapshot().any { it.contains("FAIL setprop allowed.key not delivered") })
+        assertTrue(HookEventLog.snapshot().none { it.contains("not permitted") })
+    }
+
+    @Test
+    fun extrasStayUntouchedWhileTheMasterSwitchIsOff() {
+        val device = noticePack().copy(systemExtras = listOf(TAKEOVER))
+
+        runner.runDockStart(device, emptyList(), emptySet(), setOf("takeover"), false, realDock = true)
+
+        assertTrue(shell.executed.none { it.contains("setprop") })
+    }
+
     private fun noticePack() =
         devicePack(
             permitted = setOf("allowed.key"),

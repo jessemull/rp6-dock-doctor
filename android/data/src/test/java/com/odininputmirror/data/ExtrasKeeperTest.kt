@@ -1,5 +1,6 @@
 package com.odininputmirror.data
 
+import com.odininputmirror.data.fixtures.RecordingShell
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,16 +27,16 @@ class ExtrasKeeperTest {
         val files = files()
         keeper(files).ensureRunning()
 
-        assertEquals(1, shell.launches.size)
-        val (command, binary) = shell.launches.single()
-        assertEquals(File(File(temp.root, "bin"), "rp6dd_keeper"), binary)
+        val command = shell.launchedDaemons.single()
+        val binary = File(File(temp.root, "bin"), "rp6dd_keeper")
+        assertTrue(command.contains(binary.absolutePath))
         assertTrue(binary.isFile)
         assertTrue(command.contains("'--keeper'"))
         assertTrue(command.contains(files.restorePlanFile.absolutePath))
         assertTrue(command.contains(files.keeperHeartbeatFile.absolutePath))
         // Never the mirror's pid or heartbeat: the mirror's liveness checks must not see the keeper.
         assertTrue(!command.contains(files.heartbeatFile.absolutePath))
-        assertTrue(shell.execs.any { it.contains("pidof rp6dd_keeper") })
+        assertTrue(shell.executed.any { it.contains("pidof rp6dd_keeper") })
     }
 
     @Test
@@ -44,7 +45,7 @@ class ExtrasKeeperTest {
         files.keeperHeartbeatFile.writeText("1\n")
         files.keeperHeartbeatFile.setLastModified(wallMs - 1_000)
         keeper(files).ensureRunning()
-        assertTrue(shell.launches.isEmpty())
+        assertTrue(shell.launchedDaemons.isEmpty())
     }
 
     @Test
@@ -54,10 +55,10 @@ class ExtrasKeeperTest {
         keeper.ensureRunning()
         monoMs += 5_000
         keeper.ensureRunning()
-        assertEquals(1, shell.launches.size)
+        assertEquals(1, shell.launchedDaemons.size)
         monoMs += 30_000
         keeper.ensureRunning()
-        assertEquals(2, shell.launches.size)
+        assertEquals(2, shell.launchedDaemons.size)
     }
 
     @Test
@@ -65,44 +66,34 @@ class ExtrasKeeperTest {
         val files = files()
         files.keeperPidFile.writeText("42\n")
         keeper(files).stop()
-        assertTrue(shell.execs.any { it.contains("pidof rp6dd_keeper") && it.contains("kill -TERM") })
-        assertTrue(shell.execs.none { it.contains("pidof input_mirror") })
+        assertTrue(shell.executed.any { it.contains("pidof rp6dd_keeper") && it.contains("kill -TERM") })
+        assertTrue(shell.executed.none { it.contains("pidof input_mirror") })
     }
 
     @Test
     fun stopWithNothingRunningDoesNotReachPServer() {
         keeper(files()).stop()
-        assertTrue(shell.execs.isEmpty())
+        assertTrue(shell.executed.isEmpty())
     }
 
     @Test
     fun anUnavailableShellDoesNotLaunchTheKeeper() {
         shell.available = false
         keeper(files()).ensureRunning()
-        assertTrue(shell.launches.isEmpty())
-        assertTrue(shell.execs.isEmpty())
+        assertTrue(shell.launchedDaemons.isEmpty())
+        assertTrue(shell.executed.isEmpty())
     }
 
-    private class RecordingShell : MirrorShell {
-        val execs = mutableListOf<String>()
-        val launches = mutableListOf<Pair<String, File>>()
-        var available = true
-        override val isAvailable: Boolean
-            get() = available
+    @Test
+    fun anUndeliveredStopNeitherLaunchesASecondKeeperNorForgetsTheFirst() {
+        val files = files()
+        files.keeperPidFile.writeText("42\n")
+        shell.deliver = false
 
-        override fun exec(command: String): Boolean {
-            execs += command
-            return true
-        }
+        keeper(files).ensureRunning()
+        keeper(files).stop()
 
-        override fun read(command: String) = ""
-
-        override fun launchDaemon(
-            command: String,
-            binary: File,
-        ): Boolean {
-            launches += command to binary
-            return true
-        }
+        assertTrue(shell.launchedDaemons.isEmpty())
+        assertTrue(shell.executed.none { it.startsWith("rm -f ") })
     }
 }

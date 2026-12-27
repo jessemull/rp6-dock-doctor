@@ -117,14 +117,14 @@
     {
       "type": "notify",
       "title": "RP6 Dock Doctor",
-      "text": "Docked. Your dock extras and Auto-Close have run."
+      "text": "Display connected."
     }
   ],
   "undockHooks": [
     {
       "type": "notify",
       "title": "RP6 Dock Doctor",
-      "text": "Undocked. Your handheld settings are back."
+      "text": "Display disconnected."
     }
   ]
 }
