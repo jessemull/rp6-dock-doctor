@@ -149,6 +149,56 @@ class SupervisorTest {
     }
 
     @Test
+    fun `undocking while forwarding stops the daemon`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.docked = false
+        env.devices = emptyList()
+
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+
+        assertEquals(1, env.stops)
+        assertFalse(env.running)
+        assertEquals(SupervisorState.WaitingForDock, supervisor.state)
+    }
+
+    @Test
+    fun `undocking still stops the daemon when the controllers cannot be listed`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.docked = false
+        env.listFails = true
+
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = true)
+
+        assertEquals(1, env.stops)
+        assertEquals(SupervisorState.WaitingForDock, supervisor.state)
+    }
+
+    @Test
+    fun `a daemon recorded as running but read as dead is still stopped`() {
+        env.runtime = runtimeFor(env.settings)
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.stops)
+    }
+
+    @Test
+    fun `hidden nodes are healed only while nothing is forwarding`() {
+        env.dockWithPad()
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertEquals(0, env.heals)
+        env.running = false
+
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+
+        assertEquals(1, env.heals)
+    }
+
+    @Test
     fun `the first tick reconciles extras a previous process left applied`() {
         supervisor.tick(AFTER_GRACE, uiVisible = false)
 

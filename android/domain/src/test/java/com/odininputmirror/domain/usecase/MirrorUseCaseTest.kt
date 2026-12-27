@@ -1160,6 +1160,36 @@ class MirrorUseCaseTest {
     }
 
     @Test
+    fun aConnectedDockPadThatLosesOrChangesItsSlotNeedsARestart() {
+        val had =
+            ExtraPadSlot(
+                slot = 2,
+                source = "/dev/input/event10",
+                sourceStableId = "uniq/p2",
+                hideNodes = listOf("/dev/input/event12"),
+            )
+        val devices =
+            listOf(
+                localController(),
+                externalController(),
+                externalController(path = "/dev/input/event10", stableId = "uniq/p2"),
+                externalController(path = "/dev/input/event11", controllerNumber = 3, stableId = "uniq/p3"),
+            )
+        val other = ExtraPadSlot(slot = 2, source = "/dev/input/event11", sourceStableId = "uniq/p3")
+        val changes =
+            mapOf(
+                "unassigned" to emptyList(),
+                "moved to another slot" to listOf(had.copy(slot = 3)),
+                "replaced in its slot" to listOf(other.copy(hideNodes = had.hideNodes)),
+                "other nodes to hide" to listOf(had.copy(hideNodes = emptyList())),
+            )
+
+        changes.forEach { (change, assigned) ->
+            assertNull(change, joinedExtraPads(assigned, listOf(had), devices))
+        }
+    }
+
+    @Test
     fun aRecycledEventPathIsNotTheSameExtraWithoutStableIdOrGuid() {
         val started = listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10"))
         val assigned =
