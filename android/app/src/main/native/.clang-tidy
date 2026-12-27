@@ -11,3 +11,4 @@ Checks: >
   readability-simplify-boolean-expr,
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
 HeaderFilterRegex: '.*'
+WarningsAsErrors: '*'
