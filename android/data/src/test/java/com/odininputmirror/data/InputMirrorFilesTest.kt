@@ -1,8 +1,5 @@
 package com.odininputmirror.data
 
-import java.io.ByteArrayInputStream
-import java.io.File
-import java.io.IOException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,6 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
 
 class InputMirrorFilesTest {
     @get:Rule
@@ -42,7 +42,7 @@ class InputMirrorFilesTest {
     @Test
     fun installedBinaryIsCurrentOnlyWhenItMatchesTheBundledAsset() {
         val files = files()
-        assertFalse(files.isInstalledBinaryCurrent())  // nothing installed yet
+        assertFalse(files.isInstalledBinaryCurrent()) // nothing installed yet
 
         files.ensureBinaryInstalled()
         assertTrue(files.isInstalledBinaryCurrent())
@@ -66,12 +66,13 @@ class InputMirrorFilesTest {
     fun ensureControlFifoLeavesThePathAloneWhenStatFails() {
         val fifo = File(temp.root, "input_mirror.ctl")
         fifo.writeText("not-a-fifo")
-        val files = InputMirrorFiles(
-            filesDir = temp.root,
-            makeFifo = { throw AssertionError("mkfifo should not run when stat fails") },
-            isFifo = { throw IOException("stat failed") },
-            openBinaryAsset = { ByteArrayInputStream(asset) },
-        )
+        val files =
+            InputMirrorFiles(
+                filesDir = temp.root,
+                makeFifo = { throw AssertionError("mkfifo should not run when stat fails") },
+                isFifo = { throw IOException("stat failed") },
+                openBinaryAsset = { ByteArrayInputStream(asset) },
+            )
 
         assertEquals(fifo, files.ensureControlFifo())
         assertEquals("not-a-fifo", fifo.readText())

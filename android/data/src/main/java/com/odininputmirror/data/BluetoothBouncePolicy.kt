@@ -7,6 +7,7 @@ package com.odininputmirror.data
 object BluetoothBouncePolicy {
     const val MIN_INTERVAL_MS = 45_000L
     const val MAX_BOUNCES_PER_BOOT = 3
+
     /** Boot count when it could not be read; falls back to the elapsed-time check alone. */
     const val UNKNOWN_BOOT = -1
 
@@ -49,6 +50,8 @@ object BluetoothBouncePolicy {
      * never seen, and restarting the adapter cannot bring it back; one pad on and another off must
      * not restart the adapter either, since that drops the live pad.
      */
-    fun shouldBounce(connectedOrConnecting: Int, droppedSeenThisSession: Int): Boolean =
-        connectedOrConnecting == 0 && droppedSeenThisSession > 0
+    fun shouldBounce(
+        connectedOrConnecting: Int,
+        droppedSeenThisSession: Int,
+    ): Boolean = connectedOrConnecting == 0 && droppedSeenThisSession > 0
 }
