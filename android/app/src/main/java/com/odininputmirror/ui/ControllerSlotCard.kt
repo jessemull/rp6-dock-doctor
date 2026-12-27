@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,7 +76,7 @@ internal fun ControllerSlotCard(
     onSelectAway: (AwayPad) -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onTestButtons: (() -> Unit)? = null,
+    onMapButtons: (() -> Unit)? = null,
 ) {
     val empty = row.stableId.isBlank()
     // Stays openable while empty if anything can be picked; a disabled select under focus drops to the rail.
@@ -89,11 +86,11 @@ internal fun ControllerSlotCard(
     val selectFocused by selectInteraction.collectIsFocusedAsState()
     val upInteraction = remember { MutableInteractionSource() }
     val downInteraction = remember { MutableInteractionSource() }
-    val testInteraction = remember { MutableInteractionSource() }
+    val mapInteraction = remember { MutableInteractionSource() }
     val upFocused by upInteraction.collectIsFocusedAsState()
     val downFocused by downInteraction.collectIsFocusedAsState()
-    val testFocused by testInteraction.collectIsFocusedAsState()
-    val rowChromeFocused = selectFocused || upFocused || downFocused || testFocused
+    val mapFocused by mapInteraction.collectIsFocusedAsState()
+    val rowChromeFocused = selectFocused || upFocused || downFocused || mapFocused
     val press = pressedButton?.takeIf { !empty && sameStableId(row.stableId, it.stableId) }
     val pressedAlpha = remember { Animatable(0f) }
     var showPressed by remember { mutableStateOf(false) }
@@ -279,11 +276,11 @@ internal fun ControllerSlotCard(
                     }
                 }
             }
-            if (onTestButtons != null) {
-                TestButton(
+            if (onMapButtons != null) {
+                MapButton(
                     active = !empty && row.connected && !busy,
-                    interaction = testInteraction,
-                    onClick = onTestButtons,
+                    interaction = mapInteraction,
+                    onClick = onMapButtons,
                 )
             }
             ReorderArrow(
@@ -399,9 +396,9 @@ private fun ReorderArrow(
     }
 }
 
-/** Opens Test. Same chrome as [ReorderArrow], and likewise focusable while inactive. */
+/** Opens mapping. Same chrome as [ReorderArrow], labelled so the row says what it does. */
 @Composable
-private fun TestButton(
+private fun MapButton(
     active: Boolean,
     interaction: MutableInteractionSource,
     onClick: () -> Unit,
@@ -414,11 +411,12 @@ private fun TestButton(
             else -> MaterialTheme.colorScheme.onSurface
         }
     val shape = RoundedCornerShape(6.dp)
-    val label = stringResource(R.string.controllers_test_buttons)
+    val label = stringResource(R.string.controllers_map_buttons)
+    val openLabel = stringResource(R.string.controllers_map_buttons_open)
     Box(
         modifier =
             Modifier
-                .size(30.dp)
+                .height(30.dp)
                 .clip(shape)
                 .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant)
                 .border(
@@ -429,19 +427,20 @@ private fun TestButton(
                     indication = null,
                     interactionSource = interaction,
                     role = Role.Button,
-                    onClickLabel = label,
+                    onClickLabel = openLabel,
                 ) { if (active) onClick() }
                 .semantics {
-                    contentDescription = label
+                    contentDescription = openLabel
                     if (!active) disabled()
-                },
+                }.padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = Icons.Outlined.SportsEsports,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(18.dp),
+        Text(
+            text = label,
+            color = color,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
         )
     }
 }

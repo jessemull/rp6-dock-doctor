@@ -8,10 +8,13 @@ import com.odininputmirror.data.pack.SystemExtraSupport
 import com.odininputmirror.data.pack.SystemExtrasRestoreStore
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
+import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.ControllerMeaning
+import com.odininputmirror.domain.profile.FaceLink
+import com.odininputmirror.domain.profile.FaceSide
 import com.odininputmirror.domain.profile.ProfileSource
 import com.odininputmirror.domain.profile.ResolvedProfile
 import com.odininputmirror.domain.repository.DockStateRepository
@@ -172,6 +175,19 @@ class InputMirrorGraph(
 
     /** The profile the last push used for [key], to prefill the wizard with; null before any push. */
     fun currentProfile(key: MappingKey): ResolvedProfile? = controllerProfiles.lastProfile(key)
+
+    /** Where each named face button sits on the pad behind [key]. Empty when that cannot be read. */
+    fun faceSides(key: MappingKey): Map<GamepadRole, FaceSide> = faceLink(key).sides
+
+    /** Screen names of the face buttons behind [key], or no conversion when they cannot be read. */
+    fun faceLink(key: MappingKey): FaceLink =
+        runCatching { controllerProfiles.faceLink(key) }.getOrElse { failure ->
+            AppLog.w("ControllerProfiles", "Could not place the face buttons of ${key.value}", failure)
+            FaceLink.NONE
+        }
+
+    /** Drop what earlier pushes resolved, after a pad's profiles or remaps were cleared. */
+    fun forgetResolvedProfiles() = controllerProfiles.forgetResolved()
 
     /**
      * The shareable diagnostics text: device and firmware, status, the daemon's state, every input

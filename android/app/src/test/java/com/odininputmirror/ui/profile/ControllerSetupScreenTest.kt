@@ -7,11 +7,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -28,6 +33,7 @@ import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
+import com.odininputmirror.ui.SetupPadChoice
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -85,11 +91,24 @@ class ControllerSetupScreenTest {
     private fun show(
         test: TestUiState = SetupFixtures.test(),
         undocked: Boolean = false,
+        pads: List<SetupPadChoice> = emptyList(),
+        setupPlayer: Int = 1,
+        onSelectPad: (Int) -> Unit = {},
     ) {
         testState = test
         compose.setContent {
             DockDoctorTheme {
-                ControllerSetupScreen(testState, wizard, remap, null, actions, undocked = undocked)
+                ControllerSetupScreen(
+                    testState,
+                    wizard,
+                    remap,
+                    null,
+                    actions,
+                    undocked = undocked,
+                    pads = pads,
+                    setupPlayer = setupPlayer,
+                    onSelectPad = onSelectPad,
+                )
             }
         }
         // Past the focus anchor's retries, so they cannot pull focus back mid-test.
@@ -196,6 +215,9 @@ class ControllerSetupScreenTest {
         show(SetupFixtures.test(lit = setOf(SlotIcon.A)))
         compose.onNodeWithText("Hold Select + Start to Exit").assertDoesNotExist()
         compose.onNodeWithText("Test").performClick()
+        tile(SlotIcon.LEFT_STICK_CLICK).assertTextContains("Left Stick")
+        tile(SlotIcon.LEFT_STICK_CLICK).assert(hasText("Press", substring = true).not())
+        tile(SlotIcon.RIGHT_STICK_CLICK).assertTextContains("Right Stick")
         compose.onNodeWithText("Hold Select + Start to Exit").assertExists()
         compose.onRoot().captureRoboImage("src/test/screenshots/setup_test.png")
         set { testState = testState.copy(exitRequested = true) }
@@ -305,7 +327,7 @@ class ControllerSetupScreenTest {
     fun resetInTheSheetChoosesTheControlItselfAndDoneSavesIt() {
         remap = SetupFixtures.remap(picking = GamepadRole.A)
         show()
-        compose.onNodeWithText("Reset").performClick()
+        compose.onNode(hasText("Reset").and(isEnabled())).performClick()
         assertEquals(emptyList<String>(), calls)
         compose.onNodeWithTag(DONE_CHOICE_TAG).performClick()
         assertEquals(listOf("pick:A"), calls)
@@ -317,15 +339,27 @@ class ControllerSetupScreenTest {
         show()
         compose.onNodeWithText("Reading the controller…").assertExists()
         compose.onNodeWithText("Next").assertIsNotEnabled()
+        tile(SlotIcon.A).assertExists()
+        tile(SlotIcon.LEFT_TRIGGER).assertTextContains("Left Trigger")
+    }
+
+    @Test
+    fun browseLoadingShowsTheSameDimmedTiles() {
+        show(SetupFixtures.test().copy(slots = emptyList()))
+        compose.onNodeWithText("Reading the controller…").assertExists()
+        tile(SlotIcon.A).assertTextContains("B Button")
+        tile(SlotIcon.LEFT_TRIGGER).assertTextContains("Left Trigger")
+        tile(SlotIcon.LEFT_STICK_CLICK).assertTextContains("Left Stick")
     }
 
     @Test
     fun aHoldShowsTheHeldControlBesideItsBar() {
-        wizard = SetupFixtures.mapping().copy(held = CaptureResult.Button(0x137), holdCycle = 0, holdCycleMs = 450)
+        // HOME is not a tile mark, so this is the hold meter and not the Right Bumper tile.
+        wizard = SetupFixtures.mapping().copy(held = CaptureResult.Button(0x13c), holdCycle = 0, holdCycleMs = 450)
         show()
-        compose.onNodeWithText("R1").assertExists()
+        compose.onNodeWithText("HOME").assertExists()
         set { wizard = SetupFixtures.mapping() }
-        compose.onNodeWithText("R1").assertDoesNotExist()
+        compose.onNodeWithText("HOME").assertDoesNotExist()
     }
 
     @Test
@@ -343,10 +377,26 @@ class ControllerSetupScreenTest {
         show()
         compose.onNodeWithText("Press Right Bumper on the Controller").assertExists()
         compose.onNodeWithText("6 of 24").assertExists()
-        // What was pressed for a control set this session stands where its mark was; the label stays short.
-        tile(SlotIcon.LEFT_BUMPER).assertTextContains("Left Bumper").assertTextContains("L1")
-        // Nothing set yet: a dash instead of the mark.
-        tile(SlotIcon.VIEW).assertTextContains("—")
+        // The short mark stays the control's own. The long label is the button this walk pressed.
+        tile(SlotIcon.LEFT_BUMPER).assertTextContains("Left Bumper")
+        tile(SlotIcon.LEFT_STICK_CLICK).assertTextContains("Left Stick")
+        // Not set in this walk: the mark stays, and the tile is dimmed rather than replaced with a dash.
+        tile(SlotIcon.VIEW).assertTextContains("SEL")
+        tile(SlotIcon.A).assertTextContains("A")
+    }
+
+    @Test
+    fun aSavedMappingStaysDimmedUntilThisWalkSetsIt() {
+        val saved = SetupFixtures.mapping(index = 5)
+        wizard =
+            saved.copy(
+                wizard = saved.wizard.copy(index = 0, fresh = emptySet()),
+            )
+        show()
+        compose.onNodeWithText("1 of 24").assertExists()
+        // The saved mark stays. Green is only for a control this walk has set.
+        tile(SlotIcon.A).assertTextContains("A")
+        tile(SlotIcon.LEFT_BUMPER).assertTextContains("Left Bumper")
     }
 
     @Test
@@ -386,6 +436,8 @@ class ControllerSetupScreenTest {
         show()
         compose.onNodeWithText("Choose a Button to Redo").assertExists()
         compose.onNodeWithText("Next").assertIsNotEnabled()
+        tile(SlotIcon.LEFT_STICK_CLICK).assertTextContains("Left Stick")
+        tile(SlotIcon.LEFT_STICK_CLICK).assert(hasText("L3", substring = true).not())
         tile(SlotIcon.A).performClick()
         assertEquals(listOf("redo:A"), calls)
     }
@@ -395,18 +447,21 @@ class ControllerSetupScreenTest {
         val leftX = SetupFixtures.steps.indexOfFirst { it.role == GamepadRole.LEFTX }
         val titles =
             listOf(
-                "Tilt the Left Stick Right",
-                "Tilt the Left Stick Left",
-                "Tilt the Left Stick Down",
-                "Tilt the Left Stick Up",
-                "Press Left Stick Press on the Controller",
+                "Left Stick Right",
+                "Left Stick Left",
+                "Left Stick Down",
+                "Left Stick Up",
+                "Left Stick Press",
             )
         wizard = SetupFixtures.mapping(index = leftX)
         show()
         titles.forEachIndexed { offset, title ->
             set { wizard = SetupFixtures.mapping(index = leftX + offset) }
-            compose.onNodeWithText(title).assertExists()
+            compose.onAllNodesWithText(title).assertCountEquals(2)
+            tile(SlotIcon.LEFT_STICK_CLICK).assertTextContains(title)
         }
+        tile(SlotIcon.LEFT_STICK_CLICK).performClick()
+        assertEquals(listOf("redo:LEFTSTICK"), calls)
     }
 
     @Test
@@ -435,13 +490,19 @@ class ControllerSetupScreenTest {
     }
 
     @Test
-    fun customRemapsShowAsCustomAndFactoryDefaultAppliesAtOnce() {
+    fun customRemapsShowAsCustomAndResetAppliesAtOnce() {
         show()
         field().assertTextContains("Custom")
         field().performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag(presetTag(4)).assertTextContains("Custom", substring = true)
-        compose.onNodeWithTag(presetTag(3)).performClick()
+        compose.onNodeWithTag(presetTag(3)).assertTextContains("Custom", substring = true)
+        compose.onNodeWithText("Factory Default").assertDoesNotExist()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(RESET_FOOTER_TAG).performClick()
+        compose.onNodeWithText("Reset this controller?").assertExists()
+        assertEquals(emptyList<String>(), calls)
+        compose.onNodeWithTag(RESET_CONFIRM_TAG).performClick()
         assertEquals(listOf("factory"), calls)
     }
 
@@ -455,6 +516,23 @@ class ControllerSetupScreenTest {
         compose.waitForIdle()
         compose.onNodeWithTag(presetTag(0)).assertDoesNotExist()
         assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun theTitleSwitchesToAnotherAssignedPad() {
+        val picked = mutableListOf<Int>()
+        show(
+            pads =
+                listOf(
+                    SetupPadChoice(1, "8BitDo N30 Pro 2"),
+                    SetupPadChoice(2, "Xbox Wireless Controller"),
+                ),
+            onSelectPad = { picked += it },
+        )
+        compose.onNodeWithText("8BitDo N30 Pro 2").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Xbox Wireless Controller").performClick()
+        assertEquals(listOf(2), picked)
     }
 
     @Test

@@ -76,6 +76,9 @@ fun SetupWizardScreen(
     onComboKill: (Boolean) -> Unit,
     onVirtualMouse: (Boolean) -> Unit,
     controllersViewModel: ControllersViewModel,
+    onMapButtons: (Int) -> Unit,
+    /** Mapping is up on top of setup; leave focus and Back to that screen. */
+    covered: Boolean = false,
     onFinished: () -> Unit,
     onSkip: () -> Unit,
 ) {
@@ -91,7 +94,7 @@ fun SetupWizardScreen(
             stringResource(R.string.setup_wizard_skip)
         }
     val requestLeave = { confirmLeave = true }
-    BackHandler {
+    BackHandler(enabled = !covered) {
         if (step > 0) step-- else requestLeave()
     }
 
@@ -158,12 +161,13 @@ fun SetupWizardScreen(
         runCatching { (if (primaryShown) primaryFocus else leaveFocus).requestFocus() }
     }
     val gamepad = LocalGamepadBridge.current
-    DisposableEffect(gamepad, primaryShown) {
-        val hook = { if (!wizardHasFocus) seedFocus() }
+    DisposableEffect(gamepad, primaryShown, covered) {
+        val hook = { if (!covered && !wizardHasFocus) seedFocus() }
         gamepad.onWindowFocused = hook
         onDispose { if (gamepad.onWindowFocused === hook) gamepad.onWindowFocused = null }
     }
-    LaunchedEffect(step, primaryShown) {
+    LaunchedEffect(step, primaryShown, covered) {
+        if (covered) return@LaunchedEffect
         repeat(FOCUS_SEED_TRIES) {
             if (wizardHasFocus) return@LaunchedEffect
             seedFocus()
@@ -194,6 +198,8 @@ fun SetupWizardScreen(
                 viewModel = controllersViewModel,
                 embedded = true,
                 showHeader = false,
+                onMapButtons = onMapButtons,
+                promptToMap = true,
                 modifier =
                     Modifier
                         .weight(1f)

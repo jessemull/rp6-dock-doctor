@@ -176,7 +176,12 @@ private fun SheetCell(
                 .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant)
                 .border(
                     width = if (focused) 2.dp else 1.dp,
-                    color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
+                    color =
+                        when {
+                            focused -> MaterialTheme.dockColors.focus
+                            selected -> MaterialTheme.dockColors.custom
+                            else -> MaterialTheme.colorScheme.outline
+                        },
                     shape = shape,
                 ).clickable(interactionSource = interaction, indication = null, onClick = onClick)
                 .padding(horizontal = 10.dp),
@@ -210,7 +215,7 @@ internal class Preset(
     val remaps: Remaps,
     val kind: Kind,
 ) {
-    enum class Kind { APPLY, FACTORY, KEEP }
+    enum class Kind { APPLY, KEEP }
 }
 
 /** Every preset, with [current] as Custom. */
@@ -236,12 +241,6 @@ internal fun presets(current: Remaps): List<Preset> =
             Preset.Kind.APPLY,
         ),
         Preset(
-            stringResource(R.string.controller_setup_factory_default),
-            stringResource(R.string.controller_setup_factory_default_note),
-            Remaps(),
-            Preset.Kind.FACTORY,
-        ),
-        Preset(
             stringResource(R.string.controller_setup_custom),
             stringResource(R.string.controller_setup_custom_note),
             current,
@@ -258,7 +257,6 @@ internal class PresetActions(
     val onOpen: () -> Unit,
     val onPreview: (Remaps) -> Unit,
     val onApply: (Remaps) -> Unit,
-    val onFactoryDefault: () -> Unit,
     val onClose: () -> Unit,
 )
 
@@ -350,7 +348,6 @@ internal fun PresetSelect(
                         when (preset.kind) {
                             Preset.Kind.APPLY -> actions.onApply(preset.remaps)
                             Preset.Kind.KEEP -> actions.onClose()
-                            Preset.Kind.FACTORY -> actions.onFactoryDefault()
                         }
                     },
                 )

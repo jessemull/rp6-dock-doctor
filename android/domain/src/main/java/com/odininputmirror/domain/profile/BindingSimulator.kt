@@ -264,16 +264,59 @@ data class ControllerMeaning(
     fun roles() = TargetRoles(slots)
 
     /** What the button with evdev [code] is on this controller as it plays: the role it presses, if any. */
-    fun roleOfButton(code: Int): GamepadRole? {
+    fun roleOfButton(code: Int): GamepadRole? = roleTargetOfButton(code)?.role
+
+    /** The role and stick half a button currently is, for saving a remap. */
+    fun roleTargetOfButton(code: Int): RoleTarget? {
         val roles = roles()
-        return simulator()
-            .apply(PadEvent(EV_KEY_TYPE, code, 1))
-            .flatMap { roles.changes(it) }
-            .firstOrNull { it.down }
-            ?.role
+        val played =
+            simulator()
+                .apply(PadEvent(EV_KEY_TYPE, code, 1))
+                .flatMap { roles.changes(it) }
+                .firstOrNull { it.down }
+        if (played != null) return RoleTarget(played.role, played.direction)
+        // Target d-pad slots are the hat when there is one, so a pad that also reports BTN_DPAD_*
+        // would otherwise look like nothing. The same for trigger keys on a pad whose slots are axes.
+        return when (code) {
+            0x220 -> RoleTarget(GamepadRole.DPUP)
+            0x221 -> RoleTarget(GamepadRole.DPDOWN)
+            0x222 -> RoleTarget(GamepadRole.DPLEFT)
+            0x223 -> RoleTarget(GamepadRole.DPRIGHT)
+            0x138 -> RoleTarget(GamepadRole.LEFTTRIGGER)
+            0x139 -> RoleTarget(GamepadRole.RIGHTTRIGGER)
+            else -> null
+        }
+    }
+
+    /**
+     * What an axis half is on this controller as it plays: a d-pad direction, a trigger, or a stick
+     * tilt. Hats use their -1 to 1 range; other axes are pushed to a full-scale value.
+     */
+    fun roleOfAxis(
+        code: Int,
+        sign: Int,
+    ): GamepadRole? = roleTargetOfAxis(code, sign)?.role
+
+    /** The role and stick half an axis currently is, for saving a remap. */
+    fun roleTargetOfAxis(
+        code: Int,
+        sign: Int,
+    ): RoleTarget? {
+        val value = if (code in HAT_CODES) sign else sign * AXIS_FULL
+        val roles = roles()
+        val played =
+            simulator()
+                .apply(PadEvent(EV_ABS_TYPE, code, value))
+                .flatMap { roles.changes(it) }
+                .firstOrNull { it.down }
+                ?: return null
+        return RoleTarget(played.role, played.direction)
     }
 
     private companion object {
         const val EV_KEY_TYPE = 0x01
+        const val EV_ABS_TYPE = 0x03
+        const val AXIS_FULL = 32767
+        val HAT_CODES = 0x10..0x17
     }
 }

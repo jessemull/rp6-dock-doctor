@@ -1410,6 +1410,13 @@ class AndroidInputDeviceRepositoryTest {
 
         assertEquals(listOf("/dev/input/event10", "/dev/input/event12"), devices.map { it.path })
         assertEquals(listOf("uniq/e4:17:d8:a1:b2:c3", "uniq/e4:17:d8:d4:e5:f6"), devices.map { it.stableId })
+        assertEquals(
+            listOf(
+                MappingKey("2dc8:2865/uniq/e4:17:d8:a1:b2:c3"),
+                MappingKey("2dc8:2865/uniq/e4:17:d8:d4:e5:f6"),
+            ),
+            devices.map { it.mappingKey },
+        )
     }
 
     @Test
@@ -1491,6 +1498,64 @@ class AndroidInputDeviceRepositoryTest {
                 assertEquals("uniq/e4:17:d8:8f:09:7d", ids[if (exists) "/dev/input/event9" else "/dev/input/event10"])
             }
         }
+    }
+
+    @Test
+    fun aFrameworkPadKeepsItsOwnNodeWhenTheOtherSameNamePadIsListedFirstInProc() {
+        // RP6 right now: both real 8BitDos are in /proc, Android lists the twin and the second pad.
+        // Matching the second pad by name alone hands it the first pad's node.
+        val entries =
+            listOf(
+                stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7, event = "event7"),
+                stableEntry(
+                    "8BitDo N30 Pro 2",
+                    0x2dc8,
+                    0x2865,
+                    input = 107,
+                    uniq = "e4:17:d8:8f:09:7d",
+                    event = "event9",
+                ).copy(bus = BUS_BLUETOOTH),
+                stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 108, event = "event10"),
+                stableEntry(
+                    "8BitDo N30 Pro 2",
+                    0x2dc8,
+                    0x2865,
+                    input = 109,
+                    uniq = "e4:17:d8:c5:09:7d",
+                    event = "event11",
+                ).copy(bus = BUS_BLUETOOTH),
+            )
+        val repo = AndroidInputDeviceRepository(pathExists = { true })
+        val devices =
+            repo.resolveControllerDevices(
+                listOf(
+                    ControllerCandidate(
+                        "8BitDo N30 Pro 2",
+                        0x2022,
+                        0x3001,
+                        3,
+                        guidOf(0x2022, 0x3001),
+                        path = "/dev/input/event10",
+                    ),
+                    ControllerCandidate(
+                        "8BitDo N30 Pro 2",
+                        0x2dc8,
+                        0x2865,
+                        2,
+                        guidOf(0x2dc8, 0x2865),
+                        uniqueId = "e4:17:d8:c5:09:7d",
+                        path = "/dev/input/event11",
+                    ),
+                ),
+                entries,
+                repo.computeMirroredNames(entries),
+            )
+        assertEquals("uniq/e4:17:d8:c5:09:7d", devices.single { it.path == "/dev/input/event11" }.stableId)
+        assertEquals("uniq/e4:17:d8:8f:09:7d", devices.single { it.path == "/dev/input/event10" }.stableId)
+        assertEquals(
+            "e4:17:d8:c5:09:7d",
+            repo.realEntryFor(MappingKey("2dc8:2865/uniq/e4:17:d8:c5:09:7d"), entries)?.uniq,
+        )
     }
 
     @Test

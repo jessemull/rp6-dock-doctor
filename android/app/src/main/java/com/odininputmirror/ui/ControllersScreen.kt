@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,20 +27,26 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.ui.theme.dockColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Where D-pad focus should land after a reorder recomposes the slot list. */
 internal enum class SlotFocusTarget { Select, Up, Down }
@@ -56,8 +64,10 @@ fun ControllersScreen(
     embedded: Boolean = false,
     /** When false, skip the Controllers section header (wizard already explains the step). */
     showHeader: Boolean = true,
-    /** Opens Test Buttons for a player (1–4); null hides the button. */
-    onTestButtons: ((Int) -> Unit)? = null,
+    /** Opens mapping for a player (1–4); null hides the Map button and the list prompt. */
+    onMapButtons: ((Int) -> Unit)? = null,
+    /** After a connected pad is assigned, ask whether to map it. Used by first-run setup. */
+    promptToMap: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     if (onClose != null) {
@@ -67,6 +77,8 @@ fun ControllersScreen(
     val scroll = rememberScrollState()
     val context = LocalContext.current
     var pendingFocus by remember { mutableStateOf<PendingSlotFocus?>(null) }
+    var mapPromptPlayer by remember { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
     val gamepad = LocalGamepadBridge.current
     RightStickScroll(gamepad, scroll)
     DisposableEffect(gamepad, viewModel) {
@@ -184,6 +196,20 @@ fun ControllersScreen(
                         },
                     )
                 }
+                if (onMapButtons != null) {
+                    val mapPlayer = firstMappablePlayer(state)
+                    SettingsGroupDivider()
+                    ActionRow(
+                        title = stringResource(R.string.controllers_map_buttons_title),
+                        description = stringResource(R.string.controllers_map_buttons_description),
+                    ) {
+                        RowAction(
+                            label = stringResource(R.string.controllers_map_buttons_action),
+                            enabled = mapPlayer != null && !state.busy,
+                            onClick = { mapPlayer?.let(onMapButtons) },
+                        )
+                    }
+                }
                 state.rows.forEach { row ->
                     SettingsGroupDivider()
                     androidx.compose.runtime.key(row.index) {
@@ -205,7 +231,18 @@ fun ControllersScreen(
                                     if (device == null) {
                                         viewModel.clear(row.index)
                                     } else {
-                                        viewModel.assign(row.index, device)
+                                        viewModel.assign(row.index, device) {
+                                            val id = device.stableId
+                                            if (promptToMap && onMapButtons != null && id != null) {
+                                                scope.launch {
+                                                    val mapped =
+                                                        withContext(Dispatchers.IO) {
+                                                            viewModel.padHasUserMapping(id)
+                                                        }
+                                                    if (!mapped) mapPromptPlayer = row.index + 1
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             },
@@ -222,13 +259,98 @@ fun ControllersScreen(
                                     viewModel.move(row.index, 1)
                                 }
                             },
-                            onTestButtons = onTestButtons?.let { open -> { open(row.index + 1) } },
+                            onMapButtons = onMapButtons?.let { open -> { open(row.index + 1) } },
                         )
                     }
                 }
             }
         }
     }
+
+    val promptPlayer = mapPromptPlayer
+    if (promptPlayer != null && onMapButtons != null) {
+        MapButtonsPrompt(
+            onMap = {
+                mapPromptPlayer = null
+                onMapButtons(promptPlayer)
+            },
+            onNotNow = { mapPromptPlayer = null },
+        )
+    }
+}
+
+@Composable
+private fun MapButtonsPrompt(
+    onMap: () -> Unit,
+    onNotNow: () -> Unit,
+) {
+    val shape = RoundedCornerShape(6.dp)
+    Dialog(onDismissRequest = onNotNow) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+        ) {
+            Text(
+                stringResource(R.string.setup_wizard_map_buttons),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 20.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.setup_wizard_map_buttons_body),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                SettingsButton(
+                    stringResource(R.string.setup_wizard_not_now),
+                    MaterialTheme.colorScheme.surface,
+                    onClick = onNotNow,
+                )
+                SettingsButton(
+                    stringResource(R.string.setup_wizard_map),
+                    MaterialTheme.colorScheme.primaryContainer,
+                    onClick = onMap,
+                )
+            }
+        }
+    }
+}
+
+/** First connected pad that can be mapped: an assigned slot, or automatic Player 1. */
+private fun firstMappablePlayer(state: ControllersUiState): Int? {
+    state.rows
+        .firstOrNull { it.stableId.isNotBlank() && it.connected }
+        ?.index
+        ?.plus(1)
+        ?.let { return it }
+    val slotOneEmpty =
+        state.rows
+            .firstOrNull()
+            ?.stableId
+            .isNullOrBlank()
+    if (!slotOneEmpty) return null
+    val usedElsewhere =
+        state.rows
+            .filter { it.index != 0 && it.stableId.isNotBlank() }
+            .map { it.stableId }
+    val automatic =
+        state.connectedExternals.any { device ->
+            usedElsewhere.none { device.isFavorite(it) }
+        }
+    return if (automatic) 1 else null
 }
 
 private fun choicesForSlot(

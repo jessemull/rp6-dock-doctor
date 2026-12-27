@@ -1,5 +1,6 @@
 package com.odininputmirror.ui.profile
 
+import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.model.CaptureKind
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
@@ -7,16 +8,19 @@ import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MappingSlot
 import com.odininputmirror.domain.model.mappingSlots
+import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.profile.MappingWizard
 import com.odininputmirror.domain.profile.PressTracker
 import com.odininputmirror.domain.profile.PressVerdict
+import com.odininputmirror.domain.profile.Remaps
+import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.SdlMapping
 import com.odininputmirror.domain.profile.UserProfile
 import com.odininputmirror.domain.profile.WizardState
 import com.odininputmirror.domain.profile.WizardStep
 import com.odininputmirror.domain.profile.WizardVerdict
-import com.odininputmirror.domain.profile.remapsFromMapping
+import com.odininputmirror.domain.profile.remapsFromFreshPresses
 import com.odininputmirror.domain.profile.wizardSteps
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
@@ -104,9 +108,13 @@ class MappingWizardController(
     private var key: MappingKey? = null
     private var poller: Job? = null
     private var asRemaps = false
+    private var faceLink = FaceLink.NONE
     private var slots: List<MappingSlot> = emptyList()
     private var player = 1
     private var roleOf: (Int) -> GamepadRole? = { null }
+    private var roleOfAxis: (Int, Int) -> GamepadRole? = { _, _ -> null }
+    private var roleTargetOf: (Int) -> RoleTarget? = { null }
+    private var roleTargetOfAxis: (Int, Int) -> RoleTarget? = { _, _ -> null }
 
     /** Up at once while what [open] needs is read, so the screen answers the press that asked for it. */
     fun opening(controllerName: String) {
@@ -125,13 +133,25 @@ class MappingWizardController(
         player: Int = 1,
         /** The node the pad is read through: a Dock Pad's source, or Player 1's undocked. Null: the mirror's. */
         sourcePath: String? = null,
+        /** Screen names of the face buttons. Empty leaves profile roles as the screen names. */
+        faceLink: FaceLink = FaceLink.NONE,
         /** What a button code is on the controller as it plays now, for the L1 and R1 holds. */
         roleOf: (Int) -> GamepadRole? = { null },
+        /** What an axis half is on the controller as it plays now, for saving remaps. */
+        roleOfAxis: (Int, Int) -> GamepadRole? = { _, _ -> null },
+        /** The role and stick half a button currently is, for saving remaps. */
+        roleTargetOf: (Int) -> RoleTarget? = { code -> roleOf(code)?.let(::RoleTarget) },
+        /** The role and stick half an axis currently is, for saving remaps. */
+        roleTargetOfAxis: (Int, Int) -> RoleTarget? = { code, sign -> roleOfAxis(code, sign)?.let(::RoleTarget) },
     ) {
         if (_state.value.open && !_state.value.loading) return
         this.roleOf = roleOf
+        this.roleOfAxis = roleOfAxis
+        this.roleTargetOf = roleTargetOf
+        this.roleTargetOfAxis = roleTargetOfAxis
         this.key = key
         this.asRemaps = asRemaps
+        this.faceLink = faceLink
         this.player = player
         scope.launch {
             val (traits, layout) =
@@ -149,30 +169,34 @@ class MappingWizardController(
                     )
                 return@launch
             }
-            val slots = mappingSlots(traits)
+            val slots = mappingSlots(traits).map { it.namedOnScreen(faceLink) }
             this@MappingWizardController.slots = slots
-            // Remaps cannot move a stick, so on a translated pad the sticks are not asked for.
-            val steps = wizardSteps(slots).filter { !asRemaps || !it.role.isStick }
+            val steps = wizardSteps(slots)
             if (steps.isEmpty()) {
                 _state.value =
                     WizardUiState(open = true, controllerName = controllerName, blocker = MappingBlocker.NotMappable)
                 return@launch
             }
-            val built = MappingWizard(steps, layout, startFrom)
+            val built = MappingWizard(steps, layout, startFrom?.let(faceLink::screenMapping))
             wizard = built
             read = layout
+            AppLog.i(
+                TAG,
+                "Press to Map open player $player asRemaps=$asRemaps source=${sourcePath ?: "mirror"} " +
+                    "steps=${steps.size} layoutKeys=${layout.keys.size}",
+            )
             _state.value =
                 WizardUiState(open = true, controllerName = controllerName, steps = steps, wizard = built.start())
             listen()
         }
     }
 
-    /** Leave this control as it is and ask for the next, or back to the review when redoing one. */
+    /** Leave this control as it is and ask for the next, or resume after a redo. */
     fun skip() = move { it.skip(_state.value.wizard) }
 
     fun back() = move { it.back(_state.value.wizard) }
 
-    /** Ask for [role] again; from the review, the press after it returns there. */
+    /** Ask for [role] again. A stick walks its tilts and its click, then returns. */
     fun redo(role: GamepadRole) {
         val fromReview = _state.value.reviewing
         move { it.redo(_state.value.wizard, role, fromReview) }
@@ -216,9 +240,9 @@ class MappingWizardController(
         val profileKey = key ?: return
         stopListening()
         val finished = _state.value.wizard
+        val steps = _state.value.steps
         val mapping = built.finish(finished)
         val remapMode = asRemaps
-        val padSlots = slots
         val capturing = player
         scope.launch(ioDispatcher) {
             process.endCapture(capturing)
@@ -229,12 +253,30 @@ class MappingWizardController(
                 // database profile into a user one that no database update could ever reach again.
                 if (mapping.entries.isNotEmpty() && finished.changed) {
                     if (remapMode) {
-                        profiles.saveRemaps(
-                            profileKey,
-                            remapsFromMapping(mapping, layout, padSlots, profiles.remaps(profileKey)),
+                        val current = faceLink.screenRemaps(profiles.remaps(profileKey))
+                        val freshPressed =
+                            finished.stepPresses.mapNotNull { (index, press) ->
+                                val step = steps.getOrNull(index) ?: return@mapNotNull null
+                                if (step.role !in finished.fresh) return@mapNotNull null
+                                RoleTarget(step.role, step.direction) to press
+                            }
+                        val saved =
+                            faceLink.profileRemaps(
+                                remapsFromFreshPresses(freshPressed, { press -> roleTargetOfPress(press) }, current),
+                            )
+                        AppLog.i(
+                            TAG,
+                            "Press to Map save player $capturing presses=${describePresses(
+                                freshPressed,
+                                ::roleTargetOfPress,
+                            )} " +
+                                "before=${describeRemaps(current)} after=${describeRemaps(saved)}",
                         )
+                        profiles.saveRemaps(profileKey, saved)
                     } else {
-                        profiles.saveUser(profileKey, UserProfile(mapping, layout))
+                        // A new profile already encodes these presses. Writing the same changes as
+                        // remaps too would apply them twice. Existing remaps stay as they are.
+                        profiles.saveUser(profileKey, UserProfile(faceLink.profileMapping(mapping), layout))
                     }
                     settings.bumpConfigGeneration()
                 }
@@ -269,10 +311,14 @@ class MappingWizardController(
 
     private fun reset() {
         roleOf = { null }
+        roleOfAxis = { _, _ -> null }
+        roleTargetOf = { null }
+        roleTargetOfAxis = { _, _ -> null }
         wizard = null
         read = null
         key = null
         asRemaps = false
+        faceLink = FaceLink.NONE
         slots = emptyList()
         _state.value = WizardUiState()
     }
@@ -329,6 +375,15 @@ class MappingWizardController(
                     if (verdict is PressVerdict.Commit) {
                         val built = wizard ?: return@launch
                         val outcome = built.accept(_state.value.wizard, verdict.result)
+                        val step = _state.value.current
+                        AppLog.i(
+                            TAG,
+                            "Press to Map player $player step=${step?.role} dir=${step?.direction} " +
+                                "press=${describeMappingPress(
+                                    verdict.result,
+                                )} arrives=${roleTargetOfPress(verdict.result)} " +
+                                "verdict=${outcome.verdict}",
+                        )
                         withContext(mainDispatcher) { _state.update { it.copy(wizard = outcome.state) } }
                         if (outcome.verdict == WizardVerdict.ACCEPTED && outcome.state.done) {
                             withContext(mainDispatcher) { confirm() }
@@ -344,6 +399,15 @@ class MappingWizardController(
                 }
             }
     }
+
+    private fun roleTargetOfPress(press: CaptureResult): RoleTarget? =
+        when (press) {
+            is CaptureResult.Button -> roleTargetOf(press.code)
+            is CaptureResult.AxisButton -> roleTargetOfAxis(press.code, press.sign)
+            is CaptureResult.Press ->
+                if (press.axis) roleTargetOfAxis(press.code, press.sign) else roleTargetOf(press.code)
+            else -> null
+        }
 
     // Home switches to navigating at once: no step ever asks for it.
     private fun verdictOf(
@@ -401,6 +465,7 @@ class MappingWizardController(
     }
 
     private companion object {
+        const val TAG = "MappingWizard"
         const val POLL_INTERVAL_MS = 80L
         const val CAPTURE_RENEW_MS = 20_000L
 
@@ -408,3 +473,28 @@ class MappingWizardController(
         val HOME_CODES = setOf(0x13c, 172, 102)
     }
 }
+
+private fun describePresses(
+    pressed: List<Pair<RoleTarget, CaptureResult>>,
+    roleOf: (CaptureResult) -> RoleTarget?,
+): String =
+    pressed.joinToString { (wanted, press) ->
+        "${wanted.role}${if (wanted.direction == 0) "" else wanted.direction}<-${describeMappingPress(press)}" +
+            "/${roleOf(press)}"
+    }
+
+private fun describeMappingPress(press: CaptureResult): String =
+    when (press) {
+        is CaptureResult.Button -> "b${press.code.toString(16)}"
+        is CaptureResult.AxisButton -> "a${press.code.toString(16)}:${press.sign}"
+        is CaptureResult.Press ->
+            if (press.axis) "a${press.code.toString(16)}:${press.sign}" else "b${press.code.toString(16)}"
+        else -> press.toString()
+    }
+
+private fun describeRemaps(remaps: Remaps): String =
+    (
+        remaps.map.entries.map { "${it.key}->${it.value.role}" } +
+            remaps.halves.entries.map { "${it.key.role}${it.key.direction}->${it.value.role}${it.value.direction}" }
+    ).joinToString()
+        .ifEmpty { "none" }

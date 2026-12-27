@@ -134,7 +134,8 @@ class BindingEdgeCasesTest {
         val (wizard, start) = wizardAt(GamepadRole.DPUP, axisPad)
         val up = wizard.accept(start, CaptureResult.AxisButton(0x07, -1))
         assertEquals(WizardVerdict.ACCEPTED, up.verdict)
-        val down = wizard.accept(up.state, CaptureResult.AxisButton(0x07, 1))
+        val atDown = up.state.copy(index = wizard.steps.indexOfFirst { it.role == GamepadRole.DPDOWN })
+        val down = wizard.accept(atDown, CaptureResult.AxisButton(0x07, 1))
         assertEquals(WizardVerdict.ACCEPTED, down.verdict)
         assertEquals(SdlSource.Axis(5, half = -1), down.state.captured[GamepadRole.DPUP])
         assertEquals(SdlSource.Axis(5, half = 1), down.state.captured[GamepadRole.DPDOWN])
@@ -144,7 +145,8 @@ class BindingEdgeCasesTest {
     fun triggersSharingOneAxisMapBothTriggers() {
         val (wizard, start) = wizardAt(GamepadRole.LEFTTRIGGER, axisPad)
         val left = wizard.accept(start, CaptureResult.AxisButton(0x02, 1))
-        val right = wizard.accept(left.state, CaptureResult.AxisButton(0x02, -1))
+        val atRight = left.state.copy(index = wizard.steps.indexOfFirst { it.role == GamepadRole.RIGHTTRIGGER })
+        val right = wizard.accept(atRight, CaptureResult.AxisButton(0x02, -1))
         assertEquals(WizardVerdict.ACCEPTED, right.verdict)
         assertEquals(SdlSource.Axis(2, half = -1), right.state.captured[GamepadRole.RIGHTTRIGGER])
     }
@@ -154,8 +156,7 @@ class BindingEdgeCasesTest {
         val (wizard, start) = wizardAt(GamepadRole.DPUP, axisPad)
         val up = wizard.accept(start, CaptureResult.AxisButton(0x07, -1))
         val again = wizard.accept(up.state, CaptureResult.AxisButton(0x07, -1))
-        assertEquals(WizardVerdict.REFUSED, again.verdict)
-        assertEquals(GamepadRole.DPUP, again.repeatOf)
+        assertEquals(WizardVerdict.ACCEPTED, again.verdict)
     }
 
     @Test
@@ -172,8 +173,7 @@ class BindingEdgeCasesTest {
                 ),
                 CaptureResult.AxisButton(0x00, -1),
             )
-        assertEquals(WizardVerdict.REFUSED, dpad.verdict)
-        assertEquals(GamepadRole.LEFTX, dpad.repeatOf)
+        assertEquals(WizardVerdict.ACCEPTED, dpad.verdict)
     }
 
     @Test
@@ -184,8 +184,7 @@ class BindingEdgeCasesTest {
         val left = wizard.accept(right.state, CaptureResult.AxisButton(0x00, -1))
         assertEquals(WizardVerdict.ACCEPTED, left.verdict)
         val again = wizard.accept(left.state, CaptureResult.AxisButton(0x00, 1))
-        assertEquals(WizardVerdict.REFUSED, again.verdict)
-        assertEquals(GamepadRole.LEFTX, again.repeatOf)
+        assertEquals(WizardVerdict.ACCEPTED, again.verdict)
     }
 
     @Test

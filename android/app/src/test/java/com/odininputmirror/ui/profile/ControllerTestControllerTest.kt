@@ -6,10 +6,14 @@ import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.model.TargetTraits
+import com.odininputmirror.domain.profile.FaceLink
+import com.odininputmirror.domain.profile.Remaps
+import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import kotlinx.coroutines.CoroutineScope
@@ -199,6 +203,107 @@ class ControllerTestControllerTest {
             awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
         }
 
+    // A press lights the button that was pressed. The tile says what that press does.
+
+    @Test
+    fun aRemappedButtonLightsTheButtonThatWasPressed() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            controller.follow(
+                FaceLink.NONE,
+                Remaps().with(GamepadRole.LEFTSHOULDER, RoleTarget(GamepadRole.A)),
+            )
+            process.push(CaptureResult.Raw(EV_KEY, 0x136, 1))
+            awaitUntil("the remapped bumper did not light the bumper") {
+                controller.state.value.lit == setOf(SlotIcon.LEFT_BUMPER)
+            }
+            process.push(CaptureResult.Raw(EV_KEY, 0x136, 0))
+            awaitUntil("the bumper never went dark") {
+                controller.state.value.lit
+                    .isEmpty()
+            }
+        }
+
+    @Test
+    fun swappedFaceButtonsLightTheButtonThatWasPressed() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            controller.follow(
+                FaceLink.NONE,
+                Remaps()
+                    .with(GamepadRole.X, RoleTarget(GamepadRole.Y))
+                    .with(GamepadRole.Y, RoleTarget(GamepadRole.X)),
+            )
+            process.push(CaptureResult.Raw(EV_KEY, 0x133, 1))
+            awaitUntil("X swapped with Y did not light X") {
+                controller.state.value.lit == setOf(SlotIcon.X)
+            }
+            process.push(
+                CaptureResult.Raw(EV_KEY, 0x133, 0),
+                CaptureResult.Raw(EV_KEY, 0x134, 1),
+            )
+            awaitUntil("Y swapped with X did not light Y") {
+                controller.state.value.lit == setOf(SlotIcon.Y)
+            }
+        }
+
+    @Test
+    fun thisPadLightsTheButtonThatWasPressedWhenFaceButtonsShareX() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            controller.follow(
+                n30,
+                n30.profileRemaps(
+                    Remaps()
+                        .with(GamepadRole.A, RoleTarget(GamepadRole.X))
+                        .with(GamepadRole.Y, RoleTarget(GamepadRole.X)),
+                ),
+            )
+            for (press in listOf(0x130 to SlotIcon.A, 0x131 to SlotIcon.B, 0x133 to SlotIcon.X, 0x134 to SlotIcon.Y)) {
+                process.push(CaptureResult.Raw(EV_KEY, press.first, 1))
+                awaitUntil("$press did not light the button that was pressed") {
+                    controller.state.value.lit == setOf(press.second)
+                }
+                process.push(CaptureResult.Raw(EV_KEY, press.first, 0))
+                awaitUntil("$press never went dark") {
+                    controller.state.value.lit
+                        .isEmpty()
+                }
+            }
+        }
+
+    @Test
+    fun twoHeldButtonsLightTheButtonsThatWerePressed() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            controller.follow(
+                FaceLink.NONE,
+                Remaps()
+                    .with(GamepadRole.X, RoleTarget(GamepadRole.Y))
+                    .with(GamepadRole.Y, RoleTarget(GamepadRole.X))
+                    .with(GamepadRole.LEFTSHOULDER, RoleTarget(GamepadRole.A)),
+            )
+            process.push(
+                CaptureResult.Raw(EV_KEY, 0x133, 1),
+                CaptureResult.Raw(EV_KEY, 0x136, 1),
+            )
+            awaitUntil("holding X and the bumper did not light those two buttons") {
+                controller.state.value.lit == setOf(SlotIcon.X, SlotIcon.LEFT_BUMPER)
+            }
+            process.push(
+                CaptureResult.Raw(EV_KEY, 0x133, 0),
+                CaptureResult.Raw(EV_KEY, 0x136, 0),
+            )
+            awaitUntil("the held buttons never went dark") {
+                controller.state.value.lit
+                    .isEmpty()
+            }
+        }
+
     /** Cancel the monitor before runTest drains the scheduler, or the poll loop never goes idle. */
     private fun runControllerTest(block: suspend kotlinx.coroutines.test.TestScope.() -> Unit) =
         runTest(dispatcher) {
@@ -209,6 +314,18 @@ class ControllerTestControllerTest {
                 scheduler.advanceUntilIdle()
             }
         }
+
+    private suspend fun openTest(process: FakeProcess): ControllerTestController {
+        val controller = controller(process)
+        controller.open("Pad")
+        awaitUntil("slots never loaded") {
+            controller.state.value.slots
+                .isNotEmpty()
+        }
+        controller.resume()
+        awaitUntil("the monitor never started") { "beginMonitor" in process.calls }
+        return controller
+    }
 
     private fun controller(
         process: FakeProcess,
@@ -301,5 +418,15 @@ class ControllerTestControllerTest {
     private companion object {
         const val EV_KEY = 1
         const val EV_ABS = 3
+        val n30 =
+            FaceLink(
+                profileOf =
+                    mapOf(
+                        GamepadRole.A to GamepadRole.B,
+                        GamepadRole.B to GamepadRole.A,
+                        GamepadRole.X to GamepadRole.Y,
+                        GamepadRole.Y to GamepadRole.X,
+                    ),
+            )
     }
 }

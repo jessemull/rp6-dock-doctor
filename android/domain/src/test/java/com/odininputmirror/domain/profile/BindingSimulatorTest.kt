@@ -74,6 +74,16 @@ class BindingSimulatorTest {
         val meaning = ControllerMeaning(mapping, target.axes, target.axes, slots)
         assertEquals(GamepadRole.A, meaning.roleOfButton(0x131))
         assertEquals(null, meaning.roleOfButton(0x2ff))
+        // Target d-pad slots are the hat, so a BTN_DPAD press would otherwise resolve to nothing.
+        assertEquals(GamepadRole.DPUP, meaning.roleOfButton(0x220))
+        assertEquals(RoleTarget(GamepadRole.LEFTX, 1), meaning.roleTargetOfAxis(0x00, 1))
+    }
+
+    @Test
+    fun aHatHalfIsWhatItPlaysAs() {
+        val meaning = ControllerMeaning(ControllerMapping(), target.axes, target.axes, slots)
+        assertEquals(GamepadRole.DPUP, meaning.roleOfAxis(0x11, -1))
+        assertEquals(GamepadRole.DPDOWN, meaning.roleOfAxis(0x11, 1))
     }
 
     @Test

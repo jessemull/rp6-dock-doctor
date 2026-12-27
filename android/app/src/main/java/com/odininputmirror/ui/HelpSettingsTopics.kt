@@ -126,7 +126,7 @@ internal fun ControllersTopic() {
         stringResource(R.string.help_settings_each_filled_slot_becomes_a),
     )
     HelpSetting(
-        stringResource(R.string.controllers_test_buttons),
+        stringResource(R.string.controllers_map_buttons_title),
         stringResource(R.string.help_settings_opens_mapping_for_the_assigned),
     )
     HelpSetting(
