@@ -1,20 +1,5 @@
 package com.odininputmirror.domain.model
 
-fun List<ControllerDevice>.findSavedControllerDevice(
-    path: String?,
-    guid: String?,
-): ControllerDevice? {
-    if (!guid.isNullOrBlank()) {
-        find { it.guid == guid }?.let { return it }
-    }
-
-    if (!path.isNullOrBlank()) {
-        find { it.path == path }?.let { return it }
-    }
-
-    return null
-}
-
 /**
  * The controller the mirror reads from, given which one is [local] (the built-in pad).
  *
@@ -43,13 +28,14 @@ fun List<ControllerDevice>.selectExternalController(
     favoriteId: String? = null,
     manualId: String? = null,
 ): ControllerDevice? {
-    val candidates = filter { device ->
-        !device.isInternal &&
-            device.path != local?.path &&
-            !(local != null && device.isSamePhysicalControllerAs(local)) &&
-            // Never mirror a Dock Pad this app created (vendor 0x2323 / name "Dock Pad N").
-            !device.isOwnVirtualDockPad()
-    }
+    val candidates =
+        filter { device ->
+            !device.isInternal &&
+                device.path != local?.path &&
+                !(local != null && device.isSamePhysicalControllerAs(local)) &&
+                // Never mirror a Dock Pad this app created (vendor 0x2323 / name "Dock Pad N").
+                !device.isOwnVirtualDockPad()
+        }
     if (!favoriteId.isNullOrBlank()) {
         return candidates.firstOrNull { it.isFavorite(favoriteId) }
     }
@@ -113,7 +99,10 @@ fun ControllerDevice.isFavorite(favoriteId: String?): Boolean {
 }
 
 /** True when two stored ids name the same pad, including migrated `vendor:product/uniq/…` forms. */
-fun sameStableId(left: String?, right: String?): Boolean {
+fun sameStableId(
+    left: String?,
+    right: String?,
+): Boolean {
     if (left.isNullOrBlank() || right.isNullOrBlank()) return false
     if (left == right) return true
     val leftSerial = serialOf(left)
@@ -125,7 +114,10 @@ private fun serialOf(id: String): String? =
     id.substringAfter("uniq/", missingDelimiterValue = "").takeIf { it.isNotEmpty() }
 
 /** Whether this is the controller a manual pick of [guid] and [name] refers to. */
-fun ControllerDevice.matchesManualPick(guid: String?, name: String?): Boolean {
+fun ControllerDevice.matchesManualPick(
+    guid: String?,
+    name: String?,
+): Boolean {
     if (guid.isNullOrBlank() || this.guid != guid) {
         return false
     }

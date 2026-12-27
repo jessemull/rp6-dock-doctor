@@ -1,5 +1,7 @@
 package com.odininputmirror.protocol
 
+import java.util.Locale
+
 /** Every option `input_mirror` accepts. The daemon rejects anything else with its usage text. */
 object DaemonFlag {
     const val HOME_AS_BACK = "--home-as-back"
@@ -7,8 +9,14 @@ object DaemonFlag {
     const val VIRTUAL_MOUSE = "--virtual-mouse"
     const val NINTENDO_LAYOUT = "--nintendo-layout"
     const val HIDE_NODE = "--hide-node"
+    const val SOURCE_VENDOR = "--source-vendor"
+    const val SOURCE_PRODUCT = "--source-product"
+    const val SOURCE_UNIQ = "--source-uniq"
     const val EXTRA_SOURCE = "--extra-source"
     const val SLOT = "--slot"
+    const val EXTRA_VENDOR = "--extra-vendor"
+    const val EXTRA_PRODUCT = "--extra-product"
+    const val EXTRA_UNIQ = "--extra-uniq"
     const val EXTRA_HIDE_NODE = "--extra-hide-node"
     const val HIDDEN_STATE_FILE = "--hidden-state-file"
     const val CONFIG_FILE = "--config-file"
@@ -28,8 +36,14 @@ object DaemonFlag {
             VIRTUAL_MOUSE,
             NINTENDO_LAYOUT,
             HIDE_NODE,
+            SOURCE_VENDOR,
+            SOURCE_PRODUCT,
+            SOURCE_UNIQ,
             EXTRA_SOURCE,
             SLOT,
+            EXTRA_VENDOR,
+            EXTRA_PRODUCT,
+            EXTRA_UNIQ,
             EXTRA_HIDE_NODE,
             HIDDEN_STATE_FILE,
             CONFIG_FILE,
@@ -55,10 +69,29 @@ data class ExtraSource(
     val path: String,
     val slot: Int,
     val hideNodes: List<String> = emptyList(),
+    val vendor: Int? = null,
+    val product: Int? = null,
+    val uniq: String? = null,
 ) {
     init {
         require(slot in EXTRA_SLOTS) { "slot $slot is outside $EXTRA_SLOTS" }
     }
+}
+
+internal fun hexId(value: Int): String = String.format(Locale.ROOT, "%04x", value)
+
+internal fun MutableList<String>.addSourceIdentity(
+    vendorFlag: String,
+    productFlag: String,
+    uniqFlag: String,
+    vendor: Int?,
+    product: Int?,
+    uniq: String?,
+) {
+    if (vendor != null && product != null) {
+        addAll(listOf(vendorFlag, hexId(vendor), productFlag, hexId(product)))
+    }
+    if (!uniq.isNullOrBlank()) addAll(listOf(uniqFlag, uniq))
 }
 
 /** A mirror launch: `input_mirror SOURCE TARGET [options]`. */
@@ -77,6 +110,9 @@ data class DaemonLaunch(
     val nintendoLayout: Boolean = false,
     val hideNodes: List<String> = emptyList(),
     val extraSources: List<ExtraSource> = emptyList(),
+    val sourceVendor: Int? = null,
+    val sourceProduct: Int? = null,
+    val sourceUniq: String? = null,
 ) {
     /** The arguments after the binary, unquoted. The caller quotes them for its shell. */
     fun argv(): List<String> =
@@ -87,9 +123,25 @@ data class DaemonLaunch(
             if (comboHoldKillApp) add(DaemonFlag.COMBO_HOLD_KILL_APP)
             if (virtualMouse) add(DaemonFlag.VIRTUAL_MOUSE)
             if (nintendoLayout) add(DaemonFlag.NINTENDO_LAYOUT)
+            addSourceIdentity(
+                DaemonFlag.SOURCE_VENDOR,
+                DaemonFlag.SOURCE_PRODUCT,
+                DaemonFlag.SOURCE_UNIQ,
+                sourceVendor,
+                sourceProduct,
+                sourceUniq,
+            )
             hideNodes.forEach { addAll(listOf(DaemonFlag.HIDE_NODE, it)) }
             extraSources.sortedBy { it.slot }.forEach { extra ->
                 addAll(listOf(DaemonFlag.EXTRA_SOURCE, extra.path, DaemonFlag.SLOT, extra.slot.toString()))
+                addSourceIdentity(
+                    DaemonFlag.EXTRA_VENDOR,
+                    DaemonFlag.EXTRA_PRODUCT,
+                    DaemonFlag.EXTRA_UNIQ,
+                    extra.vendor,
+                    extra.product,
+                    extra.uniq,
+                )
                 extra.hideNodes.forEach { addAll(listOf(DaemonFlag.EXTRA_HIDE_NODE, it)) }
             }
             addAll(listOf(DaemonFlag.HIDDEN_STATE_FILE, hiddenStateFile))
@@ -121,6 +173,14 @@ data class DaemonPadsOnly(
             add(target)
             extraSources.sortedBy { it.slot }.forEach { extra ->
                 addAll(listOf(DaemonFlag.EXTRA_SOURCE, extra.path, DaemonFlag.SLOT, extra.slot.toString()))
+                addSourceIdentity(
+                    DaemonFlag.EXTRA_VENDOR,
+                    DaemonFlag.EXTRA_PRODUCT,
+                    DaemonFlag.EXTRA_UNIQ,
+                    extra.vendor,
+                    extra.product,
+                    extra.uniq,
+                )
                 extra.hideNodes.forEach { addAll(listOf(DaemonFlag.EXTRA_HIDE_NODE, it)) }
             }
             addAll(listOf(DaemonFlag.HIDDEN_STATE_FILE, hiddenStateFile))

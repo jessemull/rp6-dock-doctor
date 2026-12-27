@@ -21,7 +21,7 @@ class HookRunnerTest {
         shell.executed.clear()
         runner =
             HookRunner(
-                HookActionCatalog(1, setOf("notify", "setprop", "forceStop", "launch")),
+                HookActionCatalog(1, setOf("notify", "setprop", "settings", "forceStop", "launch", "mirror.stop")),
                 PrivilegedHookShell(shell),
                 SystemExtrasRestoreStore(
                     kotlin.io.path
@@ -218,6 +218,71 @@ class HookRunnerTest {
         assertTrue(shell.executed.none { it.contains("force-stop") })
         assertTrue(shell.executed.any { it.contains("setprop") && it.contains("allowed.key") })
         assertTrue(notified.isEmpty())
+    }
+
+    @Test
+    fun aPermittedSettingsWriteRuns() {
+        val device =
+            devicePack(
+                dockHooks =
+                    listOf(HookAction("settings", namespace = "system", key = "user_rotation", value = "1")),
+            ).copy(
+                permittedSettings =
+                    setOf(
+                        com.odininputmirror.domain.pack
+                            .SettingsPermit("system", "user_rotation"),
+                    ),
+            )
+        runner.runDockStart(device, emptyList(), emptySet(), emptySet(), false, realDock = true)
+        assertEquals(1, shell.executed.count { it.contains("settings put") && it.contains("user_rotation") })
+    }
+
+    @Test
+    fun mirrorStopAsksTheSupervisorToStop() {
+        var stops = 0
+        runner =
+            HookRunner(
+                HookActionCatalog(1, setOf("mirror.stop")),
+                PrivilegedHookShell(shell),
+                SystemExtrasRestoreStore(
+                    kotlin.io.path
+                        .createTempFile()
+                        .toFile(),
+                ),
+                object : HookRunner.Callbacks {
+                    override fun postNotification(
+                        title: String,
+                        text: String,
+                    ) = Unit
+
+                    override fun requestMirrorStop() {
+                        stops++
+                    }
+                },
+            )
+        runner.runDockStart(
+            devicePack(dockHooks = listOf(HookAction("mirror.stop"))),
+            emptyList(),
+            emptySet(),
+            emptySet(),
+            false,
+            realDock = true,
+        )
+        assertEquals(1, stops)
+    }
+
+    @Test
+    fun anUnknownActionTypeIsSkipped() {
+        runner.runDockStart(
+            devicePack(dockHooks = listOf(HookAction("reboot"))),
+            emptyList(),
+            emptySet(),
+            emptySet(),
+            false,
+            realDock = true,
+        )
+        assertTrue(shell.executed.isEmpty())
+        assertTrue(HookEventLog.snapshot().any { it.contains("SKIP unknown type reboot") })
     }
 
     @Test

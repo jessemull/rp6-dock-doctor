@@ -112,7 +112,7 @@ internal class InputMirrorFiles(
     /**
      * Whether the installed daemon is the one this build bundles.
      *
-     * Only a mirror START rewrites the installed copy, so it is also the binary the running daemon was
+     * A mirror start and a heal both rewrite the installed copy when it is missing or stale. After a start, the installed copy is the binary the running daemon was
      * launched from. After an app update the process restarts but the daemon, a root process of its
      * own, keeps running: this is what tells the supervisor that the mirror on screen is still the
      * previous version's, and has to be restarted to pick up the fix that update shipped.

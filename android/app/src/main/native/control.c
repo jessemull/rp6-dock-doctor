@@ -68,36 +68,52 @@ enum control_command parse_control_line(const char *line, char *payload, size_t 
 
 // Drain everything currently queued on the control fifo into `out` (one entry per complete line).
 // Several commands may arrive between polls; every one must run, not only the last.
-int drain_control(int fd, struct control_event *out, int max) {
-    char buffer[CONTROL_LINE_MAX];
-    int count = 0;
+// Bytes already read from the fifo and not yet returned. A drain that fills `max` leaves the rest
+// here, so the next poll still runs every queued line.
+static char control_pending[CONTROL_LINE_MAX * 4];
+static size_t control_pending_len = 0;
 
-    for (;;) {
-        ssize_t got = read(fd, buffer, sizeof(buffer) - 1);
+static int take_control_lines(struct control_event *out, int max, int count) {
+    char *cursor = control_pending;
+    char *end = control_pending + control_pending_len;
+    while (cursor < end && count < max) {
+        char *line_end = memchr(cursor, '\n', (size_t)(end - cursor));
+        if (line_end == NULL) {
+            break;
+        }
+        *line_end = '\0';
+        enum control_command cmd = parse_control_line(cursor, out[count].payload, sizeof(out[count].payload));
+        if (cmd != CONTROL_NONE) {
+            out[count].command = cmd;
+            if (cmd != CONTROL_RUMBLE && cmd != CONTROL_ADD_EXTRA && cmd != CONTROL_SLOT_CAPTURE &&
+                cmd != CONTROL_SLOT_MONITOR) {
+                out[count].payload[0] = '\0';
+            }
+            count++;
+        }
+        cursor = line_end + 1;
+    }
+    size_t kept = (size_t)(end - cursor);
+    memmove(control_pending, cursor, kept);
+    control_pending_len = kept;
+    control_pending[control_pending_len] = '\0';
+    return count;
+}
+
+int drain_control(int fd, struct control_event *out, int max) {
+    int count = take_control_lines(out, max, 0);
+    while (count < max) {
+        if (control_pending_len + 1 >= sizeof(control_pending)) {
+            break;
+        }
+        ssize_t got = read(fd, control_pending + control_pending_len,
+                           sizeof(control_pending) - 1 - control_pending_len);
         if (got <= 0) {
             break;
         }
-        buffer[got] = '\0';
-        char *cursor = buffer;
-        while (*cursor != '\0' && count < max) {
-            char *line_end = strchr(cursor, '\n');
-            if (line_end != NULL) {
-                *line_end = '\0';
-            }
-            enum control_command cmd = parse_control_line(cursor, out[count].payload, sizeof(out[count].payload));
-            if (cmd != CONTROL_NONE) {
-                out[count].command = cmd;
-                if (cmd != CONTROL_RUMBLE && cmd != CONTROL_ADD_EXTRA && cmd != CONTROL_SLOT_CAPTURE &&
-                    cmd != CONTROL_SLOT_MONITOR) {
-                    out[count].payload[0] = '\0';
-                }
-                count++;
-            }
-            if (line_end == NULL) {
-                break;
-            }
-            cursor = line_end + 1;
-        }
+        control_pending_len += (size_t)got;
+        control_pending[control_pending_len] = '\0';
+        count = take_control_lines(out, max, count);
     }
     return count;
 }
@@ -115,8 +131,23 @@ static int is_event_path_text(const char *path) {
     return 1;
 }
 
-// `add-extra SLOT PATH [HIDE_PATH]...`: a Player 2–4 pad that joined after launch. Every path must
-// be a /dev/input/eventN node by name here; multi_pad and hide_node check the device itself.
+static int parse_hex_id(const char *text, unsigned short *out) {
+    if (text == NULL || strlen(text) != 4) {
+        return -1;
+    }
+    char *end = NULL;
+    errno = 0;
+    long parsed = strtol(text, &end, 16);
+    if (end == text || *end != '\0' || errno == ERANGE || parsed < 0 || parsed > 0xffff) {
+        return -1;
+    }
+    *out = (unsigned short)parsed;
+    return 0;
+}
+
+// `add-extra SLOT PATH [id VVVV PPPP] [uniq VALUE] [HIDE_PATH]...`: a Player 2–4 pad that joined
+// after launch. Every path must be a /dev/input/eventN node by name here; multi_pad and hide_node
+// check the device itself.
 int parse_add_extra(const char *payload, struct add_extra_request *out) {
     memset(out, 0, sizeof(*out));
     char copy[CONTROL_LINE_MAX];
@@ -131,7 +162,24 @@ int parse_add_extra(const char *payload, struct add_extra_request *out) {
         return -1;
     }
     snprintf(out->path, sizeof(out->path), "%s", token);
-    while ((token = strtok_r(NULL, " \t", &save)) != NULL) {
+    token = strtok_r(NULL, " \t", &save);
+    if (token != NULL && strcmp(token, "id") == 0) {
+        char *vendor = strtok_r(NULL, " \t", &save);
+        char *product = strtok_r(NULL, " \t", &save);
+        if (parse_hex_id(vendor, &out->vendor) != 0 || parse_hex_id(product, &out->product) != 0) {
+            return -1;
+        }
+        token = strtok_r(NULL, " \t", &save);
+    }
+    if (token != NULL && strcmp(token, "uniq") == 0) {
+        char *uniq = strtok_r(NULL, " \t", &save);
+        if (uniq == NULL || strlen(uniq) >= sizeof(out->uniq)) {
+            return -1;
+        }
+        snprintf(out->uniq, sizeof(out->uniq), "%s", uniq);
+        token = strtok_r(NULL, " \t", &save);
+    }
+    while (token != NULL) {
         if (out->hide_count >= MAX_HIDE_NODES || strlen(token) >= sizeof(out->hide_storage[0]) ||
             !is_event_path_text(token)) {
             return -1;
@@ -139,6 +187,7 @@ int parse_add_extra(const char *payload, struct add_extra_request *out) {
         snprintf(out->hide_storage[out->hide_count], sizeof(out->hide_storage[0]), "%s", token);
         out->hide_paths[out->hide_count] = out->hide_storage[out->hide_count];
         out->hide_count++;
+        token = strtok_r(NULL, " \t", &save);
     }
     return 0;
 }

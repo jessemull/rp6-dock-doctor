@@ -65,7 +65,7 @@ shipped as an app asset:
    config), built the same way as Player 1's: the SDL_GameControllerDB profile, then the user's
    fixes, resolved against the Dock Pad's codes. A pad whose kernel driver uses the other layout
    (right stick on `ABS_RX`/`ABS_RY`, triggers on `ABS_Z`/`ABS_RZ`) lands on the Dock Pad's right
-   stick and triggers, with trigger travel rescaled. Test and Fix work per slot through the
+   stick and triggers, with trigger travel rescaled. Map works per slot through the
    `slot-capture` and `slot-monitor` commands. A pad the firmware republished as a twin gets the
    same profile as the pad itself on the RP6, whose twins carry the pad's own codes: the database
    entry is counted over the real pad and applied to the twin, so a pad maps the same either way.
@@ -84,7 +84,7 @@ Two properties of the service shape the implementation:
   through a file the app reads back, and status checks use a token in stdout rather than an exit
   code. Staging files live under `/data/local/tmp`; the app cannot list or unlink that directory, so
   PServer deletes each staging file after the read and sweeps leftovers as root.
-- It **cannot service overlapping transactions**, so every call is serialized process-wide.
+- Separate PServer processes can run at the same time. Calls that share one transaction path stay serialized.
 
 The daemon runs in the foreground of a launcher script. `PServerShell.launchDaemon` writes that
 script and starts it with `sh <script> </dev/null >/dev/null 2>&1 &` — the `&` is on the wrapper
@@ -92,7 +92,7 @@ script and starts it with `sh <script> </dev/null >/dev/null 2>&1 &` — the `&`
 returns, and so is a directly backgrounded binary. The daemon exits on `SIGHUP`, so either of those
 looks like a start that never stuck. The still-running `sh` is what keeps the child alive.
 
-`launchDaemon` keeps the PServer transaction open until `pidof input_mirror` succeeds or a short
+`launchDaemon` keeps the PServer transaction open until this app's own daemon pid is found or a short
 wait expires (20×100 ms, up to about 2 s). That closes the race where stop runs in the next
 transaction before the daemon process exists.
 
@@ -122,16 +122,18 @@ label recorded when it was hidden; when a state file left those unset, mode `066
 hard-linked into place — so `EventHub` only ever sees a fully-labelled node and never races a
 half-built one.
 
-Before unlinking anything the daemon confirms the node's identity via `EVIOCGID`: event numbers get
-recycled across reconnects, so a path resolved a moment ago may point at a different device by the
-time the daemon acts on it. What it hid is recorded to a state file, so a crash can be healed rather
+Before unlinking anything the daemon confirms the node's identity via `EVIOCGID`, unless the node is
+the grabbed source (`own_rdev`). It also refuses the built-in target's device number. Event numbers
+get recycled across reconnects, so a path resolved a moment ago may point at a different device by
+the time the daemon acts on it. Immediately before a grab, the daemon confirms `EVIOCGID` against the
+vendor, product, and uniq the app named. What it hid is recorded to a state file, so a crash can be healed rather
 than leaving a controller invisible. The supervisor heals orphans on its next tick.
 
 ## Changing a setting without restarting
 
-Options used to be fixed at launch, so every toggle restarted the daemon — and a restart has to
-release the exclusive `EVIOCGRAB` before the next session can take it, leaving the pad visible to
-the whole system for about a second. Instead:
+A live option change must not restart the daemon: a restart releases the exclusive `EVIOCGRAB`
+before the next session can take it, leaving the pad visible to the whole system for about a
+second. Instead:
 
 1. The app serialises the live options to `input_mirror.config.json` in its own directory, writing a
    temp file and `rename()`-ing it into place. Rename within one filesystem is atomic, so the daemon
@@ -216,8 +218,7 @@ numbers as historical. Re-measure on device if you need a fresh figure.
   - With every slot empty, a **manual pick** matches its saved stableId when one was recorded,
     otherwise GUID plus name (GUID alone when no name was saved). With no pick, the first other
     controller is used.
-  - **Saved-device lookup** (`findSavedControllerDevice`, for a source that is not the live pick)
-    matches GUID, then path.
+  - A source that is not the live pick is matched by stable id, then by the slot assignment.
   - **Same-name tags.** When two pads on the Controllers screen share a name, each shows a tag
     in parentheses: the end of its Bluetooth address, the end of a USB serial, or `#n`. A pad
     counts while connected (including while forwarded and hidden, read back from `/proc`), and a
@@ -343,11 +344,10 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
 - Pack hooks (`PrivilegedHookShell`): `am force-stop`, `monkey` launch, `setprop`, `settings put` /
   `settings get` / `settings delete`, `getprop` — only keys allowlisted on the device pack.
   Force-stop and launch reach only packages the user turned on in Auto-Close, out of the
-  candidates `autoCloseCandidates` offers: launchable apps (one `<queries>` intent entry, no
-  `QUERY_ALL_PACKAGES`) with a bundled pack, or user-installed with a valid package name. System
-  apps without a pack, home-screen apps and this app's own packages are never candidates. Apps
-  without a pack get a generated close-only pack. A launch follows a close only for packages in
-  Reopen After Closing, and only on a real dock or undock.
+  candidates `autoCloseCandidates` offers: user-installed launchable apps (LAUNCHER and HOME
+  `<queries>` entries, no `QUERY_ALL_PACKAGES`) with a valid package name. System apps, the home
+  screen and this app's own packages are never candidates. A launch follows a close only for the
+  chosen app that was on screen, and only on a real dock or undock.
   Undock restores the captured value, or a sentinel when that read was empty, unset, or failed
   (`setprop` of `""` or the pack's undock value; `settings delete` when a setting had no value).
 - Hooks follow the dock session (docked and the master on, `DockSessionTracker`), not the pad

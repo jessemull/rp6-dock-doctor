@@ -21,7 +21,14 @@ interface MirrorSettingsRepository {
 
     fun setDockController(choice: DockController)
 
-    fun setManualInternalController(guid: String?)
+    /**
+     * Saves the picked built-in controller, or clears the pick when [guid] is null or blank. [id] is
+     * its [com.odininputmirror.domain.model.ControllerDevice.stableId], when it has one.
+     */
+    fun setManualInternalController(
+        guid: String?,
+        id: String? = null,
+    )
 
     /**
      * Saves the picked external controller, or clears the pick when [guid] is null or blank. [id] is

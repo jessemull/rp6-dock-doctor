@@ -52,7 +52,7 @@ const REQUIRED_GATES = [
   { name: 'lint', command: 'cd android && ./gradlew lint' },
   {
     name: 'native-test',
-    command: `docker run --rm -v "$PWD":/src:ro -w /src ${GCC_IMAGE} sh android/app/src/test/native/run.sh`,
+    command: `docker run --rm --privileged -v "$PWD":/src:ro -w /src ${GCC_IMAGE} sh android/app/src/test/native/run.sh`,
   },
   { name: 'daemon-sync', command: 'scripts/check-input-mirror-sync.sh' },
   {

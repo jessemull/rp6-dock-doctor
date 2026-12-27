@@ -16,7 +16,7 @@ Contracts a reviewer must trace on both sides:
 
 - Daemon command line: built in `RootMirrorProcessRepository` and `InputMirrorFiles`, parsed in `args.c`, documented in the PROTOCOL options table.
 - Config JSON (`input_mirror.config.json`): written by the app (temp file then rename), parsed in `config.c`.
-- Control fifo commands (`reload`, `capture button|stick|off`), heartbeat lines (wall-clock ms, `generation N`), capture-file lines, the hidden-state file, and the pid file.
+- Control fifo commands (`reload`, `capture button|stick|press|off`), heartbeat lines (`CLOCK_MONOTONIC` ms, `generation N`), capture-file lines, the hidden-state file, and the pid file.
 - Pack JSON: `assets/packs/**` versus `PackLoader` and `docs/PACKS.md`.
 - Virtual pad identity: name `Dock Pad N` and vendor `0x2323`, in `multi_pad.c`, `SlotAssigner.isOwnVirtualDockPad`, and the TECHNICAL RP6 notes.
 - Persisted preferences and stored profiles (`known_bt_pads`, mapping and profile codecs, `LegacyMigration`).

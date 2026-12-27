@@ -4,8 +4,10 @@ import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.isFavorite
+import com.odininputmirror.domain.model.sameStableId
 
 /** Assigned pads the mapping screen can switch to, plus Player 1 when that slot is still automatic. */
 internal fun setupPadChoices(
@@ -52,6 +54,8 @@ internal data class SetupTarget(
     val name: String,
     val key: MappingKey,
     val source: String?,
+    // The node whose layout Test and setup read. Present even while the mirror is running.
+    val nodePath: String,
     // No mirror running: the pad is read through Android, and the handheld's controls navigate.
     val undocked: Boolean = false,
 )
@@ -67,9 +71,9 @@ internal fun setupTargetFor(
         val key = device.mappingKey ?: return null
         val mirrored = graph.processRepository.isRunning() && graph.runtimeRepository.getRuntime().source != null
         return if (mirrored) {
-            SetupTarget(1, device.name, key, null)
+            SetupTarget(1, device.name, key, null, device.path)
         } else {
-            SetupTarget(1, device.name, key, device.path, undocked = true)
+            SetupTarget(1, device.name, key, device.path, device.path, undocked = true)
         }
     }
     // The extras the last mirror started stay saved after it stops, so they only count while it runs.
@@ -81,13 +85,17 @@ internal fun setupTargetFor(
             .firstOrNull { it.slot == player }
             ?.takeIf { running }
     if (extra != null) {
-        val device = devices.firstOrNull { it.path == extra.source }
-        if (device ==
-            null
-        ) {
+        val device = forwardedSetupDevice(devices, extra)
+        if (device == null) {
             AppLog.w(SETUP_PADS_TAG, "Setup for player $player: forwarded pad ${extra.source} is not listed")
         }
-        return SetupTarget(player, device?.name ?: return null, device.mappingKey ?: return null, extra.source)
+        return SetupTarget(
+            player,
+            device?.name ?: return null,
+            device.mappingKey ?: return null,
+            device.path,
+            device.path,
+        )
     }
     val id =
         ControllerSlots
@@ -104,10 +112,22 @@ internal fun setupTargetFor(
     // the pad, not the slot; nothing lights and Press to Map stays off until it is forwarding. With no
     // mirror at all, the pad is read through Android instead.
     return if (running) {
-        SetupTarget(player, device.name, key, null)
+        SetupTarget(player, device.name, key, null, device.path)
     } else {
-        SetupTarget(player, device.name, key, device.path, undocked = true)
+        SetupTarget(player, device.name, key, device.path, device.path, undocked = true)
     }
+}
+
+/** The listed pad a running extra is forwarding, matched by stable id rather than event path. */
+internal fun forwardedSetupDevice(
+    devices: List<ControllerDevice>,
+    extra: ExtraPadSlot,
+): ControllerDevice? {
+    val id = extra.sourceStableId
+    if (id.isNullOrBlank()) {
+        return null
+    }
+    return devices.firstOrNull { sameStableId(it.stableId, id) }
 }
 
 /** The node this setup player is read through. Players 2–4 never fall back to Player 1's source. */

@@ -52,6 +52,7 @@ class ResolveAutoMirrorDecisionUseCase {
                     mirrorRunning,
                     restartAllowed,
                     runningBinaryCurrent,
+                    appliedGeneration,
                 )
                     ?: if (
                         mirrorRunning &&
@@ -87,6 +88,7 @@ class ResolveAutoMirrorDecisionUseCase {
                 target = local.path,
                 sourceGuid = external.guid,
                 targetGuid = local.guid,
+                sourceStableId = external.stableId,
                 homeAsBack = settings.homeAsBack,
                 comboHoldKillApp = settings.comboHoldKillApp,
                 virtualMouse = settings.virtualMouse,
@@ -150,6 +152,7 @@ private fun padsOnlyDecision(
     mirrorRunning: Boolean,
     restartAllowed: Boolean,
     runningBinaryCurrent: Boolean,
+    appliedGeneration: Long?,
 ): AutoMirrorDecision? {
     val extras = SlotAssigner.assignWithoutPlayerOne(devices, local, settings.controllerSlotIds)
     if (extras.isEmpty()) return null
@@ -168,7 +171,12 @@ private fun padsOnlyDecision(
         mirrorRunning && runningBinaryCurrent && runtime.source.isNullOrEmpty() && runtime.target == local.path
     val joined = joinedExtraPads(extras, runtime.startedExtraPads, devices)
     return when {
-        runningPadsOnly && joined != null && joined.isEmpty() -> AutoMirrorDecision.Running
+        runningPadsOnly && joined != null && joined.isEmpty() ->
+            when (appliedGeneration) {
+                settings.configGeneration -> AutoMirrorDecision.Running
+                null -> AutoMirrorDecision.Running
+                else -> AutoMirrorDecision.ApplyLiveSettings
+            }
         runningPadsOnly && joined != null -> AutoMirrorDecision.AddExtraPads(joined, extras)
         !restartAllowed -> AutoMirrorDecision.WaitingForRestartThrottle
         mirrorRunning -> AutoMirrorDecision.Restart(request)

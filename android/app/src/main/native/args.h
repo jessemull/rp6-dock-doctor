@@ -16,6 +16,9 @@ struct extra_source_arg {
     int slot;
     const char *hide_paths[MAX_HIDE_NODES];
     int hide_count;
+    unsigned short vendor;
+    unsigned short product;
+    char uniq[128];
 };
 
 struct daemon_args {
@@ -26,6 +29,9 @@ struct daemon_args {
     const char *restore_file_path;
     const char *source_path;
     const char *target_path;
+    unsigned short source_vendor;
+    unsigned short source_product;
+    char source_uniq[128];
     const char *pid_file_path;
     const char *heartbeat_file_path;
     const char *hidden_state_path;

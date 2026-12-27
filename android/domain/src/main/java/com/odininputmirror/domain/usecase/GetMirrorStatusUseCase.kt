@@ -39,6 +39,7 @@ class GetMirrorStatusUseCase(
             dockController = settings.dockController,
             docked = docked ?: dockStateRepository.isDockActive(),
             manualInternalGuid = settings.manualInternalGuid,
+            manualInternalId = settings.manualInternalId,
             manualExternalGuid = settings.manualExternalGuid,
             manualExternalName = settings.manualExternalName,
             manualExternalId = settings.manualExternalId,

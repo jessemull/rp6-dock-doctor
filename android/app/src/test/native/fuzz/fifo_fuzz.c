@@ -21,7 +21,7 @@
 #include "../../main/native/restore_plan.c"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-    char line[CONTROL_LINE_MAX];
+    char line[CONTROL_LINE_MAX + 64];
     size_t n = size;
     if (n >= sizeof(line)) {
         n = sizeof(line) - 1;

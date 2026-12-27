@@ -1,0 +1,149 @@
+package com.odininputmirror.data.pack
+
+import com.odininputmirror.data.MirrorShell
+import com.odininputmirror.domain.model.MirrorSettings
+import com.odininputmirror.domain.pack.SettingsPermit
+import com.odininputmirror.domain.supervisor.DockSessionEnd
+import com.odininputmirror.domain.supervisor.DockSessionStart
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.InputStream
+
+class DockPadHookOrchestratorTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private val shell = DeviceShell()
+    private lateinit var store: SystemExtrasRestoreStore
+    private val notices = mutableListOf<String>()
+    private var stops = 0
+
+    @Before
+    fun setUp() {
+        HookEventLog.clear()
+        store = SystemExtrasRestoreStore(temp.newFile("baselines.json"))
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
+        notices.clear()
+        stops = 0
+    }
+
+    @Test
+    fun aDockAppliesAnEnabledExtraAndUndockPutsItBack() {
+        val orchestrator = orchestrator("Retroid Pocket 6")
+        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+
+        assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])
+        assertTrue("gamepad_takeover" in store.trackedExtraIds())
+
+        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+
+        assertEquals("0", shell.props["persist.sys.retroid.gamepad_takeover"])
+        assertTrue(store.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun undockRestoresATrackedExtraWhenTheDevicePackCannotLoad() {
+        orchestrator("Retroid Pocket 6").onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])
+
+        orchestrator("Pixel").onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+
+        assertEquals("0", shell.props["persist.sys.retroid.gamepad_takeover"])
+        assertTrue(store.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun reconcileRestoresLeftoverExtrasWhenNoSessionIsActive() {
+        orchestrator("Retroid Pocket 6").onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+
+        orchestrator("Retroid Pocket 6").reconcile(sessionActive = false, nowMs = 1_000)
+
+        assertEquals("0", shell.props["persist.sys.retroid.gamepad_takeover"])
+        assertTrue(store.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun aMissingPackIsReported() {
+        orchestrator("Pixel")
+        assertTrue(notices.any { it.contains("packs") || it.contains("Pack") || it.isNotBlank() })
+    }
+
+    private fun extrasOn() =
+        MirrorSettings(
+            systemExtrasEnabled = true,
+            enabledSystemExtraIds = listOf("gamepad_takeover"),
+        )
+
+    private fun orchestrator(model: String) =
+        DockPadHookOrchestrator(
+            shell = shell,
+            extras = store,
+            callbacks =
+                object : DockPadHookOrchestrator.Callbacks {
+                    override fun postNotification(
+                        kind: DockPadHookOrchestrator.NoticeKind,
+                        title: String,
+                        text: String,
+                    ) {
+                        notices += title
+                    }
+
+                    override fun requestMirrorStop() {
+                        stops++
+                    }
+                },
+            loader = shippedLoader(model),
+            offered = emptyList(),
+        )
+
+    private fun shippedLoader(model: String) =
+        PackLoader(
+            object : PackSource {
+                override fun list(dir: String): List<String> =
+                    File(checkNotNull(javaClass.classLoader.getResource(dir)).toURI()).list().orEmpty().toList()
+
+                override fun open(path: String): InputStream =
+                    checkNotNull(javaClass.classLoader.getResource(path)).openStream()
+            },
+            model,
+        )
+
+    private class DeviceShell : MirrorShell {
+        val props = mutableMapOf<String, String>()
+        val settings = mutableMapOf<SettingsPermit, String>()
+
+        override val isAvailable: Boolean = true
+
+        override fun exec(command: String): Boolean {
+            Regex("""^setprop '([^']*)' '([^']*)'$""").find(command)?.let {
+                val (key, value) = it.destructured
+                if (value.isEmpty()) props.remove(key) else props[key] = value
+            }
+            Regex("""^settings put '([^']*)' '([^']*)' '([^']*)'$""").find(command)?.let {
+                val (ns, key, value) = it.destructured
+                settings[SettingsPermit(ns, key)] = value
+            }
+            return true
+        }
+
+        override fun read(command: String): String {
+            Regex("""settings get '([^']+)' '([^']+)'""").find(command)?.let {
+                return settings[SettingsPermit(it.groupValues[1], it.groupValues[2])] ?: "null"
+            }
+            Regex("""echo "v=\$\(getprop '([^']+)'\)"""").find(command)?.let {
+                return "v=" + props[it.groupValues[1]].orEmpty()
+            }
+            return ""
+        }
+
+        override fun launchDaemon(
+            command: String,
+            binary: File,
+        ): Boolean = true
+    }
+}

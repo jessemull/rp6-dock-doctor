@@ -67,6 +67,7 @@ data class MirrorUiState(
     val restartWaiting: Boolean = false,
     val docked: Boolean = false,
     val manualInternalGuid: String? = null,
+    val manualInternalId: String? = null,
     val manualExternalGuid: String? = null,
     val manualExternalName: String? = null,
     val manualExternalId: String? = null,
@@ -173,6 +174,7 @@ class MirrorViewModel(
             devices = graph.inputDeviceRepository,
             process = presses,
             scope = viewModelScope,
+            meaningFor = { key, sourcePath, player -> graph.meaningFor(key, sourcePath, player) },
         )
 
     val padLayout = PadLayoutController(graph.padLayouts, viewModelScope, io)
@@ -280,7 +282,13 @@ class MirrorViewModel(
                 }
                 padLayout.open(target.key.model().value)
                 _state.update { it.copy(setupFaceLink = withContext(io) { graph.faceLink(target.key) }) }
-                controllerTest.open(target.name, player = player, probe = !target.undocked)
+                controllerTest.open(
+                    target.name,
+                    player = player,
+                    probe = !target.undocked,
+                    key = target.key,
+                    sourcePath = target.source ?: target.nodePath,
+                )
                 remapEditor.open(target.name, target.key, player)
                 if (player > 1) refreshMappingBadges()
                 _state.update { it.copy(setupPads = graph.setupPadsNow(it.devices, it.externalDevice)) }
@@ -442,7 +450,7 @@ class MirrorViewModel(
             val completed =
                 withContext(io) { runCatching { graph.settingsRepository.getSettings().setupCompleted } }
             completed.onFailure { AppLog.w(TAG, "Could not read setup completion", it) }
-            _state.update { it.copy(setupCompleted = completed.getOrDefault(true)) }
+            _state.update { it.copy(setupCompleted = completed.getOrDefault(false)) }
         }
         viewModelScope.launch {
             // Off the main thread: establishing this costs a binder transact the first time, and on
@@ -458,8 +466,7 @@ class MirrorViewModel(
             withContext(io) { startSupervisor() }
             // Cold start: the supervisor may not have published a snapshot yet, so read once
             // directly to fill the screen immediately. Then observe the shared snapshot the
-            // supervisor keeps fresh — the UI no longer runs its own PServer poll loop in
-            // parallel with the service.
+            // supervisor keeps fresh.
             if (MirrorStateStore.snapshot.value == null) {
                 initialLoad()
             }
@@ -556,7 +563,7 @@ class MirrorViewModel(
         available: List<ControllerDevice>,
     ) {
         val (localDevice, externalDevice) = displayedControllers(status, available, placeholders)
-        layouts.onControllers(available, status.manualInternalGuid)
+        layouts.onControllers(available, status.manualInternalGuid, status.manualInternalId)
         val mappingKey = externalDevice?.mappingKey
         val (hasCustomizations, profileSource, migrationLost) =
             withContext(io) {
@@ -582,6 +589,7 @@ class MirrorViewModel(
                 restartWaiting = status.expectedRunning && !status.running,
                 docked = status.docked,
                 manualInternalGuid = status.manualInternalGuid,
+                manualInternalId = status.manualInternalId,
                 manualExternalGuid = status.manualExternalGuid,
                 manualExternalName = status.manualExternalName,
                 manualExternalId = status.manualExternalId,
@@ -765,17 +773,19 @@ class MirrorViewModel(
         }
     }
 
-    fun selectInternalController(guid: String?) {
+    fun selectInternalController(device: ControllerDevice?) {
         if (_state.value.busy) return
+        val guid = device?.guid?.takeIf { it.isNotEmpty() }
+        val id = device?.stableId?.takeIf { it.isNotBlank() }
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
                 withContext(io) {
                     AppLog.i(TAG, "User: internal controller ${guid ?: "automatic"}")
-                    graph.setManualInternalController(guid)
+                    graph.setManualInternalController(guid, id)
                 }
                 MirrorStateStore.wake()
-                _state.update { it.copy(manualInternalGuid = guid) }
+                _state.update { it.copy(manualInternalGuid = guid, manualInternalId = id) }
                 refresh()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error

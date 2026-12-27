@@ -1,7 +1,9 @@
 package com.odininputmirror.ui
 
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ExtraPadSlot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SetupPadsTest {
@@ -56,6 +58,39 @@ class SetupPadsTest {
                 SetupPadChoice(2, "8BitDo N30 Pro 2 (E5:F6)"),
             ),
             pads,
+        )
+    }
+
+    @Test
+    fun forwardedSetupFollowsTheStableIdWhenTheEventPathIsReused() {
+        val original =
+            ControllerDevice(
+                name = "Original",
+                path = "/dev/input/event12",
+                guid = "045e:028e",
+                controllerNumber = 2,
+                stableId = "uniq/original",
+            )
+        val replacement =
+            ControllerDevice(
+                name = "Replacement",
+                path = "/dev/input/event10",
+                guid = "045e:028e",
+                controllerNumber = 3,
+                stableId = "uniq/replacement",
+            )
+        val extra =
+            ExtraPadSlot(
+                slot = 2,
+                source = "/dev/input/event10",
+                sourceStableId = "uniq/original",
+            )
+        assertEquals(original, forwardedSetupDevice(listOf(replacement, original), extra))
+        assertNull(
+            forwardedSetupDevice(
+                listOf(replacement),
+                extra.copy(sourceStableId = null),
+            ),
         )
     }
 

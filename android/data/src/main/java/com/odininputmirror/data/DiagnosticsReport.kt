@@ -161,7 +161,11 @@ internal class DiagnosticsReport(
         val text =
             listOf(files.previousDaemonLogFile, files.daemonLogFile)
                 .filter { it.exists() }
-                .joinToString("") { runCatching { it.readText() }.getOrDefault("") }
+                .joinToString("") { file ->
+                    runCatching { file.readText() }
+                        .onFailure { AppLog.w("DiagnosticsReport", "Could not read ${file.name}", it) }
+                        .getOrDefault("")
+                }
         return text.trimEnd().ifBlank { "(empty: forwarding has not been started since logging began)" }
     }
 

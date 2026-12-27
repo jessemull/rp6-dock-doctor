@@ -246,7 +246,7 @@
     <string name="help_use_use_the_handheld_buttons_on">Use the Built-In Controller on the TV</string>
     <string name="help_use_turn_off_tv_controller_mode">Turn on Use Retroid\'s Controls When Docked on the Dock tab. To switch for one dock only, use the notification or the RP6 Dock Doctor button in Quick Settings. Your controller stays usable as a separate controller in games that support one.</string>
     <string name="help_use_fix_a_pad_whose_buttons">Buttons Are Wrong in a Game</string>
-    <string name="help_use_assign_the_pad_open_settings">Wrong in every game: open the Controllers tab, choose Test on that controller and fix what is wrong.\n\nWrong in one emulator only: change it in that emulator\'s controller settings.\n\nThe Retroid\'s Xbox or Nintendo button layout setting is handled for you.</string>
+    <string name="help_use_assign_the_pad_open_settings">Wrong in every game: open the Controllers tab, choose Map on that controller and fix what is wrong.\n\nWrong in one emulator only: change it in that emulator\'s controller settings.\n\nThe Retroid\'s Xbox or Nintendo button layout setting is handled for you.</string>
     <string name="help_use_reopen_setup">Run Setup Again</string>
     <string name="help_use_open_dock_and_choose_setup">Open the Dock tab and choose Setup.</string>
     <string name="help_use_collect_a_report">Send a Report</string>

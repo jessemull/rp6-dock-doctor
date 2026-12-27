@@ -115,11 +115,56 @@ internal class SystemExtrasRestoreStore(
         }
     }
 
-    fun clearAll() {
-        synchronized(lock) {
-            baselines.clear()
-            persistLocked()
+    /**
+     * Restore saved baselines when the device pack cannot be loaded. Each write uses the permit
+     * recorded with that baseline, so a missing pack does not leave dock extras applied.
+     */
+    fun restoreTracked(shell: PrivilegedHookShell) {
+        val snapshot = synchronized(lock) { baselines.mapValues { it.value.toList() } }
+        if (snapshot.isEmpty()) return
+        val succeeded = mutableListOf<String>()
+        snapshot.forEach { (extraId, saved) ->
+            if (applyRestoredWithoutPack(shell, extraId, saved)) {
+                succeeded += extraId
+            } else {
+                AppLog.w(TAG, "Restore incomplete; keeping baseline for $extraId")
+            }
         }
+        if (succeeded.isEmpty()) return
+        synchronized(lock) {
+            var removed = false
+            for (extraId in succeeded) {
+                if (baselines[extraId] == snapshot[extraId]) {
+                    baselines.remove(extraId)
+                    removed = true
+                }
+            }
+            if (removed) persistLocked()
+        }
+    }
+
+    private fun applyRestoredWithoutPack(
+        shell: PrivilegedHookShell,
+        extraId: String,
+        saved: List<RestoredValue>,
+    ): Boolean {
+        var ok = true
+        saved.forEach { value ->
+            val wrote =
+                when (value) {
+                    is RestoredValue.Setprop -> shell.setprop(value.key, value.value, setOf(value.key))
+                    is RestoredValue.Settings -> shell.settingsPut(value.permit, value.value, setOf(value.permit))
+                    is RestoredValue.DeleteSetting -> shell.settingsDelete(value.permit, setOf(value.permit))
+                }
+            if (!wrote) {
+                ok = false
+                AppLog.w(TAG, "SKIP restore failed: $value ($extraId)")
+            } else if (!readsBack(shell, value)) {
+                ok = false
+                AppLog.w(TAG, "Restore did not read back: $value ($extraId)")
+            }
+        }
+        return ok
     }
 
     fun trackedExtraIds(): Set<String> = synchronized(lock) { baselines.keys.toSet() }

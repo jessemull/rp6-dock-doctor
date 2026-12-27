@@ -88,6 +88,10 @@ internal class HookRunner(
         extras.restoreAll(privileged, device)
     }
 
+    fun restoreTrackedSystemExtras() {
+        extras.restoreTracked(privileged)
+    }
+
     // Closes each chosen app. The one on screen is opened again, so docking or undocking mid-game
     // lands back in it; an app in the background stays closed and is not pushed in front.
     private fun restartApps(

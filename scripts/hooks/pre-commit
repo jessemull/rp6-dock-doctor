@@ -1,4 +1,5 @@
 #!/bin/sh
+set -eu
 # 0. Kotlin / Gradle style on files changed since origin/main (Spotless ratchet).
 # 1. Refuse two kinds of commit that compile fine and are wrong on the device:
 #   1. one that leaves FORCE_DOCK_MODE_FOR_DEV on — every debug build then reports "docked" with

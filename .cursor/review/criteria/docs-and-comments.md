@@ -15,11 +15,11 @@ For every changed function, re-read the comments around it and confirm they are 
 - **DOC-03** (MUST) A user-facing change updates the README: what the app does, requirements, install, and what runs as root. Verify: compare the behavior change with the README.
 - **DOC-04** (MUST) Comments only state constraints the code cannot show. No narration of the next line, no history ("added for", "used to", "now"), no reviewer talk, no references to agents, plans, or tickets, and no TODO without a tracked issue. Verify: read every added comment.
 - **DOC-05** (SHOULD) Comment density and style match the surrounding code. Verify: compare with the rest of the file.
-- **DOC-06** (MUST) No agent or planning artifacts are tracked: plans, specs, `AGENTS.md`, skills, `.cursor/`, `.claude/`, ledgers. Verify: `git ls-files | rg -n '(^|/)(\.cursor|\.claude|\.agents|\.review)/|AGENTS\.md|skills-lock|docs/superpowers'`.
+- **DOC-06** (MUST) No agent or planning artifacts are tracked except the review skills and review standard under `.cursor/skills/` and `.cursor/review/`. Plans, specs, `AGENTS.md`, `.claude/`, and ledgers stay untracked. Verify: `git ls-files | rg -n '(^|/)(\.claude|\.agents|\.review)/|AGENTS\.md|skills-lock|docs/superpowers'` and confirm every tracked `.cursor/` path is under `.cursor/skills/` or `.cursor/review/`.
 - **DOC-07** (NICE) Docs are clear for a reader who did not write the code. Verify: read the changed sections cold.
 
 ## Automatic-fail signals
 
 - A doc that states a flag, format, or mode the code no longer uses.
 - A comment that narrates the change or talks to the reviewer.
-- A tracked agent or planning artifact.
+- A tracked agent or planning artifact outside `.cursor/skills/` and `.cursor/review/`.

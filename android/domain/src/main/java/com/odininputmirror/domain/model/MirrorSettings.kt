@@ -10,6 +10,10 @@ data class MirrorSettings(
     // supervisor, not here, and ends with the dock.
     val dockController: DockController = DockController.External,
     val manualInternalGuid: String? = null,
+    // The picked built-in pad's [ControllerDevice.stableId], when it had one. The guid is only
+    // vendor:product, and the RP6 built-in pad shares 2022:3001 with a firmware twin, so the id
+    // is matched first. Null for a pick saved before it was recorded.
+    val manualInternalId: String? = null,
     // The external controller the user picked. Null means "first other controller".
     val manualExternalGuid: String? = null,
     // The picked controller's name. The guid is only vendor:product, and some handhelds publish a

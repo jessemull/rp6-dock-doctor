@@ -1,10 +1,8 @@
 /*
  * Live configuration.
  *
- * Every option here used to be fixed at launch, so changing one meant restarting the daemon — which
- * costs the exclusive grab, and with it about a second of the controller being visible to the whole
- * system. Instead the app writes this document and pokes the control fifo; the daemon re-reads it
- * between two events.
+ * The app writes this document and pokes the control fifo; the daemon re-reads it between two
+ * events, so a live option change does not release the exclusive grab.
  *
  * `generation` is the contract that makes the change observable: the app picks the next number,
  * writes the file, asks for a reload, and waits to see that number come back in the heartbeat. A
@@ -23,12 +21,8 @@
 #define CONFIG_FIRST_EXTRA_SLOT 2
 
 /*
- * What one end of a binding refers to.
- *
- * This used to be two separate tables — buttons to buttons, axes to axes — with no way to cross
- * between them, so a controller reporting its triggers as axes could not fill a button slot and no
- * button could ever stand in for a stick direction. Naming the kind on each end instead makes the
- * target space wide enough that both fall out of the same table.
+ * What one end of a binding refers to. The kind is named on each end, so a button can drive a
+ * stick half and an axis can fill a button slot from the same table.
  */
 enum bind_kind {
     BIND_KEY = 0,   // a button; `dir` unused, stored as 0

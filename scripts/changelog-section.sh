@@ -32,7 +32,7 @@ body="$(awk -v h="$heading" '
   on && /^\[[^]]+\]: / { exit }
   on { print }
 ' "$CHANGELOG" | sed -e '/./,$!d')"
-if [[ -z "${body//[[:space:]]/}" ]]; then
+if ! printf '%s' "$body" | grep -q '[^[:space:]]'; then
   echo "CHANGELOG.md section for $base is empty." >&2
   exit 1
 fi

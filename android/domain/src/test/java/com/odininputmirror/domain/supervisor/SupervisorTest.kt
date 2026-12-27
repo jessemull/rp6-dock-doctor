@@ -31,6 +31,23 @@ class SupervisorTest {
         assertEquals(PadMode.TvPad, supervisor.padMode)
         assertEquals(SupervisorTiming().postLaunchCheckMs, sleep)
         assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        assertEquals(env.starts.single().hideNodes, env.runtime.startedHideNodes)
+        assertEquals(env.starts.single().extraPads, env.runtime.startedExtraPads)
+    }
+
+    @Test
+    fun `a failed add-extra stops the running mirror`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.extrasDelivered = false
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.stops)
+        assertFalse(env.running)
+        assertEquals(SupervisorState.Restarting, supervisor.state)
     }
 
     @Test
@@ -585,6 +602,8 @@ class SupervisorTest {
                     sourceGuid = request.sourceGuid,
                     targetGuid = request.targetGuid,
                     expectedRunning = true,
+                    startedHideNodes = request.hideNodes,
+                    startedExtraPads = request.extraPads,
                 )
         }
 

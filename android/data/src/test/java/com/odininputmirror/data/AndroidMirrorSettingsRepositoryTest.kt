@@ -241,6 +241,35 @@ class AndroidMirrorSettingsRepositoryTest {
     }
 
     @Test
+    fun aLiveOptionWriteAdvancesConfigGeneration() {
+        val prefs = MemorySharedPreferences()
+        val repo = repo(prefs)
+        assertEquals(0L, repo.getSettings().configGeneration)
+
+        repo.setHomeAsBackEnabled(true)
+
+        assertTrue(repo.getSettings().homeAsBack)
+        assertEquals(1L, repo.getSettings().configGeneration)
+    }
+
+    @Test
+    fun autoCloseNamesFallBackToLegacyHookPackages() {
+        val prefs = MemorySharedPreferences()
+        prefs
+            .edit()
+            .putInt(
+                KEY_SCHEMA_VERSION,
+                3,
+            ).putString(KEY_HOOK_PACKAGE_NAMES, "com.retroarch\norg.ppsspp.ppsspp")
+            .apply()
+
+        assertEquals(
+            listOf("com.retroarch", "org.ppsspp.ppsspp"),
+            repo(prefs).getSettings().autoCloseAppNames,
+        )
+    }
+
+    @Test
     fun resetToDefaultsClearsSettingsSlotsAndProfiles() {
         val prefs = MemorySharedPreferences()
         val repo = repo(prefs)

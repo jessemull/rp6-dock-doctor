@@ -17,6 +17,7 @@ internal class AndroidInputDeviceRepository(
     private val shell: MirrorShell = UnavailableShell,
     private val pathExists: (String) -> Boolean = { File(it).exists() },
     private val manualInternalGuidProvider: () -> String? = { null },
+    private val manualInternalIdProvider: () -> String? = { null },
     // Path of the mirror source we may have hidden (its /dev node unlinked). Lets us re-materialise
     // it from /proc so the UI and auto-mirror logic still see the controller being mirrored.
     private val hiddenSourcePathProvider: () -> String? = { null },
@@ -41,7 +42,13 @@ internal class AndroidInputDeviceRepository(
     // Read once and kept until the controllers change ([forgetLayouts]), since every setup screen asks.
     @Volatile
     private var builtIn: TargetTraits? = null
-    private val nodeLayouts = ConcurrentHashMap<String, Layout>()
+
+    private data class CachedLayout(
+        val fingerprint: String,
+        val layout: Layout,
+    )
+
+    private val nodeLayouts = ConcurrentHashMap<String, CachedLayout>()
 
     /**
      * What the internal pad can actually receive, straight from the running system: its capability
@@ -117,10 +124,15 @@ internal class AndroidInputDeviceRepository(
 
     // What the daemon actually reads: the twin when the firmware republished the pad, else the pad.
     override fun readNodeLayout(path: String): Layout? {
-        nodeLayouts[path]?.let { return it }
         val entry = readProcEntries().firstOrNull { it.path == path } ?: return null
+        val fingerprint = "${entry.name}|${entry.vendorId}|${entry.productId}|${entry.uniq}"
+        nodeLayouts[path]?.let { cached ->
+            if (cached.fingerprint == fingerprint) return cached.layout
+        }
         if (entry.keyBits.isEmpty() && entry.absBits.isEmpty()) return null
-        return Layout(keys = entry.keyBits, axes = entry.absBits).also { nodeLayouts[path] = it }
+        val layout = Layout(keys = entry.keyBits, axes = entry.absBits)
+        nodeLayouts[path] = CachedLayout(fingerprint, layout)
+        return layout
     }
 
     override fun forgetLayouts() {
@@ -184,7 +196,7 @@ internal class AndroidInputDeviceRepository(
                 procEntries,
             ).sortedBy { it.controllerNumber }
 
-        return resolveInternalController(devices, manualInternalGuidProvider())
+        return resolveInternalController(devices, manualInternalGuidProvider(), manualInternalIdProvider())
     }
 
     // Once per poll: keep what this read says about an unlisted handheld's vendor. Read before
@@ -254,12 +266,14 @@ internal class AndroidInputDeviceRepository(
     internal fun resolveInternalController(
         devices: List<ControllerDevice>,
         manualGuid: String?,
+        manualId: String? = null,
     ): List<ControllerDevice> {
         if (devices.isEmpty()) {
             return devices
         }
 
-        val manualMatch = manualGuid?.let { guid -> devices.firstOrNull { it.guid == guid } }
+        val manualMatch =
+            manualInternalMatch(devices, manualGuid, manualId)
         if (manualMatch != null) {
             return devices.map { device -> device.copy(isInternal = device.path == manualMatch.path) }
         }
@@ -272,6 +286,21 @@ internal class AndroidInputDeviceRepository(
         return devices.map { device ->
             if (device.path == first.path) device.copy(isInternal = true) else device
         }
+    }
+
+    // A saved stable id names one pad. A guid-only pick, from before ids were stored, prefers the
+    // recognised built-in among pads that share the guid, then the first of those.
+    private fun manualInternalMatch(
+        devices: List<ControllerDevice>,
+        manualGuid: String?,
+        manualId: String?,
+    ): ControllerDevice? {
+        if (!manualId.isNullOrBlank()) {
+            return devices.firstOrNull { sameStableId(it.stableId, manualId) }
+        }
+        val guid = manualGuid ?: return null
+        val matches = devices.filter { it.guid == guid }
+        return matches.firstOrNull { it.isKnownInternal } ?: matches.firstOrNull()
     }
 
     // Some handhelds (e.g. the Odin) re-expose any active controller as a virtual HID node
@@ -376,7 +405,11 @@ internal class AndroidInputDeviceRepository(
                 renamed[device.path] = "$model/name/${entry.name.lowercase()}/${ordinal++}"
             }
         }
-        return devices.map { device -> renamed[device.path]?.let { device.copy(stableId = it) } ?: device }
+        return devices.map { device ->
+            val stableId = renamed[device.path] ?: return@map device
+            val mappingKey = device.mappingKey?.model()?.withPad(stableId) ?: device.mappingKey
+            device.copy(stableId = stableId, mappingKey = mappingKey)
+        }
     }
 
     /**

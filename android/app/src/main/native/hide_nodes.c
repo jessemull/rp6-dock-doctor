@@ -21,6 +21,9 @@
 // Host tests set this so restore_hidden_nodes leaves the node active without mknod, the same
 // outcome as a recreate that did not settle. Production leaves it 0.
 static int restore_test_leave_active = 0;
+// Host tests set this when a mknod'd node has no /sys/dev/char entry, so restore can reach the
+// occupied-path branch. Production leaves it 0.
+static int restore_test_assume_device_present = 0;
 
 static int is_evdev_event_node(const char *path, unsigned int maj) {
     static const char prefix[] = "/dev/input/event";
@@ -299,7 +302,7 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count) {
         char syschar[64];
         snprintf(syschar, sizeof(syschar), "/sys/dev/char/%u:%u",
                  major(n->rdev), minor(n->rdev));
-        if (access(syschar, F_OK) != 0) {
+        if (!restore_test_assume_device_present && access(syschar, F_OK) != 0) {
             n->active = 0;  // device gone; nothing to restore
             continue;
         }
@@ -320,14 +323,18 @@ void restore_hidden_nodes(struct hidden_node *nodes, int count) {
         const char *label = (n->selinux[0] != '\0') ? n->selinux : ctx;
 
         // Already back: a previous restore linked it without its attributes, or the kernel
-        // recreated it. Fix our own node in place; leave anything else alone.
+        // recreated it. Fix our own node in place. A different device on the old path means the
+        // hidden node is still unlinked, so the heal set keeps it.
         struct stat existing;
         if (lstat(n->path, &existing) == 0) {
-            if (S_ISCHR(existing.st_mode) && existing.st_rdev == n->rdev &&
-                !apply_node_attrs(n->path, n->path, mode, uid, gid, label)) {
+            if (S_ISCHR(existing.st_mode) && existing.st_rdev == n->rdev) {
+                if (!apply_node_attrs(n->path, n->path, mode, uid, gid, label)) {
+                    continue;
+                }
+                n->active = 0;
                 continue;
             }
-            n->active = 0;
+            fprintf(stderr, "restore: %s is occupied by another device; keeping the hidden node\n", n->path);
             continue;
         }
 

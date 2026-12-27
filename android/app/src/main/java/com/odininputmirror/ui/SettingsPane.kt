@@ -164,6 +164,7 @@ internal fun SettingsPane(
                 BuiltInControllerSelect(
                     devices = builtInControllerChoices(mirror.devices, mirror.externalDevice?.path),
                     selectedGuid = mirror.manualInternalGuid,
+                    selectedId = mirror.manualInternalId,
                     enabled = canPickBuiltIn,
                     onSelect = onSelectBuiltIn,
                 )

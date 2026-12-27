@@ -130,7 +130,7 @@ internal fun ControllerSlotCard(
                     SlotFocusTarget.Up -> upFocus.requestFocus()
                     SlotFocusTarget.Down -> downFocus.requestFocus()
                 }
-            }.isSuccess
+            }.getOrDefault(false)
         if (ok) onPendingFocusConsumed()
     }
 

@@ -220,13 +220,10 @@ int mapping_unbound_axis_route(const struct axis_range *source,
 /*
  * An event no binding claims: same control, moved into the target's layout and units.
  *
- * Copying the raw value used to be enough because the source was nearly always the firmware's own
- * republished copy of the pad, which already speaks the internal controller's layout and ranges. A
- * pad the firmware does not republish is read from its real node instead, and that one reports
- * whatever its driver chose — 0..255 sticks into a target expecting -32768..32767, or (for an xpad
- * or a DualShock) the right stick on RX/RY, which the built-in pad does not even have, and the
- * triggers on Z/RZ, which the built-in pad reads as its right stick. Written raw, the buttons worked
- * and the sticks and triggers looked dead or crossed. When source and target agree, this is an exact
+ * A pad the firmware does not republish is read from its real node, and that one reports whatever
+ * its driver chose — 0..255 sticks into a target expecting -32768..32767, or (for an xpad or a
+ * DualShock) the right stick on RX/RY, which the built-in pad does not even have, and the triggers
+ * on Z/RZ, which the built-in pad reads as its right stick. When source and target agree, this is an exact
  * identity, so the republished case is untouched. Returns 0 when the event has nowhere to go.
  */
 static int forward_unbound(const struct axis_range *source,

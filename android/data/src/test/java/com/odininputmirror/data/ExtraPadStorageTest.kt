@@ -20,4 +20,18 @@ class ExtraPadStorageTest {
         val decoded = decodeStartedExtraPads(encodeStartedExtraPads(pads))
         assertEquals(pads, decoded)
     }
+
+    @Test
+    fun blankAndDamagedLinesAreDropped() {
+        assertEquals(emptyList<ExtraPadSlot>(), decodeStartedExtraPads(null))
+        assertEquals(emptyList<ExtraPadSlot>(), decodeStartedExtraPads("  \n"))
+        val decoded =
+            decodeStartedExtraPads(
+                "\nnot-a-slot\t/dev/input/event10\n2\n3\t/dev/input/event12\t\tuniq/ok\nx\t/dev/input/event13",
+            )
+        assertEquals(
+            listOf(ExtraPadSlot(slot = 3, source = "/dev/input/event12", sourceStableId = "uniq/ok")),
+            decoded,
+        )
+    }
 }

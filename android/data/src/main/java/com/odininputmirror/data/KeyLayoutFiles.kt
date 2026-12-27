@@ -16,7 +16,9 @@ import java.util.Locale
  */
 internal class KeyLayoutFiles(
     private val readFile: (String) -> String? = { path ->
-        runCatching { File(path).takeIf { it.canRead() }?.readText() }.getOrNull()
+        runCatching { File(path).takeIf { it.canRead() }?.readText() }
+            .onFailure { AppLog.w("KeyLayoutFiles", "Could not read $path", it) }
+            .getOrNull()
     },
 ) {
     data class KeyLayout(

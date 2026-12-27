@@ -91,7 +91,7 @@ jobs:
 
       - name: Native daemon tests
         # Same image digest as the review native-test gate (.cursor/review/scripts/review-lib.js).
-        run: docker run --rm -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
+        run: docker run --rm --privileged -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
 
   native-fuzz:
     name: Native fuzz (60s)

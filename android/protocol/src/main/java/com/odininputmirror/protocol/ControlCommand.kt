@@ -42,12 +42,26 @@ sealed class ControlCommand(
     data class AddExtra(
         val source: ExtraSource,
     ) : ControlCommand(
-            (listOf("add-extra", source.slot.toString(), source.path) + source.hideNodes).joinToString(" "),
+            buildList {
+                add("add-extra")
+                add(source.slot.toString())
+                add(source.path)
+                if (source.vendor != null && source.product != null) {
+                    add("id")
+                    add(hexId(source.vendor))
+                    add(hexId(source.product))
+                }
+                if (!source.uniq.isNullOrBlank()) {
+                    add("uniq")
+                    add(source.uniq)
+                }
+                addAll(source.hideNodes)
+            }.joinToString(" "),
         )
 
     /**
      * Open or close a capture step on Dock Pad [slot] (2–4); needs [Capability.SLOT_CAPTURE].
-     * [want] is `button`, `stick` or `off`.
+     * [want] is `button`, `stick`, `press` or `off`.
      */
     data class SlotCapture(
         val slot: Int,

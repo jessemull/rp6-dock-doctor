@@ -1,6 +1,8 @@
 #include "args.h"
 
+#include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "control.h"
@@ -9,12 +11,15 @@ void print_usage(FILE *out, const char *program) {
     fprintf(out,
             "Usage: %s /dev/input/eventSOURCE /dev/input/eventTARGET [--home-as-back] [--combo-hold-kill-app] "
             "[--virtual-mouse] [--nintendo-layout] [--hide-node PATH]... "
-            "[--extra-source PATH --slot N [--extra-hide-node PATH]...]... "
+            "[--source-vendor HEX] [--source-product HEX] [--source-uniq VALUE] "
+            "[--extra-source PATH --slot N [--extra-vendor HEX] [--extra-product HEX] [--extra-uniq VALUE] "
+            "[--extra-hide-node PATH]...]... "
             "[--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--capture-file PATH] "
             "[--pid-file PATH] [--heartbeat-file PATH]\n"
-            "       %s --no-primary /dev/input/eventTARGET [--extra-source PATH --slot N [--extra-hide-node PATH]...]... "
-            "[--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--pid-file PATH] "
-            "[--heartbeat-file PATH]\n"
+            "       %s --no-primary /dev/input/eventTARGET [--extra-source PATH --slot N [--extra-vendor HEX] "
+            "[--extra-product HEX] [--extra-uniq VALUE] [--extra-hide-node PATH]...]... "
+            "[--hidden-state-file PATH] [--config-file PATH] [--control-fifo PATH] [--capture-file PATH] "
+            "[--pid-file PATH] [--heartbeat-file PATH]\n"
             "       %s --heal --hidden-state-file PATH\n"
             "       %s --keeper --restore-file PATH --pid-file PATH --heartbeat-file PATH\n",
             program, program, program, program);
@@ -81,6 +86,7 @@ int parse_args(int argc, char **argv, struct daemon_args *out) {
                    : -1;
     }
 
+    int extra_dropped = 0;
     int first_option = 3;
     if (argc > 1 && strcmp(argv[1], "--no-primary") == 0) {
         if (argc < 3 || argv[2][0] == '-') {
@@ -122,13 +128,42 @@ int parse_args(int argc, char **argv, struct daemon_args *out) {
             if (out->hide_count < MAX_HIDE_NODES) {
                 out->hide_paths[out->hide_count++] = value;
             }
+        } else if ((value = option_value(argc, argv, &index, "--source-vendor")) != NULL ||
+                   (value = option_value(argc, argv, &index, "--source-product")) != NULL) {
+            unsigned short parsed = 0;
+            char *end = NULL;
+            errno = 0;
+            long number = strtol(value, &end, 16);
+            if (end == value || *end != '\0' || errno == ERANGE || number < 0 || number > 0xffff) {
+                fprintf(stderr, "invalid source identity %s\n", value);
+                return -1;
+            }
+            parsed = (unsigned short)number;
+            if (strcmp(argv[index - 1], "--source-vendor") == 0) {
+                out->source_vendor = parsed;
+            } else {
+                out->source_product = parsed;
+            }
+        } else if ((value = option_value(argc, argv, &index, "--source-uniq")) != NULL) {
+            if (strlen(value) >= sizeof(out->source_uniq)) {
+                fprintf(stderr, "source uniq is too long\n");
+                return -1;
+            }
+            snprintf(out->source_uniq, sizeof(out->source_uniq), "%s", value);
         } else if ((value = option_value(argc, argv, &index, "--extra-source")) != NULL) {
+            extra_dropped = 0;
             if (out->extra_source_count < MAX_EXTRA_SOURCE_ARGS) {
                 struct extra_source_arg *arg = &out->extra_sources[out->extra_source_count++];
-                snprintf(arg->path, sizeof(arg->path), "%s", value);
+                int written = snprintf(arg->path, sizeof(arg->path), "%s", value);
+                if (written < 0 || (size_t)written >= sizeof(arg->path)) {
+                    fprintf(stderr, "extra source path is too long\n");
+                    return -1;
+                }
+            } else {
+                extra_dropped = 1;
             }
         } else if ((value = option_value(argc, argv, &index, "--slot")) != NULL) {
-            if (out->extra_source_count > 0) {
+            if (!extra_dropped && out->extra_source_count > 0) {
                 int slot = 0;
                 if (parse_extra_slot(value, &slot) != 0) {
                     fprintf(stderr, "invalid --slot %s\n", value);
@@ -136,9 +171,35 @@ int parse_args(int argc, char **argv, struct daemon_args *out) {
                 }
                 out->extra_sources[out->extra_source_count - 1].slot = slot;
             }
+        } else if ((value = option_value(argc, argv, &index, "--extra-vendor")) != NULL ||
+                   (value = option_value(argc, argv, &index, "--extra-product")) != NULL) {
+            if (!extra_dropped && out->extra_source_count > 0) {
+                char *end = NULL;
+                errno = 0;
+                long number = strtol(value, &end, 16);
+                if (end == value || *end != '\0' || errno == ERANGE || number < 0 || number > 0xffff) {
+                    fprintf(stderr, "invalid extra identity %s\n", value);
+                    return -1;
+                }
+                struct extra_source_arg *arg = &out->extra_sources[out->extra_source_count - 1];
+                if (strcmp(argv[index - 1], "--extra-vendor") == 0) {
+                    arg->vendor = (unsigned short)number;
+                } else {
+                    arg->product = (unsigned short)number;
+                }
+            }
+        } else if ((value = option_value(argc, argv, &index, "--extra-uniq")) != NULL) {
+            if (!extra_dropped && out->extra_source_count > 0) {
+                struct extra_source_arg *arg = &out->extra_sources[out->extra_source_count - 1];
+                if (strlen(value) >= sizeof(arg->uniq)) {
+                    fprintf(stderr, "extra uniq is too long\n");
+                    return -1;
+                }
+                snprintf(arg->uniq, sizeof(arg->uniq), "%s", value);
+            }
         } else if ((value = option_value(argc, argv, &index, "--extra-hide-node")) != NULL) {
-            // Hide nodes for the most recent --extra-source (P1 uses --hide-node).
-            if (out->extra_source_count > 0) {
+            // Hide nodes for the most recent kept --extra-source (P1 uses --hide-node).
+            if (!extra_dropped && out->extra_source_count > 0) {
                 struct extra_source_arg *arg = &out->extra_sources[out->extra_source_count - 1];
                 if (arg->hide_count < MAX_HIDE_NODES) {
                     arg->hide_paths[arg->hide_count++] = value;

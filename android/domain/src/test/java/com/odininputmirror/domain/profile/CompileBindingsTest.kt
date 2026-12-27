@@ -107,8 +107,15 @@ class CompileBindingsTest {
 
     @Test
     fun buttonOntoStickRoleDrivesPositiveHalf() {
-        val remaps = Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.LEFTX, -1)))
+        val remaps = Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.LEFTX, 1)))
         val mapping = compileBindings(mapOf(GamepadRole.A to ControlRef.button(0x130)), slots, remaps)
-        assertEquals(listOf(Binding(ControlRef.button(0x130), ControlRef.half(0x00, -1))), mapping.bindings)
+        assertEquals(listOf(Binding(ControlRef.button(0x130), ControlRef.half(0x00, 1))), mapping.bindings)
+    }
+
+    @Test
+    fun buttonOntoAWholeStickRoleDrivesThePositiveHalf() {
+        val remaps = Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.LEFTX)))
+        val mapping = compileBindings(mapOf(GamepadRole.A to ControlRef.button(0x130)), slots, remaps)
+        assertEquals(listOf(Binding(ControlRef.button(0x130), ControlRef.half(0x00, 1))), mapping.bindings)
     }
 }

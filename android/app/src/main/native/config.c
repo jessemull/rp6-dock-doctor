@@ -218,7 +218,7 @@ int parse_config(const char *path, const struct config *current, struct config *
         close(fd);
         return -1;
     }
-    if (st.st_size > CONFIG_MAX_BYTES) {
+    if (st.st_size >= CONFIG_MAX_BYTES) {
         fprintf(stderr, "config: %s is %lld bytes (max %d); refusing it\n", path,
                 (long long)st.st_size, CONFIG_MAX_BYTES);
         close(fd);

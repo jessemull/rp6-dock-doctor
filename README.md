@@ -8,7 +8,7 @@ Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL
 - Quick switch between the built-in and external controller while docked (notification, Quick Settings tile, and Dock tab)
 - Players 1–4 (P1 forwarded to the built-in pad; P2–P4 as stable virtual pads)
 - Rumble is not forwarded to external controllers yet. The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
-- Auto-Close: restart any apps you add when you dock or undock, plus optional Retroid system extras
+- Auto-Close: close the apps you add when you dock or undock, and open again only the one that was on screen, plus optional Retroid system extras
 - Device data packs (permit lists and system extras live in JSON packs)
 
 ## What this is not
@@ -24,8 +24,8 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 - Swaps pads when an external display connects or disconnects. The mode can also be switched by hand from the notification, a Quick Settings tile, and the Dock tab.
 - Controllers 1–4 slots, with Players 2–4 created as virtual pads by the daemon (`multi_pad.c`). Upstream forwards one pad through a favorite or manual pick.
 - Same-name pads are told apart by their stable IDs.
-- A Test button on every controller, with SDL_GameControllerDB profiles and button fixes applied to all four players.
-- Auto-Close restarts the apps you add on dock and undock. Retroid system extras are defined in versioned JSON device packs.
+- A Map button on every controller, with SDL_GameControllerDB profiles and button fixes applied to all four players.
+- Auto-Close closes the apps you add on dock and undock, and opens again only the one that was on screen. Retroid system extras are defined in versioned JSON device packs.
 - A rail UI with a first-run setup wizard (a device check, then Options with Add to Quick Settings, then Gestures, then Controllers), a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
 - Bluetooth recovery: when an assigned pad drops while docked, the app can bounce the adapter, at most three times per boot.
 
@@ -74,6 +74,7 @@ While docked and playing with your controller (not the Retroid's buttons), if a 
 Through Retroid’s `PServerBinder` the app can:
 
 - Start and stop the native controller-forwarding daemon (`input_mirror`)
+- Run `input_mirror --keeper` while dock extras are applied, so an uninstall or Clear storage still puts those values back
 - Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
 - Read `/proc/bus/input/devices` (and other staged reads)
 - Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches (`get` / `delete` capture and restore values on undock). Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)

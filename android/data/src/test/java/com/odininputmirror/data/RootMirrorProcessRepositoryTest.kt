@@ -194,6 +194,33 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
+    fun aPadsOnlyLaunchUsesNoPrimary() {
+        repository.start(
+            MirrorStartRequest(
+                source = "",
+                target = "/dev/input/event2",
+                homeAsBack = false,
+                comboHoldKillApp = false,
+                playerOne = false,
+                extraPads =
+                    listOf(
+                        com.odininputmirror.domain.model.ExtraPadSlot(
+                            slot = 2,
+                            source = "/dev/input/event10",
+                            hideNodes = listOf("/dev/input/event11"),
+                        ),
+                    ),
+            ),
+        )
+
+        val command = shell.launchedDaemons.single()
+        assertTrue(command.contains("'--no-primary'"))
+        assertTrue(command.contains(" '--extra-source' '/dev/input/event10' '--slot' '2'"))
+        assertFalse(command.contains(" '--hide-node'"))
+        assertFalse(command.contains(" '--home-as-back'"))
+    }
+
+    @Test
     fun startExtractsBinaryAndLaunchesGuardedQuotedCommand() {
         repository.start(
             MirrorStartRequest(

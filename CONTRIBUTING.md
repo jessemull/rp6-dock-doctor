@@ -27,7 +27,7 @@ You only need the **NDK** (`28.2.13676358` for daemons that match the committed 
 ./scripts/check-input-mirror-sync.sh
 ./android/gradlew -p android test --no-daemon
 ./android/gradlew -p android lint --no-daemon
-docker run --rm -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
+docker run --rm --privileged -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
 ```
 
 The pre-commit hook's `spotlessCheck` fails inside a linked git worktree (JGit cannot find the repository). From a worktree, run `cd android && ./gradlew spotlessCheck` in the main checkout before opening the pull request.

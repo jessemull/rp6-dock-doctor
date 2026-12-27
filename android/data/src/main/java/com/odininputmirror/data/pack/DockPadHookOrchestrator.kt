@@ -12,14 +12,51 @@ import com.odininputmirror.domain.supervisor.DockSessionStart
  * Loads packs and runs [HookRunner] when a dock session starts or ends. A `mirror.stop` action is forwarded to the
  * supervisor via [Callbacks]; hooks cannot start forwarding, which ModeController owns.
  */
-class DockPadHookOrchestrator internal constructor(
-    context: Context,
-    shell: MirrorShell,
+class DockPadHookOrchestrator private constructor(
     private val extras: SystemExtrasRestoreStore,
-    private val callbacks: Callbacks,
-    private val keeper: ExtrasKeeper? = null,
-    support: SystemExtraSupport? = null,
+    private val keeper: ExtrasKeeper?,
+    private val loader: PackLoader,
+    private val runner: HookRunner,
+    private val offeredApps: () -> List<String>,
 ) {
+    internal constructor(
+        context: Context,
+        shell: MirrorShell,
+        extras: SystemExtrasRestoreStore,
+        callbacks: Callbacks,
+        keeper: ExtrasKeeper? = null,
+        support: SystemExtraSupport? = null,
+    ) : this(
+        extras = extras,
+        keeper = keeper,
+        loader = PackLoader(context),
+        runner = runnerFor(shell, extras, callbacks, PackLoader(context), support),
+        offeredApps = {
+            autoCloseApps(context.applicationContext.packageManager, context.applicationContext.packageName)
+                .map { it.packageName }
+        },
+    ) {
+        reportLoadProblems(callbacks)
+    }
+
+    /** Host tests supply the pack loader and the offered apps, without a Context. */
+    internal constructor(
+        shell: MirrorShell,
+        extras: SystemExtrasRestoreStore,
+        callbacks: Callbacks,
+        loader: PackLoader,
+        offered: List<String>,
+        keeper: ExtrasKeeper? = null,
+    ) : this(
+        extras = extras,
+        keeper = keeper,
+        loader = loader,
+        runner = runnerFor(shell, extras, callbacks, loader, null),
+        offeredApps = { offered },
+    ) {
+        reportLoadProblems(callbacks)
+    }
+
     /** Public seam for the supervisor — mirrors HookRunner.Callbacks without exposing it. */
     interface Callbacks {
         fun postNotification(
@@ -37,32 +74,11 @@ class DockPadHookOrchestrator internal constructor(
         PackProblem,
     }
 
-    private val appContext = context.applicationContext
-    private val loader = PackLoader(appContext)
-    private val catalog = loader.loadActionCatalog()
-    private val privileged = PrivilegedHookShell(shell)
-    private val runner =
-        HookRunner(
-            catalog,
-            privileged,
-            extras,
-            object : HookRunner.Callbacks {
-                override fun postNotification(
-                    title: String,
-                    text: String,
-                ) = callbacks.postNotification(NoticeKind.PackNotice, title, text)
-
-                override fun requestMirrorStop() = callbacks.requestMirrorStop()
-            },
-            support ?: SystemExtraSupport(privileged),
-        )
-    private val packageManager = appContext.packageManager
-
     // Worker thread only: when reconcile last tried a restore, so a failing restore is retried on
     // a backoff instead of on every supervisor tick.
     private var lastReconcileAtMs: Long? = null
 
-    init {
+    private fun reportLoadProblems(callbacks: Callbacks) {
         extras.loadProblem()?.let { problem ->
             callbacks.postNotification(NoticeKind.PackProblem, "System extras need attention", problem)
         }
@@ -96,20 +112,31 @@ class DockPadHookOrchestrator internal constructor(
         val last = lastReconcileAtMs
         if (last != null && nowMs - last < RECONCILE_RETRY_MS) return
         lastReconcileAtMs = nowMs
-        val device = devicePack() ?: return
+        val device = devicePack()
+        if (device == null) {
+            HookEventLog.record("reconcile — restore leftover extras without a device pack")
+            runner.restoreTrackedSystemExtras()
+            return
+        }
         HookEventLog.record("reconcile — restore leftover extras")
         runner.restoreAllSystemExtras(device)
     }
 
     fun devicePack(): DevicePack? = loader.loadDevicePack()
 
-    private fun offeredApps() = autoCloseApps(packageManager, appContext.packageName).map { it.packageName }
-
     fun onDockSessionStarted(
         reason: DockSessionStart,
         settings: MirrorSettings,
     ) {
-        val device = devicePack() ?: return
+        val device = devicePack()
+        if (device == null) {
+            if (hasPendingRestores()) {
+                HookEventLog.record("dock session start ($reason) without a device pack")
+                runner.restoreTrackedSystemExtras()
+                syncKeeper()
+            }
+            return
+        }
         HookEventLog.record("dock session start ($reason)")
         runner.runDockStart(
             device = device,
@@ -126,7 +153,13 @@ class DockPadHookOrchestrator internal constructor(
         reason: DockSessionEnd,
         settings: MirrorSettings,
     ) {
-        val device = devicePack() ?: return
+        val device = devicePack()
+        if (device == null) {
+            HookEventLog.record("dock session end ($reason) without a device pack")
+            runner.restoreTrackedSystemExtras()
+            syncKeeper()
+            return
+        }
         HookEventLog.record("dock session end ($reason)")
         runner.runDockEnd(
             device = device,
@@ -143,7 +176,13 @@ class DockPadHookOrchestrator internal constructor(
      * the only copy of a baseline.
      */
     fun restoreAllExtras() {
-        val device = devicePack() ?: return
+        val device = devicePack()
+        if (device == null) {
+            HookEventLog.record("restore all extras without a device pack")
+            runner.restoreTrackedSystemExtras()
+            syncKeeper()
+            return
+        }
         HookEventLog.record("restore all extras")
         runner.restoreAllSystemExtras(device)
         syncKeeper()
@@ -158,5 +197,29 @@ class DockPadHookOrchestrator internal constructor(
 
     private companion object {
         const val RECONCILE_RETRY_MS = 60_000L
+
+        fun runnerFor(
+            shell: MirrorShell,
+            extras: SystemExtrasRestoreStore,
+            callbacks: Callbacks,
+            loader: PackLoader,
+            support: SystemExtraSupport?,
+        ): HookRunner {
+            val privileged = PrivilegedHookShell(shell)
+            return HookRunner(
+                loader.loadActionCatalog(),
+                privileged,
+                extras,
+                object : HookRunner.Callbacks {
+                    override fun postNotification(
+                        title: String,
+                        text: String,
+                    ) = callbacks.postNotification(NoticeKind.PackNotice, title, text)
+
+                    override fun requestMirrorStop() = callbacks.requestMirrorStop()
+                },
+                support ?: SystemExtraSupport(privileged),
+            )
+        }
     }
 }

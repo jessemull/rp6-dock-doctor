@@ -23,9 +23,13 @@
 #include "../../main/native/log_trim.c"
 #include "../../main/native/mapping.c"
 #include <sys/wait.h>
+#include <sched.h>
+#include <pwd.h>
 #include "../../main/native/mouse.c"
 #include "../../main/native/multi_pad.c"
 #include "../../main/native/restore_plan.c"
+#include <dirent.h>
+#include <linux/uinput.h>
 
 static int failures = 0;
 #define CHECK(cond)                                                              \
@@ -37,9 +41,24 @@ static int failures = 0;
     } while (0)
 
 static int commands_run = 0;
+static char last_command[1024];
 static void record_command(const char *command) {
-    (void)command;
     commands_run++;
+    snprintf(last_command, sizeof(last_command), "%s", command == NULL ? "" : command);
+}
+
+static void wait_for_path(const char *path) {
+    for (int i = 0; i < 1000000 && access(path, F_OK) != 0; i++) {
+        sched_yield();
+    }
+}
+
+static int make_input_node(const char *path, int minor) {
+    if (mkdir("/dev/input", 0755) != 0 && errno != EEXIST) {
+        return -1;
+    }
+    unlink(path);
+    return mknod(path, S_IFCHR | 0660, makedev(13, (unsigned)minor));
 }
 
 static void key(struct mirror_state *s, unsigned short code, int value) {
@@ -88,6 +107,7 @@ static void kill_combo_fires_once_held_long_enough(void) {
     s.combo_pressed_at_ms -= COMBO_HOLD_KILL_APP_MS + 1;
     maybe_fire_kill_combo(&s);
     CHECK(commands_run == 1);
+    CHECK(strstr(last_command, "am force-stop") != NULL);
     maybe_fire_kill_combo(&s);
     CHECK(commands_run == 1);  // once per hold
 }
@@ -200,6 +220,31 @@ static void the_pointer_tracks_sticks_while_it_is_down(void) {
     ev.value = 30000;
     mouse_observe(&m, &ev);
     CHECK(mouse_wants_frames(&m, now_ms()));
+
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    m.uinput_fd = fds[1];
+    m.last_frame_ms = 0;
+    m.right_y.present = 1;
+    m.right_y.raw = 30000;
+    m.left_x = (struct axis){.code = ABS_X, .present = 1, .center = 0, .half_range = 32767, .raw = 30000};
+    for (int i = 0; i < 4; i++) {
+        m.last_frame_ms = 0;
+        mouse_emit_frame(&m);
+    }
+    struct input_event out[32];
+    ssize_t got = read(fds[0], out, sizeof(out));
+    int n = got <= 0 ? 0 : (int)(got / (ssize_t)sizeof(*out));
+    int saw_motion = 0;
+    for (int i = 0; i < n; i++) {
+        if (out[i].type == EV_REL && (out[i].code == REL_X || out[i].code == REL_WHEEL) && out[i].value != 0) {
+            saw_motion = 1;
+        }
+    }
+    CHECK(saw_motion);
+    close(fds[0]);
+    close(fds[1]);
 }
 
 static void exit_removes_only_its_own_files(void) {
@@ -231,6 +276,23 @@ static void exit_removes_only_its_own_files(void) {
     unlink(beat_path);
     unlink(pid_path);
     rmdir(dir);
+
+    char again[] = "/tmp/daemon_test.XXXXXX";
+    CHECK(mkdtemp(again) != NULL);
+    snprintf(pid_path, sizeof(pid_path), "%s/pid", again);
+    snprintf(beat_path, sizeof(beat_path), "%s/beat", again);
+    write_pid_file(pid_path);
+    int beat = open(beat_path, O_WRONLY | O_CREAT, 0644);
+    CHECK(beat >= 0);
+    struct mirror_state s;
+    memset(&s, 0, sizeof(s));
+    s.heartbeat_file_path = beat_path;
+    s.heartbeat_fd = beat;
+    remove_own_files(&s, pid_path);
+    CHECK(access(pid_path, F_OK) != 0);
+    CHECK(access(beat_path, F_OK) != 0);
+    close(beat);
+    rmdir(again);
 }
 
 static void heal_restores_only_evdev_nodes(void) {
@@ -242,6 +304,21 @@ static void heal_restores_only_evdev_nodes(void) {
     CHECK(is_evdev_event_node("/dev/input/event3", 13));
     CHECK(!is_evdev_event_node("/dev/input/mice", 13));
     CHECK(!is_evdev_event_node("/dev/input/event3", 1));
+
+    const char *path = "/dev/input/event198";
+    CHECK(make_input_node(path, 198) == 0);
+    struct hidden_node node;
+    memset(&node, 0, sizeof(node));
+    snprintf(node.path, sizeof(node.path), "%s", path);
+    node.rdev = makedev(13, 198);
+    node.mode = 0660;
+    node.active = 1;
+    CHECK(unlink(path) == 0);
+    restore_test_assume_device_present = 1;
+    restore_hidden_nodes(&node, 1);
+    restore_test_assume_device_present = 0;
+    CHECK(access(path, F_OK) == 0);
+    unlink(path);
 }
 
 // A pad read from its raw HID node reports the vendor's ranges. Copied raw into the internal pad,
@@ -539,6 +616,12 @@ static void control_drains_every_queued_line(void) {
     CHECK(cmds[0].command == CONTROL_RELOAD);
     CHECK(cmds[1].command == CONTROL_CAPTURE_BUTTON);
     CHECK(cmds[2].command == CONTROL_MONITOR_ON);
+    for (int i = 0; i < 17; i++) {
+        CHECK(write(fds[1], "reload\n", 7) == 7);
+    }
+    CHECK(drain_control(fds[0], cmds, 8) == 8);
+    CHECK(drain_control(fds[0], cmds, 8) == 8);
+    CHECK(drain_control(fds[0], cmds, 8) == 1);
     close(fds[0]);
     close(fds[1]);
 }
@@ -549,7 +632,7 @@ static void config_refuses_an_oversized_file(void) {
     CHECK(fd >= 0);
     char chunk[1024];
     memset(chunk, 'x', sizeof(chunk));
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < CONFIG_MAX_BYTES / (int)sizeof(chunk); i++) {
         CHECK(write(fd, chunk, sizeof(chunk)) == (ssize_t)sizeof(chunk));
     }
     close(fd);
@@ -671,17 +754,135 @@ static void capture_releases_mapping_holds(void) {
     s.mapping.pressed[0] = 1;
     s.key_down[BTN_TR] = 1;
 
+    char payload[CONTROL_LINE_MAX];
+    CHECK(parse_control_line("capture button", payload, sizeof(payload)) == CONTROL_CAPTURE_BUTTON);
     release_mapping_holds(&s);
+    capture_begin(&s.capture, CAPTURE_BUTTON, now_ms());
 
     struct input_event out[4];
     int n = read_target(out, 4);
     CHECK(n == 2);
     CHECK(out[0].type == EV_KEY && out[0].code == BTN_TR && out[0].value == 0);
     CHECK(s.key_down[BTN_TR] == 0);
+    CHECK(s.capture.want == CAPTURE_BUTTON);
 }
 
 static int persist_always_fail(void *ctx) {
     (void)ctx;
+    return 0;
+}
+
+// A mknod'd /dev/input/eventN is not an input device, so open fails with ENXIO. Hide identity
+// checks need a node the kernel will open, which a uinput device provides.
+struct test_uinput {
+    int fd;
+    char path[64];
+};
+
+static void destroy_test_uinput(struct test_uinput *dev) {
+    if (dev->fd >= 0) {
+        ioctl(dev->fd, UI_DEV_DESTROY);
+        close(dev->fd);
+        dev->fd = -1;
+    }
+    dev->path[0] = '\0';
+}
+
+// The gcc image has no udev, so a new uinput device appears in sysfs and not under /dev/input.
+static int ensure_event_node(const char *event_name, char *path, size_t path_size) {
+    snprintf(path, path_size, "/dev/input/%.16s", event_name);
+    if (access(path, F_OK) == 0) {
+        return 0;
+    }
+    char devfile[64];
+    snprintf(devfile, sizeof(devfile), "/sys/class/input/%.16s/dev", event_name);
+    FILE *file = fopen(devfile, "r");
+    unsigned major_id = 0;
+    unsigned minor_id = 0;
+    if (file == NULL || fscanf(file, "%u:%u", &major_id, &minor_id) != 2) {
+        if (file != NULL) {
+            fclose(file);
+        }
+        return -1;
+    }
+    fclose(file);
+    if (mkdir("/dev/input", 0755) != 0 && errno != EEXIST) {
+        return -1;
+    }
+    if (mknod(path, S_IFCHR | 0660, makedev(major_id, minor_id)) != 0 && errno != EEXIST) {
+        return -1;
+    }
+    return 0;
+}
+
+static int find_uinput_event(const char *sysname, char *path, size_t path_size) {
+    char dir[128];
+    snprintf(dir, sizeof(dir), "/sys/devices/virtual/input/%s", sysname);
+    for (int attempt = 0; attempt < 1000; attempt++) {
+        DIR *entries = opendir(dir);
+        if (entries != NULL) {
+            struct dirent *entry;
+            while ((entry = readdir(entries)) != NULL) {
+                if (strncmp(entry->d_name, "event", 5) != 0 || entry->d_name[5] == '\0') {
+                    continue;
+                }
+                int digits_only = 1;
+                for (const char *digit = entry->d_name + 5; *digit != '\0'; digit++) {
+                    if (*digit < '0' || *digit > '9') {
+                        digits_only = 0;
+                        break;
+                    }
+                }
+                if (!digits_only || strlen(entry->d_name) > 16) {
+                    continue;
+                }
+                if (ensure_event_node(entry->d_name, path, path_size) != 0) {
+                    continue;
+                }
+                int probe = open(path, O_RDONLY | O_CLOEXEC);
+                if (probe >= 0) {
+                    close(probe);
+                    closedir(entries);
+                    return 0;
+                }
+            }
+            closedir(entries);
+        }
+        sched_yield();
+    }
+    return -1;
+}
+
+static int create_test_uinput(struct test_uinput *dev, unsigned short vendor) {
+    dev->fd = -1;
+    dev->path[0] = '\0';
+    dev->fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    if (dev->fd < 0) {
+        return -1;
+    }
+    if (ioctl(dev->fd, UI_SET_EVBIT, EV_KEY) != 0 || ioctl(dev->fd, UI_SET_KEYBIT, BTN_SOUTH) != 0) {
+        destroy_test_uinput(dev);
+        return -1;
+    }
+    struct uinput_setup setup;
+    memset(&setup, 0, sizeof(setup));
+    setup.id.bustype = BUS_USB;
+    setup.id.vendor = vendor;
+    setup.id.product = 0x3001;
+    setup.id.version = 1;
+    snprintf(setup.name, sizeof(setup.name), "rp6-host-test-pad");
+    if (ioctl(dev->fd, UI_DEV_SETUP, &setup) != 0 || ioctl(dev->fd, UI_DEV_CREATE) != 0) {
+        destroy_test_uinput(dev);
+        return -1;
+    }
+    char sysname[64];
+    memset(sysname, 0, sizeof(sysname));
+    // UI_GET_SYSNAME returns the name length, not 0.
+    if (ioctl(dev->fd, UI_GET_SYSNAME(sizeof(sysname)), sysname) < 0 ||
+        find_uinput_event(sysname, dev->path, sizeof(dev->path)) != 0) {
+        destroy_test_uinput(dev);
+        return -1;
+    }
     return 0;
 }
 
@@ -690,17 +891,50 @@ static void write_hidden_state_reports_failure(void) {
 }
 
 static void hide_node_skips_unlink_when_persist_fails(void) {
-    const char *path = "/dev/input/event199";
-    unlink(path);
-    if (mknod(path, S_IFCHR | 0660, makedev(13, 199)) != 0) {
-        fprintf(stderr, "  SKIP hide_node persist test (mknod %s): %s\n", path, strerror(errno));
-        return;
+    struct test_uinput dev;
+    CHECK(create_test_uinput(&dev, 0x045e) == 0);
+    struct stat st;
+    CHECK(stat(dev.path, &st) == 0);
+    struct hidden_node slot;
+    hide_node(dev.path, &slot, 0, st.st_rdev, 0, persist_always_fail, NULL);
+    CHECK(access(dev.path, F_OK) == 0);
+    CHECK(slot.active == 0);
+    destroy_test_uinput(&dev);
+}
+
+static void hide_node_refuses_a_failed_identity_check(void) {
+    struct test_uinput dev;
+    CHECK(create_test_uinput(&dev, 0x045e) == 0);
+    int probe = open(dev.path, O_RDONLY | O_CLOEXEC);
+    CHECK(probe >= 0);
+    struct input_id id;
+    CHECK(probe >= 0 && ioctl(probe, EVIOCGID, &id) == 0);
+    CHECK(id.vendor == 0x045e);
+    if (probe >= 0) {
+        close(probe);
     }
     struct hidden_node slot;
-    dev_t own = makedev(13, 199);
-    hide_node(path, &slot, 0, own, 0, persist_always_fail, NULL);
-    CHECK(access(path, F_OK) == 0);
+    hide_node(dev.path, &slot, 0x1234, 0, 0, NULL, NULL);
+    CHECK(access(dev.path, F_OK) == 0);
     CHECK(slot.active == 0);
+    destroy_test_uinput(&dev);
+}
+
+static void restore_keeps_a_node_whose_path_is_occupied(void) {
+    const char *path = "/dev/input/event196";
+    CHECK(make_input_node(path, 196) == 0);
+    struct hidden_node node;
+    memset(&node, 0, sizeof(node));
+    snprintf(node.path, sizeof(node.path), "%s", path);
+    node.rdev = makedev(13, 196);
+    node.mode = 0660;
+    node.active = 1;
+    CHECK(unlink(path) == 0);
+    CHECK(make_input_node(path, 195) == 0);
+    restore_test_assume_device_present = 1;
+    restore_hidden_nodes(&node, 1);
+    restore_test_assume_device_present = 0;
+    CHECK(node.active == 1);
     unlink(path);
 }
 
@@ -829,15 +1063,28 @@ static void heal_keeps_a_file_it_could_not_read(void) {
     CHECK(mkdtemp(dir) != NULL);
     char path[300];
     snprintf(path, sizeof(path), "%s/hidden", dir);
-    // One unreadable line and one node whose device is gone, which settles without a restore.
     FILE *f = fopen(path, "w");
-    fputs("garbage\n/dev/input/event250 13 4000 18d1 660 0 1004 -\n", f);
+    CHECK(f != NULL);
+    fputs("# input_mirror hidden-state 1\n", f);
     fclose(f);
+    CHECK(chmod(path, 0) == 0);
+    CHECK(chmod(dir, 0755) == 0);
 
-    restore_from_state_file_in(path, dir);
-
-    CHECK(access(path, F_OK) != 0);
-    CHECK(count_copies(dir, "hidden", "corrupt") == 1);
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (child == 0) {
+        struct passwd *nobody = getpwnam("nobody");
+        if (nobody == NULL || setgid(nobody->pw_gid) != 0 || setuid(nobody->pw_uid) != 0) {
+            _exit(2);
+        }
+        restore_from_state_file_in(path, dir);
+        _exit(access(path, F_OK) == 0 ? 0 : 1);
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    CHECK(chmod(path, 0644) == 0);
+    unlink(path);
     rmdir(dir);
 }
 
@@ -960,6 +1207,7 @@ static void a_short_home_press_sends_back(void) {
     CHECK(commands_run == 0);  // nothing on the way down
     CHECK(home(&s, 0) == 1);
     CHECK(commands_run == 1);
+    CHECK(strcmp(last_command, "input keyevent 4") == 0);
 }
 
 // Holding Home is how many pads power off (8BitDo: ~3 s). The release that ends that hold, or the one
@@ -1069,6 +1317,11 @@ static void golden_pads_only_args_parse(void) {
     CHECK(args.source_path == NULL);
     CHECK(strcmp(args.target_path, "/dev/input/event2") == 0);
     CHECK(args.extra_source_count == 1 && args.extra_sources[0].slot == 2);
+    CHECK(strcmp(args.extra_sources[0].path, "/dev/input/event12") == 0);
+    CHECK(args.extra_sources[0].hide_count == 1);
+    CHECK(strcmp(args.extra_sources[0].hide_paths[0], "/dev/input/event13") == 0);
+    CHECK(args.hidden_state_path != NULL && strstr(args.hidden_state_path, "input_mirror.hidden") != NULL);
+    CHECK(args.config_path != NULL && strstr(args.config_path, "input_mirror.config.json") != NULL);
     CHECK(args.heartbeat_file_path != NULL && args.pid_file_path != NULL && args.control_fifo_path != NULL);
     CHECK(args.capture_file_path != NULL && strstr(args.capture_file_path, "input_mirror.capture") != NULL);
 }
@@ -1081,6 +1334,12 @@ static void pads_only_refuses_player_one_options(void) {
     CHECK(parse_args(5, hide, &args) != 0);
     char *mouse[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--virtual-mouse"};
     CHECK(parse_args(4, mouse, &args) != 0);
+    char *home[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--home-as-back"};
+    CHECK(parse_args(4, home, &args) != 0);
+    char *combo[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--combo-hold-kill-app"};
+    CHECK(parse_args(4, combo, &args) != 0);
+    char *nintendo[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--nintendo-layout"};
+    CHECK(parse_args(4, nintendo, &args) != 0);
     char *capture[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--capture-file", "/tmp/c"};
     CHECK(parse_args(5, capture, &args) == 0 && strcmp(args.capture_file_path, "/tmp/c") == 0);
 }
@@ -1166,6 +1425,92 @@ static void golden_usage_text(void) {
     free(printed);
 }
 
+static void stick_capture_waits_for_a_second_axis(void) {
+    struct mirror_state s;
+    monitored_state(&s);
+    struct axis_range axes[ABS_CNT];
+    int neutral[ABS_CNT];
+    memset(axes, 0, sizeof(axes));
+    memset(neutral, 0, sizeof(neutral));
+    axes[ABS_X].present = 1;
+    axes[ABS_X].minimum = -100;
+    axes[ABS_X].maximum = 100;
+    axes[ABS_Y].present = 1;
+    axes[ABS_Y].minimum = -100;
+    axes[ABS_Y].maximum = 100;
+    capture_begin(&s.capture, CAPTURE_STICK, now_ms());
+    struct input_event ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = EV_ABS;
+    ev.code = ABS_X;
+    ev.value = 90;
+    CHECK(capture_feed(&s.capture, &ev, axes, neutral, now_ms()) == 1);
+    CHECK(s.capture.latched == 0);
+    ev.code = ABS_Y;
+    ev.value = -90;
+    CHECK(capture_feed(&s.capture, &ev, axes, neutral, now_ms()) == 1);
+    CHECK(s.capture.latched == 1);
+    char log[128];
+    read_monitor(log, sizeof(log));
+    CHECK(strcmp(log, "stick 0 1 1 -1\n") == 0);
+    unlink(monitor_path);
+}
+
+static void nintendo_face_buttons_swap(void) {
+    CHECK(swap_nintendo_face_button(BTN_SOUTH) == BTN_EAST);
+    CHECK(swap_nintendo_face_button(BTN_EAST) == BTN_SOUTH);
+    CHECK(swap_nintendo_face_button(BTN_NORTH) == BTN_WEST);
+    CHECK(swap_nintendo_face_button(BTN_WEST) == BTN_NORTH);
+    CHECK(swap_nintendo_face_button(BTN_TL) == BTN_TL);
+}
+
+static void heartbeat_self_exit_after_missing_beats(void) {
+    char path[] = "/tmp/daemon_beat_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    close(fd);
+    struct mirror_state s;
+    memset(&s, 0, sizeof(s));
+    s.heartbeat_file_path = path;
+    s.heartbeat_fd = -1;
+    keep_running = 1;
+    owner_gone = 0;
+    write_heartbeat(&s);
+    CHECK(s.heartbeat_created == 1);
+    unlink(path);
+    for (int i = 0; i < HEARTBEAT_MISSING_LIMIT; i++) {
+        write_heartbeat(&s);
+    }
+    CHECK(keep_running == 0);
+    CHECK(owner_gone == 1);
+    if (s.heartbeat_fd >= 0) {
+        close(s.heartbeat_fd);
+    }
+    keep_running = 1;
+    owner_gone = 0;
+}
+
+static void dropped_extra_does_not_rewrite_the_last_kept_extra(void) {
+    struct daemon_args args;
+    char *argv[] = {
+        "input_mirror", "/dev/input/event9", "/dev/input/event2",
+        "--extra-source", "/dev/input/event10", "--slot", "2",
+        "--extra-source", "/dev/input/event11", "--slot", "3",
+        "--extra-source", "/dev/input/event12", "--slot", "4",
+        "--extra-source", "/dev/input/event13", "--slot", "2",
+        "--extra-hide-node", "/dev/input/event14",
+    };
+    CHECK(parse_args((int)(sizeof(argv) / sizeof(argv[0])), argv, &args) == 0);
+    CHECK(args.extra_source_count == 3);
+    CHECK(args.extra_sources[2].slot == 4);
+    CHECK(args.extra_sources[2].hide_count == 0);
+    char long_path[320];
+    memset(long_path, 'a', sizeof(long_path) - 1);
+    long_path[sizeof(long_path) - 1] = '\0';
+    char *too_long[] = {"input_mirror", "/dev/input/event9", "/dev/input/event2", "--extra-source", long_path};
+    CHECK(parse_args(5, too_long, &args) != 0);
+}
+
 static void golden_control_commands_parse(void) {
     char *lines[16];
     int count = golden_lines(read_golden("control-commands.txt"), lines, 16);
@@ -1178,6 +1523,15 @@ static void golden_control_commands_parse(void) {
     for (int i = 0; i < count && i < (int)(sizeof(expected) / sizeof(expected[0])); i++) {
         char payload[CONTROL_LINE_MAX];
         CHECK(parse_control_line(lines[i], payload, sizeof(payload)) == expected[i]);
+        if (expected[i] == CONTROL_RUMBLE) {
+            CHECK(strcmp(payload, "rumble 1 65535 0 250") == 0);
+        } else if (expected[i] == CONTROL_ADD_EXTRA) {
+            CHECK(strcmp(payload, "3 /dev/input/event14 /dev/input/event15") == 0);
+        } else if (expected[i] == CONTROL_SLOT_CAPTURE) {
+            CHECK(strcmp(payload, "2 button") == 0);
+        } else if (expected[i] == CONTROL_SLOT_MONITOR) {
+            CHECK(strcmp(payload, "3 on") == 0);
+        }
     }
 }
 
@@ -1403,9 +1757,7 @@ static int run_keeper_until(enum keeper_ending ending) {
         args.heartbeat_file_path = heartbeat_path;
         _exit(run_keeper(&args));
     }
-    for (int i = 0; i < 500 && access(heartbeat_path, F_OK) != 0; i++) {
-        usleep(2000);
-    }
+    wait_for_path(heartbeat_path);
     CHECK(access(heartbeat_path, F_OK) == 0);
     CHECK(access(pid_path, F_OK) == 0);
     if (ending == STOPPED_BY_SIGNAL) {
@@ -1615,9 +1967,7 @@ static void pads_only_runs_and_stops_cleanly_without_player_one(void) {
         args.hidden_state_path = hidden_path;
         _exit(run_pads_only(&args));
     }
-    for (int i = 0; i < 500 && access(heartbeat_path, F_OK) != 0; i++) {
-        usleep(2000);
-    }
+    wait_for_path(heartbeat_path);
     CHECK(access(heartbeat_path, F_OK) == 0);
     CHECK(access(pid_path, F_OK) == 0);
     kill(child, SIGTERM);
@@ -1665,6 +2015,8 @@ int main(void) {
         {"capture releases mapping holds", capture_releases_mapping_holds},
         {"write_hidden_state reports failure", write_hidden_state_reports_failure},
         {"hide_node skips unlink when persist fails", hide_node_skips_unlink_when_persist_fails},
+        {"hide_node refuses a failed identity check", hide_node_refuses_a_failed_identity_check},
+        {"restore keeps a node whose path is occupied", restore_keeps_a_node_whose_path_is_occupied},
         {"hidden state round-trips mode fields", hidden_state_round_trips_mode_fields},
         {"multi_pad keeps active hidden after teardown", multi_pad_keeps_active_hidden_after_teardown_restore},
         {"golden pads-only args parse", golden_pads_only_args_parse},
@@ -1692,6 +2044,10 @@ int main(void) {
         {"golden heal args parse", golden_heal_args_parse},
         {"unknown arguments are refused", unknown_arguments_are_refused},
         {"golden usage text", golden_usage_text},
+        {"stick capture waits for a second axis", stick_capture_waits_for_a_second_axis},
+        {"nintendo face buttons swap", nintendo_face_buttons_swap},
+        {"heartbeat self-exit after missing beats", heartbeat_self_exit_after_missing_beats},
+        {"a dropped extra does not rewrite the last kept extra", dropped_extra_does_not_rewrite_the_last_kept_extra},
         {"golden control commands parse", golden_control_commands_parse},
         {"golden config parses", golden_config_parses},
         {"golden heartbeat format", golden_heartbeat_format},

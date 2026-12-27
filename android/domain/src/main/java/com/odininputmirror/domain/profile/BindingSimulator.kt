@@ -304,8 +304,14 @@ data class ControllerMeaning(
     ): RoleTarget? {
         val value = if (code in HAT_CODES) sign else sign * AXIS_FULL
         val roles = roles()
+        // A half-axis binding reads as untouched without a range. Test lighting asks at full
+        // deflection, so a missing range is treated as that travel.
+        val ranges =
+            (sourceAxes + targetAxes).associateWith { axis ->
+                if (axis in HAT_CODES) AxisRange(-1, 1, 0) else AxisRange(-AXIS_FULL, AXIS_FULL, 0)
+            }
         val played =
-            simulator()
+            BindingSimulator(mapping, sourceAxes, targetAxes, ranges, ranges)
                 .apply(PadEvent(EV_ABS_TYPE, code, value))
                 .flatMap { roles.changes(it) }
                 .firstOrNull { it.down }

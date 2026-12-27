@@ -146,6 +146,7 @@ enum restore_load restore_plan_parse(const char *text, struct restore_plan *out)
 }
 
 enum restore_load restore_plan_load(const char *path, struct restore_plan *out) {
+    memset(out, 0, sizeof(*out));
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
         return errno == ENOENT ? RESTORE_MISSING : RESTORE_REJECTED;
@@ -162,10 +163,20 @@ enum restore_load restore_plan_load(const char *path, struct restore_plan *out) 
         }
         total += (size_t)got;
     }
+    // One more byte means the file is larger than the read, so a bad tail would otherwise be ignored.
+    char extra = 0;
+    ssize_t more = 0;
+    if (total == RESTORE_FILE_MAX_BYTES) {
+        do {
+            more = read(fd, &extra, 1);
+        } while (more < 0 && errno == EINTR);
+    }
     close(fd);
+    if (more > 0) {
+        return RESTORE_REJECTED;
+    }
     buffer[total] = '\0';
     if (strlen(buffer) != total) {
-        memset(out, 0, sizeof(*out));
         return RESTORE_REJECTED;
     }
     return restore_plan_parse(buffer, out);

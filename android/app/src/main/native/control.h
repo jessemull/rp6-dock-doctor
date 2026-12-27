@@ -38,6 +38,9 @@ struct add_extra_request {
     char hide_storage[MAX_HIDE_NODES][64];
     const char *hide_paths[MAX_HIDE_NODES];
     int hide_count;
+    unsigned short vendor;
+    unsigned short product;
+    char uniq[128];
 };
 
 enum control_command parse_control_line(const char *line, char *payload, size_t payload_size);

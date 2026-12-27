@@ -6,11 +6,7 @@
 
 /*
  * The handful of primitives every part of the daemon needs to put an event somewhere.
- *
- * Split out when the virtual mouse moved to its own translation unit: both it and the forwarding path
- * write events, and the alternative was either a duplicate copy of these five lines or publishing the
- * whole mirror state so one file could reach into the other. Neither is worth it for "write this many
- * bytes, and retry the interruptions".
+ * Both the virtual mouse and the forwarding path write events through these helpers.
  */
 
 /** Milliseconds from a monotonic clock. Never wall time: this measures holds and cadences. */
@@ -38,5 +34,12 @@ struct axis_range;
  * resting value. Axes it does not declare are left as they were.
  */
 void query_axis_ranges(int fd, struct axis_range *out);
+
+/**
+ * Confirm the open node is the pad the caller named. `expected_vendor` and `expected_product` of 0
+ * mean the caller did not name an identity; the ioctl must still succeed. Returns 0 on a match.
+ */
+int confirm_source_identity(int fd, unsigned short expected_vendor, unsigned short expected_product,
+                            const char *expected_uniq);
 
 #endif  // EVDEV_H

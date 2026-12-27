@@ -67,6 +67,7 @@ internal object SetupFixtures {
                 fresh = steps.take(index).map { it.role }.toSet(),
                 captured = steps.take(index).mapIndexed { i, step -> step.role to SdlSource.Button(i) }.toMap(),
                 pressed = steps.take(index).zip(presses).associate { (step, press) -> step.role to press },
+                stepPresses = steps.take(index).indices.associateWith { presses[it] },
             ),
         paused = paused,
         confirming = confirming,

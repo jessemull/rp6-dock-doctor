@@ -69,7 +69,7 @@ internal class RootMirrorProcessRepository(
         )
         files.ensureControlFifo()
 
-        val extraSources = request.extraPads.map { ExtraSource(it.source, it.slot, it.hideNodes) }
+        val extraSources = request.extraPads.map { it.toExtraSource() }
         val argv =
             if (!request.playerOne) {
                 DaemonPadsOnly(
@@ -275,7 +275,7 @@ internal class RootMirrorProcessRepository(
         send(if (player > 1) ControlCommand.SlotMonitor(player, false) else ControlCommand.MonitorOff)
 
     override fun addExtraPads(pads: List<ExtraPadSlot>): Boolean =
-        pads.all { send(ControlCommand.AddExtra(ExtraSource(it.source, it.slot, it.hideNodes))) }
+        pads.all { send(ControlCommand.AddExtra(it.toExtraSource())) }
 
     override fun clearCaptures() {
         files.captureFile.delete()
@@ -300,6 +300,9 @@ internal class RootMirrorProcessRepository(
             nintendoLayout = request.nintendoLayout,
             hideNodes = request.hideNodes,
             extraSources = extraSources,
+            sourceVendor = vendorProduct(request.sourceGuid)?.first,
+            sourceProduct = vendorProduct(request.sourceGuid)?.second,
+            sourceUniq = uniqOf(request.sourceStableId),
         ).argv()
 
     private fun send(command: ControlCommand): Boolean = sendCommand(files.ensureControlFifo(), command.line)
@@ -458,6 +461,31 @@ private fun shellCommand(
     binary: File,
     argv: List<String>,
 ): List<String> = (listOf(binary.absolutePath) + argv).map { it.shellQuote() }
+
+/** Android controller guid is product then vendor, 16 hex digits each. */
+internal fun vendorProduct(guid: String?): Pair<Int, Int>? {
+    if (guid == null || guid.length != 32 || guid.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) {
+        return null
+    }
+    val product = guid.substring(0, 16).toIntOrNull(16) ?: return null
+    val vendor = guid.substring(16, 32).toIntOrNull(16) ?: return null
+    return vendor to product
+}
+
+internal fun uniqOf(stableId: String?): String? =
+    stableId?.takeIf { it.startsWith("uniq/") }?.removePrefix("uniq/")?.takeIf { it.isNotBlank() }
+
+private fun ExtraPadSlot.toExtraSource(): ExtraSource {
+    val identity = vendorProduct(sourceGuid)
+    return ExtraSource(
+        path = source,
+        slot = slot,
+        hideNodes = hideNodes,
+        vendor = identity?.first,
+        product = identity?.second,
+        uniq = uniqOf(sourceStableId),
+    )
+}
 
 /**
  * Ask the daemon to re-read its config.

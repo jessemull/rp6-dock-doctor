@@ -304,7 +304,10 @@ class SettingsViewModelTest {
 
         override fun setDockController(choice: com.odininputmirror.domain.model.DockController) = Unit
 
-        override fun setManualInternalController(guid: String?) = Unit
+        override fun setManualInternalController(
+            guid: String?,
+            id: String?,
+        ) = Unit
 
         override fun setManualExternalController(
             guid: String?,

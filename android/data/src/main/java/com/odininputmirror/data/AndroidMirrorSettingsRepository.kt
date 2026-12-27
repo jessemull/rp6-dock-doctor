@@ -48,6 +48,7 @@ class AndroidMirrorSettingsRepository internal constructor(
             virtualMouse = prefs.getBoolean(KEY_VIRTUAL_MOUSE, false),
             dockController = DockController.fromStorage(prefs.getString(KEY_DOCK_CONTROLLER, null)),
             manualInternalGuid = prefs.getString(KEY_MANUAL_INTERNAL_GUID, null),
+            manualInternalId = prefs.getString(KEY_MANUAL_INTERNAL_ID, null),
             manualExternalGuid = if (slotsConfigured) null else prefs.getString(KEY_MANUAL_EXTERNAL_GUID, null),
             manualExternalName = if (slotsConfigured) null else prefs.getString(KEY_MANUAL_EXTERNAL_NAME, null),
             manualExternalId = if (slotsConfigured) null else prefs.getString(KEY_MANUAL_EXTERNAL_ID, null),
@@ -221,7 +222,18 @@ class AndroidMirrorSettingsRepository internal constructor(
 
     override fun setDockController(choice: DockController) = write { putString(KEY_DOCK_CONTROLLER, choice.name) }
 
-    override fun setManualInternalController(guid: String?) = setOptionalGuid(KEY_MANUAL_INTERNAL_GUID, guid)
+    override fun setManualInternalController(
+        guid: String?,
+        id: String?,
+    ) = write {
+        if (guid.isNullOrBlank()) {
+            remove(KEY_MANUAL_INTERNAL_GUID)
+            remove(KEY_MANUAL_INTERNAL_ID)
+        } else {
+            putString(KEY_MANUAL_INTERNAL_GUID, guid)
+            if (id.isNullOrBlank()) remove(KEY_MANUAL_INTERNAL_ID) else putString(KEY_MANUAL_INTERNAL_ID, id)
+        }
+    }
 
     // Guid, name and id go in one edit: a pick stored half-written would match on the guid alone,
     // which is exactly the ambiguity the other two are there to resolve.
