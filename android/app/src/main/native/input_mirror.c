@@ -1036,14 +1036,15 @@ static int run_pads_only(const struct daemon_args *args) {
         int extra_slot_map[MAX_EXTRA_PAD_SLOTS];
         int extra_poll_base = poll_count;
         poll_count += multi_pad_poll_sources(&extras, fds, extra_poll_base, extra_slot_map);
-        if (poll(fds, (nfds_t)poll_count, (int)HEARTBEAT_INTERVAL_MS) < 0) {
+        int queued = control_has_queued_line();
+        if (poll(fds, (nfds_t)poll_count, queued ? 0 : (int)HEARTBEAT_INTERVAL_MS) < 0) {
             if (errno == EINTR) {
                 continue;
             }
             fprintf(stderr, "Poll error: %s\n", strerror(errno));
             break;
         }
-        if (control_index >= 0 && (fds[control_index].revents & POLLIN)) {
+        if (control_index >= 0 && (queued || (fds[control_index].revents & POLLIN))) {
             struct control_event commands[16];
             int command_count = drain_control(s.control_fd, commands, 16);
             for (int ci = 0; ci < command_count; ci++) {
@@ -1340,7 +1341,8 @@ int main(int argc, char **argv) {
         int extra_poll_base = poll_count;
         poll_count += multi_pad_poll_sources(&extras, fds, extra_poll_base, extra_slot_map);
 
-        int poll_result = poll(fds, (nfds_t)poll_count, timeout_ms);
+        int queued = control_has_queued_line();
+        int poll_result = poll(fds, (nfds_t)poll_count, queued ? 0 : timeout_ms);
         if (poll_result < 0) {
             if (errno == EINTR) {
                 continue;
@@ -1358,7 +1360,7 @@ int main(int argc, char **argv) {
         // Every queued line runs — a burst of "reload\ncapture button\n" must not drop the capture.
         struct control_event commands[16];
         int command_count = 0;
-        if (control_index >= 0 && (fds[control_index].revents & POLLIN)) {
+        if (control_index >= 0 && (queued || (fds[control_index].revents & POLLIN))) {
             command_count = drain_control(s.control_fd, commands, 16);
         }
         for (int ci = 0; ci < command_count; ci++) {
