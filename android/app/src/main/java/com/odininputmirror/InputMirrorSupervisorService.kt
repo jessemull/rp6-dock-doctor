@@ -13,7 +13,6 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.annotation.StringRes
 import com.odininputmirror.data.AppLog
-import com.odininputmirror.data.BondedGamepadReconnecter
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.domain.model.ControllerDevice
@@ -60,6 +59,11 @@ class InputMirrorSupervisorService : Service() {
     @Volatile
     private var destroyed = false
 
+    // Held across the destroyed check and the notify it guards, which run on the tick thread.
+    private val notifyLock = Any()
+
+    private val dockDebouncer = DockDebouncer()
+
     private lateinit var graph: InputMirrorGraph
     private lateinit var notificationManager: NotificationManager
     private lateinit var supervisor: Supervisor
@@ -103,30 +107,41 @@ class InputMirrorSupervisorService : Service() {
     private var displayManager: DisplayManager? = null
     private var inputManager: InputManager? = null
 
-    // Last dock verdict a display event produced; main thread only.
+    // Last raw dock reading a display event produced; main thread only.
     private var lastDockSeen: Boolean? = null
 
-    // Polling alone meant a dock or a freshly connected pad waited out the current sleep before the
-    // supervisor even looked. These listeners wake it the moment the system reports either.
+    // These wake the supervisor when the system reports a dock or a controller, instead of leaving it
+    // to the next poll.
     private val displayListener =
         object : DisplayManager.DisplayListener {
-            override fun onDisplayAdded(displayId: Int) = wakeAfterDisplaySettles(connecting = true)
+            override fun onDisplayAdded(displayId: Int) {
+                noteDockReading()
+                wakeAfterDisplaySettles(connecting = true)
+            }
 
-            override fun onDisplayRemoved(displayId: Int) = wakeAfterDisplaySettles(connecting = false)
+            override fun onDisplayRemoved(displayId: Int) {
+                noteDockReading()
+                wakeAfterDisplaySettles(connecting = false)
+            }
 
             // Changes arrive for things that are not docking at all (brightness, refresh rate), so only
             // wake when the dock verdict itself flipped. It is read from DisplayManager alone, no PServer.
             override fun onDisplayChanged(displayId: Int) {
-                val docked =
-                    runCatching { graph.dockStateRepository.isDockActive() }
-                        .onFailure { AppLog.w(TAG, "Could not read dock state after display change", it) }
-                        .getOrNull()
-                if (docked == null || docked != lastDockSeen) {
-                    lastDockSeen = docked
-                    wakeAfterDisplaySettles(connecting = docked == true)
-                }
+                val before = lastDockSeen
+                val docked = noteDockReading()
+                if (docked == null || docked != before) wakeAfterDisplaySettles(connecting = docked == true)
             }
         }
+
+    private fun noteDockReading(): Boolean? {
+        val docked =
+            runCatching { graph.dockStateRepository.isDockActive() }
+                .onFailure { AppLog.w(TAG, "Could not read dock state after a display event", it) }
+                .getOrNull()
+        lastDockSeen = docked
+        if (docked != null) dockDebouncer.observe(docked, SystemClock.elapsedRealtime())
+        return docked
+    }
 
     private val inputDeviceListener =
         object : InputManager.InputDeviceListener {
@@ -143,11 +158,8 @@ class InputMirrorSupervisorService : Service() {
         notificationManager = getSystemService(NotificationManager::class.java)
         supervisor = Supervisor(Environment())
         ensureNotificationChannel()
-        // Guarded because this is a hard crash otherwise: a foreground start the framework refuses
-        // (ForegroundServiceStartNotAllowedException) throws right here, and the runCatching around
-        // startForegroundService in startSupervisor is on the caller's side of the binder — it never
-        // sees this. Taking the process down over a notification we could not post is the worse
-        // outcome of the two, since everything the supervisor does still works without it.
+        // A foreground start the framework refuses (ForegroundServiceStartNotAllowedException) throws
+        // here, not at the caller's startForegroundService, so it is caught here.
         runCatching { startForeground(NOTIFICATION_ID, buildNotification(supervisor.state)) }
             .onFailure { AppLog.w(TAG, "Could not enter the foreground", it) }
         registerSystemListeners()
@@ -181,12 +193,9 @@ class InputMirrorSupervisorService : Service() {
     }
 
     /**
-     * Wake the supervisor once the dock has settled. An HDMI link can drop and return within a
-     * fraction of a second (a loose cable, the TV renegotiating); acting on each edge would stop and
-     * restart the mirror — releasing the grab, showing the pad to the system — for a blink nobody
-     * noticed. The tick runs after the last display event and sees whatever state stuck. Connect and
-     * disconnect use separate delays from settings so a TV waking from sleep can debounce longer
-     * than a cable drop during plug-in.
+     * Wake the supervisor once the dock has settled. The tick itself holds the old verdict until a
+     * new reading has lasted ([DockDebouncer]); this only brings a tick round when that delay is up.
+     * Connect and disconnect use separate delays from settings.
      */
     private fun wakeAfterDisplaySettles(connecting: Boolean) {
         displaySettle?.cancel()
@@ -215,7 +224,8 @@ class InputMirrorSupervisorService : Service() {
      * A pad connecting is not one event: the firmware republishes it under its own vendor id and
      * deletes the original node, so the framework reports an add, another add and a remove in quick
      * succession. Deciding on the first one can launch the daemon on the node about to vanish.
-     * Every event pushes the wake back, so the tick runs [DEVICE_SETTLE_MS] after the last one.
+     * Every event pushes the wake back to [DEVICE_SETTLE_MS] after it. A periodic tick or a display
+     * or screen wake can still decide in the middle of a burst.
      */
     private fun wakeAfterDeviceSettles() {
         deviceSettle?.cancel()
@@ -250,7 +260,7 @@ class InputMirrorSupervisorService : Service() {
     }
 
     override fun onDestroy() {
-        destroyed = true
+        synchronized(notifyLock) { destroyed = true }
         unregisterSystemListeners()
         scope.cancel()
         if (::graph.isInitialized) {
@@ -302,7 +312,10 @@ class InputMirrorSupervisorService : Service() {
                         ),
                     )
                 }
-                SupervisorWatchdog.Event.Resumed -> AppLog.i(TAG, "Supervisor ticks resumed")
+                SupervisorWatchdog.Event.Resumed -> {
+                    AppLog.i(TAG, "Supervisor ticks resumed")
+                    notificationManager.cancel(STALL_NOTIFICATION_ID)
+                }
                 null -> Unit
             }
         }
@@ -320,7 +333,15 @@ class InputMirrorSupervisorService : Service() {
 
         override fun isSchemaSupported() = graph.settingsRepository.isSchemaSupported()
 
-        override fun isDocked() = graph.dockStateRepository.isDockActive()
+        override fun isDocked(): Boolean {
+            val settings = graph.settingsRepository.getSettings()
+            return dockDebouncer.verdict(
+                graph.dockStateRepository.isDockActive(),
+                SystemClock.elapsedRealtime(),
+                settings.connectDebounceMs,
+                settings.disconnectDebounceMs,
+            )
+        }
 
         override fun listControllers() = graph.inputDeviceRepository.getConnectedControllers()
 
@@ -459,7 +480,7 @@ class InputMirrorSupervisorService : Service() {
             showToast(getString(R.string.no_pad_while_docked))
         }
 
-        override fun logDecision(decision: String) = AppLog.i(TAG, "Decision: ${maskDecisionForLog(decision)}")
+        override fun logDecision(decision: String) = AppLog.i(TAG, "Decision: ${maskUniqIds(decision)}")
 
         override fun log(message: String) = AppLog.i(TAG, message)
 
@@ -495,8 +516,8 @@ class InputMirrorSupervisorService : Service() {
                         "guid=${device.guid}" +
                         (if (device.isKnownInternal) " known" else "") +
                         (device.hideNodePath?.let { " hide=$it" } ?: "") +
-                        (device.mappingKey?.let { " key=${maskDecisionForLog(it.value)}" } ?: "") +
-                        (device.stableId?.let { " id=${maskStableIdForLog(it)}" } ?: "")
+                        (device.mappingKey?.let { " key=${maskUniqIds(it.value)}" } ?: "") +
+                        (device.stableId?.let { " id=${maskUniqIds(it)}" } ?: "")
                 }
             }
         if (summary != loggedDevices) {
@@ -504,21 +525,6 @@ class InputMirrorSupervisorService : Service() {
             AppLog.i(TAG, "Controllers:\n$summary")
         }
     }
-
-    /** Mask MAC/serial in supervisor logs; keep enough to tell pads apart. */
-    private fun maskStableIdForLog(stableId: String): String {
-        val raw = stableId.removePrefix("uniq/")
-        val mac = BondedGamepadReconnecter.normalizeMac(raw)
-        if (mac != null) {
-            val parts = mac.split(":")
-            return "uniq/${parts.take(3).joinToString(":")}:##:##:##"
-        }
-        if (raw.length <= 4) return "uniq/****"
-        return "uniq/…${raw.takeLast(4)}"
-    }
-
-    private fun maskDecisionForLog(decision: String): String =
-        Regex("uniq/[^,\\s)\\]]+").replace(decision) { match -> maskStableIdForLog(match.value) }
 
     private fun postNotice(
         id: Int,
@@ -562,9 +568,11 @@ class InputMirrorSupervisorService : Service() {
         state: SupervisorState,
         force: Boolean,
     ) {
-        if (destroyed) return
         if (!force && loop?.isActive != true) return
-        notificationManager.notify(NOTIFICATION_ID, buildNotification(state))
+        val notification = buildNotification(state)
+        synchronized(notifyLock) {
+            if (!destroyed) notificationManager.notify(NOTIFICATION_ID, notification)
+        }
     }
 
     private fun ensureNotificationChannel() {
@@ -648,7 +656,7 @@ class InputMirrorSupervisorService : Service() {
         private const val DEFAULT_DISCONNECT_DEBOUNCE_MS = 750L
 
         // Device-neutral wording: support is gated on the PServerBinder service existing, not on a
-        // model list, so naming one handheld here would be wrong on any other that qualifies.
+        // model list.
         @StringRes
         private fun notificationText(state: SupervisorState): Int =
             when (state) {
