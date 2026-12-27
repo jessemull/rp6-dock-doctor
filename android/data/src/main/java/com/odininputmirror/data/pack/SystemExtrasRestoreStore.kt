@@ -33,7 +33,8 @@ internal class SystemExtrasRestoreStore(
     private val baselines = mutableMapOf<String, List<RestoredValue>>()
     private var loadProblem: String? = null
 
-    // Set when the file on disk is from a newer app: it is kept as it is, so nothing is written over it.
+    // Set when the file on disk must be kept as it is, so nothing is written over it: it is from a newer
+    // app, or it could not be parsed or moved aside.
     private var frozen = false
     private var stampVersion = false
 
