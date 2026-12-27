@@ -61,7 +61,7 @@ permit) rejects its pack rather than being dropped from it.
 A rejected device pack, or no pack naming this model, turns device hooks and system extras off (and is
 reported as above).
 
-Auto-Close needs no pack: the user adds any installed app on the Auto-Close tab.
+Auto-Close needs no pack: the user adds a non-system app with a launcher icon. System apps, the home screen, and this app are not offered.
 
 ## Adding a device (e.g. RP5)
 

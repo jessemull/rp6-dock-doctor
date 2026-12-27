@@ -53,6 +53,7 @@ internal const val KEY_DOCK_CONTROLLER = "dock_controller"
 // Generation of the live options (see MirrorSettings.configGeneration docs).
 internal const val KEY_CONFIG_GENERATION = "config_generation"
 internal const val KEY_MANUAL_INTERNAL_GUID = "manual_internal_guid"
+internal const val KEY_MANUAL_INTERNAL_ID = "manual_internal_id"
 internal const val KEY_MANUAL_EXTERNAL_GUID = "manual_external_guid"
 internal const val KEY_MANUAL_EXTERNAL_NAME = "manual_external_name"
 internal const val KEY_MANUAL_EXTERNAL_ID = "manual_external_id"

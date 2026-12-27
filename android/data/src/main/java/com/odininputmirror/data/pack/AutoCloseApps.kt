@@ -40,7 +40,7 @@ internal fun autoCloseCandidates(
         .toList()
 
 /**
- * Launchable apps (one `<queries>` intent entry in the manifest, no QUERY_ALL_PACKAGES). Never lists
+ * Launchable apps (LAUNCHER and HOME `<queries>` entries in the manifest, no QUERY_ALL_PACKAGES). Never lists
  * this app or the home screen. The `<queries>` entries are in the app module's manifest, which this
  * module's lint cannot see.
  */

@@ -65,6 +65,7 @@ class DockStatusTest {
         val status =
             status(ready.copy(docked = true, enabled = true, externalDevice = null, playersTwoToFourOnly = true))
         assertEquals(R.string.dock_overall_players_two_to_four, status.headline)
+        assertEquals(R.string.dock_no_external_controller_detected, status.controller.label)
     }
 
     @Test

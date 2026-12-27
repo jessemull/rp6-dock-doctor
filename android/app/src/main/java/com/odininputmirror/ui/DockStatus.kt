@@ -114,6 +114,13 @@ internal fun dockStatus(
         }
     val controller =
         when {
+            mirror.enabled && mirror.playersTwoToFourOnly ->
+                DockStatusRow(
+                    R.string.dock_controller,
+                    R.string.dock_no_external_controller_detected,
+                    StatusTone.Wait,
+                    R.string.dock_detail_turn_on_controller,
+                )
             mirror.enabled ->
                 DockStatusRow(
                     R.string.dock_controller,

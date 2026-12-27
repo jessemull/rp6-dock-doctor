@@ -152,7 +152,7 @@ class BindingEdgeCasesTest {
     }
 
     @Test
-    fun theSameHalfPressedForASecondRoleIsStillARepeat() {
+    fun theSameHalfPressedForASecondRoleIsAccepted() {
         val (wizard, start) = wizardAt(GamepadRole.DPUP, axisPad)
         val up = wizard.accept(start, CaptureResult.AxisButton(0x07, -1))
         val again = wizard.accept(up.state, CaptureResult.AxisButton(0x07, -1))
@@ -160,7 +160,7 @@ class BindingEdgeCasesTest {
     }
 
     @Test
-    fun aHalfOfAnAxisAStickAlreadyUsesIsARepeat() {
+    fun aHalfOfAnAxisAStickAlreadyUsesIsAccepted() {
         val (wizard, start) = wizardAt(GamepadRole.LEFTX, axisPad)
         val stick = wizard.accept(start, CaptureResult.AxisButton(0x00, 1))
         val dpad =

@@ -260,7 +260,7 @@ internal fun CalloutPad(
         val leftTops = leftLevel.map { it + shift }
         val rightTops = rightLevel.map { it + shift }
 
-        // Across to the tile on the other side nearest in height, now that tiles stand level with parts.
+        // Across to the tile on the other side nearest in height, with tiles level with their parts.
         fun across(
             from: List<Int>,
             to: List<CalloutTile>,
@@ -593,7 +593,7 @@ private fun PadTileView(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The old secondary grey, lifted only a little so the short mark stays readable.
+        // Secondary grey, lifted only a little so the short mark stays readable.
         val markColour =
             lerp(MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.onSurface, 0.12f)
         val keyColour = if (lit) colors.highlight else markColour

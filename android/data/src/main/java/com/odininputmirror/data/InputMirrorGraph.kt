@@ -89,6 +89,7 @@ class InputMirrorGraph(
         AndroidInputDeviceRepository(
             shell = shell,
             manualInternalGuidProvider = { settingsRepository.getSettings().manualInternalGuid },
+            manualInternalIdProvider = { settingsRepository.getSettings().manualInternalId },
             hiddenSourcePathProvider = { runtimeRepository.getRuntime().source },
             hiddenExtraSourcesProvider = { runtimeRepository.getRuntime().startedExtraPads.map { it.source } },
             mirrorRunningProvider = { processRepository.isRunning() },
@@ -128,7 +129,11 @@ class InputMirrorGraph(
         sourcePath: String,
     ): ControllerMapping =
         runCatching { controllerProfiles.bindingsFor(key, sourcePath) }.getOrElse { failure ->
-            AppLog.w("ControllerProfiles", "Could not resolve a profile for ${key.value}", failure)
+            AppLog.w(
+                "ControllerProfiles",
+                "Could not resolve a profile for ${DiagnosticsReport.maskAddresses(key.value)}",
+                failure,
+            )
             ControllerMapping()
         }
 
@@ -138,7 +143,11 @@ class InputMirrorGraph(
         sourcePath: String,
     ): ControllerMapping =
         runCatching { controllerProfiles.dockPadBindingsFor(key, sourcePath) }.getOrElse { failure ->
-            AppLog.w("ControllerProfiles", "Could not resolve a Dock Pad profile for ${key.value}", failure)
+            AppLog.w(
+                "ControllerProfiles",
+                "Could not resolve a Dock Pad profile for ${DiagnosticsReport.maskAddresses(key.value)}",
+                failure,
+            )
             ControllerMapping()
         }
 
@@ -169,7 +178,11 @@ class InputMirrorGraph(
                 ControllerMeaning(mapping, read.axes, it.axes, mappingSlots(it))
             }
         }.getOrElse { failure ->
-            AppLog.w("ControllerProfiles", "Could not read how ${key.value} plays", failure)
+            AppLog.w(
+                "ControllerProfiles",
+                "Could not read how ${DiagnosticsReport.maskAddresses(key.value)} plays",
+                failure,
+            )
             null
         }
 
@@ -182,7 +195,11 @@ class InputMirrorGraph(
     /** Screen names of the face buttons behind [key], or no conversion when they cannot be read. */
     fun faceLink(key: MappingKey): FaceLink =
         runCatching { controllerProfiles.faceLink(key) }.getOrElse { failure ->
-            AppLog.w("ControllerProfiles", "Could not place the face buttons of ${key.value}", failure)
+            AppLog.w(
+                "ControllerProfiles",
+                "Could not place the face buttons of ${DiagnosticsReport.maskAddresses(key.value)}",
+                failure,
+            )
             FaceLink.NONE
         }
 

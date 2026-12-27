@@ -7,6 +7,8 @@ data class MirrorStartRequest(
     val comboHoldKillApp: Boolean,
     val sourceGuid: String? = null,
     val targetGuid: String? = null,
+    // Bluetooth MAC or USB serial of the grabbed source, when the pad reports one.
+    val sourceStableId: String? = null,
     val virtualMouse: Boolean = false,
     // The target is a built-in pad in a Nintendo-layout mode: the daemon swaps A/B and X/Y.
     val nintendoLayout: Boolean = false,

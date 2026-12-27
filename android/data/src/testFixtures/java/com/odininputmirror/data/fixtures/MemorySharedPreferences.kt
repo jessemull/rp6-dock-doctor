@@ -2,9 +2,14 @@ package com.odininputmirror.data.fixtures
 
 import android.content.SharedPreferences
 
-/** In-memory [SharedPreferences]; [values] is the stored map, for tests that plant raw entries. */
+/**
+ * In-memory [SharedPreferences] that behaves like the platform one: [commit] can fail, [apply]
+ * writes the same map, [getStringSet] hands back the stored set, and listeners hear each change.
+ * [values] is that map, for tests that plant raw entries.
+ */
 class MemorySharedPreferences : SharedPreferences {
     val values = mutableMapOf<String, Any?>()
+    var commitSucceeds = true
     private val listeners = mutableSetOf<SharedPreferences.OnSharedPreferenceChangeListener>()
 
     override fun getAll(): MutableMap<String, *> = values.toMutableMap()
@@ -14,13 +19,11 @@ class MemorySharedPreferences : SharedPreferences {
         defValue: String?,
     ): String? = values[key] as? String ?: defValue
 
+    @Suppress("UNCHECKED_CAST")
     override fun getStringSet(
         key: String?,
         defValues: MutableSet<String>?,
-    ): MutableSet<String>? {
-        @Suppress("UNCHECKED_CAST")
-        return (values[key] as? MutableSet<String>) ?: defValues
-    }
+    ): MutableSet<String>? = (values[key] as? MutableSet<String>) ?: defValues
 
     override fun getInt(
         key: String?,
@@ -71,7 +74,7 @@ class MemorySharedPreferences : SharedPreferences {
         override fun putStringSet(
             key: String?,
             values: MutableSet<String>?,
-        ) = apply { pending[key!!] = values }
+        ) = apply { pending[key!!] = values?.let { HashSet(it) } }
 
         override fun putInt(
             key: String?,
@@ -98,14 +101,31 @@ class MemorySharedPreferences : SharedPreferences {
         override fun clear() = apply { clear = true }
 
         override fun commit(): Boolean {
-            apply()
+            if (!commitSucceeds) return false
+            write()
             return true
         }
 
         override fun apply() {
-            if (clear) values.clear()
-            removals.forEach { values.remove(it) }
-            values.putAll(pending)
+            write()
+        }
+
+        private fun write() {
+            val changed = linkedSetOf<String?>()
+            if (clear) {
+                changed += values.keys
+                values.clear()
+            }
+            removals.forEach { key ->
+                if (values.remove(key) != null || clear) changed += key
+            }
+            pending.forEach { (key, value) ->
+                if (values[key] != value) changed += key
+                values[key] = value
+            }
+            changed.forEach { key ->
+                listeners.toList().forEach { it.onSharedPreferenceChanged(this@MemorySharedPreferences, key) }
+            }
         }
     }
 }

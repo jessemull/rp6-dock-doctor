@@ -5,7 +5,7 @@
     <!-- The supervisor's foreground-service notification is the only place its state is reported.
          This handheld's firmware posts it without the permission, but stock Android 13+ blocks
          notifications outright for a target-33+ app that never declares it, so a stricter device
-         would hide the status entirely. Declared (and requested at launch) so the app does not
+         would hide the status entirely. Declared, and requested when the user turns the app on, so the app does not
          depend on one vendor's leniency. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Allow HID profile queries used when reconnecting allowlisted bonded pads while docked. -->

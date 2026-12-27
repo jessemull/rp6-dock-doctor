@@ -273,7 +273,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         SettingsPane(
                             mirror = state,
                             settingsViewModel = settingsViewModel,
-                            onSelectBuiltIn = { device -> viewModel.selectInternalController(device?.guid) },
+                            onSelectBuiltIn = { device -> viewModel.selectInternalController(device) },
                         )
                     RailTab.Help -> HelpPane()
                 }

@@ -20,8 +20,9 @@ internal class LayoutPrefetch(
     fun onControllers(
         available: List<ControllerDevice>,
         manualInternalGuid: String?,
+        manualInternalId: String? = null,
     ) {
-        val key = available.map { it.path to it.name } to manualInternalGuid
+        val key = Triple(available.map { it.path to it.name }, manualInternalGuid, manualInternalId)
         if (key == readFor) return
         readFor = key
         scope.launch(io) {

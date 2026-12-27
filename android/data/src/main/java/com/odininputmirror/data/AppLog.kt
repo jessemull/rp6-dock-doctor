@@ -32,23 +32,35 @@ object AppLog {
         dir = logDir
     }
 
-    fun i(tag: String, message: String) {
+    fun i(
+        tag: String,
+        message: String,
+    ) {
         Log.i(tag, message)
         append("I", tag, message, null)
     }
 
-    fun w(tag: String, message: String, error: Throwable? = null) {
+    fun w(
+        tag: String,
+        message: String,
+        error: Throwable? = null,
+    ) {
         Log.w(tag, message, error)
         append("W", tag, message, error)
     }
 
     /** Everything kept, oldest first. Empty when nothing was logged or logging never started. */
-    fun read(): String = synchronized(lock) {
-        val logDir = dir ?: return ""
-        listOf(File(logDir, "$FILE_NAME.1"), File(logDir, FILE_NAME))
-            .filter { it.exists() }
-            .joinToString("") { runCatching { it.readText() }.getOrDefault("") }
-    }
+    fun read(): String =
+        synchronized(lock) {
+            val logDir = dir ?: return ""
+            listOf(File(logDir, "$FILE_NAME.1"), File(logDir, FILE_NAME))
+                .filter { it.exists() }
+                .joinToString("") { file ->
+                    runCatching { file.readText() }
+                        .onFailure { android.util.Log.w("AppLog", "Could not read ${file.name}", it) }
+                        .getOrDefault("")
+                }
+        }
 
     fun clear() {
         synchronized(lock) {
@@ -58,19 +70,31 @@ object AppLog {
         }
     }
 
-    private fun append(level: String, tag: String, message: String, error: Throwable?) {
+    private fun append(
+        level: String,
+        tag: String,
+        message: String,
+        error: Throwable?,
+    ) {
         val logDir = dir ?: return
         // Only the throwable's own description, not its stack: the stack is in logcat, and in a report
         // a user pastes into an issue it is mostly noise. The cause chain is what says what happened.
-        val cause = generateSequence(error) { it.cause }
-            .take(3)
-            .joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message}" }
-        val line = buildString {
-            synchronized(stamp) { append(stamp.format(Date())) }
-            append(' ').append(level).append(' ').append(tag).append(": ").append(message)
-            if (cause.isNotEmpty()) append(" [").append(cause).append(']')
-            append('\n')
-        }
+        val cause =
+            generateSequence(error) { it.cause }
+                .take(3)
+                .joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message}" }
+        val line =
+            buildString {
+                synchronized(stamp) { append(stamp.format(Date())) }
+                append(' ')
+                    .append(level)
+                    .append(' ')
+                    .append(tag)
+                    .append(": ")
+                    .append(message)
+                if (cause.isNotEmpty()) append(" [").append(cause).append(']')
+                append('\n')
+            }
         // Never let the log break what it is recording.
         runCatching {
             synchronized(lock) {

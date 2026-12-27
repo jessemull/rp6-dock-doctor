@@ -43,11 +43,12 @@ class MappingSlotTest {
     fun xpadStyleTargetGetsRxRyStickAndZRzTriggers() {
         // The other common family: no pedal axes, Z/RZ are the triggers (so says the layout file)
         // and the right stick lives on RX/RY. The trigger axes must not be offered as a stick.
-        val xpad = TargetTraits(
-            keys = setOf(0x130, 0x131, 0x133, 0x134, 0x220, 0x221, 0x222, 0x223),
-            axes = setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05),
-            axisLabels = mapOf(0x02 to "LTRIGGER", 0x05 to "RTRIGGER"),
-        )
+        val xpad =
+            TargetTraits(
+                keys = setOf(0x130, 0x131, 0x133, 0x134, 0x220, 0x221, 0x222, 0x223),
+                axes = setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05),
+                axisLabels = mapOf(0x02 to "LTRIGGER", 0x05 to "RTRIGGER"),
+            )
         val byLabel = mappingSlots(xpad).associateBy { it.label }
 
         assertEquals(ControlRef.half(0x02, 1), byLabel.getValue("Left trigger").target)
@@ -56,11 +57,23 @@ class MappingSlotTest {
     }
 
     @Test
+    fun dockPadTraitsPutTheRightStickOnZAndRz() {
+        val byLabel = mappingSlots(DOCK_PAD_TRAITS).associateBy { it.label }
+
+        assertEquals(ControlRef.half(0x05, -1), byLabel.getValue("Right stick up").target)
+        assertEquals(ControlRef.half(0x02, 1), byLabel.getValue("Right stick right").target)
+        assertEquals(ControlRef.half(0x0a, 1), byLabel.getValue("Left trigger").target)
+        assertEquals(ControlRef.half(0x09, 1), byLabel.getValue("Right trigger").target)
+        assertEquals(ControlRef.button(0x130), byLabel.getValue("A").target)
+    }
+
+    @Test
     fun aTargetWithoutAHatFallsBackToDpadKeys() {
-        val traits = TargetTraits(
-            keys = setOf(0x130, 0x220, 0x221, 0x222, 0x223),
-            axes = setOf(0x00, 0x01),
-        )
+        val traits =
+            TargetTraits(
+                keys = setOf(0x130, 0x220, 0x221, 0x222, 0x223),
+                axes = setOf(0x00, 0x01),
+            )
         val byLabel = mappingSlots(traits).associateBy { it.label }
 
         assertEquals(ControlRef.button(0x220), byLabel.getValue("D-pad up").target)
@@ -68,10 +81,11 @@ class MappingSlotTest {
 
     @Test
     fun dpadButtonSlotsAreOnlyCreatedForDeclaredKeys() {
-        val traits = TargetTraits(
-            keys = setOf(0x220),
-            axes = setOf(0x00, 0x01),
-        )
+        val traits =
+            TargetTraits(
+                keys = setOf(0x220),
+                axes = setOf(0x00, 0x01),
+            )
         val labels = mappingSlots(traits).map { it.label }
 
         assertTrue("D-pad up" in labels)

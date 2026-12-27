@@ -5,17 +5,18 @@ the app chooses every path and passes it on the command line, so none of these n
 the daemon.
 
 The contract is defined once, in the `:protocol` Gradle module (Kotlin), and pinned by golden files in
-`android/protocol/src/test/resources/golden/` that both the Kotlin tests and the native tests read
+`android/protocol/src/test/resources/golden/` that the Kotlin tests read, and that the native tests read except `heartbeat-v1.txt`, which `GoldenFilesTest` covers
 byte for byte. `PROTOCOL_VERSION` is 4; a daemon that writes no `protocol` line is treated as
 version 1. The daemon refuses any flag it does not know with exit status 2 (heal mode too), and the app
 only ever builds flags of its own protocol version and launches the binary it bundles.
 
-**Handshake.** The heartbeat names the daemon's protocol, heartbeat format, and capabilities. If they
-do not match the app, the supervisor relaunches the bundled daemon once; if the relaunched one still
-does not match, it stops forwarding and holds, with a notification and a status message, for the rest
-of the process. Optional commands are only sent when the matching capability is advertised:
-`capture`, `monitor`, `raw-monitor`, `pads-only`, `add-extra`, `slot-capture` and `slot-mapping` today. `rumble` is not advertised while the fifo command is a stub, and the
-app sends no rumble commands.
+**Handshake.** The heartbeat names the daemon's protocol, heartbeat format, and capabilities. The
+app keeps a daemon only when its protocol and heartbeat format match this build. If they do not
+match, the supervisor relaunches the bundled daemon once; if the relaunched one still does not
+match, it stops forwarding and holds, with a notification and a status message, for the rest of
+the process. A matching protocol is protocol 4, which advertises `capture`, `monitor`,
+`raw-monitor`, `pads-only`, `add-extra`, `slot-capture` and `slot-mapping`. `rumble` is not
+advertised while the fifo command is a stub, and the app sends no rumble commands.
 
 **Command line.** `input_mirror SOURCE TARGET [options]`, where `SOURCE` and `TARGET` are
 `/dev/input/eventN` paths. Options:
@@ -50,7 +51,7 @@ heartbeat files, so the mirror's liveness checks and stops never see it. The app
 dock extra is applied and stops it with a signal once they are all restored. It re-reads the restore
 plan whenever the file changes, and keeps the last copy when the file disappears. When its heartbeat
 has been missing for five beats and the plan file is gone too, the app's data was deleted (an
-uninstall or Clear storage), so it writes the plan back before exiting. A signal, or a missing
+uninstall or Clear storage), so it replays the last plan it read and then exits. A signal, or a missing
 heartbeat while the plan is still there, replays nothing.
 
 **Restore plan** (`input_mirror.restore`, in the app's own directory, written by the app). A header

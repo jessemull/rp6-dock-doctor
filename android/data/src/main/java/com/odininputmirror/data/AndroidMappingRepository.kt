@@ -1,14 +1,17 @@
 package com.odininputmirror.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.repository.MappingRepository
 
 internal class AndroidMappingRepository(
-    context: Context,
+    private val prefs: SharedPreferences,
 ) : MappingRepository {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE),
+    )
 
     override fun get(key: MappingKey): ControllerMapping {
         prefs.getString(keyOf(key), null)?.let { return parseMapping(it) }

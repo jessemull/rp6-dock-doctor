@@ -193,7 +193,11 @@ class InputMirrorSupervisorService : Service() {
         displaySettle =
             scope.launch {
                 val settings =
-                    withContext(Dispatchers.IO) { runCatching { graph.settingsRepository.getSettings() }.getOrNull() }
+                    withContext(Dispatchers.IO) {
+                        runCatching { graph.settingsRepository.getSettings() }
+                            .onFailure { AppLog.w(TAG, "Could not read debounce settings", it) }
+                            .getOrNull()
+                    }
                 delay(
                     if (connecting) {
                         settings?.connectDebounceMs ?: DEFAULT_CONNECT_DEBOUNCE_MS
@@ -251,6 +255,7 @@ class InputMirrorSupervisorService : Service() {
         scope.cancel()
         if (::graph.isInitialized) {
             runCatching { graph.bondedGamepadReconnecter.close() }
+                .onFailure { AppLog.w(TAG, "Could not close the HID profile", it) }
         }
         super.onDestroy()
     }
@@ -490,7 +495,7 @@ class InputMirrorSupervisorService : Service() {
                         "guid=${device.guid}" +
                         (if (device.isKnownInternal) " known" else "") +
                         (device.hideNodePath?.let { " hide=$it" } ?: "") +
-                        (device.mappingKey?.let { " key=$it" } ?: "") +
+                        (device.mappingKey?.let { " key=${maskDecisionForLog(it.value)}" } ?: "") +
                         (device.stableId?.let { " id=${maskStableIdForLog(it)}" } ?: "")
                 }
             }

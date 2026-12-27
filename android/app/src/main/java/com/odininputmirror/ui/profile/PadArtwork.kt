@@ -1,7 +1,8 @@
 package com.odininputmirror.ui.profile
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -20,6 +21,8 @@ import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.profile.FaceSide
 import com.odininputmirror.domain.profile.positionalFaceSides
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -211,8 +214,11 @@ internal class PadDrawing private constructor(
     }
 
     companion object {
+        fun emptyDrawing(): PadDrawing = PadDrawing(1f, 1f, emptyList())
+
         fun parse(lines: Sequence<String>): PadDrawing {
             val rows = lines.filter { it.isNotBlank() }.toList()
+            if (rows.isEmpty()) return emptyDrawing()
             val (width, height) =
                 rows
                     .first()
@@ -282,14 +288,18 @@ internal fun rememberPadDrawing(
 ): PadDrawing {
     val resources = LocalResources.current
     val parts = faceParts(faceSides)
-    return remember(layout, parts) {
-        val id = if (layout == PadLayout.SYMMETRIC) R.raw.pad_symmetric else R.raw.pad_offset
-        resources
-            .openRawResource(id)
-            .bufferedReader()
-            .useLines(PadDrawing::parse)
-            .withFaceParts(parts)
+    val drawing by produceState<PadDrawing?>(null, layout, parts) {
+        value =
+            withContext(Dispatchers.IO) {
+                val id = if (layout == PadLayout.SYMMETRIC) R.raw.pad_symmetric else R.raw.pad_offset
+                resources
+                    .openRawResource(id)
+                    .bufferedReader()
+                    .useLines(PadDrawing::parse)
+                    .withFaceParts(parts)
+            }
     }
+    return drawing ?: PadDrawing.parse(emptySequence())
 }
 
 /** The art part at each face side. Both drawings name the top button `Y` and the left button `X`. */

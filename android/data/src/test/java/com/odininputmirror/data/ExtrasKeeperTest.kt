@@ -75,10 +75,20 @@ class ExtrasKeeperTest {
         assertTrue(shell.execs.isEmpty())
     }
 
+    @Test
+    fun anUnavailableShellDoesNotLaunchTheKeeper() {
+        shell.available = false
+        keeper(files()).ensureRunning()
+        assertTrue(shell.launches.isEmpty())
+        assertTrue(shell.execs.isEmpty())
+    }
+
     private class RecordingShell : MirrorShell {
         val execs = mutableListOf<String>()
         val launches = mutableListOf<Pair<String, File>>()
-        override val isAvailable = true
+        var available = true
+        override val isAvailable: Boolean
+            get() = available
 
         override fun exec(command: String): Boolean {
             execs += command

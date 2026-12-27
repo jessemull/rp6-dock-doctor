@@ -14,7 +14,10 @@ import android.util.Log
  * Logs one `RESULT <id> <i> <output>` line per run, under the [TAG] tag.
  */
 class DeviceCheckReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         val id = intent.getStringExtra("id") ?: "-"
         val mode = intent.getStringExtra("mode") ?: "read"
         val cmd = intent.getStringExtra("cmd") ?: return
@@ -25,13 +28,14 @@ class DeviceCheckReceiver : BroadcastReceiver() {
                 val shell = PServerShell(context)
                 repeat(runs) { i ->
                     val startNs = System.nanoTime()
-                    val out = when (mode) {
-                        "exec" -> shell.exec(cmd).toString()
-                        "first" -> shell.readFirstLine(cmd)
-                        else -> shell.read(cmd)
-                    }
+                    val out =
+                        when (mode) {
+                            "exec" -> shell.exec(cmd).toString()
+                            "first" -> shell.readFirstLine(cmd)
+                            else -> shell.read(cmd)
+                        }
                     Log.i(TAG, "TIME $id $i ${(System.nanoTime() - startNs) / 1_000_000}ms")
-                    Log.i(TAG, "RESULT $id $i ${out.trim().replace('\n', '|')}")
+                    Log.i(TAG, "RESULT $id $i ${DiagnosticsReport.maskAddresses(out).trim().replace('\n', '|')}")
                 }
                 Log.i(TAG, "DONE $id")
             } finally {

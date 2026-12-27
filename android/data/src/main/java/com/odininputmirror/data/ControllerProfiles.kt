@@ -107,8 +107,10 @@ internal class ControllerProfiles(
         withRemaps: Boolean = true,
     ): ControllerMapping {
         val read = devices.readNodeLayout(sourcePath) ?: return ControllerMapping()
-        val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
+        val targetLayout = Layout(DOCK_PAD_TRAITS.keys, DOCK_PAD_TRAITS.axes)
         val slots = mappingSlots(DOCK_PAD_TRAITS)
+        migrateIfNeeded(key, slots, read, targetLayout)
+        val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
         val resolved =
             resolveGamepadProfile(
                 read = read,
@@ -181,7 +183,13 @@ internal class ControllerProfiles(
         if (migrated != null) {
             migrated.profile?.let { profiles.saveUser(key, it) }
             if (!migrated.remaps.isEmpty) profiles.saveRemaps(key, migrated.remaps)
-            if (migrated.lost > 0) warn("Migrating ${key.value}: ${migrated.lost} binding(s) could not be carried over")
+            if (migrated.lost > 0) {
+                warn(
+                    "Migrating ${DiagnosticsReport.maskAddresses(
+                        key.value,
+                    )}: ${migrated.lost} binding(s) could not be carried over",
+                )
+            }
         }
         profiles.markMigrated(key, migrated?.lost ?: 0)
         legacy.clear(key)

@@ -1,7 +1,9 @@
 #include "evdev.h"
 
 #include <errno.h>
+#include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
@@ -66,7 +68,6 @@ int write_event_tolerant(int fd, const struct input_event *event) {
         if (attempt >= TARGET_WRITE_RETRIES) {
             return -1;
         }
-        usleep(2000);
     }
 }
 
@@ -104,6 +105,7 @@ void query_axis_ranges(int fd, struct axis_range *out) {
     unsigned long bits[(ABS_CNT + 8 * sizeof(unsigned long) - 1) / (8 * sizeof(unsigned long))];
     memset(bits, 0, sizeof(bits));
     if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(bits)), bits) < 0) {
+        fprintf(stderr, "query_axis_ranges: EVIOCGBIT failed: %s\n", strerror(errno));
         return;
     }
 
@@ -114,7 +116,11 @@ void query_axis_ranges(int fd, struct axis_range *out) {
             continue;
         }
         struct input_absinfo info;
-        if (ioctl(fd, EVIOCGABS(code), &info) == 0 && info.maximum > info.minimum) {
+        if (ioctl(fd, EVIOCGABS(code), &info) != 0) {
+            fprintf(stderr, "query_axis_ranges: EVIOCGABS %d failed: %s\n", code, strerror(errno));
+            continue;
+        }
+        if (info.maximum > info.minimum) {
             out[code].present = 1;
             out[code].minimum = info.minimum;
             out[code].maximum = info.maximum;
@@ -129,4 +135,32 @@ void query_axis_ranges(int fd, struct axis_range *out) {
         }
     }
     settle_stick_rests(out);
+}
+
+int confirm_source_identity(int fd, unsigned short expected_vendor, unsigned short expected_product,
+                            const char *expected_uniq) {
+    struct input_id id;
+    memset(&id, 0, sizeof(id));
+    if (ioctl(fd, EVIOCGID, &id) != 0) {
+        fprintf(stderr, "identity: EVIOCGID failed: %s\n", strerror(errno));
+        return -1;
+    }
+    if (expected_vendor != 0 && (id.vendor != expected_vendor || id.product != expected_product)) {
+        fprintf(stderr, "identity: node is %04x:%04x, expected %04x:%04x\n", id.vendor, id.product,
+                expected_vendor, expected_product);
+        return -1;
+    }
+    if (expected_uniq != NULL && expected_uniq[0] != '\0') {
+        char uniq[128];
+        memset(uniq, 0, sizeof(uniq));
+        if (ioctl(fd, EVIOCGUNIQ(sizeof(uniq) - 1), uniq) != 0) {
+            fprintf(stderr, "identity: EVIOCGUNIQ failed: %s\n", strerror(errno));
+            return -1;
+        }
+        if (strcasecmp(uniq, expected_uniq) != 0) {
+            fprintf(stderr, "identity: uniq does not match the expected pad\n");
+            return -1;
+        }
+    }
+    return 0;
 }

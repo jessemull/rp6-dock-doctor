@@ -24,11 +24,10 @@
 static const double MOUSE_SPEED = 18.0;           // max cursor pixels per frame at full deflection
 static const double MOUSE_DEADZONE = 0.18;        // fraction of stick travel ignored around center
 static const double WHEEL_STEP_PER_FRAME = 0.30;  // scroll clicks per frame at full deflection
-// Android only paints the pointer once it receives real motion, so entering mouse mode used to leave
-// the cursor invisible until the stick was moved. We can't just emit one nudge on entry either: the
-// uinput device was created microseconds ago and the framework still has to notice it via inotify
-// and open it, so anything written before that is dropped. Instead nudge on every idle frame for
-// this long, which covers the open latency and stops as soon as the window closes.
+// Android only paints the pointer once it receives real motion. The uinput device is created just
+// before mouse mode starts, and the framework still has to notice it via inotify and open it, so
+// anything written before that is dropped. Nudge on every idle frame for this long, which covers
+// the open latency and stops as soon as the window closes.
 static const long long CURSOR_SHOW_NUDGE_MS = 300;
 
 // Populate an axis from EVIOCGABS. present stays 0 if the source lacks it or reports a null range.

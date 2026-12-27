@@ -11,13 +11,11 @@ import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.SupervisorView
-import com.odininputmirror.domain.model.findSavedControllerDevice
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -132,50 +130,6 @@ class MirrorUseCaseTest {
         assertTrue(status.running)
         assertTrue(status.docked)
         assertEquals(0, process.isRunningCount)
-    }
-
-    @Test
-    fun findSavedDevicePrefersGuidBeforePath() {
-        val devices =
-            listOf(
-                externalController(path = "/dev/input/event9", guid = "old-path-device"),
-                externalController(path = "/dev/input/event11", guid = "external-guid"),
-            )
-
-        val found =
-            devices.findSavedControllerDevice(
-                path = "/dev/input/event9",
-                guid = "external-guid",
-            )
-
-        assertEquals("/dev/input/event11", found?.path)
-    }
-
-    @Test
-    fun findSavedDeviceFallsBackToPathWhenGuidIsMissingOrUnknown() {
-        val devices = listOf(externalController(path = "/dev/input/event9", guid = "external-guid"))
-
-        val foundWithoutGuid =
-            devices.findSavedControllerDevice(
-                path = "/dev/input/event9",
-                guid = null,
-            )
-        val foundWithUnknownGuid =
-            devices.findSavedControllerDevice(
-                path = "/dev/input/event9",
-                guid = "unknown-guid",
-            )
-
-        assertEquals("/dev/input/event9", foundWithoutGuid?.path)
-        assertEquals("/dev/input/event9", foundWithUnknownGuid?.path)
-    }
-
-    @Test
-    fun findSavedDeviceReturnsNullWithoutUsableIdentity() {
-        val devices = listOf(externalController())
-
-        assertNull(devices.findSavedControllerDevice(path = null, guid = null))
-        assertNull(devices.findSavedControllerDevice(path = "/dev/input/missing", guid = "missing"))
     }
 
     @Test
@@ -379,6 +333,7 @@ class MirrorUseCaseTest {
                 mirrorRequest(
                     source = "/dev/input/event11",
                     sourceGuid = twinGuid,
+                    sourceStableId = "uniq/bbbb",
                     extraPads =
                         listOf(
                             ExtraPadSlot(
@@ -431,6 +386,7 @@ class MirrorUseCaseTest {
                 mirrorRequest(
                     source = "/dev/input/event11",
                     sourceGuid = "000000000000301c0000000000002dc8",
+                    sourceStableId = "uniq/e4aa8fa3ba",
                     extraPads =
                         listOf(
                             ExtraPadSlot(
@@ -471,7 +427,13 @@ class MirrorUseCaseTest {
             )
 
         assertEquals(
-            AutoMirrorDecision.Start(mirrorRequest(source = "/dev/input/event9", sourceGuid = "twin-guid")),
+            AutoMirrorDecision.Start(
+                mirrorRequest(
+                    source = "/dev/input/event9",
+                    sourceGuid = "twin-guid",
+                    sourceStableId = "3537:1094/phys/usb-1.4.2/input0",
+                ),
+            ),
             decision,
         )
     }
@@ -887,6 +849,7 @@ class MirrorUseCaseTest {
             AutoMirrorDecision.Start(
                 mirrorRequest(
                     source = "/dev/input/event9",
+                    sourceStableId = "uniq/aa",
                     extraPads =
                         listOf(
                             ExtraPadSlot(
@@ -934,6 +897,7 @@ class MirrorUseCaseTest {
             AutoMirrorDecision.Start(
                 mirrorRequest(
                     source = "/dev/input/event11",
+                    sourceStableId = "pad/uniq/bb",
                     extraPads =
                         listOf(
                             ExtraPadSlot(
@@ -966,6 +930,7 @@ class MirrorUseCaseTest {
             AutoMirrorDecision.Start(
                 mirrorRequest(
                     source = "/dev/input/event11",
+                    sourceStableId = "b",
                     extraPads =
                         listOf(
                             ExtraPadSlot(
@@ -1043,6 +1008,34 @@ class MirrorUseCaseTest {
         val request = (decision as AutoMirrorDecision.Start).request
         assertEquals(false, request.playerOne)
         assertEquals(listOf(2), request.extraPads.map { it.slot })
+    }
+
+    @Test
+    fun playersTwoToFourPushANewConfigGeneration() {
+        val two = externalController(path = "/dev/input/event9", guid = "g2", stableId = "uniq/bb")
+        val settings =
+            restartableSettings().copy(
+                controllerSlotIds = listOf("uniq/aa", "uniq/bb", "", ""),
+                configGeneration = 5L,
+            )
+        val runtime =
+            MirrorRuntimeState(
+                target = "/dev/input/event2",
+                expectedRunning = true,
+                startedExtraPads = listOf(ExtraPadSlot(2, "/dev/input/event9", "g2", "uniq/bb")),
+            )
+
+        val decision =
+            ResolveAutoMirrorDecisionUseCase()(
+                dockActive = true,
+                devices = listOf(localController(), two),
+                settings = settings,
+                runtime = runtime,
+                mirrorRunning = true,
+                appliedGeneration = 4L,
+            )
+
+        assertEquals(AutoMirrorDecision.ApplyLiveSettings, decision)
     }
 
     @Test
@@ -1148,7 +1141,7 @@ class MirrorUseCaseTest {
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.Start(mirrorRequest()), decision)
+        assertEquals(AutoMirrorDecision.Start(mirrorRequest(sourceStableId = "other")), decision)
     }
 
     @Test
@@ -1167,7 +1160,7 @@ class MirrorUseCaseTest {
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.Start(mirrorRequest()), decision)
+        assertEquals(AutoMirrorDecision.Start(mirrorRequest(sourceStableId = "uniq/e4aa8fa3ba")), decision)
     }
 
     @Test
@@ -1309,11 +1302,13 @@ class MirrorUseCaseTest {
         comboHoldKillApp: Boolean = false,
         virtualMouse: Boolean = false,
         extraPads: List<ExtraPadSlot> = emptyList(),
+        sourceStableId: String? = null,
     ) = MirrorStartRequest(
         source = source,
         target = target,
         sourceGuid = sourceGuid,
         targetGuid = targetGuid,
+        sourceStableId = sourceStableId,
         homeAsBack = homeAsBack,
         comboHoldKillApp = comboHoldKillApp,
         virtualMouse = virtualMouse,
@@ -1430,15 +1425,15 @@ internal class FakeMirrorSettingsRepository(
     override fun getSettings(): MirrorSettings = state
 
     override fun setHomeAsBackEnabled(enabled: Boolean) {
-        state = state.copy(homeAsBack = enabled)
+        state = state.copy(homeAsBack = enabled, configGeneration = state.configGeneration + 1)
     }
 
     override fun setComboHoldKillAppEnabled(enabled: Boolean) {
-        state = state.copy(comboHoldKillApp = enabled)
+        state = state.copy(comboHoldKillApp = enabled, configGeneration = state.configGeneration + 1)
     }
 
     override fun setVirtualMouseEnabled(enabled: Boolean) {
-        state = state.copy(virtualMouse = enabled)
+        state = state.copy(virtualMouse = enabled, configGeneration = state.configGeneration + 1)
     }
 
     override fun bumpConfigGeneration() {
@@ -1449,8 +1444,11 @@ internal class FakeMirrorSettingsRepository(
         state = state.copy(dockController = choice)
     }
 
-    override fun setManualInternalController(guid: String?) {
-        state = state.copy(manualInternalGuid = guid)
+    override fun setManualInternalController(
+        guid: String?,
+        id: String?,
+    ) {
+        state = state.copy(manualInternalGuid = guid, manualInternalId = id)
     }
 
     override fun setManualExternalController(

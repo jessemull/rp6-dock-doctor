@@ -12,8 +12,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     if (size == 0) {
         return 0;
     }
-    if (size > CONFIG_MAX_BYTES) {
-        size = CONFIG_MAX_BYTES;
+    if (size > CONFIG_MAX_BYTES + 64) {
+        size = CONFIG_MAX_BYTES + 64;
     }
 
     char path[] = "/tmp/im_cfg_fuzz_XXXXXX";

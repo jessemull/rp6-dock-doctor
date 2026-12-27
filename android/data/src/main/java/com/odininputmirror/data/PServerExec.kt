@@ -156,7 +156,8 @@ internal class PServerExec : PServerTransactor {
             val serviceManager = Class.forName("android.os.ServiceManager")
             val names = serviceManager.getDeclaredMethod("listServices").invoke(null) as? Array<*>
             names?.contains(SERVICE_NAME) == true
-        }.getOrDefault(false)
+        }.onFailure { AppLog.w("PServerExec", "Could not list PServer services", it) }
+            .getOrDefault(false)
     }
 
     private fun binder(): IBinder? {

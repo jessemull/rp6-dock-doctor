@@ -4,9 +4,9 @@
 
 One subagent each. Every partition traces its features through UI, domain, data, the service, and the daemon where they apply.
 
-1. **Dock and controller mode.** The When Docked, Play With setting, the per-dock switch (notification action, Quick Settings tile, Dock tab), Dock Status line, Turn Off, display connect and disconnect handling and their delays.
-2. **Controllers.** Slots 1–4, assignment, same-name tags, Players 2–4 with and without Controller 1, joining pads (`add-extra`), Dock Pads, Test Buttons, button fixes, SDL profiles, the Built-In Controller picker.
-3. **Auto-Close and hooks.** Bundled emulator packs, any-app selection, Reopen After Closing, real dock and undock edges, the Select+Start hold.
+1. **Dock and controller mode.** The Use Retroid's Controls When Docked setting, the per-dock switch (notification action, Quick Settings tile, Dock tab), Dock Status line, Turn Off, display connect and disconnect handling and their delays.
+2. **Controllers.** Slots 1–4, assignment, same-name tags, Players 2–4 with and without Controller 1, joining pads (`add-extra`), Dock Pads, Map, button fixes, SDL profiles, the Built-In Controller picker.
+3. **Auto-Close and hooks.** Any installed-app selection, closing chosen apps, reopening only the app that was on screen, real dock and undock edges, the Select+Start hold.
 4. **Extras and the keeper.** Dock extras (Extras tab and Settings → Advanced), baselines, restore on undock and on start, `requiresPresentProp`, the uninstall keeper and its restore plan.
 5. **Setup, Settings, Help.** The setup wizard (device check, play-with question, controllers, finish), Settings sections, Reset Everything, Share Report, Help pages, notifications and their channels.
 6. **Daemon and supervisor.** Launch, handshake and capabilities, heartbeat and liveness, live config and generation ack, capture and monitor, hide and heal of `/dev/input` nodes, crash and restart, protocol goldens.

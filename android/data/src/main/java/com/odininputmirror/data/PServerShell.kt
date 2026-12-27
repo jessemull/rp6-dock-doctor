@@ -110,6 +110,9 @@ internal class PServerShell(
             }?.forEach { leftover ->
                 leftover.delete()
             }
+        filesDir
+            .listFiles { file -> file.name.startsWith(COMMAND_SCRIPT_PREFIX) && file.name.endsWith(".sh") }
+            ?.forEach { leftover -> leftover.delete() }
     }
 
     override fun launchDaemon(

@@ -5,7 +5,10 @@ import com.odininputmirror.domain.repository.MirrorSettingsRepository
 class SetManualInternalControllerUseCase(
     private val mirrorSettingsRepository: MirrorSettingsRepository,
 ) {
-    operator fun invoke(guid: String?) {
-        mirrorSettingsRepository.setManualInternalController(guid)
+    operator fun invoke(
+        guid: String?,
+        id: String? = null,
+    ) {
+        mirrorSettingsRepository.setManualInternalController(guid, id)
     }
 }

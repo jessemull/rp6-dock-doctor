@@ -45,6 +45,24 @@ class DumpsysInputTest {
     }
 
     @Test
+    fun uniqueIdIsCopiedWhenTheNodeReportsOne() {
+        val text =
+            """
+            Event Hub State:
+              Devices:
+                9: Xbox Wireless Controller
+                  Path: /dev/input/event10
+                  UniqueId: e4:17:d8:a1:b2:c3
+                  Identifier: bus=0x0005, vendor=0x045e, product=0x02e0, version=0x0001
+            Input Reader State:
+                0: name='window'
+            """.trimIndent()
+
+        assertEquals("e4:17:d8:a1:b2:c3", parseDumpsysInput(text).single().uniqueId)
+        assertEquals("<virtual>", parseDumpsysInput(fixture()).single { it.path == "<virtual>" }.uniqueId)
+    }
+
+    @Test
     fun aPadAddedUndockedIsListedWithItsIds() {
         val text =
             """

@@ -44,7 +44,7 @@ Split `files[]` into partitions of roughly 1,500–2,500 lines of required cover
 2. `android/data/src/main/` shell, PServer, process, and files code (`PServer*`, `pack/PrivilegedHookShell`, `ShellQuote`, `RootMirrorProcessRepository`, `InputMirrorFiles`, `MirrorShell`), with their tests
 3. The rest of `android/data/src/main/` (Bluetooth, devices, packs, diagnostics, preferences, `InputMirrorGraph`), with their tests
 4. `android/domain/` (main and test)
-5. `android/app/src/main/` Kotlin outside `ui/`, the manifest, resources, `proguard-rules.pro`, and `android/app/src/test/` Kotlin
+5. `android/app/src/main/` Kotlin outside `ui/`, the manifest, resources, `proguard-rules.pro` when present, and `android/app/src/test/` Kotlin
 6. `android/app/src/main/java/**/ui/`
 7. `android/app/src/main/assets/` (pack JSON, `input_mirror/README.txt`), Gradle files, `libs.versions.toml`, the wrapper
 8. `scripts/` (the rest), `scripts/hooks/`, `.github/`, `infra/` when present

@@ -11,6 +11,7 @@ class RecordingShell(
     var readResult: (String) -> String = { "" },
 ) : MirrorShell {
     var deliver = true
+    var available = true
     var refuse: (String) -> Boolean = { false }
     val executed = mutableListOf<String>()
     val reads = mutableListOf<String>()
@@ -19,7 +20,8 @@ class RecordingShell(
     /** Every exec and read, in order. */
     val commands = mutableListOf<String>()
 
-    override val isAvailable: Boolean = true
+    override val isAvailable: Boolean
+        get() = available
 
     override fun exec(command: String): Boolean {
         executed += command

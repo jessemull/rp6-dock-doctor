@@ -48,7 +48,6 @@ data class WizardOutcome(
     val state: WizardState,
     val verdict: WizardVerdict,
     /** For a press refused because this session already set it for another role: that role. */
-    val repeatOf: GamepadRole? = null,
 )
 
 // The order the controls sit on a pad, so the user's hand moves across it once: each stick's tilts,

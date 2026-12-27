@@ -220,7 +220,7 @@ internal fun ConfirmWindow(
     actions: ControllerSetupActions,
 ) {
     // Steps, as "6 of 24" counts them: each way of a stick is one.
-    val changed = wizard.steps.count { it.role in wizard.wizard.fresh }
+    val changed = wizard.steps.indices.count { it in wizard.wizard.stepPresses }
     val left = wizard.steps.size - changed
     Box(
         Modifier

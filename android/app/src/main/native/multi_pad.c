@@ -285,7 +285,8 @@ int multi_pad_slot_available(struct multi_pad_state *state, int slot) {
 }
 
 int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *source_path,
-                         const char *const *hide_paths, int hide_count, hide_persist_fn persist,
+                         const char *const *hide_paths, int hide_count, unsigned short expected_vendor,
+                         unsigned short expected_product, const char *expected_uniq, hide_persist_fn persist,
                          void *persist_ctx) {
     if (slot < EXTRA_SLOT_MIN || slot > EXTRA_SLOT_MAX) {
         fprintf(stderr, "extra slot %d: invalid slot number\n", slot);
@@ -314,6 +315,11 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
     if (state->target_rdev != 0 && source_st.st_rdev == state->target_rdev) {
         fprintf(stderr, "extra slot %d: refusing to grab %s (it is the built-in target pad)\n", slot,
                 source_path);
+        close(source_fd);
+        return -1;
+    }
+    if (confirm_source_identity(source_fd, expected_vendor, expected_product, expected_uniq) != 0) {
+        fprintf(stderr, "extra slot %d: refusing to grab %s (identity check failed)\n", slot, source_path);
         close(source_fd);
         return -1;
     }

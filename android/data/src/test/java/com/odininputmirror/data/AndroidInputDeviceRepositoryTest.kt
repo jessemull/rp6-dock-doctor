@@ -1658,6 +1658,29 @@ class AndroidInputDeviceRepositoryTest {
         assertEquals("/dev/input/event7", resolved.single { it.isInternal }.path)
     }
 
+    @Test
+    fun aManualBuiltInPickFollowsTheSavedStableId() {
+        val internal = rp6Resolve("Retroid Pocket Controller", 0x2022, 0x3001, controllerNumber = 2)!!
+        val external = rp6Resolve("Xbox Wireless Controller", 0x2022, 0x3001, controllerNumber = 1)!!
+        assertEquals(internal.guid, external.guid)
+
+        val byId =
+            rp6Repository.resolveInternalController(
+                listOf(external, internal),
+                internal.guid,
+                internal.stableId,
+            )
+        assertEquals("/dev/input/event7", byId.single { it.isInternal }.path)
+
+        val twinPick =
+            rp6Repository.resolveInternalController(
+                listOf(external, internal),
+                external.guid,
+                external.stableId,
+            )
+        assertEquals("/dev/input/event10", twinPick.single { it.isInternal }.path)
+    }
+
     // -- Profiles from one table ----------------------------------------------
 
     @Test

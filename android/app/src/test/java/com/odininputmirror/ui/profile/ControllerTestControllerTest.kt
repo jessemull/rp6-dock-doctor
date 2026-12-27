@@ -70,6 +70,57 @@ class ControllerTestControllerTest {
         }
 
     @Test
+    fun aKernelLayoutTriggerLightsFromThePadMeaning() =
+        runControllerTest {
+            val process = FakeProcess()
+            val mapping =
+                com.odininputmirror.domain.model.ControllerMapping(
+                    listOf(
+                        com.odininputmirror.domain.model.Binding(
+                            com.odininputmirror.domain.model.ControlRef
+                                .half(0x02, 1),
+                            com.odininputmirror.domain.model.ControlRef
+                                .half(0x0a, 1),
+                        ),
+                    ),
+                )
+            val traits = odinFallbackTraits()
+            val controller =
+                ControllerTestController(
+                    FakeDevices(traits),
+                    process,
+                    scope,
+                    ioDispatcher = dispatcher,
+                    mainDispatcher = dispatcher,
+                    nowMs = { scheduler.currentTime },
+                    meaningFor = { _, _, _ ->
+                        com.odininputmirror.domain.profile.ControllerMeaning(
+                            mapping,
+                            setOf(0x00, 0x01, 0x02, 0x05),
+                            traits.axes,
+                            com.odininputmirror.domain.model
+                                .mappingSlots(traits),
+                        )
+                    },
+                )
+            controller.open(
+                "Pad",
+                key =
+                    com.odininputmirror.domain.model
+                        .MappingKey("045e:02e0"),
+                sourcePath = "/dev/input/event9",
+            )
+            awaitUntil("slots never loaded") {
+                controller.state.value.slots
+                    .isNotEmpty()
+            }
+            controller.resume()
+            awaitUntil("the monitor never started") { "beginMonitor" in process.calls }
+            process.push(CaptureResult.Raw(EV_ABS, 0x02, 0), CaptureResult.Raw(EV_ABS, 0x02, 255))
+            awaitUntil("the left trigger never lit") { SlotIcon.LEFT_TRIGGER in controller.state.value.lit }
+        }
+
+    @Test
     fun aMirrorThatIsNotRunningShowsTheBlocker() =
         runControllerTest {
             val process = FakeProcess().apply { monitorAccepted = false }

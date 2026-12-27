@@ -22,7 +22,7 @@ Turning off **Enable RP6 Dock Doctor** on the Dock tab undoes all four, working 
 saved:
 
 1. Turns the master switch off, so the supervisor does not start forwarding again.
-2. Stops the daemon and confirms no `input_mirror` process is left.
+2. Stops this app's daemon and confirms that daemon is no longer running.
 3. Runs the heal now, ignoring its retry backoff, and confirms the hidden-node file is empty.
 4. Writes back each saved dock extra and reads it back to confirm.
 5. Turns Bluetooth back on if a bounce was interrupted, waiting up to ten seconds.

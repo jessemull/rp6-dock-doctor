@@ -58,7 +58,7 @@ before releasing, and record the result in [COMPATIBILITY.md](COMPATIBILITY.md).
 | `AWS_ROLE_ARN` | variable | The `RoleArn` output of the signing stack below |
 | `AWS_KEYSTORE_SECRET_ID` | variable (optional) | Secrets Manager id of the keystore; defaults to the name in `release.yml` |
 | `ANDROID_CERT_SHA256` | `release` environment secret | The certificate SHA-256 above (colon-separated or bare hex) |
-| `release` | environment | Deploys only from `v*` tags; required reviewer: the maintainer |
+| `release` | environment | Deploys only from `v*` tags; required reviewer: the maintainer, who may approve their own release; administrator bypass is off |
 
 The keystore secret is a JSON document with `keystore_base64`, `store_password`, `key_alias` and
 `key_password`. It never enters the repository.
@@ -99,7 +99,8 @@ Then set `AWS_ROLE_ARN` to the stack's `RoleArn` output.
 gh api --method PUT repos/<owner>/<repo>/environments/release --input - <<'EOF'
 {
   "wait_timer": 0,
-  "prevent_self_review": true,
+  "prevent_self_review": false,
+  "can_admins_bypass": false,
   "reviewers": [{ "type": "User", "id": <maintainer-user-id> }]
 }
 EOF

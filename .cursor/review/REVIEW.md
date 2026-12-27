@@ -4,7 +4,7 @@
 
 This is the review standard for RP6 Dock Doctor. It defines what a finished review is, how findings are graded, what counts as evidence, and which shortcuts are forbidden. The criteria live in [`criteria/`](criteria/), one file per area. The procedures live in the `pr-review` and `repo-review` skills. The ledger format is [`LEDGER.md`](LEDGER.md) and the report shape is [`REPORT_TEMPLATE.md`](REPORT_TEMPLATE.md).
 
-This tooling is local only: `.cursor/` and `.review/` are gitignored and never committed or run in CI.
+Review skills and this standard are tracked under `.cursor/skills/` and `.cursor/review/` so a clone can run them. Ledgers under `.review/` stay gitignored and are never committed or run in CI.
 
 A review is not a summary of impressions. It is a record of what was inspected, what was checked against which criterion, what was found, and what could not be checked. A review that hides what it skipped is worse than a short review that says what it skipped.
 

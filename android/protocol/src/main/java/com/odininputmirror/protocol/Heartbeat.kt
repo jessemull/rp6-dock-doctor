@@ -4,8 +4,9 @@ package com.odininputmirror.protocol
 const val HEARTBEAT_FORMAT = 1
 
 /**
- * Control-fifo commands a daemon advertises beyond `reload`. Every protocol-2 build carries capture
- * and monitor; rumble is the one a daemon of this protocol may lack, so it is the one the app gates on.
+ * Control-fifo commands a daemon advertises beyond `reload`. Protocol 4 names capture, monitor,
+ * raw-monitor, pads-only, add-extra, slot-capture and slot-mapping. The handshake keeps a daemon
+ * only when it speaks this protocol.
  */
 object Capability {
     const val CAPTURE = "capture"

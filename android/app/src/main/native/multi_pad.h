@@ -55,7 +55,8 @@ int multi_pad_slot_available(struct multi_pad_state *state, int slot);
 // Refuses to grab when the source device number is the built-in target. `persist` is forwarded to
 // hide_node so the heal file is written before each unlink.
 int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *source_path,
-                         const char *const *hide_paths, int hide_count, hide_persist_fn persist,
+                         const char *const *hide_paths, int hide_count, unsigned short expected_vendor,
+                         unsigned short expected_product, const char *expected_uniq, hide_persist_fn persist,
                          void *persist_ctx);
 
 // poll() helpers: append one POLLIN entry per active extra source. Returns how many fds were added.

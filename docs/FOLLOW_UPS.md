@@ -35,7 +35,7 @@ Plan:
 ## Checks on device
 
 Before 0.2.0 ships, run the manual list in [DEVICE_TESTING.md](DEVICE_TESTING.md) on hardware,
-including M2b (Players 2–4 without Controller 1), M2c (Test on Player 2), M2d (an Xbox-style pad as
+including M2b (Players 2–4 without Controller 1), M2c (Map on Player 2), M2d (an Xbox-style pad as
 Player 2), M5 (fan and takeover extras) and M17–M24, and record the results in
 [COMPATIBILITY.md](COMPATIBILITY.md).
 

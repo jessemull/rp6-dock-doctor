@@ -28,6 +28,26 @@ class BindingSimulatorTest {
     }
 
     @Test
+    fun aWholeAxisBindingInvertsAndScales() {
+        val range = AxisRange(0, 200, 100)
+        val scaled =
+            BindingSimulator(
+                ControllerMapping(listOf(Binding(ControlRef.axis(0x00, 1), ControlRef.axis(0x01, -1)))),
+                target.axes,
+                target.axes,
+                mapOf(0x00 to range),
+                mapOf(0x01 to range),
+            )
+        assertEquals(listOf(PadEvent(EV_ABS, 0x01, 0)), scaled.apply(PadEvent(EV_ABS, 0x00, 200)))
+        assertEquals(listOf(PadEvent(EV_ABS, 0x01, 200)), scaled.apply(PadEvent(EV_ABS, 0x00, 0)))
+        assertEquals(listOf(PadEvent(EV_ABS, 0x01, 100)), scaled.apply(PadEvent(EV_ABS, 0x00, 100)))
+        // Without ranges an axis passes through onto the target code.
+        val plain =
+            simulator(ControllerMapping(listOf(Binding(ControlRef.axis(0x00, 1), ControlRef.axis(0x01, -1)))))
+        assertEquals(listOf(PadEvent(EV_ABS, 0x01, 40)), plain.apply(PadEvent(EV_ABS, 0x00, 40)))
+    }
+
+    @Test
     fun aButtonBindingMovesTheCodeAndKeepsTheValue() {
         val sim = simulator(ControllerMapping(listOf(Binding(ControlRef.button(0x131), ControlRef.button(0x130)))))
         assertEquals(listOf(PadEvent(EV_KEY, 0x130, 2)), sim.apply(PadEvent(EV_KEY, 0x131, 2)))
@@ -77,6 +97,16 @@ class BindingSimulatorTest {
         // Target d-pad slots are the hat, so a BTN_DPAD press would otherwise resolve to nothing.
         assertEquals(GamepadRole.DPUP, meaning.roleOfButton(0x220))
         assertEquals(RoleTarget(GamepadRole.LEFTX, 1), meaning.roleTargetOfAxis(0x00, 1))
+        val kernelTrigger =
+            ControllerMeaning(
+                ControllerMapping(
+                    listOf(Binding(ControlRef.half(0x02, 1), ControlRef.half(0x0a, 1))),
+                ),
+                setOf(0x00, 0x01, 0x02, 0x05),
+                target.axes,
+                slots,
+            )
+        assertEquals(RoleTarget(GamepadRole.LEFTTRIGGER), kernelTrigger.roleTargetOfAxis(0x02, 1))
     }
 
     @Test

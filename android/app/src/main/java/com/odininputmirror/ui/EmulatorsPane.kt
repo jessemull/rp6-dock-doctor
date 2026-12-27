@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -54,6 +56,8 @@ import androidx.core.graphics.drawable.toBitmap
 import com.odininputmirror.R
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.ui.theme.dockColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun EmulatorsPane(
@@ -250,14 +254,17 @@ private fun AppIcon(
     size: Dp = 40.dp,
 ) {
     val packageManager = LocalContext.current.packageManager
-    val icon =
-        remember(packageName) {
-            runCatching {
-                packageManager.getApplicationIcon(packageName).toBitmap(ICON_PX, ICON_PX).asImageBitmap()
-            }.getOrNull()
-        }
-    if (icon != null) {
-        Image(icon, contentDescription = null, modifier = Modifier.size(size))
+    val icon by produceState<ImageBitmap?>(null, packageName) {
+        value =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    packageManager.getApplicationIcon(packageName).toBitmap(ICON_PX, ICON_PX).asImageBitmap()
+                }.getOrNull()
+            }
+    }
+    val loaded = icon
+    if (loaded != null) {
+        Image(loaded, contentDescription = null, modifier = Modifier.size(size))
     } else {
         Box(
             Modifier

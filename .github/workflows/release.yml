@@ -46,12 +46,11 @@ jobs:
           packages: platform-tools platforms;android-37.1
 
       - name: Set up Gradle
-        # gradle/actions/setup-gradle@v6.5.0. Validates the wrapper jar. The cache is read-only:
-        # it restores what main's CI run stored (PRs and forks cannot write that scope) and never
-        # saves, and it keeps a Maven Central 429 from failing a tag build.
+        # gradle/actions/setup-gradle@v6.5.0. Validates the wrapper jar. Caching stays off on the
+        # release job so a poisoned dependency cache cannot reach the signed APK.
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
-          cache-read-only: true
+          cache-disabled: true
 
       - name: Check tag against version and changelog
         # Fails before signing material is loaded. Gradle repeats the version check at build time.
@@ -70,7 +69,7 @@ jobs:
 
       - name: Native daemon tests
         # Same image digest as the review native-test gate (.cursor/review/scripts/review-lib.js).
-        run: docker run --rm -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
+        run: docker run --rm --privileged -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
 
       - name: Secrets scan
         # Same image digest as the review secrets gate.
@@ -101,6 +100,7 @@ jobs:
           aws-region: us-west-2
 
       - name: Load signing material from AWS Secrets Manager
+        id: signing
         env:
           KEYSTORE_SECRET_ID: ${{ vars.AWS_KEYSTORE_SECRET_ID || 'rp6-dock-pad-swap-release-keystore' }}
         run: |
@@ -114,36 +114,36 @@ jobs:
             echo "::error::AWS keystore secret is missing one of keystore_base64, store_password, key_alias, key_password"
             exit 1
           fi
+          echo "::add-mask::$store_file"
           for v in "$store_password" "$key_password"; do echo "::add-mask::$v"; done
+          KEYSTORE_PATH="${RUNNER_TEMP}/rp6-dock-doctor-release.keystore"
+          printf '%s' "$store_file" | base64 -d > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
           {
-            echo "STORE_FILE<<EOF"
-            echo "$store_file"
-            echo "EOF"
-            echo "STORE_PASSWORD=$store_password"
-            echo "KEY_ALIAS=$key_alias"
-            echo "KEY_PASSWORD=$key_password"
-          } >> "$GITHUB_ENV"
+            echo "keystore_path=$KEYSTORE_PATH"
+            echo "store_password=$store_password"
+            echo "key_alias=$key_alias"
+            echo "key_password=$key_password"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Assemble release APK
         working-directory: android
         env:
-          STORE_FILE: ${{ env.STORE_FILE }}
-          STORE_PASSWORD: ${{ env.STORE_PASSWORD }}
-          KEY_ALIAS: ${{ env.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ env.KEY_PASSWORD }}
+          KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+          KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
         run: |
           set -euo pipefail
-          if [ -z "${STORE_FILE:-}" ] || [ -z "${STORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+          if [ -z "${KEYSTORE_PATH:-}" ] || [ ! -f "$KEYSTORE_PATH" ] || [ -z "${STORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
             echo "::error::Release signing secrets are required; refusing to build an unsigned APK."
             exit 1
           fi
-          KEYSTORE_PATH="${RUNNER_TEMP}/rp6-dock-doctor-release.keystore"
           cleanup_signing() {
             rm -f keystore.properties
             shred -u "$KEYSTORE_PATH" 2>/dev/null || rm -f "$KEYSTORE_PATH"
           }
           trap cleanup_signing EXIT
-          echo "$STORE_FILE" | base64 -d > "$KEYSTORE_PATH"
           printf '%s\n' \
             "storeFile=${KEYSTORE_PATH}" \
             "storePassword=${STORE_PASSWORD}" \

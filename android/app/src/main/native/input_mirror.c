@@ -224,8 +224,7 @@ static int is_start_button(unsigned short code) {
 static void (*run_command)(const char *command) = run_detached;
 
 static void force_stop_foreground_app(void) {
-    // Each dumpsys is read once and reused: the activity dump alone can take a few hundred ms, and
-    // the old script ran it twice (and the window dump twice more on the fallback path).
+    // Each dumpsys is read once and reused: the activity dump alone can take a few hundred ms.
     run_command(
         "act=$(dumpsys activity activities 2>/dev/null); "
         "pkg=$(printf '%s\\n' \"$act\" | sed -n 's/.*ResumedActivity: ActivityRecord{[^ ]* [^ ]* \\([^/ ]*\\)\\/.*/\\1/p' | head -n 1); "
@@ -515,8 +514,7 @@ static void leave_mouse_mode(struct mirror_state *s) {
 // without new events) or in mouse mode (frame cadence), otherwise idle at 1s (heartbeat rate).
 static int compute_loop_timeout(const struct mirror_state *s) {
     int timeout_ms = 1000;
-    // Frame cadence only while the pointer has somewhere to go. A pointer at rest used to wake the
-    // loop 83 times a second for frames that emitted nothing.
+    // Frame cadence only while the pointer has somewhere to go. A pointer at rest emits nothing.
     if (s->mouse.mode && mouse_wants_frames(&s->mouse, now_ms())) {
         timeout_ms = (int)MOUSE_FRAME_INTERVAL_MS;
     } else if (s->combo_hold_kill_app && s->select_pressed && s->start_pressed && !s->combo_triggered) {
@@ -630,7 +628,7 @@ static void apply_rumble_command(struct mirror_state *s, const char *buffer) {
     }
     (void)duration_ms;
     fprintf(stderr, "rumble: slot=%d strong=%d weak=%d ms=%d (EV_FF stub)\n", slot, strong, weak, duration_ms);
-    // TODO: ioctl/write FF events on s->source_fd once on-device spike confirms effect ids.
+    // EV_FF upload stays unimplemented; docs/FOLLOW_UPS.md tracks rumble on external controllers.
     (void)s;
 }
 
@@ -647,7 +645,8 @@ static void apply_add_extra(struct multi_pad_state *extras, const char *payload,
         return;
     }
     if (multi_pad_start_slot(extras, request.slot, request.path, request.hide_paths, request.hide_count,
-                             persist_hidden_progress, progress) != 0) {
+                             request.vendor, request.product, request.uniq, persist_hidden_progress,
+                             progress) != 0) {
         fprintf(stderr, "add-extra: slot %d on %s did not start\n", request.slot, request.path);
     }
     write_combined_hidden_state(hidden_state_path, primary, primary_count, extras);
@@ -707,10 +706,9 @@ static void maybe_toggle_mouse_mode(struct mirror_state *s) {
     }
 }
 
-// Fire the kill-app combo once it has been held long enough. Checked on EVERY loop, events or not: it
-// used to run only on a poll timeout, so a pad streaming events — a jittery stick, a resting thumb, a
-// noisy Bluetooth link — never gave it a quiet moment and the combo never fired. A zero timestamp
-// means no hold was ever armed (see apply_config and reset_combos), and never counts as an old one.
+// Fire the kill-app combo once it has been held long enough. Checked on EVERY loop, events or not,
+// so a pad that keeps streaming events still reaches the hold threshold. A zero timestamp means no
+// hold was ever armed (see apply_config and reset_combos), and never counts as an old one.
 static void maybe_fire_kill_combo(struct mirror_state *s) {
     if (s->combo_hold_kill_app && s->select_pressed && s->start_pressed && !s->combo_triggered &&
         s->combo_pressed_at_ms != 0 && now_ms() - s->combo_pressed_at_ms >= COMBO_HOLD_KILL_APP_MS) {
@@ -1000,8 +998,8 @@ static int run_pads_only(const struct daemon_args *args) {
     };
     for (int i = 0; i < args->extra_source_count; i++) {
         const struct extra_source_arg *arg = &args->extra_sources[i];
-        if (multi_pad_start_slot(&extras, arg->slot, arg->path, arg->hide_paths, arg->hide_count,
-                                 persist_hidden_progress, &progress) != 0) {
+        if (multi_pad_start_slot(&extras, arg->slot, arg->path, arg->hide_paths, arg->hide_count, arg->vendor,
+                                 arg->product, arg->uniq, persist_hidden_progress, &progress) != 0) {
             fprintf(stderr, "extra slot %d on %s failed to start; continuing without it\n", arg->slot, arg->path);
         }
     }
@@ -1113,6 +1111,9 @@ int main(int argc, char **argv) {
 
     const char *source_path = args.source_path;
     const char *target_path = args.target_path;
+    const unsigned short source_vendor = args.source_vendor;
+    const unsigned short source_product = args.source_product;
+    const char *source_uniq = args.source_uniq;
     const char *pid_file_path = args.pid_file_path;
     const char *heartbeat_file_path = args.heartbeat_file_path;
     const char *hidden_state_path = args.hidden_state_path;
@@ -1230,6 +1231,11 @@ int main(int argc, char **argv) {
         close_failed_start(&s);
         return EXIT_FAILURE;
     }
+    if (confirm_source_identity(s.source_fd, source_vendor, source_product, source_uniq) != 0) {
+        fprintf(stderr, "Refusing to grab %s: identity check failed\n", source_path);
+        close_failed_start(&s);
+        return EXIT_FAILURE;
+    }
     dev_t source_rdev = source_st.st_rdev;
     dev_t target_rdev = target_st.st_rdev;
 
@@ -1279,8 +1285,8 @@ int main(int argc, char **argv) {
             fprintf(stderr, "extra source %s: slot %d out of range\n", arg->path, arg->slot);
             continue;
         }
-        if (multi_pad_start_slot(&extras, arg->slot, arg->path, arg->hide_paths, arg->hide_count,
-                                 persist_hidden_progress, &progress) != 0) {
+        if (multi_pad_start_slot(&extras, arg->slot, arg->path, arg->hide_paths, arg->hide_count, arg->vendor,
+                                 arg->product, arg->uniq, persist_hidden_progress, &progress) != 0) {
             fprintf(stderr, "extra slot %d on %s failed to start; continuing without it\n", arg->slot, arg->path);
         }
     }
@@ -1523,10 +1529,9 @@ int main(int argc, char **argv) {
     }
 
     // Shut mouse mode down the same way the user's own toggle does. Destroying the pointer device
-    // is not enough on its own: Android goes on drawing the cursor until it fades, so stopping the
-    // mirror from within mouse mode used to strand it on screen. mouse_leave also flushes the touch
-    // helper, which is what actually takes it away — hence this runs while that helper is still
-    // alive, and before mouse_destroy below (which is then only cleaning up the helper itself).
+    // is not enough on its own: Android goes on drawing the cursor until it fades. mouse_leave also
+    // flushes the touch helper, which is what actually takes it away, so this runs while that helper
+    // is still alive and before mouse_destroy below.
     if (s.mouse.mode) {
         leave_mouse_mode(&s);
     }

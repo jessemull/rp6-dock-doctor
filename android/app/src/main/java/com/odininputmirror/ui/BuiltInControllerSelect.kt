@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.isOwnVirtualDockPad
+import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.ui.theme.dockColors
 
 /**
@@ -43,13 +44,14 @@ internal fun builtInControllerChoices(
     }
 
 /**
- * Settings' Built-In Controller choice: Automatic, or one of the connected pads. A guid is only
- * vendor:product, so the first pad with the saved guid is the one shown as picked.
+ * Settings' Built-In Controller choice: Automatic, or one of the connected pads. A saved stable id
+ * names one pad; a guid-only pick, from before ids were stored, shows the first pad with that guid.
  */
 @Composable
 internal fun BuiltInControllerSelect(
     devices: List<ControllerDevice>,
     selectedGuid: String?,
+    selectedId: String? = null,
     enabled: Boolean,
     // The picked device, or null for automatic. Devices without a guid cannot be saved as a pick.
     onSelect: (ControllerDevice?) -> Unit,
@@ -68,7 +70,12 @@ internal fun BuiltInControllerSelect(
             refocus = false
         }
     }
-    val picked = selectedGuid?.let { guid -> devices.firstOrNull { it.guid == guid } }
+    val picked =
+        if (!selectedId.isNullOrBlank()) {
+            devices.firstOrNull { sameStableId(it.stableId, selectedId) }
+        } else {
+            selectedGuid?.let { guid -> devices.firstOrNull { it.guid == guid } }
+        }
     val label =
         when {
             selectedGuid == null -> stringResource(R.string.mirror_automatic_detect)

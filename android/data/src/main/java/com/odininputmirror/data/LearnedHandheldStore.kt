@@ -1,13 +1,18 @@
 package com.odininputmirror.data
 
 import android.content.Context
+import android.content.SharedPreferences
 
 /**
  * The firmware vendor inferred for a handheld that is not in [HANDHELD_PROFILES], kept across
  * restarts so the built-in pad is still recognised with no external pad connected.
  */
-internal class LearnedHandheldStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+internal class LearnedHandheldStore(
+    private val prefs: SharedPreferences,
+) {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE),
+    )
 
     fun firmwareVendor(): Int? = prefs.getInt(KEY_FIRMWARE_VENDOR, NONE).takeIf { it != NONE }
 

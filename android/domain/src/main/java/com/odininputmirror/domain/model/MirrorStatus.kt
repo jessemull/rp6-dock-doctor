@@ -13,6 +13,7 @@ data class MirrorStatus(
     val dockController: DockController = DockController.External,
     val docked: Boolean,
     val manualInternalGuid: String?,
+    val manualInternalId: String? = null,
     val manualExternalGuid: String? = null,
     val manualExternalName: String? = null,
     val manualExternalId: String? = null,
