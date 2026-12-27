@@ -1,12 +1,15 @@
 package com.odininputmirror.ui.profile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.ui.theme.DockDoctorTheme
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,18 +26,6 @@ class SetupScreenshotTest {
         capture("setup_browse") {
             ControllerSetupScreen(
                 SetupFixtures.test(lit = setOf(SlotIcon.DPAD_LEFT, SlotIcon.B)),
-                WizardUiState(),
-                SetupFixtures.remap(),
-                null,
-                SetupFixtures.actions,
-            )
-        }
-
-    @Test
-    fun loading() =
-        capture("setup_loading") {
-            ControllerSetupScreen(
-                SetupFixtures.test().copy(slots = emptyList()),
                 WizardUiState(),
                 SetupFixtures.remap(),
                 null,
@@ -129,5 +120,35 @@ class SetupScreenshotTest {
         content: @Composable () -> Unit,
     ) {
         captureRoboImage("src/test/screenshots/$name.png") { DockDoctorTheme { content() } }
+    }
+}
+
+/**
+ * The reading spinner never settles, so this golden is one frozen frame. It lives apart from
+ * [SetupScreenshotTest]: a compose rule on that class stops the pad drawing from being captured.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = RETROID_POCKET_6)
+class SetupLoadingScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun loading() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            DockDoctorTheme {
+                ControllerSetupScreen(
+                    SetupFixtures.test().copy(slots = emptyList()),
+                    WizardUiState(),
+                    SetupFixtures.remap(),
+                    null,
+                    SetupFixtures.actions,
+                )
+            }
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onRoot().captureRoboImage("src/test/screenshots/setup_loading.png")
     }
 }
