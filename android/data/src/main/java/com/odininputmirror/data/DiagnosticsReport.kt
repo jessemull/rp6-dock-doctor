@@ -215,7 +215,10 @@ internal class DiagnosticsReport(
         private val UNIQ = Regex("(?i)\\b(Uniq|Phys)=([^\\s#]+)")
 
         // stableId form printed in the resolved-controller and settings sections (`uniq/<serial>`).
-        private val STABLE_UNIQ = Regex("(?i)\\buniq/([^\\s,)\\]}#]+)")
+        private val STABLE_UNIQ =
+            Regex(
+                "(?i)\\buniq/((?:[0-9a-f]{2}:){5}[0-9a-f]{2}|[^,\\n\\r)\\]}#\"]+?(?=[ \\t]+(?:[a-z]+=|uniq/|->|\\()|[ \\t]*(?:[,\\n\\r)\\]}#\"]|$)))",
+            )
 
         internal fun heartbeatSummary(
             text: String?,

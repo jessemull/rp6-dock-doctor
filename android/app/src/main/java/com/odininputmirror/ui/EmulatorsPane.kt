@@ -260,7 +260,8 @@ private fun AppIcon(
             withContext(Dispatchers.IO) {
                 runCatching {
                     packageManager.getApplicationIcon(packageName).toBitmap(ICON_PX, ICON_PX).asImageBitmap()
-                }.onFailure { AppLog.i("EmulatorsPane", "No icon for $packageName: ${it.message}") }
+                    // Neither the package nor the message, which holds it: a shared report must not name apps.
+                }.onFailure { AppLog.i("EmulatorsPane", "No icon for a listed app: ${it.javaClass.simpleName}") }
                     .getOrNull()
             }
     }
