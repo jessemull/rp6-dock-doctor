@@ -168,13 +168,23 @@ private fun parseSystemExtra(json: JSONObject): SystemExtraPack =
 private fun parseHookAction(json: JSONObject): HookAction {
     val type = json.optString("type")
     require(type.isNotBlank()) { "a hook has no type" }
+    val required =
+        when (type) {
+            "notify" -> listOf("title")
+            "forceStop", "launch" -> listOf("package")
+            "setprop" -> listOf("key")
+            "settings" -> listOf("namespace", "key")
+            else -> emptyList()
+        }
+    required.forEach { field -> require(json.optString(field).isNotBlank()) { "a $type hook has no $field" } }
+    if (type == "setprop" || type == "settings") require(json.has("value")) { "a $type hook has no value" }
     return HookAction(
         type = type,
         title = json.optString("title").ifBlank { null },
         text = json.optString("text").ifBlank { null },
         packageName = json.optString("package").ifBlank { null },
         key = json.optString("key").ifBlank { null },
-        value = json.optString("value").ifBlank { null },
+        value = if (json.has("value")) json.getString("value") else null,
         namespace = json.optString("namespace").ifBlank { null },
     )
 }

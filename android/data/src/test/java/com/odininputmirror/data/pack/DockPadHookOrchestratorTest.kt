@@ -1,5 +1,7 @@
 package com.odininputmirror.data.pack
 
+import com.odininputmirror.data.ExtrasKeeper
+import com.odininputmirror.data.InputMirrorFiles
 import com.odininputmirror.data.MirrorShell
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.pack.SettingsPermit
@@ -11,6 +13,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
 
@@ -70,7 +73,45 @@ class DockPadHookOrchestratorTest {
     @Test
     fun aMissingPackIsReported() {
         orchestrator("Pixel")
-        assertTrue(notices.any { it.contains("packs") || it.contains("Pack") || it.isNotBlank() })
+        assertEquals(listOf("Some packs were not loaded"), notices)
+    }
+
+    @Test
+    fun reconcileLeavesExtrasAloneDuringASession() {
+        val orchestrator = orchestrator("Retroid Pocket 6")
+        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+
+        orchestrator.reconcile(sessionActive = true, nowMs = 1_000)
+
+        assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])
+    }
+
+    @Test
+    fun aFailedReconcileIsRetriedOnlyAfterTheBackoff() {
+        val orchestrator = orchestrator("Retroid Pocket 6")
+        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        shell.delivers = false
+        orchestrator.reconcile(sessionActive = false, nowMs = 1_000)
+        shell.delivers = true
+
+        orchestrator.reconcile(sessionActive = false, nowMs = 30_000)
+        assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])
+
+        orchestrator.reconcile(sessionActive = false, nowMs = 61_000)
+        assertEquals("0", shell.props["persist.sys.retroid.gamepad_takeover"])
+    }
+
+    @Test
+    fun theKeeperRunsExactlyWhileAnExtraIsApplied() {
+        val files = InputMirrorFiles(temp.newFolder("app")) { ByteArrayInputStream(byteArrayOf(1)) }
+        val orchestrator = orchestrator("Retroid Pocket 6", ExtrasKeeper(files, shell, monoNow = { 0L }))
+
+        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        assertEquals(1, shell.launches)
+
+        files.keeperPidFile.writeText("42\n")
+        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+        assertTrue(shell.commands.any { it.contains("pidof rp6dd_keeper") && it.contains("kill -TERM") })
     }
 
     private fun extrasOn() =
@@ -79,27 +120,30 @@ class DockPadHookOrchestratorTest {
             enabledSystemExtraIds = listOf("gamepad_takeover"),
         )
 
-    private fun orchestrator(model: String) =
-        DockPadHookOrchestrator(
-            shell = shell,
-            extras = store,
-            callbacks =
-                object : DockPadHookOrchestrator.Callbacks {
-                    override fun postNotification(
-                        kind: DockPadHookOrchestrator.NoticeKind,
-                        title: String,
-                        text: String,
-                    ) {
-                        notices += title
-                    }
+    private fun orchestrator(
+        model: String,
+        keeper: ExtrasKeeper? = null,
+    ) = DockPadHookOrchestrator(
+        shell = shell,
+        extras = store,
+        callbacks =
+            object : DockPadHookOrchestrator.Callbacks {
+                override fun postNotification(
+                    kind: DockPadHookOrchestrator.NoticeKind,
+                    title: String,
+                    text: String,
+                ) {
+                    notices += title
+                }
 
-                    override fun requestMirrorStop() {
-                        stops++
-                    }
-                },
-            loader = shippedLoader(model),
-            offered = emptyList(),
-        )
+                override fun requestMirrorStop() {
+                    stops++
+                }
+            },
+        loader = shippedLoader(model),
+        offered = emptyList(),
+        keeper = keeper,
+    )
 
     private fun shippedLoader(model: String) =
         PackLoader(
@@ -118,8 +162,13 @@ class DockPadHookOrchestratorTest {
         val settings = mutableMapOf<SettingsPermit, String>()
 
         override val isAvailable: Boolean = true
+        var delivers = true
+        var launches = 0
+        val commands = mutableListOf<String>()
 
         override fun exec(command: String): Boolean {
+            commands += command
+            if (!delivers) return false
             Regex("""^setprop '([^']*)' '([^']*)'$""").find(command)?.let {
                 val (key, value) = it.destructured
                 if (value.isEmpty()) props.remove(key) else props[key] = value
@@ -144,6 +193,9 @@ class DockPadHookOrchestratorTest {
         override fun launchDaemon(
             command: String,
             binary: File,
-        ): Boolean = true
+        ): Boolean {
+            launches++
+            return true
+        }
     }
 }
