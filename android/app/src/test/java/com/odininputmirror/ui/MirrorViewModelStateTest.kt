@@ -21,6 +21,14 @@ class MirrorViewModelStateTest {
     }
 
     @Test
+    fun theBuiltInPadOnARecycledEventPathDoesNotHideTheSavedExternal() {
+        val local = device("Built-in", "/dev/input/event9", "builtin", internal = true, number = 1)
+        val (_, external) =
+            displayed(status(source = "/dev/input/event9", sourceGuid = "saved-guid"), listOf(local))
+        assertEquals("Waiting for external controller", external?.name)
+    }
+
+    @Test
     fun savedExternalMatchesGuidWhenTheEventPathMoved() {
         val local = device("Built-in", "/dev/input/event5", "builtin", internal = true, number = 1)
         val saved = device("Saved pad", "/dev/input/event11", "saved-guid", number = 1)

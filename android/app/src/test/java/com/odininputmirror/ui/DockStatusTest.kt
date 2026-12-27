@@ -79,4 +79,19 @@ class DockStatusTest {
         )
         assertEquals(R.string.dock_overall_checking, status(MirrorUiState()).headline)
     }
+
+    @Test
+    fun aTabStillLoadingDoesNotReportTheBuiltInControllerMissing() {
+        val status = status(MirrorUiState())
+        assertEquals(R.string.dock_scanning, status.forwarding.label)
+        assertEquals(R.string.dock_scanning, status.controller.label)
+    }
+
+    @Test
+    fun aRestartInProgressIsStartingAndConnecting() {
+        val status = status(ready.copy(docked = true, restartWaiting = true))
+        assertEquals(R.string.dock_overall_starting, status.headline)
+        assertEquals(R.string.dock_starting, status.forwarding.label)
+        assertEquals(R.string.dock_connecting, status.controller.label)
+    }
 }

@@ -29,7 +29,6 @@
     <string name="dock_first_run_walkthrough_for_docking">Step-by-step setup for docking, notifications, and controllers.</string>
     <string name="dock_rp6_dock_doctor_setup">RP6 Dock Doctor Setup</string>
     <string name="dock_re_open_the_guided_setup">Re-open the guided setup anytime.</string>
-    <string name="dock_dock_status">Dock Status</string>
     <string name="dock_status_heading">Status</string>
     <string name="dock_status_description">What\'s connected right now.</string>
     <string name="dock_display">Display</string>
@@ -126,7 +125,7 @@
     <string name="settings_choose_this_handheld_s_default">Pick the Retroid\'s own controller if the app detected the wrong one.</string>
     <string name="settings_no_controllers_detected">No controllers detected</string>
     <string name="settings_notifications">Notifications</string>
-    <string name="settings_keeps_the_supervisor_alive_in">The app needs its notification to keep working in the background.</string>
+    <string name="settings_keeps_the_supervisor_alive_in">Shows what is connected and lets you switch controllers.</string>
     <string name="settings_status_notification">Show Status Notification</string>
     <string name="settings_allow_the_status_notification_or">Shows whether your controller is connected, and lets you switch controllers from there.</string>
     <string name="settings_could_not_open_notification_settings">Could not open notification settings. Open the system settings app and allow notifications for RP6 Dock Doctor.</string>
@@ -175,7 +174,7 @@
     <string name="help_start_you_can_reopen_the_guided">To run guided setup again, open the Dock tab and choose Setup.</string>
     <string name="help_start_automatic_forwarding_starts_when_a">When you dock with Controller 1 connected, Dock Doctor sends its buttons and sticks to the Retroid\'s built-in controller. Games think you\'re using the Retroid\'s own controls.</string>
     <string name="help_start_controllers_2_3_and_4">Controllers 2–4 show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4. Set them once as players 2–4 in each emulator you use for multiplayer.\n\nThey appear while you\'re docked with those controllers connected and Use Retroid\'s Controls When Docked off, with or without Controller 1.</string>
-    <string name="help_start_tv_controller_mode_chooses_the">To play with the Retroid\'s own buttons while docked, turn on Use Retroid\'s Controls When Docked on the Dock tab.\n\nTo switch for one dock only, use the notification, or the RP6 Dock Doctor button in Quick Settings, the panel you get when you swipe down from the top of the screen.\n\nTo add that button, swipe down, tap the pencil icon, and drag RP6 Dock Doctor into your buttons. A switch for one dock ends when you undock.</string>
+    <string name="help_start_tv_controller_mode_chooses_the">To play with the Retroid\'s own buttons while docked, turn on Use Retroid\'s Controls When Docked on the Dock tab.\n\nTo switch for one dock only, use the notification, or the RP6 Dock Doctor button in Quick Settings, the panel you get when you swipe down from the top of the screen.\n\nTo add that button, tap Add next to Quick Settings Tile on the Dock tab, where your Android version offers it, or swipe down, tap the pencil icon, and drag RP6 Dock Doctor into your buttons. A switch for one dock ends when you undock.</string>
     <string name="help_start_map_each_emulator_once_to">In each emulator, set Player 1 to Retroid Pocket Controller if it isn\'t already. You don\'t need to change anything else.</string>
     <string name="help_start_if_every_assigned_pad_disconnects">If your controllers disconnect while you\'re docked, Dock Doctor may restart Bluetooth to reconnect them. Headphones and other Bluetooth devices drop for a moment.\n\nIt only does this while you play with your controller, not with the Retroid\'s buttons.</string>
     <string name="help_start_while_forwarding_is_running_the">While forwarding is on, other apps can\'t see your external controller directly. It stays paired, but only Dock Doctor reads it.</string>
@@ -214,7 +213,7 @@
     <string name="help_settings_lets_the_docked_tv_path">Turns on Retroid\'s own gamepad takeover setting while docked.</string>
     <string name="help_settings_locks_the_display_to_landscape">Stops the screen from rotating while docked. Undocking puts your rotation setting back.</string>
     <string name="help_settings_shortens_the_pocket_screen_timeout">The handheld\'s screen turns off after 15 seconds while you play on the TV. Undocking puts your screen timeout back.</string>
-    <string name="help_settings_raises_the_fan_profile_while">Switches the fan to performance mode while docked, and back when you undock. Some firmware versions ignore this.</string>
+    <string name="help_settings_raises_the_fan_profile_while">Switches the fan to performance mode while docked, and back when you undock. Listed only on handhelds that support it, and some firmware versions ignore it.</string>
     <string name="help_settings_these_live_on_the_emulators">Auto-Close restarts the apps you add when you dock or undock, so they pick up the right controllers.\n\nThe app on screen opens again. Apps in the background stay closed.\n\nSwitching controllers or turning the app on or off while docked never restarts them.</string>
     <string name="help_settings_turn_on_an_emulator_if">Save your game first, because unsaved progress is lost. Apps that came with the handheld and the home screen can\'t be added.</string>
     <string name="help_settings_on_connect">Wait After Connecting</string>
@@ -224,7 +223,7 @@
     <string name="help_settings_these_live_on_the_settings">Settings holds notifications, an Advanced section (the two wait settings and Retroid Gamepad Takeover), and Troubleshooting (the built-in controller, reports, and Reset).</string>
     <string name="help_settings_opens_mapping_for_the_assigned">Map is on each connected controller, and Map Buttons under Bluetooth opens the same screen. Press buttons and watch them light up on the diagram.\n\nIf one is wrong, press A on it to change it, or choose Press to Map. A fix follows the controller into any slot. Known controllers are corrected automatically. On the mapping screen, the controller name at the top switches pads.</string>
     <string name="help_settings_chooses_which_controller_is_the">Only needed if the app picked the wrong device as the Retroid\'s own controller.</string>
-    <string name="help_settings_allows_the_status_notification_the">Keeps the app running in the background. The notification shows whether your controller is connected and lets you switch controllers. You can also change this in Android\'s notification settings.</string>
+    <string name="help_settings_allows_the_status_notification_the">The notification shows whether your controller is connected and lets you switch controllers. The app keeps working without it. You can also change this in Android\'s notification settings.</string>
     <string name="help_settings_packages_a_report_you_can">Sends a report of what the app has been doing. Attach it when you ask for help.</string>
     <string name="help_settings_saves_that_same_report_under">Saves the same report to your Downloads folder.</string>
     <string name="help_settings_empties_the_log_clear_it">Starts a fresh log. Clear it, make the problem happen again, then share the report.</string>
