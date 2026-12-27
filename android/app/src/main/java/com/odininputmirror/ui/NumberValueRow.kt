@@ -69,7 +69,8 @@ internal fun NumberValueRow(
     disabled: Boolean,
     onChange: (Long) -> Unit,
     maxDigits: Int = 6,
-    maxValue: Long? = null,
+    // Counts saves that failed, so the field goes back to the number that is stored.
+    saveFailures: Int = 0,
 ) {
     var localText by remember { mutableStateOf(value.toString()) }
     var fieldFocused by remember { mutableStateOf(false) }
@@ -77,6 +78,7 @@ internal fun NumberValueRow(
     val density = LocalDensity.current
     val editRef = remember { mutableStateOf<EditText?>(null) }
     val valueRef = rememberUpdatedState(value)
+    val disabledRef = rememberUpdatedState(disabled)
     val onChangeRef = rememberUpdatedState(onChange)
     val committing = remember { mutableStateOf(false) }
     val rowInteraction = remember { MutableInteractionSource() }
@@ -100,25 +102,18 @@ internal fun NumberValueRow(
         }
     }
 
-    fun commitFrom(raw: String): Boolean {
+    fun commitFrom(raw: String) {
         val current = valueRef.value
-        var parsed = raw.toLongOrNull()
+        val parsed = raw.toLongOrNull()
+        localText = (parsed ?: current).toString()
         if (parsed == null) {
-            localText = current.toString()
             editRef.value?.let { e -> if (e.text.toString() != localText) e.setText(localText) }
-            return false
+        } else if (parsed != current) {
+            onChangeRef.value(parsed)
         }
-        if (maxValue != null) parsed = parsed.coerceIn(0L, maxValue)
-        if (parsed == current) {
-            localText = parsed.toString()
-            return false
-        }
-        localText = parsed.toString()
-        onChangeRef.value(parsed)
-        return true
     }
 
-    LaunchedEffect(value) {
+    LaunchedEffect(value, saveFailures) {
         if (!fieldFocused && localText.toLongOrNull() != value) {
             localText = value.toString()
             editRef.value?.let { edit ->
@@ -132,7 +127,11 @@ internal fun NumberValueRow(
 
     val gamepad = LocalGamepadBridge.current
     DisposableEffect(gamepad) {
-        onDispose { gamepad.suppressFocusAnchor = false }
+        onDispose {
+            // Leaving the pane with the field still open keeps what was typed.
+            if (fieldFocused) commitFrom(localText)
+            gamepad.suppressFocusAnchor = false
+        }
     }
 
     val grouped = LocalInSettingsGroup.current
@@ -211,7 +210,6 @@ internal fun NumberValueRow(
                     minimumHeight = 0
                     // D-pad must not land here; Select/touch temporarily enables focus via openEditor().
                     isFocusable = false
-                    isFocusableInTouchMode = true
                     background =
                         GradientDrawable().apply {
                             setShape(GradientDrawable.RECTANGLE)
@@ -222,7 +220,7 @@ internal fun NumberValueRow(
                     setPadding(padH, 0, padH, 0)
                     isEnabled = !disabled
                     setOnTouchListener { v, _ ->
-                        if (!disabled) {
+                        if (!disabledRef.value) {
                             (v as EditText).isFocusable = true
                             v.isFocusableInTouchMode = true
                             v.requestFocus()
@@ -292,10 +290,7 @@ internal fun NumberValueRow(
             update = { edit ->
                 edit.isEnabled = !disabled
                 // Never strip focusability while the field is active — that kills IME mid-type.
-                if (!edit.isFocused) {
-                    edit.isFocusable = false
-                    edit.isFocusableInTouchMode = true
-                }
+                if (!edit.isFocused) edit.isFocusable = false
                 val bg = edit.background
                 if (bg is GradientDrawable) {
                     bg.setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
