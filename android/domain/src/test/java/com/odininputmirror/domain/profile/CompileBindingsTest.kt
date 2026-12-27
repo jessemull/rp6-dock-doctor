@@ -13,6 +13,9 @@ import org.junit.Test
 
 class CompileBindingsTest {
     private val slots = mappingSlots(odinFallbackTraits())
+    private val hatPad = identitySources(slots)
+    private val odin = odinFallbackTraits()
+    private val odinLayout = Layout(odin.keys, odin.axes)
 
     @Test
     fun identityCompilesToNothing() {
@@ -117,5 +120,50 @@ class CompileBindingsTest {
         val remaps = Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.LEFTX)))
         val mapping = compileBindings(mapOf(GamepadRole.A to ControlRef.button(0x130)), slots, remaps)
         assertEquals(listOf(Binding(ControlRef.button(0x130), ControlRef.half(0x00, 1))), mapping.bindings)
+    }
+
+    @Test
+    fun theOtherHalfOfARemappedHatStaysBound() {
+        val remaps = Remaps(mapOf(GamepadRole.DPUP to RoleTarget(GamepadRole.A)))
+        val mapping = compileBindings(hatPad, slots, remaps)
+        assertEquals(
+            setOf(
+                Binding(ControlRef.half(0x11, -1), ControlRef.button(0x130)),
+                Binding(ControlRef.half(0x11, 1), ControlRef.half(0x11, 1)),
+            ),
+            mapping.bindings.toSet(),
+        )
+    }
+
+    @Test
+    fun aHalfTheProfileDoesNotNameStillPassesWhenItsAxisIsClaimed() {
+        val sources = mapOf(GamepadRole.DPUP to ControlRef.half(0x11, -1))
+        val remaps = Remaps(mapOf(GamepadRole.DPUP to RoleTarget(GamepadRole.A)))
+        val mapping = compileBindings(sources, slots, remaps)
+        assertTrue(Binding(ControlRef.half(0x11, 1), ControlRef.half(0x11, 1)) in mapping.bindings)
+    }
+
+    @Test
+    fun identityAxesTheDaemonWouldMoveStayBound() {
+        // A pad with RX/RY is read as the kernel's layout, so unbound Z/RZ would reach the triggers.
+        // This database entry puts its right stick there and its triggers on RX/RY.
+        val read = Layout(setOf(0x130), setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05))
+        val sources =
+            mapOf(
+                GamepadRole.RIGHTX to ControlRef.axis(0x02),
+                GamepadRole.RIGHTY to ControlRef.axis(0x05),
+                GamepadRole.LEFTTRIGGER to ControlRef.half(0x03, 1),
+                GamepadRole.RIGHTTRIGGER to ControlRef.half(0x04, 1),
+            )
+        val bindings = compileBindings(sources, slots, Remaps(), read, odinLayout).bindings
+        for ((code, direction) in listOf(0x02 to 1, 0x02 to -1, 0x05 to 1, 0x05 to -1)) {
+            assertTrue(Binding(ControlRef.half(code, direction), ControlRef.half(code, direction)) in bindings)
+        }
+        assertTrue(Binding(ControlRef.half(0x03, 1), ControlRef.half(0x0a, 1)) in bindings)
+    }
+
+    @Test
+    fun anIdentityProfileInTheTargetsOwnLayoutStillCompilesToNothing() {
+        assertTrue(compileBindings(hatPad, slots, Remaps(), odinLayout, odinLayout).isEmpty)
     }
 }
