@@ -1,5 +1,5 @@
 // The subset of Jest's API these tests use, on top of node:test, so the review scripts run with
-// nothing but Node installed: `node --test .cursor/review/scripts/`.
+// nothing but Node installed: `node --test .cursor/review/scripts/*.test.js`.
 const nodeTest = require('node:test');
 const { AssertionError } = require('node:assert');
 const util = require('node:util');
@@ -18,6 +18,10 @@ const isPlainObject = (value) =>
   !Buffer.isBuffer(value) &&
   !(value instanceof RegExp);
 
+// Values with no own keys to compare; node's deep equality knows their contents.
+const isOpaque = (value) =>
+  value instanceof Set || value instanceof Map || value instanceof Date;
+
 const definedKeys = (value) =>
   Object.keys(value).filter((key) => value[key] !== undefined);
 
@@ -25,6 +29,9 @@ const definedKeys = (value) =>
 const equals = (actual, expected) => {
   if (expected && expected[ASYMMETRIC]) {
     return expected[ASYMMETRIC](actual);
+  }
+  if (isOpaque(expected) || isOpaque(actual)) {
+    return util.isDeepStrictEqual(actual, expected);
   }
   if (Array.isArray(expected)) {
     return (
