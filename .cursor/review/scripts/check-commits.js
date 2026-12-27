@@ -1,8 +1,12 @@
 #!/usr/bin/env node
+const fs = require('fs');
+const path = require('path');
+
 const { createGit } = require('./review-lib');
 
 const USAGE =
-  'Usage: node .cursor/review/scripts/check-commits.js [--base <ref>]  (default origin/main)';
+  'Usage: node .cursor/review/scripts/check-commits.js [--base <ref>]  (default origin/main)\n' +
+  '       node .cursor/review/scripts/check-commits.js --message-file <path>  (commit-msg hook)';
 
 const TYPES = [
   'feat',
@@ -25,7 +29,12 @@ const AI_NAMES =
   /(cursor|grok|claude|anthropic|copilot|openai|chatgpt|codex|gemini|devin|aider)/i;
 const ATTRIBUTION_PATTERNS = [
   { pattern: /^made-with:/im, label: 'Made-with trailer' },
-  { pattern: /generated (with|by) /i, label: '"Generated with/by" line' },
+  {
+    // Only a line that opens with the phrase and names a tool: prose such as "hashes generated
+    // by build-input-mirror.sh" is not attribution.
+    pattern: new RegExp(`^\\W*generated (with|by) .*${AI_NAMES.source}`, 'im'),
+    label: '"Generated with/by" line',
+  },
   { pattern: /\u{1F916}/u, label: 'robot emoji attribution' },
 ];
 
@@ -36,12 +45,12 @@ const parseArgs = (argv) => {
   const options = { base: 'origin/main' };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === '--base') {
+    if (arg === '--base' || arg === '--message-file') {
       const value = argv[index + 1];
       if (value === undefined || value.startsWith('--')) {
-        throw new Error('--base needs a value');
+        throw new Error(`${arg} needs a value`);
       }
-      options.base = value;
+      options[arg === '--base' ? 'base' : 'messageFile'] = value;
       index += 1;
     } else {
       throw new Error(`Unknown argument ${arg}`);
@@ -88,8 +97,10 @@ const checkCommit = (commit) => {
     }
   }
   for (const line of commit.body.split('\n')) {
-    const coAuthor = line.match(/^co-authored-by:\s*(.+)$/i);
-    if (coAuthor && AI_NAMES.test(coAuthor[1])) {
+    const trailer = line.match(
+      /^(?:co-authored-by|assisted-by|generated-by):\s*(.+)$/i,
+    );
+    if (trailer && AI_NAMES.test(trailer[1])) {
       problems.push(`AI attribution trailer: "${line.trim()}"`);
     }
   }
@@ -99,6 +110,38 @@ const checkCommit = (commit) => {
     }
   }
   return problems;
+};
+
+// The message as git will record it: comment lines and everything under the scissors line go.
+const readMessage = (text, merge) => {
+  const lines = text.split(/^# -+ >8 -+$/m)[0].split('\n');
+  const kept = lines.filter((line) => !line.startsWith('#'));
+  const body = kept.join('\n').replace(/^\n+/, '');
+  return { sha: 'message', merge, subject: body.split('\n')[0], body };
+};
+
+const checkMessageFile = (filePath, { cwd, git, stderr }) => {
+  let commit;
+  try {
+    const gitDir = path.resolve(cwd, git(['rev-parse', '--git-dir']).trim());
+    commit = readMessage(
+      fs.readFileSync(path.resolve(cwd, filePath), 'utf8'),
+      fs.existsSync(path.join(gitDir, 'MERGE_HEAD')),
+    );
+  } catch (error) {
+    stderr(`Could not read the commit message: ${error.message}`);
+    return 1;
+  }
+  // fixup! and squash! commits are normal while a branch is being worked on; the range check
+  // still refuses one that is left in it.
+  const autosquash = /^(fixup|squash|amend)! /.test(commit.subject);
+  const problems = checkCommit(
+    autosquash ? { ...commit, merge: true } : commit,
+  );
+  for (const problem of problems) {
+    stderr(`  - ${problem}`);
+  }
+  return problems.length > 0 ? 1 : 0;
 };
 
 const main = (argv, deps = {}) => {
@@ -113,6 +156,10 @@ const main = (argv, deps = {}) => {
   } catch (error) {
     stderr(`${error.message}\n\n${USAGE}`);
     return 2;
+  }
+
+  if (options.messageFile) {
+    return checkMessageFile(options.messageFile, { cwd, git, stderr });
   }
 
   let commits;
