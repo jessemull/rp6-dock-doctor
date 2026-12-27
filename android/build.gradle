@@ -11,8 +11,9 @@ plugins {
 }
 
 spotless {
-    // Only enforce style on files that differ from main — avoid mass-reformatting the tree.
-    ratchetFrom "origin/main"
+    // Only enforce style on files that differ from main — avoid mass-reformatting the tree. CI
+    // passes -PratchetFrom on a push to main, where comparing with origin/main would check nothing.
+    ratchetFrom providers.gradleProperty("ratchetFrom").getOrElse("origin/main")
     kotlin {
         target("app/src/**/*.kt", "data/src/**/*.kt", "domain/src/**/*.kt", "protocol/src/**/*.kt", "build-logic/convention/src/**/*.kt")
         ktlint(libs.versions.ktlint.get()).editorConfigOverride([
