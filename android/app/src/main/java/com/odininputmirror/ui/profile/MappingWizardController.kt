@@ -198,8 +198,7 @@ class MappingWizardController(
 
     /** Ask for [role] again. A stick walks its tilts and its click, then returns. */
     fun redo(role: GamepadRole) {
-        val fromReview = _state.value.reviewing
-        move { it.redo(_state.value.wizard, role, fromReview) }
+        move { it.redo(_state.value.wizard, role) }
     }
 
     /** Stop listening, so the controller can move around the screen. */

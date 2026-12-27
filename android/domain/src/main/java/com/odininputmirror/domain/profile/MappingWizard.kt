@@ -29,14 +29,12 @@ data class WizardState(
     val pressed: Map<GamepadRole, CaptureResult> = emptyMap(),
     /** What was pressed for each step this session, including both ends of a stick axis. */
     val stepPresses: Map<Int, CaptureResult> = emptyMap(),
-    /** Redoing one control or one stick: after the last of those steps, go back to [returnIndex]. */
+    /** Redoing one control or one stick: after the last of those steps, go to the first unset one. */
     val redoing: Boolean = false,
-    /** First step of the current redo, so Back from there returns to [returnIndex]. */
+    /** First step of the current redo; Back from there leaves the redo. */
     val jumpStart: Int? = null,
     /** Last step of the current redo. */
     val jumpEnd: Int? = null,
-    /** Where to resume after a redo: the step that was open, or the review. */
-    val returnIndex: Int? = null,
 ) {
     val done: Boolean get() = index >= total
 
@@ -47,7 +45,6 @@ data class WizardState(
 data class WizardOutcome(
     val state: WizardState,
     val verdict: WizardVerdict,
-    /** For a press refused because this session already set it for another role: that role. */
 )
 
 // The order the controls sit on a pad, so the user's hand moves across it once: each stick's tilts,
@@ -167,6 +164,13 @@ class MappingWizard(
                 WizardVerdict.REFUSED,
             )
         }
+        // A d-pad on a stick step would drive the stick one way only and take the d-pad away.
+        if (step.role.isStick && result is CaptureResult.AxisButton && result.code in ABS_HAT0X..ABS_HAT3Y) {
+            return WizardOutcome(
+                state.copy(notice = "Tilt the stick for this one, not the D-pad"),
+                WizardVerdict.REFUSED,
+            )
+        }
         // The other end of an axis set this session only has to agree with it; it sets nothing new.
         if (step.direction < 0 && step.role in state.fresh) return confirmOtherEnd(state, step, result)
         val source =
@@ -204,10 +208,7 @@ class MappingWizard(
         result: CaptureResult,
     ): WizardOutcome {
         val press = result as? CaptureResult.AxisButton ?: return WizardOutcome(state, WizardVerdict.IGNORED)
-        // Set on a hat, say: there is no axis to hold this end to.
-        val axis =
-            state.captured[step.role] as? SdlSource.Axis
-                ?: return WizardOutcome(advance(state).copy(notice = null), WizardVerdict.ACCEPTED)
+        val axis = state.captured[step.role] as? SdlSource.Axis ?: return WizardOutcome(state, WizardVerdict.IGNORED)
         // Inverted, the positive end was a push toward the axis's negative values, so this end is positive.
         val expected = if (axis.inverted) 1 else -1
         if (SdlJoystickIndex.axisIndexOf(press.code, read.axes) != axis.index || press.sign != expected) {
@@ -261,7 +262,6 @@ class MappingWizard(
     fun redo(
         state: WizardState,
         role: GamepadRole,
-        fromReview: Boolean,
     ): WizardState {
         val range = jumpRange(role) ?: return state
         return state.copy(
@@ -270,7 +270,6 @@ class MappingWizard(
             redoing = true,
             jumpStart = range.first,
             jumpEnd = range.last,
-            returnIndex = if (fromReview || state.done) steps.size else state.index,
         )
     }
 
@@ -280,7 +279,6 @@ class MappingWizard(
             redoing = false,
             jumpStart = null,
             jumpEnd = null,
-            returnIndex = null,
         )
 
     private fun firstUnset(
