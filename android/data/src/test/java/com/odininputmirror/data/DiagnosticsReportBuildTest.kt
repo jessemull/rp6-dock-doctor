@@ -1,0 +1,55 @@
+package com.odininputmirror.data
+
+import com.odininputmirror.data.fixtures.RecordingShell
+import com.odininputmirror.data.pack.HookEventLog
+import com.odininputmirror.domain.fixtures.FakeMirrorRuntimeRepository
+import com.odininputmirror.domain.repository.DockStateRepository
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class DiagnosticsReportBuildTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    @Test
+    fun theBuiltReportCarriesNoAddressAndNoChosenApp() {
+        val context = RuntimeEnvironment.getApplication()
+        val files = InputMirrorFiles(temp.newFolder("files")) { ByteArrayInputStream(byteArrayOf()) }
+        val shell = RecordingShell(readResult = { "U: Uniq=e4:17:d8:12:34:56" })
+        val settings = AndroidMirrorSettingsRepository(context)
+        settings.setHookPackageNames(listOf("com.retroarch"))
+        HookEventLog.clear()
+        HookEventLog.record("forceStop com.retroarch")
+        HookEventLog.record("launch org.removed.since")
+
+        val report =
+            DiagnosticsReport(
+                shell = shell,
+                files = files,
+                settings = settings,
+                dock =
+                    object : DockStateRepository {
+                        override fun isDockActive() = false
+                    },
+                process = RootMirrorProcessRepository(FakeMirrorRuntimeRepository(), files, shell, monoNow = { 0L }),
+                devices = AndroidInputDeviceRepository(shell = shell),
+                extrasBaselines = { null },
+                bounceCounters = { "none" },
+            ).build("app")
+
+        assertTrue(report.contains("Uniq=#"))
+        assertFalse(report.contains("12:34:56"))
+        assertFalse(report.contains("com.retroarch"))
+        assertFalse(report.contains("org.removed.since"))
+    }
+}

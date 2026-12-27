@@ -9,11 +9,12 @@ import org.junit.Test
 
 class MemorySharedPreferencesTest {
     @Test
-    fun commitCanFailWithoutWriting() {
+    fun puttingNullRemovesTheKey() {
         val prefs = MemorySharedPreferences()
-        prefs.commitSucceeds = false
+        prefs.edit().putString("k", "v").apply()
 
-        assertFalse(prefs.edit().putString("k", "v").commit())
+        prefs.edit().putString("k", null).apply()
+
         assertFalse(prefs.contains("k"))
     }
 

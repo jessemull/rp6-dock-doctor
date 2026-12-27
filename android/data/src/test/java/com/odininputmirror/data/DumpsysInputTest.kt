@@ -30,7 +30,7 @@ class DumpsysInputTest {
     @Test
     fun onlyTheEventHubSectionIsRead() {
         val devices = parseDumpsysInput(fixture())
-        // The nine Event Hub devices; the window list's numbered lines further down are not devices.
+        // The nine Event Hub devices, and nothing from the sections after them.
         assertEquals(9, devices.size)
         assertFalse(devices.any { it.name.startsWith("name=") })
     }

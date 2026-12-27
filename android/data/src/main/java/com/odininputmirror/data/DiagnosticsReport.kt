@@ -61,7 +61,20 @@ internal class DiagnosticsReport(
                 section("Daemon output") { daemonLog() }
                 section("App log") { AppLog.read().ifBlank { "(Empty)" } }
             }
-        return maskAddresses(report)
+        return maskAddresses(maskChosenApps(report))
+    }
+
+    // Which apps someone chose says what is installed, which a public report has no use for. The
+    // hook log names the apps it closed and reopened, including ones no longer chosen.
+    private fun maskChosenApps(report: String): String {
+        val chosen =
+            runCatching { settings.getSettings().let { it.hookPackageNames + it.autoCloseAppNames } }
+                .getOrDefault(emptyList())
+        val named = HOOK_APP.replace(report) { "${it.groupValues[1]} $APP_MASK" }
+        return chosen
+            .filter { it.isNotBlank() }
+            .sortedByDescending { it.length }
+            .fold(named) { text, app -> text.replace(app, APP_MASK) }
     }
 
     private fun deviceInfo(): String =
@@ -100,7 +113,9 @@ internal class DiagnosticsReport(
             line("Privileged service: ${shell.status}")
             line("Docked: ${runCatching { dock.isDockActive() }.getOrElse { "error: $it" }}")
             line("Forwarding running: ${runCatching { process.isRunning() }.getOrElse { "error: $it" }}")
-            line("Settings: ${settings.getSettings()}")
+            val current = settings.getSettings()
+            line("Settings: ${current.copy(hookPackageNames = emptyList(), autoCloseAppNames = emptyList())}")
+            line("Auto-Close apps: ${current.hookPackageNames.size} on, ${current.autoCloseAppNames.size} listed")
         }
 
     private fun resolvedControllers(): String {
@@ -184,18 +199,14 @@ internal class DiagnosticsReport(
 
     companion object {
         private val MAC = Regex("(?i)\\b([0-9a-f]{2}:){5}[0-9a-f]{2}\\b")
-        private val UNIQ = Regex("(?i)\\b(Uniq|Phys)=([^\\s]+)")
+        private val PROC_UNIQ = Regex("(?m)^U: Uniq=(.*)$")
+        private val HOOK_APP = Regex("\\b(forceStop|launch) [A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
+        private const val APP_MASK = "(app)"
+        private val UNIQ = Regex("(?i)\\b(Uniq|Phys)=([^\\s#]+)")
 
         // stableId form printed in the resolved-controller and settings sections (`uniq/<serial>`).
-        private val STABLE_UNIQ = Regex("(?i)\\buniq/([^\\s,)\\]}]+)")
+        private val STABLE_UNIQ = Regex("(?i)\\buniq/([^\\s,)\\]}#]+)")
 
-        /**
-         * Replace MAC-shaped strings and USB/BT uniq values with irreversible short hashes so the
-         * same controller still matches across lines without revealing the address or serial.
-         *
-         * A colon MAC is hashed once, whether it appears bare, as `Uniq=`/`Phys=`, or as `uniq/`.
-         * Hashing the already-masked text would make the same address look like two controllers.
-         */
         internal fun heartbeatSummary(
             text: String?,
             ageMs: Long?,
@@ -207,10 +218,28 @@ internal class DiagnosticsReport(
                 "capabilities ${beat.capabilities.sorted().joinToString(" ").ifBlank { "(none)" }}"
         }
 
+        /**
+         * Replace MAC-shaped strings and USB/BT uniq values with irreversible short hashes so the
+         * same controller still matches across lines without revealing the address or serial.
+         *
+         * A colon MAC is hashed once, whether it appears bare, as `Uniq=`/`Phys=`, or as `uniq/`.
+         * Hashing the already-masked text would make the same address look like two controllers.
+         *
+         * A /proc serial containing spaces is replaced wherever it appears before the patterns, which
+         * stop at whitespace, would leave its tail.
+         */
         internal fun maskAddresses(text: String): String {
             fun token(raw: String): String = "#${shortHash(raw.trim().lowercase())}"
+            val spaced =
+                PROC_UNIQ
+                    .findAll(text)
+                    .map { it.groupValues[1].trim() }
+                    .filter { value -> value.any { it.isWhitespace() } }
+                    .distinct()
+                    .toList()
+            val whole = spaced.fold(text) { acc, value -> acc.replace(value, token(value), ignoreCase = true) }
             var out =
-                UNIQ.replace(text) { match ->
+                UNIQ.replace(whole) { match ->
                     "${match.groupValues[1]}=${token(match.groupValues[2])}"
                 }
             out =

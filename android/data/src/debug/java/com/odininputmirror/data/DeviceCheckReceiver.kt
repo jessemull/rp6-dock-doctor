@@ -8,7 +8,8 @@ import android.util.Log
 /**
  * Debug builds only: runs a command through the app's own [PServerShell] for
  * `scripts/device-check.sh`, which cannot reach PServer from `adb shell`. Guarded by
- * android.permission.DUMP, which adb's shell holds and no installed app can.
+ * android.permission.DUMP, which adb's shell holds; an installed app holds it only if someone
+ * grants it over adb (`pm grant`).
  *
  * Extras: `id` (echoed back), `mode` (`exec`, `first` or `read`), `cmd`, and `n` (repeat count).
  * Logs one `RESULT <id> <i> <output>` line per run, under the [TAG] tag.
