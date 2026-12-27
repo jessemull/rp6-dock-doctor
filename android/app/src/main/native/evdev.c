@@ -14,6 +14,7 @@
 // disappears) are retried this many times before giving up — so a momentary hiccup doesn't tear
 // down the whole mirror.
 static const int TARGET_WRITE_RETRIES = 3;
+static const long long FAILED_WRITE_LOG_MS = 1000;
 static const long TARGET_WRITE_BACKOFF_NS = 1000000;  // 1 ms, doubled on each retry
 
 long long now_ms(void) {
@@ -54,7 +55,19 @@ int emit_event(int fd, unsigned short type, unsigned short code, int value) {
     event.type = type;
     event.code = code;
     event.value = value;
-    return write_full(fd, &event, sizeof(event));
+    if (write_full(fd, &event, sizeof(event)) == 0) {
+        return 0;
+    }
+    // Most callers cannot act on this, so it is said here: at most once a second, because a dead
+    // device fails every frame.
+    static long long quiet_until_ms = 0;
+    int failed_with = errno;
+    if (now_ms() >= quiet_until_ms) {
+        fprintf(stderr, "input write failed (type %u code %u): %s\n", type, code, strerror(failed_with));
+        quiet_until_ms = now_ms() + FAILED_WRITE_LOG_MS;
+    }
+    errno = failed_with;
+    return -1;
 }
 
 // Write one forwarded event to the target, tolerating a transient failure. write_full already
