@@ -76,13 +76,14 @@ Through Retroid’s `PServerBinder` the app can:
 - Start and stop the native controller-forwarding daemon (`input_mirror`)
 - Run `input_mirror --keeper` while dock extras are applied, so an uninstall or Clear storage still puts those values back
 - Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
-- Read `/proc/bus/input/devices` (and other staged reads)
+- Read `/proc/bus/input/devices` and `dumpsys input`, to tell which node is which controller
+- Run `getprop ro.build.display.id` and `getenforce` for the diagnostics report
 - Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches (`get` / `delete` capture and restore values on undock). Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)
 - Bounce the Bluetooth adapter as described above
 
 The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.
 
-The daemon runs as root and hides or restores the `/dev/input` nodes it forwards. It also runs a few fixed commands of its own, not from pack JSON: `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `collapse` (virtual-mouse shade), and a Select+Start hold that closes the foreground app: it reads it with `dumpsys activity` / `dumpsys window`, drops it from recents with `cmd activity stack remove` and `am force-stop`s it. Your default home app, this app, SystemUI, and launchers are skipped.
+The daemon runs as root and hides or restores the `/dev/input` nodes it forwards. It writes controller events into the built-in pad’s node, and creates virtual `uinput` devices: Dock Pad 2–4, a mouse, and a touchscreen named "Wireless Controller Touchpad" that serves the mouse. It also runs a few fixed commands of its own, not from pack JSON: `input keyevent 4` (Home as Back), `cmd statusbar expand-notifications` / `collapse` (virtual-mouse shade), and a Select+Start hold that closes the foreground app: it reads it with `dumpsys activity` / `dumpsys window`, looks up the default home app with `cmd package resolve-activity`, drops it from recents with `cmd activity stack remove` and `am force-stop`s it. Your default home app, this app, SystemUI, and launchers are skipped.
 
 Nothing else is sent as free-form shell from pack JSON.
 

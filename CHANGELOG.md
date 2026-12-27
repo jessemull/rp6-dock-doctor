@@ -87,7 +87,7 @@ First release of the RP6 Dock Doctor fork.
 - Reset no longer starts forwarding straight away on a docked handheld. RP6 Dock Doctor stays off after a reset until you turn it on. Finishing setup afterwards turns it back on.
 - The app log no longer fills with a rumble line on every supervisor tick, which pushed useful history out of shared reports.
 - Dock notices, pack problems and the "stuck" warning no longer replace each other in the notification shade.
-- Errors on the controller setup screens and the Automatic Forwarding message are translatable strings instead of hardcoded English.
+- Errors on the controller setup screens are translatable strings instead of hardcoded English.
 - Messages from the main screen (for example a failed switch or save) now appear as a snackbar. They were set but never shown. Settings results use the same snackbar instead of a toast, and each message shows once.
 - Map is only enabled while your controller is forwarding, and says why when it is not.
 - Help has a "Dock Pad 2, 3 or 4 Doesn't Show Up" entry.

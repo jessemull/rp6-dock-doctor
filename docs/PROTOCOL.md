@@ -5,8 +5,9 @@ the app chooses every path and passes it on the command line, so none of these n
 the daemon.
 
 The contract is defined once, in the `:protocol` Gradle module (Kotlin), and pinned by golden files in
-`android/protocol/src/test/resources/golden/` that the Kotlin tests read, and that the native tests read except `heartbeat-v1.txt`, which `GoldenFilesTest` covers
-byte for byte. `PROTOCOL_VERSION` is 4; a daemon that writes no `protocol` line is treated as
+`android/protocol/src/test/resources/golden/`. The Kotlin tests read all of them but
+`hidden-state.txt`, which only the native tests read. The native tests read all of them but
+`heartbeat-v1.txt`, which `GoldenFilesTest` only decodes. `PROTOCOL_VERSION` is 4; a daemon that writes no `protocol` line is treated as
 version 1. The daemon refuses any flag it does not know with exit status 2 (heal mode too), and the app
 only ever builds flags of its own protocol version and launches the binary it bundles.
 

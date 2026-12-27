@@ -70,7 +70,8 @@ one, so do not try to carry them back.
 When the app cannot be opened or PServer does not answer:
 
 - **Reboot.** This ends the daemon and recreates every `/dev/input` node, so hidden controllers come
-  back. Dock extras do not change.
+  back. Dock extras do not change. If Gamepad Takeover or the fan mode is still applied, read the
+  properties item below first: a reboot also ends the keeper it relies on.
 - **Rotation and screen timeout** are ordinary system settings. With `adb`:
 
   ```sh
@@ -80,8 +81,16 @@ When the app cannot be opened or PServer does not answer:
 
   Or change them in Android's Display settings.
 - **`persist.sys.retroid.gamepad_takeover`** and **`persist.vendor.fan.mode`** are system
-  properties that `adb shell` normally cannot write. Open the app and turn it off, which writes
-  them back through PServer.
+  properties that `adb shell` normally cannot write, and they survive a reboot.
+  Try these in order:
+  - If the app opens and PServer answers, Turn Off writes them back.
+  - If not, and the keeper is still running (`adb shell pidof rp6dd_keeper` prints a number), use
+    Android Settings > Apps > RP6 Dock Doctor > Storage > **Clear storage**, or uninstall the app.
+    The keeper does not need PServer to answer again: it writes the saved values back itself. This
+    also erases the app's settings.
+  - If there is no keeper, reboot and try Turn Off again, in case PServer answers after the restart.
+  - Otherwise the app cannot restore them. Change them in the firmware's own settings if your build
+    offers those controls; a factory reset also clears them.
 - **Bluetooth** left off: turn it on from quick settings.
 
 To see what the app thinks is still applied, share a report from Settings (Troubleshooting → Share
