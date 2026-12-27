@@ -134,8 +134,11 @@ class Supervisor(
         val runtime = env.runtime()
         if (!env.isSchemaSupported()) {
             // Settings from a newer version mean nothing reliable to this one: no allowlist, no
-            // extras, no mirror — only putting back what is running, until the user resets.
-            return standDown(Observation(docked, allDevices, env.isMirrorRunning(), runtime), StandDown.SettingsTooNew)
+            // extras, no mirror — only putting back what this app left changed, until the user resets.
+            finishPendingBluetoothEnable()
+            val running = env.isMirrorRunning()
+            if (!running) healOrphanedHideNodes()
+            return standDown(Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
         }
 
         // Always, including when the list is empty, so a removed slot leaves the bounce allowlist.
@@ -143,8 +146,7 @@ class Supervisor(
         runCatching {
             env.withDaemonLock { if (!resetSinceTickStarted()) env.rememberBondedPads(configuredPadIds) }
         }.onFailure { env.warn("remember bonded pads failed", it) }
-        runCatching { env.finishPendingBluetoothEnable() }
-            .onFailure { env.warn("Bluetooth pending enable failed", it) }
+        finishPendingBluetoothEnable()
         // A switch to the Retroid's buttons not yet taken below already stops the bounces.
         if (docked &&
             settings.masterEnabled &&
@@ -165,10 +167,7 @@ class Supervisor(
         // A Reset or Turn Off during this tick stopped the daemon itself.
         if (!resetSinceTickStarted()) launchWatch.observe(now, mirrorRunning)
         // A node a crashed daemon left hidden is healed while nothing runs.
-        if (!mirrorRunning) {
-            runCatching { env.withDaemonLock { env.healOrphanedHideNodes() } }
-                .onFailure { env.warn("heal orphaned hide nodes failed", it) }
-        }
+        if (!mirrorRunning) healOrphanedHideNodes()
         val seen = Observation(docked, allDevices, mirrorRunning, runtime)
         publish(seen, mirrorRunning)
         // A list read before a Reset is not remembered after it.
@@ -433,6 +432,16 @@ class Supervisor(
             setState(SupervisorState.MirrorStartFailed)
             false
         }
+
+    private fun finishPendingBluetoothEnable() {
+        runCatching { env.finishPendingBluetoothEnable() }
+            .onFailure { env.warn("Bluetooth pending enable failed", it) }
+    }
+
+    private fun healOrphanedHideNodes() {
+        runCatching { env.withDaemonLock { env.healOrphanedHideNodes() } }
+            .onFailure { env.warn("heal orphaned hide nodes failed", it) }
+    }
 
     /** The one way a tick ends without forwarding: stop what runs, publish, maybe announce, sleep. */
     private fun standDown(

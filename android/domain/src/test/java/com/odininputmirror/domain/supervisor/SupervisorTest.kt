@@ -184,7 +184,7 @@ class SupervisorTest {
     }
 
     @Test
-    fun `settings from a newer version stop forwarding and touch nothing else`() {
+    fun `settings from a newer version stop forwarding and start nothing`() {
         env.dockWithPad()
         env.running = true
         env.schemaSupported = false
@@ -195,9 +195,18 @@ class SupervisorTest {
         assertEquals(SupervisorState.SettingsTooNew, supervisor.state)
         assertTrue(env.starts.isEmpty())
         assertTrue(env.reconciled.isEmpty())
-        assertEquals(0, env.pendingEnables)
+        assertEquals(1, env.pendingEnables)
         assertTrue(env.remembered.isEmpty())
         assertTrue(env.notices.isEmpty())
+    }
+
+    @Test
+    fun `settings from a newer version still heal what a dead daemon left hidden`() {
+        env.schemaSupported = false
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.heals)
     }
 
     @Test
@@ -777,6 +786,7 @@ class SupervisorTest {
         val decisions = mutableListOf<String>()
         val published = mutableListOf<Published>()
         var reconnects = 0
+        var heals = 0
         val states = mutableListOf<SupervisorState>()
         var extrasDelivered = true
         val added = mutableListOf<List<ExtraPadSlot>>()
@@ -884,7 +894,9 @@ class SupervisorTest {
             runtime = runtime.copy(expectedRunning = false)
         }
 
-        override fun healOrphanedHideNodes() = Unit
+        override fun healOrphanedHideNodes() {
+            heals++
+        }
 
         override fun resetGeneration() = resetGeneration
 
