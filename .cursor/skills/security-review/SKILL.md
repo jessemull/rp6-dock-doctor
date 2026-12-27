@@ -29,7 +29,7 @@ rg -n "chmod|chown|mknod|setxattr|setprop|settings put|pm |am " android scripts 
 - [ ] Only binaries under `filesDir` are executed, after the hash check
 - [ ] No node or file is given wider permissions than it had; restored nodes keep their original mode
 - [ ] Every path the daemon changes is validated (evdev major 13 for `/dev/input`)
-- [ ] Root output is parsed by its first line only
+- [ ] Root output is treated as untrusted: `MirrorShell.readFirstLine` carries only the reply's first line, `read` returns the full multi-line output, and each parser handles what it can get
 
 ## The C daemon
 
