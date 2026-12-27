@@ -122,6 +122,8 @@ class ControllerSetupScreenTest {
 
     private fun tile(icon: SlotIcon) = compose.onNodeWithTag(calloutTileTag(icon))
 
+    private fun look(icon: SlotIcon) = tile(icon).fetchSemanticsNode().config[TileLookKey]
+
     private fun press(key: Key) = compose.onAllNodes(isRoot()).onLast().performKeyInput { pressKey(key) }
 
     @Test
@@ -210,10 +212,13 @@ class ControllerSetupScreenTest {
     }
 
     @Test
-    fun pressesLightOnlyWhileTestingAndHoldingBEndsIt() {
+    fun pressesLightOnlyWhileTestingAndAnExitRequestEndsIt() {
         show(SetupFixtures.test(lit = setOf(SlotIcon.A)))
         compose.onNodeWithText("Hold Select + Start to Exit").assertDoesNotExist()
+        assertEquals(TileLook.IDLE, look(SlotIcon.A))
         compose.onNodeWithText("Test").performClick()
+        assertEquals(TileLook.LIT, look(SlotIcon.A))
+        assertEquals(TileLook.IDLE, look(SlotIcon.B))
         tile(SlotIcon.LEFT_STICK_CLICK).assertTextContains("Left Stick")
         tile(SlotIcon.LEFT_STICK_CLICK).assert(hasText("Press", substring = true).not())
         tile(SlotIcon.RIGHT_STICK_CLICK).assertTextContains("Right Stick")
@@ -349,6 +354,9 @@ class ControllerSetupScreenTest {
         tile(SlotIcon.A).assertTextContains("B Button")
         tile(SlotIcon.LEFT_TRIGGER).assertTextContains("Left Trigger")
         tile(SlotIcon.LEFT_STICK_CLICK).assertTextContains("Left Stick")
+        listOf(SlotIcon.A, SlotIcon.LEFT_TRIGGER, SlotIcon.LEFT_STICK_CLICK).forEach {
+            assertEquals(TileLook.DIM, look(it))
+        }
     }
 
     @Test
@@ -371,7 +379,7 @@ class ControllerSetupScreenTest {
     }
 
     @Test
-    fun mapAllShowsTheStepAndProgressThenLetGo() {
+    fun mapAllShowsTheStepAndProgress() {
         wizard = SetupFixtures.mapping(index = 5)
         show()
         compose.onNodeWithText("Press Right Bumper on the Controller").assertExists()
@@ -382,6 +390,10 @@ class ControllerSetupScreenTest {
         // Not set in this walk: the mark stays, and the tile is dimmed rather than replaced with a dash.
         tile(SlotIcon.VIEW).assertTextContains("SEL")
         tile(SlotIcon.A).assertTextContains("A")
+        assertEquals(TileLook.TARGET, look(SlotIcon.RIGHT_BUMPER))
+        // Set in this walk: no longer dimmed.
+        assertEquals(TileLook.IDLE, look(SlotIcon.A))
+        assertEquals(TileLook.DIM, look(SlotIcon.VIEW))
     }
 
     @Test
@@ -396,6 +408,8 @@ class ControllerSetupScreenTest {
         // The saved mark stays. Green is only for a control this walk has set.
         tile(SlotIcon.A).assertTextContains("A")
         tile(SlotIcon.LEFT_BUMPER).assertTextContains("Left Bumper")
+        assertEquals(TileLook.DIM, look(SlotIcon.LEFT_BUMPER))
+        assertEquals(TileLook.DIM, look(SlotIcon.VIEW))
     }
 
     @Test
