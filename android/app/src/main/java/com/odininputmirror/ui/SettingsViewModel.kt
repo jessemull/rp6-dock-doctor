@@ -22,10 +22,7 @@ import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.pack.AutoCloseApp
-import com.odininputmirror.data.pack.HookEventLog
 import com.odininputmirror.data.pack.autoCloseApps
-import com.odininputmirror.data.pack.buildSlotSummary
-import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.pack.SystemExtraPack
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
@@ -56,10 +53,6 @@ data class DockPadSettingsUiState(
     val hookPackageNames: Set<String> = emptySet(),
     val autoCloseAppNames: List<String> = emptyList(),
     val installedApps: List<AutoCloseApp> = emptyList(),
-    val padMode: PadMode? = null,
-    val slotSummary: List<String> = emptyList(),
-    val hookEventLog: List<String> = emptyList(),
-    val busy: Boolean = false,
 )
 
 data class SettingsUiState(
@@ -118,7 +111,6 @@ class SettingsDependencies(
             val settings = graph.settingsRepository.getSettings()
             val devicePack = graph.packLoader.loadDevicePack()
             val installed = autoCloseApps(appContext.packageManager, appContext.packageName)
-            val snapshot = MirrorStateStore.snapshot.value
             return DockPadSettingsUiState(
                 masterEnabled = settings.masterEnabled,
                 systemExtrasEnabled = settings.systemExtrasEnabled,
@@ -129,15 +121,6 @@ class SettingsDependencies(
                 hookPackageNames = settings.hookPackageNames.toSet(),
                 autoCloseAppNames = settings.autoCloseAppNames,
                 installedApps = installed,
-                padMode = snapshot?.status?.supervisor?.padMode,
-                slotSummary =
-                    buildSlotSummary(
-                        snapshot?.devices.orEmpty(),
-                        settings,
-                        graph.runtimeRepository.getRuntime().startedExtraPads,
-                    ),
-                hookEventLog = HookEventLog.snapshot(),
-                busy = false,
             )
         }
     }
@@ -161,6 +144,12 @@ class SettingsViewModel(
     // read the same list and the slower write drops the other change.
     private val settingsWrite = Mutex()
 
+    // The snapshot collector and a save both re-read; one at a time, so an older read cannot land last.
+    private val dockPadRead = Mutex()
+
+    // Turn Off was asked for while another action was running; it runs when that one ends.
+    private var turnOffQueued = false
+
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
@@ -176,7 +165,12 @@ class SettingsViewModel(
      * dock extras and finishes a Bluetooth bounce, without closing any app. Settings stay.
      */
     fun setMasterEnabled(enabled: Boolean) {
-        if (enabled) persist { settingsRepo.setMasterEnabled(true) } else turnOff()
+        if (enabled) {
+            turnOffQueued = false
+            persist { settingsRepo.setMasterEnabled(true) }
+        } else {
+            turnOff()
+        }
     }
 
     /**
@@ -315,8 +309,19 @@ class SettingsViewModel(
     }
 
     private suspend fun refreshDockPad() {
-        val dock = withContext(ioDispatcher) { deps.loadDockPad() }
-        _state.update { it.copy(dockPad = dock.copy(busy = it.working)) }
+        dockPadRead.withLock {
+            val dock =
+                try {
+                    withContext(ioDispatcher) { deps.loadDockPad() }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    AppLog.w(TAG, "Could not read the settings", error)
+                    return
+                }
+            // A queued Turn Off keeps the switch off although the stored value has not changed yet.
+            _state.update { it.copy(dockPad = if (turnOffQueued) dock.copy(masterEnabled = false) else dock) }
+        }
     }
 
     private fun wakeSupervisor() = deps.wakeSupervisor()
@@ -379,8 +384,9 @@ class SettingsViewModel(
 
     /** The step report lands in [SettingsUiState.undoReport] only when a step failed. */
     private fun turnOff() {
-        if (_state.value.working) return
         _state.update { it.copy(dockPad = it.dockPad.copy(masterEnabled = false)) }
+        turnOffQueued = _state.value.working
+        if (turnOffQueued) return
         run(appContext.getString(R.string.settings_result_could_not_turn_off)) {
             val report = settingsWrite.withLock { deps.turnOff() }
             wakeSupervisor()
@@ -425,7 +431,6 @@ class SettingsViewModel(
         action: suspend () -> String?,
     ) {
         if (_state.value.working) return
-        // Do not flip dockPad.busy — that recomposes every settings-derived pane and flashes the UI.
         _state.update { it.copy(working = true) }
         viewModelScope.launch {
             val outcome = withContext(ioDispatcher) { runCatching { action() } }
@@ -451,6 +456,7 @@ class SettingsViewModel(
                     },
                 )
             }
+            if (turnOffQueued) turnOff()
         }
     }
 
