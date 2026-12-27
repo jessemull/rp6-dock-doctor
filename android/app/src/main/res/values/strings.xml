@@ -462,6 +462,8 @@
     <string name="controllers_map_buttons_title">Map Buttons</string>
     <string name="controllers_map_buttons_description">Re-map any controller\'s buttons.</string>
     <string name="controllers_map_buttons_open">Open button mapping</string>
+    <string name="controllers_move_up">Move up</string>
+    <string name="controllers_move_down">Move down</string>
     <string name="controller_setup_choose_controller">Choose a controller</string>
     <string name="help_start_controllers_2_3_and_4_intro">Up to three more controllers can join for multiplayer. They show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4.</string>
     <string name="mapping_blocker_test_needs_forwarding">Dock with this controller on to light up presses and use Press to Map.</string>

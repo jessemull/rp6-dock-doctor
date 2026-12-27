@@ -196,7 +196,6 @@ fun SetupWizardScreen(
         if (step == controllersStep) {
             ControllersScreen(
                 viewModel = controllersViewModel,
-                embedded = true,
                 showHeader = false,
                 onMapButtons = onMapButtons,
                 promptToMap = true,

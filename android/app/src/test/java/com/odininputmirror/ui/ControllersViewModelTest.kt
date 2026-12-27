@@ -1,0 +1,101 @@
+package com.odininputmirror.ui
+
+import android.app.Application
+import android.bluetooth.BluetoothDevice
+import android.content.Intent
+import android.os.Looper
+import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.data.InputMirrorGraph
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowBluetoothAdapter
+
+@RunWith(RobolectricTestRunner::class)
+class ControllersViewModelTest {
+    private val context: Application = RuntimeEnvironment.getApplication()
+    private val graph = InputMirrorGraph(context, false)
+
+    private fun viewModel() = ControllersViewModel(context, graph, Dispatchers.Unconfined).also { idle() }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private val slots get() = graph.settingsRepository.getSettings().controllerSlotIds
+
+    @Test
+    fun assigningMovingAndClearingASlotIsStored() {
+        val viewModel = viewModel()
+        viewModel.assign(0, AwayPad("uniq/serial-1", "Pad"))
+        idle()
+        assertEquals("uniq/serial-1", slots[0])
+        assertEquals(
+            "Pad",
+            viewModel.state.value.rows[0]
+                .displayName,
+        )
+
+        viewModel.move(0, 1)
+        idle()
+        assertEquals("uniq/serial-1", slots[1])
+
+        viewModel.clear(1)
+        idle()
+        assertEquals("", slots[1])
+    }
+
+    @Test
+    fun unpairingTheOnlyPadClearsItsSlot() {
+        ShadowBluetoothAdapter.reset()
+        val viewModel = viewModel()
+        viewModel.assign(0, AwayPad("uniq/e4:17:d8:a1:b2:c3", "Pad"))
+        idle()
+
+        context.sendBroadcast(bondChange(BluetoothDevice.BOND_BONDED, BluetoothDevice.BOND_NONE))
+        idle()
+
+        assertEquals("", slots[0])
+        assertEquals(
+            "",
+            viewModel.state.value.rows[0]
+                .stableId,
+        )
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun aPairingThatFailsKeepsTheSlot() {
+        val viewModel = viewModel()
+        viewModel.assign(0, AwayPad("uniq/e4:17:d8:a1:b2:c3", "Pad"))
+        idle()
+
+        context.sendBroadcast(bondChange(BluetoothDevice.BOND_BONDING, BluetoothDevice.BOND_NONE))
+        idle()
+
+        assertEquals("uniq/e4:17:d8:a1:b2:c3", slots[0])
+    }
+
+    @Test
+    fun publishedControllersReachTheRows() {
+        val viewModel = viewModel()
+        MirrorStateStore.publish(devices = emptyList(), status = graph.getMirrorStatus(running = false))
+        idle()
+        assertEquals(4, viewModel.state.value.rows.size)
+    }
+
+    private fun bondChange(
+        previous: Int,
+        state: Int,
+    ) = Intent(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        .putExtra(
+            BluetoothDevice.EXTRA_DEVICE,
+            android.bluetooth.BluetoothAdapter
+                .getDefaultAdapter()
+                .getRemoteDevice("E4:17:D8:A1:B2:C3"),
+        ).putExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, previous)
+        .putExtra(BluetoothDevice.EXTRA_BOND_STATE, state)
+}
