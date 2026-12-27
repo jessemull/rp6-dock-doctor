@@ -12,6 +12,9 @@
 
 // What the wizard is asking for. The same physical event means different things depending on this:
 // an axis is a button when a button was asked for, and half of a stick when a stick was.
+//
+// The app's wizard asks only for CAPTURE_PRESS. CAPTURE_BUTTON and CAPTURE_STICK remain because the
+// protocol still defines their commands (docs/PROTOCOL.md) and a daemon answers all of them.
 enum capture_want {
     CAPTURE_OFF = 0,
     CAPTURE_BUTTON,

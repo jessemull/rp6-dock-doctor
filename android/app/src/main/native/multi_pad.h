@@ -39,7 +39,8 @@ struct multi_pad_state {
     unsigned short hide_vendor;
     dev_t target_rdev;
     struct extra_pad_slot slots[MAX_EXTRA_PAD_SLOTS];
-    int configured_count;  // how many slots were set up at startup (may include inactive after leave)
+    // Entries of `slots` in use: filled at startup or later by add-extra, and kept when a pad drops.
+    int configured_count;
     // One table per player number (index slot - EXTRA_SLOT_MIN), kept while a pad is away so it
     // applies again when the pad comes back.
     struct mapping_table mapping[MAX_EXTRA_PAD_SLOTS];

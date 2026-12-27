@@ -7,7 +7,7 @@
  * `generation` is the contract that makes the change observable: the app picks the next number,
  * writes the file, asks for a reload, and waits to see that number come back in the heartbeat. A
  * config we fail to parse is never adopted, so the previous one keeps running and the app sees its
- * generation stall rather than a toggle that silently lied.
+ * generation stall rather than a toggle that silently lied. parse_config says what "fail" covers.
  */
 #ifndef CONFIG_H
 #define CONFIG_H
@@ -56,11 +56,12 @@ struct config {
 };
 
 /**
- * Read and parse the config, leaving `out` untouched unless the whole document is good. Omitted
- * booleans fall back to `current`; an omitted or empty `bindings` array clears the table, and the same goes
- * for each player's `bindings_N`. `generation`
- * is mandatory: it is what makes a half-written or foreign file fail
- * loudly here rather than be adopted as a set of defaults. Returns 0 on success.
+ * Read and parse the config. `out` is untouched when the file is missing, empty, too large or has no
+ * usable `generation`; nothing else is validated. The app writes `generation` first, so a document
+ * cut short after it is adopted: omitted booleans fall back to `current`, an omitted or empty
+ * `bindings` array clears the table (the same for each player's `bindings_N`), and a list damaged
+ * part-way keeps the rows before the damage. Only the app's write to a temporary file and rename
+ * keeps a half-written config from being read. Returns 0 on success.
  */
 int parse_config(const char *path, const struct config *current, struct config *out);
 

@@ -144,8 +144,8 @@ void query_axis_ranges(int fd, struct axis_range *out) {
             out[code].maximum = info.maximum;
             // Where the axis sits untouched, asked for rather than assumed: a stick rests mid-travel
             // and a trigger at its minimum, and a binding that pushes an axis one way has to know
-            // which end it is pushing from. Clamped because a stick held at this instant would
-            // otherwise be recorded as its own resting place.
+            // which end it is pushing from. The clamp only keeps it within the declared travel: a
+            // stick or trigger partly held at this instant is still recorded as its rest.
             int resting = info.value;
             if (resting < info.minimum) resting = info.minimum;
             if (resting > info.maximum) resting = info.maximum;

@@ -587,7 +587,8 @@ static int keep_unhealed(const char *path, const char *suffix, const char *why) 
 //
 // A file with a line that cannot be read back, or more lines than fit, is renamed to
 // `<path>.corrupt-<time>` rather than rewritten or removed: the lines this heal could not act on may
-// be the only record of a hidden node, and the app shows the kept copy in diagnostics.
+// be the only record of a hidden node. The kept copy stays beside the state file for a person to read;
+// the diagnostics report does not include it.
 // A file whose header names another version is kept the same way, as `<path>.future-<time>`, and not
 // acted on at all.
 int restore_from_state_file(const char *path, struct hidden_node *left, int max) {
@@ -603,6 +604,9 @@ int restore_from_state_file_in(const char *path, const char *staging_dir, struct
     sweep_state_temp_files(path);
     FILE *f = fopen(path, "r");
     if (f == NULL) {
+        if (errno != ENOENT) {
+            fprintf(stderr, "heal: cannot open %s: %s\n", path, strerror(errno));
+        }
         return 0;
     }
     struct hidden_node nodes[MAX_HIDDEN_STATE_NODES];
@@ -662,8 +666,8 @@ int restore_from_state_file_in(const char *path, const char *staging_dir, struct
     // everything (or found the devices gone) has nothing left to record.
     if (count_active_hidden(nodes, count) > 0) {
         write_hidden_state(path, nodes, count);
-    } else if (unread == 0) {
-        unlink(path);
+    } else if (unread == 0 && unlink(path) != 0) {
+        fprintf(stderr, "heal: cannot remove %s: %s\n", path, strerror(errno));
     }
     return kept;
 }
