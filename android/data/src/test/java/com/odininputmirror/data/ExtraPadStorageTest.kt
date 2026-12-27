@@ -14,6 +14,7 @@ class ExtraPadStorageTest {
                     source = "/dev/input/event10",
                     hideNodes = listOf("/dev/input/event11"),
                     sourceStableId = "uniq/aa:bb:cc:dd:ee:ff",
+                    sourceGuid = "000000000000301b0000000000002dc8",
                 ),
                 ExtraPadSlot(slot = 3, source = "/dev/input/event12", sourceStableId = "uniq/serial"),
             )

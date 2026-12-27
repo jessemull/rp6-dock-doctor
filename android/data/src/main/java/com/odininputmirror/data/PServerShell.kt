@@ -110,9 +110,15 @@ internal class PServerShell(
             }?.forEach { leftover ->
                 leftover.delete()
             }
-        filesDir
-            .listFiles { file -> file.name.startsWith(COMMAND_SCRIPT_PREFIX) && file.name.endsWith(".sh") }
-            ?.forEach { leftover -> leftover.delete() }
+        // Under the lock: send() writes a script and runs it while holding it.
+        locked {
+            runCatching {
+                filesDir
+                    .listFiles { file -> file.name.startsWith(COMMAND_SCRIPT_PREFIX) && file.name.endsWith(".sh") }
+                    ?.forEach { leftover -> leftover.delete() }
+                null
+            }
+        }
     }
 
     override fun launchDaemon(

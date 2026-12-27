@@ -3,10 +3,12 @@ package com.odininputmirror.data
 import com.odininputmirror.data.fixtures.RecordingShell
 import com.odininputmirror.domain.fixtures.FakeMirrorRuntimeRepository
 import com.odininputmirror.domain.model.Binding
+import com.odininputmirror.domain.model.CaptureKind
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
@@ -27,6 +29,8 @@ class RootMirrorProcessRepositoryTest {
     val temp = TemporaryFolder()
 
     private val now = 1_000_000L
+    private var mono = now
+    private val sent = mutableListOf<String>()
     private lateinit var files: InputMirrorFiles
     private lateinit var runtime: FakeMirrorRuntimeRepository
     private lateinit var shell: RecordingShell
@@ -45,8 +49,12 @@ class RootMirrorProcessRepositoryTest {
                 files = files,
                 shell = shell,
                 nowMillis = { now },
-                monoNow = { now },
+                monoNow = { mono },
                 procRoot = procRoot,
+                sendCommand = { _, line ->
+                    sent += line
+                    true
+                },
             )
     }
 
@@ -238,8 +246,10 @@ class RootMirrorProcessRepositoryTest {
         // Kill-then-CLEAR/BUSY guard (no same-argv KEEP): relaunch is always required after CLEAR.
         assertTrue(shell.executed.any { it.contains("pidof input_mirror") && it.contains("kill") })
         val guard = shell.reads.single()
-        assertTrue(guard.contains("echo BUSY") || guard.contains("BUSY"))
-        assertTrue(guard.contains("echo CLEAR") || guard.contains("CLEAR"))
+        assertTrue(guard.contains("echo BUSY"))
+        assertTrue(guard.contains("echo CLEAR"))
+        // Killed first: the probe asks whether that worked.
+        assertTrue(shell.commands.indexOfFirst { it.contains("kill") } < shell.commands.indexOf(guard))
 
         val command = shell.launchedDaemons.single()
         assertTrue(command.contains("'/dev/input/event9' '/dev/input/event2'"))
@@ -314,7 +324,7 @@ class RootMirrorProcessRepositoryTest {
         )
 
         val guard = shell.reads.single()
-        assertTrue("clear/busy guard missing: $guard", guard.contains("echo CLEAR") || guard.contains("echo BUSY"))
+        assertTrue("clear/busy guard missing: $guard", guard.contains("echo CLEAR") && guard.contains("echo BUSY"))
         assertTrue(shell.executed.any { it.contains("pidof input_mirror") && it.contains("kill") })
         val clear =
             shell.executed.single {
@@ -622,6 +632,100 @@ class RootMirrorProcessRepositoryTest {
     }
 
     // -- helpers -------------------------------------------------------------------
+
+    @Test
+    fun healIsTriedAgainOnceTheBackoffHasPassed() {
+        files.hiddenStateFile.writeText("/dev/input/event10 13 74\n")
+        repository.healOrphanedHideNodes()
+
+        mono += 3_600_000L
+        repository.healOrphanedHideNodes()
+
+        assertEquals(2, shell.executed.size)
+    }
+
+    @Test
+    fun anUndeliveredHealLeavesTheNodesAndReportsIt() {
+        files.hiddenStateFile.writeText("/dev/input/event10 13 74\n")
+        shell.deliver = false
+
+        assertFalse(repository.healNow())
+        assertTrue(files.hiddenStateFile.readText().contains("event10"))
+    }
+
+    @Test
+    fun theDaemonIsGoneOnlyWhenTheProbeSaysSo() {
+        assertTrue(repository.isDaemonGone())
+        shell.readResult = { "BUSY" }
+        assertFalse(repository.isDaemonGone())
+        shell.readResult = { "" }
+        assertFalse(repository.isDaemonGone())
+    }
+
+    @Test
+    fun startPassesTheIdentityOfEveryPadForTheDaemonToCheck() {
+        repository.start(
+            MirrorStartRequest(
+                source = "/dev/input/event9",
+                target = "/dev/input/event2",
+                homeAsBack = false,
+                comboHoldKillApp = false,
+                // Product then vendor, as Android writes a controller guid.
+                sourceGuid = "000000000000301b0000000000002dc8",
+                sourceStableId = "uniq/aa:bb:cc:dd:ee:ff",
+                extraPads =
+                    listOf(
+                        ExtraPadSlot(
+                            slot = 2,
+                            source = "/dev/input/event12",
+                            sourceGuid = "00000000000020090000000000000057",
+                            sourceStableId = "uniq/serial2",
+                        ),
+                    ),
+            ),
+        )
+
+        val command = shell.launchedDaemons.single()
+        assertTrue(command, command.contains("'--source-vendor' '2dc8'"))
+        assertTrue(command, command.contains("'--source-product' '301b'"))
+        assertTrue(command, command.contains("'--source-uniq' 'aa:bb:cc:dd:ee:ff'"))
+        assertTrue(command, command.contains("'--extra-vendor'"))
+        assertTrue(command, command.contains("'--extra-uniq'"))
+        assertTrue(command, command.contains("'serial2'") || command.contains(":serial2'"))
+    }
+
+    @Test
+    fun capturesAreReadWholeLinesAtATimeFromTheOffset() {
+        files.captureFile.writeText("button 304\nbutt")
+
+        val first = repository.readCaptures(0)
+        assertEquals(listOf(CaptureResult.Button(304)), first.results)
+        assertEquals("button 304\n".length.toLong(), first.offset)
+
+        files.captureFile.appendText("on 305\n")
+        val second = repository.readCaptures(first.offset)
+        assertEquals(listOf(CaptureResult.Button(305)), second.results)
+
+        // Cleared under the reader: start over rather than seek past the end.
+        files.captureFile.writeText("button 306\n")
+        assertEquals(listOf(CaptureResult.Button(306)), repository.readCaptures(second.offset).results)
+    }
+
+    @Test
+    fun captureAndMonitorCommandsNameTheirPlayer() {
+        repository.beginCapture(CaptureKind.PRESS, 1)
+        repository.beginCapture(CaptureKind.BUTTON, 2)
+        repository.endCapture(2)
+        repository.endCapture(1)
+        repository.beginMonitor(3)
+        repository.endMonitor(1)
+        repository.addExtraPads(listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event12")))
+
+        assertEquals(7, sent.size)
+        assertTrue(sent[1], sent[1].contains("2") && sent[1].contains("button"))
+        assertTrue(sent[2], sent[2].contains("off"))
+        assertTrue(sent[6], sent[6].contains("/dev/input/event12"))
+    }
 
     private fun writeHeartbeat(ageMs: Long) {
         files.heartbeatFile.writeText("$now\n")

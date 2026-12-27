@@ -4,7 +4,6 @@ import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.profile.ControllerIdentity
 import com.odininputmirror.domain.profile.SdlSource
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,13 +83,9 @@ class GameControllerDbLookupTest {
 
     @Test
     fun bundledFileIsLinuxOnly() {
-        val asset =
-            listOf(
-                File("src/main/assets/gamecontrollerdb.txt"),
-                File("/root/work/de/android/data/src/main/assets/gamecontrollerdb.txt"),
-            ).firstOrNull { it.exists() }
-        assertNotNull("bundled database not found", asset)
-        val entries = asset!!.readLines().filter { it.isNotBlank() && !it.startsWith("#") }
+        val asset = File("src/main/assets/gamecontrollerdb.txt")
+        assertTrue("bundled database not found", asset.exists())
+        val entries = asset.readLines().filter { it.isNotBlank() && !it.startsWith("#") }
         assertTrue(entries.isNotEmpty())
         assertTrue(entries.all { "platform:Linux" in it })
     }

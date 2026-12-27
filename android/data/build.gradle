@@ -20,6 +20,7 @@ dependencies {
     implementation project(":protocol")
     testFixturesImplementation project(":domain")
     testImplementation libs.junit
+    testImplementation libs.robolectric
     testImplementation testFixtures(project(":domain"))
     // Real org.json for JVM unit tests (android.jar stubs return null under returnDefaultValues).
     testImplementation libs.org.json
