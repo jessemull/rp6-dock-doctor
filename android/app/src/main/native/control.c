@@ -93,6 +93,12 @@ static int take_control_lines(struct control_event *out, int max, int count) {
             break;
         }
         *line_end = '\0';
+        // Its payload would be cut to fit, and a shortened path can name another node.
+        if (line_end - cursor >= CONTROL_LINE_MAX) {
+            fprintf(stderr, "control: discarding an over-long line\n");
+            cursor = line_end + 1;
+            continue;
+        }
         enum control_command cmd = parse_control_line(cursor, out[count].payload, sizeof(out[count].payload));
         if (cmd != CONTROL_NONE) {
             out[count].command = cmd;

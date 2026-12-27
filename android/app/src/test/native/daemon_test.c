@@ -2551,6 +2551,26 @@ static void a_node_replaced_while_recording_is_not_unlinked(void) {
     destroy_test_uinput(&dev);
 }
 
+static void control_refuses_a_line_its_payload_cannot_hold(void) {
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    struct control_event cmds[8];
+    char line[CONTROL_LINE_MAX + 16];
+    memset(line, ' ', sizeof(line));
+    memcpy(line, "add-extra 2", 11);
+    // One byte too long, with the path at the end: cut to fit, it would name another node.
+    const char *path = "/dev/input/event12";
+    memcpy(line + CONTROL_LINE_MAX - strlen(path), path, strlen(path));
+    line[CONTROL_LINE_MAX] = '\n';
+    CHECK(write(fds[1], line, CONTROL_LINE_MAX + 1) == CONTROL_LINE_MAX + 1);
+    CHECK(write(fds[1], "reload\n", 7) == 7);
+    CHECK(drain_control(fds[0], cmds, 8) == 1);
+    CHECK(cmds[0].command == CONTROL_RELOAD);
+    close(fds[0]);
+    close(fds[1]);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2655,6 +2675,7 @@ int main(void) {
         {"another pads twin does not keep a pad hidden", another_pads_twin_does_not_keep_a_pad_hidden},
         {"a pad the firmware republished stays hidden", a_pad_the_firmware_republished_stays_hidden},
         {"a node replaced while recording is not unlinked", a_node_replaced_while_recording_is_not_unlinked},
+        {"control refuses a line its payload cannot hold", control_refuses_a_line_its_payload_cannot_hold},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

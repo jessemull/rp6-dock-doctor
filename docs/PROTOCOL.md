@@ -131,8 +131,8 @@ file may be at most 16 KB; a larger one is ignored.
 | `add-extra SLOT SOURCE [id VVVV PPPP] [uniq VALUE] [HIDE_NODE ...]` | Start Dock Pad `SLOT` (2–4) from `SOURCE` without a restart, hiding the given nodes. `id` (vendor and product, four hex digits each) and `uniq` are the identity `SOURCE` must still have; fields are separated by spaces, so a value cannot contain one. Ignored when the slot is busy, the identity differs, a path is not `/dev/input/eventN`, or a path is the Player 1 source or the built-in pad. Works in both modes. |
 | `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). The app does not send it today. |
 
-A command line stays under 512 bytes. One so long that it fills the daemon's 2 KB read buffer is
-discarded up to its newline, and the commands after it still run.
+A command line stays under 512 bytes. The daemon discards a longer one up to its newline, and the
+commands after it still run.
 
 A capture or monitor session with no command for 30 s ends on its own, so a crashed wizard or test
 view cannot leave the pad mute or keep growing the capture file.
