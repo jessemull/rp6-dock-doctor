@@ -5,13 +5,13 @@
 #
 # Pin the upstream commit below and update third-party/gamecontrollerdb/NOTICE.md in the same change.
 set -eu
-UpstreamCommit='7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de'
+UpstreamCommit='92580540a27913da37a34cfcc006f973d471c081'
 source="https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/$UpstreamCommit/gamecontrollerdb.txt"
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 target="$root/android/data/src/main/assets/gamecontrollerdb.txt"
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 curl -fsSL "$source" -o "$tmp"
-awk '/^#/ || /platform:Linux/' "$tmp" > "$target"
+grep 'platform:Linux' "$tmp" | tr -d '\r' > "$target"
 echo "Pinned upstream $UpstreamCommit"
 echo "Kept $(grep -c 'platform:Linux' "$target" || true) Linux entries"
