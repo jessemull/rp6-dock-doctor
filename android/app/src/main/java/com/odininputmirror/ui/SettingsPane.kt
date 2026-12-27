@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.ui.profile.AnchorFocus
+import com.odininputmirror.ui.profile.FocusAnchor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -87,6 +90,15 @@ internal fun SettingsPane(
 
     val canPickBuiltIn = !mirror.busy
     val notifAllowed = notifications == AppNotificationState.Allowed
+
+    var showLicenses by rememberSaveable { mutableStateOf(false) }
+    var returnToLicenses by rememberSaveable { mutableStateOf(false) }
+    if (showLicenses) {
+        LicensesPage(onBack = { showLicenses = false })
+        return
+    }
+    val licensesAnchor = remember { FocusAnchor() }
+    AnchorFocus(licensesAnchor, key = returnToLicenses, enabled = returnToLicenses)
 
     PaneColumn {
         SectionHeader(
@@ -214,6 +226,22 @@ internal fun SettingsPane(
                     enabled = !state.working,
                     loading = state.working && helpAction == "reset",
                 )
+            }
+        }
+
+        SectionHeader(
+            stringResource(R.string.settings_about),
+            stringResource(R.string.settings_about_description),
+            spaced = true,
+        )
+        SettingsGroup {
+            HelpTopicRow(
+                label = stringResource(R.string.settings_licenses),
+                anchor = if (returnToLicenses) licensesAnchor else null,
+                onFocused = if (returnToLicenses) ({ returnToLicenses = false }) else null,
+            ) {
+                returnToLicenses = true
+                showLicenses = true
             }
         }
     }
