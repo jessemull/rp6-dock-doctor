@@ -3,9 +3,8 @@
 #
 # Checks:
 #   1. The binary matches its recorded .sha256.
-#   2. When input_mirror.sources.sha256 exists, native *.c/*.h match that content-only digest
+#   2. Native *.c/*.h match the content-only digest in input_mirror.sources.sha256
 #      (sorted SHA-256 hex lines of each file, then SHA-256 of that list — no paths).
-#   3. Otherwise, fall back to mtime: no source newer than the binary.
 
 $ErrorActionPreference = "Stop"
 
@@ -45,19 +44,13 @@ if (-not (Test-Path $Binary)) {
     }
 }
 
-if (Test-Path $SourcesHashFile) {
+if (-not (Test-Path $SourcesHashFile)) {
+    $problems += "no recorded sources hash beside the binary. Run scripts/build-input-mirror.ps1."
+} else {
     $recordedSources = (Get-Content $SourcesHashFile -Raw).Trim().ToLower()
     $actualSources = Get-NativeSourcesContentHash
     if ($recordedSources -ne $actualSources) {
         $problems += "native sources do not match the recorded sources hash (rebuild required).`n    recorded $recordedSources`n    actual   $actualSources"
-    }
-} elseif (Test-Path $Binary) {
-    $builtAt = (Get-Item $Binary).LastWriteTimeUtc
-    $stale = Get-ChildItem -Path $NativeDir -File |
-        Where-Object { $_.Extension -in ".c", ".h" -and $_.LastWriteTimeUtc -gt $builtAt }
-    if ($stale) {
-        $names = ($stale | ForEach-Object { $_.Name }) -join ", "
-        $problems += "these sources are newer than the committed binary: $names"
     }
 }
 
