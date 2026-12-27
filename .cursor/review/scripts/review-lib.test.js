@@ -705,6 +705,15 @@ describe('checkLedger', () => {
       expect(check(ledger)).toEqual([]);
     });
 
+    it('rejects two backticked words with prose between them', () => {
+      const ledger = freshLedger();
+      ledger.criteria[0].evidence = 'Looked at `foo` and `bar`, fine.';
+
+      expect(check(ledger)).toEqual([
+        'criterion ALP-01: pass needs evidence citing a path:line or a backticked command',
+      ]);
+    });
+
     it('keeps finding links consistent', () => {
       const ledger = freshLedger();
       ledger.criteria[0].status = 'finding';
