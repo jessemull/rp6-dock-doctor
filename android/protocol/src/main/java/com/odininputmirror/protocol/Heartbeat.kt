@@ -4,35 +4,6 @@ package com.odininputmirror.protocol
 const val HEARTBEAT_FORMAT = 1
 
 /**
- * Control-fifo commands a daemon advertises beyond `reload`. Protocol 4 names capture, monitor,
- * raw-monitor, pads-only, add-extra, slot-capture and slot-mapping. The handshake keeps a daemon
- * only when it speaks this protocol.
- */
-object Capability {
-    const val CAPTURE = "capture"
-    const val MONITOR = "monitor"
-    const val RUMBLE = "rumble"
-
-    /**
-     * Monitor mode also writes each event as read from the controller, before mapping, as
-     * `in TYPE CODE VALUE`: the setup screen navigates from those.
-     */
-    const val RAW_MONITOR = "raw-monitor"
-
-    /** The daemon can run Players 2–4 with no Player 1 (`--no-primary`). */
-    const val PADS_ONLY = "pads-only"
-
-    /** The daemon takes [ControlCommand.AddExtra], so a joining pad needs no restart. */
-    const val ADD_EXTRA = "add-extra"
-
-    /** The daemon takes [ControlCommand.SlotCapture] and [ControlCommand.SlotMonitor] for Players 2–4. */
-    const val SLOT_CAPTURE = "slot-capture"
-
-    /** The daemon applies [DaemonConfig.extraBindings] to Dock Pads 2–4. */
-    const val SLOT_MAPPING = "slot-mapping"
-}
-
-/**
  * What the daemon says in its heartbeat file. Liveness is the file's mtime, not its content; line 1
  * is a `CLOCK_MONOTONIC` timestamp, and every later line is `key value`.
  */
@@ -42,6 +13,7 @@ data class Heartbeat(
     /** Null for a daemon from before the handshake, which never wrote one. */
     val protocol: Int? = null,
     val format: Int? = null,
+    /** The control-fifo commands beyond `reload` the daemon names; only shown in diagnostics. */
     val capabilities: Set<String> = emptySet(),
 ) {
     /** Whether this app may talk to the daemon at all. A missing protocol line is a mismatch. */
