@@ -447,6 +447,12 @@ internal fun parseCaptureLine(line: String): CaptureResult? {
             if (values.any { it == null }) null else CaptureResult.Raw(values[0]!!, values[1]!!, values[2]!!)
         }
 
+        parts.size == 3 && parts[0] == "rest" -> {
+            val code = parts[1].toIntOrNull()
+            val value = parts[2].toIntOrNull()
+            if (code != null && value != null) CaptureResult.Rest(code, value) else null
+        }
+
         else -> null
     }
 }

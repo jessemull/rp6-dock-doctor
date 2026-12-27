@@ -83,6 +83,12 @@ void monitor_note(const struct capture *c, const struct input_event *event);
  */
 void monitor_source(const struct capture *c, const struct input_event *event);
 
+/**
+ * Append each present axis's resting value as `rest <code> <value>`. An axis is only echoed when it
+ * changes, so without this the app takes a stick's first movement for its rest. No-op when off.
+ */
+void monitor_rest(const struct capture *c, const struct axis_range *axes, const int *neutral);
+
 /** True once monitor mode has gone 30 s without a command: its owner is presumably gone. */
 int monitor_expired(const struct capture *c, long long now_ms);
 

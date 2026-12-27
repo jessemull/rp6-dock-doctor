@@ -264,7 +264,13 @@ private fun litAfter(
 ): Set<SlotIcon> {
     val forwarded = results.filterIsInstance<CaptureResult.Forwarded>()
     forwarded.forEach { tracker.feed(it.type, it.code, it.value) }
-    results.filterIsInstance<CaptureResult.Raw>().forEach { raw -> held.feed(raw, link, meaning) }
+    results.forEach { result ->
+        when (result) {
+            is CaptureResult.Rest -> held.restsAt(result.code, result.value)
+            is CaptureResult.Raw -> held.feed(result, link, meaning)
+            else -> Unit
+        }
+    }
     exit.feed(forwarded, now)
     if (held.sawRaw) return held.lit(slots, link)
     return tracker.lit().map { it.onScreen(link) }.toSet()
@@ -285,6 +291,14 @@ private class RawHold(
     private val axes = mutableMapOf<Int, RoleTarget>()
     private val rest = mutableMapOf<Int, Int>()
     private val widest = mutableMapOf<Int, Int>()
+
+    /** Where the daemon read the axis at rest, which wins over anything inferred from its events. */
+    fun restsAt(
+        code: Int,
+        value: Int,
+    ) {
+        rest[code] = value
+    }
 
     fun feed(
         raw: CaptureResult.Raw,
@@ -315,7 +329,7 @@ private class RawHold(
         meaning: ControllerMeaning?,
     ) {
         val oneWay = raw.code in HAT_CODES || isTrigger(raw.code, meaning)
-        // A stick's rest is not reported while docked, so the first value seen stands in for it.
+        // The daemon reports a stick's rest; without that the first value seen stands in for it.
         val base = rest.getOrPut(raw.code) { if (restsAtZero || oneWay) 0 else raw.value }
         val delta = raw.value - base
         val reach = maxOf(widest[raw.code] ?: 0, kotlin.math.abs(raw.value), kotlin.math.abs(base))

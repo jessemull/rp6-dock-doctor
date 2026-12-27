@@ -506,6 +506,27 @@ static void monitor_echoes_forwarded_events(void) {
     unlink(monitor_path);
 }
 
+static void monitor_reports_where_each_axis_rests(void) {
+    struct mirror_state s;
+    monitored_state(&s);
+    struct axis_range axes[ABS_CNT] = {0};
+    int neutral[ABS_CNT] = {0};
+    axes[ABS_X].present = 1;
+    neutral[ABS_X] = 127;
+    char log[256];
+
+    monitor_rest(&s.capture, axes, neutral);
+    read_monitor(log, sizeof(log));
+    CHECK(log[0] == '\0');
+
+    monitor_begin(&s.capture, now_ms());
+    monitor_rest(&s.capture, axes, neutral);
+    read_monitor(log, sizeof(log));
+    CHECK(strcmp(log, "rest 0 127\n") == 0);
+
+    unlink(monitor_path);
+}
+
 static void monitor_writes_source_events_before_mapping(void) {
     struct mirror_state s;
     monitored_state(&s);
@@ -2417,6 +2438,7 @@ int main(void) {
         {"a kernel-layout pad is bridged to a HID target", a_kernel_layout_pad_is_bridged_to_a_hid_target},
         {"a stick sampled at its limit rests in the middle", a_stick_sampled_at_its_limit_rests_in_the_middle},
         {"monitor echoes forwarded events", monitor_echoes_forwarded_events},
+        {"monitor reports where each axis rests", monitor_reports_where_each_axis_rests},
         {"monitor writes source events before mapping", monitor_writes_source_events_before_mapping},
         {"press capture reports down and up", press_capture_reports_down_and_up},
         {"monitor expires and yields to capture", monitor_expires_and_yields_to_capture},

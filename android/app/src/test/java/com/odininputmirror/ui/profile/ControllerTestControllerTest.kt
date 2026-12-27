@@ -185,6 +185,22 @@ class ControllerTestControllerTest {
         }
 
     @Test
+    fun aDockedStickRestsWhereTheDaemonSaysEvenWhenTheFirstValueIsAFullPush() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(CaptureResult.Rest(0x00, 128), CaptureResult.Raw(EV_ABS, 0x00, 255))
+            awaitUntil("the first push did not light") {
+                controller.state.value.lit == setOf(SlotIcon.LEFT_STICK_RIGHT)
+            }
+            process.push(CaptureResult.Raw(EV_ABS, 0x00, 128))
+            awaitUntil("letting go lit the other way") {
+                controller.state.value.lit
+                    .isEmpty()
+            }
+        }
+
+    @Test
     fun openDoesNotStartMonitorUntilResume() =
         runControllerTest {
             val process = FakeProcess()

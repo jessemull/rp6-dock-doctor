@@ -53,6 +53,12 @@ sealed interface CaptureResult {
         val value: Int,
     ) : CaptureResult
 
+    /** Monitor mode: where an axis of the controller rests, sent when the monitor is asked for. */
+    data class Rest(
+        val code: Int,
+        val value: Int,
+    ) : CaptureResult
+
     /** Monitor mode: one event as read from the controller, before mapping. */
     data class Raw(
         val type: Int,

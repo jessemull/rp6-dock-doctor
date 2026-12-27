@@ -94,6 +94,20 @@ void monitor_source(const struct capture *c, const struct input_event *event) {
     monitor_emit(c, "in", event);
 }
 
+void monitor_rest(const struct capture *c, const struct axis_range *axes, const int *neutral) {
+    if (!c->monitoring) {
+        return;
+    }
+    for (int code = 0; code < ABS_CNT; code++) {
+        if (!axes[code].present) {
+            continue;
+        }
+        char line[64];
+        snprintf(line, sizeof(line), "rest %d %d\n", code, neutral[code]);
+        capture_emit(c, line);
+    }
+}
+
 // Same reasoning as capture: the log grows with every event, so an app that died with the test view
 // open must not leave the daemon appending to it for the rest of the session.
 int monitor_expired(const struct capture *c, long long now_ms) {

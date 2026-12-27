@@ -177,6 +177,7 @@ class MappingWizard(
             toSource(step, result)
                 ?: return if (result is CaptureResult.Forwarded ||
                     result is CaptureResult.Raw ||
+                    result is CaptureResult.Rest ||
                     result is CaptureResult.Press ||
                     result is CaptureResult.Stick
                 ) {
@@ -318,7 +319,12 @@ class MappingWizard(
                             }
                         }
                 }
-            is CaptureResult.Stick, is CaptureResult.Forwarded, is CaptureResult.Raw, is CaptureResult.Press -> null
+            is CaptureResult.Stick,
+            is CaptureResult.Forwarded,
+            is CaptureResult.Raw,
+            is CaptureResult.Rest,
+            is CaptureResult.Press,
+            -> null
         }
     }
 
