@@ -107,6 +107,8 @@ internal fun ControllerSlotCard(
     val upFocus = remember { FocusRequester() }
     val downFocus = remember { FocusRequester() }
     var menuOpen by remember { mutableStateOf(false) }
+    // The popup leaves with nothing to pick, without a dismiss, and must not come back by itself.
+    CloseWithNothingToPick(canOpenSelect) { menuOpen = false }
     var refocusSelect by remember { mutableStateOf(false) }
     // After the popup has left composition; asking while it is still attached loses focus to the rail.
     LaunchedEffect(refocusSelect) {
@@ -487,4 +489,12 @@ private fun FilledBlockArrow(
             }
         drawPath(path, color = color)
     }
+}
+
+@Composable
+private fun CloseWithNothingToPick(
+    canOpenSelect: Boolean,
+    close: () -> Unit,
+) {
+    LaunchedEffect(canOpenSelect) { if (!canOpenSelect) close() }
 }

@@ -66,6 +66,8 @@ data class SettingsUiState(
     val dockPad: DockPadSettingsUiState = DockPadSettingsUiState(),
     // The steps of a Turn Off that did not finish, shown until dismissed.
     val undoReport: UndoSystemChanges.Report? = null,
+    // Why the last Reset failed, shown in its dialog.
+    val resetError: String? = null,
 )
 
 /** What [SettingsViewModel] needs from the graph, as plain functions so a test can supply each one. */
@@ -176,7 +178,7 @@ class SettingsViewModel(
     }
 
     /**
-     * Setup's finish step: store that setup is done and turn RP6 Dock Doctor on, in one write. Setup
+     * Setup's finish step: store that setup is done and turn RP6 Dock Doctor on. Setup
      * is how a user comes back from Reset (which leaves it off), so finishing it must leave it on.
      */
     fun finishSetup(onSaved: () -> Unit) {
@@ -413,10 +415,12 @@ class SettingsViewModel(
      * Notification permission stays with Android.
      */
     fun resetProduct(onReset: () -> Unit) =
-        run(appContext.getString(R.string.settings_result_could_not_reset_rp6_dock)) {
+        run(appContext.getString(R.string.settings_result_could_not_reset_rp6_dock), isReset = true) {
             val result = settingsWrite.withLock { deps.resetProduct() }
             if (result is PrivilegedResult.Failed) throw UserFacingException(result.error.userMessage(appContext))
             wakeSupervisor()
+            // The supervisor's snapshot carries no debounce, extras or app lists to prompt a re-read.
+            refreshDockPad()
             withContext(deps.mainDispatcher) { onReset() }
             appContext.getString(R.string.settings_result_rp6_dock_doctor_was_reset)
         }
@@ -431,10 +435,11 @@ class SettingsViewModel(
 
     private fun run(
         failure: String,
+        isReset: Boolean = false,
         action: suspend () -> String?,
     ) {
         if (_state.value.working) return
-        _state.update { it.copy(working = true) }
+        _state.update { it.copy(working = true, resetError = null) }
         viewModelScope.launch {
             val outcome = withContext(ioDispatcher) { runCatching { action() } }
             val cancelled = outcome.exceptionOrNull()
@@ -446,15 +451,17 @@ class SettingsViewModel(
                     },
                     onFailure = { error ->
                         AppLog.w(TAG, failure, error)
+                        val message =
+                            if (error is UserFacingException) {
+                                "$failure: ${error.message}"
+                            } else {
+                                appContext.getString(R.string.settings_result_try_again_the_app_log, failure)
+                            }
                         it.copy(
                             working = false,
-                            result =
-                                if (error is UserFacingException) {
-                                    "$failure: ${error.message}"
-                                } else {
-                                    appContext.getString(R.string.settings_result_try_again_the_app_log, failure)
-                                },
+                            result = message,
                             resultIsError = true,
+                            resetError = message.takeIf { isReset },
                         )
                     },
                 )

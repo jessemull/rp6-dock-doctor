@@ -5,12 +5,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationAccessTest {
+    private fun opensSettings(
+        granted: Boolean = false,
+        askedBefore: Boolean = true,
+        explainedBefore: Boolean = false,
+        explainsAfter: Boolean = false,
+    ) = deniedWithoutAsking(granted, askedBefore, explainedBefore, explainsAfter)
+
     @Test
     fun onlyARefusalWithNoDialogOpensSettings() {
-        assertTrue(deniedWithoutAsking(granted = false, explainedBefore = false, explainsAfter = false))
+        assertTrue(opensSettings())
         // The first and the second refusal both came from a dialog the user just answered.
-        assertFalse(deniedWithoutAsking(granted = false, explainedBefore = false, explainsAfter = true))
-        assertFalse(deniedWithoutAsking(granted = false, explainedBefore = true, explainsAfter = false))
-        assertFalse(deniedWithoutAsking(granted = true, explainedBefore = false, explainsAfter = false))
+        assertFalse(opensSettings(explainsAfter = true))
+        assertFalse(opensSettings(explainedBefore = true))
+        assertFalse(opensSettings(granted = true))
+    }
+
+    @Test
+    fun dismissingTheVeryFirstDialogStaysInTheApp() {
+        assertFalse(opensSettings(askedBefore = false))
     }
 }

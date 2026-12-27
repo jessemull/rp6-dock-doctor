@@ -143,7 +143,13 @@ internal fun SettingsPane(
                 val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
                 SettingRow(
                     title = title,
-                    description = description,
+                    // Extras apply only with their master switch on, which is on another tab.
+                    description =
+                        if (dockPad.systemExtrasEnabled) {
+                            description
+                        } else {
+                            stringResource(R.string.settings_advanced_needs_extras, description)
+                        },
                     checked = extra.id in dockPad.enabledSystemExtraIds,
                     enabled = dockPad.masterEnabled && !mirror.busy,
                     onCheckedChange = { settingsViewModel.toggleSystemExtra(extra.id, it) },
@@ -270,10 +276,18 @@ internal fun SettingsPane(
     }
 
     if (confirmReset) {
+        val resetting = state.working && helpAction == "reset"
+        // An earlier dialog's failure is not this one's.
+        var tried by remember { mutableStateOf(false) }
         SettingsDialog(
             title = stringResource(R.string.settings_reset_confirm_title),
+            // The snackbar is behind the dialog, so progress and failure are said in it.
             body =
-                stringResource(R.string.settings_this_restores_stock_then_restores),
+                when {
+                    resetting -> stringResource(R.string.settings_resetting)
+                    tried && state.resetError != null -> state.resetError.orEmpty()
+                    else -> stringResource(R.string.settings_this_restores_stock_then_restores)
+                },
             onDismiss = { if (!state.working) confirmReset = false },
         ) {
             SettingsButton(
@@ -286,6 +300,7 @@ internal fun SettingsPane(
                 ButtonKind.Danger,
                 onClick = {
                     helpAction = "reset"
+                    tried = true
                     settingsViewModel.resetProduct { confirmReset = false }
                 },
             )

@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.edit
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.data.AppLog
 
@@ -39,7 +40,8 @@ internal fun readAppNotificationState(context: Context): AppNotificationState {
 
 /**
  * Ask for the notification permission, or open the app's notification settings when there is nothing
- * to ask. That includes Android denying without a dialog, which it does after two refusals.
+ * to ask. That includes Android denying without a dialog, which it does after two refusals. A first
+ * request that ends the same way was a dialog the user dismissed.
  */
 @Composable
 internal fun rememberNotificationRequest(
@@ -50,6 +52,8 @@ internal fun rememberNotificationRequest(
     val context = LocalContext.current
     val activity = LocalActivity.current
     var explainedBefore by remember { mutableStateOf(false) }
+    var askedBefore by remember { mutableStateOf(false) }
+    val asked = { context.getSharedPreferences(ASKED_PREFS, Context.MODE_PRIVATE) }
     val explains = {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
@@ -57,7 +61,7 @@ internal fun rememberNotificationRequest(
     val openSettings = { if (!openAppNotificationSettings(context, logTag)) onFailed() }
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (deniedWithoutAsking(granted, explainedBefore, explains())) openSettings()
+            if (deniedWithoutAsking(granted, askedBefore, explainedBefore, explains())) openSettings()
             onAnswered()
         }
     return {
@@ -65,6 +69,8 @@ internal fun rememberNotificationRequest(
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             explainedBefore = explains()
+            askedBefore = asked().getBoolean(KEY_ASKED, false)
+            asked().edit { putBoolean(KEY_ASKED, true) }
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             openSettings()
@@ -72,12 +78,16 @@ internal fun rememberNotificationRequest(
     }
 }
 
+private const val ASKED_PREFS = "notification_request"
+private const val KEY_ASKED = "asked"
+
 // Android shows no dialog once it stops asking: refused, with no rationale either before or after.
 internal fun deniedWithoutAsking(
     granted: Boolean,
+    askedBefore: Boolean,
     explainedBefore: Boolean,
     explainsAfter: Boolean,
-): Boolean = !granted && !explainedBefore && !explainsAfter
+): Boolean = !granted && askedBefore && !explainedBefore && !explainsAfter
 
 /** Returns whether a settings page opened. */
 internal fun openAppNotificationSettings(
