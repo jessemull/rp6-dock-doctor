@@ -157,6 +157,12 @@ describe('file measurements', () => {
     ],
     ['android/app/src/main/AndroidManifest.xml', 'source'],
     ['android/app/src/main/assets/packs/devices/rp6.json', 'source'],
+    [
+      'android/data/src/debug/java/com/odininputmirror/data/DeviceCheckReceiver.kt',
+      'source',
+    ],
+    ['android/domain/src/testFixtures/kotlin/Fakes.kt', 'test'],
+    ['android/build-logic/convention/src/main/kotlin/ProjectConventions.kt', 'source'],
     ['android/app/build.gradle', 'config'],
     ['android/gradle/libs.versions.toml', 'config'],
     ['.gitignore', 'config'],
@@ -174,6 +180,12 @@ describe('touchesHardware', () => {
     ['android/gradle/libs.versions.toml', true],
     ['android/app/src/test/native/daemon_test.c', false],
     ['android/domain/src/test/java/X.kt', false],
+    ['android/domain/src/testFixtures/kotlin/Fakes.kt', false],
+    ['android/detekt.yml', false],
+    ['android/lint.xml', false],
+    ['android/app/lint-baseline.xml', false],
+    ['android/data/src/debug/AndroidManifest.xml', true],
+    ['android/build-logic/convention/src/main/kotlin/ProjectConventions.kt', true],
     ['docs/TECHNICAL.md', false],
     ['.github/workflows/ci.yml', false],
     ['scripts/hooks/pre-commit', false],
@@ -568,6 +580,33 @@ describe('checkLedger', () => {
       'ledger: gates must be an array',
       'ledger: findings must be an array',
     ]);
+  });
+
+  it('rejects a pr ledger without a base', () => {
+    const ledger = freshLedger();
+    ledger.base = '';
+    expect(check(ledger)).toContain('ledger: a pr ledger needs a base');
+  });
+
+  it('rejects a file edited without changing its line count', () => {
+    const ledger = freshLedger();
+    ledger.files[0].sha256 = 'before';
+    expect(check(ledger)[0]).toContain('changed since the inventory');
+  });
+
+  it('checks a finding location against the file under cwd', () => {
+    const repo = createTempRepo();
+    try {
+      repo.write('src/a.ts', lines(3));
+      const ledger = freshLedger();
+      addFinding(ledger, { location: 'src/a.ts:9' });
+      ledger.verdict = 'approve-with-should';
+      expect(check(ledger, { cwd: repo.dir })).toEqual([
+        'finding F-1: location is outside src/a.ts (1-3)',
+      ]);
+    } finally {
+      repo.remove();
+    }
   });
 
   it('rejects a ledger for an older HEAD', () => {

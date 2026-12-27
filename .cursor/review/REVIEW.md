@@ -29,7 +29,7 @@ A review is complete only when all of these are true. `node .cursor/review/scrip
 2. Every criterion in `.cursor/review/criteria/*.md` that applies to the review kind has a row with status `pass`, `finding`, `not-applicable`, or `not-inspected`.
 3. Every `pass` cites evidence: a `path:line`, a command, or a search that was actually run. "Looks fine" is not evidence.
 4. Every `not-applicable` and `not-inspected` gives a specific reason.
-5. Every required gate (hooks, commits, build, test, lint, native-test, daemon-sync, secrets, dependencies, device) was run and its exit code recorded, or is recorded as `not-run`. The `device` gate alone may be `not-applicable`, and only when no file that ships in the APK is in scope.
+5. Every required gate (`REQUIRED_GATES` in `scripts/review-lib.js`, listed in `LEDGER.md`) was run and its exit code recorded, or is recorded as `not-run`. The `device` gate alone may be `not-applicable`, and only when no file that ships in the APK is in scope.
 6. Every finding was re-checked by a fresh-context verifier (see the skills), has a severity, a confidence, a `path:line`, the criteria it violates, and evidence.
 7. The verdict follows the verdict rules below.
 
