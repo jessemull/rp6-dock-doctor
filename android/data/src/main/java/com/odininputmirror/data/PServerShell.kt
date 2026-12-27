@@ -94,7 +94,9 @@ internal class PServerShell(
                     out.delete()
                 }
             }
-        }.getOrDefault("").orEmpty()
+        }.onFailure { AppLog.w(TAG, "PServer read failed", it) }
+            .getOrDefault("")
+            .orEmpty()
     }
 
     /**
