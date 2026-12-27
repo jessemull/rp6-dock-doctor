@@ -225,7 +225,8 @@ internal fun ConfirmWindow(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.6f)),
+            .background(Color.Black.copy(alpha = 0.6f))
+            .blocksTouches(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -276,7 +277,8 @@ internal fun ResetConfirmWindow(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.6f)),
+            .background(Color.Black.copy(alpha = 0.6f))
+            .blocksTouches(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
