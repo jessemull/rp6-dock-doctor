@@ -9,13 +9,17 @@ if ($Sources.Count -eq 0) {
     throw "No .c sources found in $NativeDir"
 }
 $AssetDir = Join-Path $Root "android/app/src/main/assets/input_mirror"
-$Output = Join-Path $AssetDir "input_mirror"
+# OUTPUT_PATH redirects the binary and its hashes, as in build-input-mirror.sh.
+$Output = if ($env:OUTPUT_PATH) { $env:OUTPUT_PATH } else { Join-Path $AssetDir "input_mirror" }
 
 # Recorded NDK that produced the committed arm64 binary (see docs/TECHNICAL.md).
 $ExpectedNdkRevision = "28.2.13676358"
 
 if (-not $env:ANDROID_NDK_HOME) {
-    $NdkRoot = "$env:LOCALAPPDATA\Android\Sdk\ndk"
+    $Sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME }
+        elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT }
+        else { "$env:LOCALAPPDATA\Android\Sdk" }
+    $NdkRoot = Join-Path $Sdk "ndk"
     $Preferred = Join-Path $NdkRoot $ExpectedNdkRevision
     if (Test-Path $Preferred) {
         $env:ANDROID_NDK_HOME = $Preferred

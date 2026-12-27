@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Compile input_mirror for CodeQL C/C++ extraction (Linux host, same flags as the arm64 ship build minus the target triple).
+# Compile input_mirror for CodeQL C/C++ extraction on a Linux host. CodeQL only needs to see every
+# translation unit, so this builds for the host with -O1 -g and the ship build's hardening flags; it
+# does not repeat that build's -O3 -Wall -Wextra -Werror (scripts/build-input-mirror.sh).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
