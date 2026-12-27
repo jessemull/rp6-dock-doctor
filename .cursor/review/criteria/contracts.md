@@ -17,9 +17,9 @@ Contracts a reviewer must trace on both sides. The Kotlin side of the app ↔ da
 - Protocol version and capabilities: `Protocol.kt` and `Heartbeat.kt`, `INPUT_MIRROR_PROTOCOL_VERSION` in `input_mirror.c`.
 - Daemon command line, including keeper, heal and pads-only modes: `DaemonArgs.kt`, parsed in `args.c`, documented in the PROTOCOL options table. `:data` fills it in (`RootMirrorProcessRepository`, `InputMirrorFiles`, `ExtrasKeeper`).
 - Config JSON (`input_mirror.config.json`): `DaemonConfig.kt`, written by the app (temp file then rename), parsed in `config.c`.
-- Control fifo commands: every subclass of `ControlCommand` (reload, the capture steps, monitor on and off, rumble, add-extra, slot-capture, slot-monitor), parsed in `control.c`.
-- Heartbeat lines (`CLOCK_MONOTONIC` ms, `generation N`, protocol and capability lines), capture-file lines, and the pid file.
-- Hidden-state file: `HiddenState.kt` and `hide_nodes.c`.
+- Control fifo commands: every subclass of `ControlCommand` (reload, the capture steps, monitor on and off, add-extra, slot-capture, slot-monitor), parsed in `control.c`.
+- Heartbeat lines (`CLOCK_MONOTONIC` ms, `generation N`, protocol and capability lines), capture-file lines (presses, `rest`, `in`, `out`), and the pid file.
+- Hidden-state file: written and read by `hide_nodes.c`.
 - Restore plan: `RestorePlan.kt`, written by `SystemExtrasRestoreStore`, replayed as root by `restore_plan.c` (`setprop` and `settings` commands).
 - Pack JSON: `assets/packs/**` versus `PackLoader`, `docs/PACKS.md` and `docs/schemas/`.
 - Virtual pad identity: name `Dock Pad N` and vendor `0x2323`, in `multi_pad.c`, `SlotAssigner.isOwnVirtualDockPad`, and the TECHNICAL RP6 notes.

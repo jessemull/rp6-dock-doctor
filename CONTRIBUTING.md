@@ -23,12 +23,23 @@ You only need the **NDK** (`28.2.13676358` for daemons that match the committed 
 # Debug APK
 ./android/gradlew -p android :app:assembleDebug
 
-# Same gates as CI (from the repo root)
+# The main checks, from the repo root. CI runs more: see below.
 ./scripts/check-input-mirror-sync.sh
 ./android/gradlew -p android test --no-daemon
 ./android/gradlew -p android lint --no-daemon
 docker run --rm --privileged -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
 ```
+
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) also checks commit messages, the script tests, pack schemas, Spotless, Detekt, the Kover coverage floor, clang-tidy, fuzzing, the Linux NDK rebuild of the daemon, a secrets scan and a release build. To run most of them locally:
+
+```bash
+./android/gradlew -p android spotlessCheck detekt koverVerify assembleRelease
+node --test .cursor/review/scripts/*.test.js
+for t in scripts/tests/*.test.sh; do bash "$t"; done
+./scripts/validate-packs.sh
+```
+
+Install the git hooks once with `scripts/install-hooks.sh` (or `.ps1`). `pre-commit` checks Kotlin style and that a native change ships its rebuilt daemon; `commit-msg` refuses a message that is not a Conventional Commit or that carries AI attribution (it needs `node`). The script tests are bash.
 
 The pre-commit hook's `spotlessCheck` fails inside a linked git worktree (JGit cannot find the repository). From a worktree, run `cd android && ./gradlew spotlessCheck` in the main checkout before opening the pull request.
 

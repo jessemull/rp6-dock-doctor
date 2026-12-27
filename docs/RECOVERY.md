@@ -14,7 +14,8 @@ While it runs, RP6 Dock Doctor changes four things outside its own data:
 | Dock extras | System settings and `persist.*` properties from the device pack | Undock, Turn Off, Reset |
 | Bluetooth bounce | The adapter, briefly off | The bounce itself, or the next start after an interrupted one |
 
-Dock extras survive a reboot. Everything else does not.
+Dock extras survive a reboot, and so does Bluetooth left off by an interrupted bounce, which the app
+turns back on the next time it runs. Everything else does not.
 
 ## Turn Off
 

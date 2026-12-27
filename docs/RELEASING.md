@@ -1,10 +1,19 @@
 # Releasing
 
-Pushing a `v*` tag runs [.github/workflows/release.yml](../.github/workflows/release.yml). It
-re-runs the daemon sync check, the native daemon tests, the secrets scan, unit tests, and Android
-Lint (pack schemas, fuzzing, clang-tidy, and Spotless run only in CI), assumes an AWS role through
-GitHub OIDC, reads the release keystore from AWS Secrets Manager, builds and signs the release APK,
-checks the signer certificate, attests build provenance, and publishes a GitHub release.
+Pushing a `v*` tag runs [.github/workflows/release.yml](../.github/workflows/release.yml) in three
+jobs:
+
+1. **build** checks the tag against `appVersion` and the CHANGELOG, refuses a commit that is not on
+   `main`, verifies the daemon sync, rebuilds the daemon and compares it with the committed binary,
+   runs the native daemon tests, the secrets scan, unit tests and Android Lint, and assembles an
+   unsigned release APK. It has no signing material.
+2. **sign** (the `release` environment) assumes an AWS role through GitHub OIDC, reads the release
+   keystore from AWS Secrets Manager, signs the APK without running any build code, checks the signer
+   certificate and attests build provenance.
+3. **publish** creates the GitHub release.
+
+Pack schemas, script tests, commit messages, Spotless, Detekt, Kover, fuzzing, clang-tidy, CodeQL and
+screenshots do not run on a tag, only on pull requests or `main`, so tag a commit whose CI passed.
 
 Published signing certificate SHA-256:
 
@@ -101,9 +110,14 @@ gh api --method PUT repos/<owner>/<repo>/environments/release --input - <<'EOF'
   "wait_timer": 0,
   "prevent_self_review": false,
   "can_admins_bypass": false,
-  "reviewers": [{ "type": "User", "id": <maintainer-user-id> }]
+  "reviewers": [{ "type": "User", "id": <maintainer-user-id> }],
+  "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true }
 }
 EOF
+
+# Deploy only from v* tags.
+gh api --method POST repos/<owner>/<repo>/environments/release/deployment-branch-policies \
+  -f name='v*' -f type=tag
 ```
 
 `<maintainer-user-id>` is the numeric id from `gh api users/<login> --jq .id`.

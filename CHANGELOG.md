@@ -13,7 +13,7 @@ First release of the RP6 Dock Doctor fork.
 ### Added
 
 - Auto-Close can close any app you installed. Add App lists installed apps; system apps, the home screen and RP6 Dock Doctor itself are never listed, so they are never closed.
-- Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock Status line says so; when it turns on, it joins as Player 1.
+- Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock tab says so; when it turns on, it joins as Player 1.
 - A controller turned on for Players 2–4 while you play joins without interrupting the others.
 - Auto-Close opens again only the chosen app that was on screen when it was closed, on a real dock or undock.
 - A Map button on each controller in the Controllers tab, for all four players. The mapping screen shows what the game sees for each press, and a wrong control can be changed there.
@@ -32,6 +32,7 @@ First release of the RP6 Dock Doctor fork.
 - Settings carry a schema version. Settings from a newer version of the app are never overwritten: forwarding and extras stay off, and the app offers Reset.
 - JSON Schemas for packs in `docs/schemas/`, checked in CI.
 - Version headers on the hidden-state and extras baselines files.
+- Settings → Licenses shows the notices and licence texts of what the app is built from.
 - A README section, "How this differs from upstream", compared with Docking Enhancer v0.1.4.
 - [docs/SHIZUKU.md](docs/SHIZUKU.md): research notes, with no code, on what a Shizuku or adb-shell backend could do without PServer.
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) lists checked firmware builds, and [docs/RELEASING.md](docs/RELEASING.md) lists firmware canaries to watch before a release.
@@ -62,11 +63,15 @@ First release of the RP6 Dock Doctor fork.
 - UI code: one file per pane, colours from Material theme tokens, gamepad plumbing through a `CompositionLocal` instead of the activity, view-model factories built with `viewModelFactory` and injected dispatchers, and `@Preview`s plus Roborazzi screenshot tests of the main panes.
 - On-screen and notification text moved to string resources. Settings toggles announce as switches with their state, rail tabs as tabs, and the controller menu arrow has a label.
 - Shared test fakes moved to `testFixtures` in `:domain` and `:data`.
-- The Dock tab's Display, Forwarding and Controllers pills are one Dock Status line in plain words, such as "Ready. Plug in your TV." or "Playing with 8BitDo Pro 2".
+- The Dock tab opens with the overall status in plain words, such as "Ready to Dock" or "Playing With Your Controller", above one row each for Display, Forwarding and Controller.
 - Settings is grouped as Notifications, Advanced and Troubleshooting. Advanced holds the TV connect and disconnect delays (they apply to every dock) and Retroid Gamepad Takeover. Troubleshooting holds the Built-In Controller select, logs and Reset. Clear Logs asks before deleting the log.
 - Packs can name a `requiresPresentProp` for an extra. On firmware where that property is unset, the extra is hidden and never applied. Run Fan Faster requires `persist.vendor.fan.mode`, which `RP6_V1.0.0.406_20260616` does not have.
 - Packs can mark an extra `"advanced": true` to list it under Settings → Advanced instead of the Extras tab.
 - Screenshot tests capture whole panes instead of cropping them.
+- Profiles from the old button-mapping editor are no longer converted. No published release had that editor.
+- The shared diagnostics report no longer lists the apps you chose in Auto-Close, and masks serial numbers that contain spaces.
+- Reset to default on a controller's screen resets only that controller, not every one of the same model.
+- The themed (monochrome) launcher icon is redrawn as a simple glyph.
 
 ### Fixed
 
@@ -80,7 +85,6 @@ First release of the RP6 Dock Doctor fork.
 - The old favourite and priority-list settings are no longer written alongside the slots, so they cannot drift from them.
 - With two copies of the app installed, one no longer deletes the other's privileged read files or ends its daemon-start wait early, and the Select+Start hold skips both.
 - Reset no longer starts forwarding straight away on a docked handheld. RP6 Dock Doctor stays off after a reset until you turn it on. Finishing setup afterwards turns it back on.
-- ARMSX2 now appears on the Auto-Close tab. Its pack named AetherSX2's package; it now matches the Play Store (`come.nanodata.armsx2`) and GitHub (`com.armsx2`) builds, and AetherSX2 / NetherSX2 has its own entry.
 - The app log no longer fills with a rumble line on every supervisor tick, which pushed useful history out of shared reports.
 - Dock notices, pack problems and the "stuck" warning no longer replace each other in the notification shade.
 - Errors on the controller setup screens and the Automatic Forwarding message are translatable strings instead of hardcoded English.
@@ -88,3 +92,16 @@ First release of the RP6 Dock Doctor fork.
 - Map is only enabled while your controller is forwarding, and says why when it is not.
 - Help has a "Dock Pad 2, 3 or 4 Doesn't Show Up" entry.
 - Virtual Mouse copy says to hold Select + R3 for half a second, which the daemon requires, and mentions right-stick scrolling.
+- Holding Select + Start never closes your default home app, so a front end such as ES-DE set as home is left running.
+- A Dock Pad comes back after its controller reconnects.
+- Remapping one direction no longer stops the other half of the same D-pad axis, or moves a right stick onto the triggers. Face buttons chosen for a stick direction keep their names, and Press to Map refuses the D-pad for a stick.
+- A button or stick held while mapping starts or a mapping changes is released instead of sticking.
+- Testing a controller no longer mistakes a quick first push of a stick for its rest position.
+- The connect and disconnect delays now apply to what the app does, not only to when it checks.
+- Dock extras are restored reliably, and a change that could not be delivered is reported instead of shown as done.
+- A Bluetooth bounce counts as finished only when the adapter was turned back on.
+- Controller setup, testing and mapping close and reopen cleanly, and touches no longer pass through to the screen behind them.
+- The Controllers tab keeps up with what happens to your pads: forgetting a controller in Android clears its slot, and an old "Pressed" badge no longer replays.
+- The Quick Settings tile stays current, and a held direction stops repeating when a dialog opens.
+- Android's notification settings open when it denies permission without asking, messages also show during setup, and Turn Off asked for during another action runs when that one ends.
+- Number fields keep what you typed, and help and number rows work correctly with a controller and a screen reader.
