@@ -36,7 +36,7 @@ data class NavPress(
  * rather than leaving the screen with no way to move.
  */
 class RawNavGate(
-    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val nowMs: () -> Long = ::monotonicMs,
 ) {
     @Volatile
     var live: Boolean = false
@@ -81,7 +81,7 @@ class RawNavigator(
     private val gate: RawNavGate,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val nowMs: () -> Long = ::monotonicMs,
 ) {
     private val _presses = MutableSharedFlow<NavPress>(extraBufferCapacity = 64)
     val presses: SharedFlow<NavPress> = _presses

@@ -12,8 +12,6 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.profile.FaceLink
-import com.odininputmirror.domain.profile.Remaps
-import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import kotlinx.coroutines.CoroutineScope
@@ -145,7 +143,45 @@ class ControllerTestControllerTest {
                 controller.state.value.slots
                     .isEmpty(),
             )
+            // Even asked to light presses, there is nothing to read them against.
+            controller.resume()
             assertTrue(process.calls.none { it == "beginMonitor" })
+        }
+
+    @Test
+    fun closingWhileTheSlotsAreReadLeavesTheTestClosed() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = controller(process)
+            controller.open("Pad")
+            controller.close()
+            awaitUntil("close never dropped the monitor") { "endMonitor" in process.calls }
+            Thread.sleep(SETTLE_MS)
+            assertTrue(!controller.state.value.open)
+        }
+
+    @Test
+    fun anAndroidAxisRestsAtZeroEvenWhenTheFirstValueIsAFullPush() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = controller(process)
+            controller.open("Pad", axesRestAtZero = true)
+            awaitUntil("slots never loaded") {
+                controller.state.value.slots
+                    .isNotEmpty()
+            }
+            controller.resume()
+            awaitUntil("the monitor never started") { "beginMonitor" in process.calls }
+            process.push(CaptureResult.Raw(EV_ABS, 0x00, 32_767))
+            awaitUntil("the first push did not light") {
+                controller.state.value.lit == setOf(SlotIcon.LEFT_STICK_RIGHT)
+            }
+            // Back near rest, jitter lights nothing.
+            process.push(CaptureResult.Raw(EV_ABS, 0x00, 300))
+            awaitUntil("the stick never went dark") {
+                controller.state.value.lit
+                    .isEmpty()
+            }
         }
 
     @Test
@@ -261,10 +297,7 @@ class ControllerTestControllerTest {
         runControllerTest {
             val process = FakeProcess()
             val controller = openTest(process)
-            controller.follow(
-                FaceLink.NONE,
-                Remaps().with(GamepadRole.LEFTSHOULDER, RoleTarget(GamepadRole.A)),
-            )
+            controller.follow(FaceLink.NONE)
             process.push(CaptureResult.Raw(EV_KEY, 0x136, 1))
             awaitUntil("the remapped bumper did not light the bumper") {
                 controller.state.value.lit == setOf(SlotIcon.LEFT_BUMPER)
@@ -281,12 +314,7 @@ class ControllerTestControllerTest {
         runControllerTest {
             val process = FakeProcess()
             val controller = openTest(process)
-            controller.follow(
-                FaceLink.NONE,
-                Remaps()
-                    .with(GamepadRole.X, RoleTarget(GamepadRole.Y))
-                    .with(GamepadRole.Y, RoleTarget(GamepadRole.X)),
-            )
+            controller.follow(FaceLink.NONE)
             process.push(CaptureResult.Raw(EV_KEY, 0x133, 1))
             awaitUntil("X swapped with Y did not light X") {
                 controller.state.value.lit == setOf(SlotIcon.X)
@@ -305,14 +333,7 @@ class ControllerTestControllerTest {
         runControllerTest {
             val process = FakeProcess()
             val controller = openTest(process)
-            controller.follow(
-                n30,
-                n30.profileRemaps(
-                    Remaps()
-                        .with(GamepadRole.A, RoleTarget(GamepadRole.X))
-                        .with(GamepadRole.Y, RoleTarget(GamepadRole.X)),
-                ),
-            )
+            controller.follow(n30)
             for (press in listOf(0x130 to SlotIcon.A, 0x131 to SlotIcon.B, 0x133 to SlotIcon.X, 0x134 to SlotIcon.Y)) {
                 process.push(CaptureResult.Raw(EV_KEY, press.first, 1))
                 awaitUntil("$press did not light the button that was pressed") {
@@ -331,13 +352,7 @@ class ControllerTestControllerTest {
         runControllerTest {
             val process = FakeProcess()
             val controller = openTest(process)
-            controller.follow(
-                FaceLink.NONE,
-                Remaps()
-                    .with(GamepadRole.X, RoleTarget(GamepadRole.Y))
-                    .with(GamepadRole.Y, RoleTarget(GamepadRole.X))
-                    .with(GamepadRole.LEFTSHOULDER, RoleTarget(GamepadRole.A)),
-            )
+            controller.follow(FaceLink.NONE)
             process.push(
                 CaptureResult.Raw(EV_KEY, 0x133, 1),
                 CaptureResult.Raw(EV_KEY, 0x136, 1),
@@ -467,6 +482,7 @@ class ControllerTestControllerTest {
     }
 
     private companion object {
+        const val SETTLE_MS = 100L
         const val EV_KEY = 1
         const val EV_ABS = 3
         val n30 =

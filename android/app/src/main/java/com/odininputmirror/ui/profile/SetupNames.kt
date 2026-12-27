@@ -130,12 +130,35 @@ internal fun pressedName(result: CaptureResult): String {
 
 private fun pressedTarget(result: CaptureResult): RoleTarget? =
     when (result) {
-        is CaptureResult.Button -> buttonTarget(result.code)
-        is CaptureResult.AxisButton -> axisTarget(result.code, result.sign)
-        is CaptureResult.Press ->
-            if (result.axis) axisTarget(result.code, result.sign) else buttonTarget(result.code)
+        is CaptureResult.Button -> standardTarget(result.code, null)
+        is CaptureResult.AxisButton -> standardTarget(result.code, result.sign)
+        is CaptureResult.Press -> standardTarget(result.code, result.sign.takeIf { result.axis })
         else -> null
     }
+
+/**
+ * What an evdev control is on a usual gamepad: a button when [sign] is null, else the half of an axis.
+ * Z and RZ are absent, because kernel and HID pads disagree about what they are.
+ */
+internal fun standardTarget(
+    code: Int,
+    sign: Int?,
+): RoleTarget? {
+    if (sign == null) return buttonTarget(code)
+    val role =
+        when (code) {
+            0x00 -> GamepadRole.LEFTX
+            0x01 -> GamepadRole.LEFTY
+            0x03 -> GamepadRole.RIGHTX
+            0x04 -> GamepadRole.RIGHTY
+            0x09 -> GamepadRole.RIGHTTRIGGER
+            0x0a -> GamepadRole.LEFTTRIGGER
+            0x10 -> if (sign < 0) GamepadRole.DPLEFT else GamepadRole.DPRIGHT
+            0x11 -> if (sign < 0) GamepadRole.DPUP else GamepadRole.DPDOWN
+            else -> return null
+        }
+    return RoleTarget(role, if (role.isStick) sign else 0)
+}
 
 private fun buttonTarget(code: Int): RoleTarget? =
     when (code) {
@@ -157,26 +180,6 @@ private fun buttonTarget(code: Int): RoleTarget? =
         0x223 -> RoleTarget(GamepadRole.DPRIGHT)
         else -> null
     }
-
-private fun axisTarget(
-    code: Int,
-    sign: Int,
-): RoleTarget? {
-    val role =
-        when (code) {
-            0x00 -> GamepadRole.LEFTX
-            0x01 -> GamepadRole.LEFTY
-            0x03 -> GamepadRole.RIGHTX
-            0x04 -> GamepadRole.RIGHTY
-            0x09 -> GamepadRole.RIGHTTRIGGER
-            0x0a -> GamepadRole.LEFTTRIGGER
-            0x10 -> if (sign < 0) GamepadRole.DPLEFT else GamepadRole.DPRIGHT
-            0x11 -> if (sign < 0) GamepadRole.DPUP else GamepadRole.DPDOWN
-            else -> return null
-        }
-    val direction = if (role.isStick) sign else 0
-    return RoleTarget(role, direction)
-}
 
 /** A choice's name: a stick direction says which way; anything else is the control's name. */
 @Composable

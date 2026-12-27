@@ -46,25 +46,23 @@ class AndroidPadInput(
 ) {
     private val last = mutableMapOf<Int, Int>()
 
-    // Keys that went down while consumed: their release is consumed too, even once navigating, so
-    // letting go of the hold that switched to navigating never clicks anything.
-    private val heldWhileConsumed = mutableSetOf<Int>()
+    // Keys that went down while consumed, by device and key: their release is consumed too, even once
+    // navigating, so letting go of the hold that switched to navigating never clicks anything.
+    private val heldWhileConsumed = mutableSetOf<Pair<Int, Int>>()
 
     @Volatile
     var navigating: Boolean = false
 
     /** True when [event] came from the pad being set up and is the screen's to ignore. */
-    fun offerKey(event: KeyEvent): Boolean {
-        val device = event.device ?: return false
+    fun offerKey(
+        event: KeyEvent,
+        device: InputDevice? = event.device,
+    ): Boolean {
+        if (device == null) return false
         if (!claims(device)) return false
-        if (navigating) return event.action == KeyEvent.ACTION_UP && heldWhileConsumed.remove(event.keyCode)
-        if (event.action ==
-            KeyEvent.ACTION_DOWN
-        ) {
-            heldWhileConsumed += event.keyCode
-        } else {
-            heldWhileConsumed -= event.keyCode
-        }
+        val held = event.deviceId to event.keyCode
+        if (navigating) return event.action == KeyEvent.ACTION_UP && heldWhileConsumed.remove(held)
+        if (event.action == KeyEvent.ACTION_DOWN) heldWhileConsumed += held else heldWhileConsumed -= held
         // Synthesized D-pad keys from a hat carry no scan code; the hat itself is read as an axis.
         if (reads.matches(device) && event.scanCode != 0) {
             val value =

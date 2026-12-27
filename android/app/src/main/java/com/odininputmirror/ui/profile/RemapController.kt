@@ -16,6 +16,7 @@ import com.odininputmirror.domain.repository.ProfileRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +53,10 @@ class RemapController(
     val state: StateFlow<RemapUiState> = _state.asStateFlow()
     private var key: MappingKey? = null
     private var openedWith = Remaps()
+    private var loader: Job? = null
+
+    // The latest write. Each waits for the one before, so an older change never lands last.
+    private var saving: Job? = null
 
     fun open(
         controllerName: String,
@@ -60,32 +65,34 @@ class RemapController(
     ) {
         if (_state.value.open) return
         this.key = key
-        scope.launch {
-            val (traits, remaps) =
-                withContext(ioDispatcher) {
-                    (if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()) to profiles.remaps(key)
+        loader?.cancel()
+        loader =
+            scope.launch {
+                val (traits, remaps) =
+                    withContext(ioDispatcher) {
+                        (if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()) to profiles.remaps(key)
+                    }
+                if (traits == null) {
+                    AppLog.w(TAG, "Remap could not start for $controllerName: target traits unreadable")
+                    _state.value =
+                        RemapUiState(
+                            open = true,
+                            controllerName = controllerName,
+                            blocker = MappingBlocker.BuiltInUnreadable,
+                        )
+                    return@launch
                 }
-            if (traits == null) {
-                AppLog.w(TAG, "Remap could not start for $controllerName: target traits unreadable")
+                val slots = mappingSlots(traits)
+                openedWith = remaps
                 _state.value =
                     RemapUiState(
                         open = true,
                         controllerName = controllerName,
-                        blocker = MappingBlocker.BuiltInUnreadable,
+                        rows = remapRows(slots),
+                        choices = remapChoices(slots),
+                        remaps = remaps,
                     )
-                return@launch
             }
-            val slots = mappingSlots(traits)
-            openedWith = remaps
-            _state.value =
-                RemapUiState(
-                    open = true,
-                    controllerName = controllerName,
-                    rows = remapRows(slots),
-                    choices = remapChoices(slots),
-                    remaps = remaps,
-                )
-        }
     }
 
     /** Read the remaps again, after something other than this screen wrote them. */
@@ -137,6 +144,8 @@ class RemapController(
     /** Leave. Every change was already written as it was made. */
     fun close() {
         persist()
+        loader?.cancel()
+        loader = null
         key = null
         _state.value = RemapUiState()
     }
@@ -150,13 +159,16 @@ class RemapController(
         val remaps = _state.value.remaps
         if (remaps == openedWith) return
         openedWith = remaps
-        scope.launch(ioDispatcher) {
-            withContext(NonCancellable) {
-                profiles.saveRemaps(profileKey, remaps)
-                settings.bumpConfigGeneration()
+        val previous = saving
+        saving =
+            scope.launch(ioDispatcher) {
+                withContext(NonCancellable) {
+                    previous?.join()
+                    profiles.saveRemaps(profileKey, remaps)
+                    settings.bumpConfigGeneration()
+                }
+                withContext(mainDispatcher) { onSaved() }
             }
-            withContext(mainDispatcher) { onSaved() }
-        }
     }
 
     private companion object {

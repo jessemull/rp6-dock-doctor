@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
@@ -112,7 +113,6 @@ fun ControllerSetupScreen(
     test: TestUiState,
     wizard: WizardUiState,
     remap: RemapUiState,
-    // Something the user should know about this pad's setup, shown when nothing more pressing is.
     actions: ControllerSetupActions,
     layout: PadLayout = PadLayout.OFFSET,
     /** Where each face button sits on the loaded pad, from the controller database. */
@@ -146,8 +146,11 @@ fun ControllerSetupScreen(
 
     val mode = setupMode(wizard.open, testing, choosingPreset, remap.picking != null, stick != null)
     val moving = mode != SetupMode.TEST && !(mode == SetupMode.MAPPING && wizard.listening)
-    LaunchedEffect(moving) { actions.session.onNavigable(moving) }
-    DisposableEffect(Unit) { onDispose { actions.session.onNavigable(false) } }
+    // Asked again for another pad or once its controls are read, and off while the app is not showing.
+    LifecycleStartEffect(moving, setupPlayer, test.slots.isNotEmpty()) {
+        actions.session.onNavigable(moving)
+        onStopOrDispose { actions.session.onNavigable(false) }
+    }
     BackHandler {
         when (mode) {
             // B while navigating goes back to mapping, and Back while mapping goes to navigating. In the
@@ -185,8 +188,9 @@ fun ControllerSetupScreen(
     val shown = faceLink.screenRemaps(preview ?: remap.remaps)
     val presetField = remember { FocusRequester() }
     val layoutField = remember { FocusRequester() }
-    // Without forwarding nothing lights and Press to Map cannot capture; remaps and presets still save.
-    val live = test.blocker != MappingBlocker.TestNeedsForwarding
+    // Test and Press to Map need the controls read, and forwarding; remaps and presets still save
+    // without it.
+    val live = test.slots.isNotEmpty() && test.blocker != MappingBlocker.TestNeedsForwarding
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
@@ -633,7 +637,7 @@ private fun TestHold(hold: Float) {
 @Composable
 private fun BrowseActions(
     enabled: Boolean,
-    /** Forwarding: Test and Press to Map read through it, so they are off without it. */
+    /** The controls are read and forwarding: Test and Press to Map need both. */
     live: Boolean,
     onTest: () -> Unit,
     onMapAll: () -> Unit,
