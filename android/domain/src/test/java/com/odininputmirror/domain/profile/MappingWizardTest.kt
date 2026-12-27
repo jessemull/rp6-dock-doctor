@@ -78,7 +78,7 @@ class MappingWizardTest {
     @Test
     fun redoingAStickFromTheReviewAsksForBothEnds() {
         val review = wizard.start().copy(index = wizardSteps(slots).size)
-        val redo = wizard.redo(review, GamepadRole.LEFTX, fromReview = true)
+        val redo = wizard.redo(review, GamepadRole.LEFTX)
         assertEquals(leftX, redo.index)
         val right = wizard.accept(redo, CaptureResult.AxisButton(0x00, 1)).state
         assertEquals(leftX + 1, right.index)
@@ -97,9 +97,8 @@ class MappingWizardTest {
     @Test
     fun clickingAStickWalksItsTiltsThenItsClickAndReturns() {
         val atB = wizard.accept(wizard.start(), CaptureResult.Button(0x131)).state
-        val redo = wizard.redo(atB, GamepadRole.LEFTSTICK, fromReview = false)
+        val redo = wizard.redo(atB, GamepadRole.LEFTSTICK)
         assertEquals(leftX, redo.index)
-        assertEquals(1, redo.returnIndex)
         val right = wizard.accept(redo, CaptureResult.AxisButton(0x00, 1)).state
         assertEquals(leftX + 1, right.index)
         val back = wizard.back(right)
@@ -108,7 +107,7 @@ class MappingWizardTest {
         val interrupted = wizard.back(back)
         assertEquals(1, interrupted.index)
         assertFalse(interrupted.redoing)
-        val again = wizard.redo(interrupted, GamepadRole.LEFTSTICK, fromReview = false)
+        val again = wizard.redo(interrupted, GamepadRole.LEFTSTICK)
         val kept = wizard.accept(again, CaptureResult.AxisButton(0x00, 1)).state
         assertEquals(SdlSource.Axis(0), kept.captured[GamepadRole.LEFTX])
         val skipped = wizard.skip(kept)
@@ -209,8 +208,8 @@ class MappingWizardTest {
 
     @Test
     fun aPrefilledSwapCanBeFixedByPressingEachButton() {
-        // The database had A and B swapped. Pressing the real A at step A takes it from B's
-        // pre-filled entry instead of being refused, and B is then free for the real B.
+        // The database had A and B swapped. Pressing the real A at step A is accepted although B's
+        // pre-filled entry names it too; B keeps that entry until its own step is pressed.
         val prefilled = MappingWizard(wizardSteps(slots), read, SdlMapping.parseFields(listOf("a:b1", "b:b0")))
         val fixedA = prefilled.accept(prefilled.start(), CaptureResult.Button(0x130))
         assertEquals(WizardVerdict.ACCEPTED, fixedA.verdict)
@@ -228,6 +227,18 @@ class MappingWizardTest {
         val again = prefilled.accept(first, CaptureResult.Button(0x130))
         assertEquals(WizardVerdict.ACCEPTED, again.verdict)
         assertEquals(SdlSource.Button(0), again.state.captured[GamepadRole.B])
+    }
+
+    @Test
+    fun aDpadPressIsRefusedOnEitherEndOfAStickStep() {
+        for (first in listOf(true, false)) {
+            var state = wizard.start().copy(index = leftX)
+            state = if (first) state else wizard.skip(state)
+            val outcome = wizard.accept(state, CaptureResult.AxisButton(0x10, -1))
+            assertEquals(WizardVerdict.REFUSED, outcome.verdict)
+            assertEquals(state.index, outcome.state.index)
+            assertFalse(GamepadRole.LEFTX in outcome.state.captured)
+        }
     }
 
     @Test
