@@ -34,6 +34,12 @@ advertised while the fifo command is a stub, and the app sends no rumble command
 | `--extra-source PATH` | Evdev source for an extra player (P2–P4). Up to three extras. |
 | `--slot N` | Slot number (2–4) for the preceding `--extra-source`. Creates virtual **Dock Pad N**. |
 | `--extra-hide-node PATH` | Node to hide for that extra slot (repeatable; follows the latest `--extra-source`). |
+| `--source-vendor XXXX`, `--source-product XXXX`, `--source-uniq VALUE` | Identity `SOURCE` must still have when it is opened: USB/Bluetooth ids in hex, and the kernel's unique string (compared without case, under 128 bytes). The daemon refuses to grab a node that differs. |
+| `--extra-vendor XXXX`, `--extra-product XXXX`, `--extra-uniq VALUE` | The same for the latest `--extra-source`; that slot does not start if it differs. |
+
+The app sends a vendor only together with its product, and omits a blank uniq. A vendor or product
+that is not a 16-bit hex number, or a uniq that is too long, refuses the whole launch with exit
+status 2.
 
 `input_mirror --no-primary TARGET [options]` runs Players 2–4 without Player 1, for when Controller 1
 is not connected. `TARGET` is the built-in pad, opened only to read its vendor for the Dock Pads and
@@ -60,14 +66,22 @@ heartbeat while the plan is still there, replays nothing.
 pending; the app empties the file, never deletes it. Keys are `[A-Za-z0-9._-]` (not starting with
 `-` or `.`), at most 96 characters; namespaces are `system`, `secure` or `global`; values are
 printable ASCII, at most 256 characters; at most 16 lines. One bad line, or another format number,
-rejects the whole plan. Each line runs through `execv` of `/system/bin/setprop` or
+rejects the whole plan. A plan that cannot be opened or read through is not used either, and the
+keeper reads it again on its next beat. Each line runs through `execv` of `/system/bin/setprop` or
 `/system/bin/settings`, never a shell.
 
 **Hidden-state file.** A header line `# input_mirror hidden-state 1`, then one line per still-hidden
 node: `path maj min twin_vendor_hex mode_octal uid gid selinux_or_-`. Only `/dev/input/eventN` with
 input major 13 is restorable. A file with no header is from an older daemon: it is healed as version 1
 and rewritten with the header if anything is left. A file whose header names another version is not
-healed; it is kept as `input_mirror.hidden.future-<time>` and nothing is restored from it.
+healed; it is kept as `input_mirror.hidden.future-<time>` and nothing is restored from it. A file
+with a line that cannot be used (unreadable, not an input node, a minor or ownership out of range), or
+with more than 64 lines, has its good lines healed and is then kept as
+`input_mirror.hidden.corrupt-<time>`.
+
+A node the heal at start cannot restore stays in the file for the life of the new session, alongside
+what that session hides, until it comes back or its device is gone. Temporary files left by a killed
+write (`input_mirror.hidden.tmp.<pid>`) are removed by the next heal.
 
 **Config file.** JSON, written with temp-file-and-rename:
 
@@ -114,8 +128,11 @@ file may be at most 16 KB; a larger one is ignored.
 | `monitor on` / `monitor off` | Echo forwarded events, and the events read from the controller before mapping, into the capture file for the on-device live view and setup navigation. |
 | `slot-capture SLOT button\|stick\|press\|off` | The same capture step for Dock Pad `SLOT` (2–4): that pad stops reaching its Dock Pad and its next press is reported in the source pad's codes. Ignored when the slot is not running. |
 | `slot-monitor SLOT on\|off` | Echo what Dock Pad `SLOT` sends into the capture file, in the Dock Pad's codes. |
-| `add-extra SLOT SOURCE [HIDE_NODE ...]` | Start Dock Pad `SLOT` (2–4) from `SOURCE` without a restart, hiding the given nodes. Ignored when the slot is busy, a path is not `/dev/input/eventN`, or a path is the Player 1 source or the built-in pad. Works in both modes. |
+| `add-extra SLOT SOURCE [id VVVV PPPP] [uniq VALUE] [HIDE_NODE ...]` | Start Dock Pad `SLOT` (2–4) from `SOURCE` without a restart, hiding the given nodes. `id` (vendor and product, four hex digits each) and `uniq` are the identity `SOURCE` must still have; fields are separated by spaces, so a value cannot contain one. Ignored when the slot is busy, the identity differs, a path is not `/dev/input/eventN`, or a path is the Player 1 source or the built-in pad. Works in both modes. |
 | `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). The app does not send it today. |
+
+A command line stays under 512 bytes. One so long that it fills the daemon's 2 KB read buffer is
+discarded up to its newline, and the commands after it still run.
 
 A capture or monitor session with no command for 30 s ends on its own, so a crashed wizard or test
 view cannot leave the pad mute or keep growing the capture file.
