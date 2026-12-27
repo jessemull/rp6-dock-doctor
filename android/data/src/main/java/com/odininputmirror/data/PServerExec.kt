@@ -53,7 +53,11 @@ internal interface PServerTransactor {
  * to it.
  */
 @SuppressLint("DiscouragedPrivateApi", "PrivateApi")
-internal class PServerExec : PServerTransactor {
+internal class PServerExec(
+    // Both are injected so the verdict and its backoff can be tested without the firmware service.
+    private val lookup: () -> IBinder? = ::lookUpPServer,
+    private val nanoTime: () -> Long = System::nanoTime,
+) : PServerTransactor {
     // The binder is cached but NOT immortal: if the firmware service restarts, the old IBinder goes
     // dead and every transact would fail forever. [binder] re-resolves a dead/missing handle so the
     // mirror recovers instead of silently failing until the app process is killed.
@@ -101,12 +105,15 @@ internal class PServerExec : PServerTransactor {
             synchronized(probeLock) {
                 cachedVerdict()?.let { return it }
                 // Cheapest command there is; only whether the transaction lands matters.
-                val ok = executeAsRoot("true").isSuccess
+                val ok =
+                    executeAsRoot("true")
+                        .onFailure { AppLog.w("PServerExec", "$SERVICE_NAME did not answer the probe", it) }
+                        .isSuccess
                 respondsToTransactions = ok
                 if (ok) {
                     reprobeBackoffMs = REPROBE_INITIAL_MS / 2
                 } else {
-                    unresponsiveSinceNs = System.nanoTime()
+                    unresponsiveSinceNs = nanoTime()
                     reprobeBackoffMs = (reprobeBackoffMs * 2).coerceAtMost(REPROBE_MAX_MS)
                 }
                 return ok
@@ -122,7 +129,7 @@ internal class PServerExec : PServerTransactor {
         val verdict = respondsToTransactions ?: return null
         if (verdict) return true
         val since = unresponsiveSinceNs
-        val elapsedMs = (System.nanoTime() - since) / 1_000_000
+        val elapsedMs = (nanoTime() - since) / 1_000_000
         return if (since != 0L && elapsedMs < reprobeBackoffMs) false else null
     }
 
@@ -174,14 +181,11 @@ internal class PServerExec : PServerTransactor {
     }
 
     private fun resolveBinder(): IBinder? =
-        runCatching {
-            val serviceManager = Class.forName("android.os.ServiceManager")
-            val getService = serviceManager.getDeclaredMethod("getService", String::class.java)
-            getService.invoke(null, SERVICE_NAME) as? IBinder
-        }.onFailure {
-            if ((it as? InvocationTargetException)?.targetException is SecurityException) accessDenied = true
-            AppLog.w("PServerExec", "Could not resolve $SERVICE_NAME", it)
-        }.getOrNull()
+        runCatching(lookup)
+            .onFailure {
+                if ((it as? InvocationTargetException)?.targetException is SecurityException) accessDenied = true
+                AppLog.w("PServerExec", "Could not resolve $SERVICE_NAME", it)
+            }.getOrNull()
 
     // Serialized here, not only in [PServerShell]: the availability probe above calls this directly,
     // outside the shell's lock. Overlapping transactions are served, but every command this
@@ -215,7 +219,7 @@ internal class PServerExec : PServerTransactor {
                 // Drop the dead handle; isAvailable re-probes on its backoff.
                 cachedBinder = null
                 respondsToTransactions = false
-                unresponsiveSinceNs = System.nanoTime()
+                unresponsiveSinceNs = nanoTime()
             }
             Result.failure(throwable)
         } finally {
@@ -248,5 +252,11 @@ internal class PServerExec : PServerTransactor {
         private const val REPROBE_MAX_MS = 15 * 60_000L
         private const val SERVICE_NAME = "PServerBinder"
         private const val TRANSACTION_EXEC = 0
+
+        private fun lookUpPServer(): IBinder? {
+            val serviceManager = Class.forName("android.os.ServiceManager")
+            val getService = serviceManager.getDeclaredMethod("getService", String::class.java)
+            return getService.invoke(null, SERVICE_NAME) as? IBinder
+        }
     }
 }
