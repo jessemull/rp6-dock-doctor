@@ -514,18 +514,19 @@ static void write_heartbeat(struct mirror_state *s) {
 }
 
 /*
- * Release everything the TARGET currently believes held, before the pointer takes over.
+ * Release everything the TARGET currently believes held, and forget what the mapping was driving.
  *
- * Mirror-side, not mouse-side: these shadows are what the forwarding path recorded on its way past,
- * and only it knows what it has told the target. Once mouse mode starts nothing is forwarded, so a
- * key still down here — or a stick still deflected — would stay that way for as long as the pointer
- * is up, and the game underneath would sit there holding a direction nobody is pressing.
+ * For every point where forwarding stops or changes meaning: mouse mode, a capture step, a new
+ * mapping table and shutdown. The release of a control held across one of these may never be
+ * forwarded, so a key still down here, or a stick still deflected, would stay that way.
  */
 static void release_target_holds(struct mirror_state *s) {
+    int wrote = 0;
     for (int code = 0; code < KEY_CNT; code++) {
         if (s->key_down[code]) {
             emit_event(s->target_fd, EV_KEY, (unsigned short)code, 0);
             s->key_down[code] = 0;
+            wrote = 1;
         }
     }
     // Back to the TARGET's own rest. The source's would be the wrong number whenever the two
@@ -536,9 +537,13 @@ static void release_target_holds(struct mirror_state *s) {
         if (axis->present && s->abs_last[code] != axis->rest) {
             emit_event(s->target_fd, EV_ABS, (unsigned short)code, axis->rest);
             s->abs_last[code] = axis->rest;
+            wrote = 1;
         }
     }
-    emit_event(s->target_fd, EV_SYN, SYN_REPORT, 0);
+    if (wrote) {
+        emit_event(s->target_fd, EV_SYN, SYN_REPORT, 0);
+    }
+    mapping_release(&s->mapping);
 }
 
 // Hand control to the pointer, then quiesce the target — in that order, because a pointer that fails
@@ -570,47 +575,6 @@ static int compute_loop_timeout(const struct mirror_state *s) {
         timeout_ms = 50;
     }
     return timeout_ms;
-}
-
-// Release whatever the mapping in force is currently driving on the target: analog→button presses,
-// one-way axis drives, and key→key / axis→axis rows that leave state only in key_down / abs_last.
-// Called before that mapping is replaced, and when capture opens (nothing is forwarded while it is).
-static void release_mapping_holds(struct mirror_state *s) {
-    int wrote = 0;
-    for (int i = 0; i < s->mapping.count; i++) {
-        const struct binding *b = &s->mapping.entries[i];
-        if (b->target_kind == BIND_KEY) {
-            if (b->target_code >= KEY_CNT) {
-                continue;
-            }
-            // Analog→key uses pressed[]; key→key only marks key_down on the way through.
-            int held = s->mapping.pressed[i] ||
-                       (b->source_kind == BIND_KEY && s->key_down[b->target_code]);
-            if (held) {
-                emit_event(s->target_fd, EV_KEY, b->target_code, 0);
-                s->key_down[b->target_code] = 0;
-                s->mapping.pressed[i] = 0;
-                wrote = 1;
-            }
-            continue;
-        }
-        if (b->target_code >= ABS_CNT) {
-            continue;
-        }
-        const struct axis_range *axis = &s->target_axes[b->target_code];
-        int driven = s->mapping.drive[i] > 0.0f ||
-                     (b->source_kind == BIND_AXIS && b->target_kind == BIND_AXIS &&
-                      axis->present && s->abs_last[b->target_code] != axis->rest);
-        if (driven && axis->present && s->abs_last[b->target_code] != axis->rest) {
-            emit_event(s->target_fd, EV_ABS, b->target_code, axis->rest);
-            s->abs_last[b->target_code] = axis->rest;
-            s->mapping.drive[i] = 0.0f;
-            wrote = 1;
-        }
-    }
-    if (wrote) {
-        emit_event(s->target_fd, EV_SYN, SYN_REPORT, 0);
-    }
 }
 
 /*
@@ -655,9 +619,9 @@ static void apply_config(struct mirror_state *s, const struct config *next) {
     if (mapping_same_table(&s->mapping, next->bindings, next->binding_count)) {
         return;
     }
-    // A different table: let go of everything the old one is holding first. Its rows mean nothing
-    // to the new one, so nothing else would ever release them.
-    release_mapping_holds(s);
+    // A different table: let go of everything held first. The old rows mean nothing to the new one,
+    // and a held control the new table claims would never have its release forwarded as itself.
+    release_target_holds(s);
     mapping_load(&s->mapping, next->bindings, next->binding_count);
 }
 
@@ -790,7 +754,7 @@ static void update_combo_tracking(struct mirror_state *s, const struct input_eve
     }
 }
 
-// Forget every combo key and hold. Used around a capture step: the step swallows events before the
+// Forget every combo key, hold and swallowed Home press. Used around a capture step: the step swallows events before the
 // combo tracking sees them, so a key released inside it would otherwise stay "held" forever — and a
 // later Start alone would complete Select+Start. Failing closed is the safe side: a key still held
 // when the step ends simply has to be pressed again to count.
@@ -802,6 +766,7 @@ static void reset_combos(struct mirror_state *s) {
     s->combo_pressed_at_ms = 0;
     s->mouse_combo_triggered = 0;
     s->mouse_combo_pressed_at_ms = 0;
+    s->home_swallowed = 0;
 }
 
 // Home-as-Back: swallow the Home button entirely (press, repeat and release) so the target never
@@ -1399,15 +1364,15 @@ int main(int argc, char **argv) {
         for (int ci = 0; ci < command_count; ci++) {
             enum control_command command = commands[ci].command;
             if (command == CONTROL_CAPTURE_BUTTON) {
-                release_mapping_holds(&s);
+                release_target_holds(&s);
                 capture_begin(&s.capture, CAPTURE_BUTTON, now_ms());
                 reset_combos(&s);
             } else if (command == CONTROL_CAPTURE_STICK) {
-                release_mapping_holds(&s);
+                release_target_holds(&s);
                 capture_begin(&s.capture, CAPTURE_STICK, now_ms());
                 reset_combos(&s);
             } else if (command == CONTROL_CAPTURE_PRESS) {
-                release_mapping_holds(&s);
+                release_target_holds(&s);
                 capture_begin(&s.capture, CAPTURE_PRESS, now_ms());
                 reset_combos(&s);
             } else if (command == CONTROL_CAPTURE_OFF) {
