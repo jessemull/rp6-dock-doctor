@@ -1,4 +1,5 @@
 const { execFileSync } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -24,12 +25,17 @@ const VERDICTS = [
   'incomplete',
 ];
 const REVIEW_KINDS = ['pr', 'repo'];
-const UNCOVERED_CATEGORIES = ['binary', 'lockfile', 'generated'];
+const UNCOVERED_CATEGORIES = ['binary', 'generated'];
 
 const GCC_IMAGE =
   'gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779';
 const GITLEAKS_IMAGE =
   'ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f';
+
+// The same commands as the CI jobs in .github/workflows/ci.yml, so a review cannot approve a tree
+// that CI rejects.
+const inCleanImage = (packages, script) =>
+  `docker run --rm -v "$PWD":/src:ro -w /src ${GCC_IMAGE} sh -c 'apt-get update -qq && apt-get install -y -qq ${packages} >/dev/null && ${script}'`;
 
 // `conditional` gates may be `not-applicable`, but only when no in-scope file matches
 // HARDWARE_PATTERNS. The flag is read from this table, never from the ledger, so a ledger cannot
@@ -49,10 +55,36 @@ const REQUIRED_GATES = [
     command: 'cd android && ./gradlew assembleDebug -PforceDock=false',
   },
   { name: 'test', command: 'cd android && ./gradlew test' },
-  { name: 'lint', command: 'cd android && ./gradlew lint' },
+  { name: 'lint', command: 'cd android && ./gradlew lint :domain:lint' },
+  { name: 'format', command: 'cd android && ./gradlew spotlessCheck' },
+  {
+    name: 'static-analysis',
+    command: 'cd android && ./gradlew detekt koverVerify',
+  },
+  {
+    name: 'release-build',
+    command: 'cd android && ./gradlew :app:assembleRelease',
+  },
+  {
+    name: 'review-scripts',
+    command:
+      'node --test .cursor/review/scripts/*.test.js && scripts/tests/pre-commit.test.sh && scripts/tests/device-check.test.sh',
+  },
+  { name: 'pack-schemas', command: './scripts/validate-packs.sh' },
   {
     name: 'native-test',
     command: `docker run --rm --privileged -v "$PWD":/src:ro -w /src ${GCC_IMAGE} sh android/app/src/test/native/run.sh`,
+  },
+  {
+    name: 'fuzz',
+    command: inCleanImage(
+      'clang',
+      'CC=clang ./android/app/src/test/native/fuzz/run.sh 60',
+    ),
+  },
+  {
+    name: 'clang-tidy',
+    command: inCleanImage('clang-tidy', './scripts/clang-tidy.sh'),
   },
   { name: 'daemon-sync', command: 'scripts/check-input-mirror-sync.sh' },
   {
@@ -60,9 +92,10 @@ const REQUIRED_GATES = [
     command: `docker run --rm -v "$PWD":/repo:ro -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' ${GITLEAKS_IMAGE} git /repo --redact --no-banner`,
   },
   {
+    // Prints a count per severity (nothing when there are none) and fails while a high or critical alert is open.
     name: 'dependencies',
     command:
-      "gh api repos/jessemull/rp6-dock-doctor/dependabot/alerts --jq '[.[] | select(.state==\"open\")] | length'",
+      "alerts=$(gh api --paginate 'repos/jessemull/rp6-dock-doctor/dependabot/alerts?state=open&per_page=100' --jq '.[].security_advisory.severity') && printf '%s\\n' \"$alerts\" | grep . | sort | uniq -c && ! printf '%s\\n' \"$alerts\" | grep -Eq '^(high|critical)$'",
   },
   {
     name: 'device',
@@ -73,7 +106,11 @@ const REQUIRED_GATES = [
 
 // Anything that ends up in the APK. Bugs here have repeatedly passed every host check and failed
 // only on the handheld, so the on-device gate cannot be skipped when one of these is in scope.
-const HARDWARE_PATTERNS = [/^android\/(?!.*\/src\/(test|androidTest)\/)/];
+// Test sources and checker settings (Detekt, Lint and its baselines) never ship; build-logic sets
+// SDK levels, so it counts.
+const HARDWARE_PATTERNS = [
+  /^android\/(?!.*\/src\/(test|androidTest|testFixtures)\/)(?!detekt\.yml$)(?!(.*\/)?lint(-baseline)?\.xml$)/,
+];
 
 const CRITERION_PATTERN =
   /^- \*\*([A-Z0-9]+)-(\d{2})\*\* \((MUST|SHOULD|NICE)\) (.+)$/;
@@ -190,7 +227,7 @@ const classifyPath = (filePath) => {
   if (filePath.startsWith('infra/')) {
     return 'infra';
   }
-  if (/^android\/[^/]+\/src\/(test|androidTest)\//.test(filePath)) {
+  if (/^android\/[^/]+\/src\/(test|androidTest|testFixtures)\//.test(filePath)) {
     return 'test';
   }
   if (
@@ -208,7 +245,7 @@ const classifyPath = (filePath) => {
   if (filePath.startsWith('android/app/src/main/native/')) {
     return 'native';
   }
-  if (/^android\/[^/]+\/src\/main\//.test(filePath)) {
+  if (/^android\/([^/]+|build-logic\/[^/]+)\/src\/(main|debug)\//.test(filePath)) {
     return 'source';
   }
   return 'config';
@@ -234,6 +271,8 @@ const describeFile = ({ change, oldPath, path: filePath, content }) => {
     oldPath,
     category,
     lineCount,
+    // An edit that keeps the line count still has to be read again.
+    sha256: crypto.createHash('sha256').update(content).digest('hex'),
     lineCoverageRequired,
     chunks: lineCoverageRequired ? buildChunks(lineCount) : [],
   };
@@ -465,6 +504,7 @@ const checkFiles = (ledger, inventory, errors) => {
     }
     if (
       current.lineCount !== file.lineCount ||
+      current.sha256 !== file.sha256 ||
       current.change !== file.change ||
       ((current.change === 'R' || current.change === 'C') &&
         file.oldPath !== current.oldPath)
@@ -622,7 +662,7 @@ const checkGates = (ledger, inventory, errors) => {
   }
 };
 
-const checkFindings = (ledger, criteriaRows, fileExists, errors) => {
+const checkFindings = (ledger, criteriaRows, { fileExists, cwd }, errors) => {
   const seen = new Set();
   for (const finding of ledger.findings) {
     const label = `finding ${finding.id}`;
@@ -651,7 +691,7 @@ const checkFindings = (ledger, criteriaRows, fileExists, errors) => {
     } else if (!fileExists(location[1])) {
       errors.push(`${label}: location path ${location[1]} does not exist`);
     } else {
-      const lineCount = countExistingLines(location[1]);
+      const lineCount = countExistingLines(path.resolve(cwd, location[1]));
       if (lineCount !== null) {
         const start = Number(location[2]);
         const end = location[3] ? Number(location[3]) : start;
@@ -773,7 +813,14 @@ const checkVerdict = (ledger, errors) => {
   }
 };
 
-const checkLedger = ({ ledger, inventory, criteria, headSha, fileExists }) => {
+const checkLedger = ({
+  ledger,
+  inventory,
+  criteria,
+  headSha,
+  fileExists,
+  cwd = process.cwd(),
+}) => {
   const errors = [];
   if (!ledger || typeof ledger !== 'object') {
     return ['ledger: not a JSON object'];
@@ -792,6 +839,10 @@ const checkLedger = ({ ledger, inventory, criteria, headSha, fileExists }) => {
   if (errors.length > 0) {
     return errors;
   }
+  // Without a base there is no merge-base diff to hold the file list against.
+  if (ledger.kind === 'pr' && !ledger.base) {
+    errors.push('ledger: a pr ledger needs a base');
+  }
   if (ledger.head !== headSha) {
     errors.push(
       `ledger: head ${ledger.head} is not the current HEAD ${headSha}; re-run inventory and review the new commits`,
@@ -804,7 +855,7 @@ const checkLedger = ({ ledger, inventory, criteria, headSha, fileExists }) => {
   checkFiles(ledger, inventory, errors);
   checkCriteria(ledger, criteria, findingIds, errors);
   checkGates(ledger, inventory, errors);
-  checkFindings(ledger, criteriaRows, fileExists, errors);
+  checkFindings(ledger, criteriaRows, { fileExists, cwd }, errors);
   checkVerdict(ledger, errors);
   return errors;
 };

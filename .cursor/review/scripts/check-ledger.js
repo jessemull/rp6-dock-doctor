@@ -119,6 +119,7 @@ const main = (argv, deps = {}) => {
     criteria,
     headSha,
     fileExists,
+    cwd,
   });
   if (mergeBaseOmission) {
     errors.unshift(mergeBaseOmission);
