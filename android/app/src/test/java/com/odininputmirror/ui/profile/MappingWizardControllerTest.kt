@@ -23,7 +23,6 @@ import com.odininputmirror.domain.profile.faceScreenRole
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
-import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.repository.ProfileRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -697,58 +696,6 @@ class MappingWizardControllerTest {
         override fun saveStartedExtraPads(pads: List<com.odininputmirror.domain.model.ExtraPadSlot>) = Unit
 
         override fun clear() = Unit
-    }
-
-    private class FakeSettings : MirrorSettingsRepository {
-        @Volatile var bumps = 0
-
-        override fun getSettings() = MirrorSettings()
-
-        override fun setHomeAsBackEnabled(enabled: Boolean) = Unit
-
-        override fun setComboHoldKillAppEnabled(enabled: Boolean) = Unit
-
-        override fun setVirtualMouseEnabled(enabled: Boolean) = Unit
-
-        override fun setDockController(choice: com.odininputmirror.domain.model.DockController) = Unit
-
-        override fun setManualInternalController(
-            guid: String?,
-            id: String?,
-        ) = Unit
-
-        override fun setManualExternalController(
-            guid: String?,
-            name: String?,
-            id: String?,
-        ) = Unit
-
-        override fun setControllerSlotIds(
-            ids: List<String>,
-            names: List<String>?,
-        ) = Unit
-
-        override fun bumpConfigGeneration() {
-            bumps++
-        }
-
-        override fun setMasterEnabled(enabled: Boolean) = Unit
-
-        override fun setConnectDebounceMs(ms: Long) = Unit
-
-        override fun setDisconnectDebounceMs(ms: Long) = Unit
-
-        override fun setHookPackageNames(packages: List<String>) = Unit
-
-        override fun setAutoCloseAppNames(packages: List<String>) = Unit
-
-        override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
-
-        override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
-
-        override fun setSetupCompleted(completed: Boolean) = Unit
-
-        override fun resetToDefaults() = Unit
     }
 
     private class FakeProcess : MirrorProcessRepository {
