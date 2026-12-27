@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build and run the daemon's host tests. Needs a desktop C compiler and Linux input headers
-# (linux/input.h, linux/uinput.h); no NDK and no device.
+# (linux/input.h, linux/uinput.h), root and /dev/uinput (CONTRIBUTING.md runs it in a privileged
+# container); no NDK and no handheld.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 cc=${CC:-cc}
