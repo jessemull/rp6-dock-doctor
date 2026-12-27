@@ -2195,6 +2195,18 @@ static void a_restore_plan_that_cannot_be_read_is_retried(void) {
     rmdir(dir);
 }
 
+static void a_hidden_state_line_with_out_of_range_fields_is_refused(void) {
+    struct hidden_node node;
+    CHECK(parse_hidden_state_line("/dev/input/event9 13 73 18d1 660 0 1004 -", &node));
+    CHECK(!parse_hidden_state_line("/dev/input/event9 13 1048576 18d1 660 0 1004 -", &node));
+    CHECK(!parse_hidden_state_line("/dev/input/event9 13 -1 18d1 660 0 1004 -", &node));
+    CHECK(!parse_hidden_state_line("/dev/input/event9 13 73 18d1 4660 0 1004 -", &node));
+    CHECK(!parse_hidden_state_line("/dev/input/event9 13 73 18d1 660 10123 1004 -", &node));
+    CHECK(!parse_hidden_state_line("/dev/input/event9 13 73 18d1 660 0 10123 -", &node));
+    CHECK(parse_hidden_state_line("/dev/input/event9 13 73 18d1 666 0 1004 -", &node));
+    CHECK(node.mode == 0664);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2284,6 +2296,7 @@ int main(void) {
         {"control runs lines left by a full drain", control_reports_and_runs_lines_left_by_a_full_drain},
         {"control drops an over-long line", control_drops_an_over_long_line_and_keeps_going},
         {"an unreadable restore plan is retried", a_restore_plan_that_cannot_be_read_is_retried},
+        {"out-of-range hidden-state fields are refused", a_hidden_state_line_with_out_of_range_fields_is_refused},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {
