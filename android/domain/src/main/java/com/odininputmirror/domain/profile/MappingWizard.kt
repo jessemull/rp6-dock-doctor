@@ -27,8 +27,16 @@ data class WizardState(
     val fresh: Set<GamepadRole> = emptySet(),
     /** What was pressed for each fresh role, so the screen can show both halves of the pair. */
     val pressed: Map<GamepadRole, CaptureResult> = emptyMap(),
-    /** Redoing one control from the review: the next accepted press goes back to the review. */
+    /** What was pressed for each step this session, including both ends of a stick axis. */
+    val stepPresses: Map<Int, CaptureResult> = emptyMap(),
+    /** Redoing one control or one stick: after the last of those steps, go back to [returnIndex]. */
     val redoing: Boolean = false,
+    /** First step of the current redo, so Back from there returns to [returnIndex]. */
+    val jumpStart: Int? = null,
+    /** Last step of the current redo. */
+    val jumpEnd: Int? = null,
+    /** Where to resume after a redo: the step that was open, or the review. */
+    val returnIndex: Int? = null,
 ) {
     val done: Boolean get() = index >= total
 
@@ -94,26 +102,6 @@ fun roleLabel(role: GamepadRole): String =
         GamepadRole.RIGHTTRIGGER -> "Right trigger"
     }
 
-/** What a role is called when a press is refused because it already has it: as its tile is, face buttons by letter. */
-private fun assignedName(role: GamepadRole): String =
-    when (role) {
-        GamepadRole.A, GamepadRole.B, GamepadRole.X, GamepadRole.Y -> roleLabel(role)
-        GamepadRole.BACK -> "Select"
-        GamepadRole.START -> "Start"
-        GamepadRole.LEFTSTICK -> "Left Stick Press"
-        GamepadRole.RIGHTSTICK -> "Right Stick Press"
-        GamepadRole.LEFTSHOULDER -> "Left Bumper"
-        GamepadRole.RIGHTSHOULDER -> "Right Bumper"
-        GamepadRole.DPUP -> "D-Pad Up"
-        GamepadRole.DPDOWN -> "D-Pad Down"
-        GamepadRole.DPLEFT -> "D-Pad Left"
-        GamepadRole.DPRIGHT -> "D-Pad Right"
-        GamepadRole.LEFTX, GamepadRole.LEFTY -> "Left Stick"
-        GamepadRole.RIGHTX, GamepadRole.RIGHTY -> "Right Stick"
-        GamepadRole.LEFTTRIGGER -> "Left Trigger"
-        GamepadRole.RIGHTTRIGGER -> "Right Trigger"
-    }
-
 /**
  * One step per role this target has a slot for, in pad order. A stick axis is two steps: a tilt toward
  * its positive end (right, down), whose sign gives its orientation, then toward the other end, which
@@ -126,14 +114,20 @@ fun wizardSteps(slots: List<MappingSlot>): List<WizardStep> {
         if (role.isStick) {
             val positive = roleSlots.firstOrNull { it.roleDirection > 0 } ?: return@flatMap emptyList()
             val negative = roleSlots.firstOrNull { it.roleDirection < 0 } ?: positive
-            val stick = if (role == GamepadRole.LEFTX || role == GamepadRole.LEFTY) "left" else "right"
+            val stick = if (role == GamepadRole.LEFTX || role == GamepadRole.LEFTY) "Left" else "Right"
             val horizontal = role == GamepadRole.LEFTX || role == GamepadRole.RIGHTX
             listOf(
-                WizardStep(role, "Tilt the $stick stick ${if (horizontal) "right" else "down"}", positive.icon, 1),
-                WizardStep(role, "Tilt the $stick stick ${if (horizontal) "left" else "up"}", negative.icon, -1),
+                WizardStep(role, "$stick Stick ${if (horizontal) "Right" else "Down"}", positive.icon, 1),
+                WizardStep(role, "$stick Stick ${if (horizontal) "Left" else "Up"}", negative.icon, -1),
             )
         } else {
-            listOf(WizardStep(role, "Press ${roleLabel(role)}", roleSlots.first().icon))
+            val prompt =
+                when (role) {
+                    GamepadRole.LEFTSTICK -> "Left Stick Press"
+                    GamepadRole.RIGHTSTICK -> "Right Stick Press"
+                    else -> "Press ${roleLabel(role)}"
+                }
+            listOf(WizardStep(role, prompt, roleSlots.first().icon))
         }
     }
 }
@@ -151,11 +145,16 @@ class MappingWizard(
 ) {
     private val stepRoles = steps.map { it.role }.toSet()
 
-    fun start(): WizardState =
-        WizardState(
-            captured = startFrom?.entries?.filterKeys { it in stepRoles }.orEmpty(),
+    fun start(): WizardState {
+        val captured = startFrom?.entries?.filterKeys { it in stepRoles }.orEmpty()
+        // Prefill is kept for skip and save. The walk still starts at the first control: a database
+        // profile already names every role, and treating that as done would open on 24 of 24.
+        return WizardState(
+            index = 0,
+            captured = captured,
             total = steps.size,
         )
+    }
 
     fun accept(
         state: WizardState,
@@ -185,31 +184,19 @@ class MappingWizard(
                         WizardVerdict.REFUSED,
                     )
                 }
-        // A control pressed for another role in this session is refused: silently moving it would
-        // leave a hole the user never sees. One only pre-filled from the profile is taken instead —
-        // that pre-fill is exactly what the user is here to correct (two swapped buttons could
-        // otherwise never be fixed, each refused for holding the other's control). Redoing from the
-        // review takes it too: the role it leaves shows as not set there, one choice away.
-        val owner =
-            state.captured.entries.firstOrNull { (role, taken) -> role != step.role && sameControl(taken, source) }
-        if (owner != null && owner.key in state.fresh && !state.redoing) {
-            return WizardOutcome(
-                state.copy(notice = "${assignedName(owner.key)} is already assigned."),
-                WizardVerdict.REFUSED,
-                owner.key,
-            )
-        }
-        val captured = (if (owner != null) state.captured - owner.key else state.captured) + (step.role to source)
-        val pressed = (if (owner != null) state.pressed - owner.key else state.pressed) + (step.role to result)
-        return WizardOutcome(
-            advance(state).copy(
+        // The same control may fill more than one role: B and Y can both act as A, as on the
+        // browse screen. The earlier role keeps its assignment.
+        val captured = state.captured + (step.role to source)
+        val pressed = state.pressed + (step.role to result)
+        val filled =
+            state.copy(
                 captured = captured,
                 notice = null,
-                fresh = (if (owner != null) state.fresh - owner.key else state.fresh) + step.role,
+                fresh = state.fresh + step.role,
                 pressed = pressed,
-            ),
-            WizardVerdict.ACCEPTED,
-        )
+                stepPresses = state.stepPresses + (state.index to result),
+            )
+        return WizardOutcome(advance(filled), WizardVerdict.ACCEPTED)
     }
 
     private fun confirmOtherEnd(
@@ -230,42 +217,83 @@ class MappingWizard(
                 WizardVerdict.REFUSED,
             )
         }
-        return WizardOutcome(advance(state).copy(notice = null), WizardVerdict.ACCEPTED)
+        return WizardOutcome(
+            advance(state.copy(notice = null, stepPresses = state.stepPresses + (state.index to press))),
+            WizardVerdict.ACCEPTED,
+        )
     }
 
     private fun otherWay(step: WizardStep): String =
         if (step.role == GamepadRole.LEFTX || step.role == GamepadRole.RIGHTX) "left" else "up"
 
-    // Redoing from the review, a stick's other end is asked for too before going back there.
+    // A redo walks its own steps, then the earliest control that is still unset.
     private fun advance(state: WizardState): WizardState {
-        val step = steps.getOrNull(state.index)
-        val sameRoleNext = step != null && steps.getOrNull(state.index + 1)?.role == step.role
+        val end = state.jumpEnd
         return when {
-            state.redoing && sameRoleNext -> state.copy(index = state.index + 1)
-            state.redoing -> state.copy(index = steps.size, redoing = false)
-            else -> state.copy(index = state.index + 1)
+            state.redoing && end != null && state.index < end -> state.copy(index = state.index + 1)
+            state.redoing -> finishJump(state)
+            // A stick axis is two steps of the same role: after the first tilt, ask for the other end.
+            steps.getOrNull(state.index)?.direction == 1 -> state.copy(index = state.index + 1)
+            else -> state.copy(index = firstUnset(state.fresh))
         }
     }
 
-    fun skip(state: WizardState): WizardState =
-        state.copy(
-            index = if (state.redoing) steps.size else (state.index + 1).coerceAtMost(steps.size),
-            notice = null,
-            redoing = false,
-        )
+    fun skip(state: WizardState): WizardState {
+        val end = state.jumpEnd
+        return if (state.redoing && end != null && state.index < end) {
+            state.copy(index = state.index + 1, notice = null)
+        } else if (state.redoing) {
+            finishJump(state).copy(notice = null)
+        } else {
+            state.copy(index = firstUnset(state.fresh, state.index + 1), notice = null)
+        }
+    }
 
-    fun back(state: WizardState): WizardState =
-        state.copy(index = (state.index - 1).coerceAtLeast(0), notice = null, redoing = false)
+    fun back(state: WizardState): WizardState {
+        val start = state.jumpStart
+        return if (state.redoing && start != null && state.index <= start) {
+            finishJump(state).copy(notice = null)
+        } else {
+            state.copy(index = (state.index - 1).coerceAtLeast(0), notice = null)
+        }
+    }
 
-    /** Ask for [role] again; with [fromReview], the press after it returns to the review. */
+    /** Ask for [role] again. A stick walks its four tilts and its click. */
     fun redo(
         state: WizardState,
         role: GamepadRole,
         fromReview: Boolean,
     ): WizardState {
-        val index = steps.indexOfFirst { it.role == role }
-        if (index < 0) return state
-        return state.copy(index = index, notice = null, redoing = fromReview)
+        val range = jumpRange(role) ?: return state
+        return state.copy(
+            index = range.first,
+            notice = null,
+            redoing = true,
+            jumpStart = range.first,
+            jumpEnd = range.last,
+            returnIndex = if (fromReview || state.done) steps.size else state.index,
+        )
+    }
+
+    private fun finishJump(state: WizardState): WizardState =
+        state.copy(
+            index = firstUnset(state.fresh),
+            redoing = false,
+            jumpStart = null,
+            jumpEnd = null,
+            returnIndex = null,
+        )
+
+    private fun firstUnset(
+        fresh: Set<GamepadRole>,
+        from: Int = 0,
+    ): Int = (from until steps.size).firstOrNull { steps[it].role !in fresh } ?: steps.size
+
+    private fun jumpRange(role: GamepadRole): IntRange? {
+        val roles = stickWalkRoles(role) ?: setOf(role)
+        val indices = steps.indices.filter { steps[it].role in roles }
+        if (indices.isEmpty()) return null
+        return indices.first()..indices.last()
     }
 
     /** The profile so far. Roles never captured are simply absent: forwarded as the pad reports. */
@@ -314,20 +342,18 @@ class MappingWizard(
         return SdlSource.Hat(offset / 2, mask)
     }
 
-    // A whole axis (a stick role) is one control whichever way it is pushed, and it covers both of
-    // its halves. Two halves are two controls: a d-pad on -a1/+a1, or triggers sharing one axis.
-    private fun sameControl(
-        a: SdlSource,
-        b: SdlSource,
-    ): Boolean =
-        when {
-            a is SdlSource.Axis && b is SdlSource.Axis ->
-                a.index == b.index && (a.half == 0 || b.half == 0 || a.half == b.half)
-            else -> a == b
-        }
-
     private companion object {
         const val ABS_HAT0X = 0x10
         const val ABS_HAT3Y = 0x17
     }
 }
+
+/** The roles of one stick walk: both axes, then the click. Null when [role] is not a stick. */
+internal fun stickWalkRoles(role: GamepadRole): Set<GamepadRole>? =
+    when (role) {
+        GamepadRole.LEFTSTICK, GamepadRole.LEFTX, GamepadRole.LEFTY ->
+            setOf(GamepadRole.LEFTX, GamepadRole.LEFTY, GamepadRole.LEFTSTICK)
+        GamepadRole.RIGHTSTICK, GamepadRole.RIGHTX, GamepadRole.RIGHTY ->
+            setOf(GamepadRole.RIGHTX, GamepadRole.RIGHTY, GamepadRole.RIGHTSTICK)
+        else -> null
+    }

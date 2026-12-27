@@ -13,6 +13,10 @@ data class ControllerIdentity(
     val product: Int,
     val version: Int,
     val name: String,
+    /** Bluetooth MAC or USB serial, when the node reports one. Empty for a firmware twin. */
+    val uniqueId: String = "",
+    /** The real pad's `/dev/input/event` node, when it is still in `/proc`. */
+    val path: String = "",
 ) {
     val key: MappingKey get() = MappingKey.of(vendor, product)
 

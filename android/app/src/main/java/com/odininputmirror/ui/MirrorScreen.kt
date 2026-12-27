@@ -37,7 +37,11 @@ import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.ui.profile.ControllerSetupActions
 import com.odininputmirror.ui.profile.ControllerSetupScreen
 import com.odininputmirror.ui.profile.MappingActions
+import com.odininputmirror.ui.profile.PadLayout
+import com.odininputmirror.ui.profile.RemapUiState
 import com.odininputmirror.ui.profile.SessionActions
+import com.odininputmirror.ui.profile.TestUiState
+import com.odininputmirror.ui.profile.WizardUiState
 import kotlinx.coroutines.delay
 
 /** RP6 Dock Doctor shell: left rail + right pane. */
@@ -102,6 +106,8 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                 onComboKill = viewModel::toggleComboHoldKillApp,
                 onVirtualMouse = viewModel::toggleVirtualMouse,
                 controllersViewModel = controllersViewModel,
+                onMapButtons = viewModel::openControllerSetup,
+                covered = testState.open || state.setupShown,
                 onFinished = {
                     settingsViewModel.finishSetup {
                         viewModel.setupFinished()
@@ -110,6 +116,16 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                 },
                 onSkip = { viewModel.markSetupDone { wizardOpen = false } },
             )
+            if (testState.open || state.setupShown) {
+                ControllerSetupOverlay(
+                    viewModel = viewModel,
+                    state = state,
+                    wizardState = wizardState,
+                    testState = testState,
+                    remapState = remapState,
+                    padLayout = padLayout,
+                )
+            }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
         SettingsFeedback(settingsViewModel, snackbar)
@@ -126,55 +142,13 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     // Up from the moment it is asked for: until the controller is read it says so, so a press never
     // looks like it did nothing.
     if (testState.open || state.setupShown) {
-        LaunchedEffect(wizardState.saved) {
-            if (wizardState.saved) viewModel.mappingSaved()
-        }
-        val bridge = LocalGamepadBridge.current
-        LaunchedEffect(viewModel, bridge) { viewModel.rawNav.presses.collect { bridge.navigate?.invoke(it) } }
-        ControllerSetupScreen(
-            test = if (testState.open) testState else testState.copy(controllerName = state.setupName),
-            wizard = wizardState,
-            remap = remapState,
-            layout = padLayout,
-            undocked = state.setupUndocked,
-            warning =
-                if (state.setupPlayer == 1 && state.migrationLost > 0) {
-                    stringResource(R.string.mirror_part_of_your_old_mapping_was_lost)
-                } else {
-                    null
-                },
-            actions =
-                remember(viewModel) {
-                    ControllerSetupActions(
-                        onMapAll = { viewModel.mapControls() },
-                        onCancelMapping = { viewModel.mappingWizard.cancel() },
-                        onPickRow = { viewModel.remapEditor.startPicking(it) },
-                        onPick = { viewModel.remapEditor.pick(it) },
-                        onCancelPick = { viewModel.remapEditor.cancelPicking() },
-                        onClearRemap = { viewModel.remapEditor.clear(it) },
-                        onPickPart = { viewModel.remapEditor.startPicking(it) },
-                        onPreset = { viewModel.remapEditor.applyPreset(it) },
-                        onResetToDefault = { viewModel.resetToDefault() },
-                        onClose = { viewModel.closeControllerSetup() },
-                        session =
-                            SessionActions(
-                                onLayout = { viewModel.padLayout.set(it) },
-                                onTesting = { viewModel.setTesting(it) },
-                                onNavigable = { viewModel.navigation.navigable(it) },
-                            ),
-                        mapping =
-                            MappingActions(
-                                onPause = { viewModel.mappingWizard.pause() },
-                                onResume = { viewModel.mappingWizard.resume() },
-                                onSkip = { viewModel.mappingWizard.skip() },
-                                onBack = { viewModel.mappingWizard.back() },
-                                onRedo = { viewModel.mappingWizard.redo(it) },
-                                onDone = { viewModel.mappingWizard.done() },
-                                onKeepGoing = { viewModel.mappingWizard.keepGoing() },
-                                onSave = { viewModel.mappingWizard.finishLeavingRest() },
-                            ),
-                    )
-                },
+        ControllerSetupOverlay(
+            viewModel = viewModel,
+            state = state,
+            wizardState = wizardState,
+            testState = testState,
+            remapState = remapState,
+            padLayout = padLayout,
         )
         return
     }
@@ -278,7 +252,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         ControllersScreen(
                             viewModel = controllersViewModel,
                             embedded = true,
-                            onTestButtons = viewModel::openControllerSetup,
+                            onMapButtons = viewModel::openControllerSetup,
                         )
                     RailTab.Extras ->
                         ExtrasPane(
@@ -318,4 +292,73 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     if (state.settingsTooNew) {
         SettingsTooNewDialog(busy = state.busy, onReset = viewModel::resetTooNewSettings)
     }
+}
+
+@Composable
+private fun ControllerSetupOverlay(
+    viewModel: MirrorViewModel,
+    state: MirrorUiState,
+    wizardState: WizardUiState,
+    testState: TestUiState,
+    remapState: RemapUiState,
+    padLayout: PadLayout,
+) {
+    LaunchedEffect(wizardState.saved) {
+        if (wizardState.saved) viewModel.mappingSaved()
+    }
+    LaunchedEffect(state.setupFaceLink, remapState.remaps) {
+        viewModel.controllerTest.follow(state.setupFaceLink, remapState.remaps)
+    }
+    val bridge = LocalGamepadBridge.current
+    LaunchedEffect(viewModel, bridge) { viewModel.rawNav.presses.collect { bridge.navigate?.invoke(it) } }
+    ControllerSetupScreen(
+        test = if (testState.open) testState else testState.copy(controllerName = state.setupName),
+        wizard = wizardState,
+        remap = remapState,
+        layout = padLayout,
+        faceSides = state.setupFaceLink.sides,
+        faceLink = state.setupFaceLink,
+        undocked = state.setupUndocked,
+        pads = state.setupPads,
+        setupPlayer = state.setupPlayer,
+        onSelectPad = viewModel::openControllerSetup,
+        warning =
+            if (state.setupPlayer == 1 && state.migrationLost > 0) {
+                stringResource(R.string.mirror_part_of_your_old_mapping_was_lost)
+            } else {
+                null
+            },
+        actions =
+            remember(viewModel) {
+                ControllerSetupActions(
+                    onMapAll = { viewModel.mapControls() },
+                    onCancelMapping = { viewModel.cancelMapping() },
+                    onPickRow = { viewModel.remapEditor.startPicking(it) },
+                    onPick = { viewModel.remapEditor.pick(it) },
+                    onCancelPick = { viewModel.remapEditor.cancelPicking() },
+                    onClearRemap = { viewModel.remapEditor.clear(it) },
+                    onPickPart = { viewModel.remapEditor.startPicking(it) },
+                    onPreset = { viewModel.remapEditor.applyPreset(it) },
+                    onResetToDefault = { viewModel.resetToDefault() },
+                    onClose = { viewModel.closeControllerSetup() },
+                    session =
+                        SessionActions(
+                            onLayout = { viewModel.padLayout.set(it) },
+                            onTesting = { viewModel.setTesting(it) },
+                            onNavigable = { viewModel.navigation.navigable(it) },
+                        ),
+                    mapping =
+                        MappingActions(
+                            onPause = { viewModel.mappingWizard.pause() },
+                            onResume = { viewModel.mappingWizard.resume() },
+                            onSkip = { viewModel.mappingWizard.skip() },
+                            onBack = { viewModel.mappingWizard.back() },
+                            onRedo = { viewModel.mappingWizard.redo(it) },
+                            onDone = { viewModel.mappingWizard.done() },
+                            onKeepGoing = { viewModel.mappingWizard.keepGoing() },
+                            onSave = { viewModel.mappingWizard.finishLeavingRest() },
+                        ),
+                )
+            },
+    )
 }

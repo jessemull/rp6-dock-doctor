@@ -36,6 +36,5 @@ class PadLayoutController(
 
     fun close() {
         key = null
-        _layout.value = PadLayout.OFFSET
     }
 }

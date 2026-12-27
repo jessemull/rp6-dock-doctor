@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,35 +62,32 @@ class MappingActions(
 )
 
 /**
- * Press to Map's header: what to press and the line under it, with the way out on the right: Close when
- * it cannot run, nothing while saving, and Done otherwise. Mapping and navigating share it.
+ * Press to Map's header: what to press and the line under it, with Previous and Next on the right.
+ * Mapping and navigating share it. Close and Done sit in the footer.
  */
 @Composable
 internal fun MappingHeader(
     wizard: WizardUiState,
     focus: FocusAnchor,
-    actions: ControllerSetupActions,
+    mapping: MappingActions,
 ) {
     val blocker = wizard.blocker
-    val done: @Composable () -> Unit = { DoneButton(wizard, focus, actions.mapping) }
+    val steps: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StepButtons(wizard, wizard.current, focus, mapping, enabled = !wizard.loading)
+        }
+    }
     when {
-        blocker != null ->
-            Header(title = blocker.label(), subtitle = null) {
-                RowAction(
-                    stringResource(R.string.controller_setup_close),
-                    actions.onCancelMapping,
-                    Modifier.anchoredBy(focus),
-                )
-            }
+        blocker != null -> Header(title = blocker.label(), subtitle = null)
         wizard.saved -> Header(title = stringResource(R.string.controller_setup_saving), subtitle = null)
         wizard.loading ->
             Header(
                 title = stringResource(R.string.controller_setup_map_all),
                 subtitle = null,
                 reading = true,
-                trailing = done,
+                trailing = steps,
             )
-        else -> StepHeader(wizard, wizard.current, done)
+        else -> StepHeader(wizard, wizard.current, steps)
     }
 }
 
@@ -265,6 +264,60 @@ internal fun ConfirmWindow(
     }
 }
 
+internal const val RESET_CONFIRM_TAG = "reset:confirm"
+
+/** Ask before Reset wipes this pad's Press to Map profile and remaps. */
+@Composable
+internal fun ResetConfirmWindow(
+    focus: FocusAnchor,
+    onCancel: () -> Unit,
+    onReset: () -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 360.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                .padding(18.dp),
+        ) {
+            Text(
+                stringResource(R.string.controller_setup_reset_confirm_title),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.controller_setup_reset_confirm_body),
+                color = MaterialTheme.dockColors.textMuted,
+                fontSize = 13.sp,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                RowAction(stringResource(R.string.controller_setup_hint_cancel), onCancel)
+                RowAction(
+                    stringResource(R.string.controller_setup_reset),
+                    onReset,
+                    Modifier
+                        .anchoredBy(focus)
+                        .testTag(RESET_CONFIRM_TAG),
+                    danger = true,
+                )
+            }
+        }
+    }
+}
+
 // A plain bar: Material's version draws a stop dot at the far end that read as a second marker.
 @Composable
 private fun Bar(
@@ -284,31 +337,16 @@ private fun Bar(
 }
 
 @Composable
-private fun stepTitle(step: WizardStep): String {
-    // Each stick axis: its positive end (right, down), then its negative end (left, up).
-    val (positive, negative) =
-        when (step.role) {
-            GamepadRole.LEFTX ->
-                R.string.controller_setup_push_left_stick_right to
-                    R.string.controller_setup_push_left_stick_left
-            GamepadRole.LEFTY ->
-                R.string.controller_setup_push_left_stick_down to
-                    R.string.controller_setup_push_left_stick_up
-            GamepadRole.RIGHTX ->
-                R.string.controller_setup_push_right_stick_right to
-                    R.string.controller_setup_push_right_stick_left
-            GamepadRole.RIGHTY ->
-                R.string.controller_setup_push_right_stick_down to
-                    R.string.controller_setup_push_right_stick_up
-            else -> return stringResource(R.string.controller_setup_press_on_controller, roleName(step.role))
-        }
-    return stringResource(if (step.direction < 0) negative else positive)
-}
+private fun stepTitle(step: WizardStep): String =
+    if (step.role.isStick || step.role == GamepadRole.LEFTSTICK || step.role == GamepadRole.RIGHTSTICK) {
+        choiceName(RoleTarget(step.role, step.direction))
+    } else {
+        stringResource(R.string.controller_setup_press_on_controller, roleName(step.role))
+    }
 
 /**
  * How far through the steps on the left, or while a control is held, which one and how far through the
- * hold; Previous and Next on the right, off until the controller is read and gone when it cannot run or
- * is saving.
+ * hold; Done on the right, or Close when mapping cannot run. Gone while saving.
  */
 @Composable
 internal fun MappingFooter(
@@ -328,10 +366,15 @@ internal fun MappingFooter(
             Bar(progress, MaterialTheme.dockColors.highlight, 180)
         }
         Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (wizard.blocker == null && !wizard.saved) {
-                StepButtons(wizard, wizard.current, focus, actions.mapping, enabled = !wizard.loading)
-            }
+        when {
+            wizard.saved -> Unit
+            wizard.blocker != null ->
+                RowAction(
+                    stringResource(R.string.controller_setup_close),
+                    actions.onCancelMapping,
+                    Modifier.anchoredBy(focus),
+                )
+            else -> DoneButton(wizard, focus, actions.mapping)
         }
     }
 }

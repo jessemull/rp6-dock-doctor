@@ -3,7 +3,9 @@ package com.odininputmirror.ui.profile
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.odininputmirror.R
+import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
+import com.odininputmirror.domain.profile.FaceSide
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +45,40 @@ class PadDrawingTest {
         for (drawing in drawings) {
             assertNotNull(drawing.stick(SlotIcon.LEFT_STICK_CLICK))
             assertNotNull(drawing.stick(SlotIcon.RIGHT_STICK_CLICK))
+        }
+    }
+
+    @Test
+    fun positionalNamesPointAtTheMatchingSide() {
+        for (drawing in drawings) {
+            val x = drawing.anchor(SlotIcon.X)!!
+            val y = drawing.anchor(SlotIcon.Y)!!
+            val a = drawing.anchor(SlotIcon.A)!!
+            val b = drawing.anchor(SlotIcon.B)!!
+            assertTrue("X should sit above Y", x.y < y.y)
+            assertTrue("Y should sit left of B", y.x < b.x)
+            assertTrue("A should sit below B", a.y > b.y)
+        }
+    }
+
+    @Test
+    fun nintendoNamesPointAtTheMatchingSide() {
+        val sides =
+            mapOf(
+                GamepadRole.A to FaceSide.RIGHT,
+                GamepadRole.B to FaceSide.BOTTOM,
+                GamepadRole.X to FaceSide.TOP,
+                GamepadRole.Y to FaceSide.LEFT,
+            )
+        for (drawing in drawings.map { it.withFaceParts(faceParts(sides)) }) {
+            val x = drawing.anchor(SlotIcon.X)!!
+            val y = drawing.anchor(SlotIcon.Y)!!
+            val a = drawing.anchor(SlotIcon.A)!!
+            val b = drawing.anchor(SlotIcon.B)!!
+            assertTrue("X should sit above A", x.y < a.y)
+            assertTrue("Y should sit left of A", y.x < a.x)
+            assertTrue("A should sit right of Y", a.x > y.x)
+            assertTrue("B should sit below A", b.y > a.y)
         }
     }
 }

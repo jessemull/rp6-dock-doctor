@@ -65,11 +65,17 @@ class UndockedSetup(
         val listed = devices.frameworkDevice(node)?.takeIf { it.usesGenericLayout } ?: return false
         val reads = PadMatch(listed.name, listed.vendorId, listed.productId, listed.descriptor)
         val travels = AndroidPadInput.deviceFor(reads)?.let(AndroidPadInput::travelsOf) ?: return false
-        val real =
+        // Only this pad's real node. Matching every same-name pad would swallow the other controller.
+        val realListed =
             devices
                 .identity(key)
-                ?.let { PadMatch(it.name, it.vendor, it.product) }
-                ?.takeIf { it.vendorId != reads.vendorId || it.productId != reads.productId }
+                ?.path
+                ?.takeIf { it.isNotBlank() && it != node }
+                ?.let(devices::frameworkDevice)
+        val real =
+            realListed
+                ?.let { PadMatch(it.name, it.vendorId, it.productId, it.descriptor) }
+                ?.takeIf { it.descriptor != null && it.descriptor != reads.descriptor }
         val capture = LocalPadCapture(forwarded = { playing(key, node, player)?.simulator(travels) })
         AndroidPadInput.active =
             AndroidPadInput(capture, reads, listOfNotNull(real)).also { it.navigating = navigating }

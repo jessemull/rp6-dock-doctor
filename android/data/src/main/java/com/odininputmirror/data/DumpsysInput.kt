@@ -27,6 +27,7 @@ internal fun parseDumpsysInput(text: String): List<FrameworkDevice> {
     var product: Int? = null
     var keyLayout: String? = null
     var descriptor: String? = null
+    var uniqueId: String? = null
 
     fun flush() {
         val n = name
@@ -38,7 +39,7 @@ internal fun parseDumpsysInput(text: String): List<FrameworkDevice> {
             v != null &&
             pr != null
         ) {
-            devices += FrameworkDevice(p, n, v, pr, keyLayout, descriptor)
+            devices += FrameworkDevice(p, n, v, pr, keyLayout, descriptor, uniqueId)
         }
         name = null
         path = null
@@ -46,6 +47,7 @@ internal fun parseDumpsysInput(text: String): List<FrameworkDevice> {
         product = null
         keyLayout = null
         descriptor = null
+        uniqueId = null
     }
 
     val section =
@@ -71,6 +73,9 @@ internal fun parseDumpsysInput(text: String): List<FrameworkDevice> {
             trimmed.startsWith("Descriptor:") ->
                 descriptor =
                     trimmed.removePrefix("Descriptor:").trim().ifEmpty { null }
+            trimmed.startsWith("UniqueId:") ->
+                uniqueId =
+                    trimmed.removePrefix("UniqueId:").trim().ifEmpty { null }
             trimmed.startsWith("KeyLayoutFile:") ->
                 keyLayout = trimmed.removePrefix("KeyLayoutFile:").trim().ifEmpty { null }
         }

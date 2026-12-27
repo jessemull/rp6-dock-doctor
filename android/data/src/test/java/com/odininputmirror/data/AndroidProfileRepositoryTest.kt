@@ -77,6 +77,20 @@ class AndroidProfileRepositoryTest {
     }
 
     @Test
+    fun aPadInheritsTheOlderModelWideRecordUntilItSavesItsOwn() {
+        val pad = key.withPad("uniq/aa")
+        val twin = key.withPad("uniq/bb")
+        repository().saveRemaps(key, Remaps.swapFaceButtons())
+        val repo = repository()
+        assertEquals(Remaps.swapFaceButtons(), repo.remaps(pad))
+        assertEquals(Remaps.swapFaceButtons(), repo.remaps(twin))
+        assertTrue(repo.isMigrated(pad))
+        repo.saveRemaps(pad, Remaps.dpadAsLeftStick())
+        assertEquals(Remaps.dpadAsLeftStick(), repository().remaps(pad))
+        assertEquals(Remaps.swapFaceButtons(), repository().remaps(twin))
+    }
+
+    @Test
     fun controllersDoNotShareRecords() {
         val repo = repository()
         repo.saveRemaps(key, Remaps.swapFaceButtons())

@@ -9,12 +9,15 @@ import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MappingSlot
 import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.ControllerIdentity
+import com.odininputmirror.domain.profile.FaceLink
+import com.odininputmirror.domain.profile.FaceSide
 import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.profile.ProfileSource
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.ResolvedProfile
 import com.odininputmirror.domain.profile.SdlMapping
 import com.odininputmirror.domain.profile.compileBindings
+import com.odininputmirror.domain.profile.faceLink
 import com.odininputmirror.domain.profile.identitySources
 import com.odininputmirror.domain.profile.migrateLegacy
 import com.odininputmirror.domain.profile.resolveGamepadProfile
@@ -52,6 +55,19 @@ internal class ControllerProfiles(
 
     /** Drop what earlier pushes resolved, after the profiles they came from were deleted. */
     fun forgetResolved() = lastResolved.clear()
+
+    /**
+     * Where each named face button sits on the pad behind [key]. Empty when the database has no
+     * entry or the pad's layout cannot place all four.
+     */
+    fun faceSides(key: MappingKey): Map<GamepadRole, FaceSide> = faceLink(key).sides
+
+    /** Screen names of the face buttons, and the profile role each of those buttons fills. */
+    fun faceLink(key: MappingKey): FaceLink {
+        val mapping = database(key)?.second ?: return FaceLink.NONE
+        val layout = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) } ?: return FaceLink.NONE
+        return faceLink(mapping, layout)
+    }
 
     fun bindingsFor(
         key: MappingKey,

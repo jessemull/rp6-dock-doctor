@@ -16,7 +16,10 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import com.odininputmirror.R
+import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
+import com.odininputmirror.domain.profile.FaceSide
+import com.odininputmirror.domain.profile.positionalFaceSides
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -83,6 +86,8 @@ internal class PadDrawing private constructor(
     val width: Float,
     val height: Float,
     private val pieces: List<PadPiece>,
+    /** Drawing part for each face button. The imported art names those parts by Xbox position. */
+    private val faceParts: Map<SlotIcon, String> = POSITIONAL_FACE_PARTS,
 ) {
     val aspect: Float get() = width / height
 
@@ -131,8 +136,12 @@ internal class PadDrawing private constructor(
     fun stick(click: SlotIcon): Pair<Offset, Float>? =
         bounds[click.name]?.let { it.center to maxOf(it.width, it.height) / 2f }
 
+    /** The same drawing with each face callout pointed at [parts]. */
+    fun withFaceParts(parts: Map<SlotIcon, String>): PadDrawing = PadDrawing(width, height, pieces, parts)
+
     private fun regionOf(icon: SlotIcon): Region? {
-        bounds[icon.name]?.let { return Region(icon, icon.name, null, it.center) }
+        val part = faceParts[icon] ?: icon.name
+        bounds[part]?.let { return Region(icon, part, null, it.center) }
         val angle = DPAD_ANGLES[icon]
         val dpad = bounds[DPAD]
         if (angle != null && dpad != null) {
@@ -168,11 +177,13 @@ internal class PadDrawing private constructor(
         dimOthers: Boolean,
         lit: (SlotIcon) -> Boolean,
         asked: (SlotIcon) -> Boolean,
+        awake: (SlotIcon) -> Boolean,
     ) {
         withTransform({ scale(scale, scale, Offset.Zero) }) {
             pieces.forEach { piece ->
                 val own = regionsByPart[piece.part].orEmpty()
-                val faded = dimOthers && piece.role != Role.FACE && own.none { asked(it.icon) }
+                // The body stays; a control stays dim until it is asked for, focused, or set.
+                val faded = dimOthers && piece.part != BODY && own.none { awake(it.icon) }
                 val alpha = if (faded) DIM_ALPHA else 1f
                 drawPiece(
                     piece,
@@ -265,13 +276,49 @@ private fun DrawScope.drawPiece(
 }
 
 @Composable
-internal fun rememberPadDrawing(layout: PadLayout): PadDrawing {
+internal fun rememberPadDrawing(
+    layout: PadLayout,
+    faceSides: Map<GamepadRole, FaceSide> = emptyMap(),
+): PadDrawing {
     val resources = LocalResources.current
-    return remember(layout) {
+    val parts = faceParts(faceSides)
+    return remember(layout, parts) {
         val id = if (layout == PadLayout.SYMMETRIC) R.raw.pad_symmetric else R.raw.pad_offset
-        resources.openRawResource(id).bufferedReader().useLines(PadDrawing::parse)
+        resources
+            .openRawResource(id)
+            .bufferedReader()
+            .useLines(PadDrawing::parse)
+            .withFaceParts(parts)
     }
 }
+
+/** The art part at each face side. Both drawings name the top button `Y` and the left button `X`. */
+internal fun faceParts(sides: Map<GamepadRole, FaceSide>): Map<SlotIcon, String> {
+    val placed = sides.ifEmpty { positionalFaceSides() }
+    return FACE_ICONS
+        .mapNotNull { (role, icon) ->
+            val side = placed[role] ?: return@mapNotNull null
+            icon to SIDE_PARTS.getValue(side)
+        }.toMap()
+}
+
+private val FACE_ICONS =
+    mapOf(
+        GamepadRole.A to SlotIcon.A,
+        GamepadRole.B to SlotIcon.B,
+        GamepadRole.X to SlotIcon.X,
+        GamepadRole.Y to SlotIcon.Y,
+    )
+
+private val SIDE_PARTS =
+    mapOf(
+        FaceSide.TOP to "Y",
+        FaceSide.LEFT to "X",
+        FaceSide.RIGHT to "B",
+        FaceSide.BOTTOM to "A",
+    )
+
+private val POSITIONAL_FACE_PARTS = faceParts(positionalFaceSides())
 
 /** The pad with [art]'s held and asked-for parts, filling this canvas's width. */
 internal fun DrawScope.drawPadArt(
@@ -279,10 +326,12 @@ internal fun DrawScope.drawPadArt(
     art: PadArt,
     looks: Map<SlotIcon, TileLook>,
     accent: Color,
+    focused: SlotIcon? = null,
 ) {
     val scale = size.width / drawing.width
     val target = art.target
     val targetTile = target?.let(::tileFor)
+    val focusedTile = focused?.let(::tileFor)
     with(drawing) {
         draw(
             scale = scale,
@@ -290,6 +339,14 @@ internal fun DrawScope.drawPadArt(
             dimOthers = art.dim,
             lit = { it in art.lit || looks[it] == TileLook.LIT },
             asked = { it == target || it == targetTile },
+            awake = { icon ->
+                val tile = tileFor(icon)
+                icon == target ||
+                    tile == targetTile ||
+                    icon == focused ||
+                    tile == focusedTile ||
+                    looks[tile].let { it != null && it != TileLook.DIM }
+            },
         )
     }
     for (click in listOf(SlotIcon.LEFT_STICK_CLICK, SlotIcon.RIGHT_STICK_CLICK)) {

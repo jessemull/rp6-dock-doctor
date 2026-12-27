@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
+import com.odininputmirror.domain.profile.FaceSide
 import com.odininputmirror.ui.theme.dockColors
 import kotlin.math.abs
 
@@ -74,12 +76,10 @@ internal data class CalloutTile(
     /** [text] says the control acts as something else. */
     val remapped: Boolean = false,
     val look: TileLook = TileLook.IDLE,
-    /** Press to Map: what was pressed for it this session, shown in place of [badge]. */
-    val pressed: String? = null,
-    /** Press to Map: nothing is set for it, from this session or before. */
-    val unset: Boolean = false,
     /** The tile stands for the whole stick, not only its press, and carries a stick's mark. */
     val stick: Boolean = false,
+    /** Press to Map: this control is set, so its border is green. */
+    val set: Boolean = false,
 )
 
 /** What the drawing shows apart from the tiles: parts held down, the part asked for, and dimming. */
@@ -87,6 +87,8 @@ internal data class PadArt(
     val lit: Set<SlotIcon> = emptySet(),
     val target: SlotIcon? = null,
     val dim: Boolean = false,
+    /** Where each face button sits on the loaded pad. Empty uses the positional fallback. */
+    val faceSides: Map<GamepadRole, FaceSide> = emptyMap(),
 )
 
 // The order the tiles stand in, top to bottom, matching where each part sits on the pad.
@@ -171,9 +173,21 @@ internal fun CalloutPad(
     /** The stick tile whose parts menu is open, and the menu drawn on it. */
     stickMenu: OpenStickMenu? = null,
 ) {
-    val drawing = rememberPadDrawing(layout)
-    val byIcon = tiles.associateBy { it.icon }
-    val actions = TileActions(onFocus, onOpen, onReset)
+    val drawing = rememberPadDrawing(layout, art.faceSides)
+    // Empty tiles still take the loaded pad's places, so the drawing stays put until the labels arrive.
+    // Invisible stand-ins so a loading pad keeps the same tile geometry as the loaded one.
+    val geometry =
+        tiles.ifEmpty {
+            (LEFT_TILES + RIGHT_TILES).distinct().map { CalloutTile(icon = it, badge = "", text = "") }
+        }
+    val byIcon = geometry.associateBy { it.icon }
+    val shown = tiles.associateBy { it.icon }
+    var focusedIcon by remember { mutableStateOf<SlotIcon?>(null) }
+    val actions =
+        TileActions({ icon ->
+            focusedIcon = icon
+            onFocus(icon)
+        }, onOpen, onReset)
     val topIcons = topTiles(layout)
     val top = topIcons.mapNotNull { byIcon[it] }
 
@@ -264,8 +278,8 @@ internal fun CalloutPad(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TileColumn(
-                tiles = left,
-                tops = leftTops,
+                tiles = left.mapNotNull { shown[it.icon] },
+                tops = left.indices.mapNotNull { index -> leftTops[index].takeIf { left[index].icon in shown } },
                 alignEnd = true,
                 focusable = focusable,
                 requester = ::requester,
@@ -287,12 +301,12 @@ internal fun CalloutPad(
                         artScale = it.size.width / drawing.width
                     },
             ) {
-                drawPadArt(drawing, art, lookOf, lineLit)
+                drawPadArt(drawing, art, lookOf, lineLit, focusedIcon)
             }
             Spacer(Modifier.width(COLUMN_GAP))
             TileColumn(
-                tiles = right,
-                tops = rightTops,
+                tiles = right.mapNotNull { shown[it.icon] },
+                tops = right.indices.mapNotNull { index -> rightTops[index].takeIf { right[index].icon in shown } },
                 alignEnd = false,
                 focusable = focusable,
                 requester = ::requester,
@@ -306,9 +320,10 @@ internal fun CalloutPad(
             )
         }
         // Side by side about the middle, above the drawing; up goes on to the header's buttons.
-        if (top.isNotEmpty()) {
+        val topShown = top.mapNotNull { shown[it.icon] }
+        if (topShown.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().offset { IntOffset(0, rowTop + shift) }) {
-                top.forEachIndexed { index, tile ->
+                topShown.forEachIndexed { index, tile ->
                     val first = index == 0
                     if (!first) Spacer(Modifier.width(TOP_TILES_APART))
                     Box(
@@ -349,14 +364,14 @@ internal fun CalloutPad(
             tiles.forEach { tile ->
                 val side = sides[tile.icon] ?: return@forEach
                 val box = tileBoxes[tile.icon]?.translate(-origin) ?: return@forEach
-                // Each line leaves its tile's inner end, beside the key, and bends after a short level stub.
+                // Each line leaves its tile's inner end and bends after a short level stub.
                 val fromRight = side == Side.LEFT || (side == Side.TOP && tile == topLeft)
                 val start = Offset(if (fromRight) box.right else box.left, box.center.y)
                 val elbow = start + Offset(if (fromRight) stub else -stub, 0f)
                 val part = drawing.lineEnd(tile.icon, side, (elbow - artAt) / artScale) ?: return@forEach
                 val to = artAt + part * artScale
                 val strong = tile.look == TileLook.LIT || tile.look == TileLook.TARGET
-                val fade = if (tile.look == TileLook.DIM) DIM_ALPHA else 1f
+                val fade = if (tile.look == TileLook.DIM && tile.icon != focusedIcon) DIM_ALPHA else 1f
                 val colour = (if (strong) lineLit else line).copy(alpha = fade)
                 val width = if (strong) 1.5.dp.toPx() else 1.dp.toPx()
                 drawLine(colour, start, elbow, strokeWidth = width)
@@ -549,7 +564,7 @@ private fun PadTileView(
         modifier =
             modifier
                 .testTag(calloutTileTag(tile.icon))
-                .alpha(if (tile.look == TileLook.DIM) DIM_ALPHA else 1f)
+                .alpha(if (tile.look == TileLook.DIM && !focused) DIM_ALPHA else 1f)
                 .widthIn(max = maxWidth)
                 .height(TILE_HEIGHT)
                 .clip(shape)
@@ -565,7 +580,7 @@ private fun PadTileView(
                         when {
                             ringed -> colors.focus
                             lit -> MaterialTheme.colorScheme.primary
-                            tile.remapped -> colors.custom
+                            tile.remapped || tile.set -> colors.custom
                             else -> MaterialTheme.colorScheme.outline
                         },
                     shape = shape,
@@ -578,14 +593,12 @@ private fun PadTileView(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val keyColour = if (lit) colors.highlight.copy(alpha = 0.7f) else colors.textMuted
+        // The old secondary grey, lifted only a little so the short mark stays readable.
+        val markColour =
+            lerp(MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.onSurface, 0.12f)
+        val keyColour = if (lit) colors.highlight else markColour
         val key: @Composable () -> Unit = {
-            val mapped = tile.pressed ?: "—".takeIf { tile.unset }
-            if (mapped == null) {
-                TileKey(tile, keyColour)
-            } else {
-                MarkText(mapped, if (tile.pressed != null) colors.custom else colors.textMuted)
-            }
+            TileKey(tile, keyColour)
         }
         val text: @Composable () -> Unit = {
             Text(
@@ -603,18 +616,15 @@ private fun PadTileView(
             )
         }
         if (tile.look == TileLook.DONE && alignEnd) DoneMark()
-        if (alignEnd) {
-            text()
-            key()
-        } else {
-            key()
-            text()
-        }
+        // Both sides read the same way: the button, then the action it sends. A changed action is green.
+        key()
+        MapArrow(markColour)
+        text()
         if (tile.look == TileLook.DONE && !alignEnd) DoneMark()
     }
 }
 
-/** The control's own mark, as plain muted characters; the D-pad's and a whole stick's are drawn. */
+/** The control's own mark, as the short button label; the D-pad's and a whole stick's are drawn. */
 @Composable
 private fun TileKey(
     tile: CalloutTile,
@@ -634,7 +644,7 @@ private fun StickMark(colour: Color) {
 }
 
 /**
- * [icon]'s mark: [badge] as muted characters, or for a direction an arrow drawn so it sits centred, after
+ * [icon]'s mark: [badge] as the short button label, or for a direction an arrow drawn so it sits centred, after
  * L or R for a stick's.
  */
 @Composable

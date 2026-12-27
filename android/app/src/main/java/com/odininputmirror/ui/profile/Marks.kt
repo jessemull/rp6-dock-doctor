@@ -69,6 +69,29 @@ internal fun Arrow(
     }
 }
 
+/** A short mapping arrow, pointing right, from the button to the action it sends. */
+@Composable
+internal fun MapArrow(colour: Color) {
+    Canvas(Modifier.size(width = 9.5.dp, height = 8.5.dp)) {
+        val stemH = 3.4.dp.toPx() + 2f
+        val join = size.width * 0.38f
+        val mid = size.height / 2f
+        // One outline, so the stem and the head meet with no seam.
+        val arrow =
+            Path().apply {
+                moveTo(0f, mid - stemH / 2f)
+                lineTo(join, mid - stemH / 2f)
+                lineTo(join, 0f)
+                lineTo(size.width, mid)
+                lineTo(join, size.height)
+                lineTo(join, mid + stemH / 2f)
+                lineTo(0f, mid + stemH / 2f)
+                close()
+            }
+        drawPath(arrow, colour)
+    }
+}
+
 /** A sideways caret, open like a chevron, pointing [turn] degrees clockwise from up. */
 @Composable
 internal fun Caret(

@@ -24,6 +24,7 @@ import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.isOwnVirtualDockPad
 import com.odininputmirror.domain.model.sameStableId
+import com.odininputmirror.domain.profile.isCustomized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -124,9 +125,10 @@ class ControllersViewModel(
     fun assign(
         slotIndex: Int,
         device: ControllerDevice,
+        onSaved: (() -> Unit)? = null,
     ) {
         val id = device.stableId ?: return
-        assign(slotIndex, id, device.name)
+        assign(slotIndex, id, device.name, onSaved)
     }
 
     /** Put a paired pad that is off into a slot; it connects there when it is turned on. */
@@ -139,8 +141,9 @@ class ControllersViewModel(
         slotIndex: Int,
         id: String,
         name: String,
+        onSaved: (() -> Unit)? = null,
     ) {
-        persist {
+        persist(onSaved) {
             val settings = graph.settingsRepository.getSettings()
             val next =
                 ControllerSlots.setSlotName(
@@ -149,9 +152,17 @@ class ControllersViewModel(
                     slotIndex,
                     id,
                     name,
-                ) ?: return@persist
+                ) ?: return@persist false
             graph.settingsRepository.setControllerSlotIds(next.first, next.second)
+            true
         }
+    }
+
+    /** True when this pad already has a profile or remap the user made. */
+    fun padHasUserMapping(stableId: String): Boolean {
+        val device = _state.value.connectedExternals.firstOrNull { it.stableId == stableId } ?: return false
+        val key = device.mappingKey ?: return false
+        return isCustomized(graph.profileSource(key), graph.profileRepository.remaps(key))
     }
 
     /** Mark the pad behind [pressed]. Presses nobody can place are ignored. */
@@ -188,8 +199,9 @@ class ControllersViewModel(
                     slotIndex,
                     null,
                     null,
-                ) ?: return@persist
+                ) ?: return@persist false
             graph.settingsRepository.setControllerSlotIds(next.first, next.second)
+            true
         }
 
     fun move(
@@ -199,25 +211,31 @@ class ControllersViewModel(
         val settings = graph.settingsRepository.getSettings()
         val nextIds =
             ControllerSlots.move(settings.controllerSlotIds, slotIndex, delta)
-                ?: return@persist
+                ?: return@persist false
         val names = ControllerSlots.normalize(settings.controllerSlotNames).toMutableList()
         val target = slotIndex + delta
         val tmp = names[slotIndex]
         names[slotIndex] = names[target]
         names[target] = tmp
         graph.settingsRepository.setControllerSlotIds(nextIds, names)
+        true
     }
 
-    private fun persist(action: () -> Unit) {
+    private fun persist(
+        onSaved: (() -> Unit)? = null,
+        action: () -> Boolean,
+    ) {
         persistInFlight.incrementAndGet()
         _state.update { it.copy(busy = true, error = null, pickingSlot = null) }
         viewModelScope.launch {
+            var saved = false
             try {
                 withContext(io) {
-                    write.withLock { action() }
+                    write.withLock { saved = action() }
                     wakeSupervisor()
                 }
                 refresh()
+                if (saved) onSaved?.invoke()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

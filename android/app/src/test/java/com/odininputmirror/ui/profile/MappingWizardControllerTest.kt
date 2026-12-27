@@ -15,8 +15,11 @@ import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
+import com.odininputmirror.domain.profile.SdlMapping
 import com.odininputmirror.domain.profile.SdlSource
 import com.odininputmirror.domain.profile.UserProfile
+import com.odininputmirror.domain.profile.faceLink
+import com.odininputmirror.domain.profile.faceScreenRole
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
@@ -129,15 +132,149 @@ class MappingWizardControllerTest {
             val process = FakeProcess()
             val profiles = FakeProfiles()
             val controller = controllerWith(process = process, profiles = profiles)
-            controller.open("Test pad", key, startFrom = null, asRemaps = true)
+            controller.open("Test pad", key, startFrom = null, asRemaps = true, roleOf = ::roleOf)
             awaitUntil("the wizard never opened") { controller.state.value.open }
-            // B's code, pressed when asked for A: B should act as A.
+            // B's code, pressed when asked for A: A should act as B.
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            // A's code, pressed when asked for B: B should act as A. Early Save must keep both.
+            process.tap(0x130)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 2 }
+            controller.done()
+            awaitUntil("never asked") { controller.state.value.confirming }
+            controller.finishLeavingRest()
+            awaitUntil("never saved") { controller.state.value.saved }
+            assertEquals(null, profiles.saved)
+            assertEquals(RoleTarget(GamepadRole.B), profiles.remapsSaved?.targetOf(GamepadRole.A))
+            assertEquals(RoleTarget(GamepadRole.A), profiles.remapsSaved?.targetOf(GamepadRole.B))
+        }
+
+    @Test
+    fun pressingBSavesBWhenTheDatabaseSwapsTheFaceRoles() =
+        runWizardTest {
+            val process = FakeProcess()
+            val profiles = FakeProfiles()
+            val controller = controllerWith(process = process, profiles = profiles)
+            val link =
+                faceLink(
+                    SdlMapping.parseFields(listOf("a:b1", "b:b0", "x:b4", "y:b3")),
+                    Layout(setOf(0x130, 0x131, 0x132, 0x133, 0x134, 0x136, 0x137), emptySet()),
+                )
+            assertEquals(GamepadRole.B, link.profileRole(GamepadRole.A))
+            controller.open(
+                "Test pad",
+                key,
+                startFrom = null,
+                asRemaps = true,
+                faceLink = link,
+                roleOf = { code -> faceScreenRole(code) },
+            )
+            awaitUntil("the wizard never opened") { controller.state.value.open }
+            // The walk asks for the button the screen calls A, then B. Pressing each one leaves both as themselves.
+            process.tap(0x130)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 2 }
+            controller.done()
+            awaitUntil("never asked") { controller.state.value.confirming }
+            controller.finishLeavingRest()
+            awaitUntil("never saved") { controller.state.value.saved }
+            assertEquals(RoleTarget(GamepadRole.B), profiles.remaps(key).targetOf(GamepadRole.B))
+            assertEquals(RoleTarget(GamepadRole.A), profiles.remaps(key).targetOf(GamepadRole.A))
+            assertEquals(null, profiles.remapsSaved?.map?.get(GamepadRole.A))
+            assertEquals(null, profiles.remapsSaved?.map?.get(GamepadRole.B))
+        }
+
+    @Test
+    fun pressToMapOnASwappedPadKeepsRemapsAlreadySaved() =
+        runWizardTest {
+            val process = FakeProcess()
+            val profiles = FakeProfiles()
+            val link =
+                faceLink(
+                    SdlMapping.parseFields(listOf("a:b1", "b:b0", "x:b4", "y:b3")),
+                    Layout(setOf(0x130, 0x131, 0x132, 0x133, 0x134, 0x136, 0x137), emptySet()),
+                )
+            // Screen Y acts as the left bumper. Stored under the profile role that button fills.
+            profiles.saveRemaps(
+                key,
+                link.profileRemaps(Remaps().with(GamepadRole.Y, RoleTarget(GamepadRole.LEFTSHOULDER))),
+            )
+            val controller = controllerWith(process = process, profiles = profiles)
+            controller.open(
+                "Test pad",
+                key,
+                startFrom = null,
+                asRemaps = true,
+                faceLink = link,
+                roleOf = { code -> faceScreenRole(code) },
+            )
+            awaitUntil("the wizard never opened") { controller.state.value.open }
+            process.tap(0x130)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 2 }
+            controller.done()
+            awaitUntil("never asked") { controller.state.value.confirming }
+            controller.finishLeavingRest()
+            awaitUntil("never saved") { controller.state.value.saved }
+            val saved = profiles.remaps(key)
+            assertEquals(RoleTarget(GamepadRole.A), saved.targetOf(GamepadRole.A))
+            assertEquals(RoleTarget(GamepadRole.B), saved.targetOf(GamepadRole.B))
+            assertEquals(
+                RoleTarget(GamepadRole.LEFTSHOULDER),
+                link.screenRemaps(saved).targetOf(GamepadRole.Y),
+            )
+        }
+
+    @Test
+    fun savingPressToMapKeepsRemapsAlreadyMadeOnTheBrowseScreen() =
+        runWizardTest {
+            val process = FakeProcess()
+            val profiles = FakeProfiles()
+            profiles.saveRemaps(key, Remaps().with(GamepadRole.Y, RoleTarget(GamepadRole.A)))
+            val controller = controllerWith(process = process, profiles = profiles)
+            controller.open("Test pad", key, startFrom = null, asRemaps = true, roleOf = ::roleOf)
+            awaitUntil("the wizard never opened") { controller.state.value.open }
             process.tap(0x131)
             awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
             controller.finishLeavingRest()
             awaitUntil("never saved") { controller.state.value.saved }
-            assertEquals(null, profiles.saved)
-            assertEquals(RoleTarget(GamepadRole.A), profiles.remapsSaved?.targetOf(GamepadRole.B))
+            assertEquals(RoleTarget(GamepadRole.B), profiles.remapsSaved?.targetOf(GamepadRole.A))
+            assertEquals(RoleTarget(GamepadRole.A), profiles.remapsSaved?.targetOf(GamepadRole.Y))
+        }
+
+    @Test
+    fun remapModeSaveUsesTheArrivingRoleRatherThanLayoutMatching() =
+        runWizardTest {
+            val process = FakeProcess()
+            val profiles = FakeProfiles()
+            profiles.saveRemaps(key, Remaps().with(GamepadRole.Y, RoleTarget(GamepadRole.A)))
+            val controller = controllerWith(process = process, profiles = profiles)
+            // No roleOf: layout matching used to turn 0x131 into B anyway.
+            controller.open("Test pad", key, startFrom = null, asRemaps = true)
+            awaitUntil("the wizard never opened") { controller.state.value.open }
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            controller.finishLeavingRest()
+            awaitUntil("never saved") { controller.state.value.saved }
+            assertEquals(RoleTarget(GamepadRole.A), profiles.remaps(key).targetOf(GamepadRole.A))
+            assertEquals(RoleTarget(GamepadRole.A), profiles.remaps(key).targetOf(GamepadRole.Y))
+        }
+
+    @Test
+    fun savingAProfileKeepsRemapsAlreadyMadeOnTheBrowseScreen() =
+        runWizardTest {
+            val process = FakeProcess()
+            val profiles = FakeProfiles()
+            profiles.saveRemaps(key, Remaps().with(GamepadRole.Y, RoleTarget(GamepadRole.A)))
+            val controller = controllerWith(process = process, profiles = profiles)
+            controller.openAndAwait()
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            controller.finishLeavingRest()
+            awaitUntil("never saved") { profiles.saved != null }
+            assertEquals(RoleTarget(GamepadRole.A), profiles.remaps(key).targetOf(GamepadRole.Y))
         }
 
     @Test
@@ -225,11 +362,14 @@ class MappingWizardControllerTest {
                 press(0x138, down = false),
                 axisPress(0x0a, 1, down = false),
             )
-            awaitUntil("the trigger never filled its step") { controller.state.value.wizard.index == lt + 1 }
+            awaitUntil("the trigger never filled its step") {
+                GamepadRole.LEFTTRIGGER in controller.state.value.wizard.captured
+            }
             scheduler.advanceTimeBy(300)
             scheduler.runCurrent()
             val wizard = controller.state.value.wizard
-            assertEquals(lt + 1, wizard.index)
+            // Earlier buttons were skipped, so the walk goes back to the first of those.
+            assertEquals(0, wizard.index)
             // SDL axis index among the read layout's axes (0x00, 0x01, 0x0a) — not the linux code.
             assertEquals(SdlSource.Axis(2, half = 1), wizard.captured[GamepadRole.LEFTTRIGGER])
             assertEquals(false, GamepadRole.RIGHTTRIGGER in wizard.captured)
@@ -281,15 +421,20 @@ class MappingWizardControllerTest {
         }
 
     @Test
-    fun onATranslatedPadTheSticksAreNotAskedFor() =
+    fun onATranslatedPadTheSticksAreStillAskedFor() =
         runWizardTest {
             val controller = controllerWith()
             controller.open("Test pad", key, startFrom = null, asRemaps = true)
             awaitUntil("the wizard never opened") { controller.state.value.open }
-            assertTrue(
+            val roles =
                 controller.state.value.steps
-                    .none { it.role.isStick },
-            )
+                    .map { it.role }
+            assertTrue(GamepadRole.LEFTX in roles)
+            assertTrue(GamepadRole.LEFTY in roles)
+            assertTrue(GamepadRole.LEFTSTICK in roles)
+            assertTrue(GamepadRole.RIGHTX in roles)
+            assertTrue(GamepadRole.RIGHTY in roles)
+            assertTrue(GamepadRole.RIGHTSTICK in roles)
         }
 
     @Test
@@ -301,7 +446,7 @@ class MappingWizardControllerTest {
             process.tap(0x131)
             awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
             awaitUntil("never reopened") { process.isCapturing }
-            process.tap(0x131)
+            process.tap(0x2c0)
             awaitUntil("the refusal was never shown") { controller.state.value.wizard.notice != null }
             scheduler.advanceTimeBy(60_000)
             scheduler.runCurrent()
@@ -380,12 +525,17 @@ class MappingWizardControllerTest {
                     controller.state.value.current
                         ?.role == GamepadRole.A
             }
-            // B's control, now pressed for A: taken from B, which shows as not set in the review.
+            // B's control, now pressed for A: both roles keep it, and the walk resumes at the
+            // earliest control that was skipped.
             process.tap(0x130)
-            awaitUntil("never asked again") { controller.state.value.confirming }
+            awaitUntil("redo never returned") {
+                controller.state.value.current
+                    ?.role == GamepadRole.X
+            }
             val wizard = controller.state.value.wizard
             assertEquals(CaptureResult.Button(0x130), wizard.pressed[GamepadRole.A])
-            assertFalse(GamepadRole.B in wizard.pressed)
+            assertEquals(SdlSource.Button(0), wizard.captured[GamepadRole.B])
+            assertFalse(controller.state.value.confirming)
         }
 
     @Test
@@ -461,6 +611,15 @@ class MappingWizardControllerTest {
         awaitUntil("the wizard never opened") { state.value.open }
     }
 
+    private fun roleOf(code: Int): GamepadRole? =
+        when (code) {
+            0x130 -> GamepadRole.A
+            0x131 -> GamepadRole.B
+            0x133 -> GamepadRole.X
+            0x134 -> GamepadRole.Y
+            else -> null
+        }
+
     private fun MappingWizardController.skipToIndex(target: Int) {
         check(target >= 0) { "target index must be non-negative" }
         awaitUntil("never reached wizard index $target") {
@@ -513,7 +672,7 @@ class MappingWizardControllerTest {
             saved = null
         }
 
-        override fun remaps(key: MappingKey) = Remaps()
+        override fun remaps(key: MappingKey) = remapsSaved ?: Remaps()
 
         @Volatile var remapsSaved: Remaps? = null
 

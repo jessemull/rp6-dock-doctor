@@ -23,8 +23,12 @@ coordinates scaled to a drawing 1000 units wide. Along the way:
 
 - The Xbox guide button's logo and the PlayStation button's logo were removed. The plain guide button
   circle stays.
-- Every colour was turned into its grey, and the letters and symbols on the buttons share one grey, so
-  no brand colours remain. Gradients became the grey of their average stop.
+- Every colour was turned into its grey. Gradients became the grey of their average stop.
+- The letters on the Xbox face buttons and the triangle, square, cross and circle on the DualSense
+  face buttons were removed, so the drawing is an unlabelled outline. Shoulder, stick, D-pad and
+  system-button marks stay.
+- The face buttons are filled with the same grey as the stick caps, so an unlabelled button reads as
+  a filled control rather than an empty ring.
 - Shapes hidden in the source (the face button dots, the unlit LED variants) were left out.
 - Each shape was assigned to the control it belongs to (`A`, `DPAD_UP`, `LEFT_TRIGGER` and so on), `BODY`, or
   for the Xbox pad's one-piece D-pad and bumpers `DPAD` and `BUMPERS`, which the app lights a wedge or

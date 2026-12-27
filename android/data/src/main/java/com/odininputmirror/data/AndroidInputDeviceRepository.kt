@@ -69,13 +69,7 @@ internal class AndroidInputDeviceRepository(
     // which is exactly when seeding runs.
     override fun sourceTraits(key: MappingKey): TargetTraits? {
         val entries = readProcEntries()
-        val firmwareVendors = handheldSnapshot(entries).firmwareVendors
-        val entry =
-            entries.firstOrNull {
-                it.vendorId !in firmwareVendors &&
-                    it.vendorId != 0 &&
-                    MappingKey.of(it.vendorId, it.productId) == key
-            } ?: return null
+        val entry = realEntryFor(key, entries) ?: return null
         if (entry.keyBits.isEmpty() && entry.absBits.isEmpty()) {
             return null
         }
@@ -89,12 +83,33 @@ internal class AndroidInputDeviceRepository(
     // The real pad's own /proc entry, which keeps its bus, version and name while its node is hidden.
     override fun identity(key: MappingKey): ControllerIdentity? {
         val entries = readProcEntries()
+        val entry = realEntryFor(key, entries) ?: return null
+        return ControllerIdentity(
+            entry.bus,
+            entry.vendorId,
+            entry.productId,
+            entry.version,
+            entry.name,
+            entry.uniq,
+            entry.path,
+        )
+    }
+
+    /** The real pad this key names. Two pads of one model must not collapse onto the first node. */
+    internal fun realEntryFor(
+        key: MappingKey,
+        entries: List<ProcInputEntry>,
+    ): ProcInputEntry? {
         val firmwareVendors = handheldSnapshot(entries).firmwareVendors
-        val entry =
-            entries.firstOrNull {
-                it.vendorId !in firmwareVendors && it.vendorId != 0 && MappingKey.of(it.vendorId, it.productId) == key
-            } ?: return null
-        return ControllerIdentity(entry.bus, entry.vendorId, entry.productId, entry.version, entry.name)
+        val reals =
+            entries.filter {
+                it.vendorId !in firmwareVendors &&
+                    it.vendorId != 0 &&
+                    MappingKey.of(it.vendorId, it.productId) == key.model()
+            }
+        val pad = key.value.substringAfter('/', missingDelimiterValue = "")
+        if (pad.isBlank()) return reals.firstOrNull()
+        return reals.firstOrNull { sameStableId(resolveStableId(it, entries), pad) }
     }
 
     override fun frameworkDevice(path: String): FrameworkDevice? =
@@ -120,12 +135,7 @@ internal class AndroidInputDeviceRepository(
         entries: List<ProcInputEntry>,
     ): TargetTraits? {
         val handheld = handheldSnapshot(entries)
-        val real =
-            entries.firstOrNull {
-                !handheld.isFirmwareVendor(it.vendorId) &&
-                    it.vendorId != 0 &&
-                    MappingKey.of(it.vendorId, it.productId) == key
-            } ?: return null
+        val real = realEntryFor(key, entries) ?: return null
         val twin =
             entries.firstOrNull { entry ->
                 handheld.isFirmwareVendor(entry.vendorId) &&
@@ -157,13 +167,14 @@ internal class AndroidInputDeviceRepository(
 
         val mirroredNames = computeMirroredNames(procEntries)
 
+        val hub = parseDumpsysInput(shell.read("dumpsys input")).associateBy { it.descriptor }
         val candidates =
             InputDevice
                 .getDeviceIds()
                 .asSequence()
                 .mapNotNull { id -> InputDevice.getDevice(id) }
                 .filter { device -> isPhysicalGameController(device) }
-                .map { it.toCandidate() }
+                .map { it.toCandidate(hub[it.descriptor]) }
                 .toList()
         val framework = resolveControllerDevices(candidates, procEntries, mirroredNames)
 
@@ -228,7 +239,7 @@ internal class AndroidInputDeviceRepository(
             isKnownInternal = false,
             hideNodePath = entry.path,
             // The mirror is running, so this is the path the wizard sees the pad through.
-            mappingKey = resolveMappingKey(entry, procEntries),
+            mappingKey = resolveMappingKey(entry, procEntries)?.withPad(resolveStableId(entry, procEntries)),
             // Same answer the pad got before it was hidden: a favourite being mirrored must still
             // be recognised as the favourite, or the supervisor would stop it on the next tick.
             stableId = resolveStableId(entry, procEntries),
@@ -325,7 +336,10 @@ internal class AndroidInputDeviceRepository(
                 resolveControllerDevice(candidate, entries, mirroredNames, taken)
                     ?.also { taken += it.path }
             }
-        return disambiguateStableIds(devices, entries)
+        return disambiguateStableIds(devices, entries).map { device ->
+            val model = device.mappingKey ?: return@map device
+            device.copy(mappingKey = model.withPad(device.stableId))
+        }
     }
 
     /**
@@ -476,7 +490,15 @@ internal class AndroidInputDeviceRepository(
                         candidate.vendorId !in firmwareVendors &&
                         entry.vendorId !in firmwareVendors
                 val sameName = entry.name.lowercase() == normalizedName
-                sameVendorProduct || sameName
+                // Android already named this device's node. Two pads of one model share a name.
+                if (candidate.path.isNotBlank()) {
+                    return@filter entry.path == candidate.path
+                }
+                // Two pads of one model share a name and ids. The MAC is what tells them apart.
+                val samePad =
+                    candidate.uniqueId.isBlank() ||
+                        entry.uniq.equals(candidate.uniqueId, ignoreCase = true)
+                samePad && (sameVendorProduct || sameName)
             }
 
         return candidates
@@ -659,15 +681,19 @@ internal data class ControllerCandidate(
     val productId: Int,
     val controllerNumber: Int,
     val guid: String,
+    val uniqueId: String = "",
+    val path: String = "",
 )
 
-private fun InputDevice.toCandidate(): ControllerCandidate =
+private fun InputDevice.toCandidate(listed: FrameworkDevice? = null): ControllerCandidate =
     ControllerCandidate(
         name = name,
         vendorId = vendorId,
         productId = productId,
         controllerNumber = controllerNumber,
         guid = getGuid(),
+        uniqueId = listed?.uniqueId.orEmpty(),
+        path = listed?.path.orEmpty(),
     )
 
 private fun InputDevice.getGuid(): String = guidOf(vendorId, productId)

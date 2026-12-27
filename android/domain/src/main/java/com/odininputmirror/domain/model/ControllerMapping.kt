@@ -78,13 +78,23 @@ data class ControllerMapping(
  * original node, so that id is identical for every pad and collides with a built-in device. The real controller keeps its own entry in
  * `/proc/bus/input/devices`, and that is what identifies it.
  *
- * Two controllers of the same model share a key, and therefore a mapping — which is what their owner
- * would want anyway.
+ * The model is vendor:product of the real pad. A pad with a stable id appends that id, so two
+ * controllers of the same model keep separate mappings.
  */
 @JvmInline
 value class MappingKey(
     val value: String,
 ) {
+    /** vendor:product, without a pad's stable id. */
+    fun model(): MappingKey {
+        val slash = value.indexOf('/')
+        return if (slash < 0) this else MappingKey(value.substring(0, slash))
+    }
+
+    /** This model key, plus [stableId] when the pad has one. */
+    fun withPad(stableId: String?): MappingKey =
+        if (stableId.isNullOrBlank()) model() else MappingKey("${model().value}/$stableId")
+
     companion object {
         fun of(
             vendorId: Int,

@@ -32,11 +32,11 @@ class MappingWizardTest {
         assertEquals(listOf(GamepadRole.BACK, GamepadRole.START), roles.subList(leftX - 2, leftX))
         assertEquals(
             listOf(
-                "Tilt the left stick right",
-                "Tilt the left stick left",
-                "Tilt the left stick down",
-                "Tilt the left stick up",
-                "Press Left stick click",
+                "Left Stick Right",
+                "Left Stick Left",
+                "Left Stick Down",
+                "Left Stick Up",
+                "Left Stick Press",
             ),
             steps.subList(leftX, leftX + 5).map { it.prompt },
         )
@@ -55,7 +55,8 @@ class MappingWizardTest {
         assertEquals(WizardVerdict.REFUSED, wizard.accept(right, CaptureResult.AxisButton(0x01, -1)).verdict)
         val left = wizard.accept(right, CaptureResult.AxisButton(0x00, -1))
         assertEquals(WizardVerdict.ACCEPTED, left.verdict)
-        assertEquals(leftX + 2, left.state.index)
+        // Earlier buttons were never set, so the walk goes back to the first of those.
+        assertEquals(0, left.state.index)
         assertEquals(SdlSource.Axis(0), left.state.captured[GamepadRole.LEFTX])
     }
 
@@ -82,8 +83,37 @@ class MappingWizardTest {
         val right = wizard.accept(redo, CaptureResult.AxisButton(0x00, 1)).state
         assertEquals(leftX + 1, right.index)
         val left = wizard.accept(right, CaptureResult.AxisButton(0x00, -1)).state
-        assertTrue(left.done)
-        assertFalse(left.redoing)
+        assertEquals(leftX + 2, left.index)
+        assertTrue(left.redoing)
+        val down = wizard.accept(left, CaptureResult.AxisButton(0x01, 1)).state
+        val up = wizard.accept(down, CaptureResult.AxisButton(0x01, -1)).state
+        val click = wizard.accept(up, CaptureResult.Button(0x13d)).state
+        // Nothing else was set, so the walk goes back to the first unset control.
+        assertEquals(0, click.index)
+        assertFalse(click.done)
+        assertFalse(click.redoing)
+    }
+
+    @Test
+    fun clickingAStickWalksItsTiltsThenItsClickAndReturns() {
+        val atB = wizard.accept(wizard.start(), CaptureResult.Button(0x131)).state
+        val redo = wizard.redo(atB, GamepadRole.LEFTSTICK, fromReview = false)
+        assertEquals(leftX, redo.index)
+        assertEquals(1, redo.returnIndex)
+        val right = wizard.accept(redo, CaptureResult.AxisButton(0x00, 1)).state
+        assertEquals(leftX + 1, right.index)
+        val back = wizard.back(right)
+        assertEquals(leftX, back.index)
+        assertTrue(back.redoing)
+        val interrupted = wizard.back(back)
+        assertEquals(1, interrupted.index)
+        assertFalse(interrupted.redoing)
+        val again = wizard.redo(interrupted, GamepadRole.LEFTSTICK, fromReview = false)
+        val kept = wizard.accept(again, CaptureResult.AxisButton(0x00, 1)).state
+        assertEquals(SdlSource.Axis(0), kept.captured[GamepadRole.LEFTX])
+        val skipped = wizard.skip(kept)
+        assertEquals(leftX + 2, skipped.index)
+        assertTrue(skipped.redoing)
     }
 
     @Test
@@ -95,12 +125,13 @@ class MappingWizardTest {
     }
 
     @Test
-    fun duplicateIsRefusedWithOwner() {
+    fun theSameControlCanFillTwoRoles() {
         val first = wizard.accept(wizard.start(), CaptureResult.Button(0x131)).state
         val again = wizard.accept(first, CaptureResult.Button(0x131))
-        assertEquals(WizardVerdict.REFUSED, again.verdict)
-        assertEquals("A is already assigned.", again.state.notice)
-        assertEquals(1, again.state.index)
+        assertEquals(WizardVerdict.ACCEPTED, again.verdict)
+        assertEquals(SdlSource.Button(1), again.state.captured[GamepadRole.A])
+        assertEquals(SdlSource.Button(1), again.state.captured[GamepadRole.B])
+        assertEquals(2, again.state.index)
     }
 
     @Test
@@ -155,7 +186,18 @@ class MappingWizardTest {
             MappingWizard(wizardSteps(slots), read, SdlMapping.parseFields(listOf("a:b1", "b:b0", "guide:b9")))
         val state = prefilled.start()
         assertEquals(SdlSource.Button(1), state.captured[GamepadRole.A])
+        assertEquals(SdlSource.Button(0), state.captured[GamepadRole.B])
+        // Prefill is kept, but the walk still starts at the first control.
+        assertEquals(0, state.index)
         assertEquals("a:b1,b:b0", prefilled.finish(state).format())
+        val complete =
+            MappingWizard(
+                wizardSteps(slots),
+                read,
+                SdlMapping(wizardSteps(slots).associate { it.role to SdlSource.Button(0) }),
+            )
+        assertEquals(0, complete.start().index)
+        assertFalse(complete.start().done)
     }
 
     @Test
@@ -170,30 +212,22 @@ class MappingWizardTest {
         // The database had A and B swapped. Pressing the real A at step A takes it from B's
         // pre-filled entry instead of being refused, and B is then free for the real B.
         val prefilled = MappingWizard(wizardSteps(slots), read, SdlMapping.parseFields(listOf("a:b1", "b:b0")))
-        val atA = wizard.accept(prefilled.start(), CaptureResult.Button(0x130))
         val fixedA = prefilled.accept(prefilled.start(), CaptureResult.Button(0x130))
         assertEquals(WizardVerdict.ACCEPTED, fixedA.verdict)
         assertEquals(SdlSource.Button(0), fixedA.state.captured[GamepadRole.A])
-        assertNull(fixedA.state.captured[GamepadRole.B])
+        assertEquals(SdlSource.Button(0), fixedA.state.captured[GamepadRole.B])
         val fixedB = prefilled.accept(fixedA.state, CaptureResult.Button(0x131))
         assertEquals(WizardVerdict.ACCEPTED, fixedB.verdict)
         assertEquals("a:b0,b:b1", prefilled.finish(fixedB.state).format())
-        assertEquals(WizardVerdict.ACCEPTED, atA.verdict)
     }
 
     @Test
-    fun aControlPressedThisSessionIsStillRefused() {
+    fun aControlPressedThisSessionCanFillTheNextRoleToo() {
         val prefilled = MappingWizard(wizardSteps(slots), read, SdlMapping.parseFields(listOf("a:b1")))
         val first = prefilled.accept(prefilled.start(), CaptureResult.Button(0x130)).state
-        assertEquals(WizardVerdict.REFUSED, prefilled.accept(first, CaptureResult.Button(0x130)).verdict)
-    }
-
-    @Test
-    fun aRepeatedPressSaysWhichRoleHasIt() {
-        // The screen uses this to treat a repeat as "skip": the external pad has no other way to.
-        val wizard = MappingWizard(wizardSteps(slots), read, null)
-        val first = wizard.accept(wizard.start(), CaptureResult.Button(0x130)).state
-        assertEquals(GamepadRole.A, wizard.accept(first, CaptureResult.Button(0x130)).repeatOf)
+        val again = prefilled.accept(first, CaptureResult.Button(0x130))
+        assertEquals(WizardVerdict.ACCEPTED, again.verdict)
+        assertEquals(SdlSource.Button(0), again.state.captured[GamepadRole.B])
     }
 
     @Test

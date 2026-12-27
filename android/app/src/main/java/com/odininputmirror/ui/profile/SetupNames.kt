@@ -6,7 +6,9 @@ import com.odininputmirror.R
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
+import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
+import com.odininputmirror.domain.profile.stickDirections
 
 /** The short mark a control carries on the pad. */
 internal fun badgeFor(icon: SlotIcon): String =
@@ -119,6 +121,63 @@ internal fun roleName(role: GamepadRole): String =
         },
     )
 
+/** The long name of what was pressed, the same wording the tiles use when nothing is remapped. */
+@Composable
+internal fun pressedName(result: CaptureResult): String {
+    val target = pressedTarget(result) ?: return pressedLabel(result)
+    return choiceName(target)
+}
+
+private fun pressedTarget(result: CaptureResult): RoleTarget? =
+    when (result) {
+        is CaptureResult.Button -> buttonTarget(result.code)
+        is CaptureResult.AxisButton -> axisTarget(result.code, result.sign)
+        is CaptureResult.Press ->
+            if (result.axis) axisTarget(result.code, result.sign) else buttonTarget(result.code)
+        else -> null
+    }
+
+private fun buttonTarget(code: Int): RoleTarget? =
+    when (code) {
+        0x130 -> RoleTarget(GamepadRole.A)
+        0x131 -> RoleTarget(GamepadRole.B)
+        0x133 -> RoleTarget(GamepadRole.X)
+        0x134 -> RoleTarget(GamepadRole.Y)
+        0x136 -> RoleTarget(GamepadRole.LEFTSHOULDER)
+        0x137 -> RoleTarget(GamepadRole.RIGHTSHOULDER)
+        0x138 -> RoleTarget(GamepadRole.LEFTTRIGGER)
+        0x139 -> RoleTarget(GamepadRole.RIGHTTRIGGER)
+        0x13a -> RoleTarget(GamepadRole.BACK)
+        0x13b -> RoleTarget(GamepadRole.START)
+        0x13d -> RoleTarget(GamepadRole.LEFTSTICK)
+        0x13e -> RoleTarget(GamepadRole.RIGHTSTICK)
+        0x220 -> RoleTarget(GamepadRole.DPUP)
+        0x221 -> RoleTarget(GamepadRole.DPDOWN)
+        0x222 -> RoleTarget(GamepadRole.DPLEFT)
+        0x223 -> RoleTarget(GamepadRole.DPRIGHT)
+        else -> null
+    }
+
+private fun axisTarget(
+    code: Int,
+    sign: Int,
+): RoleTarget? {
+    val role =
+        when (code) {
+            0x00 -> GamepadRole.LEFTX
+            0x01 -> GamepadRole.LEFTY
+            0x03 -> GamepadRole.RIGHTX
+            0x04 -> GamepadRole.RIGHTY
+            0x09 -> GamepadRole.RIGHTTRIGGER
+            0x0a -> GamepadRole.LEFTTRIGGER
+            0x10 -> if (sign < 0) GamepadRole.DPLEFT else GamepadRole.DPRIGHT
+            0x11 -> if (sign < 0) GamepadRole.DPUP else GamepadRole.DPDOWN
+            else -> return null
+        }
+    val direction = if (role.isStick) sign else 0
+    return RoleTarget(role, direction)
+}
+
 /** A choice's name: a stick direction says which way; anything else is the control's name. */
 @Composable
 internal fun choiceName(target: RoleTarget): String {
@@ -152,6 +211,29 @@ internal fun stickName(press: GamepadRole): String =
             R.string.controller_setup_name_left_stick
         },
     )
+
+/** The usual controls, dimmed, while the pad is still being read. */
+@Composable
+internal fun loadingTiles(remaps: Remaps): List<CalloutTile> =
+    (LEFT_TILES + RIGHT_TILES).distinct().map { icon ->
+        val role = icon.role
+        val ways = stickDirections(role)
+        val wholeStick = ways.isNotEmpty()
+        val acts = remaps.targetOf(role)
+        val remapped = acts != RoleTarget(role) || (wholeStick && ways.any { remaps.targetOf(it) != it })
+        CalloutTile(
+            icon = icon,
+            badge = badgeFor(icon),
+            text =
+                when {
+                    wholeStick -> stickName(role)
+                    remapped -> choiceName(acts)
+                    else -> roleName(role)
+                },
+            look = TileLook.DIM,
+            stick = wholeStick,
+        )
+    }
 
 /** One part of a stick, short, under the stick's own name: Press, Up, Down, Left or Right. */
 @Composable

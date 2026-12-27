@@ -1,5 +1,6 @@
 package com.odininputmirror.domain.profile
 
+import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingSlot
 
@@ -135,6 +136,32 @@ fun remapsFromMapping(
         if (wanted.isStick) continue
         val pressed = arrivesAs[ref] ?: continue
         result = result.with(pressed, RoleTarget(wanted))
+    }
+    return result
+}
+
+/**
+ * Press to Map presses, turned into the same remaps the browse screen saves.
+ *
+ * The browse screen sets the control you picked to act as the choice you made. Press to Map is the
+ * same edit: the control the step asked for acts as whatever was pressed for it. [roleOf] is what
+ * that press currently is on the pad, before remaps. Several asked controls can act as the same
+ * pressed control.
+ */
+fun remapsFromFreshPresses(
+    pressed: Iterable<Pair<RoleTarget, CaptureResult>>,
+    roleOf: (CaptureResult) -> RoleTarget?,
+    current: Remaps,
+): Remaps {
+    var result = current
+    for ((wanted, press) in pressed) {
+        val arrives = roleOf(press) ?: continue
+        result =
+            if (wanted.direction == 0 && arrives.direction == 0) {
+                result.with(wanted.role, arrives)
+            } else {
+                result.with(wanted, arrives)
+            }
     }
     return result
 }
