@@ -60,7 +60,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Skippable first-run setup. Reuses the same notification and play-with settings as the rail.
- * [onFinished] is the finish step's Done, which turns RP6 Dock Doctor on; [onSkip] changes nothing.
+ * [onFinished] is the finish step's Done, which turns RP6 Dock Doctor on; [onSkip] leaves it on or off
+ * as it is, which on a first run is on.
  */
 @Composable
 fun SetupWizardScreen(
