@@ -2419,6 +2419,43 @@ static void golden_source_identity_parses(void) {
     CHECK(request.hide_count == 1 && strcmp(request.hide_paths[0], "/dev/input/event15") == 0);
 }
 
+// What the kernel does for EVIOCGUNIQ: the bytes copied on success, -1 and errno otherwise.
+static const char *fake_uniq = NULL;
+static int fake_uniq_errno = 0;
+static int report_fake_uniq(int fd, char *buf, size_t size) {
+    (void)fd;
+    if (fake_uniq == NULL) {
+        errno = fake_uniq_errno;
+        return -1;
+    }
+    snprintf(buf, size, "%s", fake_uniq);
+    errno = EBADF;  // stale on success: only the return value may be read
+    return (int)strlen(buf) + 1;
+}
+
+static void source_identity_checks_the_unique_string(void) {
+    struct test_uinput dev;
+    CHECK(create_test_uinput(&dev, 0x045e) == 0);
+    int fd = open(dev.path, O_RDONLY | O_CLOEXEC);
+    CHECK(fd >= 0);
+
+    // A uinput device has no unique string, like the firmware's copy of a pad.
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") == 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x0001, "e4:17:d8:01:02:03") != 0);
+
+    read_uniq = report_fake_uniq;
+    fake_uniq = "E4:17:D8:01:02:03";
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") == 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:ff:ff:ff") != 0);
+    fake_uniq = NULL;
+    fake_uniq_errno = EFAULT;
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") != 0);
+    read_uniq = ioctl_uniq;
+
+    close(fd);
+    destroy_test_uinput(&dev);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2519,6 +2556,7 @@ int main(void) {
         {"the pointer clicks and releases on leaving", the_pointer_clicks_and_releases_on_leaving},
         {"the restore plan limits are enforced", the_restore_plan_limits_are_enforced},
         {"golden source identity parses", golden_source_identity_parses},
+        {"source identity checks the unique string", source_identity_checks_the_unique_string},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

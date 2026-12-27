@@ -155,6 +155,13 @@ void query_axis_ranges(int fd, struct axis_range *out) {
     settle_stick_rests(out);
 }
 
+static int ioctl_uniq(int fd, char *buf, size_t size) {
+    return ioctl(fd, EVIOCGUNIQ(size), buf);
+}
+
+// A pointer only so the host tests can report a unique string, which uinput cannot set.
+static int (*read_uniq)(int fd, char *buf, size_t size) = ioctl_uniq;
+
 int confirm_source_identity(int fd, unsigned short expected_vendor, unsigned short expected_product,
                             const char *expected_uniq) {
     struct input_id id;
@@ -171,11 +178,13 @@ int confirm_source_identity(int fd, unsigned short expected_vendor, unsigned sho
     if (expected_uniq != NULL && expected_uniq[0] != '\0') {
         char uniq[128];
         memset(uniq, 0, sizeof(uniq));
-        if (ioctl(fd, EVIOCGUNIQ(sizeof(uniq) - 1), uniq) != 0) {
+        // Success is the number of bytes copied; ENOENT means the node has no unique string at all,
+        // as the firmware's copy of a pad does not, and leaves the ids above as its identity.
+        if (read_uniq(fd, uniq, sizeof(uniq) - 1) < 0 && errno != ENOENT) {
             fprintf(stderr, "identity: EVIOCGUNIQ failed: %s\n", strerror(errno));
             return -1;
         }
-        if (strcasecmp(uniq, expected_uniq) != 0) {
+        if (uniq[0] != '\0' && strcasecmp(uniq, expected_uniq) != 0) {
             fprintf(stderr, "identity: uniq does not match the expected pad\n");
             return -1;
         }

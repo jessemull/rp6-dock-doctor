@@ -34,7 +34,7 @@ advertised while the fifo command is a stub, and the app sends no rumble command
 | `--extra-source PATH` | Evdev source for an extra player (P2–P4). Up to three extras. |
 | `--slot N` | Slot number (2–4) for the preceding `--extra-source`. Creates virtual **Dock Pad N**. |
 | `--extra-hide-node PATH` | Node to hide for that extra slot (repeatable; follows the latest `--extra-source`). |
-| `--source-vendor XXXX`, `--source-product XXXX`, `--source-uniq VALUE` | Identity `SOURCE` must still have when it is opened: USB/Bluetooth ids in hex, and the kernel's unique string (compared without case, under 128 bytes). The daemon refuses to grab a node that differs. |
+| `--source-vendor XXXX`, `--source-product XXXX`, `--source-uniq VALUE` | Identity `SOURCE` must still have when it is opened: USB/Bluetooth ids in hex, and the kernel's unique string (compared without case, under 128 bytes). The daemon refuses to grab a node that differs. A node with no unique string, as the firmware's copy of a pad has none, is checked by its ids alone. |
 | `--extra-vendor XXXX`, `--extra-product XXXX`, `--extra-uniq VALUE` | The same for the latest `--extra-source`; that slot does not start if it differs. |
 
 The app sends a vendor only together with its product, and omits a blank uniq. A vendor or product
