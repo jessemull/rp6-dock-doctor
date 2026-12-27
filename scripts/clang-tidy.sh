@@ -26,7 +26,9 @@ CFLAGS=(
 status=0
 for src in "$NATIVE"/*.c; do
   echo "clang-tidy: $(basename "$src")"
-  if ! "$TIDY" -p "$ROOT/build/clang-tidy" --config-file="$NATIVE/.clang-tidy" "$src" -- "${CFLAGS[@]}"; then
+  # Without --warnings-as-errors clang-tidy exits 0 however many checks fire.
+  if ! "$TIDY" -p "$ROOT/build/clang-tidy" --config-file="$NATIVE/.clang-tidy" --warnings-as-errors='*' \
+    "$src" -- "${CFLAGS[@]}"; then
     status=1
   fi
 done
