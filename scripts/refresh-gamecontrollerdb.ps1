@@ -10,6 +10,7 @@ $source = "https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/$Upstre
 $target = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../android/data/src/main/assets/gamecontrollerdb.txt'))
 $lines = (Invoke-WebRequest -UseBasicParsing $source).Content -split "`n"
 $kept = @($lines | ForEach-Object { $_.TrimEnd("`r") } | Where-Object { $_ -match 'platform:Linux' })
+if ($kept.Count -eq 0) { throw "No platform:Linux entries in $source; $target is unchanged." }
 [System.IO.File]::WriteAllText($target, ($kept -join "`n") + "`n")
 Write-Host "Pinned upstream $UpstreamCommit"
 Write-Host "Kept $($kept.Count) Linux entries"
