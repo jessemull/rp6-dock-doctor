@@ -946,3 +946,12 @@ describe('summarizeLedger', () => {
     });
   });
 });
+
+describe('toEqual on values without own keys', () => {
+  it('compares Set, Map and Date contents', () => {
+    expect(new Set([1])).toEqual(new Set([1]));
+    expect(() => expect(new Set([1])).toEqual(new Set([2]))).toThrow('toEqual');
+    expect(() => expect(new Map([[1, 2]])).toEqual(new Map())).toThrow('toEqual');
+    expect(() => expect(new Date(0)).toEqual(new Date(1))).toThrow('toEqual');
+  });
+});
