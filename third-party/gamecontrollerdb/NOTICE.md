@@ -4,10 +4,12 @@ Bundled at `android/data/src/main/assets/gamecontrollerdb.txt`, filtered to the 
 entries of the community database at
 https://github.com/mdqinc/SDL_GameControllerDB — the daemon reads the pad's Linux event stream, so
 those are the entries that describe what it sees. Android entries number their controls by Android's
-own scheme and are left out. Refresh with `scripts/refresh-gamecontrollerdb.ps1`.
+own scheme and are left out. Refresh with `scripts/refresh-gamecontrollerdb.sh` or, under PowerShell 7,
+`scripts/refresh-gamecontrollerdb.ps1`.
 
-**Upstream revision:** commit `7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de` (2026-12-03). The refresh
-script pins that SHA; bump both the script and this NOTICE together when refreshing.
+**Upstream revision:** commit `92580540a27913da37a34cfcc006f973d471c081` (2026-07-31). Both refresh
+scripts pin that SHA and reproduce the bundled file byte for byte; bump both scripts and this NOTICE
+together when refreshing.
 
 Licensed under the zlib license (see [LICENSE.txt](LICENSE.txt)), copyright Sam Lantinga and the
 database's community of contributors.
