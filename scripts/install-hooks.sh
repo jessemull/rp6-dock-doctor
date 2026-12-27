@@ -5,4 +5,4 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 git config core.hooksPath scripts/hooks
 printf '%s\n' "core.hooksPath -> scripts/hooks" \
-    "Hooks: pre-commit (spotlessCheck + daemon binary / FORCE_DOCK guards)"
+    "Hooks: pre-commit (spotlessCheck + daemon binary / FORCE_DOCK guards), commit-msg"
