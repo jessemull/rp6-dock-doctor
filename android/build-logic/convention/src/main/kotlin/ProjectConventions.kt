@@ -33,8 +33,8 @@ internal fun Project.configureAndroid(android: CommonExtension) {
         defaultConfig.minSdk = MIN_SDK
         compileOptions.sourceCompatibility = JavaVersion.toVersion(JVM_VERSION)
         compileOptions.targetCompatibility = JavaVersion.toVersion(JVM_VERSION)
-        // The JVM tests here cover plain Kotlin over a few framework calls they never make.
-        // Stubbing those keeps them off Robolectric.
+        // Framework calls that plain JVM tests reach but do not exercise return defaults instead
+        // of throwing. :app's Robolectric tests run a real framework and are unaffected.
         testOptions.unitTests.isReturnDefaultValues = true
         lint.configureShared(this@configureAndroid, checkDependencies = true)
     }
@@ -59,5 +59,10 @@ internal fun Project.configureKotlinQuality() {
     extensions.configure<DetektExtension> {
         config.setFrom(rootProject.file("detekt.yml"))
         buildUponDefaultConfig = true
+        // Detekt's default is main and test only; the debug receiver runs root commands, and test
+        // fixtures are code too. Directories a module lacks are ignored.
+        source.setFrom(
+            listOf("main", "debug", "test", "testFixtures").flatMap { listOf("src/$it/java", "src/$it/kotlin") },
+        )
     }
 }
