@@ -3,9 +3,9 @@ package com.odininputmirror.domain.model
 /**
  * One slot the user can point a control at: what the target should be told, and what to call it.
  *
- * The list of slots is the whole editor. Nothing here is a step in a sequence — a slot with no
- * binding is not "unfinished", it is a control forwarded exactly as the pad reports it, which is the
- * right answer for most slots on most pads. Only the ones that are wrong need touching.
+ * The editor lists every slot, and the guided mapping walks them in pad order (`wizardSteps`). A slot
+ * with no binding is still not "unfinished": that control is forwarded exactly as the pad reports it,
+ * which is the right answer for most slots on most pads.
  */
 data class MappingSlot(
     val label: String,

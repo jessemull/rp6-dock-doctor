@@ -186,7 +186,7 @@ version: each is a small value that is rebuilt or rewritten in normal use.
 | File | Version | Newer than this build |
 |---|---|---|
 | Settings (`SharedPreferences`, `schema_version`) | 3. Ordered migrations run once, on first touch: v1 moves the old favourite and priority list into the four slots and deletes those keys; v2 moves the launch record out to its own file; v3 turns Automatic Forwarding and the stored TV/handheld override into the one When Docked choice (a stored override wins, otherwise Automatic Forwarding decides) and deletes those keys and the old rumble settings. | Read but never written. The supervisor stops forwarding and starts nothing privileged (no daemon, no extras), and the app shows a dialog whose only action is Reset. |
-| Launch record (`input_mirror_runtime` prefs) | None of its own: written by start and stop only, so checking whether the daemon runs writes no settings. | — |
+| Launch record (`input_mirror_runtime` prefs) | None of its own: written by start, stop, adding a Dock Pad and Reset, so checking whether the daemon runs writes no settings. | — |
 | Hidden-state file | Header line, version 1. | Kept as `.future-<time>`, not healed. |
 | Restore plan (`input_mirror.restore`) | Header line, format 1. Rewritten from the baselines whenever they change. | Not replayed. |
 | Extras baselines (`system_extras_baselines.json`) | `"version": 1`. | Kept untouched. Nothing is restored from it, no new baselines are saved over it, and dock writes that would need one are skipped. A notification says so. |

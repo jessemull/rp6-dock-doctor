@@ -1,8 +1,9 @@
 package com.odininputmirror.domain.model
 
 /**
- * What the app last launched, as opposed to what the user asked for ([MirrorSettings]). Written only
- * by a start and a stop; reading status never changes it.
+ * What the app last launched, as opposed to what the user asked for ([MirrorSettings]). A start and a stop
+ * write it, adding a Dock Pad to a running mirror records the new slots, and Reset clears it. Reading
+ * status never changes it.
  */
 data class MirrorRuntimeState(
     val source: String? = null,
