@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 
 class HookRunnerTest {
     private val shell = RecordingShell()
@@ -50,6 +51,46 @@ class HookRunnerTest {
             )
         runner.runDockStart(device, emptyList(), emptySet(), emptySet(), false, realDock = true)
         assertTrue(shell.executed.none { it.contains("setprop") })
+    }
+
+    @Test
+    fun anExtraWhoseBaselineCannotBeSavedWritesNothing() {
+        shell.readResult = { "v=0" }
+        val unwritable =
+            File(
+                kotlin.io.path
+                    .createTempDirectory()
+                    .toFile(),
+                "gone/baselines.json",
+            )
+        val subject =
+            HookRunner(
+                HookActionCatalog(1, setOf("setprop")),
+                PrivilegedHookShell(shell),
+                SystemExtrasRestoreStore(unwritable),
+                object : HookRunner.Callbacks {
+                    override fun postNotification(
+                        title: String,
+                        text: String,
+                    ) = Unit
+
+                    override fun requestMirrorStop() = Unit
+                },
+            )
+        val extra =
+            SystemExtraPack(
+                id = "takeover",
+                label = "Takeover",
+                description = "",
+                dockActions = listOf(HookAction("setprop", key = "a.key", value = "1")),
+                undockActions = emptyList(),
+            )
+        val device = devicePack(permitted = setOf("a.key"), extras = listOf(extra))
+
+        subject.runDockStart(device, emptyList(), emptySet(), setOf("takeover"), true, realDock = true)
+
+        assertTrue(shell.executed.none { it.startsWith("setprop") })
+        assertTrue(HookEventLog.snapshot().any { it.contains("baseline not saved") })
     }
 
     @Test
