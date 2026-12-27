@@ -26,7 +26,8 @@
 static volatile sig_atomic_t keep_running = 1;
 // Set when the heartbeat watchdog ended the run, as opposed to a signal: only then is the app gone.
 static volatile sig_atomic_t owner_gone = 0;
-static const long long COMBO_HOLD_KILL_APP_MS = 3000;
+// Not const so the host tests can complete a hold without waiting for it.
+static long long combo_hold_kill_app_ms = 3000;
 static const long long HEARTBEAT_INTERVAL_MS = 1000;
 // Consecutive beats the heartbeat path may stay missing before we conclude this daemon has no owner
 // left and shut down. The app deletes that path exactly when it wants us gone (it was uninstalled,
@@ -732,7 +733,7 @@ static void maybe_toggle_mouse_mode(struct mirror_state *s) {
 // hold was ever armed (see apply_config and reset_combos), and never counts as an old one.
 static void maybe_fire_kill_combo(struct mirror_state *s) {
     if (s->combo_hold_kill_app && s->select_pressed && s->start_pressed && !s->combo_triggered &&
-        s->combo_pressed_at_ms != 0 && now_ms() - s->combo_pressed_at_ms >= COMBO_HOLD_KILL_APP_MS) {
+        s->combo_pressed_at_ms != 0 && now_ms() - s->combo_pressed_at_ms >= combo_hold_kill_app_ms) {
         force_stop_foreground_app();
         s->combo_triggered = 1;
     }
@@ -940,7 +941,9 @@ static int run_keeper(const struct daemon_args *args) {
     return EXIT_SUCCESS;
 }
 
-// Remove the pid and heartbeat files only while they are still ours (see the end of main).
+// Remove the pid and heartbeat files only while they are still ours. The app starts a replacement
+// after waiting a bounded time for us to go; if we outlived that wait, these paths may already belong
+// to the new daemon, and deleting its heartbeat would have its own watchdog shut it down.
 static void remove_own_files(const struct mirror_state *s, const char *pid_file_path) {
     if (pid_file_path != NULL && pid_file_is_ours(pid_file_path)) {
         unlink(pid_file_path);
@@ -1548,16 +1551,7 @@ int main(int argc, char **argv) {
     }
     close(s.target_fd);
     close(s.source_fd);
-    // Remove only files that are still ours. The app starts a replacement after waiting a bounded
-    // time for us to go; if we outlived that wait, these paths may already belong to the new daemon,
-    // and deleting its heartbeat would have its own watchdog shut it down five seconds later.
-    if (pid_file_path != NULL && pid_file_is_ours(pid_file_path)) {
-        unlink(pid_file_path);
-    }
-    if (heartbeat_file_path != NULL && s.heartbeat_fd >= 0 &&
-        same_file(s.heartbeat_fd, heartbeat_file_path)) {
-        unlink(heartbeat_file_path);
-    }
+    remove_own_files(&s, pid_file_path);
     if (s.heartbeat_fd >= 0) {
         close(s.heartbeat_fd);
     }
