@@ -468,7 +468,7 @@
     <string name="help_start_controllers_2_3_and_4_intro">Up to three more controllers can join for multiplayer. They show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4.</string>
     <string name="mapping_blocker_test_needs_forwarding">Dock with this controller on to light up presses and use Press to Map.</string>
     <string name="mapping_blocker_wizard_needs_forwarding">Forwarding isn\'t running. Dock with this controller turned on, then try again.</string>
-    <string name="mapping_blocker_not_mappable">This control can\'t be mapped on its own.</string>
+    <string name="mapping_blocker_not_mappable">The built-in controller reports no controls to map to. Restart the Retroid, or choose it under Built-In Controller in Settings.</string>
     <string name="mapping_blocker_controllers_unreadable">Can\'t read the controllers right now. Dock with this controller, then try again.</string>
     <string name="mapping_blocker_built_in_unreadable">The built-in controller can\'t be read right now.</string>
 </resources>

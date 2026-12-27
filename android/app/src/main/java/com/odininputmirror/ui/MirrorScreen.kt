@@ -305,8 +305,8 @@ private fun ControllerSetupOverlay(
     LaunchedEffect(wizardState.saved) {
         if (wizardState.saved) viewModel.mappingSaved()
     }
-    LaunchedEffect(state.setupFaceLink, remapState.remaps) {
-        viewModel.controllerTest.follow(state.setupFaceLink, remapState.remaps)
+    LaunchedEffect(state.setupFaceLink) {
+        viewModel.controllerTest.follow(state.setupFaceLink)
     }
     val bridge = LocalGamepadBridge.current
     LaunchedEffect(viewModel, bridge) { viewModel.rawNav.presses.collect { bridge.navigate?.invoke(it) } }
