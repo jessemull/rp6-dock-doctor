@@ -32,20 +32,12 @@ actual_sources="$(
     done
   } | shasum -a 256 | awk '{print tolower($1)}'
 )"
-if [[ -f "$SOURCES_HASH_FILE" ]]; then
+if [[ ! -f "$SOURCES_HASH_FILE" ]]; then
+  problems+=("no recorded sources hash beside the binary. Run scripts/build-input-mirror.sh.")
+else
   recorded_sources="$(tr -d '[:space:]' < "$SOURCES_HASH_FILE" | tr '[:upper:]' '[:lower:]')"
   if [[ "$recorded_sources" != "$actual_sources" ]]; then
     problems+=("native sources do not match the recorded sources hash (rebuild required)."$'\n'"    recorded $recorded_sources"$'\n'"    actual   $actual_sources")
-  fi
-elif [[ -f "$BINARY" ]]; then
-  stale=()
-  while IFS= read -r -d '' src; do
-    if [[ "$src" -nt "$BINARY" ]]; then
-      stale+=("$(basename "$src")")
-    fi
-  done < <(find "$NATIVE_DIR" \( -name '*.c' -o -name '*.h' \) -print0)
-  if [[ ${#stale[@]} -gt 0 ]]; then
-    problems+=("these sources are newer than the committed binary: $(IFS=', '; echo "${stale[*]}")")
   fi
 fi
 
