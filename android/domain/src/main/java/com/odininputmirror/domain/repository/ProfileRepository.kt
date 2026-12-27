@@ -11,19 +11,22 @@ import com.odininputmirror.domain.profile.UserProfile
 interface ProfileRepository {
     fun users(key: MappingKey): List<UserProfile>
 
-    /** Save [profile], replacing any profile of this controller for the same layout. */
+    /**
+     * Save [profile], replacing any profile of this controller for the same layout. The writes return
+     * false when the stored record is from a newer version of the app and was left as it is.
+     */
     fun saveUser(
         key: MappingKey,
         profile: UserProfile,
-    )
+    ): Boolean
 
     /** Forget every user profile of this controller; the database or the firmware takes over. */
-    fun clearUsers(key: MappingKey)
+    fun clearUsers(key: MappingKey): Boolean
 
     fun remaps(key: MappingKey): Remaps
 
     fun saveRemaps(
         key: MappingKey,
         remaps: Remaps,
-    )
+    ): Boolean
 }

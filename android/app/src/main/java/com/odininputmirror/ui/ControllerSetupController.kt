@@ -245,15 +245,18 @@ internal class ControllerSetupController(
     /** The wizard wrote its profile: back to the live view, which now shows it. */
     fun mappingSaved() {
         val changed = mappingWizard.state.value.wizard.changed
+        val refused = mappingWizard.state.value.saveRefused
         mappingWizard.close()
         remapEditor.reload()
         controllerTest.resume()
         controllerTest.say(
-            if (changed) {
-                appContext.getString(R.string.mirror_saved_try_it_the_controller)
-            } else {
-                appContext.getString(R.string.mirror_nothing_was_pressed_so_nothing)
-            },
+            appContext.getString(
+                when {
+                    refused -> R.string.mirror_not_saved_newer_version
+                    changed -> R.string.mirror_saved_try_it_the_controller
+                    else -> R.string.mirror_nothing_was_pressed_so_nothing
+                },
+            ),
         )
     }
 
@@ -271,15 +274,25 @@ internal class ControllerSetupController(
     fun resetToDefault() {
         val key = target?.key ?: state.value.externalDevice?.mappingKey ?: return
         scope.launch {
-            withContext(io) {
-                // The emptied per-pad record also hides the model-wide one it would fall back to.
-                graph.profileRepository.clearUsers(key)
-                graph.profileRepository.saveRemaps(key, Remaps())
-                graph.forgetResolvedProfiles()
-                graph.settingsRepository.bumpConfigGeneration()
-            }
+            val reset =
+                withContext(io) {
+                    // The emptied per-pad record also hides the model-wide one it would fall back to.
+                    val cleared = graph.profileRepository.clearUsers(key)
+                    val emptied = graph.profileRepository.saveRemaps(key, Remaps())
+                    graph.forgetResolvedProfiles()
+                    graph.settingsRepository.bumpConfigGeneration()
+                    cleared && emptied
+                }
             remapEditor.reload()
-            controllerTest.say(appContext.getString(R.string.mirror_back_to_default_the_controller))
+            controllerTest.say(
+                appContext.getString(
+                    if (reset) {
+                        R.string.mirror_back_to_default_the_controller
+                    } else {
+                        R.string.mirror_not_saved_newer_version
+                    },
+                ),
+            )
         }
     }
 

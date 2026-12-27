@@ -50,6 +50,8 @@ data class WizardUiState(
     val blocker: MappingBlocker? = null,
     /** Set once the profile has been written, so the screen can move on to the test view. */
     val saved: Boolean = false,
+    /** With [saved]: the stored record is from a newer version of the app, so nothing was written. */
+    val saveRefused: Boolean = false,
     /** Navigating instead of mapping: the controller moves around the screen, to pick a step or a control. */
     val paused: Boolean = false,
     /** The control being held, once it has been held long enough to show. */
@@ -252,6 +254,7 @@ class MappingWizardController(
             process.endCapture(capturing)
             // One unit: a cancel between the save and the bump would store a profile the daemon never
             // hears about until something unrelated restarts it.
+            var refused = false
             withContext(NonCancellable) {
                 // Nothing pressed means the pre-fill was only looked at: saving it would freeze a
                 // database profile into a user one that no database update could ever reach again.
@@ -276,17 +279,18 @@ class MappingWizardController(
                             )} " +
                                 "before=${describeRemaps(current)} after=${describeRemaps(saved)}",
                         )
-                        profiles.saveRemaps(profileKey, saved)
+                        refused = !profiles.saveRemaps(profileKey, saved)
                     } else {
                         // A new profile already encodes these presses. Writing the same changes as
                         // remaps too would apply them twice. Existing remaps stay as they are.
-                        profiles.saveUser(profileKey, UserProfile(faceLink.profileMapping(mapping), layout))
+                        refused =
+                            !profiles.saveUser(profileKey, UserProfile(faceLink.profileMapping(mapping), layout))
                     }
                     settings.bumpConfigGeneration()
                 }
             }
             withContext(mainDispatcher) {
-                _state.update { it.copy(saved = true) }
+                _state.update { it.copy(saved = true, saveRefused = refused) }
             }
         }
     }

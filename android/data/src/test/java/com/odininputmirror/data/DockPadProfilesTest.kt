@@ -55,17 +55,18 @@ class DockPadProfilesTest {
         override fun saveUser(
             key: MappingKey,
             profile: UserProfile,
-        ) = Unit
+        ) = true
 
-        override fun clearUsers(key: MappingKey) = Unit
+        override fun clearUsers(key: MappingKey) = true
 
         override fun remaps(key: MappingKey) = remaps
 
         override fun saveRemaps(
             key: MappingKey,
             remaps: Remaps,
-        ) {
+        ): Boolean {
             this.remaps = remaps
+            return true
         }
     }
 
