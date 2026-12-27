@@ -219,7 +219,6 @@ class Supervisor(
         val runningExtras = extraPadWatch.running(runtime.startedExtraPads, devices)
         val decision =
             resolveDecision(
-                dockActive = seen.docked,
                 devices = devices,
                 settings = settings,
                 runtime = runtime.copy(startedExtraPads = runningExtras),
@@ -231,46 +230,16 @@ class Supervisor(
                 runningBinaryCurrent =
                     !mirrorRunning ||
                         (verdict == DaemonProtocolGuard.Verdict.Compatible && env.isRunningBinaryCurrent()),
-            )
+            ) ?: return standDown(seen, StandDown.Pending)
         // A start held by the boot grace is logged as that, not as a start.
         val booting =
             (decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart) &&
                 SupervisorBootGrace.inGracePeriod(now)
-        logDecision(
-            when {
-                booting -> "BootGrace"
-                decision is AutoMirrorDecision.Start ||
-                    decision is AutoMirrorDecision.Restart ||
-                    decision is AutoMirrorDecision.AddExtraPads -> decision.toString()
-                else -> decision.javaClass.simpleName
-            },
-        )
+        logDecision(if (booting) "BootGrace" else decision.toString())
 
         var stoppedForLiveSettings = false
         val sleepMs =
             when (decision) {
-                AutoMirrorDecision.StopForDock -> {
-                    if (mirrorRunning || runtime.expectedRunning) stopMirror("dock disconnected")
-                    // No gate reset: a flickering dock would otherwise earn an unthrottled start on
-                    // every blink. A real redock still starts at once through the quick retries.
-                    setState(SupervisorState.WaitingForDock)
-                    timing.idleIntervalMs
-                }
-                AutoMirrorDecision.WaitingForInternalController -> {
-                    setState(SupervisorState.WaitingForInternalController)
-                    timing.waitingForDeviceIntervalMs
-                }
-                AutoMirrorDecision.WaitingForExternalController -> {
-                    setState(SupervisorState.WaitingForExternalController)
-                    timing.waitingForDeviceIntervalMs
-                }
-                AutoMirrorDecision.StopForSourceChange -> {
-                    stopMirror("external source changed")
-                    // The user picked another pad; starting on it is not a retry of the old one.
-                    startGate.reset()
-                    setState(SupervisorState.WaitingForExternalController)
-                    timing.waitingForDeviceIntervalMs
-                }
                 AutoMirrorDecision.WaitingForRestartThrottle -> {
                     if (state != SupervisorState.MirrorStartFailed) setState(SupervisorState.Restarting)
                     timing.intervalMs
@@ -301,7 +270,8 @@ class Supervisor(
                 is AutoMirrorDecision.Restart -> launch(now, decision.request, devices, restart = true, verdict)
             }
         var runningNow = mirrorRunning
-        if (decision.changesMirror() || stoppedForLiveSettings) {
+        val launched = decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart
+        if (launched || stoppedForLiveSettings) {
             // The snapshot above predates this tick's action; publish the outcome now.
             runningNow = env.isMirrorRunning()
             publish(seen, runningNow)
@@ -310,7 +280,7 @@ class Supervisor(
         return sleepMs
     }
 
-    /** True when the daemon was stopped so the next tick starts a fresh one with the new options. */
+    /** Hands the running daemon its options and tables; false when they could not be delivered. */
     private fun pushConfig(
         settings: MirrorSettings,
         devices: List<ControllerDevice>,
@@ -323,6 +293,7 @@ class Supervisor(
             env.extraMappingsFor(devices, extras),
         )
 
+    /** True when the daemon was stopped so the next tick starts a fresh one with the new options. */
     private fun applyLiveSettings(
         settings: MirrorSettings,
         devices: List<ControllerDevice>,
@@ -575,16 +546,6 @@ internal fun preferredPadPresent(
     return playerOne != null ||
         SlotAssigner.assignWithoutPlayerOne(devices, local, settings.controllerSlotIds).isNotEmpty()
 }
-
-private fun AutoMirrorDecision.changesMirror(): Boolean =
-    when (this) {
-        is AutoMirrorDecision.Start,
-        is AutoMirrorDecision.Restart,
-        AutoMirrorDecision.StopForDock,
-        AutoMirrorDecision.StopForSourceChange,
-        -> true
-        else -> false
-    }
 
 /** How long the supervisor sleeps after each kind of tick, and how often it may launch. */
 data class SupervisorTiming(

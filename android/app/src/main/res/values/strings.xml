@@ -441,7 +441,6 @@
     <string name="notification_controller_forwarding">Controller forwarding</string>
     <string name="notification_waiting_for_external_display">Waiting for external display</string>
     <string name="notification_rp6_dock_doctor_is_off">RP6 Dock Doctor is off</string>
-    <string name="notification_waiting_for_built_in_controller">Waiting for built-in controller</string>
     <string name="notification_using_built_in_controller_while">Using built-in controller while docked</string>
     <string name="notification_starting_controller_forwarding">Starting controller forwarding</string>
     <string name="notification_controller_forwarding_active">Controller forwarding active</string>

@@ -16,6 +16,7 @@ import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -191,7 +192,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(local, firstExternal),
                 settings = MirrorSettings(virtualMouse = true),
                 mirrorRunning = false,
@@ -212,29 +212,15 @@ class MirrorUseCaseTest {
     }
 
     @Test
-    fun autoMirrorStopsWhenDockIsInactive() {
+    fun autoMirrorHasNothingToDoWithoutAnInternalController() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = false,
-                devices = reconnectedControllers(),
-                settings = MirrorSettings(),
-                mirrorRunning = true,
-            )
-
-        assertEquals(AutoMirrorDecision.StopForDock, decision)
-    }
-
-    @Test
-    fun autoMirrorWaitsForInternalController() {
-        val decision =
-            ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(externalController()),
                 settings = MirrorSettings(),
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.WaitingForInternalController, decision)
+        assertNull(decision)
     }
 
     @Test
@@ -244,7 +230,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), virtualMouse, realPad),
                 settings = MirrorSettings(manualExternalGuid = "real-pad"),
                 mirrorRunning = false,
@@ -278,7 +263,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), virtualMouse, pad),
                 settings =
                     MirrorSettings(
@@ -317,7 +301,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), first, second),
                 settings =
                     MirrorSettings(
@@ -370,7 +353,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), otherTwin, untwinned),
                 settings =
                     MirrorSettings(
@@ -415,7 +397,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), pad),
                 settings =
                     MirrorSettings(
@@ -450,7 +431,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), virtualMouse),
                 settings =
                     MirrorSettings(
@@ -460,16 +440,15 @@ class MirrorUseCaseTest {
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.WaitingForExternalController, decision)
+        assertNull(decision)
     }
 
     @Test
-    fun autoMirrorStopsARunningMirrorWhenThePickedExternalIsAbsent() {
+    fun autoMirrorDropsARunningMirrorWhenThePickedExternalIsAbsent() {
         val virtualMouse = externalController(path = "/dev/input/event5", guid = "virtual-mouse")
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), virtualMouse),
                 settings = MirrorSettings(manualExternalGuid = "real-pad"),
                 runtime =
@@ -482,14 +461,13 @@ class MirrorUseCaseTest {
                 mirrorRunning = true,
             )
 
-        assertEquals(AutoMirrorDecision.StopForSourceChange, decision)
+        assertNull(decision)
     }
 
     @Test
     fun autoMirrorKeepsRunningOnThePickedExternal() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController(guid = "real-pad")),
                 settings = MirrorSettings(manualExternalGuid = "real-pad"),
                 runtime = runningRuntime().copy(sourceGuid = "real-pad"),
@@ -501,24 +479,9 @@ class MirrorUseCaseTest {
 
     // Automatic mode is deliberately unchanged: no pick, no external, mirror running -> just wait.
     @Test
-    fun autoMirrorOnlyWaitsWithoutAPickEvenWhileRunning() {
-        val decision =
-            ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
-                devices = listOf(localController()),
-                settings = MirrorSettings(),
-                mirrorRunning = true,
-            )
-
-        assertEquals(AutoMirrorDecision.WaitingForExternalController, decision)
-    }
-
-    // A pick saved before names were recorded has only the guid, and must keep working.
-    @Test
     fun autoMirrorStillHonoursAPickSavedWithoutAName() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController(guid = "real-pad")),
                 settings = MirrorSettings(manualExternalGuid = "real-pad", manualExternalName = null),
                 mirrorRunning = false,
@@ -533,39 +496,36 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), virtualMouse),
                 settings = MirrorSettings(manualExternalGuid = "real-pad"),
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.WaitingForExternalController, decision)
+        assertNull(decision)
     }
 
     @Test
     fun autoMirrorWaitsWhenTheManualExternalPickIsTheInternalController() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController()),
                 settings = MirrorSettings(manualExternalGuid = "local-guid"),
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.WaitingForExternalController, decision)
+        assertNull(decision)
     }
 
     @Test
     fun autoMirrorWaitsForExternalController() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController()),
                 settings = MirrorSettings(),
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.WaitingForExternalController, decision)
+        assertNull(decision)
     }
 
     @Test
@@ -580,13 +540,12 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(local, duplicateInternalEvent),
                 settings = MirrorSettings(),
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.WaitingForExternalController, decision)
+        assertNull(decision)
     }
 
     @Test
@@ -597,7 +556,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(local, firstExternal, secondExternal),
                 settings = MirrorSettings(homeAsBack = true, comboHoldKillApp = true),
                 mirrorRunning = false,
@@ -627,7 +585,6 @@ class MirrorUseCaseTest {
     fun autoMirrorStartRequestCarriesTheSnapshotsGeneration() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController()),
                 settings = MirrorSettings(virtualMouse = true, configGeneration = 7L),
                 mirrorRunning = false,
@@ -642,7 +599,6 @@ class MirrorUseCaseTest {
     fun autoMirrorKeepsRunningWhenSelectedDevicesMatch() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = reconnectedControllers(),
                 settings = restartableSettings(),
                 runtime = runningRuntime().copy(source = "/dev/input/event11", target = "/dev/input/event4"),
@@ -659,7 +615,6 @@ class MirrorUseCaseTest {
         val runtime = runningRuntime().copy(source = "/dev/input/event11", target = "/dev/input/event4")
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = reconnectedControllers(),
                 settings = restartableSettings(),
                 runtime = runtime,
@@ -667,14 +622,13 @@ class MirrorUseCaseTest {
                 runningBinaryCurrent = false,
             )
 
-        assertEquals(AutoMirrorDecision.Restart::class, decision::class)
+        assertEquals(AutoMirrorDecision.Restart::class, decision!!::class)
     }
 
     @Test
     fun autoMirrorWaitsOutTheThrottleBeforeRestartingAStaleDaemon() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = reconnectedControllers(),
                 settings = restartableSettings(),
                 runtime = runningRuntime().copy(source = "/dev/input/event11", target = "/dev/input/event4"),
@@ -699,7 +653,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(local, external),
                 settings = MirrorSettings(),
                 mirrorRunning = false,
@@ -715,7 +668,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(local, external),
                 settings = MirrorSettings(),
                 mirrorRunning = false,
@@ -731,7 +683,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(local, external),
                 settings = MirrorSettings(),
                 mirrorRunning = false,
@@ -747,7 +698,6 @@ class MirrorUseCaseTest {
         // to it, NOT a restart — a restart would release the grab and flash the pad visible.
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = reconnectedControllers(),
                 settings =
                     restartableSettings().copy(
@@ -766,7 +716,6 @@ class MirrorUseCaseTest {
     fun autoMirrorIsRunningOnceTheDaemonAcknowledgesTheGeneration() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = reconnectedControllers(),
                 settings =
                     restartableSettings().copy(
@@ -786,7 +735,6 @@ class MirrorUseCaseTest {
         // push settings at it on every tick of its startup window.
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = reconnectedControllers(),
                 settings =
                     restartableSettings().copy(
@@ -808,7 +756,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(local, newExternal),
                 settings = restartableSettings(),
                 runtime = runningRuntime().copy(source = "/dev/input/event11", target = "/dev/input/event4"),
@@ -839,7 +786,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), unlisted, extra),
                 settings = MirrorSettings(controllerSlotIds = listOf("", "uniq/bb", "", "")),
                 mirrorRunning = false,
@@ -871,13 +817,12 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), other),
                 settings = MirrorSettings(controllerSlotIds = listOf("uniq/missing", "", "", "")),
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.WaitingForExternalController, decision)
+        assertNull(decision)
     }
 
     @Test
@@ -887,7 +832,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), first, favorite),
                 settings = MirrorSettings(favoriteExternalId = "pad/uniq/bb"),
                 mirrorRunning = false,
@@ -920,7 +864,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), picked, favorite),
                 settings = MirrorSettings(manualExternalGuid = "picked", favoriteExternalId = "b"),
                 mirrorRunning = false,
@@ -950,20 +893,18 @@ class MirrorUseCaseTest {
     fun anAbsentFavoriteIsWaitedForEvenWithAnotherPadConnected() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController(stableId = "other")),
                 settings = MirrorSettings(favoriteExternalId = "favorite"),
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.WaitingForExternalController, decision)
+        assertNull(decision)
     }
 
     @Test
-    fun aMirrorOfAnotherPadIsStoppedWhileTheFavoriteIsAway() {
+    fun aMirrorOfAnotherPadIsDroppedWhileTheFavoriteIsAway() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController(stableId = "other")),
                 settings =
                     restartableSettings().copy(
@@ -973,7 +914,7 @@ class MirrorUseCaseTest {
                 mirrorRunning = true,
             )
 
-        assertEquals(AutoMirrorDecision.StopForSourceChange, decision)
+        assertNull(decision)
     }
 
     @Test
@@ -982,7 +923,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), reserved),
                 settings = restartableSettings().copy(controllerSlotIds = listOf("", "uniq/bb", "", "")),
                 runtime = runningRuntime(),
@@ -999,7 +939,6 @@ class MirrorUseCaseTest {
     fun playersTwoToFourStartWithoutControllerOne() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController(stableId = "uniq/bb")),
                 settings = restartableSettings().copy(controllerSlotIds = listOf("uniq/aa", "uniq/bb", "", "")),
                 mirrorRunning = false,
@@ -1027,7 +966,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), two),
                 settings = settings,
                 runtime = runtime,
@@ -1053,9 +991,9 @@ class MirrorUseCaseTest {
 
         assertEquals(
             AutoMirrorDecision.Running,
-            resolve(true, listOf(localController(), two), settings, runtime, mirrorRunning = true),
+            resolve(listOf(localController(), two), settings, runtime, mirrorRunning = true),
         )
-        val joined = resolve(true, listOf(localController(), two, three), settings, runtime, mirrorRunning = true)
+        val joined = resolve(listOf(localController(), two, three), settings, runtime, mirrorRunning = true)
         assertEquals(listOf(3), (joined as AutoMirrorDecision.AddExtraPads).joined.map { it.slot })
         assertEquals(listOf(2, 3), joined.all.map { it.slot })
     }
@@ -1074,7 +1012,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), playerOne, two),
                 settings = restartableSettings().copy(controllerSlotIds = listOf("uniq/aa", "uniq/bb", "", "")),
                 runtime = runningRuntime(),
@@ -1105,7 +1042,6 @@ class MirrorUseCaseTest {
 
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), playerOne, two),
                 settings = restartableSettings().copy(controllerSlotIds = listOf("uniq/aa", "uniq/bb", "", "")),
                 runtime = runtime,
@@ -1121,7 +1057,6 @@ class MirrorUseCaseTest {
     fun theFavoriteAlreadyBeingMirroredKeepsRunning() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController(stableId = "favorite")),
                 settings = restartableSettings().copy(favoriteExternalId = "favorite"),
                 runtime = runningRuntime(),
@@ -1135,7 +1070,6 @@ class MirrorUseCaseTest {
     fun clearingTheFavoriteFallsBackToTheFirstConnectedPad() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController(stableId = "other")),
                 settings = MirrorSettings(favoriteExternalId = null),
                 mirrorRunning = false,
@@ -1149,7 +1083,6 @@ class MirrorUseCaseTest {
         // Saved before ids dropped the model, while the pad was in Switch mode; it now reports X-input.
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices =
                     listOf(
                         localController(),
@@ -1167,13 +1100,12 @@ class MirrorUseCaseTest {
     fun aFavoriteByUsbPortIsNotMatchedByASerialAlone() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController(stableId = "1234:5678/phys/usb-1")),
                 settings = MirrorSettings(favoriteExternalId = "abcd:ef01/phys/usb-1"),
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.WaitingForExternalController, decision)
+        assertNull(decision)
     }
 
     @Test
@@ -1181,7 +1113,6 @@ class MirrorUseCaseTest {
         // The firmware twinned the pad after the mirror started: the new twin must be hidden too.
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController(hideNodePath = "/dev/input/event12")),
                 settings = restartableSettings(),
                 runtime = runningRuntime(),
@@ -1253,7 +1184,6 @@ class MirrorUseCaseTest {
     fun theSameNodesToHideKeepTheMirrorRunning() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController(hideNodePath = "/dev/input/event12")),
                 settings = restartableSettings(),
                 runtime = runningRuntime().copy(startedHideNodes = listOf("/dev/input/event12")),
@@ -1267,7 +1197,6 @@ class MirrorUseCaseTest {
     fun aHiddenNodeNoLongerAskedForDoesNotRestartTheMirror() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
-                dockActive = true,
                 devices = listOf(localController(), externalController()),
                 settings = restartableSettings(),
                 runtime = runningRuntime().copy(startedHideNodes = listOf("/dev/input/event12")),
@@ -1275,6 +1204,14 @@ class MirrorUseCaseTest {
             )
 
         assertEquals(AutoMirrorDecision.Running, decision)
+    }
+
+    @Test
+    fun theDecisionsTheSupervisorLogsKeepTheirNames() {
+        // The log prints toString(); a plain object would print its class, which R8 renames and merges.
+        assertEquals("Running", AutoMirrorDecision.Running.toString())
+        assertEquals("ApplyLiveSettings", AutoMirrorDecision.ApplyLiveSettings.toString())
+        assertEquals("WaitingForRestartThrottle", AutoMirrorDecision.WaitingForRestartThrottle.toString())
     }
 
     private fun restartableSettings() = MirrorSettings(homeAsBack = true, comboHoldKillApp = true)

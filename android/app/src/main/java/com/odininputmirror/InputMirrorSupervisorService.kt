@@ -662,7 +662,6 @@ class InputMirrorSupervisorService : Service() {
             when (state) {
                 SupervisorState.WaitingForDock -> R.string.notification_waiting_for_external_display
                 SupervisorState.Disabled -> R.string.notification_rp6_dock_doctor_is_off
-                SupervisorState.WaitingForInternalController -> R.string.notification_waiting_for_built_in_controller
                 SupervisorState.WaitingForExternalController -> R.string.mirror_waiting_for_external_controller
                 SupervisorState.HandheldDocked -> R.string.notification_using_built_in_controller_while
                 SupervisorState.Starting -> R.string.notification_starting_controller_forwarding
