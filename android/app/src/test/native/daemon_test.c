@@ -9,7 +9,9 @@
  * Built as ONE translation unit that includes the daemon's sources, so the tests can reach its static
  * helpers without the daemon exporting anything for them. Run it with ./run.sh. The unity build
  * includes linux/input.h and linux/uinput.h, so it needs Linux, WSL, or Docker — not stock macOS.
- * No device and no NDK.
+ * It also needs root and /dev/uinput: tests create uinput devices, mknod under /dev/input and drop to
+ * another user. CONTRIBUTING.md has the `docker run --privileged` command CI uses. No handheld and no
+ * NDK.
  */
 #define main input_mirror_main
 #include "../../main/native/input_mirror.c"
@@ -23,7 +25,6 @@
 #include "../../main/native/log_trim.c"
 #include "../../main/native/mapping.c"
 #include <sys/wait.h>
-#include <sched.h>
 #include <pwd.h>
 #include "../../main/native/mouse.c"
 #include "../../main/native/multi_pad.c"
@@ -47,9 +48,13 @@ static void record_command(const char *command) {
     snprintf(last_command, sizeof(last_command), "%s", command == NULL ? "" : command);
 }
 
+// How long a test waits for a child or the kernel before giving up.
+#define TEST_WAIT_MS 10000
+
 static void wait_for_path(const char *path) {
-    for (int i = 0; i < 1000000 && access(path, F_OK) != 0; i++) {
-        sched_yield();
+    long long deadline = now_ms() + TEST_WAIT_MS;
+    while (access(path, F_OK) != 0 && now_ms() < deadline) {
+        usleep(1000);
     }
 }
 
@@ -57,7 +62,8 @@ static int make_input_node(const char *path, int minor) {
     if (mkdir("/dev/input", 0755) != 0 && errno != EEXIST) {
         return -1;
     }
-    unlink(path);
+    // Never replaces an existing node: the numbers used are far above any a machine hands out, so
+    // one that is there is not this test's to remove.
     return mknod(path, S_IFCHR | 0660, makedev(13, (unsigned)minor));
 }
 
@@ -305,7 +311,7 @@ static void heal_restores_only_evdev_nodes(void) {
     CHECK(!is_evdev_event_node("/dev/input/mice", 13));
     CHECK(!is_evdev_event_node("/dev/input/event3", 1));
 
-    const char *path = "/dev/input/event198";
+    const char *path = "/dev/input/event9198";
     CHECK(make_input_node(path, 198) == 0);
     struct hidden_node node;
     memset(&node, 0, sizeof(node));
@@ -821,7 +827,8 @@ static int ensure_event_node(const char *event_name, char *path, size_t path_siz
 static int find_uinput_event(const char *sysname, char *path, size_t path_size) {
     char dir[128];
     snprintf(dir, sizeof(dir), "/sys/devices/virtual/input/%s", sysname);
-    for (int attempt = 0; attempt < 1000; attempt++) {
+    long long deadline = now_ms() + TEST_WAIT_MS;
+    while (now_ms() < deadline) {
         DIR *entries = opendir(dir);
         if (entries != NULL) {
             struct dirent *entry;
@@ -851,7 +858,7 @@ static int find_uinput_event(const char *sysname, char *path, size_t path_size) 
             }
             closedir(entries);
         }
-        sched_yield();
+        usleep(1000);
     }
     return -1;
 }
@@ -924,7 +931,7 @@ static void hide_node_refuses_a_failed_identity_check(void) {
 }
 
 static void restore_keeps_a_node_whose_path_is_occupied(void) {
-    const char *path = "/dev/input/event196";
+    const char *path = "/dev/input/event9196";
     CHECK(make_input_node(path, 196) == 0);
     struct hidden_node node;
     memset(&node, 0, sizeof(node));
@@ -933,7 +940,7 @@ static void restore_keeps_a_node_whose_path_is_occupied(void) {
     node.mode = 0660;
     node.active = 1;
     CHECK(unlink(path) == 0);
-    CHECK(make_input_node(path, 195) == 0);
+    CHECK(make_input_node(path, 195) == 0);  // another device now has the path
     restore_test_assume_device_present = 1;
     restore_hidden_nodes(&node, 1);
     restore_test_assume_device_present = 0;
