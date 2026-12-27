@@ -8,6 +8,7 @@ import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.FrameworkDevice
 import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.profile.AxisRange
 import com.odininputmirror.domain.profile.LocalPadCapture
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.PressSource
@@ -79,6 +80,46 @@ class UndockedInputTest {
         listed = FrameworkDevice("/dev/input/event9", "Pad", 1, 2, keyLayoutFile = "/system/usr/keylayout/Vendor.kl")
         assertFalse(setup.open(MappingKey("045e:02e0"), "/dev/input/event9", 1))
         assertNull(AndroidPadInput.active)
+    }
+
+    @Test
+    fun theRealPadBehindATwinIsSwallowedAndNeverRead() {
+        val twinned = AndroidPadInput(capture, PadMatch("Pad", 0, 0), listOf(PadMatch("Other", 0, 0)))
+
+        assertTrue(twinned.offerKey(key(KeyEvent.ACTION_DOWN), other))
+
+        assertTrue(pressed.isEmpty())
+    }
+
+    @Test
+    fun androidAxisValuesAreScaledBackToTheTravelTheyCameFrom() {
+        assertEquals(AxisRange(-1, 1, 0), AndroidPadInput.travelOf(0x10, -1f))
+        assertEquals(AxisRange(-32_767, 32_767, 0), AndroidPadInput.travelOf(0x00, -1f))
+        assertEquals(AxisRange(0, 32_767, 0), AndroidPadInput.travelOf(0x09, 0f))
+        assertEquals(-1, AndroidPadInput.rawValue(-1f, 0x10))
+        assertEquals(-32_767, AndroidPadInput.rawValue(-1f, 0x00))
+        assertEquals(16_384, AndroidPadInput.rawValue(0.5f, 0x09))
+    }
+
+    @Test
+    fun closingUndockedSetupHandsPressesBackToTheDaemon() {
+        val daemon = RecordingPresses()
+        val local = RecordingPresses()
+        val presses = SetupPressSource(daemon)
+        val devices =
+            object : InputDeviceRepository {
+                override fun getConnectedControllers() = emptyList<ControllerDevice>()
+            }
+        val setup = UndockedSetup(presses, devices) { _, _, _ -> null }
+        presses.use(local)
+        AndroidPadInput.active = input
+
+        setup.close()
+        presses.clearCaptures()
+
+        assertNull(AndroidPadInput.active)
+        assertEquals(1, daemon.clears)
+        assertEquals(0, local.clears)
     }
 
     @Test

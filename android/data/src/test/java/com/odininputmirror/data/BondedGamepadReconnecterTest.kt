@@ -1,7 +1,9 @@
 package com.odininputmirror.data
 
 import android.Manifest
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.Context
 import com.odininputmirror.data.fixtures.RecordingShell
 import com.odininputmirror.domain.usecase.UndoSystemChanges
@@ -14,6 +16,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.lang.reflect.Proxy
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -43,11 +48,78 @@ class BondedGamepadReconnecterTest {
     fun nothingIsBouncedWithoutPermissionAllowlistOrHidState() {
         assertEquals(0, reconnecter.reconnectIfNeeded())
 
-        reconnecter.remember(listOf("uniq/e4:17:d8:12:34:56"))
+        reconnecter.remember(listOf(PAD))
         shadowOf(context).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT)
         assertEquals(0, reconnecter.reconnectIfNeeded())
 
         assertTrue(shell.commands.isEmpty())
+    }
+
+    @Test
+    fun aPadThatDropsAfterBeingSeenBouncesTheAdapterOnce() {
+        val link = hidLink()
+        shell.readResult = { "bounce-done" }
+        reconnecter.remember(listOf(PAD))
+
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        assertEquals(0, reconnecter.reconnectIfNeeded())
+        link.state = BluetoothProfile.STATE_CONNECTED
+        assertEquals(0, reconnecter.reconnectIfNeeded())
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+
+        assertEquals(1, reconnecter.reconnectIfNeeded())
+        assertTrue(shell.reads.single().contains("cmd bluetooth_manager disable"))
+        assertTrue(!prefs.contains("pending_enable"))
+        assertEquals(0, reconnecter.reconnectIfNeeded())
+        assertEquals(1, shell.reads.size)
+    }
+
+    @Test
+    fun aBounceThatDidNotFinishLeavesTheEnablePending() {
+        val link = hidLink()
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+
+        assertEquals(0, reconnecter.reconnectIfNeeded())
+
+        assertTrue(prefs.getBoolean("pending_enable", false))
+    }
+
+    @Test
+    fun nothingIsBouncedWhileTheAdapterIsOff() {
+        val link = hidLink()
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        shadowOf(adapter).setEnabled(false)
+
+        assertEquals(0, reconnecter.reconnectIfNeeded())
+
+        assertTrue(shell.commands.isEmpty())
+    }
+
+    /** The HID Host profile, reporting [HidLink.state] for the one bonded pad. */
+    private fun hidLink(): HidLink {
+        // No bounce is attempted in the first moments after boot.
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
+        val link = HidLink()
+        val proxy =
+            Proxy.newProxyInstance(
+                BluetoothProfile::class.java.classLoader,
+                arrayOf(BluetoothProfile::class.java),
+            ) { _, method, _ ->
+                if (method.name == "getConnectionState") link.state else null
+            } as BluetoothProfile
+        shadowOf(adapter).setProfileProxy(PROFILE_HID_HOST, proxy)
+        shadowOf(adapter.getRemoteDevice(PAD_MAC)).setBondState(BluetoothDevice.BOND_BONDED)
+        return link
+    }
+
+    private class HidLink {
+        var state = BluetoothProfile.STATE_DISCONNECTED
     }
 
     @Test
@@ -72,5 +144,11 @@ class BondedGamepadReconnecterTest {
         prefs.edit().putBoolean("pending_enable", true).commit()
         assertEquals(UndoSystemChanges.BluetoothOutcome.Enabled, reconnecter.completePendingEnable())
         assertTrue(shell.executed.isEmpty())
+    }
+
+    private companion object {
+        const val PAD_MAC = "E4:17:D8:12:34:56"
+        const val PAD = "uniq/e4:17:d8:12:34:56"
+        const val PROFILE_HID_HOST = 4
     }
 }
