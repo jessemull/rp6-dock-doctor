@@ -25,5 +25,5 @@ fifo_bin="$out_dir/fifo_fuzz"
 echo "Fuzzing parse_config for ${seconds}s..."
 "$cfg_bin" -max_total_time="$seconds" -print_final_stats=1
 
-echo "Fuzzing parse_control_line for ${seconds}s..."
+echo "Fuzzing the control, hidden-state and restore-plan parsers for ${seconds}s..."
 "$fifo_bin" -max_total_time="$seconds" -print_final_stats=1
