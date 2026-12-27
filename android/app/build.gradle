@@ -97,6 +97,29 @@ android {
     }
 }
 
+// The Licenses screen reads third-party/licenses.txt, the one copy of the notices, from the assets.
+abstract class CopyLicensesTask extends DefaultTask {
+    @InputFile
+    abstract RegularFileProperty getSource()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void copy() {
+        outputDir.file("licenses.txt").get().asFile.bytes = source.get().asFile.bytes
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def copyLicenses = tasks.register("copy${variant.name.capitalize()}Licenses", CopyLicensesTask) {
+            source = rootProject.file("../third-party/licenses.txt")
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(copyLicenses) { it.outputDir }
+    }
+}
+
 roborazzi {
     outputDir = file("src/test/screenshots")
 }
