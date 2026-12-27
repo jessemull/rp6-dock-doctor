@@ -178,17 +178,6 @@
     </issue>
 
     <issue
-        id="UnusedResources"
-        message="The resource `R.color.ic_launcher_background` appears to be unused"
-        errorLine1="    &lt;color name=&quot;ic_launcher_background&quot;>#000000&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/ic_launcher_background.xml"
-            line="3"
-            column="12"/>
-    </issue>
-
-    <issue
         id="ClickableViewAccessibility"
         message="`onTouch` lambda should call `View#performClick` when a click is detected"
         errorLine1="                    setOnTouchListener { v, _ ->"
