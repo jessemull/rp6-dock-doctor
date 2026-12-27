@@ -8,7 +8,6 @@ import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.mappingSlots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -177,8 +176,8 @@ class BindingEdgeCasesTest {
     }
 
     @Test
-    fun aStickAxisIsStillOneControlWhicheverWayItIsPushed() {
-        // A whole axis covers both halves: another stick axis must not take one already used.
+    fun aStickAxisAlreadyCapturedIsAcceptedAgain() {
+        // The wizard has no exclusivity rule: one control may fill more than one role.
         val (wizard, start) = wizardAt(GamepadRole.LEFTX, axisPad)
         val right = wizard.accept(start, CaptureResult.AxisButton(0x00, 1))
         val left = wizard.accept(right.state, CaptureResult.AxisButton(0x00, -1))
@@ -221,7 +220,7 @@ class BindingEdgeCasesTest {
     // ---- GameControllerDB lines ------------------------------------------------------------------
 
     @Test
-    fun everySourceKindSurvivesExportAndImport() {
+    fun everySourceKindSurvivesFormatAndParse() {
         val mapping =
             SdlMapping(
                 mapOf(
@@ -233,8 +232,7 @@ class BindingEdgeCasesTest {
                     GamepadRole.RIGHTTRIGGER to SdlSource.Axis(2, half = -1, inverted = true),
                 ),
             )
-        val line = exportLine(ControllerIdentity(3, 0x045e, 0x028e, 0x0114, "Pad, with a comma"), mapping)
-        assertEquals(mapping, importLine(line))
+        assertEquals(mapping, SdlMapping.parseFields(mapping.format().split(',')))
     }
 
     @Test
@@ -263,30 +261,7 @@ class BindingEdgeCasesTest {
         assertEquals(setOf(GamepadRole.A, GamepadRole.DPDOWN), resolved.keys)
     }
 
-    @Test
-    fun importRejectsMalformedGuidsAndLinesWithNoMapping() {
-        assertNull(importLine("030000005e0400008e02000014010000,Pad,platform:Linux,"))
-        assertNull(importLine("030000005e0400008e0200001401000,Pad,a:b0,platform:Linux,"))
-        assertNull(importLine("030000005e0400008e02000014010zz0,Pad,a:b0,platform:Linux,"))
-        assertNull(importLine("030000005e0400008e02000014010000,Pad,guide:b8,platform:Linux,"))
-    }
-
     // ---- where the profile comes from ---------------------------------------------------------
-
-    @Test
-    fun onlyAFirmwareTranslatedPadRefusesProfiles() {
-        val sources =
-            listOf(
-                null,
-                ProfileSource.User,
-                ProfileSource.Database("x"),
-                ProfileSource.StaleUser,
-                ProfileSource.UnrecognisedLayout,
-                ProfileSource.Unknown,
-            )
-        sources.forEach { assertTrue("$it should accept profiles", acceptsProfiles(it)) }
-        assertFalse(acceptsProfiles(ProfileSource.Firmware))
-    }
 
     @Test
     fun aSetAsideProfileIsNotCustomizationButARemapIs() {

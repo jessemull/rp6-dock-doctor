@@ -281,7 +281,7 @@ class AndroidMirrorSettingsRepositoryTest {
 
         repo.resetToDefaults()
 
-        assertEquals(MirrorSettings(), repo.getSettings())
+        assertEquals(MirrorSettings(masterEnabled = false), repo.getSettings())
         assertFalse(prefs.contains("profile_v1_045e:02e0"))
     }
 }

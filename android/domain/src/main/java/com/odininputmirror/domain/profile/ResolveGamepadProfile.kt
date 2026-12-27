@@ -91,17 +91,6 @@ fun resolveGamepadProfile(
 private fun ControlRef.isDeclaredBy(layout: Layout): Boolean =
     if (kind == ControlKind.BUTTON) code in layout.keys else code in layout.axes
 
-/** The controller card's line for where the profile in force came from. */
-fun describeProfileSource(source: ProfileSource): String =
-    when (source) {
-        ProfileSource.Firmware -> "Translated by the console"
-        ProfileSource.User -> "Your profile"
-        is ProfileSource.Database -> "Database: ${source.name}"
-        ProfileSource.StaleUser -> "Made for another layout. Map it again."
-        ProfileSource.UnrecognisedLayout -> "Unrecognized layout. Map it."
-        ProfileSource.Unknown -> "Unknown controller. Map it."
-    }
-
 /**
  * Whether the card should say the user changed this pad: a profile of theirs in force, or a remap.
  * A saved profile that resolution set aside here is not what the pad is doing, so it does not count.
@@ -110,9 +99,3 @@ fun isCustomized(
     source: ProfileSource?,
     remaps: Remaps,
 ): Boolean = source == ProfileSource.User || !remaps.isEmpty
-
-/**
- * Whether a profile made now could ever apply. Not on a node the firmware already translates:
- * resolution skips every profile there, so the only lever left is remaps.
- */
-fun acceptsProfiles(source: ProfileSource?): Boolean = source != ProfileSource.Firmware

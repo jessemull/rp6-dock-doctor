@@ -28,7 +28,6 @@ class SetupScreenshotTest {
                 SetupFixtures.test(lit = setOf(SlotIcon.DPAD_LEFT, SlotIcon.B)),
                 WizardUiState(),
                 SetupFixtures.remap(),
-                null,
                 SetupFixtures.actions,
             )
         }
@@ -40,7 +39,6 @@ class SetupScreenshotTest {
                 SetupFixtures.test(lit = setOf(SlotIcon.DPAD_UP, SlotIcon.LEFT_STICK_RIGHT)),
                 WizardUiState(),
                 SetupFixtures.remap(),
-                null,
                 SetupFixtures.actions,
                 layout = PadLayout.SYMMETRIC,
             )
@@ -53,7 +51,6 @@ class SetupScreenshotTest {
                 SetupFixtures.test(),
                 WizardUiState(),
                 SetupFixtures.remap(picking = GamepadRole.A),
-                null,
                 SetupFixtures.actions,
             )
         }
@@ -65,7 +62,6 @@ class SetupScreenshotTest {
                 SetupFixtures.test(),
                 SetupFixtures.mapping(),
                 SetupFixtures.remap(),
-                null,
                 SetupFixtures.actions,
             )
         }
@@ -77,7 +73,6 @@ class SetupScreenshotTest {
                 SetupFixtures.test(),
                 SetupFixtures.mapping(index = 1),
                 SetupFixtures.remap(),
-                null,
                 SetupFixtures.actions,
                 undocked = true,
             )
@@ -90,7 +85,6 @@ class SetupScreenshotTest {
                 SetupFixtures.test(),
                 SetupFixtures.mapping(index = SetupFixtures.steps.indexOfFirst { it.role == GamepadRole.LEFTX }),
                 SetupFixtures.remap(),
-                null,
                 SetupFixtures.actions,
             )
         }
@@ -110,7 +104,6 @@ class SetupScreenshotTest {
                             ),
                         ),
                 ),
-                null,
                 SetupFixtures.actions,
             )
         }
@@ -143,7 +136,6 @@ class SetupLoadingScreenshotTest {
                     SetupFixtures.test().copy(slots = emptyList()),
                     WizardUiState(),
                     SetupFixtures.remap(),
-                    null,
                     SetupFixtures.actions,
                 )
             }

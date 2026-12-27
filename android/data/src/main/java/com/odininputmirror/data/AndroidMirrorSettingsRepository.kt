@@ -300,10 +300,11 @@ class AndroidMirrorSettingsRepository internal constructor(
     // The one write a newer schema allows: it is how the user gets out of one.
     override fun resetToDefaults() {
         synchronized(schemaLock) {
-            // Settings, mapping profiles, and legacy remap keys share this file.
+            // Settings and mapping profiles share this file.
             prefs
                 .edit()
                 .clear()
+                .putBoolean(KEY_MASTER_ENABLED, false)
                 .putInt(KEY_SCHEMA_VERSION, SCHEMA_VERSION)
                 .apply()
             schema = SCHEMA_VERSION

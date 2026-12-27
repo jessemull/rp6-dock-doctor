@@ -92,4 +92,26 @@ class UndoSystemChangesTest {
         assertFalse(report.ok)
         assertNull(report.firstResetBlocker)
     }
+
+    @Test
+    fun restoredExtrasAndAReEnabledBluetoothAreSuccesses() {
+        val report = restore(extras = { ExtrasOutcome.Restored }, bluetooth = { BluetoothOutcome.Enabled })
+
+        assertTrue(report.ok)
+        assertEquals(
+            listOf(
+                "Dock extras were written back and verified.",
+                "Turned Bluetooth back on after an interrupted bounce.",
+            ),
+            report.steps.takeLast(2).map { it.detail },
+        )
+    }
+
+    @Test
+    fun aThrowingExtrasOrBluetoothStepFailsAndBlocksReset() {
+        val report = restore(extras = { error("x") }, bluetooth = { error("y") })
+
+        assertEquals(listOf(true, true, false, false), report.steps.map { it.ok })
+        assertEquals("Dock Extras", report.firstResetBlocker?.name)
+    }
 }

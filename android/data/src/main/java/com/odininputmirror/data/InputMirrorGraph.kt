@@ -8,18 +8,15 @@ import com.odininputmirror.data.pack.SystemExtraSupport
 import com.odininputmirror.data.pack.SystemExtrasRestoreStore
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
-import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.profile.FaceLink
-import com.odininputmirror.domain.profile.FaceSide
 import com.odininputmirror.domain.profile.ProfileSource
 import com.odininputmirror.domain.profile.ResolvedProfile
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.InputDeviceRepository
-import com.odininputmirror.domain.repository.MappingRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
@@ -32,7 +29,6 @@ import com.odininputmirror.domain.usecase.ResolveAutoMirrorDecisionUseCase
 import com.odininputmirror.domain.usecase.SetComboHoldKillAppEnabledUseCase
 import com.odininputmirror.domain.usecase.SetDockControllerUseCase
 import com.odininputmirror.domain.usecase.SetHomeAsBackEnabledUseCase
-import com.odininputmirror.domain.usecase.SetManualExternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetManualInternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetVirtualMouseEnabledUseCase
 import com.odininputmirror.domain.usecase.StartMirrorUseCase
@@ -80,8 +76,6 @@ class InputMirrorGraph(
         )
     val processRepository: MirrorProcessRepository = rootProcess
 
-    // Read only to migrate what the old editor saved; ControllerProfiles clears it once carried over.
-    val mappingRepository: MappingRepository = AndroidMappingRepository(appContext)
     val profileRepository: ProfileRepository = AndroidProfileRepository(appContext)
     private val learnedHandheldStore = LearnedHandheldStore(appContext)
 
@@ -104,7 +98,8 @@ class InputMirrorGraph(
         )
 
     // Profiles from the user, the bundled SDL_GameControllerDB (see third-party/gamecontrollerdb) or
-    // the firmware, resolved on every push. The asset is read at most once per controller.
+    // the firmware, resolved on every push. What is read from the asset is cached per controller identity,
+    // which includes the /dev/input path, so a pad that returns on a new node is looked up again.
     private val controllerProfiles =
         ControllerProfiles(
             databaseLines = {
@@ -116,8 +111,6 @@ class InputMirrorGraph(
             },
             devices = inputDeviceRepository,
             profiles = profileRepository,
-            legacy = mappingRepository,
-            warn = { AppLog.w("ControllerProfiles", it) },
         )
 
     /**
@@ -189,9 +182,6 @@ class InputMirrorGraph(
     /** The profile the last push used for [key], to prefill the wizard with; null before any push. */
     fun currentProfile(key: MappingKey): ResolvedProfile? = controllerProfiles.lastProfile(key)
 
-    /** Where each named face button sits on the pad behind [key]. Empty when that cannot be read. */
-    fun faceSides(key: MappingKey): Map<GamepadRole, FaceSide> = faceLink(key).sides
-
     /** Screen names of the face buttons behind [key], or no conversion when they cannot be read. */
     fun faceLink(key: MappingKey): FaceLink =
         runCatching { controllerProfiles.faceLink(key) }.getOrElse { failure ->
@@ -248,7 +238,6 @@ class InputMirrorGraph(
     val setVirtualMouseEnabled = SetVirtualMouseEnabledUseCase(settingsRepository)
     val setDockController = SetDockControllerUseCase(settingsRepository)
     val setManualInternalController = SetManualInternalControllerUseCase(settingsRepository)
-    val setManualExternalController = SetManualExternalControllerUseCase(settingsRepository)
     val resolveAutoMirrorDecision = ResolveAutoMirrorDecisionUseCase()
 
     val packLoader = PackLoader(appContext)
@@ -310,6 +299,7 @@ class InputMirrorGraph(
                 bondedGamepadReconnecter.forgetPads()
                 seenPads.clear()
                 padLayouts.clear()
+                learnedHandheldStore.setFirmwareVendor(null)
             },
         )
 

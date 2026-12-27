@@ -4,7 +4,6 @@ import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerDevice
-import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.TargetTraits
@@ -15,7 +14,6 @@ import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.UserProfile
 import com.odininputmirror.domain.repository.InputDeviceRepository
-import com.odininputmirror.domain.repository.MappingRepository
 import com.odininputmirror.domain.repository.ProfileRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -69,23 +67,6 @@ class DockPadProfilesTest {
         ) {
             this.remaps = remaps
         }
-
-        override fun isMigrated(key: MappingKey) = true
-
-        override fun markMigrated(
-            key: MappingKey,
-            lost: Int,
-        ) = Unit
-
-        override fun migrationLost(key: MappingKey) = 0
-    }
-
-    private object NoLegacy : MappingRepository {
-        override fun get(key: MappingKey) = ControllerMapping()
-
-        override fun clear(key: MappingKey) = Unit
-
-        override fun isSeeded(key: MappingKey) = false
     }
 
     private fun profiles(
@@ -97,7 +78,6 @@ class DockPadProfilesTest {
         { lines.asSequence() },
         Devices(builtIn, read, real, identity, passesThrough),
         store,
-        NoLegacy,
     )
 
     @Test
