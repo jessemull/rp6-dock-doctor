@@ -7,6 +7,7 @@ import com.odininputmirror.data.PadLayouts
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.repository.InputDeviceRepository
@@ -22,14 +23,17 @@ import com.odininputmirror.ui.profile.UndockedSetup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class SetupSessionTest {
@@ -40,7 +44,10 @@ class SetupSessionTest {
     private val layouts = PadLayouts(context.getSharedPreferences("layouts-test", Context.MODE_PRIVATE))
     private val state = MutableStateFlow(MirrorUiState())
 
-    private fun session(): ControllerSetupController {
+    private fun session(
+        scope: CoroutineScope = this.scope,
+        wizard: MappingWizardController? = null,
+    ): ControllerSetupController {
         val process = graph.processRepository
         val undocked =
             UndockedSetup(
@@ -56,7 +63,7 @@ class SetupSessionTest {
             state = state,
             undocked = undocked,
             mappingWizard =
-                MappingWizardController(
+                wizard ?: MappingWizardController(
                     profiles = graph.profileRepository,
                     devices = graph.inputDeviceRepository,
                     process = process,
@@ -98,6 +105,69 @@ class SetupSessionTest {
         assertFalse(state.value.setupShown)
         assertNotNull(state.value.message)
         assertNull(session.target)
+    }
+
+    /** A running mirror forwarding one pad, as the heartbeat and the launch record show it. */
+    private fun forwardedPad(): ControllerDevice {
+        File(context.filesDir, "input_mirror.heartbeat").writeText("1\n")
+        graph.runtimeRepository.saveStarted(
+            MirrorStartRequest("/dev/input/event9", "/dev/input/event2", homeAsBack = false, comboHoldKillApp = false),
+            startedAt = 0L,
+        )
+        return ControllerDevice("Pad", "/dev/input/event9", "guid", 1, mappingKey = MappingKey("045e:02e0"))
+    }
+
+    @Test
+    fun switchingToAPlayerWithNoControllerClosesTheScreenAndSaysSo() {
+        state.value = MirrorUiState(externalDevice = forwardedPad())
+        val session = session()
+        session.open(1)
+        assertNotNull(session.target)
+
+        session.open(2)
+
+        assertNull(session.target)
+        assertFalse(state.value.setupShown)
+        assertNotNull(state.value.message)
+    }
+
+    @Test
+    fun closingWhileTheSetupIsStillOpeningLeavesItClosed() {
+        state.value = MirrorUiState(externalDevice = forwardedPad())
+        val queued = StandardTestDispatcher()
+        val session = session(scope = CoroutineScope(queued))
+
+        session.open(1)
+        session.close()
+        queued.scheduler.advanceUntilIdle()
+
+        assertNull(session.target)
+        assertFalse(state.value.setupShown)
+    }
+
+    @Test
+    fun mapControlsOpensTheWizardForThePadOnScreen() {
+        state.value = MirrorUiState(externalDevice = forwardedPad())
+        val wizard =
+            MappingWizardController(
+                profiles = graph.profileRepository,
+                devices = graph.inputDeviceRepository,
+                process = graph.processRepository,
+                settings = graph.settingsRepository,
+                runtime = graph.runtimeRepository,
+                scope = scope,
+                ioDispatcher = now,
+                mainDispatcher = now,
+            )
+        val session = session(wizard = wizard)
+        session.mapControls()
+        assertFalse(wizard.state.value.open)
+        session.open(1)
+
+        session.mapControls()
+
+        assertTrue(wizard.state.value.open)
+        assertEquals("Pad", wizard.state.value.controllerName)
     }
 
     @Test
