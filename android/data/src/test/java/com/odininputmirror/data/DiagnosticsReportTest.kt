@@ -67,6 +67,14 @@ class DiagnosticsReportTest {
     }
 
     @Test
+    fun aSerialWithSpacesIsMaskedWhole() {
+        val masked = DiagnosticsReport.maskAddresses("U: Uniq=AB 12 CD\nstableId=uniq/ab 12 cd, next")
+
+        assertFalse(masked.contains("12"))
+        assertFalse(masked.contains("CD", ignoreCase = true))
+    }
+
+    @Test
     fun appLogKeepsLinesAndForgetsThemOnClear() {
         AppLog.init(temp.newFolder("logs"))
         AppLog.i("Test", "first line")

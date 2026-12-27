@@ -28,6 +28,7 @@ class SeenPads(
             }.toMap()
 
     /** Remember every Bluetooth pad among [devices]. A changed name replaces the old one. */
+    @Synchronized
     fun noteConnected(devices: List<ControllerDevice>) {
         val now =
             devices
@@ -42,12 +43,14 @@ class SeenPads(
     }
 
     /** Forget pads Android no longer has paired. */
+    @Synchronized
     fun retainOnly(bonded: Set<String>) {
         val known = all()
         val kept = known.filterKeys { it in bonded }
         if (kept.size != known.size) write(kept)
     }
 
+    @Synchronized
     fun clear() {
         prefs.edit().remove(KEY_PADS).apply()
     }

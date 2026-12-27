@@ -3,13 +3,13 @@ package com.odininputmirror.data.fixtures
 import android.content.SharedPreferences
 
 /**
- * In-memory [SharedPreferences] that behaves like the platform one: [commit] can fail, [apply]
- * writes the same map, [getStringSet] hands back the stored set, and listeners hear each change.
+ * In-memory [SharedPreferences] that behaves like the platform one: [commit] and [apply] write the
+ * same map, a null string or set removes its key, removals in an edit happen before its puts,
+ * [getStringSet] hands back the stored set, and listeners hear each change.
  * [values] is that map, for tests that plant raw entries.
  */
 class MemorySharedPreferences : SharedPreferences {
     val values = mutableMapOf<String, Any?>()
-    var commitSucceeds = true
     private val listeners = mutableSetOf<SharedPreferences.OnSharedPreferenceChangeListener>()
 
     override fun getAll(): MutableMap<String, *> = values.toMutableMap()
@@ -69,12 +69,12 @@ class MemorySharedPreferences : SharedPreferences {
         override fun putString(
             key: String?,
             value: String?,
-        ) = apply { pending[key!!] = value }
+        ) = apply { if (value == null) removals += key!! else pending[key!!] = value }
 
         override fun putStringSet(
             key: String?,
             values: MutableSet<String>?,
-        ) = apply { pending[key!!] = values?.let { HashSet(it) } }
+        ) = apply { if (values == null) removals += key!! else pending[key!!] = HashSet(values) }
 
         override fun putInt(
             key: String?,
@@ -101,7 +101,6 @@ class MemorySharedPreferences : SharedPreferences {
         override fun clear() = apply { clear = true }
 
         override fun commit(): Boolean {
-            if (!commitSucceeds) return false
             write()
             return true
         }

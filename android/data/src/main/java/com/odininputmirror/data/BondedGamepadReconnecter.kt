@@ -35,7 +35,7 @@ class BondedGamepadReconnecter(
     private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private var lastAttemptElapsedMs = 0L
     private var bouncesThisBoot = 0
-    private val currentBoot = readBootCount()
+    private val currentBoot by lazy { readBootCount() }
 
     // Allowlisted MACs seen connected since the dock session began. Worker thread only.
     private val seenThisSession = mutableSetOf<String>()
@@ -54,10 +54,6 @@ class BondedGamepadReconnecter(
 
     private val hidLock = Any()
     private var hidSession = 0
-
-    init {
-        restoreBounceCounters(SystemClock.elapsedRealtime())
-    }
 
     /**
      * Replace the allowlist with MACs from the current Controllers slots.
@@ -89,6 +85,8 @@ class BondedGamepadReconnecter(
      * connected / connecting, or when we cannot read HID state.
      */
     fun reconnectIfNeeded(): Int {
+        // Taken first: a close() that lands during this call keeps it from binding a new proxy.
+        val session = synchronized(hidLock) { hidSession }
         val now = SystemClock.elapsedRealtime()
         restoreBounceCounters(now)
 
@@ -109,7 +107,7 @@ class BondedGamepadReconnecter(
         if (!adapter.isEnabled) {
             return 0
         }
-        ensureHidProxy(adapter)
+        ensureHidProxy(adapter, session)
 
         val host = hidHost
         if (host == null) {
@@ -168,14 +166,14 @@ class BondedGamepadReconnecter(
                 "attempt $bouncesThisBoot/${BluetoothBouncePolicy.MAX_BOUNCES_PER_BOOT})",
         )
         // One PServer transaction: disable, wait for pads that are already on to be pageable, enable.
-        val ok =
-            shell.exec(
-                "cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable",
-            )
-        if (!ok) {
-            AppLog.w(TAG, "PServer Bluetooth bounce failed to deliver")
+        // The marker is printed only if the script reached its end: delivery alone does not say a
+        // command was not killed between disable and enable.
+        val output = shell.read(BOUNCE_COMMAND)
+        if (output.lineSequence().none { it.trim() == BOUNCE_DONE }) {
+            AppLog.w(TAG, "Bluetooth bounce did not complete")
             return 0
         }
+        prefs.edit().remove(KEY_PENDING_ENABLE).apply()
         return droppedSeen
     }
 
@@ -269,14 +267,15 @@ class BondedGamepadReconnecter(
         runCatching { Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT) }
             .getOrDefault(BluetoothBouncePolicy.UNKNOWN_BOOT)
 
-    private fun ensureHidProxy(adapter: BluetoothAdapter) {
-        val session: Int
+    private fun ensureHidProxy(
+        adapter: BluetoothAdapter,
+        session: Int,
+    ) {
         synchronized(hidLock) {
-            if (hidHost != null || hidProxyRequested) {
+            if (session != hidSession || hidHost != null || hidProxyRequested) {
                 return
             }
             hidProxyRequested = true
-            session = hidSession
         }
         // HID_HOST is not in the public SDK stubs; AOSP value is 4.
         val ok =
@@ -387,6 +386,9 @@ class BondedGamepadReconnecter(
         private const val PENDING_ENABLE_WAIT_MS = 10_000L
         private const val PENDING_ENABLE_POLL_MS = 250L
         private const val PROFILE_HID_HOST = 4
+        private const val BOUNCE_DONE = "bounce-done"
+        private const val BOUNCE_COMMAND =
+            "cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable; echo $BOUNCE_DONE"
 
         // Fallback ids such as `2022:3001/name/pad/2` or a phys path can also hold 12 hex digits.
         private val MAC_SHAPE = Regex("[0-9a-f]{2}([:-]?[0-9a-f]{2}){5}", RegexOption.IGNORE_CASE)
