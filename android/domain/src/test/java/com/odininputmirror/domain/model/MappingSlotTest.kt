@@ -124,16 +124,6 @@ class MappingSlotTest {
     }
 
     @Test
-    fun aBoundControlIsNamedByItsRawCode() {
-        // The source is whatever the external pad chose to report; dressing 0x130 up as "A" would be
-        // a guess of exactly the kind the user came here to correct.
-        assertEquals("Button 304", describeSource(ControlRef.button(304)))
-        assertEquals("+Axis 2", describeSource(ControlRef.half(2, 1)))
-        assertEquals("−Axis 2", describeSource(ControlRef.half(2, -1)))
-        assertEquals("Axis 0 (inverted)", describeSource(ControlRef.axis(0, -1)))
-    }
-
-    @Test
     fun slotsCarryRoles() {
         val byIcon = mappingSlots(odinFallbackTraits()).associateBy { it.icon }
         assertEquals(GamepadRole.A, byIcon.getValue(SlotIcon.A).role)

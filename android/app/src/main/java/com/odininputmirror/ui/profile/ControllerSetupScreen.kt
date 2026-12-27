@@ -113,7 +113,6 @@ fun ControllerSetupScreen(
     wizard: WizardUiState,
     remap: RemapUiState,
     // Something the user should know about this pad's setup, shown when nothing more pressing is.
-    warning: String?,
     actions: ControllerSetupActions,
     layout: PadLayout = PadLayout.OFFSET,
     /** Where each face button sits on the loaded pad, from the controller database. */
@@ -210,7 +209,7 @@ fun ControllerSetupScreen(
                     Header(
                         title = test.controllerName,
                         subtitle =
-                            test.blocker?.label() ?: remap.blocker?.label() ?: test.message ?: warning
+                            test.blocker?.label() ?: remap.blocker?.label() ?: test.message
                                 ?: stringResource(R.string.controller_setup_browse_hint),
                         reading = test.slots.isEmpty() && test.blocker == null,
                         titleContent =

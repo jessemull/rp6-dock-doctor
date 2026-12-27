@@ -12,35 +12,40 @@ import org.junit.Test
 class ProfileCodecEdgeCasesTest {
     @Test
     fun aCorruptLineCostsOnlyThatFact() {
-        val text = listOf(
-            "v1",
-            "user\ta:b1\t130,zz\t0,1", // unreadable keys
-            "user\tb:b0\t130,131\t0,1",
-            "remap\ta\tnot-a-role\t0",
-            "remap\tx\ty\tdown",
-            "remap\tdpup\tlefty\t-1",
-            "remap\tb", // truncated
-            "lost\tmany",
-            "something new\t1",
-        ).joinToString("\n")
+        val text =
+            listOf(
+                "v1",
+                "user\ta:b1\t130,zz\t0,1", // unreadable keys
+                "user\tb:b0\t130,131\t0,1",
+                "remap\ta\tnot-a-role\t0",
+                "remap\tx\ty\tdown",
+                "remap\tdpup\tlefty\t-1",
+                "remap\tb", // truncated
+                "something new\t1",
+            ).joinToString("\n")
         val record = ProfileCodec.decode(text)
         assertEquals(listOf(Layout(setOf(0x130, 0x131), setOf(0, 1))), record.users.map { it.fingerprint })
-        assertEquals("b:b0", record.users.single().mapping.format())
+        assertEquals(
+            "b:b0",
+            record.users
+                .single()
+                .mapping
+                .format(),
+        )
         assertEquals(Remaps(mapOf(GamepadRole.DPUP to RoleTarget(GamepadRole.LEFTY, -1))), record.remaps)
-        assertEquals(0, record.lost)
     }
 
     @Test
     fun outOfRangeNumbersAreClampedNotTrusted() {
-        val record = ProfileCodec.decode("v1\nremap\tdpup\tlefty\t-7\nlost\t-3")
+        val record = ProfileCodec.decode("v1\nremap\tdpup\tlefty\t-7")
         assertEquals(RoleTarget(GamepadRole.LEFTY, -1), record.remaps.targetOf(GamepadRole.DPUP))
-        assertEquals(0, record.lost)
     }
 
     @Test
     fun anUnknownOrMissingHeaderFallsBackToDefault() {
         val body = "\nremap\ta\tb\t0"
-        for (header in listOf("v2", "", "V1", " v1")) {
+        assertEquals(ProfileRecord(writable = false), ProfileCodec.decode("v2$body"))
+        for (header in listOf("", "V1", " v1")) {
             assertEquals("header '$header'", ProfileRecord(), ProfileCodec.decode(header + body))
         }
         assertEquals(ProfileRecord(), ProfileCodec.decode(""))

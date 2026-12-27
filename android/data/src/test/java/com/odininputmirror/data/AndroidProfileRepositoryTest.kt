@@ -12,7 +12,6 @@ import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.SdlMapping
 import com.odininputmirror.domain.profile.UserProfile
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,10 +47,9 @@ class AndroidProfileRepositoryTest {
     }
 
     @Test
-    fun resetToDefaultClearsTheProfileAndTheRemapsButStaysMigrated() {
+    fun resetToDefaultClearsTheProfileAndTheRemaps() {
         // What MirrorViewModel.resetToDefault does, in the same order.
         val repo = repository()
-        repo.markMigrated(key, lost = 2)
         repo.saveUser(key, UserProfile(SdlMapping.parseFields(listOf("a:b1")), usb))
         repo.saveRemaps(key, Remaps.swapFaceButtons())
 
@@ -61,9 +59,6 @@ class AndroidProfileRepositoryTest {
         val reloaded = repository()
         assertTrue(reloaded.users(key).isEmpty())
         assertTrue(reloaded.remaps(key).isEmpty)
-        assertEquals(0, reloaded.migrationLost(key))
-        // Still migrated: otherwise the next push would carry the old editor's mapping over again.
-        assertTrue(reloaded.isMigrated(key))
     }
 
     @Test
@@ -84,10 +79,19 @@ class AndroidProfileRepositoryTest {
         val repo = repository()
         assertEquals(Remaps.swapFaceButtons(), repo.remaps(pad))
         assertEquals(Remaps.swapFaceButtons(), repo.remaps(twin))
-        assertTrue(repo.isMigrated(pad))
         repo.saveRemaps(pad, Remaps.dpadAsLeftStick())
         assertEquals(Remaps.dpadAsLeftStick(), repository().remaps(pad))
         assertEquals(Remaps.swapFaceButtons(), repository().remaps(twin))
+    }
+
+    @Test
+    fun aRecordFromANewerVersionIsNotOverwritten() {
+        val stored = "v2\nsomething newer"
+        prefs.values["${KEY_PROFILE_PREFIX}${key.value}"] = stored
+
+        repository().saveRemaps(key, Remaps.dpadAsLeftStick())
+
+        assertEquals(stored, prefs.values["${KEY_PROFILE_PREFIX}${key.value}"])
     }
 
     @Test
@@ -95,7 +99,6 @@ class AndroidProfileRepositoryTest {
         val repo = repository()
         repo.saveRemaps(key, Remaps.swapFaceButtons())
         assertTrue(repo.remaps(other).isEmpty)
-        assertFalse(repo.isMigrated(other))
         repo.clearUsers(other)
         assertEquals(Remaps.swapFaceButtons(), repo.remaps(key))
     }
