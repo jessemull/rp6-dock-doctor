@@ -2295,6 +2295,78 @@ static void a_disconnected_dock_pad_source_frees_its_slot(void) {
     close(rig.sink[0]);
 }
 
+static int read_events(int fd, struct input_event *out, int max) {
+    ssize_t got = read(fd, out, sizeof(*out) * (size_t)max);
+    return got <= 0 ? 0 : (int)(got / (ssize_t)sizeof(*out));
+}
+
+static void the_pointer_clicks_and_releases_on_leaving(void) {
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    struct mouse_state m;
+    mouse_init(&m);
+    m.mode = 1;
+    m.uinput_fd = fds[1];
+    struct input_event ev = {.type = EV_KEY, .code = BTN_SOUTH, .value = 1};
+    struct input_event out[8];
+    CHECK(mouse_handle_event(&m, &ev) == MOUSE_ACTION_NONE);
+    CHECK(read_events(fds[0], out, 8) == 2 && out[0].code == BTN_LEFT && out[0].value == 1);
+    ev.code = BTN_EAST;
+    mouse_handle_event(&m, &ev);
+    CHECK(read_events(fds[0], out, 8) == 2 && out[0].code == BTN_RIGHT && out[0].value == 1);
+    ev.code = BTN_TR;
+    CHECK(mouse_handle_event(&m, &ev) == MOUSE_ACTION_TOGGLE_SHADE);
+    ev.value = 0;
+    CHECK(mouse_handle_event(&m, &ev) == MOUSE_ACTION_NONE);  // the press only
+    CHECK(read_events(fds[0], out, 8) == 0);
+
+    mouse_leave(&m);  // both buttons still held
+    CHECK(read_events(fds[0], out, 8) == 3);
+    CHECK(out[0].code == BTN_LEFT && out[0].value == 0);
+    CHECK(out[1].code == BTN_RIGHT && out[1].value == 0);
+    CHECK(!m.mode && m.uinput_fd == -1 && !m.left_click_down && !m.right_click_down);
+    close(fds[0]);
+}
+
+static void the_restore_plan_limits_are_enforced(void) {
+    static char text[16384];
+    static struct restore_plan plan;
+    size_t used = (size_t)snprintf(text, sizeof(text), "rp6dd-restore 1\n");
+    for (int i = 0; i < RESTORE_PLAN_MAX_ENTRIES; i++) {
+        used += (size_t)snprintf(text + used, sizeof(text) - used, "setprop\tk%d\t1\n", i);
+    }
+    CHECK(restore_plan_parse(text, &plan) == RESTORE_LOADED && plan.count == RESTORE_PLAN_MAX_ENTRIES);
+    snprintf(text + used, sizeof(text) - used, "setprop\tone.more\t1\n");
+    CHECK(restore_plan_parse(text, &plan) == RESTORE_REJECTED && plan.count == 0);
+
+    char key[RESTORE_KEY_MAX + 2];
+    char value[RESTORE_VALUE_MAX + 2];
+    memset(key, 'k', sizeof(key));
+    memset(value, 'v', sizeof(value));
+    key[RESTORE_KEY_MAX] = '\0';
+    value[RESTORE_VALUE_MAX] = '\0';
+    snprintf(text, sizeof(text), "rp6dd-restore 1\nsetprop\t%s\t%s\n", key, value);
+    CHECK(restore_plan_parse(text, &plan) == RESTORE_LOADED);
+    snprintf(text, sizeof(text), "rp6dd-restore 1\nsetprop\t%sk\t1\n", key);
+    CHECK(restore_plan_parse(text, &plan) == RESTORE_REJECTED);
+    snprintf(text, sizeof(text), "rp6dd-restore 1\nsetprop\tk\t%sv\n", value);
+    CHECK(restore_plan_parse(text, &plan) == RESTORE_REJECTED);
+
+    char path[] = "/tmp/restore_limits_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    static const char with_nul[] = "rp6dd-restore 1\n\0setprop\tk\t1\n";
+    CHECK(write(fd, with_nul, sizeof(with_nul) - 1) == (ssize_t)(sizeof(with_nul) - 1));
+    CHECK(restore_plan_load(path, &plan) == RESTORE_REJECTED);
+    memset(text, '\n', sizeof(text));
+    memcpy(text, "rp6dd-restore 1\n", 16);
+    CHECK(ftruncate(fd, 0) == 0 && pwrite(fd, text, 9000, 0) == 9000);
+    CHECK(restore_plan_load(path, &plan) == RESTORE_REJECTED);
+    close(fd);
+    unlink(path);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2391,6 +2463,8 @@ int main(void) {
         {"a Dock Pad never grabs the built-in pad", a_dock_pad_never_grabs_the_built_in_pad},
         {"a Dock Pad starts, hides and shuts down", a_dock_pad_starts_hides_and_shuts_down},
         {"a disconnected Dock Pad source frees its slot", a_disconnected_dock_pad_source_frees_its_slot},
+        {"the pointer clicks and releases on leaving", the_pointer_clicks_and_releases_on_leaving},
+        {"the restore plan limits are enforced", the_restore_plan_limits_are_enforced},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {
