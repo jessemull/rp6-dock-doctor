@@ -2228,6 +2228,73 @@ static void heal_sweeps_temp_state_files_of_dead_processes(void) {
     rmdir(dir);
 }
 
+static void only_the_targets_vendor_marks_a_twin(void) {
+    CHECK(hide_vendor_for_target(1, 0x18d1) == 0x18d1);
+    CHECK(hide_vendor_for_target(0, 0x18d1) == 0);
+}
+
+static void hide_node_never_unlinks_the_target(void) {
+    struct test_uinput dev;
+    CHECK(create_test_uinput(&dev, 0x18d1) == 0);
+    struct stat st;
+    CHECK(stat(dev.path, &st) == 0);
+    struct hidden_node slot;
+    // It passes both other checks (own source, right vendor) and is still refused.
+    hide_node(dev.path, &slot, 0x18d1, st.st_rdev, st.st_rdev, NULL, NULL);
+    CHECK(access(dev.path, F_OK) == 0);
+    CHECK(slot.active == 0);
+    destroy_test_uinput(&dev);
+}
+
+static void a_dock_pad_never_grabs_the_built_in_pad(void) {
+    struct test_uinput dev;
+    CHECK(create_test_uinput(&dev, 0x18d1) == 0);
+    struct stat st;
+    CHECK(stat(dev.path, &st) == 0);
+    struct multi_pad_state state;
+    multi_pad_init(&state, 0x18d1, st.st_rdev);
+    CHECK(multi_pad_start_slot(&state, 2, dev.path, NULL, 0, 0, 0, "", NULL, NULL) != 0);
+    CHECK(state.configured_count == 0);
+    int probe = open(dev.path, O_RDONLY | O_CLOEXEC);
+    CHECK(probe >= 0 && ioctl(probe, EVIOCGRAB, 1) == 0);  // nobody holds it
+    close(probe);
+    destroy_test_uinput(&dev);
+}
+
+static void a_dock_pad_starts_hides_and_shuts_down(void) {
+    struct test_uinput source;
+    struct test_uinput twin;
+    CHECK(create_test_uinput(&source, 0x045e) == 0);
+    CHECK(create_test_uinput(&twin, 0x18d1) == 0);
+    struct multi_pad_state state;
+    multi_pad_init(&state, 0x18d1, 0);
+    const char *hide[] = {twin.path};
+    CHECK(multi_pad_start_slot(&state, 2, source.path, hide, 1, 0x045e, 0x3001, "", NULL, NULL) == 0);
+    CHECK(state.slots[0].active && state.slots[0].uinput_fd >= 0);
+    CHECK(access(twin.path, F_OK) != 0);
+    CHECK(!multi_pad_slot_available(&state, 2));
+
+    multi_pad_shutdown(&state);
+    CHECK(state.slots[0].source_fd == -1 && state.slots[0].uinput_fd == -1);
+    CHECK(access(twin.path, F_OK) == 0);
+    int probe = open(source.path, O_RDONLY | O_CLOEXEC);
+    CHECK(probe >= 0 && ioctl(probe, EVIOCGRAB, 1) == 0);  // the grab was released
+    close(probe);
+    destroy_test_uinput(&source);
+    destroy_test_uinput(&twin);
+}
+
+static void a_disconnected_dock_pad_source_frees_its_slot(void) {
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, NULL);
+    CHECK(multi_pad_on_source_revents(&rig.state, 0, POLLHUP) == 1);
+    CHECK(!rig.state.slots[0].active);
+    CHECK(rig.state.slots[0].source_fd == -1 && rig.state.slots[0].uinput_fd == -1);
+    CHECK(multi_pad_slot_available(&rig.state, 2));
+    close(rig.source[1]);
+    close(rig.sink[0]);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2319,6 +2386,11 @@ int main(void) {
         {"an unreadable restore plan is retried", a_restore_plan_that_cannot_be_read_is_retried},
         {"out-of-range hidden-state fields are refused", a_hidden_state_line_with_out_of_range_fields_is_refused},
         {"heal sweeps dead temp state files", heal_sweeps_temp_state_files_of_dead_processes},
+        {"only the target vendor marks a twin", only_the_targets_vendor_marks_a_twin},
+        {"hide_node never unlinks the target", hide_node_never_unlinks_the_target},
+        {"a Dock Pad never grabs the built-in pad", a_dock_pad_never_grabs_the_built_in_pad},
+        {"a Dock Pad starts, hides and shuts down", a_dock_pad_starts_hides_and_shuts_down},
+        {"a disconnected Dock Pad source frees its slot", a_disconnected_dock_pad_source_frees_its_slot},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {
