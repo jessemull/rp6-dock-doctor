@@ -27,7 +27,10 @@ class UndoSystemChanges(
             val extraIds: Set<String>,
         ) : ExtrasOutcome
 
-        data object NoDevicePack : ExtrasOutcome
+        /** The saved values could not be loaded; [problem] says why, for the user. */
+        data class NotLoaded(
+            val problem: String,
+        ) : ExtrasOutcome
     }
 
     enum class BluetoothOutcome { NothingPending, Enabled, StillOff }
@@ -84,15 +87,9 @@ class UndoSystemChanges(
                             ok = false,
                             detail = "Could not restore: ${outcome.extraIds.sorted().joinToString(", ")}.",
                         )
-                    // An unsupported device has nowhere to write the saved values; Reset must not be
-                    // blocked forever by them.
-                    ExtrasOutcome.NoDevicePack ->
-                        Step(
-                            "Dock Extras",
-                            ok = false,
-                            detail = "Saved extras remain, but this device has no pack to write them back with.",
-                            blocksReset = false,
-                        )
+                    // Trying again cannot load them, so Reset must not be blocked forever by them.
+                    is ExtrasOutcome.NotLoaded ->
+                        Step("Dock Extras", ok = false, detail = outcome.problem, blocksReset = false)
                 }
             }
         steps +=

@@ -3,6 +3,7 @@ package com.odininputmirror.data
 import android.content.Context
 import android.os.SystemClock
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
+import com.odininputmirror.data.pack.HookEventLog
 import com.odininputmirror.data.pack.PackLoader
 import com.odininputmirror.data.pack.SystemExtraSupport
 import com.odininputmirror.data.pack.SystemExtrasRestoreStore
@@ -214,7 +215,7 @@ class InputMirrorGraph(
             bounceCounters = bondedGamepadReconnecter::bounceSummary,
         ).build(appSummary)
 
-    /** Forget the app log and the daemon output, for a clean capture of the next attempt. */
+    /** Forget the app log, the hook events and the daemon output, for a clean capture of the next attempt. */
     fun clearLogs() {
         AppLog.clear()
         // Truncated, not deleted: a running daemon holds it open in append mode, and would go on
@@ -222,6 +223,7 @@ class InputMirrorGraph(
         runCatching { if (files.daemonLogFile.exists()) files.daemonLogFile.writeText("") }
             .onFailure { AppLog.w("InputMirrorGraph", "Could not truncate the daemon log", it) }
         files.previousDaemonLogFile.delete()
+        HookEventLog.clear()
     }
 
     val getConnectedDevices = GetConnectedDevicesUseCase(inputDeviceRepository)
@@ -316,18 +318,27 @@ class InputMirrorGraph(
                     override fun requestMirrorStop() = Unit
                 },
             )
-        if (!hooks.hasPendingRestores()) return UndoSystemChanges.ExtrasOutcome.NothingSaved
-        if (hooks.devicePack() == null) return UndoSystemChanges.ExtrasOutcome.NoDevicePack
-        hooks.restoreAllExtras()
-        val remaining = hooks.pendingRestoreIds()
-        return if (remaining.isEmpty()) {
-            UndoSystemChanges.ExtrasOutcome.Restored
-        } else {
-            UndoSystemChanges.ExtrasOutcome.Remaining(remaining)
-        }
+        return restoreSavedExtras(hooks)
     }
 
     private companion object {
         const val RESTORE_TAG = "UndoSystemChanges"
+    }
+}
+
+/**
+ * Write every saved extra back, for Turn Off and Reset. No device pack is needed: each baseline
+ * records its own permit.
+ */
+internal fun restoreSavedExtras(hooks: DockPadHookOrchestrator): UndoSystemChanges.ExtrasOutcome {
+    val saved = hooks.hasPendingRestores()
+    if (saved) hooks.restoreAllExtras()
+    val remaining = hooks.pendingRestoreIds()
+    val problem = hooks.baselineProblem()
+    return when {
+        remaining.isNotEmpty() -> UndoSystemChanges.ExtrasOutcome.Remaining(remaining)
+        problem != null -> UndoSystemChanges.ExtrasOutcome.NotLoaded(problem)
+        saved -> UndoSystemChanges.ExtrasOutcome.Restored
+        else -> UndoSystemChanges.ExtrasOutcome.NothingSaved
     }
 }

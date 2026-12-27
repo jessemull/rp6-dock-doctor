@@ -85,7 +85,7 @@ class UndoSystemChangesTest {
     fun aMissingDevicePackOrBluetoothStillOffFailsWithoutBlockingReset() {
         val report =
             restore(
-                extras = { ExtrasOutcome.NoDevicePack },
+                extras = { ExtrasOutcome.NotLoaded("unreadable") },
                 bluetooth = { BluetoothOutcome.StillOff },
             )
 
