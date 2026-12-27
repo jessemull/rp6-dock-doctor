@@ -207,7 +207,7 @@ internal fun ControllerSlotCard(
                     ) {
                         ControllerMenuItem(
                             enabled = !empty,
-                            focusFirst = empty || choices.connected.none { it.isFavorite(row.stableId) } && !away,
+                            focusFirst = !empty && !away && choices.connected.none { it.isFavorite(row.stableId) },
                             onClick = {
                                 close()
                                 onSelectDevice(null)
@@ -242,10 +242,11 @@ internal fun ControllerSlotCard(
                                 )
                             }
                         }
-                        choices.connected.forEach { device ->
+                        choices.connected.forEachIndexed { index, device ->
                             val selected = device.isFavorite(row.stableId)
                             ControllerMenuItem(
-                                focusFirst = selected,
+                                // An empty slot's None cannot take focus, so the first pad does.
+                                focusFirst = selected || (empty && index == 0),
                                 onClick = {
                                     close()
                                     if (!selected) onSelectDevice(device)
@@ -259,8 +260,9 @@ internal fun ControllerSlotCard(
                             }
                         }
                         // Paired but off: still pickable, and it connects in the slot when turned on.
-                        choices.away.forEach { pad ->
+                        choices.away.forEachIndexed { index, pad ->
                             ControllerMenuItem(
+                                focusFirst = empty && index == 0 && choices.connected.isEmpty(),
                                 onClick = {
                                     close()
                                     onSelectAway(pad)
@@ -374,6 +376,7 @@ private fun ReorderArrow(
             else -> MaterialTheme.colorScheme.onSurface
         }
     val shape = RoundedCornerShape(6.dp)
+    val label = stringResource(if (up) R.string.controllers_move_up else R.string.controllers_move_down)
     Box(
         modifier =
             Modifier
@@ -388,8 +391,12 @@ private fun ReorderArrow(
                 ).clickable(
                     indication = null,
                     interactionSource = interaction,
+                    role = Role.Button,
                     onClick = onClick,
-                ),
+                ).semantics {
+                    contentDescription = label
+                    if (!active) disabled()
+                },
         contentAlignment = Alignment.Center,
     ) {
         FilledBlockArrow(up = up, color = color, modifier = Modifier.size(14.dp))

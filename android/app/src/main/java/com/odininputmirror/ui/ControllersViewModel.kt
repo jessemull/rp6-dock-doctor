@@ -6,13 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
@@ -25,6 +25,7 @@ import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.isOwnVirtualDockPad
 import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.profile.isCustomized
+import com.odininputmirror.startSupervisor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 data class ControllerSlotRow(
@@ -66,7 +68,6 @@ data class ControllersUiState(
     val pressedId: String? = null,
     // The latest press placed on a pad, for the Pressed badge on its slot.
     val pressedButton: PressedButton? = null,
-    val pickingSlot: Int? = null,
     val busy: Boolean = false,
     val error: String? = null,
 )
@@ -91,6 +92,11 @@ class ControllersViewModel(
     private val write = Mutex()
     private val persistInFlight = AtomicInteger(0)
     private var pressedClear: Job? = null
+    private var pressCount = 0L
+
+    // Pads Android reported as unpaired. The paired list cannot say so for the last one: it reads as
+    // unknown when empty.
+    private val unpairedMacs: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val _state = MutableStateFlow(ControllersUiState())
     val state: StateFlow<ControllersUiState> = _state.asStateFlow()
 
@@ -101,6 +107,7 @@ class ControllersViewModel(
                 context: Context,
                 intent: Intent,
             ) {
+                noteBondChange(intent)
                 viewModelScope.launch { refresh() }
             }
         }
@@ -110,11 +117,26 @@ class ControllersViewModel(
             appContext,
             bondChanges,
             IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
+            // Sent by the Bluetooth app, which a not-exported receiver does not hear. Only the system
+            // may send this action, and hearing it only rereads the pairing list.
+            ContextCompat.RECEIVER_EXPORTED,
         )
         viewModelScope.launch {
             refresh()
             MirrorStateStore.snapshot.collect { refresh() }
+        }
+    }
+
+    private fun noteBondChange(intent: Intent) {
+        val device =
+            IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        val mac = device?.address?.let(BondedGamepadReconnecter::normalizeMac) ?: return
+        val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
+        val previous = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR)
+        when {
+            state == BluetoothDevice.BOND_BONDED -> unpairedMacs.remove(mac)
+            // A pairing that failed also ends in "none", without ever having been bonded.
+            state == BluetoothDevice.BOND_NONE && previous == BluetoothDevice.BOND_BONDED -> unpairedMacs.add(mac)
         }
     }
 
@@ -175,17 +197,14 @@ class ControllersViewModel(
                 slots = _state.value.rows.map { it.stableId },
                 forwardedSource = snapshot.status.source.takeIf { snapshot.status.running },
             ) ?: return
-        _state.update { current ->
-            current.copy(
-                pressedId = id,
-                pressedButton = PressedButton(id, (current.pressedButton?.seq ?: 0L) + 1),
-            )
-        }
+        val press = PressedButton(id, ++pressCount)
+        _state.update { it.copy(pressedId = id, pressedButton = press) }
         pressedClear?.cancel()
         pressedClear =
             viewModelScope.launch {
                 delay(PRESSED_HIGHLIGHT_MS)
-                _state.update { if (it.pressedId == id) it.copy(pressedId = null) else it }
+                // Cleared whole, so a card that comes back into view does not show an old press.
+                _state.update { if (it.pressedButton == press) it.copy(pressedId = null, pressedButton = null) else it }
             }
     }
 
@@ -226,7 +245,7 @@ class ControllersViewModel(
         action: () -> Boolean,
     ) {
         persistInFlight.incrementAndGet()
-        _state.update { it.copy(busy = true, error = null, pickingSlot = null) }
+        _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             var saved = false
             try {
@@ -255,7 +274,7 @@ class ControllersViewModel(
 
     private suspend fun refresh() {
         var clearedForgotten = false
-        val snapshot =
+        val apply =
             withContext(io) {
                 write.withLock {
                     val settings = graph.settingsRepository.getSettings()
@@ -277,7 +296,7 @@ class ControllersViewModel(
                     if (bonded != null) graph.seenPads.retainOnly(bonded)
                     var slots = ControllerSlots.normalize(settings.controllerSlotIds)
                     var names = ControllerSlots.normalize(settings.controllerSlotNames)
-                    val forgotten = forgottenSlots(slots, devices, bonded)
+                    val forgotten = forgottenSlots(slots, devices, bonded, unpairedMacs)
                     if (forgotten.isNotEmpty()) {
                         slots = slots.mapIndexed { index, id -> if (index in forgotten) "" else id }
                         names = names.mapIndexed { index, name -> if (index in forgotten) "" else name }
@@ -300,26 +319,29 @@ class ControllersViewModel(
                             graph.settingsRepository.setControllerSlotIds(slots, labeled.namesToBackfill)
                         }
                     }
-                    ControllersUiState(
-                        rows = labeled.rows,
-                        connectedExternals = labeled.externals,
-                        awayPads = labeled.awayPads,
-                        padLabels = labeled.padLabels,
-                        pressedId = _state.value.pressedId,
-                        pressedButton = _state.value.pressedButton,
-                        pickingSlot = _state.value.pickingSlot,
-                        busy = persistInFlight.get() > 0,
-                        error = listingError ?: _state.value.error,
-                    )
+                    // Only what was read here: presses and saves keep changing the rest meanwhile.
+                    val listFailed = listingError
+                    val merge: (ControllersUiState) -> ControllersUiState = { current ->
+                        current.copy(
+                            rows = labeled.rows,
+                            connectedExternals = labeled.externals,
+                            awayPads = labeled.awayPads,
+                            padLabels = labeled.padLabels,
+                            error =
+                                listFailed ?: current.error.takeUnless {
+                                    it == appContext.getString(R.string.controllers_could_not_list_controllers_reopen)
+                                },
+                        )
+                    }
+                    merge
                 }
             }
-        _state.value = snapshot
+        _state.update(apply)
         if (clearedForgotten) withContext(io) { wakeSupervisor() }
     }
 
     private fun wakeSupervisor() {
-        val intent = android.content.Intent(appContext, InputMirrorSupervisorService::class.java)
-        appContext.startForegroundService(intent)
+        appContext.startSupervisor(TAG)
         MirrorStateStore.wake()
     }
 
@@ -419,18 +441,15 @@ internal fun identifyPressedPad(
     return device.stableId?.takeIf { it.isNotBlank() }
 }
 
-private val BLUETOOTH_UNIQ = Regex("(?i)(?:^|/)uniq/([0-9a-f]{2}(?::[0-9a-f]{2}){5})$")
-
 /**
  * The Bluetooth MAC a stable id names, or null. Only the colon form the kernel reports for a
  * Bluetooth pad counts: a USB serial can also be twelve hex digits, and has no pairing to check.
  */
-internal fun bluetoothMacOf(stableId: String): String? =
-    BLUETOOTH_UNIQ
-        .find(stableId)
-        ?.groupValues
-        ?.get(1)
-        ?.uppercase()
+internal fun bluetoothMacOf(stableId: String): String? {
+    val uniq = stableId.substringAfterLast("uniq/", missingDelimiterValue = "")
+    if (':' !in uniq) return null
+    return BondedGamepadReconnecter.macFromStableId(uniq)
+}
 
 private fun externalsOf(devices: List<ControllerDevice>) =
     devices.filter {
@@ -439,20 +458,22 @@ private fun externalsOf(devices: List<ControllerDevice>) =
 
 /**
  * Slots that remember a Bluetooth pad Android no longer has paired: the user forgot it. Never a
- * pad that is connected, and nothing at all when [bondedMacs] is null (the list could not be read).
+ * pad that is connected. When [bondedMacs] is null (the list is empty or could not be read), only
+ * the pads Android reported as unpaired, in [unpaired], count.
  */
 internal fun forgottenSlots(
     slots: List<String>,
     devices: List<ControllerDevice>,
     bondedMacs: Set<String>?,
+    unpaired: Set<String> = emptySet(),
 ): Set<Int> {
-    if (bondedMacs == null) return emptySet()
     val externals = externalsOf(devices)
     return slots.indices
         .filter { index ->
             val id = slots[index]
             val mac = bluetoothMacOf(id) ?: return@filter false
-            mac !in bondedMacs && externals.none { it.isFavorite(id) }
+            val gone = mac in unpaired || (bondedMacs != null && mac !in bondedMacs)
+            gone && externals.none { it.isFavorite(id) }
         }.toSet()
 }
 
