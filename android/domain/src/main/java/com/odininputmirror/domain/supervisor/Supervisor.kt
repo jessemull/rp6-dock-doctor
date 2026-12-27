@@ -143,13 +143,19 @@ class Supervisor(
         }.onFailure { env.warn("remember bonded pads failed", it) }
         runCatching { env.finishPendingBluetoothEnable() }
             .onFailure { env.warn("Bluetooth pending enable failed", it) }
-        if (docked && settings.masterEnabled && (sessionChoice ?: settings.dockController) == DockController.External) {
+        // A switch to the Retroid's buttons not yet taken below already stops the bounces.
+        if (docked &&
+            settings.masterEnabled &&
+            (sessionChoice ?: settings.dockController) == DockController.External &&
+            requestedChoice.get() != DockController.BuiltIn
+        ) {
             // Under the lock, so a Turn Off cannot finish its Bluetooth check and then be followed
             // by a bounce decided from the settings read before it.
             runCatching {
                 env.withDaemonLock { if (!resetSinceTickStarted()) env.reconnectBondedPads() }
             }.onFailure { env.warn("Bluetooth reconnect failed", it) }
-        } else if (!docked) {
+        } else if (!docked || !settings.masterEnabled) {
+            // Turning the app off ends the dock session too: the pads seen in it are forgotten.
             env.endDockSession()
         }
         val mirrorRunning = env.isMirrorRunning()

@@ -290,6 +290,29 @@ class SupervisorTest {
     }
 
     @Test
+    fun `a switch to the Retroid's buttons stops the bounce on the tick that takes it`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.reconnects)
+    }
+
+    @Test
+    fun `turning off while docked forgets the pads seen in the session`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertEquals(0, env.dockSessionsEnded)
+        env.settings = env.settings.copy(masterEnabled = false)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.dockSessionsEnded)
+    }
+
+    @Test
     fun `docked with no pad waits and tells the user once`() {
         env.docked = true
         env.devices = listOf(INTERNAL)
