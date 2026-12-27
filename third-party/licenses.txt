@@ -1,23 +1,20 @@
 RP6 Dock Doctor
 Copyright (C) 2026 Jesse Mull and contributors
 
-Free software under the GNU General Public License v2.0. The license text and
-the source code are at https://github.com/jessemull/rp6-dock-doctor
+Free software under the GNU General Public License v2.0. It comes with no warranty. The source and the full licence text are at https://github.com/jessemull/rp6-dock-doctor
 
-A hard fork of Docking Enhancer (Odin Input Mirror), Copyright (C) 2026
-Ezequiel-CE, GPL v2.0: https://github.com/Ezequiel-CE/Docking-Enhancer
+A fork of Docking Enhancer (Odin Input Mirror), Copyright (C) 2026 Ezequiel-CE, GNU General Public License v2.0: https://github.com/Ezequiel-CE/Docking-Enhancer
 
-The privileged service access is adapted from PULSE (GPL v2.0),
-https://github.com/keiretrogaming/pulse, using the PServer technique pioneered
-by ClusterTune, https://github.com/AurelioB/ClusterTune
+Privileged command code is adapted from PULSE (https://github.com/keiretrogaming/pulse), GNU General Public License v2.0. The no-root PServer technique was pioneered by ClusterTune (https://github.com/AurelioB/ClusterTune).
 
-========================================================================
-Gamepad Asset Pack (controller drawings), modified
-https://github.com/AL2009man/Gamepad-Asset-Pack
+
+CONTROLLER DRAWINGS
+
+Derived from the Gamepad Asset Pack by Al. Lopez (AL2009man): https://github.com/AL2009man/Gamepad-Asset-Pack. Trademarks depicted remain their owners'.
 
 MIT License
 
-Copyright (c) 2024 Al. Lopez
+Copyright (c) 2024 Al. Lopez 
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -37,47 +34,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-========================================================================
-SDL_GameControllerDB (controller mappings), Linux entries only
-https://github.com/mdqinc/SDL_GameControllerDB
 
-Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
+INTER FONT
 
-This software is provided 'as-is', without any express or implied
-warranty.  In no event will the authors be held liable for any damages
-arising from the use of this software.
+Inter by Rasmus Andersson and the Inter Project Authors: https://rsms.me/inter
 
-Permission is granted to anyone to use this software for any purpose,
-including commercial applications, and to alter it and redistribute it
-freely, subject to the following restrictions:
-
-1. The origin of this software must not be misrepresented; you must not
-   claim that you wrote the original software. If you use this software
-   in a product, an acknowledgment in the product documentation would be
-   appreciated but is not required.
-2. Altered source versions must be plainly marked as such, and must not be
-   misrepresented as being the original software.
-3. This notice may not be removed or altered from any source distribution.
-
-========================================================================
-PromptFont (button symbols)
-PromptFont by Shinmera (Yukari Hafner), available at https://shinmera.com/promptfont
-Copyright 2018-2026, Yukari Hafner
-Copyright 2011-2016, Severin Meyer
-SIL Open Font License 1.1 (below)
-
-========================================================================
-Inter (text font), Latin subset
-Inter by Rasmus Andersson and the Inter Project Authors, https://rsms.me/inter
 Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
-SIL Open Font License 1.1 (below)
 
-========================================================================
-AndroidX, Jetpack Compose and the Kotlin standard library
-Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
-
-========================================================================
-SIL Open Font License 1.1, for PromptFont and Inter
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
@@ -165,3 +131,31 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+SDL_GAMECONTROLLERDB
+
+The controller database, filtered to its Linux entries: https://github.com/mdqinc/SDL_GameControllerDB
+
+Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
+  
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+  
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required. 
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+
+ANDROIDX, JETPACK COMPOSE AND KOTLIN
+
+The AndroidX, Jetpack Compose and Kotlin standard libraries are licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0

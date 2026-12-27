@@ -36,9 +36,10 @@ requires it.
 
 ## Bundled third-party assets
 
-SDL_GameControllerDB, PromptFont, Inter and the Gamepad Asset Pack have their own notices:
+The app shows [third-party/licenses.txt](third-party/licenses.txt) under Settings → Licenses.
+
+SDL_GameControllerDB, Inter and the Gamepad Asset Pack have their own notices:
 
 - [third-party/gamecontrollerdb/NOTICE.md](third-party/gamecontrollerdb/NOTICE.md)
-- [third-party/promptfont/NOTICE.md](third-party/promptfont/NOTICE.md)
 - [third-party/inter/NOTICE.md](third-party/inter/NOTICE.md)
 - [third-party/gamepad-asset-pack/NOTICE.md](third-party/gamepad-asset-pack/NOTICE.md)

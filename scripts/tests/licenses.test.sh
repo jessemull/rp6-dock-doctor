@@ -7,10 +7,10 @@ cd "$(dirname "$0")/../../third-party"
 FAILED=0
 for license in */LICENSE.txt; do
   while IFS= read -r line; do
-    # The OFL's preamble and its headings differ slightly between the two font releases; the
-    # copyright lines must match exactly, the body is included once.
+    # The font's OFL headings differ slightly from the standard text included here; its
+    # copyright lines must match exactly.
     case "$license" in
-      inter/*|promptfont/*) [[ "$line" == Copyright* ]] || continue ;;
+      inter/*) [[ "$line" == Copyright* ]] || continue ;;
     esac
     [[ -z "${line//[[:space:]]/}" ]] && continue
     trimmed="${line%"${line##*[![:space:]]}"}"
