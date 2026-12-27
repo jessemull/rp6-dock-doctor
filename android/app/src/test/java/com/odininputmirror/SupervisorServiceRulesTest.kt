@@ -73,4 +73,18 @@ class SupervisorServiceRulesTest {
             assertFalse(missing)
             assertEquals(ABSENT_TRIES, asked)
         }
+
+    @Test
+    fun aServiceThatNeverAnswersIsGivenUpOn() =
+        runTest {
+            var waited = 0L
+            val available =
+                awaitPrivilegedService(
+                    status = { PrivilegedServiceStatus.Unresponsive },
+                    onWaiting = {},
+                    pause = { waited += it },
+                )
+            assertFalse(available)
+            assertTrue(waited in MAX_UNRESPONSIVE_MS..(MAX_UNRESPONSIVE_MS + MAX_WAIT_MS))
+        }
 }

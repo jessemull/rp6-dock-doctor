@@ -169,9 +169,10 @@ class MirrorViewModel(
             devices = graph.inputDeviceRepository,
             settings = graph.settingsRepository,
             scope = viewModelScope,
+            onSaveRefused = { controllerTest.say(appContext.getString(R.string.mirror_not_saved_newer_version)) },
         )
 
-    val controllerTest =
+    val controllerTest: ControllerTestController =
         ControllerTestController(
             devices = graph.inputDeviceRepository,
             process = presses,

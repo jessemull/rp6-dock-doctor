@@ -291,7 +291,7 @@ class SetupSessionTest {
     @Test
     fun layoutsAreReadOncePerChangeOfControllers() {
         var forgotten = 0
-        val read = mutableListOf<String>()
+        var reads = 0
         val devices =
             object : InputDeviceRepository {
                 override fun getConnectedControllers() = emptyList<ControllerDevice>()
@@ -300,7 +300,7 @@ class SetupSessionTest {
                     forgotten++
                 }
 
-                override fun readNodeLayout(path: String) = null.also { read += path }
+                override fun targetTraits() = null.also { reads++ }
             }
         val prefetch = LayoutPrefetch(devices, scope, now)
         val pad = ControllerDevice("Pad", "/dev/input/event9", "guid", 1)
@@ -310,6 +310,6 @@ class SetupSessionTest {
         prefetch.onControllers(listOf(pad), "another-built-in")
 
         assertEquals(2, forgotten)
-        assertEquals(listOf("/dev/input/event9", "/dev/input/event9"), read)
+        assertEquals(2, reads)
     }
 }

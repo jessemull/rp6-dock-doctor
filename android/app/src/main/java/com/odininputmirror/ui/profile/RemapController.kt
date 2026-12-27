@@ -46,6 +46,8 @@ class RemapController(
     private val settings: MirrorSettingsRepository,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** A change could not be written: a newer version of the app wrote this pad's record. */
+    private val onSaveRefused: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(RemapUiState())
     val state: StateFlow<RemapUiState> = _state.asStateFlow()
@@ -168,8 +170,15 @@ class RemapController(
             scope.launch(ioDispatcher) {
                 withContext(NonCancellable) {
                     previous?.join()
-                    profiles.saveRemaps(profileKey, remaps)
-                    settings.bumpConfigGeneration()
+                    if (profiles.saveRemaps(profileKey, remaps)) {
+                        settings.bumpConfigGeneration()
+                    } else {
+                        // Show what is stored, not the change that was not kept.
+                        val stored = profiles.remaps(profileKey)
+                        openedWith = stored
+                        _state.update { if (it.open && key == profileKey) it.copy(remaps = stored) else it }
+                        onSaveRefused()
+                    }
                 }
             }
     }

@@ -65,6 +65,23 @@ class RemapControllerTest {
     }
 
     @Test
+    fun aRefusedSaveShowsTheStoredRemapsAndSaysSo() {
+        var refusals = 0
+        profiles.refuse = true
+        val refused =
+            RemapController(profiles, FakeDevices(), settings, scope, ioDispatcher = dispatcher) { refusals++ }
+        refused.open("Pad", key)
+        awaitUntil { refused.state.value.open }
+
+        refused.startPicking(GamepadRole.A)
+        refused.pick(RoleTarget(GamepadRole.B))
+        awaitUntil { refusals == 1 }
+
+        assertEquals(Remaps(), refused.state.value.remaps)
+        assertEquals(0, settings.bumps)
+    }
+
+    @Test
     fun aPickIsSavedRightAwaySoTheMirrorUsesIt() {
         openAndAwait()
         controller.startPicking(GamepadRole.A)
@@ -240,6 +257,8 @@ class RemapControllerTest {
     private class FakeProfiles : ProfileRepository {
         @Volatile var stored = Remaps()
 
+        @Volatile var refuse = false
+
         override fun users(key: MappingKey) = emptyList<UserProfile>()
 
         override fun saveUser(
@@ -255,6 +274,7 @@ class RemapControllerTest {
             key: MappingKey,
             remaps: Remaps,
         ): Boolean {
+            if (refuse) return false
             stored = remaps
             return true
         }

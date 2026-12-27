@@ -4,10 +4,12 @@ import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import kotlinx.coroutines.delay
 
 /**
- * Waits for the privileged service. False when this device does not have it or refuses the app.
+ * Waits for the privileged service. False when this device does not have it, refuses the app, or it
+ * has not answered for [MAX_UNRESPONSIVE_MS].
  *
- * A service that does not answer is asked again for as long as it takes: it may be restarting. A
- * missing one is asked a few times, since it may not be registered yet just after boot.
+ * A service that does not answer may be restarting, so it is asked again for a while, but not for
+ * ever: one that never answers would pin a notification. A missing one is asked a few times, since it
+ * may not be registered yet just after boot.
  */
 internal suspend fun awaitPrivilegedService(
     status: () -> PrivilegedServiceStatus,
@@ -16,15 +18,20 @@ internal suspend fun awaitPrivilegedService(
 ): Boolean {
     var waitMs = FIRST_WAIT_MS
     var absent = 0
+    var waitedMs = 0L
     while (true) {
         when (status()) {
             PrivilegedServiceStatus.Available -> return true
             PrivilegedServiceStatus.AccessDenied -> return false
             PrivilegedServiceStatus.Absent -> if (++absent >= ABSENT_TRIES) return false
-            PrivilegedServiceStatus.Unresponsive -> absent = 0
+            PrivilegedServiceStatus.Unresponsive -> {
+                absent = 0
+                if (waitedMs >= MAX_UNRESPONSIVE_MS) return false
+            }
         }
         onWaiting()
         pause(waitMs)
+        waitedMs += waitMs
         waitMs = (waitMs * 2).coerceAtMost(MAX_WAIT_MS)
     }
 }
@@ -34,3 +41,6 @@ private const val FIRST_WAIT_MS = 2_000L
 
 // Well under the stall watchdog's limit.
 internal const val MAX_WAIT_MS = 60_000L
+
+// Longer than the 15 minutes the probe can cache an unanswered verdict for.
+internal const val MAX_UNRESPONSIVE_MS = 30 * 60_000L
