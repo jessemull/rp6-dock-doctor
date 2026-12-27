@@ -30,7 +30,7 @@ class SupervisorTest {
         assertEquals(SupervisorState.Active, supervisor.state)
         assertEquals(PadMode.TvPad, supervisor.padMode)
         assertEquals(SupervisorTiming().postLaunchCheckMs, sleep)
-        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        assertTrue(env.notices.isEmpty())
         assertEquals(env.starts.single().hideNodes, env.runtime.startedHideNodes)
         assertEquals(env.starts.single().extraPads, env.runtime.startedExtraPads)
     }
@@ -161,6 +161,7 @@ class SupervisorTest {
     fun `master off while docked ends the session as turned off and stops forwarding`() {
         env.dockWithPad()
         supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
         env.settings = env.settings.copy(masterEnabled = false)
 
         supervisor.tick(AFTER_GRACE + 10_000, uiVisible = false)
@@ -232,6 +233,61 @@ class SupervisorTest {
         supervisor.tick(AFTER_GRACE + SupervisorTiming().restartThrottleMs + 1, uiVisible = false)
 
         assertTrue(env.starts.isEmpty())
+    }
+
+    @Test
+    fun `a start is announced once the daemon is still up at the next tick`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+    }
+
+    @Test
+    fun `a daemon that keeps exiting after launch is reported as a failed start`() {
+        env.dockWithPad()
+
+        for (tick in 0L..8L) {
+            supervisor.tick(AFTER_GRACE + tick * CHECK, uiVisible = false)
+            env.running = false
+        }
+
+        assertEquals(SupervisorState.MirrorStartFailed, supervisor.state)
+        assertTrue(env.notices.isEmpty())
+        val failedFrom = env.states.indexOf(SupervisorState.MirrorStartFailed)
+        assertTrue(env.states.drop(failedFrom).all { it == SupervisorState.MirrorStartFailed })
+    }
+
+    @Test
+    fun `one daemon lost right after launch is not a failed start`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.running = false
+
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+
+        assertEquals(SupervisorState.Active, supervisor.state)
+        assertFalse(SupervisorState.MirrorStartFailed in env.states)
+    }
+
+    @Test
+    fun `a failed start clears once a launched daemon stays up`() {
+        env.dockWithPad()
+        for (tick in 0L..2L) {
+            supervisor.tick(AFTER_GRACE + tick * CHECK, uiVisible = false)
+            env.running = false
+        }
+        assertEquals(SupervisorState.MirrorStartFailed, supervisor.state)
+        val later = AFTER_GRACE + 60_000L
+        supervisor.tick(later, uiVisible = false)
+        assertEquals(SupervisorState.MirrorStartFailed, supervisor.state)
+
+        supervisor.tick(later + SupervisorTiming().restartThrottleMs, uiVisible = false)
+
+        assertEquals(SupervisorState.Active, supervisor.state)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
     }
 
     @Test
@@ -651,6 +707,7 @@ class SupervisorTest {
         val decisions = mutableListOf<String>()
         val published = mutableListOf<Published>()
         var reconnects = 0
+        val states = mutableListOf<SupervisorState>()
         var extrasDelivered = true
         val added = mutableListOf<List<ExtraPadSlot>>()
         val calls = mutableListOf<String>()
@@ -807,7 +864,9 @@ class SupervisorTest {
             enumerated: Boolean,
         ) = Unit
 
-        override fun showState(state: SupervisorState) = Unit
+        override fun showState(state: SupervisorState) {
+            states += state
+        }
 
         override fun announce(notice: MirrorStartAnnouncer.Notice) {
             notices += notice
@@ -841,6 +900,7 @@ class SupervisorTest {
             )
 
         const val AFTER_GRACE = SupervisorBootGrace.MS + 1_000L
+        val CHECK = SupervisorTiming().postLaunchCheckMs
 
         val INTERNAL =
             ControllerDevice(

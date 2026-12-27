@@ -61,6 +61,7 @@ class Supervisor(
             maxQuickRetries = timing.maxQuickStartRetries,
         )
     private val announcer = MirrorStartAnnouncer()
+    private val launchWatch = LaunchWatch(confirmMs = timing.restartThrottleMs)
     private val liveSettingsWatch = LiveSettingsWatch()
     private val protocolGuard = DaemonProtocolGuard()
     private val resolveDecision = ResolveAutoMirrorDecisionUseCase()
@@ -103,6 +104,7 @@ class Supervisor(
 
     /** Stop the daemon; a failure is logged, not thrown. Also how a hook's `mirror.stop` lands. */
     fun stopMirror(reason: String) {
+        launchWatch.onStop()
         runCatching { env.withDaemonLock { env.stopMirror() } }
             .onFailure { env.warn("stopMirror failed ($reason)", it) }
     }
@@ -160,6 +162,8 @@ class Supervisor(
         }
         val mirrorRunning = env.isMirrorRunning()
         startGate.observe(now, mirrorRunning)
+        // A Reset or Turn Off during this tick stopped the daemon itself.
+        if (!resetSinceTickStarted()) launchWatch.observe(now, mirrorRunning)
         // A node a crashed daemon left hidden is healed while nothing runs.
         if (!mirrorRunning) {
             runCatching { env.withDaemonLock { env.healOrphanedHideNodes() } }
@@ -241,16 +245,20 @@ class Supervisor(
         val sleepMs =
             when (decision) {
                 AutoMirrorDecision.WaitingForRestartThrottle -> {
-                    if (state != SupervisorState.MirrorStartFailed) setState(SupervisorState.Restarting)
+                    if (launchWatch.failing || state == SupervisorState.MirrorStartFailed) {
+                        setState(SupervisorState.MirrorStartFailed)
+                    } else {
+                        setState(SupervisorState.Restarting)
+                    }
                     timing.intervalMs
                 }
                 AutoMirrorDecision.Running -> {
-                    setState(SupervisorState.Active)
+                    setState(forwardingState())
                     timing.intervalMs
                 }
                 AutoMirrorDecision.ApplyLiveSettings -> {
                     stoppedForLiveSettings = applyLiveSettings(settings, devices, runtime)
-                    setState(if (stoppedForLiveSettings) SupervisorState.Restarting else SupervisorState.Active)
+                    setState(if (stoppedForLiveSettings) SupervisorState.Restarting else forwardingState())
                     timing.intervalMs
                 }
                 is AutoMirrorDecision.AddExtraPads -> {
@@ -263,7 +271,7 @@ class Supervisor(
                     } else {
                         extraPadWatch.onRequested(decision.joined)
                     }
-                    setState(if (stoppedForLiveSettings) SupervisorState.Restarting else SupervisorState.Active)
+                    setState(if (stoppedForLiveSettings) SupervisorState.Restarting else forwardingState())
                     timing.intervalMs
                 }
                 is AutoMirrorDecision.Start -> launch(now, decision.request, devices, restart = false, verdict)
@@ -276,7 +284,8 @@ class Supervisor(
             runningNow = env.isMirrorRunning()
             publish(seen, runningNow)
         }
-        announce(runningNow)
+        // "On" waits for a later tick: a daemon that exits at once still reads as running in this one.
+        if (!launched || !runningNow) announce(runningNow)
         return sleepMs
     }
 
@@ -348,16 +357,18 @@ class Supervisor(
                 mapping = env.mappingFor(devices, planned.source.ifEmpty { null }),
                 extraMappings = env.extraMappingsFor(devices, planned.extraPads),
             )
-        if (restart) {
-            setState(SupervisorState.Restarting)
-            stopMirror("restart")
+        if (launchWatch.failing) {
+            env.warn("The daemon keeps exiting right after launch; see the daemon log")
+            setState(SupervisorState.MirrorStartFailed)
         } else {
-            setState(SupervisorState.Starting)
+            setState(if (restart) SupervisorState.Restarting else SupervisorState.Starting)
         }
+        if (restart) stopMirror("restart")
         val delivered = startMirror(request)
         if (delivered == true) {
             extraPadWatch.reset()
-            setState(SupervisorState.Active)
+            launchWatch.onLaunch(now)
+            setState(forwardingState())
             if (restart && verdict == DaemonProtocolGuard.Verdict.Relaunch) protocolGuard.onRelaunched()
         }
         if (delivered != null) {
@@ -403,6 +414,7 @@ class Supervisor(
         if (why.announces) announce(runningNow)
         // Switched off by the user: switching back on is a fresh start, not a flapping device.
         if (why.resetsStartGate) startGate.reset()
+        launchWatch.reset()
         setState(why.state)
         return why.sleep(timing)
     }
@@ -422,7 +434,12 @@ class Supervisor(
         ),
     )
 
+    /** Active, unless launches keep dying and this one has not proved itself yet. */
+    private fun forwardingState() =
+        if (launchWatch.failing) SupervisorState.MirrorStartFailed else SupervisorState.Active
+
     private fun announce(mirrorRunning: Boolean) {
+        if (launchWatch.failing && mirrorRunning) return
         announcer.next(mirrorRunning)?.let(env::announce)
     }
 
