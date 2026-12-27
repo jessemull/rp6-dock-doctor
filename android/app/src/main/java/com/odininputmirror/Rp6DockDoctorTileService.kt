@@ -1,28 +1,48 @@
 package com.odininputmirror
 
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.PadMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * Quick Settings switch for this dock's controller. Outside a dock session, or with the app off,
  * the tile is unavailable; a tap during one plays the rest of this dock with the other controller.
  */
 class Rp6DockDoctorTileService : TileService() {
+    private var listening: Job? = null
+
+    // Follows the supervisor's published state for as long as the panel shows the tile.
     override fun onStartListening() {
-        applyState(tileState(MirrorStateStore.snapshot.value?.status))
+        listening?.cancel()
+        listening =
+            CoroutineScope(Dispatchers.Main.immediate).launch {
+                MirrorStateStore.snapshot.collect { applyState(tileState(it?.status)) }
+            }
+    }
+
+    override fun onStopListening() = stopFollowing()
+
+    override fun onDestroy() {
+        stopFollowing()
+        super.onDestroy()
+    }
+
+    private fun stopFollowing() {
+        listening?.cancel()
+        listening = null
     }
 
     override fun onClick() {
         val playing = tileState(MirrorStateStore.snapshot.value?.status).playing ?: return
         unlockAndRun {
             startSupervisor(TAG, InputMirrorSupervisorIntents.sessionChoiceIntent(this, playing.other))
-            Handler(Looper.getMainLooper()).postDelayed({ onStartListening() }, REFRESH_AFTER_TAP_MS)
         }
     }
 
@@ -37,7 +57,6 @@ class Rp6DockDoctorTileService : TileService() {
 
     private companion object {
         const val TAG = "Rp6DockDoctorTile"
-        const val REFRESH_AFTER_TAP_MS = 400L
     }
 }
 

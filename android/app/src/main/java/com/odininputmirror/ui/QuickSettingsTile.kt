@@ -37,10 +37,11 @@ internal fun askToAddTile(
             Icon.createWithResource(context, R.drawable.ic_stat_mirror),
             context.mainExecutor,
         ) { result ->
-            onAnswer(
+            val added =
                 result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
-                    result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED,
-            )
+                    result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED
+            if (!added) AppLog.w("QuickSettingsTile", "The tile was not added, result $result")
+            onAnswer(added)
         }
     }.onFailure {
         AppLog.w("QuickSettingsTile", "Could not ask to add the tile", it)
