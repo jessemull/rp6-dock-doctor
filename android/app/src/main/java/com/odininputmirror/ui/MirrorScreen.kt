@@ -251,7 +251,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                     RailTab.Controllers ->
                         ControllersScreen(
                             viewModel = controllersViewModel,
-                            embedded = true,
                             onMapButtons = viewModel::openControllerSetup,
                         )
                     RailTab.Extras ->

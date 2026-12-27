@@ -2,7 +2,6 @@ package com.odininputmirror.ui
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -10,13 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -60,8 +56,6 @@ internal data class PendingSlotFocus(
 @Composable
 fun ControllersScreen(
     viewModel: ControllersViewModel,
-    onClose: (() -> Unit)? = null,
-    embedded: Boolean = false,
     /** When false, skip the Controllers section header (wizard already explains the step). */
     showHeader: Boolean = true,
     /** Opens mapping for a player (1–4); null hides the Map button and the list prompt. */
@@ -70,9 +64,6 @@ fun ControllersScreen(
     promptToMap: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    if (onClose != null) {
-        BackHandler(onBack = onClose)
-    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
     val context = LocalContext.current
@@ -97,49 +88,13 @@ fun ControllersScreen(
         modifier =
             modifier
                 .fillMaxSize()
-                .then(if (embedded) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
-                .then(
-                    if (embedded) {
-                        Modifier
-                    } else {
-                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-                    },
-                ).padding(
+                .padding(
                     start = if (showHeader) 24.dp else 0.dp,
                     end = if (showHeader) 24.dp else 0.dp,
-                    top =
-                        when {
-                            !showHeader -> 0.dp
-                            embedded -> 15.dp
-                            else -> 12.dp
-                        },
-                    bottom =
-                        when {
-                            !showHeader -> 0.dp
-                            embedded -> 20.dp
-                            else -> 12.dp
-                        },
+                    top = if (showHeader) 15.dp else 0.dp,
+                    bottom = if (showHeader) 20.dp else 0.dp,
                 ),
     ) {
-        if (!embedded) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.app_rail_controllers),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f),
-                )
-                if (onClose != null) {
-                    SettingsButton(stringResource(R.string.help_back), MaterialTheme.colorScheme.surface, onClose)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
         if (showHeader) {
             SectionHeader(
                 stringResource(R.string.app_rail_controllers),

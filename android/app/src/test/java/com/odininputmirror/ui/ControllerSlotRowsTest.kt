@@ -43,6 +43,12 @@ class ControllerSlotRowsTest {
         assertNull(labeled.namesToBackfill)
     }
 
+    @Test
+    fun aPadReportedUnpairedIsForgottenEvenWhenThePairingListReadsEmpty() {
+        val slots = listOf("uniq/e4:17:d8:a1:b2:c3", "uniq/e4:17:d8:d4:e5:f6", "", "")
+        assertEquals(setOf(0), forgottenSlots(slots, emptyList(), null, setOf("E4:17:D8:A1:B2:C3")))
+    }
+
     private fun pad(
         id: String,
         number: Int,
