@@ -37,11 +37,14 @@ if spotless_java_home; then
         echo "pre-commit: spotlessCheck failed (run: cd android && ./gradlew spotlessApply)" >&2
         exit 1
     fi
+else
+    echo "pre-commit: no JDK found; spotlessCheck skipped (CI runs it)." >&2
 fi
 
 # Include deletes/renames so removing or renaming a native source still requires a rebuilt binary.
-staged=$(git diff --cached --name-only --diff-filter=ACMRD)
-staged_for_content=$(git diff --cached --name-only --diff-filter=ACM)
+# Without --no-renames a source renamed out of the directory is listed under its new path only.
+staged=$(git diff --cached --no-renames --name-only --diff-filter=ACMD)
+staged_for_content=$(git diff --cached --no-renames --name-only --diff-filter=ACM)
 
 # 1. The dock override. Checked only when build.gradle is part of the commit, against the STAGED
 #    content, so an unrelated commit is never blocked and an unstaged fix cannot make this pass.
@@ -71,7 +74,7 @@ sources_hash_staged=$(printf '%s\n' "$staged" | grep -Fx "$sources_hash_file" ||
 if [ -n "$binary_staged" ] && [ -n "$hash_staged" ] && [ -n "$sources_hash_staged" ]; then
     # All three present: confirm the staged binary matches its staged hash. Read from the index,
     # not the working tree, so a rebuild left unstaged cannot make this pass.
-    actual=$(git show ":$binary" | sha256sum | cut -d' ' -f1)
+    actual=$(git show ":$binary" | shasum -a 256 | cut -d' ' -f1)
     recorded=$(git show ":$hash_file" | tr -d '[:space:]')
     if [ "$actual" != "$recorded" ]; then
         echo "pre-commit: the staged input_mirror does not match its staged hash." >&2
@@ -85,9 +88,9 @@ if [ -n "$binary_staged" ] && [ -n "$hash_staged" ] && [ -n "$sources_hash_stage
     actual_sources=$(
         {
             git ls-files 'android/app/src/main/native/*.c' 'android/app/src/main/native/*.h' | sort | while read -r f; do
-                git show ":$f" | sha256sum | cut -d' ' -f1
+                git show ":$f" | shasum -a 256 | cut -d' ' -f1
             done
-        } | sha256sum | cut -d' ' -f1
+        } | shasum -a 256 | cut -d' ' -f1
     )
     recorded_sources=$(git show ":$sources_hash_file" | tr -d '[:space:]')
     if [ "$actual_sources" != "$recorded_sources" ]; then
