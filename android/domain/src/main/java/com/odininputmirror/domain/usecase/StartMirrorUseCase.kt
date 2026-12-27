@@ -8,9 +8,8 @@ class StartMirrorUseCase(
     private val mirrorProcessRepository: MirrorProcessRepository,
     private val mirrorRuntimeRepository: MirrorRuntimeRepository,
     // Production passes SystemClock.elapsedRealtime. [MirrorRuntimeState.startedAt] is that monotonic
-    // stamp; the repository's starting grace compares it to the same clock. The wall-clock default
-    // is only for tests that check the recorded value.
-    private val nowMillis: () -> Long = System::currentTimeMillis,
+    // stamp; the repository's starting grace compares it to the same clock.
+    private val nowMillis: () -> Long,
 ) {
     operator fun invoke(request: MirrorStartRequest) {
         mirrorProcessRepository.start(request)

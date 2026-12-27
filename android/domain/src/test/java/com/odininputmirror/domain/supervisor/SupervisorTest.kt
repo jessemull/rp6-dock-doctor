@@ -62,6 +62,93 @@ class SupervisorTest {
     }
 
     @Test
+    fun `a start held by boot grace is logged once`() {
+        env.dockWithPad()
+
+        supervisor.tick(SupervisorBootGrace.MS - 2, uiVisible = false)
+        supervisor.tick(SupervisorBootGrace.MS - 1, uiVisible = false)
+
+        assertEquals(listOf("BootGrace"), env.decisions)
+    }
+
+    @Test
+    fun `a dock pad that disconnected is asked for again when it returns on the same node`() {
+        dockTwoPads()
+        env.devices = listOf(INTERNAL, PAD)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertTrue(env.added.isEmpty())
+
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+
+        assertEquals(listOf(listOf(2)), env.added.map { pads -> pads.map { it.slot } })
+        assertEquals(1, env.starts.size)
+        assertEquals(0, env.stops)
+    }
+
+    @Test
+    fun `a dock pad released between two ticks is asked for again`() {
+        dockTwoPads()
+        env.dockPads.clear()
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.added.size)
+    }
+
+    @Test
+    fun `a dock pad the daemon keeps refusing is asked for only a few times`() {
+        env.createsDockPads = false
+        dockTwoPads()
+
+        for (tick in 1L..10L) supervisor.tick(AFTER_GRACE + tick, uiVisible = false)
+
+        assertEquals(3, env.added.size)
+        assertEquals(1, env.warnings.count { "Dock Pad 2" in it })
+    }
+
+    @Test
+    fun `a daemon that never adopts the settings is restarted once and then left alone`() {
+        env.dockWithPad()
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        env.settings = env.settings.copy(configGeneration = 2)
+        env.appliedGeneration = 1
+
+        repeat(3) { supervisor.tick(AFTER_GRACE + it, uiVisible = false) }
+        assertEquals(3, env.calls.count { it.startsWith("push") })
+        assertEquals(0, env.stops)
+
+        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+        assertEquals(1, env.stops)
+        assertEquals(SupervisorState.Restarting, supervisor.state)
+
+        env.running = true
+        supervisor.tick(AFTER_GRACE + 4, uiVisible = false)
+        assertEquals(1, env.stops)
+        assertEquals(SupervisorState.Active, supervisor.state)
+    }
+
+    @Test
+    fun `an assigned pad that goes away stops the mirror and the next start is not throttled`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, "", "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.stops)
+        assertEquals(SupervisorState.WaitingForExternalController, supervisor.state)
+
+        env.devices = listOf(INTERNAL, PAD)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(2, env.starts.size)
+    }
+
+    @Test
     fun `the first tick reconciles extras a previous process left applied`() {
         supervisor.tick(AFTER_GRACE, uiVisible = false)
 
@@ -140,6 +227,11 @@ class SupervisorTest {
 
         assertEquals(SupervisorState.MirrorStartFailed, supervisor.state)
         assertEquals(SupervisorTiming().intervalMs, sleep)
+
+        env.startFails = false
+        supervisor.tick(AFTER_GRACE + SupervisorTiming().restartThrottleMs + 1, uiVisible = false)
+
+        assertTrue(env.starts.isEmpty())
     }
 
     @Test
@@ -480,7 +572,14 @@ class SupervisorTest {
         assertEquals(SupervisorWatchdog.Event.Stalled(0), watchdog.check(nowMs = 101, tickStartedAtMs = 0))
         assertEquals(null, watchdog.check(nowMs = 500, tickStartedAtMs = 0))
         assertEquals(SupervisorWatchdog.Event.Resumed, watchdog.check(nowMs = 600, tickStartedAtMs = 550))
-        assertFalse(watchdog.check(nowMs = 601, tickStartedAtMs = 550) is SupervisorWatchdog.Event.Resumed)
+        assertNull(watchdog.check(nowMs = 601, tickStartedAtMs = 550))
+    }
+
+    private fun dockTwoPads() {
+        env.dockWithPad()
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
     }
 
     private fun runtimeFor(settings: MirrorSettings) =
@@ -532,6 +631,9 @@ class SupervisorTest {
         var extrasDelivered = true
         val added = mutableListOf<List<ExtraPadSlot>>()
         val calls = mutableListOf<String>()
+        val dockPads = mutableSetOf<Int>()
+        var createsDockPads = true
+        val warnings = mutableListOf<String>()
 
         fun dockWithPad() {
             docked = true
@@ -548,7 +650,15 @@ class SupervisorTest {
             listings++
             onListControllers()
             if (listFails) error("listing failed")
-            return devices
+            // The daemon drops a slot when its pad goes away, and its Dock Pad with it.
+            dockPads.retainAll(
+                runtime.startedExtraPads
+                    .filter { pad ->
+                        devices.any { it.path == pad.source }
+                    }.map { it.slot }
+                    .toSet(),
+            )
+            return devices + dockPads.map(::dockPad)
         }
 
         override fun runtime() = runtime
@@ -587,6 +697,7 @@ class SupervisorTest {
             if (!extrasDelivered) return false
             calls += "add:${joined.map { it.slot }}"
             added += joined
+            if (createsDockPads) dockPads += joined.map { it.slot }
             runtime = runtime.copy(startedExtraPads = all)
             return true
         }
@@ -595,6 +706,8 @@ class SupervisorTest {
             if (startFails) error("not delivered")
             starts += request
             running = true
+            dockPads.clear()
+            if (createsDockPads) dockPads += request.extraPads.map { it.slot }
             runtime =
                 MirrorRuntimeState(
                     source = request.source,
@@ -690,10 +803,20 @@ class SupervisorTest {
         override fun warn(
             message: String,
             error: Throwable?,
-        ) = Unit
+        ) {
+            warnings += message
+        }
     }
 
     private companion object {
+        fun dockPad(slot: Int) =
+            ControllerDevice(
+                name = "Dock Pad $slot",
+                path = "/dev/input/event2$slot",
+                guid = "0000000000000002:0000000000002323",
+                controllerNumber = 10 + slot,
+            )
+
         const val AFTER_GRACE = SupervisorBootGrace.MS + 1_000L
 
         val INTERNAL =

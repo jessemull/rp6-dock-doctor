@@ -10,7 +10,7 @@ package com.odininputmirror.domain.supervisor
  * whole window for a second attempt.
  *
  * So a daemon found dead inside the window earns a quick retry, up to [maxQuickRetries]. The budget
- * refills only once a mirror has stayed up for a full window (or on undock), so a daemon that keeps
+ * refills only once a mirror has stayed up for a full window, so a daemon that keeps
  * dying falls back to the plain throttle instead of re-launching every tick.
  *
  * A launch the PServer service never received still backs off for [deliveryFailureBackoffMs]: that

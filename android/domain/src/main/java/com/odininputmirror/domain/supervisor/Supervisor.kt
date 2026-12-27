@@ -21,8 +21,8 @@ import java.util.concurrent.atomic.AtomicReference
  * Keeps the dock mirror running: dock and pad changes, the master switch, and live settings.
  *
  * One [tick] reads the device, decides, acts through [SupervisorEnvironment], and says how long to
- * sleep. Ticks run one at a time; only [requestSessionChoice] and the volatile views are touched
- * from other threads.
+ * sleep. Ticks run one at a time; only [requestSessionChoice], [reportStall], [stopMirror] and the
+ * volatile views are touched from other threads.
  */
 class Supervisor(
     private val env: SupervisorEnvironment,
@@ -70,6 +70,8 @@ class Supervisor(
     private var announcedPadMode: PadMode? = null
     private var loggedDecision: String? = null
     private var tickResetGeneration = 0L
+    private val extraPadWatch = ExtraPadWatch(warn = { env.warn(it) })
+    private val stateLock = Any()
 
     /**
      * Play this dock with [choice]. Taken on the next tick when a dock session is active, dropped
@@ -142,7 +144,11 @@ class Supervisor(
         runCatching { env.finishPendingBluetoothEnable() }
             .onFailure { env.warn("Bluetooth pending enable failed", it) }
         if (docked && settings.masterEnabled && (sessionChoice ?: settings.dockController) == DockController.External) {
-            runCatching { env.reconnectBondedPads() }.onFailure { env.warn("Bluetooth reconnect failed", it) }
+            // Under the lock, so a Turn Off cannot finish its Bluetooth check and then be followed
+            // by a bounce decided from the settings read before it.
+            runCatching {
+                env.withDaemonLock { if (!resetSinceTickStarted()) env.reconnectBondedPads() }
+            }.onFailure { env.warn("Bluetooth reconnect failed", it) }
         } else if (!docked) {
             env.endDockSession()
         }
@@ -155,7 +161,8 @@ class Supervisor(
         }
         val seen = Observation(docked, allDevices, mirrorRunning, runtime)
         publish(seen, mirrorRunning)
-        env.observed(docked, allDevices, enumerated)
+        // A list read before a Reset is not remembered after it.
+        env.observed(docked, allDevices, enumerated && !resetSinceTickStarted())
 
         when (val edge = dockSession.observe(docked, settings.masterEnabled)) {
             is DockSessionTracker.Edge.Started -> env.onDockSessionStarted(edge.reason, settings)
@@ -202,12 +209,14 @@ class Supervisor(
         val mirrorRunning = seen.mirrorRunning
         val runtime = seen.runtime
         val devices = seen.dockDevices
+        if (!mirrorRunning) extraPadWatch.reset()
+        val runningExtras = extraPadWatch.running(runtime.startedExtraPads, devices)
         val decision =
             resolveDecision(
                 dockActive = seen.docked,
                 devices = devices,
                 settings = settings,
-                runtime = runtime,
+                runtime = runtime.copy(startedExtraPads = runningExtras),
                 mirrorRunning = mirrorRunning,
                 restartAllowed = startGate.isLaunchAllowed(now, mirrorRunning),
                 appliedGeneration = if (mirrorRunning) env.appliedConfigGeneration() else null,
@@ -217,10 +226,16 @@ class Supervisor(
                     !mirrorRunning ||
                         (verdict == DaemonProtocolGuard.Verdict.Compatible && env.isRunningBinaryCurrent()),
             )
+        // A start held by the boot grace is logged as that, not as a start.
+        val booting =
+            (decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart) &&
+                SupervisorBootGrace.inGracePeriod(now)
         logDecision(
-            when (decision) {
-                is AutoMirrorDecision.Start, is AutoMirrorDecision.Restart, is AutoMirrorDecision.AddExtraPads ->
-                    decision.toString()
+            when {
+                booting -> "BootGrace"
+                decision is AutoMirrorDecision.Start ||
+                    decision is AutoMirrorDecision.Restart ||
+                    decision is AutoMirrorDecision.AddExtraPads -> decision.toString()
                 else -> decision.javaClass.simpleName
             },
         )
@@ -270,6 +285,8 @@ class Supervisor(
                     if (!tablesSent || !env.addExtraPads(decision.joined, decision.all)) {
                         stopMirror("could not add a joining pad")
                         stoppedForLiveSettings = true
+                    } else {
+                        extraPadWatch.onRequested(decision.joined)
                     }
                     setState(if (stoppedForLiveSettings) SupervisorState.Restarting else SupervisorState.Active)
                     timing.intervalMs
@@ -346,7 +363,6 @@ class Supervisor(
         // After boot the Bluetooth stack and pads are still reconnecting; grabbing the first pad up
         // can break the second's HID connect.
         if (SupervisorBootGrace.inGracePeriod(now)) {
-            logDecision("BootGrace")
             setState(SupervisorState.WaitingForExternalController)
             return timing.intervalMs
         }
@@ -363,6 +379,7 @@ class Supervisor(
         }
         val delivered = startMirror(request)
         if (delivered == true) {
+            extraPadWatch.reset()
             setState(SupervisorState.Active)
             if (restart && verdict == DaemonProtocolGuard.Verdict.Relaunch) protocolGuard.onRelaunched()
         }
@@ -470,10 +487,13 @@ class Supervisor(
         env.logDecision(decision)
     }
 
+    // Locked: the stall watchdog reports from its own thread while a tick may still finish.
     private fun setState(next: SupervisorState) {
-        if (state == next) return
-        state = next
-        env.showState(next)
+        synchronized(stateLock) {
+            if (state == next) return
+            state = next
+            env.showState(next)
+        }
     }
 
     private fun resetSinceTickStarted() = env.resetGeneration() != tickResetGeneration
