@@ -250,7 +250,7 @@ class MappingWizardControllerTest {
             val profiles = FakeProfiles()
             profiles.saveRemaps(key, Remaps().with(GamepadRole.Y, RoleTarget(GamepadRole.A)))
             val controller = controllerWith(process = process, profiles = profiles)
-            // No roleOf: layout matching used to turn 0x131 into B anyway.
+            // No roleOf, so nothing may turn 0x131 into B.
             controller.open("Test pad", key, startFrom = null, asRemaps = true)
             awaitUntil("the wizard never opened") { controller.state.value.open }
             process.tap(0x131)
