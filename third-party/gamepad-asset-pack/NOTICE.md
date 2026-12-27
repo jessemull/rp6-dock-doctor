@@ -23,7 +23,9 @@ coordinates scaled to a drawing 1000 units wide. Along the way:
 
 - The Xbox guide button's logo and the PlayStation button's logo were removed. The plain guide button
   circle stays.
-- Every colour was turned into its grey. Gradients became the grey of their average stop.
+- Every colour was turned into its grey. Gradients became the grey of their average stop. The one
+  exception is the `mark` shapes filled `ffa3a6ab`, a light blue-grey: the shoulder, D-pad and
+  system-button marks.
 - The letters on the Xbox face buttons and the triangle, square, cross and circle on the DualSense
   face buttons were removed, so the drawing is an unlabelled outline. Shoulder, stick, D-pad and
   system-button marks stay.
