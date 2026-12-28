@@ -132,3 +132,4 @@ First release of the RP6 Dock Doctor fork.
 - Stalled and pack-problem notifications can be expanded to read in full, and tapping one opens the app.
 - TalkBack says which controller option is selected, that a select opens a list, and whether a pad is connected.
 - Press to Map on a controller that already has a profile now does what it asks: the button you press for X becomes X. Before, it was saved the other way round, which showed when more than two buttons were wrong. If an earlier run left buttons wrong, map them again or Reset that controller.
+- README now says that Bluetooth can be restarted when a Bluetooth pad drops even though a wired or other non-Bluetooth pad is still connected. The behaviour is unchanged.
