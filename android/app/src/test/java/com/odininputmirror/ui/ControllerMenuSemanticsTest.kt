@@ -1,6 +1,7 @@
 package com.odininputmirror.ui
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -53,8 +54,8 @@ class ControllerMenuSemanticsTest {
                     label = "Pad",
                     muted = false,
                     enabled = true,
-                    interaction = MutableInteractionSource(),
-                    focusRequester = FocusRequester(),
+                    interaction = remember { MutableInteractionSource() },
+                    focusRequester = remember { FocusRequester() },
                     onClick = {},
                 )
             }
