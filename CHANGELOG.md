@@ -26,7 +26,7 @@ First release of the RP6 Dock Doctor fork.
 - Optional Retroid system extras, captured on dock and restored on undock.
 - Device data packs in JSON.
 - Turning the app off undoes every system change: it stops forwarding, brings back hidden controllers, writes back dock extras and finishes an interrupted Bluetooth bounce, without closing any app. A report of each step appears if one fails. Reset Everything turns off the same way first.
-- Undo Changes and Uninstall help, and [docs/RECOVERY.md](docs/RECOVERY.md).
+- Reset & Uninstall help, and [docs/RECOVERY.md](docs/RECOVERY.md).
 - Recovery from interruptions: system extras left applied are restored on the next start, a stuck privileged command times out, Bluetooth comes back on after an interrupted bounce, and the supervisor restarts after an app update.
 - App–daemon handshake: the heartbeat reports the daemon's protocol version and capabilities. An old daemon is relaunched once, and a daemon that still does not match stops forwarding with a notification instead of misbehaving.
 - Settings carry a schema version. Settings from a newer version of the app are never overwritten: forwarding and extras stay off, and the app offers Reset.
@@ -89,9 +89,9 @@ First release of the RP6 Dock Doctor fork.
 - Dock notices, pack problems and the "stuck" warning no longer replace each other in the notification shade.
 - Errors on the controller setup screens are translatable strings instead of hardcoded English.
 - Messages from the main screen (for example a failed switch or save) now appear as a snackbar. They were set but never shown. Settings results use the same snackbar instead of a toast, and each message shows once.
-- Map is only enabled while your controller is forwarding, and says why when it is not.
+- Map is enabled for any assigned controller that is connected, docked or not. Some controllers can only be set up docked, and the app says so.
 - Help has a "Dock Pad 2, 3 or 4 Doesn't Show Up" entry.
-- Virtual Mouse copy says to hold Select + R3 for half a second, which the daemon requires, and mentions right-stick scrolling.
+- Virtual Mouse copy says to hold Select + R3, and Help says it takes half a second, which the daemon requires, and that the right stick scrolls.
 - Holding Select + Start never closes your default home app, so a front end such as ES-DE set as home is left running.
 - A Dock Pad comes back after its controller reconnects.
 - Remapping one direction no longer stops the other half of the same D-pad axis, or moves a right stick onto the triggers. Face buttons chosen for a stick direction keep their names, and Press to Map refuses the D-pad for a stick.
