@@ -43,6 +43,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -128,6 +133,8 @@ internal fun ControllerMenuItem(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     focusFirst: Boolean = false,
+    // Set on an option of a choice, for screen readers; null for an item that is not one.
+    selected: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -154,7 +161,12 @@ internal fun ControllerMenuItem(
                 .clip(shape)
                 .background(if (focused) MaterialTheme.dockColors.focusBg else Color.Transparent)
                 .border(1.dp, if (focused) MaterialTheme.dockColors.focus else Color.Transparent, shape)
-                .clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
+                .semantics {
+                    if (selected != null) {
+                        this.selected = selected
+                        role = Role.RadioButton
+                    }
+                }.clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
                 .padding(horizontal = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) { content() }
@@ -237,7 +249,12 @@ internal fun SelectBox(
                     width = if (focused) 2.dp else 1.dp,
                     color = if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
                     shape = shape,
-                ).clickable(indication = null, interactionSource = interaction, onClick = onClick)
+                ).clickable(
+                    indication = null,
+                    interactionSource = interaction,
+                    role = Role.DropdownList,
+                    onClick = onClick,
+                )
                 // The arrow's glyph sits ~6dp inside its box, so 6dp here reads as the 12dp at the start.
                 .padding(start = if (prefix != null) 0.dp else 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -289,9 +306,13 @@ internal fun PresenceIndicator(
     modifier: Modifier = Modifier,
 ) {
     val color = if (away) MaterialTheme.dockColors.statusWait else MaterialTheme.dockColors.statusGood
+    // The colour is all that shows it, so a screen reader is told in words.
+    val presence =
+        stringResource(if (away) R.string.controllers_presence_away else R.string.dock_controller_connected)
     Box(
         modifier =
             modifier
+                .semantics { contentDescription = presence }
                 .size(8.dp)
                 .clip(CircleShape)
                 .background(color)

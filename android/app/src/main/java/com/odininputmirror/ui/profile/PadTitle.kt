@@ -128,6 +128,7 @@ private fun PadTitle(
                     val selected = pad.player == selectedPlayer
                     ControllerMenuItem(
                         focusFirst = selected,
+                        selected = selected,
                         onClick = {
                             open = false
                             if (!selected) onSelectPad(pad.player)

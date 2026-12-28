@@ -102,6 +102,7 @@ internal fun BuiltInControllerSelect(
             ControllerMenu(width = with(density) { widthPx.toDp() }, onDismiss = close) {
                 ControllerMenuItem(
                     focusFirst = selectedGuid == null || picked == null,
+                    selected = selectedGuid == null,
                     onClick = {
                         close()
                         if (selectedGuid != null) onSelect(null)
@@ -136,6 +137,7 @@ internal fun BuiltInControllerSelect(
                     ControllerMenuItem(
                         enabled = device.guid.isNotEmpty(),
                         focusFirst = selected,
+                        selected = selected,
                         onClick = {
                             close()
                             if (!selected) onSelect(device)

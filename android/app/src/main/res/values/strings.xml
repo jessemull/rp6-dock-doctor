@@ -42,6 +42,7 @@
     <string name="dock_standby">Standby</string>
     <string name="dock_controller">Controller</string>
     <string name="dock_controller_connected">Connected</string>
+    <string name="controllers_presence_away">Not connected</string>
     <string name="dock_no_built_in_controller_detected">Not Found</string>
     <string name="dock_no_external_controller_detected">None</string>
     <string name="dock_connecting">Connecting…</string>

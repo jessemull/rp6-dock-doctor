@@ -308,6 +308,7 @@ internal fun LabeledSelect(
                         onClick = option.onClick,
                         modifier = Modifier.testTag("$tag:$index"),
                         focusFirst = option.selected,
+                        selected = option.selected,
                     ) {
                         ControllerMenuLabel(option.title, option.selected, presence = null, note = option.note)
                     }

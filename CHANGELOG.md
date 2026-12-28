@@ -130,3 +130,4 @@ First release of the RP6 Dock Doctor fork.
 - Help's setup steps name the button that turns the notification on, instead of waiting for a prompt that does not come.
 - A Turn Off report names the extras it could not restore as the screen does, and points to RECOVERY.md for the manual steps.
 - Stalled and pack-problem notifications can be expanded to read in full, and tapping one opens the app.
+- TalkBack says which controller option is selected, that a select opens a list, and whether a pad is connected.

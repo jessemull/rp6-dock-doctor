@@ -64,3 +64,4 @@ controller, so the script cannot do them.
 | M40 | Add App sees a new install | Open the Auto-Close tab, leave the app, install an emulator, and come back. Choose Add App. | The new emulator is listed. | |
 | M41 | Built-In Controller choices | Open Settings > Built-In Controller undocked with a pad connected, then docked with pads in Controllers 1 and 2. | Undocked every physical pad is listed. Docked neither forwarded pad is listed. | |
 | M42 | Notices can be read and tapped | Trigger a pack problem or the stuck notice, expand it in the shade, then tap it. | The whole message is readable and the app opens. | |
+| M43 | TalkBack on controller menus | With TalkBack on, open each select on Controllers, Built-In Controller and the mapping screen, with one assigned pad switched off. | A select is read as a drop-down list, the chosen option as selected, and each pad as Connected or Not connected. | |

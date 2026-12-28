@@ -211,6 +211,7 @@ internal fun ControllerSlotCard(
                         ControllerMenuItem(
                             enabled = !empty,
                             focusFirst = !empty && !away && choices.connected.none { it.isFavorite(row.stableId) },
+                            selected = empty,
                             onClick = {
                                 close()
                                 onSelectDevice(null)
@@ -237,7 +238,7 @@ internal fun ControllerSlotCard(
                                 .background(MaterialTheme.colorScheme.outline),
                         )
                         if (away) {
-                            ControllerMenuItem(focusFirst = true, onClick = close) {
+                            ControllerMenuItem(focusFirst = true, selected = true, onClick = close) {
                                 ControllerMenuLabel(
                                     name = row.displayName,
                                     selected = true,
@@ -250,6 +251,7 @@ internal fun ControllerSlotCard(
                             ControllerMenuItem(
                                 // An empty slot's None cannot take focus, so the first pad does.
                                 focusFirst = selected || (empty && index == 0),
+                                selected = selected,
                                 onClick = {
                                     close()
                                     if (!selected) onSelectDevice(device)
@@ -266,6 +268,7 @@ internal fun ControllerSlotCard(
                         choices.away.forEachIndexed { index, pad ->
                             ControllerMenuItem(
                                 focusFirst = empty && index == 0 && choices.connected.isEmpty(),
+                                selected = false,
                                 onClick = {
                                     close()
                                     onSelectAway(pad)
