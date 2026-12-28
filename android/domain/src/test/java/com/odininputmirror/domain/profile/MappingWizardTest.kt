@@ -270,4 +270,16 @@ class MappingWizardTest {
         assertFalse(state.changed)
         assertTrue(prefilled.accept(state, CaptureResult.Button(0x133)).state.changed)
     }
+
+    @Test
+    fun aPressThatIsNothingAsThePadPlaysIsRefusedAndTheStepStays() {
+        val start = wizard.start()
+
+        val outcome = wizard.accept(start, CaptureResult.Button(0x13d), hasRole = false)
+
+        assertEquals(WizardVerdict.REFUSED, outcome.verdict)
+        assertEquals(start.index, outcome.state.index)
+        assertEquals("That control isn't one this controller reports here.", outcome.state.notice)
+        assertFalse(outcome.state.changed)
+    }
 }

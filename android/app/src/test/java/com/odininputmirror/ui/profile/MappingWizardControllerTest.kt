@@ -268,7 +268,9 @@ class MappingWizardControllerTest {
             controller.open("Test pad", key, startFrom = null, asRemaps = true)
             awaitUntil("the wizard never opened") { controller.state.value.open }
             process.tap(0x131)
-            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            // With no role for the press there is nothing to save, so the step says so and stays.
+            awaitUntil("never refused") { controller.state.value.wizard.notice != null }
+            assertEquals(0, controller.state.value.wizard.index)
             controller.finishLeavingRest()
             awaitUntil("never saved") { controller.state.value.saved }
             assertEquals(RoleTarget(GamepadRole.A), profiles.remaps(key).targetOf(GamepadRole.A))

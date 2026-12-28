@@ -114,3 +114,4 @@ First release of the RP6 Dock Doctor fork.
 - Number fields keep what you typed, and help and number rows work correctly with a controller and a screen reader.
 - A controller with no saved profile that reports its right stick the Linux way no longer has its triggers move the right stick.
 - Running Press to Map again on a pad whose face buttons send unusual codes no longer swaps A and B, and Test lights what the game receives.
+- Press to Map refuses a press that does nothing on the controller, such as an unassigned paddle, instead of showing it as set and dropping it on save.

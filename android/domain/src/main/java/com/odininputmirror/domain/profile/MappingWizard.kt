@@ -152,11 +152,19 @@ class MappingWizard(
         )
     }
 
+    /**
+     * @param hasRole false when the press is nothing on the controller as it plays, so it could not be
+     *   saved as a remap: it is refused rather than shown as set.
+     */
     fun accept(
         state: WizardState,
         result: CaptureResult,
+        hasRole: Boolean = true,
     ): WizardOutcome {
         val step = steps.getOrNull(state.index) ?: return WizardOutcome(state, WizardVerdict.IGNORED)
+        if (!hasRole && (result is CaptureResult.Button || result is CaptureResult.AxisButton)) {
+            return WizardOutcome(state.copy(notice = NOT_REPORTED), WizardVerdict.REFUSED)
+        }
         // A stick step is a tilt: a click there is the stick's own button, which has a step of its own.
         if (step.role.isStick && result is CaptureResult.Button) {
             return WizardOutcome(
@@ -191,7 +199,7 @@ class MappingWizard(
                     WizardOutcome(state, WizardVerdict.IGNORED)
                 } else {
                     WizardOutcome(
-                        state.copy(notice = "That control isn't one this controller reports here."),
+                        state.copy(notice = NOT_REPORTED),
                         WizardVerdict.REFUSED,
                     )
                 }
@@ -363,6 +371,7 @@ class MappingWizard(
     }
 
     private companion object {
+        const val NOT_REPORTED = "That control isn't one this controller reports here."
         const val ABS_HAT0X = 0x10
         const val ABS_HAT3Y = 0x17
         const val ABS_GAS = 0x09

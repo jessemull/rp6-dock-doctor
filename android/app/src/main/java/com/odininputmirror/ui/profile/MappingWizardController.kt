@@ -418,7 +418,12 @@ class MappingWizardController(
                     showHold(presses)
                     if (verdict is PressVerdict.Commit) {
                         val built = wizard ?: return@launch
-                        val outcome = built.accept(_state.value.wizard, verdict.result)
+                        val outcome =
+                            built.accept(
+                                _state.value.wizard,
+                                verdict.result,
+                                hasRole = !asRemaps || roleTargetOfPress(verdict.result) != null,
+                            )
                         val step = _state.value.current
                         AppLog.i(
                             TAG,
