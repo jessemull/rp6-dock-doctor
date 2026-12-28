@@ -220,8 +220,9 @@ numbers as historical. Re-measure on device if you need a fresh figure.
 - Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots. Match order
   depends on which pick it is:
   - **Controller slots** (`controllerSlotIds`) are the assignment source of truth. An assigned
-    Controller 1 matches stableId only. While that pad is absent, Players 2–4 run on their own
-    (`--no-primary`), and the daemon restarts with Player 1 when it arrives.
+    Controller 1 matches stableId only. While that pad is absent, or while the Retroid's controls
+    play the dock, Players 2–4 run on their own (`--no-primary`), and the daemon restarts with Player 1
+    when it takes over again.
   - An empty Controller 1 with any other slot set auto-picks the first eligible pad that is not
     reserved for Controllers 2–4.
   - With any slot set, Controllers 2–4 use only the pads assigned to those slots. A pad that turns

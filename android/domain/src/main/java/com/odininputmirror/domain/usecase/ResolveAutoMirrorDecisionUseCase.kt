@@ -25,6 +25,8 @@ class ResolveAutoMirrorDecisionUseCase {
         // False when the running daemon is an older build than the one the app now ships (the app
         // was updated under a running mirror). Only meaningful while [mirrorRunning].
         runningBinaryCurrent: Boolean = true,
+        // The Retroid's own controls are Player 1 this dock, so only Players 2–4 are forwarded.
+        builtInPlays: Boolean = false,
     ): AutoMirrorDecision? {
         val local = devices.firstOrNull { it.isInternal } ?: return null
         val external =
@@ -36,16 +38,28 @@ class ResolveAutoMirrorDecisionUseCase {
                 favoriteId = settings.favoriteExternalId,
                 manualId = settings.manualExternalId,
             )
-                ?: return padsOnlyDecision(
-                    local,
-                    devices,
-                    settings,
-                    runtime,
-                    mirrorRunning,
-                    restartAllowed,
-                    runningBinaryCurrent,
-                    appliedGeneration,
-                )
+        if (builtInPlays || external == null) {
+            // The same pads are Players 2–4 as when Player 1 is forwarded, so none changes number.
+            val extras =
+                if (external == null) {
+                    SlotAssigner.assignWithoutPlayerOne(devices, local, settings.controllerSlotIds)
+                } else {
+                    SlotAssigner
+                        .assign(devices, local, external, settings.controllerSlotIds, runtime.startedExtraPads)
+                        .extraPads
+                }
+            return padsOnlyDecision(
+                local,
+                devices,
+                extras,
+                settings,
+                runtime,
+                mirrorRunning,
+                restartAllowed,
+                runningBinaryCurrent,
+                appliedGeneration,
+            )
+        }
 
         val assignment =
             SlotAssigner.assign(
@@ -115,13 +129,14 @@ class ResolveAutoMirrorDecisionUseCase {
 }
 
 /**
- * Players 2–4 with Controller 1 assigned but absent. Null when there is nothing for them to do,
- * which leaves the caller's usual wait or stop.
+ * Players 2–4 with no Player 1 forwarded: Controller 1 is absent, or the Retroid's controls play.
+ * Null when there is nothing for them to do, which leaves the caller's usual wait or stop.
  */
 @Suppress("LongParameterList")
 private fun padsOnlyDecision(
     local: ControllerDevice,
     devices: List<ControllerDevice>,
+    extras: List<ExtraPadSlot>,
     settings: MirrorSettings,
     runtime: MirrorRuntimeState,
     mirrorRunning: Boolean,
@@ -129,7 +144,6 @@ private fun padsOnlyDecision(
     runningBinaryCurrent: Boolean,
     appliedGeneration: Long?,
 ): AutoMirrorDecision? {
-    val extras = SlotAssigner.assignWithoutPlayerOne(devices, local, settings.controllerSlotIds)
     if (extras.isEmpty()) return null
     val request =
         MirrorStartRequest(

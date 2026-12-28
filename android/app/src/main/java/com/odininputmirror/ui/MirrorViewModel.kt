@@ -401,7 +401,8 @@ class MirrorViewModel(
                 settingsTooNew = status.settingsTooNew,
             )
         }
-        controllerSetup.onDockStatus(status.docked, status.running)
+        // Only Player 1 being forwarded takes the pad away from a setup screen reading it directly.
+        controllerSetup.onDockStatus(status.docked, status.running && !status.source.isNullOrEmpty())
     }
 
     /**

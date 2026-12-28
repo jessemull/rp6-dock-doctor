@@ -69,6 +69,7 @@ class Supervisor(
 
     private val dockSession = DockSessionTracker()
     private var announcedPadMode: PadMode? = null
+    private var lastController: DockController? = null
     private var loggedDecision: String? = null
     private var tickResetGeneration = 0L
     private val extraPadWatch = ExtraPadWatch(warn = { env.warn(it) })
@@ -194,10 +195,14 @@ class Supervisor(
             padMode = desiredMode(seen, settings, controller)
             return standDown(seen, StandDown.MasterOff)
         }
+        val switched = lastController != null && lastController != controller
+        lastController = controller
         val mode = desiredMode(seen, settings, controller)
         padMode = mode
         announcePadModeIfNeeded(mode)
-        if (mode != PadMode.TvPad) return standDown(seen, StandDown.notTvPad(mode, docked))
+        // Docked on the Retroid's own controls, Players 2–4 still play.
+        val builtInPlays = docked && controller == DockController.BuiltIn
+        if (mode != PadMode.TvPad && !builtInPlays) return standDown(seen, StandDown.notTvPad(mode, docked))
 
         val verdict = protocolGuard.observe(if (mirrorRunning) env.daemonHandshake() else null)
         if (verdict == DaemonProtocolGuard.Verdict.Hold) {
@@ -209,7 +214,18 @@ class Supervisor(
         if (verdict == DaemonProtocolGuard.Verdict.Relaunch) {
             env.warn("The running daemon reports another protocol; relaunching the bundled one")
         }
-        return decide(now, seen, settings, verdict)
+        val current = if (switched && seen.mirrorRunning) stopForSwitch(seen) else seen
+        return decide(now, current, settings, verdict, builtInPlays)
+    }
+
+    /**
+     * The player changed what plays this dock: stop now, and let the start that follows count as a
+     * fresh one, so neither direction waits out the restart throttle.
+     */
+    private fun stopForSwitch(seen: Observation): Observation {
+        stopMirror("controller switched")
+        startGate.reset()
+        return Observation(seen.docked, seen.allDevices, env.isMirrorRunning(), env.runtime())
     }
 
     private fun decide(
@@ -217,6 +233,7 @@ class Supervisor(
         seen: Observation,
         settings: MirrorSettings,
         verdict: DaemonProtocolGuard.Verdict,
+        builtInPlays: Boolean,
     ): Long {
         val mirrorRunning = seen.mirrorRunning
         val runtime = seen.runtime
@@ -236,7 +253,8 @@ class Supervisor(
                 runningBinaryCurrent =
                     !mirrorRunning ||
                         (verdict == DaemonProtocolGuard.Verdict.Compatible && env.isRunningBinaryCurrent()),
-            ) ?: return standDown(seen, StandDown.Pending)
+                builtInPlays = builtInPlays,
+            ) ?: return standDown(seen, if (builtInPlays) StandDown.HandheldDocked else StandDown.Pending)
         // A start held by the boot grace is logged as that, not as a start.
         val booting =
             (decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart) &&

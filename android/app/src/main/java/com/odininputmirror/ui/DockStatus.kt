@@ -58,6 +58,7 @@ internal fun dockStatus(
     val playingBuiltIn = playing == DockController.BuiltIn
     val externalName = mirror.externalDevice?.takeUnless { it.path.isBlank() }?.name
     val externalPresent = externalName != null
+    val padsBesideBuiltIn = playingBuiltIn && mirror.enabled && mirror.playersTwoToFourOnly
 
     // A failed launch only matters while this dock still wants one.
     val startFailed = mirror.startFailed && mirror.docked && externalPresent && !playingBuiltIn && !mirror.enabled
@@ -90,6 +91,13 @@ internal fun dockStatus(
                     R.string.dock_off,
                     StatusTone.Bad,
                     R.string.dock_detail_cant_start,
+                )
+            padsBesideBuiltIn ->
+                DockStatusRow(
+                    R.string.dock_forwarding,
+                    R.string.dock_on,
+                    StatusTone.Good,
+                    R.string.dock_detail_players_two_to_four,
                 )
             mirror.enabled ->
                 DockStatusRow(R.string.dock_forwarding, R.string.dock_on, StatusTone.Good, R.string.dock_detail_in_use)
@@ -135,6 +143,13 @@ internal fun dockStatus(
         }
     val controller =
         when {
+            padsBesideBuiltIn ->
+                DockStatusRow(
+                    R.string.dock_controller,
+                    R.string.dock_controller_connected,
+                    StatusTone.Good,
+                    R.string.dock_detail_players_two_to_four,
+                )
             mirror.enabled && mirror.playersTwoToFourOnly ->
                 DockStatusRow(
                     R.string.dock_controller,
@@ -194,6 +209,12 @@ internal fun dockStatus(
             !masterEnabled -> Triple(R.string.dock_overall_off, R.string.dock_summary_off, StatusTone.Off)
             mirror.daemonIncompatible ->
                 Triple(R.string.dock_overall_problem, R.string.mirror_this_build_s_forwarding_daemon, StatusTone.Bad)
+            padsBesideBuiltIn ->
+                Triple(
+                    R.string.dock_overall_retroid_controls,
+                    R.string.dock_summary_retroid_controls_with_players,
+                    StatusTone.Good,
+                )
             mirror.enabled && mirror.playersTwoToFourOnly ->
                 Triple(
                     R.string.dock_overall_players_two_to_four,

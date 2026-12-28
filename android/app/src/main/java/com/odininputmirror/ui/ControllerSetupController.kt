@@ -99,7 +99,12 @@ internal class ControllerSetupController(
                 }
                 val foundTarget =
                     withContext(io) {
-                        openedRunning = graph.processRepository.isRunning()
+                        openedRunning =
+                            graph.processRepository.isRunning() &&
+                            !graph.runtimeRepository
+                                .getRuntime()
+                                .source
+                                .isNullOrEmpty()
                         setupTargetFor(player, graph, state.value.devices, state.value.externalDevice)
                     }
                 val found = elapsed()

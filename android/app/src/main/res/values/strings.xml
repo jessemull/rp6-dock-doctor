@@ -66,6 +66,8 @@
     <string name="dock_summary_off">Turn it on below to swap controllers when you dock.</string>
     <string name="dock_overall_problem">Problem: Forwarding Can\'t Start</string>
     <string name="dock_overall_players_two_to_four">Players 2–4 Are Playing</string>
+    <string name="dock_summary_retroid_controls_with_players">The Retroid is Player 1, and your other controllers are Players 2–4.</string>
+    <string name="dock_detail_players_two_to_four">Players 2–4 are in use</string>
     <string name="dock_summary_players_two_to_four">Turn on Controller 1 to join as Player 1.</string>
     <string name="dock_overall_playing">Playing With Your Controller</string>
     <string name="dock_summary_playing">Your controller works like the Retroid\'s own buttons.</string>
@@ -184,7 +186,7 @@
     <string name="help_start_confirm_that_dock_status_shows">On the Dock tab, check that Forwarding says On.</string>
     <string name="help_start_you_can_reopen_the_guided">To run guided setup again, open the Dock tab and choose Setup.</string>
     <string name="help_start_automatic_forwarding_starts_when_a">When you dock with Controller 1 connected, Dock Doctor sends its buttons and sticks to the Retroid\'s built-in controller. Games think you\'re using the Retroid\'s own controls.</string>
-    <string name="help_start_controllers_2_3_and_4">Controllers 2–4 show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4. Set them once as players 2–4 in each emulator you use for multiplayer.\n\nThey appear while you\'re docked with those controllers connected and Use Retroid\'s Controls When Docked off, with or without Controller 1.</string>
+    <string name="help_start_controllers_2_3_and_4">Controllers 2–4 show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4. Set them once as players 2–4 in each emulator you use for multiplayer.\n\nThey appear while you\'re docked with those controllers connected, with or without Controller 1, including when Use Retroid\'s Controls When Docked is on and the Retroid is Player 1.</string>
     <string name="help_start_tv_controller_mode_chooses_the">To play with the Retroid\'s own buttons while docked, turn on Use Retroid\'s Controls When Docked on the Dock tab.\n\nTo switch for one dock only, use the notification, or the RP6 Dock Doctor button in Quick Settings, the panel you get when you swipe down from the top of the screen.\n\nTo add that button, tap Add next to Quick Settings Tile on the Dock tab, where your Android version offers it, or swipe down, tap the pencil icon, and drag RP6 Dock Doctor into your buttons. A switch for one dock ends when you undock.</string>
     <string name="help_start_map_each_emulator_once_to">In each emulator, set Player 1 to Retroid Pocket Controller if it isn\'t already. You don\'t need to change anything else.</string>
     <string name="help_start_if_every_assigned_pad_disconnects">If your controllers disconnect while you\'re docked, Dock Doctor may restart Bluetooth to reconnect them. Headphones and other Bluetooth devices drop for a moment.\n\nIt only does this while you play with your controller, not with the Retroid\'s buttons.</string>

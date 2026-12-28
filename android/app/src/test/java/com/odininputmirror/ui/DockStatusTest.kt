@@ -18,6 +18,23 @@ class DockStatusTest {
     ) = dockStatus(mirror, master)
 
     @Test
+    fun playersTwoToFourBesideTheRetroidsControlsAreNotReportedAsAMissingController() {
+        val beside =
+            status(
+                ready.copy(
+                    docked = true,
+                    dockController = DockController.BuiltIn,
+                    enabled = true,
+                    playersTwoToFourOnly = true,
+                ),
+            )
+
+        assertEquals(R.string.dock_overall_retroid_controls, beside.headline)
+        assertEquals(R.string.dock_on, beside.forwarding.label)
+        assertEquals(R.string.dock_controller_connected, beside.controller.label)
+    }
+
+    @Test
     fun undockedIsReadyAndNeutral() {
         val status = status(ready)
         assertEquals(R.string.dock_overall_ready, status.headline)

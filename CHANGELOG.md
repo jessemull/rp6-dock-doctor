@@ -103,6 +103,7 @@ First release of the RP6 Dock Doctor fork.
 - Moving through the preset menu no longer previews each preset on the drawing; it changes when you choose one.
 - The button screen names two pads of the same model apart, in its title and while mapping, and the pad can be switched by touch during a test.
 - A controller that Android reads directly, as with Use Retroid's Controls When Docked, works the app's screens by its saved button layout. With the bottom and right buttons swapped, the button that had just selected went Back, and setup returned to its first page.
+- Use Retroid's Controls When Docked now changes only who is Player 1. Players 2–4 keep playing on their Dock Pads; before, turning it on stopped all forwarding and removed them.
 - The connect and disconnect delays now apply to what the app does, not only to when it checks.
 - Dock extras are restored reliably, and a change that could not be delivered is reported instead of shown as done.
 - A Bluetooth bounce counts as finished only when the adapter was turned back on.

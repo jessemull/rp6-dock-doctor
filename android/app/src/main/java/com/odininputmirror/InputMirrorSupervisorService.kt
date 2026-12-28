@@ -688,7 +688,9 @@ internal fun notificationTextFor(
     when {
         state == SupervisorState.WaitingForExternalController && padMode == PadMode.Pending ->
             R.string.no_pad_while_docked
-        state == SupervisorState.HandheldDocked && padMode == PadMode.Handheld -> R.string.mode_handheld
+        // Active on the Retroid's buttons is Players 2–4 being forwarded beside them.
+        (state == SupervisorState.HandheldDocked || state == SupervisorState.Active) &&
+            padMode == PadMode.Handheld -> R.string.mode_handheld
         else -> notificationText(state)
     }
 

@@ -465,6 +465,43 @@ class SupervisorTest {
     }
 
     @Test
+    fun `playing with the Retroid's buttons still forwards Players 2 to 4`() {
+        env.dockWithPad()
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.settings =
+            env.settings.copy(
+                controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""),
+                dockController = DockController.BuiltIn,
+            )
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        val start = env.starts.single()
+        assertFalse(start.playerOne)
+        assertEquals(listOf(2), start.extraPads.map { it.slot })
+        assertEquals(SECOND.path, start.extraPads.single().source)
+        assertEquals(PadMode.Handheld, supervisor.padMode)
+        assertEquals(0, env.reconnects)
+    }
+
+    @Test
+    fun `switching to the Retroid's buttons and back swaps the mirror at once and keeps Player 2`() {
+        env.dockWithPad()
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        env.settings = env.settings.copy(dockController = DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.settings = env.settings.copy(dockController = DockController.External)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(listOf(true, false, true), env.starts.map { it.playerOne })
+        assertTrue(env.starts.all { start -> start.extraPads.map { it.slot } == listOf(2) })
+        assertEquals(2, env.stops)
+    }
+
+    @Test
     fun `playing with my controller reconnects bonded pads while docked`() {
         env.dockWithPad()
 
