@@ -450,13 +450,14 @@ class ControllerSetupScreenTest {
     }
 
     @Test
-    fun aHoldShowsTheHeldControlBesideItsBar() {
-        // HOME is not a tile mark, so this is the hold meter and not the Right Bumper tile.
+    fun aHoldShowsWhereItLeadsBesideItsBar() {
         wizard = SetupFixtures.mapping().copy(held = CaptureResult.Button(0x13c), holdCycle = 0, holdCycleMs = 450)
         show()
-        compose.onNodeWithText("HOME").assertExists()
-        set { wizard = SetupFixtures.mapping() }
+        compose.onNodeWithText("Navigate").assertExists()
+        // Never the held control's own name.
         compose.onNodeWithText("HOME").assertDoesNotExist()
+        set { wizard = SetupFixtures.mapping() }
+        compose.onNodeWithText("Navigate").assertDoesNotExist()
     }
 
     @Test

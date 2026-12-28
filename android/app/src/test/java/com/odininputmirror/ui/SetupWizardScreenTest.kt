@@ -5,9 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.ui.theme.DockDoctorTheme
@@ -65,6 +69,18 @@ class SetupWizardScreenTest {
     fun setupDoesNotGoPastWelcomeWithoutTheService() {
         show(PrivilegedServiceStatus.Unresponsive)
         compose.onNodeWithText("Get Started").assertDoesNotExist()
+    }
+
+    @Test
+    fun focusCannotEnterSetupWhileMappingCoversIt() {
+        covered = true
+        show()
+        compose.onNodeWithText("Get Started").performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.onNodeWithText("Get Started").assertIsNotFocused()
+        covered = false
+        compose.waitForIdle()
+        compose.onNodeWithText("Get Started").performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.onNodeWithText("Get Started").assertIsFocused()
     }
 
     @Test

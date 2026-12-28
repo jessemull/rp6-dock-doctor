@@ -56,6 +56,8 @@ data class WizardUiState(
     val paused: Boolean = false,
     /** The control being held, once it has been held long enough to show. */
     val held: CaptureResult? = null,
+    /** What holding it that long does. */
+    val holdAction: HoldAction = HoldAction.NAVIGATE,
     /** Which hold of this gesture is filling: each one restarts the bar, which fills over [holdCycleMs]. */
     val holdCycle: Int = 0,
     val holdCycleMs: Long = 0,
@@ -75,6 +77,16 @@ data class WizardUiState(
     val listening: Boolean
         get() = open && blocker == null && steps.isNotEmpty() && !paused && !confirming && !wizard.done && !saved
 }
+
+/** What holding a control during Press to Map does. */
+enum class HoldAction { PREVIOUS, NEXT, NAVIGATE }
+
+private fun holdActionOf(role: GamepadRole?): HoldAction =
+    when (role) {
+        GamepadRole.LEFTSHOULDER -> HoldAction.PREVIOUS
+        GamepadRole.RIGHTSHOULDER -> HoldAction.NEXT
+        else -> HoldAction.NAVIGATE
+    }
 
 /**
  * Drives the guided mapping: one role at a time, each filled by a press the daemon captures.
@@ -457,13 +469,13 @@ class MappingWizardController(
     // it is can still get out. True when listening is over.
     private fun shortcut(hold: PressVerdict.Hold): Boolean {
         val built = wizard ?: return true
-        val role = hold.held?.takeIf { !it.axis }?.let { roleOf(it.code) }
-        if (role != GamepadRole.LEFTSHOULDER && role != GamepadRole.RIGHTSHOULDER) {
+        val action = holdActionOf(hold.held?.takeIf { !it.axis }?.let { roleOf(it.code) })
+        if (action == HoldAction.NAVIGATE) {
             if (hold.count == 1) pause()
             return hold.count == 1
         }
         val now = _state.value.wizard
-        val next = if (role == GamepadRole.RIGHTSHOULDER) built.skip(now) else built.back(now)
+        val next = if (action == HoldAction.NEXT) built.skip(now) else built.back(now)
         _state.update { it.copy(wizard = next) }
         if (next.done) confirm()
         return next.done
@@ -476,7 +488,10 @@ class MappingWizardController(
         val cycle = presses.holdCount
         if (held == _state.value.held && cycle == _state.value.holdCycle) return
         val ms = presses.untilNextHold(now)
-        withContext(mainDispatcher) { _state.update { it.copy(held = held, holdCycle = cycle, holdCycleMs = ms) } }
+        val action = holdActionOf((held as? CaptureResult.Button)?.let { roleOf(it.code) })
+        withContext(mainDispatcher) {
+            _state.update { it.copy(held = held, holdAction = action, holdCycle = cycle, holdCycleMs = ms) }
+        }
     }
 
     /** Clear the log and open a fresh capture. False means the mirror is not listening. */

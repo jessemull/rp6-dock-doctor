@@ -355,6 +355,7 @@
     <string name="controller_setup_pick_to_redo">Choose a Button to Redo</string>
     <string name="controller_setup_previous">Previous</string>
     <string name="controller_setup_next">Next</string>
+    <string name="controller_setup_navigate">Navigate</string>
     <string name="controller_setup_save">Save</string>
     <string name="controller_setup_confirm_title">Save these buttons?</string>
     <string name="controller_setup_confirm_counts">%1$s changed, %2$s unchanged.</string>

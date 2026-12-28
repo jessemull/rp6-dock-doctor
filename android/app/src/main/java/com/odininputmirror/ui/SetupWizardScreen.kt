@@ -3,6 +3,7 @@ package com.odininputmirror.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -181,6 +182,9 @@ fun SetupWizardScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .onFocusChanged { wizardHasFocus = it.hasFocus }
+                // Under the mapping screen the wizard is still here, and a D-pad must not walk into it.
+                .focusProperties { onEnter = { if (covered) cancelFocusChange() } }
+                .focusGroup()
                 .padding(start = 24.dp, top = 15.dp, end = 24.dp, bottom = 16.dp),
     ) {
         WizardStepHeader(
