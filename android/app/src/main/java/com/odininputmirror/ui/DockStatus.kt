@@ -61,7 +61,8 @@ internal fun dockStatus(
     val padsBesideBuiltIn = playingBuiltIn && mirror.enabled && mirror.playersTwoToFourOnly
 
     // A failed launch only matters while this dock still wants one.
-    val startFailed = mirror.startFailed && mirror.docked && externalPresent && !playingBuiltIn && !mirror.enabled
+    // The supervisor only launches when a pad for this dock is present, Player 1's or another.
+    val startFailed = mirror.startFailed && mirror.docked && !playingBuiltIn && !mirror.enabled
 
     val display =
         if (mirror.loading) {

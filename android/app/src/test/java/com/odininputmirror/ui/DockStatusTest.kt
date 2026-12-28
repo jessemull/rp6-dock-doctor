@@ -133,6 +133,12 @@ class DockStatusTest {
     }
 
     @Test
+    fun aFailedStartWithOnlyPlayersTwoToFourIsAProblemToo() {
+        val failed = status(ready.copy(docked = true, externalDevice = null, startFailed = true))
+        assertEquals(R.string.dock_overall_problem, failed.headline)
+    }
+
+    @Test
     fun standbyWhileDockedDoesNotWaitForADock() {
         val docked = status(ready.copy(docked = true, externalDevice = null))
         assertEquals(R.string.dock_detail_starts_when_ready, docked.forwarding.detail)
