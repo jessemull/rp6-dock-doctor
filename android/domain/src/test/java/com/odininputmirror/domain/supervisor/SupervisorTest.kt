@@ -244,7 +244,8 @@ class SupervisorTest {
         assertEquals(1, env.stops)
         assertEquals(SupervisorState.SettingsTooNew, supervisor.state)
         assertTrue(env.starts.isEmpty())
-        assertTrue(env.reconciled.isEmpty())
+        // Extras left applied are still put back.
+        assertEquals(listOf(false), env.reconciled)
         assertEquals(1, env.pendingEnables)
         assertTrue(env.remembered.isEmpty())
         assertTrue(env.notices.isEmpty())

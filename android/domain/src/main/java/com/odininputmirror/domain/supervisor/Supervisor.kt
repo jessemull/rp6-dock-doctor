@@ -159,6 +159,8 @@ class Supervisor(
             finishPendingBluetoothEnable()
             val running = env.isMirrorRunning()
             if (!running) healOrphanedHideNodes()
+            // The saved values have their own format, and no session is run on these settings.
+            env.reconcileExtras(false, now)
             return standDown(Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
         }
 
