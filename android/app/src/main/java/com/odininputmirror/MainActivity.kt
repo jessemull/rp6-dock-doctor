@@ -72,9 +72,13 @@ class MainActivity : ComponentActivity() {
 
     private val inputDeviceListener =
         object : InputManager.InputDeviceListener {
-            override fun onInputDeviceAdded(deviceId: Int) = Unit
+            override fun onInputDeviceAdded(deviceId: Int) {
+                gamepad.reloadFaceKeys?.invoke()
+            }
 
-            override fun onInputDeviceChanged(deviceId: Int) = Unit
+            override fun onInputDeviceChanged(deviceId: Int) {
+                gamepad.reloadFaceKeys?.invoke()
+            }
 
             override fun onInputDeviceRemoved(deviceId: Int) {
                 ignoreActivationUntilElapsed = SystemClock.elapsedRealtime() + INPUT_REMOVE_GUARD_MS
@@ -112,6 +116,7 @@ class MainActivity : ComponentActivity() {
         // the process is also spawned in the background.
         startSupervisor(TAG)
         MirrorStateStore.setUiVisible(true)
+        gamepad.reloadFaceKeys?.invoke()
         val inputManager = getSystemService(INPUT_SERVICE) as InputManager
         inputManager.registerInputDeviceListener(inputDeviceListener, handler)
     }
@@ -153,6 +158,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 return true
             }
+            // A pad Android reads directly does what its saved layout says, as when it is forwarded.
+            if (AndroidPadInput.active == null && dispatchByLayout(event)) return true
             return delegate.dispatchKeyEvent(event)
         }
 
@@ -160,6 +167,14 @@ class MainActivity : ComponentActivity() {
             if (AndroidPadInput.active?.offerMotion(event) == true) return true
             return delegate.dispatchGenericMotionEvent(event)
         }
+    }
+
+    private fun dispatchByLayout(event: KeyEvent): Boolean {
+        val translated = gamepad.faceKeys.translate(event) ?: return false
+        injectKey(translated)
+        // A layout saved since the last read applies from the next press.
+        if (event.action == KeyEvent.ACTION_UP) gamepad.reloadFaceKeys?.invoke()
+        return true
     }
 
     private fun requestStartupPermissionsIfNeeded() {

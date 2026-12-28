@@ -37,6 +37,7 @@ internal fun UnsupportedDeviceDialog(status: PrivilegedServiceStatus) {
         Column(
             modifier =
                 Modifier
+                    .padFaceKeys()
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surface)
@@ -72,6 +73,7 @@ internal fun SettingsTooNewDialog(
         Column(
             modifier =
                 Modifier
+                    .padFaceKeys()
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surface)

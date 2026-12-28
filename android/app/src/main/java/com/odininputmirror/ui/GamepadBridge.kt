@@ -40,6 +40,12 @@ class GamepadBridge {
     @Volatile
     var suppressFocusAnchor: Boolean = false
 
+    /** How each controller's face buttons play, for when Android reads one directly. */
+    val faceKeys = PadFaceKeys()
+
+    /** Read [faceKeys] again: controllers came or went, or a layout may have been saved. */
+    var reloadFaceKeys: (() -> Unit)? = null
+
     /** The pad is being tried on screen: its buttons must not work anything. */
     var padSilenced: Boolean = false
 

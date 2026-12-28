@@ -351,6 +351,7 @@ private fun SettingsDialog(
         Column(
             modifier =
                 Modifier
+                    .padFaceKeys()
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surface)

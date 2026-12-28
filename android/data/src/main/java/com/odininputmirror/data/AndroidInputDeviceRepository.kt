@@ -124,8 +124,9 @@ internal class AndroidInputDeviceRepository(
         return named.filter { it !== keeper }.getOrNull(ordinal.toInt() - 2)
     }
 
-    override fun frameworkDevice(path: String): FrameworkDevice? =
-        parseDumpsysInput(shell.read("dumpsys input")).firstOrNull { it.path == path }
+    override fun frameworkDevice(path: String): FrameworkDevice? = frameworkDevices().firstOrNull { it.path == path }
+
+    override fun frameworkDevices(): List<FrameworkDevice> = parseDumpsysInput(shell.read("dumpsys input"))
 
     // What the daemon actually reads: the twin when the firmware republished the pad, else the pad.
     override fun readNodeLayout(path: String): Layout? {

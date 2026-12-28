@@ -76,6 +76,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val notificationSettingsFailed = stringResource(R.string.settings_could_not_open_notification_settings)
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory)
+    FaceKeyReloads(viewModel)
 
     val setupCompleted = state.setupCompleted
     LaunchedEffect(setupCompleted) {
@@ -354,4 +355,15 @@ private fun ControllerSetupOverlay(
                 )
             },
     )
+}
+
+/** Lets the activity have the controllers' face buttons read again, for as long as the app is up. */
+@Composable
+private fun FaceKeyReloads(viewModel: MirrorViewModel) {
+    val bridge = LocalGamepadBridge.current
+    DisposableEffect(viewModel, bridge) {
+        bridge.reloadFaceKeys = { viewModel.faceKeys.load(bridge.faceKeys) }
+        bridge.reloadFaceKeys?.invoke()
+        onDispose { bridge.reloadFaceKeys = null }
+    }
 }

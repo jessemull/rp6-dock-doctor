@@ -182,6 +182,8 @@ class MirrorViewModel(
 
     val padLayout = PadLayoutController(graph.padLayouts, viewModelScope, io)
 
+    val faceKeys = PadFaceKeysLoader(graph, viewModelScope, io)
+
     val rawNav = RawNavigator(graph.processRepository, RawNavGate.shared, viewModelScope, io)
 
     /**

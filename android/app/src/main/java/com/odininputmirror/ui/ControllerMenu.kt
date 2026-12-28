@@ -107,6 +107,7 @@ internal fun ControllerMenu(
         Column(
             modifier =
                 Modifier
+                    .padFaceKeys()
                     .width(IntrinsicSize.Max)
                     .widthIn(min = width, max = maxWidth)
                     .clip(shape)
