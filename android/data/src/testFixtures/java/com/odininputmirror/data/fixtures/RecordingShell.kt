@@ -13,6 +13,9 @@ class RecordingShell(
     var deliver = true
     var available = true
     var refuse: (String) -> Boolean = { false }
+
+    /** Stands in for what a command does on the handheld. */
+    var onExec: (String) -> Unit = {}
     val executed = mutableListOf<String>()
     val reads = mutableListOf<String>()
     val launchedDaemons = mutableListOf<String>()
@@ -26,6 +29,7 @@ class RecordingShell(
     override fun exec(command: String): Boolean {
         executed += command
         commands += command
+        onExec(command)
         return deliver && !refuse(command)
     }
 

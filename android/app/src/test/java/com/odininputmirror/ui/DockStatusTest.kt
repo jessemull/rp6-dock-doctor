@@ -94,4 +94,36 @@ class DockStatusTest {
         assertEquals(R.string.dock_starting, status.forwarding.label)
         assertEquals(R.string.dock_connecting, status.controller.label)
     }
+
+    @Test
+    fun aSwitchForThisDockIsNotBlamedOnTheSetting() {
+        val switched = ready.copy(docked = true, inDockSession = true, sessionChoice = DockController.BuiltIn)
+        assertEquals(R.string.dock_summary_retroid_controls_this_dock, status(switched).summary)
+        val setting = ready.copy(docked = true, dockController = DockController.BuiltIn)
+        assertEquals(R.string.dock_summary_retroid_controls, status(setting).summary)
+    }
+
+    @Test
+    fun aFailedStartIsShownAsAProblemAndNotAsStarting() {
+        val failed = status(ready.copy(docked = true, startFailed = true))
+        assertEquals(R.string.dock_overall_problem, failed.headline)
+        assertEquals(R.string.dock_summary_start_failed, failed.summary)
+        assertEquals(R.string.dock_detail_start_failed, failed.forwarding.detail)
+        // Stale once undocked or forwarding.
+        assertEquals(R.string.dock_overall_ready, status(ready.copy(startFailed = true)).headline)
+        val running = ready.copy(docked = true, enabled = true, startFailed = true)
+        assertEquals(R.string.dock_overall_playing, status(running).headline)
+    }
+
+    @Test
+    fun standbyWhileDockedDoesNotWaitForADock() {
+        val docked = status(ready.copy(docked = true, externalDevice = null))
+        assertEquals(R.string.dock_detail_starts_when_ready, docked.forwarding.detail)
+        assertEquals(R.string.dock_detail_starts_when_docked, status(ready).forwarding.detail)
+    }
+
+    @Test
+    fun aLoadingTabDoesNotClaimToBeUndocked() {
+        assertEquals(R.string.dock_scanning, status(MirrorUiState()).display.label)
+    }
 }

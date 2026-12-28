@@ -6,9 +6,12 @@ import android.content.Intent
 import android.os.Looper
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.domain.model.ControllerDevice
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -82,9 +85,21 @@ class ControllersViewModelTest {
     @Test
     fun publishedControllersReachTheRows() {
         val viewModel = viewModel()
-        MirrorStateStore.publish(devices = emptyList(), status = graph.getMirrorStatus(running = false))
+        viewModel.assign(0, AwayPad("uniq/serial-1", "Pad"))
         idle()
-        assertEquals(4, viewModel.state.value.rows.size)
+        assertFalse(
+            viewModel.state.value.rows[0]
+                .connected,
+        )
+
+        val pad = ControllerDevice("Pad", "/dev/input/event9", "guid", 1, stableId = "uniq/serial-1")
+        MirrorStateStore.publish(devices = listOf(pad), status = graph.getMirrorStatus(running = false))
+        idle()
+
+        assertTrue(
+            viewModel.state.value.rows[0]
+                .connected,
+        )
     }
 
     private fun bondChange(

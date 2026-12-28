@@ -3,7 +3,9 @@ package com.odininputmirror.data
 import com.odininputmirror.data.fixtures.RecordingShell
 import com.odininputmirror.data.pack.HookEventLog
 import com.odininputmirror.domain.fixtures.FakeMirrorRuntimeRepository
+import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.repository.DockStateRepository
+import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -20,6 +22,44 @@ import java.io.ByteArrayInputStream
 class DiagnosticsReportBuildTest {
     @get:Rule
     val temp = TemporaryFolder()
+
+    @Test
+    fun whatTheReportCouldNotReadIsSaidRatherThanLeftLookingEmpty() {
+        val context = RuntimeEnvironment.getApplication()
+        val files = InputMirrorFiles(temp.newFolder("broken")) { ByteArrayInputStream(byteArrayOf()) }
+        // A directory where the heartbeat belongs exists and cannot be read.
+        assertTrue(files.heartbeatFile.mkdirs())
+        val shell = RecordingShell()
+        val settings =
+            object : MirrorSettingsRepository by AndroidMirrorSettingsRepository(context) {
+                override fun getSettings(): MirrorSettings = error("unreadable settings")
+            }
+
+        val report =
+            DiagnosticsReport(
+                shell = shell,
+                files = files,
+                settings = settings,
+                dock =
+                    object : DockStateRepository {
+                        override fun isDockActive() = false
+                    },
+                process =
+                    RootMirrorProcessRepository(
+                        FakeMirrorRuntimeRepository(),
+                        files,
+                        { emptyMap() },
+                        shell,
+                        monoNow = { 0L },
+                    ),
+                devices = AndroidInputDeviceRepository(shell = shell),
+                extrasBaselines = { null },
+                bounceCounters = { "none" },
+            ).build("app")
+
+        assertTrue(report, report.startsWith("WARNING: chosen app names could not be masked"))
+        assertTrue(report, report.contains("Heartbeat: unreadable"))
+    }
 
     @Test
     fun theBuiltReportCarriesNoAddressAndNoChosenApp() {
@@ -41,7 +81,14 @@ class DiagnosticsReportBuildTest {
                     object : DockStateRepository {
                         override fun isDockActive() = false
                     },
-                process = RootMirrorProcessRepository(FakeMirrorRuntimeRepository(), files, shell, monoNow = { 0L }),
+                process =
+                    RootMirrorProcessRepository(
+                        FakeMirrorRuntimeRepository(),
+                        files,
+                        { emptyMap() },
+                        shell,
+                        monoNow = { 0L },
+                    ),
                 devices = AndroidInputDeviceRepository(shell = shell),
                 extrasBaselines = { null },
                 bounceCounters = { "none" },

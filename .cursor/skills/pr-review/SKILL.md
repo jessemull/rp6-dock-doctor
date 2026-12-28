@@ -45,7 +45,7 @@ Run every gate in the ledger's `gates[]`, in order, from the repository root, an
 | build        | Exit code and any warnings in changed files                                                          |
 | test         | Test counts per module from `android/*/build/test-results/`                                          |
 | lint         | Exit code and the issues in changed files from `android/app/build/reports/lint-results-debug.txt`    |
-| format       | Exit code; `spotlessCheck` only covers files that differ from `origin/main`                          |
+| format       | Exit code; the gate checks every file that differs from the root commit                              |
 | static-analysis | Detekt issues and the Kover floor result                                                          |
 | release-build | Exit code of the R8 build                                                                           |
 | review-scripts | Node test counts and the script test output                                                        |
@@ -54,6 +54,7 @@ Run every gate in the ledger's `gates[]`, in order, from the repository root, an
 | clang-tidy   | Exit code and findings                                                                               |
 | native-test  | The `N tests, 0 failed checks` line                                                                  |
 | daemon-sync  | Exit code and output                                                                                 |
+| daemon-rebuild | Whether the rebuilt daemon matches the committed one                                               |
 | secrets      | Commits scanned and leaks found                                                                      |
 | dependencies | Open alerts per severity; if the API returns 403 or 404, `not-run` because Dependabot alerts are off  |
 | device       | The `device.md` checklist results, or `not-applicable` with the inventory's reason                    |

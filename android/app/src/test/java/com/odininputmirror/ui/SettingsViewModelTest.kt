@@ -1,6 +1,12 @@
 package com.odininputmirror.ui
 
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
@@ -22,9 +28,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -71,7 +79,13 @@ class SettingsViewModelTest {
                         wakeSupervisor = { wakeCount.incrementAndGet() },
                         resetProduct = onReset,
                         turnOff = onTurnOff,
-                        loadDockPad = { DockPadSettingsUiState(masterEnabled = settings.state.masterEnabled) },
+                        loadDockPad = {
+                            DockPadSettingsUiState(
+                                masterEnabled = settings.state.masterEnabled,
+                                connectDebounceMs = settings.state.connectDebounceMs,
+                                installedApps = listOf(AutoCloseApp("com.example.emu", "Emu")),
+                            )
+                        },
                         diagnosticsCacheDir = cacheDir,
                         ioDispatcher = dispatcher,
                     ),
@@ -320,6 +334,151 @@ class SettingsViewModelTest {
             assertEquals("Could not clear the logs. Try again. The app log has the details.", vm.state.value.result)
         }
 
+    @Test
+    fun resetReadsTheSettingsAgain() =
+        runTest(dispatcher) {
+            settings.state = settings.state.copy(connectDebounceMs = 900L)
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+            assertEquals(900L, vm.state.value.dockPad.connectDebounceMs)
+
+            vm.resetProduct {}
+            advanceUntilIdle()
+
+            assertEquals(300L, vm.state.value.dockPad.connectDebounceMs)
+        }
+
+    @Test
+    fun aFailedResetKeepsItsReasonForTheDialogAfterTheSnackbar() =
+        runTest(dispatcher) {
+            val (vm, _) =
+                viewModel(onReset = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")) })
+            advanceUntilIdle()
+
+            vm.resetProduct {}
+            advanceUntilIdle()
+            vm.resultShown()
+
+            assertTrue(
+                vm.state.value.resetError
+                    .orEmpty()
+                    .startsWith("Could not reset"),
+            )
+            vm.clearLogs()
+            advanceUntilIdle()
+            assertNull(vm.state.value.resetError)
+        }
+
+    @Test
+    fun autoCloseAppsAreAddedSwitchedAndRemoved() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+
+            vm.addAutoCloseApp("com.example.emu")
+            advanceUntilIdle()
+            assertEquals(listOf("com.example.emu"), settings.state.autoCloseAppNames)
+            assertEquals(listOf("com.example.emu"), settings.state.hookPackageNames)
+
+            vm.toggleAutoCloseApp("com.example.emu", false)
+            advanceUntilIdle()
+            assertEquals(listOf("com.example.emu"), settings.state.autoCloseAppNames)
+            assertEquals(emptyList<String>(), settings.state.hookPackageNames)
+
+            vm.toggleAutoCloseApp("com.example.emu", true)
+            advanceUntilIdle()
+            vm.removeAutoCloseApp("com.example.emu")
+            advanceUntilIdle()
+            assertEquals(emptyList<String>(), settings.state.autoCloseAppNames)
+            assertEquals(emptyList<String>(), settings.state.hookPackageNames)
+        }
+
+    @Test
+    fun anAppThatWasNotOfferedIsNotAdded() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+
+            vm.addAutoCloseApp("com.android.settings")
+            advanceUntilIdle()
+
+            assertEquals(emptyList<String>(), settings.state.autoCloseAppNames)
+            assertTrue(vm.state.value.resultIsError)
+        }
+
+    @Test
+    fun aShareSheetThatDoesNotOpenIsReportedAsAFailure() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+
+            vm.prepareShare { false }
+            advanceUntilIdle()
+
+            assertTrue(vm.state.value.resultIsError)
+            assertTrue(
+                vm.state.value.result
+                    .orEmpty()
+                    .startsWith("Could not share the report"),
+            )
+        }
+
+    @Test
+    fun aReportThatCannotBeWrittenLeavesNoHalfMadeDownload() =
+        runTest(dispatcher) {
+            val media = Robolectric.buildContentProvider(RefusingMedia::class.java).create("media").get()
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+
+            vm.saveToDownloads()
+            advanceUntilIdle()
+
+            assertTrue(vm.state.value.resultIsError)
+            assertEquals(1, media.deleted)
+        }
+
+    class RefusingMedia : ContentProvider() {
+        var deleted = 0
+
+        override fun onCreate() = true
+
+        override fun insert(
+            uri: Uri,
+            values: ContentValues?,
+        ): Uri = Uri.withAppendedPath(uri, "1")
+
+        override fun openFile(
+            uri: Uri,
+            mode: String,
+        ): ParcelFileDescriptor = throw FileNotFoundException("refused")
+
+        override fun delete(
+            uri: Uri,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int {
+            deleted++
+            return 1
+        }
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ) = 0
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? = null
+
+        override fun getType(uri: Uri): String? = null
+    }
+
     private class FakeSettingsRepository(
         var state: MirrorSettings = MirrorSettings(),
     ) : MirrorSettingsRepository {
@@ -363,9 +522,13 @@ class SettingsViewModelTest {
 
         override fun setDisconnectDebounceMs(ms: Long) = Unit
 
-        override fun setHookPackageNames(packages: List<String>) = Unit
+        override fun setHookPackageNames(packages: List<String>) {
+            state = state.copy(hookPackageNames = packages)
+        }
 
-        override fun setAutoCloseAppNames(packages: List<String>) = Unit
+        override fun setAutoCloseAppNames(packages: List<String>) {
+            state = state.copy(autoCloseAppNames = packages)
+        }
 
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
 

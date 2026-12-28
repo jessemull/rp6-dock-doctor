@@ -56,12 +56,14 @@ class ControllerProfilesTest {
         override fun saveUser(
             key: MappingKey,
             profile: UserProfile,
-        ) {
+        ): Boolean {
             users[key] = users[key].orEmpty().filter { it.fingerprint != profile.fingerprint } + profile
+            return true
         }
 
-        override fun clearUsers(key: MappingKey) {
+        override fun clearUsers(key: MappingKey): Boolean {
             users.remove(key)
+            return true
         }
 
         override fun remaps(key: MappingKey) = remaps[key] ?: Remaps()
@@ -69,8 +71,9 @@ class ControllerProfilesTest {
         override fun saveRemaps(
             key: MappingKey,
             remaps: Remaps,
-        ) {
+        ): Boolean {
             this.remaps[key] = remaps
+            return true
         }
     }
 

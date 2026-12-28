@@ -98,6 +98,8 @@ class SessionActions(
     val onTesting: (Boolean) -> Unit = {},
     /** Whether the controller can move around the screen now: not testing, no capture step listening. */
     val onNavigable: (Boolean) -> Unit = {},
+    /** Whether the screen is showing, so Press to Map never listens off screen. */
+    val onShown: (Boolean) -> Unit = {},
 )
 
 /** What the screen is doing; one at a time. */
@@ -143,6 +145,12 @@ fun ControllerSetupScreen(
         actions.session.onTesting(false)
     }
     LaunchedEffect(test.exitRequested) { if (testing && test.exitRequested) endTest() }
+    SessionEffects(lost = testing && test.blocker != null, endTest, actions.session.onShown)
+    // The controls behind the Reset question take no focus while it is up.
+    val browsing =
+        setupMode(wizard.open, testing, choosingPreset, remap.picking != null, stick != null) ==
+            SetupMode.BROWSE &&
+            !confirmingReset
 
     val mode = setupMode(wizard.open, testing, choosingPreset, remap.picking != null, stick != null)
     val moving = mode != SetupMode.TEST && !(mode == SetupMode.MAPPING && wizard.listening)
@@ -167,8 +175,8 @@ fun ControllerSetupScreen(
             SetupMode.STICK -> stick = null
             // Undocked, Back is the handheld's own B, never the pad being tried.
             SetupMode.TEST -> if (undocked) endTest()
-            // Nothing: B arrives here as Back. Testing, B is only being tried; browsing, Close is one
-            // press up.
+            // B arrives here as Back. Browsing it only dismisses the Reset question; leaving is the
+            // footer's Close.
             SetupMode.BROWSE -> confirmingReset = false
         }
     }
@@ -176,9 +184,8 @@ fun ControllerSetupScreen(
     val navigable = wizard.paused && !wizard.confirming
     AnchorFocus(
         focus,
-        Triple(mode, test.slots.size, wizard.paused to wizard.confirming),
-        enabled =
-            test.slots.isNotEmpty() || mode == SetupMode.MAPPING,
+        Triple(mode, test.slots.size, Triple(wizard.paused, wizard.confirming, confirmingReset)),
+        enabled = test.slots.isNotEmpty() || mode == SetupMode.MAPPING || confirmingReset,
     )
 
     var preview by remember { mutableStateOf<Remaps?>(null) }
@@ -188,11 +195,13 @@ fun ControllerSetupScreen(
     val shown = faceLink.screenRemaps(preview ?: remap.remaps)
     val presetField = remember { FocusRequester() }
     val layoutField = remember { FocusRequester() }
+    val doneButton = remember { FocusRequester() }
     // Test and Press to Map need the controls read, and forwarding; remaps and presets still save
     // without it.
     val live = test.slots.isNotEmpty() && test.blocker != MappingBlocker.TestNeedsForwarding
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // Setup covers the wizard, which must not take a tap on this screen's blank areas.
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).blocksTouches()) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -224,6 +233,7 @@ fun ControllerSetupScreen(
                                         pads = pads,
                                         selectedPlayer = setupPlayer,
                                         onSelectPad = onSelectPad,
+                                        enabled = !confirmingReset,
                                     )
                                 }
                             } else {
@@ -231,7 +241,7 @@ fun ControllerSetupScreen(
                             },
                     ) {
                         BrowseActions(
-                            enabled = mode == SetupMode.BROWSE,
+                            enabled = browsing,
                             live = live,
                             onTest = startTest,
                             onMapAll = actions.onMapAll,
@@ -262,10 +272,10 @@ fun ControllerSetupScreen(
                         art = setupArt(test, wizard, mode, faceSides),
                         modifier = Modifier.fillMaxSize(),
                         layout = layout,
-                        focusable = mode == SetupMode.BROWSE || (mode == SetupMode.MAPPING && navigable),
-                        anchor = if (mode == SetupMode.BROWSE) focus else null,
+                        focusable = browsing || (mode == SetupMode.MAPPING && navigable),
+                        anchor = if (browsing) focus else null,
                         anchorIcon = selected,
-                        below = layoutField,
+                        below = if (mode == SetupMode.MAPPING) doneButton else layoutField,
                         onFocus = { selected = it },
                         onOpen = { icon ->
                             val role = screenSlots.firstOrNull { it.icon == icon }?.role
@@ -308,7 +318,7 @@ fun ControllerSetupScreen(
             // At least a select's height whatever the mode, so the drawing above never shifts between them.
             Box(Modifier.fillMaxWidth().heightIn(min = 30.dp), contentAlignment = Alignment.CenterStart) {
                 when (mode) {
-                    SetupMode.MAPPING -> MappingFooter(wizard, focus, actions)
+                    SetupMode.MAPPING -> MappingFooter(wizard, focus, actions, doneButton)
                     SetupMode.TEST ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TestHold(test.exitHold)
@@ -323,16 +333,18 @@ fun ControllerSetupScreen(
                     else ->
                         BrowseFooter(
                             // Off while the change sheet or preset list is open, so focus cannot wander to them.
-                            enabled = mode == SetupMode.BROWSE,
+                            enabled = browsing,
+                            // Nothing is known about the pad until it has been read.
+                            resettable = test.hasBeenRead,
                             onReset = { confirmingReset = true },
                             onClose = actions.onClose,
                         ) {
-                            LayoutSelect(layout, mode == SetupMode.BROWSE, actions.session.onLayout, layoutField)
+                            LayoutSelect(layout, browsing, actions.session.onLayout, layoutField)
                             Spacer(Modifier.width(8.dp))
                             PresetSelect(
                                 current = remap.remaps,
                                 open = mode == SetupMode.PRESETS,
-                                focusable = mode == SetupMode.BROWSE && remap.rows.isNotEmpty(),
+                                focusable = browsing && remap.rows.isNotEmpty(),
                                 requester = presetField,
                                 actions =
                                     PresetActions(
@@ -553,6 +565,7 @@ private fun PadTitle(
     pads: List<SetupPadChoice>,
     selectedPlayer: Int,
     onSelectPad: (Int) -> Unit,
+    enabled: Boolean,
 ) {
     var open by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -564,6 +577,7 @@ private fun PadTitle(
             modifier =
                 Modifier
                     .focusRequester(requester)
+                    .focusProperties { canFocus = enabled }
                     .clip(shape)
                     .background(if (focused) MaterialTheme.dockColors.focusBg else Color.Transparent)
                     .border(
@@ -664,6 +678,7 @@ internal const val RESET_FOOTER_TAG = "reset:footer"
 @Composable
 private fun BrowseFooter(
     enabled: Boolean,
+    resettable: Boolean,
     onReset: () -> Unit,
     onClose: () -> Unit,
     selects: @Composable () -> Unit,
@@ -676,7 +691,7 @@ private fun BrowseFooter(
             stringResource(R.string.controller_setup_reset),
             onReset,
             Modifier.testTag(RESET_FOOTER_TAG),
-            enabled = enabled,
+            enabled = enabled && resettable,
         )
         Spacer(Modifier.width(8.dp))
         RowAction(

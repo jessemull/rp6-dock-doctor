@@ -83,8 +83,18 @@ class DockPadHookOrchestrator private constructor(
         extras.loadProblem()?.let { problem ->
             callbacks.postNotification(NoticeKind.PackProblem, "System extras need attention", problem)
         }
-        loader.loadDevicePack()
-        loader.problems().takeIf { it.isNotEmpty() }?.let { problems ->
+        val device = loader.loadDevicePack()
+        val problems = loader.problems()
+        if (problems.isEmpty()) return
+        // With no other problem, nothing failed to load: no pack is written for this model.
+        if (device == null && problems.all { it.startsWith(NO_DEVICE_PACK) }) {
+            callbacks.postNotification(
+                NoticeKind.PackProblem,
+                "No dock extras for this model",
+                "Controller forwarding still works. Dock extras are off; a device report on the " +
+                    "project page asks for support.",
+            )
+        } else {
             callbacks.postNotification(
                 NoticeKind.PackProblem,
                 "Some packs were not loaded",
@@ -95,6 +105,9 @@ class DockPadHookOrchestrator private constructor(
 
     /** True while a dock left extras applied that have not been restored and verified. */
     fun hasPendingRestores(): Boolean = extras.trackedExtraIds().isNotEmpty()
+
+    /** Why saved values could not be loaded, so nothing tracked does not mean nothing is applied. */
+    fun baselineProblem(): String? = extras.loadProblem()
 
     /** Extras whose baselines are still saved, i.e. not yet restored and verified. */
     fun pendingRestoreIds(): Set<String> = extras.trackedExtraIds()
@@ -108,6 +121,7 @@ class DockPadHookOrchestrator private constructor(
         sessionActive: Boolean,
         nowMs: Long,
     ) {
+        extras.retryUnsaved()
         syncKeeper()
         if (sessionActive || !hasPendingRestores()) return
         val last = lastReconcileAtMs
@@ -176,11 +190,15 @@ class DockPadHookOrchestrator private constructor(
         syncKeeper()
     }
 
-    // The keeper runs exactly while something is applied: started when an extra is, stopped once
-    // everything is back.
+    // The keeper is started when an extra is applied and stopped once everything is back. When the
+    // baselines could not be loaded that is unknown, so a running keeper is left alone.
     private fun syncKeeper() {
         val keeper = keeper ?: return
-        if (hasPendingRestores()) keeper.ensureRunning() else keeper.stop()
+        if (hasPendingRestores()) {
+            keeper.ensureRunning()
+        } else if (extras.loadProblem() == null) {
+            keeper.stop()
+        }
     }
 
     private companion object {

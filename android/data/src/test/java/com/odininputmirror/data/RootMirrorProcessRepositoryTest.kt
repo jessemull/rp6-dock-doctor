@@ -12,6 +12,9 @@ import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.protocol.ControlCommand
+import com.odininputmirror.protocol.ExtraSource
+import com.odininputmirror.protocol.SlotCaptureWant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -31,6 +34,7 @@ class RootMirrorProcessRepositoryTest {
     private val now = 1_000_000L
     private var mono = now
     private val sent = mutableListOf<String>()
+    private var nodeUniqs = emptyMap<String, String>()
     private lateinit var files: InputMirrorFiles
     private lateinit var runtime: FakeMirrorRuntimeRepository
     private lateinit var shell: RecordingShell
@@ -47,6 +51,7 @@ class RootMirrorProcessRepositoryTest {
             RootMirrorProcessRepository(
                 mirrorRuntimeRepository = runtime,
                 files = files,
+                nodeUniqs = { nodeUniqs },
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { mono },
@@ -67,6 +72,7 @@ class RootMirrorProcessRepositoryTest {
             RootMirrorProcessRepository(
                 mirrorRuntimeRepository = runtime,
                 files = InputMirrorFiles(dir) { error("asset unavailable") },
+                nodeUniqs = { nodeUniqs },
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { now },
@@ -427,6 +433,7 @@ class RootMirrorProcessRepositoryTest {
             RootMirrorProcessRepository(
                 mirrorRuntimeRepository = runtime,
                 files = files,
+                nodeUniqs = { nodeUniqs },
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { now },
@@ -519,6 +526,9 @@ class RootMirrorProcessRepositoryTest {
         assertTrue(command.startsWith(ownDaemonPids(files.installedBinary) + "; [ -n \"\$pids\" ] && exit 0; "))
         assertTrue(command.contains(" '--heal' "))
         assertTrue(command.contains("'--hidden-state-file' '${files.hiddenStateFile.absolutePath}'"))
+        // Why a node could not be restored is printed, so it has to be kept, in a file the app owns.
+        assertTrue(command, command.endsWith(" >>'${files.daemonLogFile.absolutePath}' 2>&1"))
+        assertTrue(files.daemonLogFile.exists())
     }
 
     @Test
@@ -645,6 +655,22 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
+    fun aHealThatSetsTheStateFileAsideIsNotReportedAsDone() {
+        val state = files.hiddenStateFile
+        for (kind in listOf("corrupt", "future")) {
+            state.writeText("/dev/input/event10 13 74\n")
+            shell.onExec = { assertTrue(state.renameTo(java.io.File("${state.path}.$kind-1"))) }
+
+            assertFalse(kind, repository.healNow())
+        }
+
+        // A copy kept by an earlier heal does not fail a later one that restores everything.
+        state.writeText("/dev/input/event10 13 74\n")
+        shell.onExec = { state.writeText("") }
+        assertTrue(repository.healNow())
+    }
+
+    @Test
     fun anUndeliveredHealLeavesTheNodesAndReportsIt() {
         files.hiddenStateFile.writeText("/dev/input/event10 13 74\n")
         shell.deliver = false
@@ -664,35 +690,76 @@ class RootMirrorProcessRepositoryTest {
 
     @Test
     fun startPassesTheIdentityOfEveryPadForTheDaemonToCheck() {
-        repository.start(
-            MirrorStartRequest(
-                source = "/dev/input/event9",
-                target = "/dev/input/event2",
-                homeAsBack = false,
-                comboHoldKillApp = false,
-                // Product then vendor, as Android writes a controller guid.
-                sourceGuid = "000000000000301b0000000000002dc8",
-                sourceStableId = "uniq/aa:bb:cc:dd:ee:ff",
-                extraPads =
-                    listOf(
-                        ExtraPadSlot(
-                            slot = 2,
-                            source = "/dev/input/event12",
-                            sourceGuid = "00000000000020090000000000000057",
-                            sourceStableId = "uniq/serial2",
-                        ),
-                    ),
-            ),
-        )
+        nodeUniqs = mapOf("/dev/input/event9" to "AA:BB:CC:DD:EE:FF", "/dev/input/event12" to "serial2")
+
+        repository.start(identifiedPads())
 
         val command = shell.launchedDaemons.single()
-        assertTrue(command, command.contains("'--source-vendor' '2dc8'"))
-        assertTrue(command, command.contains("'--source-product' '301b'"))
-        assertTrue(command, command.contains("'--source-uniq' 'aa:bb:cc:dd:ee:ff'"))
-        assertTrue(command, command.contains("'--extra-vendor'"))
-        assertTrue(command, command.contains("'--extra-uniq'"))
-        assertTrue(command, command.contains("'serial2'") || command.contains(":serial2'"))
+        assertTrue(
+            command,
+            command.contains(
+                "'--source-vendor' '2dc8' '--source-product' '301b' '--source-uniq' 'aa:bb:cc:dd:ee:ff'",
+            ),
+        )
+        assertTrue(
+            command,
+            command.contains("'--extra-vendor' '0057' '--extra-product' '2009' '--extra-uniq' 'serial2'"),
+        )
     }
+
+    @Test
+    fun aTwinWithoutAUniqueStringIsNeverAskedForTheRealPads() {
+        // The sources are firmware twins: listed in /proc with an empty Uniq.
+        nodeUniqs = mapOf("/dev/input/event9" to "", "/dev/input/event12" to "")
+
+        repository.start(identifiedPads())
+        repository.addExtraPads(identifiedPads().extraPads)
+
+        val command = shell.launchedDaemons.single()
+        assertFalse(command, command.contains("-uniq'"))
+        assertTrue(command, command.contains("'--source-vendor' '2dc8'"))
+        assertTrue(command, command.contains("'--extra-vendor' '0057'"))
+        assertFalse(sent.single(), sent.single().contains("serial2"))
+    }
+
+    @Test
+    fun anAddedPadWithItsOwnUniqueStringIsHeldToTheExpectedOne() {
+        // Whatever sits at the path now reports a string, so the daemon can tell it from the pad.
+        nodeUniqs = mapOf("/dev/input/event12" to "somebody-else")
+
+        repository.addExtraPads(identifiedPads().extraPads)
+
+        assertTrue(sent.single(), sent.single().contains("serial2"))
+    }
+
+    @Test
+    fun aPadsOnlyLaunchSendsNoUniqueStringToATwin() {
+        nodeUniqs = mapOf("/dev/input/event12" to "")
+
+        repository.start(identifiedPads().copy(playerOne = false, source = ""))
+
+        assertFalse(shell.launchedDaemons.single().contains("-uniq'"))
+    }
+
+    private fun identifiedPads() =
+        MirrorStartRequest(
+            source = "/dev/input/event9",
+            target = "/dev/input/event2",
+            homeAsBack = false,
+            comboHoldKillApp = false,
+            // Product then vendor, as Android writes a controller guid.
+            sourceGuid = "000000000000301b0000000000002dc8",
+            sourceStableId = "uniq/aa:bb:cc:dd:ee:ff",
+            extraPads =
+                listOf(
+                    ExtraPadSlot(
+                        slot = 2,
+                        source = "/dev/input/event12",
+                        sourceGuid = "00000000000020090000000000000057",
+                        sourceStableId = "uniq/serial2",
+                    ),
+                ),
+        )
 
     @Test
     fun capturesAreReadWholeLinesAtATimeFromTheOffset() {
@@ -719,12 +786,47 @@ class RootMirrorProcessRepositoryTest {
         repository.endCapture(1)
         repository.beginMonitor(3)
         repository.endMonitor(1)
+        repository.beginMonitor(1)
+        repository.endMonitor(3)
         repository.addExtraPads(listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event12")))
 
-        assertEquals(7, sent.size)
-        assertTrue(sent[1], sent[1].contains("2") && sent[1].contains("button"))
-        assertTrue(sent[2], sent[2].contains("off"))
-        assertTrue(sent[6], sent[6].contains("/dev/input/event12"))
+        assertEquals(
+            listOf(
+                ControlCommand.CapturePress,
+                ControlCommand.SlotCapture(2, SlotCaptureWant.BUTTON),
+                ControlCommand.SlotCapture(2, SlotCaptureWant.OFF),
+                ControlCommand.CaptureOff,
+                ControlCommand.SlotMonitor(3, true),
+                ControlCommand.MonitorOff,
+                ControlCommand.MonitorOn,
+                ControlCommand.SlotMonitor(3, false),
+                ControlCommand.AddExtra(ExtraSource(path = "/dev/input/event12", slot = 2)),
+            ).map { it.line },
+            sent,
+        )
+    }
+
+    @Test
+    fun theOtherPlayersMappingsReachTheConfigOnStartAndOnALiveChange() {
+        val second = mapOf(2 to ControllerMapping(listOf(Binding(ControlRef.button(304), ControlRef.button(307)))))
+        val third = mapOf(3 to ControllerMapping(listOf(Binding(ControlRef.button(305), ControlRef.button(308)))))
+
+        repository.start(
+            MirrorStartRequest(
+                source = "/dev/input/event9",
+                target = "/dev/input/event2",
+                homeAsBack = false,
+                comboHoldKillApp = false,
+                extraMappings = second,
+            ),
+        )
+        val started = files.configFile.readText()
+        assertTrue(started, started.contains("[0, 304, 0, 0, 307, 0]"))
+
+        repository.applyLiveSettings(MirrorSettings(), ControllerMapping(), third)
+        val applied = files.configFile.readText()
+        assertTrue(applied, applied.contains("[0, 305, 0, 0, 308, 0]"))
+        assertFalse(applied, applied.contains("[0, 304, 0, 0, 307, 0]"))
     }
 
     private fun writeHeartbeat(ageMs: Long) {
@@ -775,6 +877,7 @@ class RootMirrorProcessRepositoryTest {
             RootMirrorProcessRepository(
                 mirrorRuntimeRepository = runtime,
                 files = files,
+                nodeUniqs = { nodeUniqs },
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { mono },

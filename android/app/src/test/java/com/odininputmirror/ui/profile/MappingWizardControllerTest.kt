@@ -87,6 +87,20 @@ class MappingWizardControllerTest {
         }
 
     @Test
+    fun aRefusedSaveIsNotReportedAsSaved() =
+        runWizardTest {
+            val process = FakeProcess()
+            val profiles = FakeProfiles().apply { refuse = true }
+            val controller = controllerWith(process = process, profiles = profiles)
+            controller.openAndAwait()
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+            controller.finishLeavingRest()
+            awaitUntil("never finished") { controller.state.value.saved }
+            assertEquals(true, controller.state.value.saveRefused)
+        }
+
+    @Test
     fun finishWithoutPressesSavesNothing() =
         runWizardTest {
             val profiles = FakeProfiles()
@@ -577,6 +591,86 @@ class MappingWizardControllerTest {
 
     // ---- harness ----------------------------------------------------------------------------
 
+    @Test
+    fun leavingTheScreenClosesTheCaptureAndStopsRenewingIt() =
+        runWizardTest {
+            val process = FakeProcess()
+            val controller = controllerWith(process = process)
+            controller.openAndAwait()
+            awaitUntil("capture never opened") { process.isCapturing }
+
+            controller.setShown(false)
+            awaitUntil("capture left open") { !process.isCapturing }
+            val begun = process.calls.count { it == "beginCapture" }
+            scheduler.advanceTimeBy(60_000)
+            scheduler.runCurrent()
+
+            assertTrue(controller.state.value.paused)
+            assertEquals(begun, process.calls.count { it == "beginCapture" })
+        }
+
+    @Test
+    fun openingOffScreenListensToNothing() =
+        runWizardTest {
+            val process = FakeProcess()
+            val controller = controllerWith(process = process)
+            controller.setShown(false)
+            controller.open("Test pad", key, startFrom = null)
+            awaitUntil("the wizard never opened") { controller.state.value.open }
+            scheduler.advanceTimeBy(1_000)
+            scheduler.runCurrent()
+
+            assertTrue(controller.state.value.paused)
+            assertFalse("beginCapture" in process.calls)
+        }
+
+    @Test
+    fun aSaveUnderWayIsNotStartedTwice() =
+        runWizardTest {
+            val process = FakeProcess()
+            val profiles = FakeProfiles()
+            val settings = FakeSettings()
+            val controller = controllerWith(process = process, profiles = profiles, settings = settings)
+            controller.openAndAwait()
+            process.tap(0x131)
+            awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
+
+            controller.finishLeavingRest()
+            assertTrue(controller.state.value.saving)
+            controller.finishLeavingRest()
+            awaitUntil("never saved") { controller.state.value.saved }
+            scheduler.advanceUntilIdle()
+
+            assertEquals(1, settings.bumps)
+        }
+
+    @Test
+    fun aSaveThatOutlivesTheScreenDoesNotMarkTheClosedOneSaved() =
+        runWizardTest {
+            val controller = controllerWith()
+            controller.openAndAwait()
+            controller.finishLeavingRest()
+            controller.close()
+            scheduler.advanceUntilIdle()
+
+            assertFalse(controller.state.value.saved)
+        }
+
+    @Test
+    fun cancellingWhileTheWizardIsStillReadingLeavesItClosed() =
+        runWizardTest {
+            val process = FakeProcess()
+            val controller = controllerWith(process = process)
+            controller.opening("Test pad")
+            controller.open("Test pad", key, startFrom = null)
+            controller.cancel()
+            scheduler.advanceTimeBy(1_000)
+            scheduler.runCurrent()
+
+            assertFalse(controller.state.value.open)
+            assertFalse("beginCapture" in process.calls)
+        }
+
     /** Cancel the listening loop before runTest drains the scheduler: a waiting step never ends on its own. */
     private fun runWizardTest(block: suspend kotlinx.coroutines.test.TestScope.() -> Unit) =
         runTest(dispatcher) {
@@ -658,17 +752,22 @@ class MappingWizardControllerTest {
     private class FakeProfiles : ProfileRepository {
         @Volatile var saved: UserProfile? = null
 
+        var refuse = false
+
         override fun users(key: MappingKey) = listOfNotNull(saved)
 
         override fun saveUser(
             key: MappingKey,
             profile: UserProfile,
-        ) {
+        ): Boolean {
+            if (refuse) return false
             saved = profile
+            return true
         }
 
-        override fun clearUsers(key: MappingKey) {
+        override fun clearUsers(key: MappingKey): Boolean {
             saved = null
+            return true
         }
 
         override fun remaps(key: MappingKey) = remapsSaved ?: Remaps()
@@ -678,8 +777,9 @@ class MappingWizardControllerTest {
         override fun saveRemaps(
             key: MappingKey,
             remaps: Remaps,
-        ) {
+        ): Boolean {
             remapsSaved = remaps
+            return true
         }
     }
 

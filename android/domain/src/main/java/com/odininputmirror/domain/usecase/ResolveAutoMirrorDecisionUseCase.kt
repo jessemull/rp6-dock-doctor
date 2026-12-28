@@ -1,7 +1,6 @@
 package com.odininputmirror.domain.usecase
 
 import com.odininputmirror.domain.model.ControllerDevice
-import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
@@ -11,8 +10,8 @@ import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.model.selectPlayerOne
 
 class ResolveAutoMirrorDecisionUseCase {
+    /** Null when there is nothing to mirror: no built-in controller, or no pad that plays this dock. */
     operator fun invoke(
-        dockActive: Boolean,
         devices: List<ControllerDevice>,
         settings: MirrorSettings,
         // What was last launched; compared with what the settings now ask for. Its extra pads are
@@ -26,15 +25,8 @@ class ResolveAutoMirrorDecisionUseCase {
         // False when the running daemon is an older build than the one the app now ships (the app
         // was updated under a running mirror). Only meaningful while [mirrorRunning].
         runningBinaryCurrent: Boolean = true,
-    ): AutoMirrorDecision {
-        if (!dockActive) {
-            return AutoMirrorDecision.StopForDock
-        }
-
-        val local =
-            devices.firstOrNull { it.isInternal }
-                ?: return AutoMirrorDecision.WaitingForInternalController
-        val slotsConfigured = ControllerSlots.isConfigured(settings.controllerSlotIds)
+    ): AutoMirrorDecision? {
+        val local = devices.firstOrNull { it.isInternal } ?: return null
         val external =
             devices.selectPlayerOne(
                 local,
@@ -54,19 +46,6 @@ class ResolveAutoMirrorDecisionUseCase {
                     runningBinaryCurrent,
                     appliedGeneration,
                 )
-                    ?: if (
-                        mirrorRunning &&
-                        (slotsConfigured || !settings.manualExternalGuid.isNullOrBlank())
-                    ) {
-                        // The assigned or picked pad is absent, or every connected pad is reserved for
-                        // Controllers 2–4, so whatever the daemon is reading is not Player 1. Waiting with
-                        // it still running would keep mirroring the device the user assigned elsewhere.
-                        // Automatic discovery keeps plain waiting: there the old source vanishing already
-                        // ends the mirror, and a stop here would turn every gap in enumeration into a restart.
-                        AutoMirrorDecision.StopForSourceChange
-                    } else {
-                        AutoMirrorDecision.WaitingForExternalController
-                    }
 
         val assignment =
             SlotAssigner.assign(
@@ -278,24 +257,15 @@ private fun sameExtraIdentity(
 }
 
 sealed class AutoMirrorDecision {
-    object StopForDock : AutoMirrorDecision()
+    data object WaitingForRestartThrottle : AutoMirrorDecision()
 
-    object WaitingForInternalController : AutoMirrorDecision()
-
-    object WaitingForExternalController : AutoMirrorDecision()
-
-    /** A mirror is running, but the manually picked external controller is not present. */
-    object StopForSourceChange : AutoMirrorDecision()
-
-    object WaitingForRestartThrottle : AutoMirrorDecision()
-
-    object Running : AutoMirrorDecision()
+    data object Running : AutoMirrorDecision()
 
     /**
      * The right mirror is running, but with options the user has since changed. Hand it the new
      * config instead of restarting it.
      */
-    object ApplyLiveSettings : AutoMirrorDecision()
+    data object ApplyLiveSettings : AutoMirrorDecision()
 
     data class Start(
         val request: MirrorStartRequest,

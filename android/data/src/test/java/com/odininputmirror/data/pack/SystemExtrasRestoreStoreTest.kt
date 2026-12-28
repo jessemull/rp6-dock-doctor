@@ -367,6 +367,63 @@ class SystemExtrasRestoreStoreTest {
     }
 
     @Test
+    fun aCorruptBaselinesFileLeavesTheRestorePlanAndKeepsACopy() {
+        val plan = File(temp.root, "input_mirror.restore").apply { writeText("the old values\n") }
+        baselineFile.writeText("not json")
+
+        store = SystemExtrasRestoreStore(baselineFile, plan)
+
+        assertEquals("the old values\n", plan.readText())
+        val kept =
+            temp.root
+                .listFiles()
+                .orEmpty()
+                .single { it.name.startsWith("input_mirror.restore.kept-") }
+        assertEquals("the old values\n", kept.readText())
+    }
+
+    @Test
+    fun aRestoreThatCannotBeSavedIsNotReplayedAfterARestart() {
+        val pack = shippedRp6()
+        val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
+        val plan = File(temp.root, "input_mirror.restore")
+        store = SystemExtrasRestoreStore(baselineFile, plan)
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
+        store.captureUndockBaseline(privileged, extra, pack)
+        assertTrue(plan.readText().contains("gamepad_takeover"))
+        // A directory where the temporary file goes makes every later save fail.
+        assertTrue(File(baselineFile.absolutePath + ".tmp").mkdir())
+
+        store.restoreAll(privileged)
+
+        assertFalse(plan.readText().contains("gamepad_takeover"))
+        assertTrue(SystemExtrasRestoreStore(baselineFile).trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun aRestoreThatCouldNotBeSavedIsSavedLater() {
+        val pack = shippedRp6()
+        val props = pack.systemExtras.first { it.id == "gamepad_takeover" }
+        val other = pack.systemExtras.first { it.id != "gamepad_takeover" }
+        shell.props["persist.sys.retroid.gamepad_takeover"] = "0"
+        store.captureUndockBaseline(privileged, props, pack)
+        store.captureUndockBaseline(privileged, other, pack)
+        // Only the first extra goes back, so the file still has something to hold.
+        shell.writesApply = false
+        val blocker = File(baselineFile.absolutePath + ".tmp")
+        assertTrue(blocker.mkdir())
+        store.restoreAll(privileged)
+        val restored = setOf(props.id, other.id) - store.trackedExtraIds()
+        assertTrue(restored.isNotEmpty())
+        assertTrue(store.trackedExtraIds().isNotEmpty())
+
+        assertTrue(blocker.delete())
+        store.retryUnsaved()
+
+        assertEquals(store.trackedExtraIds(), SystemExtrasRestoreStore(baselineFile).trackedExtraIds())
+    }
+
+    @Test
     fun savedBaselinesCarryAVersion() {
         val pack = shippedRp6()
         shell.props["persist.sys.retroid.gamepad_takeover"] = "0"

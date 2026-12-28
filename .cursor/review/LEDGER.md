@@ -91,7 +91,7 @@ For a deleted file, read the base version (`git show <baseSha>:<path>`) and reco
 
 ### `gates[]`
 
-Required gates, in order: `hooks`, `commits`, `build`, `test`, `lint`, `format`, `static-analysis`, `release-build`, `review-scripts`, `pack-schemas`, `native-test`, `fuzz`, `clang-tidy`, `daemon-sync`, `secrets`, `dependencies`, `device`. The commands are in `REQUIRED_GATES` in `scripts/review-lib.js` and are copied into the ledger; replace `<base>` in the `commits` command with the review's base. `native-test`, `fuzz`, `clang-tidy` and `secrets` need Docker (`fuzz` and `clang-tidy` install a package in the image, so they need the network). `pack-schemas` needs Node and the network. `dependencies` needs `gh` and Dependabot alerts enabled on the repository.
+Required gates, in order: `hooks`, `commits`, `build`, `test`, `lint`, `format`, `static-analysis`, `release-build`, `review-scripts`, `pack-schemas`, `native-test`, `fuzz`, `clang-tidy`, `daemon-sync`, `daemon-rebuild`, `secrets`, `dependencies`, `device`. The commands are in `REQUIRED_GATES` in `scripts/review-lib.js` and are copied into the ledger; replace `<base>` in the `commits` command with the review's base. `native-test`, `fuzz`, `clang-tidy` and `secrets` need Docker (`fuzz` and `clang-tidy` install a package in the image, so they need the network). `pack-schemas` needs Node and the network. `daemon-rebuild` needs the NDK `28.2.13676358`. `dependencies` needs `gh` and Dependabot alerts enabled on the repository.
 
 | Field             | Meaning                                                                                  |
 | ----------------- | ---------------------------------------------------------------------------------------- |

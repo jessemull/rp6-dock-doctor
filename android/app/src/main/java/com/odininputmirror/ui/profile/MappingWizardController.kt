@@ -50,6 +50,8 @@ data class WizardUiState(
     val blocker: MappingBlocker? = null,
     /** Set once the profile has been written, so the screen can move on to the test view. */
     val saved: Boolean = false,
+    /** With [saved]: the stored record is from a newer version of the app, so nothing was written. */
+    val saveRefused: Boolean = false,
     /** Navigating instead of mapping: the controller moves around the screen, to pick a step or a control. */
     val paused: Boolean = false,
     /** The control being held, once it has been held long enough to show. */
@@ -61,6 +63,8 @@ data class WizardUiState(
     val loading: Boolean = false,
     /** Asking whether to save what was pressed: nothing is listening, and nothing is written until Save. */
     val confirming: Boolean = false,
+    /** Save was chosen and is being written: it can no longer be discarded or pressed again. */
+    val saving: Boolean = false,
 ) {
     val current: WizardStep? get() = steps.getOrNull(wizard.index)
 
@@ -93,7 +97,6 @@ class MappingWizardController(
     private val settings: MirrorSettingsRepository,
     private val runtime: MirrorRuntimeRepository,
     private val scope: CoroutineScope,
-    /** Called after the profile is written, so whatever displays it can catch up. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
     /** Injectable for virtual-time tests. */
@@ -112,6 +115,12 @@ class MappingWizardController(
     private var asRemaps = false
     private var faceLink = FaceLink.NONE
     private var player = 1
+
+    // Counts resets, so an [open] still reading when mapping was closed does not reopen it.
+    private var opened = 0
+
+    // Off the screen, no capture is opened: the daemon forwards nothing to games while one is.
+    private var shown = true
     private var roleOf: (Int) -> GamepadRole? = { null }
     private var roleOfAxis: (Int, Int) -> GamepadRole? = { _, _ -> null }
     private var roleTargetOf: (Int) -> RoleTarget? = { null }
@@ -154,6 +163,7 @@ class MappingWizardController(
         this.asRemaps = asRemaps
         this.faceLink = faceLink
         this.player = player
+        val asked = opened
         scope.launch {
             val (traits, layout) =
                 withContext(ioDispatcher) {
@@ -166,6 +176,7 @@ class MappingWizardController(
                                 .getOrNull()
                         }
                 }
+            if (asked != opened) return@launch
             if (traits == null || layout == null) {
                 _state.value =
                     WizardUiState(
@@ -191,8 +202,14 @@ class MappingWizardController(
                     "steps=${steps.size} layoutKeys=${layout.keys.size}",
             )
             _state.value =
-                WizardUiState(open = true, controllerName = controllerName, steps = steps, wizard = built.start())
-            listen()
+                WizardUiState(
+                    open = true,
+                    controllerName = controllerName,
+                    steps = steps,
+                    wizard = built.start(),
+                    paused = !shown,
+                )
+            if (shown) listen()
         }
     }
 
@@ -214,6 +231,12 @@ class MappingWizardController(
         _state.update { it.copy(paused = true, held = null, wizard = it.wizard.copy(notice = null)) }
     }
 
+    /** Whether the screen is showing. Leaving it switches to navigating, which closes the capture. */
+    fun setShown(showing: Boolean) {
+        shown = showing
+        if (!showing) pause()
+    }
+
     /** Listen again for the step the wizard is on. */
     fun resume() = move { _state.value.wizard }
 
@@ -226,7 +249,7 @@ class MappingWizardController(
 
     /** Leave the question unanswered: back to mapping, or after the last step, to choosing a control to redo. */
     fun keepGoing() {
-        if (!_state.value.confirming) return
+        if (!_state.value.confirming || _state.value.saving) return
         if (_state.value.wizard.done) {
             _state.update { it.copy(confirming = false, paused = true) }
         } else {
@@ -240,6 +263,8 @@ class MappingWizardController(
         val built = wizard ?: return
         val layout = read ?: return
         val profileKey = key ?: return
+        if (_state.value.saving) return
+        _state.update { it.copy(saving = true) }
         val listener = poller
         stopListening()
         val finished = _state.value.wizard
@@ -252,6 +277,7 @@ class MappingWizardController(
             process.endCapture(capturing)
             // One unit: a cancel between the save and the bump would store a profile the daemon never
             // hears about until something unrelated restarts it.
+            var refused = false
             withContext(NonCancellable) {
                 // Nothing pressed means the pre-fill was only looked at: saving it would freeze a
                 // database profile into a user one that no database update could ever reach again.
@@ -276,17 +302,19 @@ class MappingWizardController(
                             )} " +
                                 "before=${describeRemaps(current)} after=${describeRemaps(saved)}",
                         )
-                        profiles.saveRemaps(profileKey, saved)
+                        refused = !profiles.saveRemaps(profileKey, saved)
                     } else {
                         // A new profile already encodes these presses. Writing the same changes as
                         // remaps too would apply them twice. Existing remaps stay as they are.
-                        profiles.saveUser(profileKey, UserProfile(faceLink.profileMapping(mapping), layout))
+                        refused =
+                            !profiles.saveUser(profileKey, UserProfile(faceLink.profileMapping(mapping), layout))
                     }
                     settings.bumpConfigGeneration()
                 }
             }
             withContext(mainDispatcher) {
-                _state.update { it.copy(saved = true) }
+                // Closed while it was writing: there is no screen left to move on.
+                _state.update { if (it.saving) it.copy(saved = true, saveRefused = refused) else it }
             }
         }
     }
@@ -314,6 +342,7 @@ class MappingWizardController(
     }
 
     private fun reset() {
+        opened++
         roleOf = { null }
         roleOfAxis = { _, _ -> null }
         roleTargetOf = { null }

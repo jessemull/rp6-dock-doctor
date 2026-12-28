@@ -83,8 +83,7 @@ internal class MirrorStartGate(
     }
 
     /**
-     * The user deliberately stopped the mirror or picked another pad: the next start is a fresh one,
-     * not a retry. The delivery backoff and the circuit breaker both stay.
+     * The user deliberately stopped the mirror: the next start is a fresh one, not a retry. The delivery backoff and the circuit breaker both stay.
      */
     fun reset() {
         quickRetriesUsed = 0

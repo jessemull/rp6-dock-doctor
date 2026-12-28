@@ -120,7 +120,7 @@ internal class PServerShell(
                     ?.forEach { leftover -> leftover.delete() }
                 null
             }
-        }
+        }.onFailure { AppLog.w(TAG, "Could not sweep leftover command scripts", it) }
     }
 
     override fun launchDaemon(

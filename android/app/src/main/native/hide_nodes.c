@@ -184,11 +184,46 @@ static int read_event_identity(const char *event_dir, char *name, size_t name_si
     return 0;
 }
 
+// The N of the input device (inputN) behind an event directory, or -1. The kernel numbers devices in
+// the order they are created.
+static long input_number(const char *event_dir) {
+    char path[512];
+    char target[512];
+    snprintf(path, sizeof(path), "%s/device", event_dir);
+    ssize_t length = readlink(path, target, sizeof(target) - 1);
+    if (length <= 0) {
+        return -1;
+    }
+    target[length] = '\0';
+    const char *base = strrchr(target, '/');
+    base = base != NULL ? base + 1 : target;
+    if (strncmp(base, "input", 5) != 0 || base[5] < '0' || base[5] > '9') {
+        return -1;
+    }
+    return strtol(base + 5, NULL, 10);
+}
+
+#define MAX_SAME_NAME_PADS 64
+
+struct same_name_pad {
+    long number;
+    int is_twin;
+    int has_node;
+};
+
+static int by_input_number(const void *a, const void *b) {
+    long left = ((const struct same_name_pad *)a)->number;
+    long right = ((const struct same_name_pad *)b)->number;
+    return (left > right) - (left < right);
+}
+
 // Whether the node for `rdev` is a REAL pad the firmware has since republished. The daemon may hide
 // a pad's real node when the firmware left it untwinned; if the firmware twinned it in the meantime
 // it deletes the real node itself, and recreating it would list the pad twice. A twin is a device
-// with the same name, the handheld's twin vendor, and its own node present in /dev/input. Without a
-// recorded twin vendor there is nothing to compare against, and the node is simply restored.
+// with the handheld's twin vendor and the pad's name, published after it. Pads of one model share a
+// name, so each twin is paired with the latest unpaired pad created before it, as the app pairs
+// them: another pad's twin must not keep this one hidden. Without a recorded twin vendor there is
+// nothing to compare against, and the node is simply restored.
 static int superseded_by_twin(dev_t rdev, unsigned int twin_vendor) {
     if (twin_vendor == 0) {
         return 0;
@@ -201,13 +236,18 @@ static int superseded_by_twin(dev_t rdev, unsigned int twin_vendor) {
         own_vendor == twin_vendor) {
         return 0;
     }
+    long own_number = input_number(own_dir);
     DIR *dir = opendir("/sys/class/input");
-    if (dir == NULL) {
+    if (own_number < 0 || dir == NULL) {
+        if (dir != NULL) {
+            closedir(dir);
+        }
         return 0;
     }
-    int found = 0;
+    struct same_name_pad pads[MAX_SAME_NAME_PADS];
+    int count = 0;
     struct dirent *entry;
-    while (!found && (entry = readdir(dir)) != NULL) {
+    while (count < MAX_SAME_NAME_PADS && (entry = readdir(dir)) != NULL) {
         if (strncmp(entry->d_name, "event", 5) != 0) {
             continue;
         }
@@ -215,16 +255,35 @@ static int superseded_by_twin(dev_t rdev, unsigned int twin_vendor) {
         snprintf(event_dir, sizeof(event_dir), "/sys/class/input/%s", entry->d_name);
         char name[256];
         unsigned int vendor = 0;
-        if (read_event_identity(event_dir, name, sizeof(name), &vendor) != 0 ||
-            vendor != twin_vendor || strcmp(name, own_name) != 0) {
+        if (read_event_identity(event_dir, name, sizeof(name), &vendor) != 0 || vendor == 0 ||
+            strcmp(name, own_name) != 0) {
+            continue;
+        }
+        long number = input_number(event_dir);
+        if (number < 0) {
             continue;
         }
         char node[300];
         snprintf(node, sizeof(node), "/dev/input/%s", entry->d_name);
-        found = access(node, F_OK) == 0;
+        pads[count].number = number;
+        pads[count].is_twin = vendor == twin_vendor;
+        pads[count].has_node = access(node, F_OK) == 0;
+        count++;
     }
     closedir(dir);
-    return found;
+    qsort(pads, (size_t)count, sizeof(pads[0]), by_input_number);
+
+    // In creation order, the pads still waiting for a twin form a stack: each twin takes the newest.
+    long waiting[MAX_SAME_NAME_PADS];
+    int depth = 0;
+    for (int i = 0; i < count; i++) {
+        if (!pads[i].is_twin) {
+            waiting[depth++] = pads[i].number;
+        } else if (depth > 0 && waiting[--depth] == own_number) {
+            return pads[i].has_node;
+        }
+    }
+    return 0;
 }
 
 // Apply the recorded owner, mode and SELinux label to a node. 1 when all three took.
@@ -523,7 +582,8 @@ static int keep_unhealed(const char *path, const char *suffix, const char *why) 
 //
 // A file with a line that cannot be read back, or more lines than fit, is renamed to
 // `<path>.corrupt-<time>` rather than rewritten or removed: the lines this heal could not act on may
-// be the only record of a hidden node, and the app shows the kept copy in diagnostics.
+// be the only record of a hidden node. The kept copy stays beside the state file for a person to read;
+// the diagnostics report does not include it.
 // A file whose header names another version is kept the same way, as `<path>.future-<time>`, and not
 // acted on at all.
 int restore_from_state_file(const char *path, struct hidden_node *left, int max) {
@@ -539,6 +599,9 @@ int restore_from_state_file_in(const char *path, const char *staging_dir, struct
     sweep_state_temp_files(path);
     FILE *f = fopen(path, "r");
     if (f == NULL) {
+        if (errno != ENOENT) {
+            fprintf(stderr, "heal: cannot open %s: %s\n", path, strerror(errno));
+        }
         return 0;
     }
     struct hidden_node nodes[MAX_HIDDEN_STATE_NODES];
@@ -598,8 +661,8 @@ int restore_from_state_file_in(const char *path, const char *staging_dir, struct
     // everything (or found the devices gone) has nothing left to record.
     if (count_active_hidden(nodes, count) > 0) {
         write_hidden_state(path, nodes, count);
-    } else if (unread == 0) {
-        unlink(path);
+    } else if (unread == 0 && unlink(path) != 0) {
+        fprintf(stderr, "heal: cannot remove %s: %s\n", path, strerror(errno));
     }
     return kept;
 }

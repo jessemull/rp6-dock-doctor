@@ -8,6 +8,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.delay
 
 /**
@@ -58,3 +59,18 @@ internal fun Modifier.anchoredBy(anchor: FocusAnchor): Modifier =
         anchor.observed =
             it.isFocused
     }
+
+/** Ends a test that [lost] its controller, and reports when the screen leaves or returns. */
+@Composable
+internal fun SessionEffects(
+    lost: Boolean,
+    endTest: () -> Unit,
+    onShown: (Boolean) -> Unit,
+) {
+    // Nothing lights any more, and the hold that ends testing can no longer be seen.
+    LaunchedEffect(lost) { if (lost) endTest() }
+    LifecycleStartEffect(Unit) {
+        onShown(true)
+        onStopOrDispose { onShown(false) }
+    }
+}

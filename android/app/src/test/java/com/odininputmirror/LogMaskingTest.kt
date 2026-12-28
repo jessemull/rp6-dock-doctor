@@ -20,4 +20,16 @@ class LogMaskingTest {
         assertEquals("source uniq/#ba7816bf, target uniq/#ba7816bf)", masked)
         assertEquals(masked, maskUniqIds(masked))
     }
+
+    @Test
+    fun aSerialWithSpacesIsMaskedWhole() {
+        val token = maskUniqIds("uniq/ab 12345")
+        assertFalse(token.contains("12345"))
+        assertEquals(
+            "key=$token id=$token hide=/dev/input/event9",
+            maskUniqIds("key=uniq/AB 12345 id=uniq/ab 12345 hide=/dev/input/event9"),
+        )
+        assertEquals("[$token, $token]\nnext", maskUniqIds("[uniq/ab 12345, uniq/ab 12345]\nnext"))
+        assertEquals("$token -> x", maskUniqIds("uniq/ab 12345 -> x"))
+    }
 }

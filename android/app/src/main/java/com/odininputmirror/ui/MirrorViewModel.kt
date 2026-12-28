@@ -36,6 +36,7 @@ import com.odininputmirror.ui.profile.UndockedSetup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,6 +88,8 @@ data class MirrorUiState(
     val settingsTooNew: Boolean = false,
     // The running daemon does not speak this build's protocol, and a relaunch did not fix it.
     val daemonIncompatible: Boolean = false,
+    // Forwarding was asked to start and could not; the supervisor keeps retrying.
+    val startFailed: Boolean = false,
     // The daemon runs Players 2–4 only, because Controller 1 is not connected.
     val playersTwoToFourOnly: Boolean = false,
     // Null until read: the first-run wizard opens only once this says setup never finished.
@@ -100,11 +103,38 @@ data class SetupPadChoice(
     val name: String,
 )
 
+/** The graph calls of [MirrorViewModel] that a test has to control or fail. */
+class MirrorDependencies(
+    val privilegedStatus: () -> PrivilegedServiceStatus,
+    val setHomeAsBack: (Boolean) -> Unit,
+    val setComboHoldKillApp: (Boolean) -> Unit,
+    val setVirtualMouse: (Boolean) -> Unit,
+    val setDockController: (DockController) -> Unit,
+    val setManualInternalController: (String?, String?) -> Unit,
+    val setSetupCompleted: (Boolean) -> Unit,
+    val resetProduct: () -> PrivilegedResult<Unit>,
+) {
+    companion object {
+        fun from(graph: InputMirrorGraph) =
+            MirrorDependencies(
+                privilegedStatus = { graph.privilegedStatus },
+                setHomeAsBack = { graph.setHomeAsBackEnabled(it) },
+                setComboHoldKillApp = { graph.setComboHoldKillAppEnabled(it) },
+                setVirtualMouse = { graph.setVirtualMouseEnabled(it) },
+                setDockController = { graph.setDockController(it) },
+                setManualInternalController = { guid, id -> graph.setManualInternalController(guid, id) },
+                setSetupCompleted = { graph.settingsRepository.setSetupCompleted(it) },
+                resetProduct = { graph.resetProduct() },
+            )
+    }
+}
+
 // [graph] is the same one the supervisor uses: they have to agree about whether a dock is present.
 class MirrorViewModel(
     private val appContext: Context,
     private val graph: InputMirrorGraph,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val deps: MirrorDependencies = MirrorDependencies.from(graph),
 ) : ViewModel() {
     private val placeholders =
         ControllerPlaceholders(
@@ -139,9 +169,10 @@ class MirrorViewModel(
             devices = graph.inputDeviceRepository,
             settings = graph.settingsRepository,
             scope = viewModelScope,
+            onSaveRefused = { controllerTest.say(appContext.getString(R.string.mirror_not_saved_newer_version)) },
         )
 
-    val controllerTest =
+    val controllerTest: ControllerTestController =
         ControllerTestController(
             devices = graph.inputDeviceRepository,
             process = presses,
@@ -203,6 +234,8 @@ class MirrorViewModel(
     fun resetToDefault() = controllerSetup.resetToDefault()
 
     init {
+        // Process-wide, so a session an earlier activity left open would keep swallowing that pad.
+        undocked.close()
         viewModelScope.launch {
             val completed =
                 withContext(io) { runCatching { graph.settingsRepository.getSettings().setupCompleted } }
@@ -213,12 +246,20 @@ class MirrorViewModel(
             // Off the main thread: establishing this costs a binder transact the first time, and on
             // a device that publishes PServerBinder without answering it that transact hangs until it
             // fails.
-            val service = withContext(io) { graph.privilegedStatus }
-            if (service != PrivilegedServiceStatus.Available) {
+            var service = withContext(io) { deps.privilegedStatus() }
+            // A service that is restarting answers later, so the dialog is not the last word.
+            while (service != PrivilegedServiceStatus.Available) {
                 _state.update { it.copy(loading = false, unsupported = true, serviceStatus = service) }
-                return@launch
+                delay(SERVICE_RECHECK_MS)
+                service = withContext(io) { deps.privilegedStatus() }
             }
-            _state.update { it.copy(serviceStatus = service) }
+            _state.update {
+                it.copy(
+                    serviceStatus = service,
+                    unsupported = false,
+                    loading = MirrorStateStore.snapshot.value == null,
+                )
+            }
 
             withContext(io) { appContext.startSupervisor(TAG) }
             // Cold start: the supervisor may not have published a snapshot yet, so read once
@@ -236,6 +277,10 @@ class MirrorViewModel(
                 }
             }
         }
+    }
+
+    override fun onCleared() {
+        undocked.close()
     }
 
     // Pull a fresh reading immediately on resume so opening the app doesn't wait for the next
@@ -304,7 +349,7 @@ class MirrorViewModel(
     /** The setup wizard was skipped; [onSaved] runs once that is stored. */
     fun markSetupDone(onSaved: () -> Unit) {
         viewModelScope.launch {
-            val saved = withContext(io) { runCatching { graph.settingsRepository.setSetupCompleted(true) } }
+            val saved = withContext(io) { runCatching { deps.setSetupCompleted(true) } }
             saved.onFailure { AppLog.w(TAG, "Could not save setup completion", it) }
             if (saved.isSuccess) {
                 _state.update { it.copy(setupCompleted = true, setupSaveError = null) }
@@ -312,14 +357,14 @@ class MirrorViewModel(
             } else {
                 _state.update {
                     it.copy(
-                        setupSaveError = appContext.getString(R.string.mirror_could_not_save_setup_try),
+                        setupSaveError = appContext.getString(R.string.setup_wizard_could_not_save_try_again),
                     )
                 }
             }
         }
     }
 
-    private fun applyStatus(
+    internal fun applyStatus(
         status: MirrorStatus,
         available: List<ControllerDevice>,
     ) {
@@ -343,15 +388,18 @@ class MirrorViewModel(
                 manualInternalGuid = status.manualInternalGuid,
                 manualInternalId = status.manualInternalId,
                 daemonIncompatible = status.supervisor?.daemonIncompatible == true,
+                startFailed = status.supervisor?.startFailed == true,
                 playersTwoToFourOnly = status.running && status.source.isNullOrEmpty(),
                 // Before the supervisor's first publish there is no pad mode; keep the last one.
                 padMode = status.supervisor?.padMode ?: it.padMode,
                 inDockSession = status.supervisor?.inDockSession ?: it.inDockSession,
-                sessionChoice = status.supervisor?.sessionChoice ?: it.sessionChoice,
+                // Null is a real answer: the switch was undone or the dock session ended.
+                sessionChoice = if (status.supervisor != null) status.supervisor?.sessionChoice else it.sessionChoice,
                 masterEnabled = status.masterEnabled,
                 settingsTooNew = status.settingsTooNew,
             )
         }
+        controllerSetup.onDockStatus(status.docked, status.running)
     }
 
     /**
@@ -363,7 +411,7 @@ class MirrorViewModel(
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
-                when (val result = withContext(io) { graph.resetProduct() }) {
+                when (val result = withContext(io) { deps.resetProduct() }) {
                     is PrivilegedResult.Ok -> {
                         _state.update {
                             it.copy(
@@ -398,7 +446,7 @@ class MirrorViewModel(
     // echo that generation; it restarts the daemon only if the echo never comes (LiveSettingsWatch).
     fun toggleHomeAsBack(nextValue: Boolean) =
         toggle("Home as Back $nextValue", { copy(homeAsBack = nextValue) }, { copy(homeAsBack = !nextValue) }) {
-            graph.setHomeAsBackEnabled(nextValue)
+            deps.setHomeAsBack(nextValue)
         }
 
     fun toggleComboHoldKillApp(nextValue: Boolean) =
@@ -406,7 +454,7 @@ class MirrorViewModel(
             "Select+Start closes app $nextValue",
             { copy(comboHoldKillApp = nextValue) },
             { copy(comboHoldKillApp = !nextValue) },
-        ) { graph.setComboHoldKillAppEnabled(nextValue) }
+        ) { deps.setComboHoldKillApp(nextValue) }
 
     // Show the switch at once, then store it. Writes queue, so the last tap is the one stored.
     private fun toggle(
@@ -450,7 +498,7 @@ class MirrorViewModel(
             try {
                 withContext(io) {
                     AppLog.i(TAG, "User: when docked, play with $choice")
-                    graph.setDockController(choice)
+                    deps.setDockController(choice)
                 }
                 MirrorStateStore.wake()
                 appContext.startSupervisor(TAG)
@@ -481,7 +529,7 @@ class MirrorViewModel(
             try {
                 withContext(io) {
                     AppLog.i(TAG, "User: internal controller ${guid ?: "automatic"}")
-                    graph.setManualInternalController(guid, id)
+                    deps.setManualInternalController(guid, id)
                 }
                 MirrorStateStore.wake()
                 _state.update { it.copy(manualInternalGuid = guid, manualInternalId = id) }
@@ -505,7 +553,7 @@ class MirrorViewModel(
 
     fun toggleVirtualMouse(nextValue: Boolean) =
         toggle("virtual mouse $nextValue", { copy(virtualMouse = nextValue) }, { copy(virtualMouse = !nextValue) }) {
-            graph.setVirtualMouseEnabled(nextValue)
+            deps.setVirtualMouse(nextValue)
         }
 
     // The user sees [message]; the exception goes to the log only.
@@ -519,6 +567,7 @@ class MirrorViewModel(
 
     companion object {
         private const val TAG = "MirrorUi"
+        private const val SERVICE_RECHECK_MS = 5_000L
 
         val factory: ViewModelProvider.Factory =
             viewModelFactory {

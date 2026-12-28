@@ -139,10 +139,14 @@ jobs:
           fi
 
       - name: Configure AWS credentials (OIDC)
+        id: aws
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: us-west-2
+          # Outputs only, so the session reaches the signing step and no other.
+          output-env-credentials: false
+          output-credentials: true
 
       # The keystore is loaded, used and removed in one step, so no password becomes a step output
       # or reaches a later step's environment.
@@ -150,6 +154,10 @@ jobs:
         id: signing
         env:
           KEYSTORE_SECRET_ID: ${{ vars.AWS_KEYSTORE_SECRET_ID || 'rp6-dock-pad-swap-release-keystore' }}
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+          AWS_REGION: us-west-2
         run: |
           set -euo pipefail
           json="$(aws secretsmanager get-secret-value --secret-id "$KEYSTORE_SECRET_ID" --query SecretString --output text)"
@@ -263,4 +271,4 @@ jobs:
           } > "${RUNNER_TEMP}/notes.md"
           prerelease=()
           case "$tag" in *-rc*) prerelease=(--prerelease) ;; esac
-          gh release create "$tag" dist/* --title "$tag" --notes-file "${RUNNER_TEMP}/notes.md" "${prerelease[@]}"
+          gh release create "$tag" dist/* --verify-tag --title "$tag" --notes-file "${RUNNER_TEMP}/notes.md" "${prerelease[@]}"

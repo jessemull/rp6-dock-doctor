@@ -144,8 +144,8 @@ void query_axis_ranges(int fd, struct axis_range *out) {
             out[code].maximum = info.maximum;
             // Where the axis sits untouched, asked for rather than assumed: a stick rests mid-travel
             // and a trigger at its minimum, and a binding that pushes an axis one way has to know
-            // which end it is pushing from. Clamped because a stick held at this instant would
-            // otherwise be recorded as its own resting place.
+            // which end it is pushing from. The clamp only keeps it within the declared travel: a
+            // stick or trigger partly held at this instant is still recorded as its rest.
             int resting = info.value;
             if (resting < info.minimum) resting = info.minimum;
             if (resting > info.maximum) resting = info.maximum;
@@ -154,6 +154,13 @@ void query_axis_ranges(int fd, struct axis_range *out) {
     }
     settle_stick_rests(out);
 }
+
+static int ioctl_uniq(int fd, char *buf, size_t size) {
+    return ioctl(fd, EVIOCGUNIQ(size), buf);
+}
+
+// A pointer only so the host tests can report a unique string, which uinput cannot set.
+static int (*read_uniq)(int fd, char *buf, size_t size) = ioctl_uniq;
 
 int confirm_source_identity(int fd, unsigned short expected_vendor, unsigned short expected_product,
                             const char *expected_uniq) {
@@ -171,11 +178,13 @@ int confirm_source_identity(int fd, unsigned short expected_vendor, unsigned sho
     if (expected_uniq != NULL && expected_uniq[0] != '\0') {
         char uniq[128];
         memset(uniq, 0, sizeof(uniq));
-        if (ioctl(fd, EVIOCGUNIQ(sizeof(uniq) - 1), uniq) != 0) {
+        // Success is the number of bytes copied; ENOENT means the node has no unique string at all,
+        // as the firmware's copy of a pad does not, and leaves the ids above as its identity.
+        if (read_uniq(fd, uniq, sizeof(uniq) - 1) < 0 && errno != ENOENT) {
             fprintf(stderr, "identity: EVIOCGUNIQ failed: %s\n", strerror(errno));
             return -1;
         }
-        if (strcasecmp(uniq, expected_uniq) != 0) {
+        if (uniq[0] != '\0' && strcasecmp(uniq, expected_uniq) != 0) {
             fprintf(stderr, "identity: uniq does not match the expected pad\n");
             return -1;
         }

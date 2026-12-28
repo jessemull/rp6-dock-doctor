@@ -19,9 +19,12 @@ New trust boundaries (network access, a new exported component, a new root capab
 
 ## Root and PServer
 
+The first search lists the root call sites. The second lists interpolations in every file that has a
+call site or builds a command string for one; add any new builder to it.
+
 ```bash
-rg -n "\.exec\(|runAsRoot|PrivilegedHookShell|PServer" android --glob '!**/test/**'
-rg -n "\"\\$|\\$\{" android/data/src/main/java --glob '*Shell*.kt'
+rg -n "\.exec\(|\.read\(|\.readFirstLine\(|launchDaemon\(|executeAsRoot\(|transact\(|PrivilegedHookShell|PServer" android --glob '!**/test/**'
+rg -n '\$' android/data/src/main/java --glob '*Shell*.kt' --glob 'RootMirrorProcessRepository.kt' --glob 'InputMirrorConstants.kt' --glob 'ExtrasKeeper.kt' --glob 'BondedGamepadReconnecter.kt' --glob 'AndroidInputDeviceRepository.kt' --glob 'DiagnosticsReport.kt'
 rg -n "chmod|chown|mknod|setxattr|setprop|settings put|pm |am " android scripts --glob '!**/test/**'
 ```
 

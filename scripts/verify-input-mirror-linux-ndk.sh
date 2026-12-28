@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Build input_mirror with the Linux NDK and compare to the committed binary after
-# stripping the ELF .comment section (the only known macOS vs Linux difference).
+# Build input_mirror with the NDK and compare to the committed binary after stripping the ELF
+# .comment section (the only known macOS vs Linux difference). CI runs it on Linux; the review's
+# daemon-rebuild gate also runs it on macOS.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,10 +15,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ "$(uname -s)" != Linux ]]; then
-  echo "This verifier expects a Linux NDK host (CI); got $(uname -s)." >&2
-  exit 2
-fi
+case "$(uname -s)" in
+  Linux) NDK_HOST=linux-x86_64 ;;
+  # The NDK ships one macOS toolchain, under this name on both Apple silicon and Intel.
+  Darwin) NDK_HOST=darwin-x86_64 ;;
+  *)
+    echo "This verifier needs a Linux or macOS NDK host; got $(uname -s)." >&2
+    exit 2
+    ;;
+esac
 
 if [[ ! -f "$COMMITTED" ]]; then
   echo "Committed binary missing: $COMMITTED" >&2
@@ -29,15 +35,8 @@ if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
   exit 1
 fi
 
-OBJCOPY=""
-for host in linux-x86_64; do
-  candidate="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host/bin/llvm-objcopy"
-  if [[ -x "$candidate" ]]; then
-    OBJCOPY="$candidate"
-    break
-  fi
-done
-if [[ -z "$OBJCOPY" ]]; then
+OBJCOPY="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$NDK_HOST/bin/llvm-objcopy"
+if [[ ! -x "$OBJCOPY" ]]; then
   echo "llvm-objcopy not found under $ANDROID_NDK_HOME" >&2
   exit 1
 fi
@@ -48,9 +47,9 @@ OUTPUT_PATH="$BUILT" "$ROOT/scripts/build-input-mirror.sh" >/dev/null
 "$OBJCOPY" --remove-section=.comment "$BUILT" "$STRIP_BUILT"
 
 if cmp -s "$STRIP_COMMITTED" "$STRIP_BUILT"; then
-  echo "Linux NDK build matches committed input_mirror (after stripping .comment)."
+  echo "NDK build matches committed input_mirror (after stripping .comment)."
 else
-  echo "Linux NDK build differs from committed input_mirror (after stripping .comment)." >&2
+  echo "NDK build differs from committed input_mirror (after stripping .comment)." >&2
   cmp -l "$STRIP_COMMITTED" "$STRIP_BUILT" | head -20 >&2 || true
   exit 1
 fi

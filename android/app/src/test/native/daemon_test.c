@@ -110,7 +110,7 @@ static void kill_combo_fires_once_held_long_enough(void) {
     CHECK(commands_run == 0);  // just pressed
 
     // Held past the threshold. The main loop checks this on every pass, events or not.
-    s.combo_pressed_at_ms -= COMBO_HOLD_KILL_APP_MS + 1;
+    s.combo_pressed_at_ms -= combo_hold_kill_app_ms + 1;
     maybe_fire_kill_combo(&s);
     CHECK(commands_run == 1);
     CHECK(strstr(last_command, "am force-stop") != NULL);
@@ -143,7 +143,7 @@ static void a_capture_does_not_leave_combo_keys_held(void) {
     reset_combos(&s);
     // Later, Start alone, held well past the threshold.
     key(&s, BTN_START, 1);
-    s.combo_pressed_at_ms = now_ms() - COMBO_HOLD_KILL_APP_MS - 1;
+    s.combo_pressed_at_ms = now_ms() - combo_hold_kill_app_ms - 1;
     maybe_fire_kill_combo(&s);
     CHECK(commands_run == 0);
 }
@@ -215,6 +215,7 @@ static void the_pointer_tracks_sticks_while_it_is_down(void) {
 
     struct input_event ev = {.type = EV_ABS, .code = ABS_RY, .value = 30000};
     mouse_observe(&m, &ev);  // deflected while mouse mode is off
+    CHECK(m.right_y.raw == 30000);
     ev.value = 0;
     mouse_observe(&m, &ev);  // and back to centre, still off
 
@@ -252,6 +253,8 @@ static void the_pointer_tracks_sticks_while_it_is_down(void) {
     close(fds[0]);
     close(fds[1]);
 }
+
+static void write_file_text(const char *path, const char *text);
 
 static void exit_removes_only_its_own_files(void) {
     char dir[] = "/tmp/daemon_test.XXXXXX";
@@ -298,6 +301,19 @@ static void exit_removes_only_its_own_files(void) {
     CHECK(access(pid_path, F_OK) != 0);
     CHECK(access(beat_path, F_OK) != 0);
     close(beat);
+
+    // A replacement daemon owns both paths by now: neither is this one's to remove.
+    write_file_text(pid_path, "1\n");
+    beat = open(beat_path, O_WRONLY | O_CREAT, 0644);
+    CHECK(unlink(beat_path) == 0);
+    write_file_text(beat_path, "replacement");
+    s.heartbeat_fd = beat;
+    remove_own_files(&s, pid_path);
+    CHECK(access(pid_path, F_OK) == 0);
+    CHECK(access(beat_path, F_OK) == 0);
+    close(beat);
+    unlink(pid_path);
+    unlink(beat_path);
     rmdir(again);
 }
 
@@ -324,6 +340,33 @@ static void heal_restores_only_evdev_nodes(void) {
     restore_hidden_nodes(&node, 1);
     restore_test_assume_device_present = 0;
     CHECK(access(path, F_OK) == 0);
+    struct stat st;
+    CHECK(stat(path, &st) == 0);
+    CHECK(S_ISCHR(st.st_mode) && st.st_rdev == makedev(13, 198));
+    CHECK((st.st_mode & 0777) == 0660 && st.st_uid == 0 && st.st_gid == 0);
+
+    // The recorded owner and mode, not a default.
+    node.mode = 0640;
+    node.uid = 1000;
+    node.gid = 1005;
+    node.active = 1;
+    CHECK(unlink(path) == 0);
+    restore_test_assume_device_present = 1;
+    restore_hidden_nodes(&node, 1);
+    CHECK(stat(path, &st) == 0);
+    CHECK((st.st_mode & 0777) == 0640 && st.st_uid == 1000 && st.st_gid == 1005);
+    CHECK(node.active == 0);
+
+    // A record from before they were written: root:input 0660, never world-writable.
+    node.mode = 0;
+    node.uid = 0;
+    node.gid = 0;
+    node.active = 1;
+    CHECK(unlink(path) == 0);
+    restore_hidden_nodes(&node, 1);
+    restore_test_assume_device_present = 0;
+    CHECK(stat(path, &st) == 0);
+    CHECK((st.st_mode & 0777) == 0660 && st.st_uid == 0 && st.st_gid == 1004);
     unlink(path);
 }
 
@@ -657,8 +700,11 @@ static void config_refuses_an_oversized_file(void) {
     char path[] = "/tmp/daemon_cfg_XXXXXX";
     int fd = mkstemp(path);
     CHECK(fd >= 0);
+    // A valid document up front, so only the size check can refuse it.
+    const char *head = "{\"generation\":5}";
+    CHECK(write(fd, head, strlen(head)) == (ssize_t)strlen(head));
     char chunk[1024];
-    memset(chunk, 'x', sizeof(chunk));
+    memset(chunk, ' ', sizeof(chunk));
     for (int i = 0; i < CONFIG_MAX_BYTES / (int)sizeof(chunk); i++) {
         CHECK(write(fd, chunk, sizeof(chunk)) == (ssize_t)sizeof(chunk));
     }
@@ -705,6 +751,25 @@ static void config_drops_a_bad_binding_and_keeps_the_rest(void) {
     CHECK(out.binding_count == 1);
     CHECK(out.bindings[0].source_code == 304);
     CHECK(out.bindings[0].target_code == 305);
+    unlink(path);
+}
+
+static void config_drops_bindings_with_out_of_range_codes(void) {
+    char path[] = "/tmp/daemon_cfg_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    char json[512];
+    snprintf(json, sizeof(json),
+             "{\"generation\":3,\"bindings\":[[0,%d,0,0,305,0],[0,304,0,0,%d,0],[1,%d,1,1,0,1],"
+             "[1,0,1,2,%d,1],[0,-1,0,0,305,0],[0,304,0,1,-1,1],[0,%d,0,0,%d,0]]}",
+             KEY_CNT, KEY_CNT, ABS_CNT, ABS_CNT, KEY_CNT - 1, KEY_CNT - 1);
+    CHECK(write(fd, json, strlen(json)) == (ssize_t)strlen(json));
+    close(fd);
+    struct config current = {0};
+    struct config out = {0};
+    CHECK(parse_config(path, &current, &out) == 0);
+    CHECK(out.binding_count == 1);
+    CHECK(out.bindings[0].source_code == KEY_CNT - 1 && out.bindings[0].target_code == KEY_CNT - 1);
     unlink(path);
 }
 
@@ -884,14 +949,19 @@ static int find_uinput_event(const char *sysname, char *path, size_t path_size) 
     return -1;
 }
 
-static int create_test_uinput(struct test_uinput *dev, unsigned short vendor) {
+static int create_named_test_uinput(struct test_uinput *dev, unsigned short vendor, const char *name) {
     dev->fd = -1;
     dev->path[0] = '\0';
     dev->fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
     if (dev->fd < 0) {
         return -1;
     }
-    if (ioctl(dev->fd, UI_SET_EVBIT, EV_KEY) != 0 || ioctl(dev->fd, UI_SET_KEYBIT, BTN_SOUTH) != 0) {
+    static const int keys[] = {BTN_SOUTH, BTN_TR, BTN_SELECT, BTN_START, BTN_THUMBR};
+    int ok = ioctl(dev->fd, UI_SET_EVBIT, EV_KEY) == 0;
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+        ok = ok && ioctl(dev->fd, UI_SET_KEYBIT, keys[i]) == 0;
+    }
+    if (!ok) {
         destroy_test_uinput(dev);
         return -1;
     }
@@ -901,7 +971,7 @@ static int create_test_uinput(struct test_uinput *dev, unsigned short vendor) {
     setup.id.vendor = vendor;
     setup.id.product = 0x3001;
     setup.id.version = 1;
-    snprintf(setup.name, sizeof(setup.name), "rp6-host-test-pad");
+    snprintf(setup.name, sizeof(setup.name), "%s", name);
     if (ioctl(dev->fd, UI_DEV_SETUP, &setup) != 0 || ioctl(dev->fd, UI_DEV_CREATE) != 0) {
         destroy_test_uinput(dev);
         return -1;
@@ -915,6 +985,10 @@ static int create_test_uinput(struct test_uinput *dev, unsigned short vendor) {
         return -1;
     }
     return 0;
+}
+
+static int create_test_uinput(struct test_uinput *dev, unsigned short vendor) {
+    return create_named_test_uinput(dev, vendor, "rp6-host-test-pad");
 }
 
 static void write_hidden_state_reports_failure(void) {
@@ -1099,7 +1173,8 @@ static void heal_keeps_a_file_it_could_not_read(void) {
     fputs("# input_mirror hidden-state 1\n", f);
     fclose(f);
     CHECK(chmod(path, 0) == 0);
-    CHECK(chmod(dir, 0755) == 0);
+    // The child could delete or rename it: only the daemon's own logic keeps it.
+    CHECK(chmod(dir, 0777) == 0);
 
     pid_t child = fork();
     CHECK(child >= 0);
@@ -1509,9 +1584,18 @@ static void heartbeat_self_exit_after_missing_beats(void) {
     write_heartbeat(&s);
     CHECK(s.heartbeat_created == 1);
     unlink(path);
-    for (int i = 0; i < HEARTBEAT_MISSING_LIMIT; i++) {
+    for (int i = 0; i < HEARTBEAT_MISSING_LIMIT - 1; i++) {
         write_heartbeat(&s);
     }
+    CHECK(keep_running == 1);
+    // A failed write drops the fd; reopening must not bring the deleted file back either.
+    if (s.heartbeat_fd >= 0) {
+        close(s.heartbeat_fd);
+        s.heartbeat_fd = -1;
+    }
+    CHECK(access(path, F_OK) != 0);
+    write_heartbeat(&s);
+    CHECK(access(path, F_OK) != 0);
     CHECK(keep_running == 0);
     CHECK(owner_gone == 1);
     if (s.heartbeat_fd >= 0) {
@@ -1940,9 +2024,13 @@ static void a_dock_pad_capture_swallows_and_records_the_press(void) {
     struct dock_pad_rig rig;
     dock_pad_rig_open(&rig, log_path);
 
-    multi_pad_capture(&rig.state, 2, CAPTURE_BUTTON, now_ms());
-    dock_pad_feed(&rig, EV_KEY, BTN_WEST, 1);
     struct input_event out[8];
+    dock_pad_feed(&rig, EV_KEY, BTN_SOUTH, 1);
+    CHECK(dock_pad_drain(&rig, out, 8) == 1);
+    multi_pad_capture(&rig.state, 2, CAPTURE_BUTTON, now_ms());
+    CHECK(dock_pad_drain(&rig, out, 8) == 2 && out[0].code == BTN_SOUTH && out[0].value == 0 &&
+          out[1].type == EV_SYN);
+    dock_pad_feed(&rig, EV_KEY, BTN_WEST, 1);
     CHECK(dock_pad_drain(&rig, out, 8) == 0);
     char text[128] = {0};
     FILE *log = fopen(log_path, "r");
@@ -2419,6 +2507,505 @@ static void golden_source_identity_parses(void) {
     CHECK(request.hide_count == 1 && strcmp(request.hide_paths[0], "/dev/input/event15") == 0);
 }
 
+// What the kernel does for EVIOCGUNIQ: the bytes copied on success, -1 and errno otherwise.
+static const char *fake_uniq = NULL;
+static int fake_uniq_errno = 0;
+static int report_fake_uniq(int fd, char *buf, size_t size) {
+    (void)fd;
+    if (fake_uniq == NULL) {
+        errno = fake_uniq_errno;
+        return -1;
+    }
+    snprintf(buf, size, "%s", fake_uniq);
+    errno = EBADF;  // stale on success: only the return value may be read
+    return (int)strlen(buf) + 1;
+}
+
+static void source_identity_checks_the_unique_string(void) {
+    struct test_uinput dev;
+    CHECK(create_test_uinput(&dev, 0x045e) == 0);
+    int fd = open(dev.path, O_RDONLY | O_CLOEXEC);
+    CHECK(fd >= 0);
+
+    // A uinput device has no unique string, like the firmware's copy of a pad.
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") == 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x0001, "e4:17:d8:01:02:03") != 0);
+
+    read_uniq = report_fake_uniq;
+    fake_uniq = "E4:17:D8:01:02:03";
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") == 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:ff:ff:ff") != 0);
+    fake_uniq = NULL;
+    fake_uniq_errno = EFAULT;
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") != 0);
+    read_uniq = ioctl_uniq;
+
+    close(fd);
+    destroy_test_uinput(&dev);
+}
+
+#define TWIN_TEST_PAD "rp6-host-test-twins"
+#define TWIN_VENDOR 0x18d1
+
+// Hide a real pad's own node, as the daemon does when the firmware has not twinned it.
+static void hide_real_pad(const struct test_uinput *dev, struct hidden_node *slot) {
+    struct stat st;
+    CHECK(stat(dev->path, &st) == 0);
+    hide_node(dev->path, slot, TWIN_VENDOR, st.st_rdev, 0, NULL, NULL);
+    CHECK(slot->active == 1);
+    CHECK(access(dev->path, F_OK) != 0);
+}
+
+static void another_pads_twin_does_not_keep_a_pad_hidden(void) {
+    struct test_uinput first;
+    struct test_uinput twin;
+    struct test_uinput second;
+    CHECK(create_named_test_uinput(&first, 0x045e, TWIN_TEST_PAD) == 0);
+    CHECK(create_named_test_uinput(&twin, TWIN_VENDOR, TWIN_TEST_PAD) == 0);
+    CHECK(create_named_test_uinput(&second, 0x045e, TWIN_TEST_PAD) == 0);
+
+    struct hidden_node slot;
+    hide_real_pad(&second, &slot);
+    restore_hidden_nodes(&slot, 1);
+    CHECK(access(second.path, F_OK) == 0);
+    CHECK(slot.active == 0);
+
+    destroy_test_uinput(&second);
+    destroy_test_uinput(&twin);
+    destroy_test_uinput(&first);
+}
+
+static void a_pad_the_firmware_republished_stays_hidden(void) {
+    struct test_uinput pad;
+    struct test_uinput other;
+    struct test_uinput other_twin;
+    struct test_uinput twin;
+    CHECK(create_named_test_uinput(&pad, 0x045e, TWIN_TEST_PAD) == 0);
+    CHECK(create_named_test_uinput(&other, 0x045e, TWIN_TEST_PAD) == 0);
+    CHECK(create_named_test_uinput(&other_twin, TWIN_VENDOR, TWIN_TEST_PAD) == 0);
+
+    struct hidden_node slot;
+    hide_real_pad(&pad, &slot);
+    // Twinned after it was hidden; the later pad already has its own.
+    CHECK(create_named_test_uinput(&twin, TWIN_VENDOR, TWIN_TEST_PAD) == 0);
+    restore_hidden_nodes(&slot, 1);
+    CHECK(access(pad.path, F_OK) != 0);
+    CHECK(slot.active == 0);
+
+    destroy_test_uinput(&twin);
+    destroy_test_uinput(&other_twin);
+    destroy_test_uinput(&other);
+    destroy_test_uinput(&pad);
+}
+
+static void capture_and_monitor_sessions_expire(void) {
+    struct capture c;
+    memset(&c, 0, sizeof(c));
+    CHECK(!capture_expired(&c, 100000));  // nothing open
+    capture_begin(&c, CAPTURE_PRESS, 1000);
+    CHECK(!capture_expired(&c, 1000 + 29999));
+    CHECK(capture_expired(&c, 1000 + 30000));
+
+    struct multi_pad_state state;
+    multi_pad_init(&state, 0x18d1, 0);
+    state.configured_count = 2;
+    capture_begin(&state.slots[0].capture, CAPTURE_PRESS, 1000);
+    monitor_begin(&state.slots[1].capture, 1000);
+    multi_pad_expire_sessions(&state, 1000 + 29999);
+    CHECK(state.slots[0].capture.want == CAPTURE_PRESS && state.slots[1].capture.monitoring);
+    multi_pad_expire_sessions(&state, 1000 + 30000);
+    CHECK(state.slots[0].capture.want == CAPTURE_OFF && !state.slots[1].capture.monitoring);
+}
+
+static void only_a_fifo_is_taken_as_the_control_channel(void) {
+    char dir[] = "/tmp/daemon_fifo_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char plain[128], fifo[128];
+    snprintf(plain, sizeof(plain), "%s/plain", dir);
+    snprintf(fifo, sizeof(fifo), "%s/fifo", dir);
+    write_file_text(plain, "reload\n");
+    CHECK(open_control_fifo(plain) == -1);
+    CHECK(mkfifo(fifo, 0600) == 0);
+    int fd = open_control_fifo(fifo);
+    CHECK(fd >= 0);
+    close(fd);
+    unlink(plain);
+    unlink(fifo);
+    rmdir(dir);
+}
+
+static void a_capture_step_holds_the_pointer_still(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    s.mouse.mode = 1;
+    s.mouse.uinput_fd = fds[1];
+    s.mouse.left_x = (struct axis){.code = ABS_X, .present = 1, .center = 0, .half_range = 32767, .raw = 32767};
+    struct input_event out[32];
+
+    capture_begin(&s.capture, CAPTURE_PRESS, now_ms());
+    drive_pointer(&s);
+    CHECK(read(fds[0], out, sizeof(out)) < 0);
+    CHECK(compute_loop_timeout(&s) == 1000);  // nothing to draw, so the loop may idle
+
+    capture_end(&s.capture);
+    CHECK(compute_loop_timeout(&s) == (int)MOUSE_FRAME_INTERVAL_MS);
+    for (int i = 0; i < 4; i++) {  // a frame moves a fraction of a pixel at first
+        s.mouse.last_frame_ms = 0;
+        drive_pointer(&s);
+    }
+    CHECK(read(fds[0], out, sizeof(out)) > 0);
+    close(fds[0]);
+    close(fds[1]);
+}
+
+static int apply_one(struct mapping_table *table, const struct axis_range *source, const struct axis_range *target,
+                     unsigned short type, unsigned short code, int value, struct input_event *out) {
+    struct input_event in = {.type = type, .code = code, .value = value};
+    return mapping_apply(table, source, target, &in, out, MAX_MAPPED_EVENTS, NULL);
+}
+
+static void a_trigger_as_a_button_has_hysteresis(void) {
+    struct axis_range axes[ABS_CNT];
+    memset(axes, 0, sizeof(axes));
+    axes[ABS_Z] = (struct axis_range){1, 0, 100, 0};
+    struct mapping_table table;
+    memset(&table, 0, sizeof(table));
+    struct binding pull = trigger_to_button();
+    mapping_load(&table, &pull, 1);
+    struct input_event out[MAX_MAPPED_EVENTS];
+
+    CHECK(apply_one(&table, axes, axes, EV_ABS, ABS_Z, 54, out) == 0);
+    CHECK(apply_one(&table, axes, axes, EV_ABS, ABS_Z, 55, out) == 1 && out[0].type == EV_KEY && out[0].value == 1);
+    CHECK(apply_one(&table, axes, axes, EV_ABS, ABS_Z, 46, out) == 0);  // between the two thresholds
+    CHECK(apply_one(&table, axes, axes, EV_ABS, ABS_Z, 45, out) == 1 && out[0].code == BTN_TR && out[0].value == 0);
+    CHECK(apply_one(&table, axes, axes, EV_ABS, ABS_Z, 0, out) == 0);
+}
+
+static void analog_bindings_flip_and_combine(void) {
+    struct axis_range axes[ABS_CNT];
+    memset(axes, 0, sizeof(axes));
+    axes[ABS_X] = (struct axis_range){1, -100, 100, 0};
+    axes[ABS_Y] = (struct axis_range){1, -100, 100, 0};
+    axes[ABS_Z] = (struct axis_range){1, 0, 100, 0};
+    axes[ABS_RZ] = (struct axis_range){1, 0, 100, 0};
+    struct mapping_table table;
+    memset(&table, 0, sizeof(table));
+    struct input_event out[MAX_MAPPED_EVENTS];
+
+    struct binding flipped = {BIND_AXIS, ABS_Y, 1, BIND_AXIS, ABS_X, -1};
+    mapping_load(&table, &flipped, 1);
+    CHECK(apply_one(&table, axes, axes, EV_ABS, ABS_Y, 60, out) == 1 && out[0].code == ABS_X && out[0].value == -60);
+
+    // Two triggers on the two halves of one stick axis meet in the middle.
+    struct binding halves[] = {{BIND_HALF, ABS_Z, 1, BIND_HALF, ABS_X, -1},
+                               {BIND_HALF, ABS_RZ, 1, BIND_HALF, ABS_X, 1}};
+    mapping_load(&table, halves, 2);
+    CHECK(apply_one(&table, axes, axes, EV_ABS, ABS_Z, 100, out) == 1 && out[0].value == -100);
+    CHECK(apply_one(&table, axes, axes, EV_ABS, ABS_RZ, 100, out) == 1 && out[0].value == 0);
+    CHECK(apply_one(&table, axes, axes, EV_ABS, ABS_Z, 0, out) == 1 && out[0].value == 100);
+}
+
+static void a_binding_wins_over_the_face_button_swap(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    s.swap_nintendo_layout = 1;
+    struct input_event out[4];
+    forward(&s, EV_KEY, BTN_SOUTH, 1);
+    CHECK(read_target(out, 4) == 1 && out[0].code == BTN_EAST);
+
+    struct binding own = {BIND_KEY, BTN_SOUTH, 0, BIND_KEY, BTN_NORTH, 0};
+    mapping_load(&s.mapping, &own, 1);
+    forward(&s, EV_KEY, BTN_SOUTH, 1);
+    CHECK(read_target(out, 4) == 1 && out[0].code == BTN_NORTH);
+}
+
+static void the_keeper_runs_a_command_and_reports_its_exit(void) {
+    char *succeeds[] = {"/bin/true", NULL};
+    char *fails[] = {"/bin/false", NULL};
+    char *missing[] = {"/nonexistent/settings", NULL};
+    CHECK(restore_run_command(succeeds) == 0);
+    CHECK(restore_run_command(fails) == -1);
+    CHECK(restore_run_command(missing) == -1);
+}
+
+static void control_refuses_a_line_its_payload_cannot_hold(void) {
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    struct control_event cmds[8];
+    char line[CONTROL_LINE_MAX + 16];
+    memset(line, ' ', sizeof(line));
+    memcpy(line, "add-extra 2", 11);
+    // One byte too long, with the path at the end: cut to fit, it would name another node.
+    const char *path = "/dev/input/event12";
+    memcpy(line + CONTROL_LINE_MAX - strlen(path), path, strlen(path));
+    line[CONTROL_LINE_MAX] = '\n';
+    CHECK(write(fds[1], line, CONTROL_LINE_MAX + 1) == CONTROL_LINE_MAX + 1);
+    CHECK(write(fds[1], "reload\n", 7) == 7);
+    CHECK(drain_control(fds[0], cmds, 8) == 1);
+    CHECK(cmds[0].command == CONTROL_RELOAD);
+    close(fds[0]);
+    close(fds[1]);
+}
+
+// --- The daemon itself, run in a child and driven as the app and the pads drive it. ---
+
+struct e2e {
+    char dir[64];
+    char pid[96], heartbeat[96], hidden[96], fifo[96], capture[96], config[96], commands[96];
+    struct test_uinput source, target, twin, extra;
+    int target_reader;
+    int control;
+    pid_t child;
+};
+
+static char e2e_command_log[96];
+static void log_command(const char *command) {
+    write_file_text(e2e_command_log, command);
+}
+
+static void e2e_open(struct e2e *e) {
+    memset(e, 0, sizeof(*e));
+    strcpy(e->dir, "/tmp/daemon_e2e_XXXXXX");
+    CHECK(mkdtemp(e->dir) != NULL);
+    snprintf(e->pid, sizeof(e->pid), "%s/pid", e->dir);
+    snprintf(e->heartbeat, sizeof(e->heartbeat), "%s/heartbeat", e->dir);
+    snprintf(e->hidden, sizeof(e->hidden), "%s/hidden", e->dir);
+    snprintf(e->fifo, sizeof(e->fifo), "%s/control", e->dir);
+    snprintf(e->capture, sizeof(e->capture), "%s/capture", e->dir);
+    snprintf(e->config, sizeof(e->config), "%s/config", e->dir);
+    snprintf(e->commands, sizeof(e->commands), "%s/commands", e->dir);
+    CHECK(mkfifo(e->fifo, 0600) == 0);
+    CHECK(create_test_uinput(&e->source, 0x045e) == 0);
+    CHECK(create_test_uinput(&e->target, 0x18d1) == 0);
+    CHECK(create_test_uinput(&e->twin, 0x18d1) == 0);
+    CHECK(create_test_uinput(&e->extra, 0x054c) == 0);
+    e->target_reader = open(e->target.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    CHECK(e->target_reader >= 0);
+    e->control = -1;
+}
+
+// Run main() with the given source and target plus [more], a NULL-terminated list.
+static void e2e_start(struct e2e *e, const char *source, const char *const *more) {
+    const char *argv[32] = {"input_mirror", source, e->target.path, "--pid-file", e->pid,
+                            "--heartbeat-file", e->heartbeat, "--hidden-state-file", e->hidden,
+                            "--control-fifo", e->fifo, "--capture-file", e->capture,
+                            "--hide-node", e->twin.path};
+    int argc = 15;
+    for (int i = 0; more != NULL && more[i] != NULL; i++) {
+        argv[argc++] = more[i];
+    }
+    fflush(NULL);
+    e->child = fork();
+    CHECK(e->child >= 0);
+    if (e->child == 0) {
+        keep_running = 1;
+        owner_gone = 0;
+        capture_idle_timeout_ms = 1500;
+        combo_hold_kill_app_ms = 200;
+        snprintf(e2e_command_log, sizeof(e2e_command_log), "%s", e->commands);
+        run_command = log_command;
+        _exit(input_mirror_main(argc, (char **)argv));
+    }
+}
+
+// The child's exit status, or -1 if it had to be killed.
+static int e2e_wait(struct e2e *e) {
+    long long deadline = now_ms() + TEST_WAIT_MS;
+    int status = 0;
+    while (waitpid(e->child, &status, WNOHANG) == 0) {
+        if (now_ms() >= deadline) {
+            kill(e->child, SIGKILL);
+            waitpid(e->child, &status, 0);
+            return -1;
+        }
+        usleep(1000);
+    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static void e2e_close(struct e2e *e) {
+    close(e->target_reader);
+    if (e->control >= 0) close(e->control);
+    destroy_test_uinput(&e->source);
+    destroy_test_uinput(&e->target);
+    destroy_test_uinput(&e->twin);
+    destroy_test_uinput(&e->extra);
+    const char *files[] = {e->pid, e->heartbeat, e->hidden, e->fifo, e->capture, e->config, e->commands};
+    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        unlink(files[i]);
+    }
+    rmdir(e->dir);
+}
+
+static void press(const struct test_uinput *dev, unsigned short code, int value) {
+    struct input_event ev[2];
+    memset(ev, 0, sizeof(ev));
+    ev[0].type = EV_KEY;
+    ev[0].code = code;
+    ev[0].value = value;
+    ev[1].type = EV_SYN;
+    ev[1].code = SYN_REPORT;
+    CHECK(write(dev->fd, ev, sizeof(ev)) == (ssize_t)sizeof(ev));
+}
+
+// Wait up to [ms] for the next button change the built-in pad receives.
+static int target_saw(struct e2e *e, unsigned short code, int value, int ms) {
+    long long deadline = now_ms() + ms;
+    while (now_ms() < deadline) {
+        struct input_event ev;
+        if (read(e->target_reader, &ev, sizeof(ev)) != (ssize_t)sizeof(ev)) {
+            usleep(1000);
+        } else if (ev.type == EV_KEY) {
+            return ev.code == code && ev.value == value;
+        }
+    }
+    return 0;
+}
+
+static void send_line(struct e2e *e, const char *line) {
+    if (e->control < 0) {
+        e->control = open(e->fifo, O_WRONLY | O_CLOEXEC);
+    }
+    CHECK(write(e->control, line, strlen(line)) == (ssize_t)strlen(line));
+}
+
+static int file_gets(const char *path, const char *text) {
+    long long deadline = now_ms() + TEST_WAIT_MS;
+    while (now_ms() < deadline) {
+        char body[1024] = {0};
+        int fd = open(path, O_RDONLY);
+        if (fd >= 0) {
+            (void)!read(fd, body, sizeof(body) - 1);
+            close(fd);
+            if (strstr(body, text) != NULL) return 1;
+        }
+        usleep(1000);
+    }
+    return 0;
+}
+
+static int is_grabbed(const char *path) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    int grabbed = ioctl(fd, EVIOCGRAB, 1) != 0 && errno == EBUSY;
+    close(fd);  // releases a grab this took
+    return grabbed;
+}
+
+static int gone_within(const char *path, int ms) {
+    long long deadline = now_ms() + ms;
+    while (access(path, F_OK) == 0 && now_ms() < deadline) {
+        usleep(1000);
+    }
+    return access(path, F_OK) != 0;
+}
+
+static void the_daemon_runs_a_session_from_grab_to_exit(void) {
+    struct e2e e;
+    e2e_open(&e);
+    const char *more[] = {"--combo-hold-kill-app", "--virtual-mouse", NULL};
+    e2e_start(&e, e.source.path, more);
+    wait_for_path(e.heartbeat);
+    CHECK(gone_within(e.twin.path, TEST_WAIT_MS));
+    CHECK(file_gets(e.hidden, e.twin.path));
+    CHECK(is_grabbed(e.source.path));
+
+    press(&e.source, BTN_TR, 1);
+    CHECK(target_saw(&e, BTN_TR, 1, TEST_WAIT_MS));
+
+    // Opening a step lets go of what the built-in pad holds, then records instead of forwarding.
+    send_line(&e, "capture button\n");
+    CHECK(target_saw(&e, BTN_TR, 0, TEST_WAIT_MS));
+    press(&e.source, BTN_TR, 0);
+    press(&e.source, BTN_SOUTH, 1);
+    CHECK(file_gets(e.capture, "button 304"));
+    press(&e.source, BTN_SOUTH, 0);
+    CHECK(!target_saw(&e, BTN_SOUTH, 1, 100));
+
+    // Nothing renews it, so it expires and forwarding resumes.
+    usleep(2800 * 1000);
+    press(&e.source, BTN_SOUTH, 1);
+    CHECK(target_saw(&e, BTN_SOUTH, 1, TEST_WAIT_MS));
+    press(&e.source, BTN_SOUTH, 0);
+    CHECK(target_saw(&e, BTN_SOUTH, 0, TEST_WAIT_MS));
+
+    // A Select held into a step is forgotten: Start afterwards is not the force-stop combo.
+    press(&e.source, BTN_SELECT, 1);
+    CHECK(target_saw(&e, BTN_SELECT, 1, TEST_WAIT_MS));
+    send_line(&e, "capture press\n");
+    CHECK(target_saw(&e, BTN_SELECT, 0, TEST_WAIT_MS));
+    send_line(&e, "capture off\n");
+    usleep(100 * 1000);
+    press(&e.source, BTN_START, 1);
+    CHECK(target_saw(&e, BTN_START, 1, TEST_WAIT_MS));
+    usleep(500 * 1000);
+    CHECK(access(e.commands, F_OK) != 0);
+    press(&e.source, BTN_START, 0);
+    CHECK(target_saw(&e, BTN_START, 0, TEST_WAIT_MS));
+    press(&e.source, BTN_SELECT, 0);  // the target already saw it released
+
+    // Entering mouse mode releases held buttons; leaving it resumes forwarding.
+    press(&e.source, BTN_TR, 1);
+    CHECK(target_saw(&e, BTN_TR, 1, TEST_WAIT_MS));
+    press(&e.source, BTN_SELECT, 1);
+    CHECK(target_saw(&e, BTN_SELECT, 1, TEST_WAIT_MS));
+    press(&e.source, BTN_THUMBR, 1);
+    CHECK(target_saw(&e, BTN_THUMBR, 1, TEST_WAIT_MS));
+    int released = 0;
+    long long deadline = now_ms() + TEST_WAIT_MS;
+    while (released < 3 && now_ms() < deadline) {
+        struct input_event ev;
+        if (read(e.target_reader, &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {
+            released += ev.type == EV_KEY && ev.value == 0;
+        }
+    }
+    CHECK(released == 3);
+
+    // A pad that joins later gets its own Dock Pad and capture session.
+    char line[160];
+    snprintf(line, sizeof(line), "add-extra 2 %s\n", e.extra.path);
+    send_line(&e, line);
+    send_line(&e, "slot-capture 2 button\n");
+    deadline = now_ms() + TEST_WAIT_MS;
+    while (!is_grabbed(e.extra.path) && now_ms() < deadline) {
+        usleep(10 * 1000);
+    }
+    CHECK(is_grabbed(e.extra.path));
+    CHECK(unlink(e.capture) == 0);
+    usleep(100 * 1000);
+    press(&e.extra, BTN_SOUTH, 1);
+    CHECK(file_gets(e.capture, "button 304"));
+
+    // The pad goes away: the daemon leaves and puts everything back.
+    destroy_test_uinput(&e.source);
+    CHECK(e2e_wait(&e) == 0);
+    CHECK(access(e.twin.path, F_OK) == 0);
+    CHECK(access(e.pid, F_OK) != 0);
+    CHECK(access(e.heartbeat, F_OK) != 0);
+    CHECK(access(e.hidden, F_OK) != 0);
+    CHECK(!is_grabbed(e.extra.path));
+    e2e_close(&e);
+}
+
+static void the_daemon_refuses_the_built_in_pad_and_a_stranger(void) {
+    struct e2e e;
+    e2e_open(&e);
+    e2e_start(&e, e.target.path, NULL);
+    CHECK(e2e_wait(&e) == EXIT_FAILURE);
+    CHECK(access(e.twin.path, F_OK) == 0);
+
+    const char *other[] = {"--source-vendor", "1234", "--source-product", "5678", NULL};
+    e2e_start(&e, e.source.path, other);
+    CHECK(e2e_wait(&e) == EXIT_FAILURE);
+    CHECK(access(e.twin.path, F_OK) == 0);
+    CHECK(access(e.pid, F_OK) != 0);
+    e2e_close(&e);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -2519,6 +3106,20 @@ int main(void) {
         {"the pointer clicks and releases on leaving", the_pointer_clicks_and_releases_on_leaving},
         {"the restore plan limits are enforced", the_restore_plan_limits_are_enforced},
         {"golden source identity parses", golden_source_identity_parses},
+        {"source identity checks the unique string", source_identity_checks_the_unique_string},
+        {"another pads twin does not keep a pad hidden", another_pads_twin_does_not_keep_a_pad_hidden},
+        {"a pad the firmware republished stays hidden", a_pad_the_firmware_republished_stays_hidden},
+        {"capture and monitor sessions expire", capture_and_monitor_sessions_expire},
+        {"only a fifo is taken as the control channel", only_a_fifo_is_taken_as_the_control_channel},
+        {"a capture step holds the pointer still", a_capture_step_holds_the_pointer_still},
+        {"a trigger as a button has hysteresis", a_trigger_as_a_button_has_hysteresis},
+        {"analog bindings flip and combine", analog_bindings_flip_and_combine},
+        {"a binding wins over the face button swap", a_binding_wins_over_the_face_button_swap},
+        {"the keeper runs a command and reports its exit", the_keeper_runs_a_command_and_reports_its_exit},
+        {"control refuses a line its payload cannot hold", control_refuses_a_line_its_payload_cannot_hold},
+        {"config drops bindings with out of range codes", config_drops_bindings_with_out_of_range_codes},
+        {"the daemon runs a session from grab to exit", the_daemon_runs_a_session_from_grab_to_exit},
+        {"the daemon refuses the built in pad and a stranger", the_daemon_refuses_the_built_in_pad_and_a_stranger},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

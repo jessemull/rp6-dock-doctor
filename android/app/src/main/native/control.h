@@ -23,8 +23,9 @@ enum control_command {
     CONTROL_CAPTURE_PRESS,
 };
 
-// One fifo read is this many bytes. Each rumble line keeps its own copy of that size so two
-// rumbles in one read do not share a buffer, and so the copy cannot trip -Wformat-truncation.
+// A command line is shorter than this; a longer one is discarded. The read buffer holds four. Each
+// command that takes arguments keeps its own copy of this size, so two lines of one read do not
+// share a buffer and the copy cannot trip -Wformat-truncation.
 #define CONTROL_LINE_MAX 512
 
 struct control_event {

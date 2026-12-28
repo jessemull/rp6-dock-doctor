@@ -4,7 +4,6 @@ package com.odininputmirror.domain.supervisor
 enum class SupervisorState {
     WaitingForDock,
     Disabled,
-    WaitingForInternalController,
     WaitingForExternalController,
     HandheldDocked,
     Starting,

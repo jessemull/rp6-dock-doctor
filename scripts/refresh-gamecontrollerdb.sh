@@ -10,8 +10,14 @@ source="https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/$UpstreamC
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 target="$root/android/data/src/main/assets/gamecontrollerdb.txt"
 tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
+kept=$(mktemp)
+trap 'rm -f "$tmp" "$kept"' EXIT
 curl -fsSL "$source" -o "$tmp"
-grep 'platform:Linux' "$tmp" | tr -d '\r' > "$target"
+# Filtered aside first, so a download with nothing to keep leaves the bundled database alone.
+if ! grep 'platform:Linux' "$tmp" > "$kept"; then
+  echo "No platform:Linux entries in $source; $target is unchanged." >&2
+  exit 1
+fi
+tr -d '\r' < "$kept" > "$target"
 echo "Pinned upstream $UpstreamCommit"
 echo "Kept $(grep -c 'platform:Linux' "$target" || true) Linux entries"

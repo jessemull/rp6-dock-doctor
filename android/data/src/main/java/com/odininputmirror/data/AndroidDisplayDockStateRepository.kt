@@ -16,8 +16,12 @@ internal class AndroidDisplayDockStateRepository(
             return true
         }
 
-        return displayManager.displays.any { display ->
-            display.displayId != Display.DEFAULT_DISPLAY && display.state != Display.STATE_OFF
-        }
+        return displayManager.displays.any { isExternalDisplayOn(it.displayId, it.state) }
     }
 }
+
+/** True for a display that is not the handheld's own screen and is not switched off. */
+internal fun isExternalDisplayOn(
+    displayId: Int,
+    state: Int,
+): Boolean = displayId != Display.DEFAULT_DISPLAY && state != Display.STATE_OFF

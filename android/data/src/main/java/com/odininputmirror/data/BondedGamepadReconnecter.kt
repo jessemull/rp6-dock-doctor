@@ -166,8 +166,8 @@ class BondedGamepadReconnecter(
                 "attempt $bouncesThisBoot/${BluetoothBouncePolicy.MAX_BOUNCES_PER_BOOT})",
         )
         // One PServer transaction: disable, wait for pads that are already on to be pageable, enable.
-        // The marker is printed only if the script reached its end: delivery alone does not say a
-        // command was not killed between disable and enable.
+        // The marker is printed only if the enable ran and reported success: delivery alone says
+        // neither.
         val output = shell.read(BOUNCE_COMMAND)
         if (output.lineSequence().none { it.trim() == BOUNCE_DONE }) {
             AppLog.w(TAG, "Bluetooth bounce did not complete")
@@ -388,7 +388,7 @@ class BondedGamepadReconnecter(
         private const val PROFILE_HID_HOST = 4
         private const val BOUNCE_DONE = "bounce-done"
         private const val BOUNCE_COMMAND =
-            "cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable; echo $BOUNCE_DONE"
+            "cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable && echo $BOUNCE_DONE"
 
         // Fallback ids such as `2022:3001/name/pad/2` or a phys path can also hold 12 hex digits.
         private val MAC_SHAPE = Regex("[0-9a-f]{2}([:-]?[0-9a-f]{2}){5}", RegexOption.IGNORE_CASE)

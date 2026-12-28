@@ -45,7 +45,10 @@ data class TestUiState(
     val exitHold: Float = 0f,
     /** Select and Start were held together long enough: the screen should stop testing. */
     val exitRequested: Boolean = false,
-)
+) {
+    /** The pad's controls have been read, or reading them has failed. */
+    val hasBeenRead: Boolean get() = slots.isNotEmpty() || blocker != null
+}
 
 /**
  * The live test view: the button held on the pad, lit as it arrives.
@@ -101,6 +104,8 @@ class ControllerTestController(
         sourcePath: String? = null,
         /** The values come from Android, which centres every axis on zero. */
         axesRestAtZero: Boolean = false,
+        /** Known not to be forwarding this player, so nothing is asked and nothing can light. */
+        unforwarded: Boolean = false,
     ) {
         if (_state.value.open) return
         meaningKey = key
@@ -128,7 +133,9 @@ class ControllerTestController(
                 }
                 val slots = mappingSlots(traits)
                 meaning = key?.let { sourcePath?.let { source -> meaningFor(it, source, player) } }
-                val forwarding = !probe || process.beginMonitor(player).also { if (it) process.endMonitor(player) }
+                val forwarding =
+                    !unforwarded &&
+                        (!probe || process.beginMonitor(player).also { if (it) process.endMonitor(player) })
                 AppLog.i(TAG, "Test for player $player: traits ${traitsAt - started}ms, probe ${nowMs() - traitsAt}ms")
                 // Published on the thread close() uses, so a cancelled load never reopens the screen.
                 withContext(mainDispatcher) {
@@ -193,9 +200,15 @@ class ControllerTestController(
                 val now = nowMs()
                 if (lastKeepAlive.let { it == null || now - it >= KEEP_ALIVE_MS }) {
                     if (!process.beginMonitor(player)) {
-                        withContext(
-                            mainDispatcher,
-                        ) { _state.update { it.copy(blocker = MappingBlocker.TestNeedsForwarding) } }
+                        withContext(mainDispatcher) {
+                            _state.update {
+                                it.copy(
+                                    blocker = MappingBlocker.TestNeedsForwarding,
+                                    lit = emptySet(),
+                                    exitHold = 0f,
+                                )
+                            }
+                        }
                         return
                     }
                     lastKeepAlive = now

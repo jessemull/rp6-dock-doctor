@@ -90,6 +90,10 @@ class InputMirrorSupervisorService : Service() {
         )
     }
 
+    // The privileged service has not answered yet, so there is no supervisor state to report.
+    @Volatile
+    private var waitingForService = false
+
     // Uptime, not elapsedRealtime: deep sleep pauses the loop too, and must not read as a stall.
     @Volatile
     private var loopStartedUptimeMs = 0L
@@ -275,12 +279,29 @@ class InputMirrorSupervisorService : Service() {
     private suspend fun superviseUntilStopped() {
         // Without the PServerBinder service there is nothing to drive. Established here, off the
         // main thread, because the probe blocks on a binder transact.
-        if (!graph.isSupportedDevice) {
+        val available =
+            awaitPrivilegedService(
+                status = { graph.privilegedStatus },
+                onWaiting = {
+                    // Waiting is not a stall.
+                    tickStartedUptimeMs = SystemClock.uptimeMillis()
+                    if (!waitingForService) {
+                        AppLog.w(TAG, "PServerBinder did not answer; trying again")
+                        waitingForService = true
+                        showState(supervisor.state, force = true)
+                    }
+                },
+            )
+        if (!available) {
             // Stand down completely rather than idling: a foreground service with nothing behind it
             // would pin a notification the user cannot swipe away. The screen says why on its own.
             AppLog.i(TAG, "PServerBinder is unavailable; the supervisor has nothing to drive")
             stopSelf()
             return
+        }
+        if (waitingForService) {
+            waitingForService = false
+            showState(supervisor.state, force = true)
         }
         // Grace is measured from boot, not from this start, so a START_STICKY restart minutes
         // later does not re-impose the quiet period.
@@ -441,9 +462,11 @@ class InputMirrorSupervisorService : Service() {
                 devices = devices,
                 status = graph.getMirrorStatus(running = mirrorRunning, docked = docked, supervisor = supervisor),
             )
-            // The notification's switch action follows the session, which no state change reports.
-            if (previous?.inDockSession != supervisor.inDockSession ||
-                previous?.sessionChoice != supervisor.sessionChoice
+            // The notification's text and switch action follow the pad mode and the session, which no
+            // state change reports.
+            if (previous?.padMode != supervisor.padMode ||
+                previous.inDockSession != supervisor.inDockSession ||
+                previous.sessionChoice != supervisor.sessionChoice
             ) {
                 showState(this@InputMirrorSupervisorService.supervisor.state, force = false)
             }
@@ -595,15 +618,13 @@ class InputMirrorSupervisorService : Service() {
             )
         val padMode = if (::supervisor.isInitialized) supervisor.padMode else PadMode.Handheld
         val contentText =
-            when {
-                // A stale Pending mode must not hide "RP6 Dock Doctor is off" after the master switch
-                // is turned off while the supervisor was still waiting for a pad.
-                state == SupervisorState.Disabled -> getString(notificationText(state))
-                padMode == PadMode.Pending -> getString(R.string.no_pad_while_docked)
-                padMode == PadMode.Handheld && state == SupervisorState.HandheldDocked ->
-                    getString(R.string.mode_handheld)
-                else -> getString(notificationText(state))
-            }
+            getString(
+                if (waitingForService) {
+                    R.string.notification_waiting_for_system_service
+                } else {
+                    notificationTextFor(state, padMode)
+                },
+            )
 
         val builder =
             Notification
@@ -654,27 +675,40 @@ class InputMirrorSupervisorService : Service() {
         private const val DEVICE_SETTLE_MS = 4000L
         private const val DEFAULT_CONNECT_DEBOUNCE_MS = 300L
         private const val DEFAULT_DISCONNECT_DEBOUNCE_MS = 750L
-
-        // Device-neutral wording: support is gated on the PServerBinder service existing, not on a
-        // model list.
-        @StringRes
-        private fun notificationText(state: SupervisorState): Int =
-            when (state) {
-                SupervisorState.WaitingForDock -> R.string.notification_waiting_for_external_display
-                SupervisorState.Disabled -> R.string.notification_rp6_dock_doctor_is_off
-                SupervisorState.WaitingForInternalController -> R.string.notification_waiting_for_built_in_controller
-                SupervisorState.WaitingForExternalController -> R.string.mirror_waiting_for_external_controller
-                SupervisorState.HandheldDocked -> R.string.notification_using_built_in_controller_while
-                SupervisorState.Starting -> R.string.notification_starting_controller_forwarding
-                SupervisorState.Active -> R.string.notification_controller_forwarding_active
-                SupervisorState.Restarting -> R.string.notification_restarting_controller_forwarding
-                SupervisorState.MirrorStartFailed ->
-                    R.string.notification_could_not_start_forwarding_reconnect
-                SupervisorState.Error -> R.string.notification_forwarding_error_open_the_app
-                SupervisorState.DaemonIncompatible ->
-                    R.string.notification_forwarding_is_off_this_build
-                SupervisorState.SettingsTooNew ->
-                    R.string.notification_forwarding_is_off_settings_are
-            }
     }
 }
+
+// A pad mode can outlive the state it belonged to, such as Pending after a failed tick, so it only
+// words the state it goes with.
+@StringRes
+internal fun notificationTextFor(
+    state: SupervisorState,
+    padMode: PadMode,
+): Int =
+    when {
+        state == SupervisorState.WaitingForExternalController && padMode == PadMode.Pending ->
+            R.string.no_pad_while_docked
+        state == SupervisorState.HandheldDocked && padMode == PadMode.Handheld -> R.string.mode_handheld
+        else -> notificationText(state)
+    }
+
+// Device-neutral wording: support is gated on the PServerBinder service existing, not on a
+// model list.
+@StringRes
+private fun notificationText(state: SupervisorState): Int =
+    when (state) {
+        SupervisorState.WaitingForDock -> R.string.notification_waiting_for_external_display
+        SupervisorState.Disabled -> R.string.notification_rp6_dock_doctor_is_off
+        SupervisorState.WaitingForExternalController -> R.string.mirror_waiting_for_external_controller
+        SupervisorState.HandheldDocked -> R.string.notification_using_built_in_controller_while
+        SupervisorState.Starting -> R.string.notification_starting_controller_forwarding
+        SupervisorState.Active -> R.string.notification_controller_forwarding_active
+        SupervisorState.Restarting -> R.string.notification_restarting_controller_forwarding
+        SupervisorState.MirrorStartFailed ->
+            R.string.notification_could_not_start_forwarding_reconnect
+        SupervisorState.Error -> R.string.notification_forwarding_error_open_the_app
+        SupervisorState.DaemonIncompatible ->
+            R.string.notification_forwarding_is_off_this_build
+        SupervisorState.SettingsTooNew ->
+            R.string.notification_forwarding_is_off_settings_are
+    }

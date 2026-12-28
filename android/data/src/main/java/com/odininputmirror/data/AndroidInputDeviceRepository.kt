@@ -11,7 +11,6 @@ import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import java.io.File
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 
 internal class AndroidInputDeviceRepository(
     private val shell: MirrorShell = UnavailableShell,
@@ -42,13 +41,6 @@ internal class AndroidInputDeviceRepository(
     // Read once and kept until the controllers change ([forgetLayouts]), since every setup screen asks.
     @Volatile
     private var builtIn: TargetTraits? = null
-
-    private data class CachedLayout(
-        val fingerprint: String,
-        val layout: Layout,
-    )
-
-    private val nodeLayouts = ConcurrentHashMap<String, CachedLayout>()
 
     /**
      * What the internal pad can actually receive, straight from the running system: its capability
@@ -137,21 +129,18 @@ internal class AndroidInputDeviceRepository(
 
     // What the daemon actually reads: the twin when the firmware republished the pad, else the pad.
     override fun readNodeLayout(path: String): Layout? {
+        // Not cached: a twin keeps its ids and name when its pad changes mode, and only the bits differ.
         val entry = readProcEntries().firstOrNull { it.path == path } ?: return null
-        val fingerprint = "${entry.name}|${entry.vendorId}|${entry.productId}|${entry.uniq}"
-        nodeLayouts[path]?.let { cached ->
-            if (cached.fingerprint == fingerprint) return cached.layout
-        }
         if (entry.keyBits.isEmpty() && entry.absBits.isEmpty()) return null
-        val layout = Layout(keys = entry.keyBits, axes = entry.absBits)
-        nodeLayouts[path] = CachedLayout(fingerprint, layout)
-        return layout
+        return Layout(keys = entry.keyBits, axes = entry.absBits)
     }
 
     override fun forgetLayouts() {
         builtIn = null
-        nodeLayouts.clear()
     }
+
+    /** Every node's own unique string, empty for a node that has none (a firmware twin). */
+    fun nodeUniqs(): Map<String, String> = readProcEntries().associate { it.path to it.uniq }
 
     private fun readProcEntries(): List<ProcInputEntry> {
         // Prefer PServer (same view the daemon uses). If the staging readback fails — observed
@@ -160,7 +149,9 @@ internal class AndroidInputDeviceRepository(
         val viaShell = shell.read("cat /proc/bus/input/devices")
         val raw =
             viaShell.ifBlank {
-                runCatching { File("/proc/bus/input/devices").readText() }.getOrDefault("")
+                runCatching { File("/proc/bus/input/devices").readText() }
+                    .onFailure { AppLog.w("InputDevices", "Could not read the input device list", it) }
+                    .getOrDefault("")
             }
         return raw.split(Regex("\\n\\s*\\n")).mapNotNull { parseProcInputBlock(it) }
     }

@@ -2,6 +2,7 @@ package com.odininputmirror.ui
 
 import android.app.Application
 import android.content.Context
+import com.odininputmirror.R
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.PadLayouts
 import com.odininputmirror.domain.model.ControllerDevice
@@ -11,7 +12,9 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.repository.InputDeviceRepository
+import com.odininputmirror.domain.repository.PressSource
 import com.odininputmirror.ui.profile.ControllerTestController
+import com.odininputmirror.ui.profile.MappingBlocker
 import com.odininputmirror.ui.profile.MappingWizardController
 import com.odininputmirror.ui.profile.PadLayout
 import com.odininputmirror.ui.profile.PadLayoutController
@@ -47,6 +50,7 @@ class SetupSessionTest {
     private fun session(
         scope: CoroutineScope = this.scope,
         wizard: MappingWizardController? = null,
+        test: ControllerTestController? = null,
     ): ControllerSetupController {
         val process = graph.processRepository
         val undocked =
@@ -82,7 +86,7 @@ class SetupSessionTest {
                     now,
                 ),
             controllerTest =
-                ControllerTestController(
+                test ?: ControllerTestController(
                     devices = graph.inputDeviceRepository,
                     process = process,
                     scope = scope,
@@ -190,10 +194,82 @@ class SetupSessionTest {
                         mappingKey = pad,
                     ),
             )
-        session().resetToDefault()
+        forwardedPad()
+        val session = session()
+        session.open(1)
+        session.resetToDefault()
 
         assertEquals(Remaps(), graph.profileRepository.remaps(pad))
         assertEquals(swapped, graph.profileRepository.remaps(twin))
+    }
+
+    @Test
+    fun resetWhileAnotherPlayersPadIsBeingReadLeavesPlayerOnesAlone() {
+        val pad = forwardedPad()
+        val swapped = Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.B)))
+        graph.profileRepository.saveRemaps(checkNotNull(pad.mappingKey), swapped)
+        state.value = MirrorUiState(externalDevice = pad)
+        val queued = StandardTestDispatcher()
+        val session = session(scope = CoroutineScope(queued))
+        session.open(1)
+        queued.scheduler.advanceUntilIdle()
+        assertNotNull(session.target)
+
+        session.open(2)
+        session.resetToDefault()
+        queued.scheduler.advanceUntilIdle()
+
+        assertEquals(swapped, graph.profileRepository.remaps(checkNotNull(pad.mappingKey)))
+    }
+
+    @Test
+    fun setupClosesWhenTheDockChangesUnderIt() {
+        state.value = MirrorUiState(externalDevice = forwardedPad(), docked = true)
+        val session = session()
+        session.open(1)
+
+        session.onDockStatus(docked = true, running = true)
+        assertNotNull(session.target)
+        session.onDockStatus(docked = false, running = false)
+
+        assertNull(session.target)
+        assertFalse(state.value.setupShown)
+        assertEquals(context.getString(R.string.mirror_dock_changed_setup_closed), state.value.message)
+    }
+
+    @Test
+    fun aDockedPlayerWithNoDockPadCannotTestOrMap() {
+        forwardedPad()
+        graph.settingsRepository.setControllerSlotIds(listOf("", "uniq/b", "", ""), null)
+        val second =
+            ControllerDevice(
+                "Second",
+                "/dev/input/event10",
+                "guid2",
+                2,
+                stableId = "uniq/b",
+                mappingKey = MappingKey("054c:0ce6"),
+            )
+        state.value = MirrorUiState(devices = listOf(second), docked = true)
+        // A daemon that would accept the monitor, as the fifo write does for a slot it does not run.
+        val accepting =
+            object : PressSource by graph.processRepository {
+                override fun beginMonitor(player: Int) = true
+
+                override fun endMonitor(player: Int) = true
+            }
+        val test =
+            ControllerTestController(
+                devices = graph.inputDeviceRepository,
+                process = accepting,
+                scope = scope,
+                ioDispatcher = now,
+                mainDispatcher = now,
+            )
+
+        session(test = test).open(2)
+
+        assertEquals(MappingBlocker.TestNeedsForwarding, test.state.value.blocker)
     }
 
     @Test
@@ -215,7 +291,7 @@ class SetupSessionTest {
     @Test
     fun layoutsAreReadOncePerChangeOfControllers() {
         var forgotten = 0
-        val read = mutableListOf<String>()
+        var reads = 0
         val devices =
             object : InputDeviceRepository {
                 override fun getConnectedControllers() = emptyList<ControllerDevice>()
@@ -224,7 +300,7 @@ class SetupSessionTest {
                     forgotten++
                 }
 
-                override fun readNodeLayout(path: String) = null.also { read += path }
+                override fun targetTraits() = null.also { reads++ }
             }
         val prefetch = LayoutPrefetch(devices, scope, now)
         val pad = ControllerDevice("Pad", "/dev/input/event9", "guid", 1)
@@ -234,6 +310,6 @@ class SetupSessionTest {
         prefetch.onControllers(listOf(pad), "another-built-in")
 
         assertEquals(2, forgotten)
-        assertEquals(listOf("/dev/input/event9", "/dev/input/event9"), read)
+        assertEquals(2, reads)
     }
 }

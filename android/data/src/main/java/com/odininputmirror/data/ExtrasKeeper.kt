@@ -40,6 +40,7 @@ internal class ExtrasKeeper(
                 heartbeatFile = files.keeperHeartbeatFile.absolutePath,
             ).argv()
         val invocation = (listOf(binary.absolutePath) + argv).joinToString(" ") { it.shellQuote() }
+        files.ensureDaemonLog()
         val launch = "{ $invocation >>${files.daemonLogFile.absolutePath.shellQuote()} 2>&1; }"
         if (!shell.launchDaemon(launch, binary)) {
             AppLog.w(TAG, "PServer could not deliver the keeper launch")

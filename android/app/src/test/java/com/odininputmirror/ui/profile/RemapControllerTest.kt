@@ -65,6 +65,23 @@ class RemapControllerTest {
     }
 
     @Test
+    fun aRefusedSaveShowsTheStoredRemapsAndSaysSo() {
+        var refusals = 0
+        profiles.refuse = true
+        val refused =
+            RemapController(profiles, FakeDevices(), settings, scope, ioDispatcher = dispatcher) { refusals++ }
+        refused.open("Pad", key)
+        awaitUntil { refused.state.value.open }
+
+        refused.startPicking(GamepadRole.A)
+        refused.pick(RoleTarget(GamepadRole.B))
+        awaitUntil { refusals == 1 }
+
+        assertEquals(Remaps(), refused.state.value.remaps)
+        assertEquals(0, settings.bumps)
+    }
+
+    @Test
     fun aPickIsSavedRightAwaySoTheMirrorUsesIt() {
         openAndAwait()
         controller.startPicking(GamepadRole.A)
@@ -185,6 +202,41 @@ class RemapControllerTest {
         )
     }
 
+    @Test
+    fun closingBeforeTheNextPadIsReadKeepsItsRemaps() {
+        profiles.stored = Remaps.swapFaceButtons()
+        openAndAwait()
+        controller.close()
+        controller.open("Other pad", MappingKey("045e:02e0"))
+        controller.close()
+        scheduler.advanceUntilIdle()
+        assertEquals(0, settings.bumps)
+        assertEquals(Remaps.swapFaceButtons(), profiles.stored)
+    }
+
+    @Test
+    fun closingAnUnreadablePadAfterOneWithRemapsWritesNothing() {
+        profiles.stored = Remaps.swapFaceButtons()
+        var traits: TargetTraits? = odinFallbackTraits()
+        val devices =
+            object : InputDeviceRepository {
+                override fun getConnectedControllers(): List<ControllerDevice> = emptyList()
+
+                override fun targetTraits() = traits
+            }
+        val editor = RemapController(profiles, devices, settings, scope, ioDispatcher = dispatcher)
+        editor.open("Pad", key)
+        awaitUntil { editor.state.value.open }
+        editor.close()
+        traits = null
+        editor.open("Other pad", MappingKey("045e:02e0"))
+        awaitUntil { editor.state.value.blocker != null }
+        editor.close()
+        scheduler.advanceUntilIdle()
+        assertEquals(0, settings.bumps)
+        assertEquals(Remaps.swapFaceButtons(), profiles.stored)
+    }
+
     private fun awaitUntil(condition: () -> Boolean) {
         repeat(2_000) {
             scheduler.runCurrent()
@@ -205,22 +257,26 @@ class RemapControllerTest {
     private class FakeProfiles : ProfileRepository {
         @Volatile var stored = Remaps()
 
+        @Volatile var refuse = false
+
         override fun users(key: MappingKey) = emptyList<UserProfile>()
 
         override fun saveUser(
             key: MappingKey,
             profile: UserProfile,
-        ) = Unit
+        ) = true
 
-        override fun clearUsers(key: MappingKey) = Unit
+        override fun clearUsers(key: MappingKey) = true
 
         override fun remaps(key: MappingKey) = stored
 
         override fun saveRemaps(
             key: MappingKey,
             remaps: Remaps,
-        ) {
+        ): Boolean {
+            if (refuse) return false
             stored = remaps
+            return true
         }
     }
 }

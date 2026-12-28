@@ -41,18 +41,19 @@ class TargetTraitsParsingTest {
 
     @Test
     fun keyLayoutParsesHexAndDecimalAndSkipsWhatItCannotUse() {
-        val layout = KeyLayoutFiles().parse(
-            """
-            # comment
-            key 304   BUTTON_A
-            key 0x133 BUTTON_X
-            key usage 0x0c0067 WINDOW
-            axis 0x09 RTRIGGER
-            axis 10 BRAKE
-            axis 0x05 split 0x7f LTRIGGER RTRIGGER
-            axis 0x00 invert Y
-            """.trimIndent(),
-        )
+        val layout =
+            KeyLayoutFiles().parse(
+                """
+                # comment
+                key 304   BUTTON_A
+                key 0x133 BUTTON_X
+                key usage 0x0c0067 WINDOW
+                axis 0x09 RTRIGGER
+                axis 10 BRAKE
+                axis 0x05 split 0x7f LTRIGGER RTRIGGER
+                axis 0x00 invert Y
+                """.trimIndent(),
+            )
 
         assertEquals("BUTTON_A", layout.keyLabels[304])
         assertEquals("BUTTON_X", layout.keyLabels[0x133])
@@ -69,15 +70,16 @@ class TargetTraitsParsingTest {
     @Test
     fun procBlockCarriesItsCapabilityBits() {
         val repository = AndroidInputDeviceRepository()
-        val entry = repository.parseProcInputBlock(
-            """
-            I: Bus=0005 Vendor=2020 Product=0112 Version=0113
-            N: Name="Xbox Wireless Controller"
-            H: Handlers=event7 cpufreq
-            B: KEY=7fff000000000000 0 0 0 0
-            B: ABS=30627
-            """.trimIndent(),
-        )!!
+        val entry =
+            repository.parseProcInputBlock(
+                """
+                I: Bus=0005 Vendor=2020 Product=0112 Version=0113
+                N: Name="Xbox Wireless Controller"
+                H: Handlers=event7 cpufreq
+                B: KEY=7fff000000000000 0 0 0 0
+                B: ABS=30627
+                """.trimIndent(),
+            )!!
 
         assertEquals(setOf(0x00, 0x01, 0x02, 0x05, 0x09, 0x0a, 0x10, 0x11), entry.absBits)
         assertEquals((0x130..0x13e).toSet(), entry.keyBits.map { it }.toSet())

@@ -53,7 +53,7 @@ body:
     id: works
     attributes:
       label: What works?
-      description: e.g. PServer probe, docking swap, manual TV/handheld toggle, P2–P4 virtual pads, emulator hooks.
+      description: e.g. PServer probe, docking swap, Use Retroid's Controls When Docked, P2–P4 virtual pads, Auto-Close.
     validations:
       required: true
 

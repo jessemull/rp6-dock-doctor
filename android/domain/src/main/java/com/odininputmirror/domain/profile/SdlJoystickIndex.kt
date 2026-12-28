@@ -18,12 +18,17 @@ object SdlJoystickIndex {
     fun buttonCodes(keys: Set<Int>): List<Int> =
         (BTN_JOYSTICK..KEY_MAX).filter { it in keys } + (0 until BTN_JOYSTICK).filter { it in keys }
 
-    fun axisCodes(axes: Set<Int>): List<Int> =
-        (0..ABS_MAX).filter { it in axes && it !in ABS_HAT0X..ABS_HAT3Y }
+    fun axisCodes(axes: Set<Int>): List<Int> = (0..ABS_MAX).filter { it in axes && it !in ABS_HAT0X..ABS_HAT3Y }
 
     /** The SDL button index of [code] on a node declaring [keys]; null when it is not declared. */
-    fun buttonIndexOf(code: Int, keys: Set<Int>): Int? = buttonCodes(keys).indexOf(code).takeIf { it >= 0 }
+    fun buttonIndexOf(
+        code: Int,
+        keys: Set<Int>,
+    ): Int? = buttonCodes(keys).indexOf(code).takeIf { it >= 0 }
 
     /** The SDL axis index of [code]; null when undeclared or a hat axis (hats are `hN`, not `aN`). */
-    fun axisIndexOf(code: Int, axes: Set<Int>): Int? = axisCodes(axes).indexOf(code).takeIf { it >= 0 }
+    fun axisIndexOf(
+        code: Int,
+        axes: Set<Int>,
+    ): Int? = axisCodes(axes).indexOf(code).takeIf { it >= 0 }
 }

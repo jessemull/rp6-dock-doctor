@@ -59,8 +59,18 @@ internal fun dockStatus(
     val externalName = mirror.externalDevice?.takeUnless { it.path.isBlank() }?.name
     val externalPresent = externalName != null
 
+    // A failed launch only matters while this dock still wants one.
+    val startFailed = mirror.startFailed && mirror.docked && externalPresent && !playingBuiltIn && !mirror.enabled
+
     val display =
-        if (mirror.docked) {
+        if (mirror.loading) {
+            DockStatusRow(
+                R.string.dock_display,
+                R.string.dock_scanning,
+                StatusTone.Busy,
+                R.string.dock_detail_checking_display,
+            )
+        } else if (mirror.docked) {
             DockStatusRow(
                 R.string.dock_display,
                 R.string.dock_docked,
@@ -83,6 +93,13 @@ internal fun dockStatus(
                 )
             mirror.enabled ->
                 DockStatusRow(R.string.dock_forwarding, R.string.dock_on, StatusTone.Good, R.string.dock_detail_in_use)
+            startFailed ->
+                DockStatusRow(
+                    R.string.dock_forwarding,
+                    R.string.dock_off,
+                    StatusTone.Bad,
+                    R.string.dock_detail_start_failed,
+                )
             mirror.restartWaiting ->
                 DockStatusRow(
                     R.string.dock_forwarding,
@@ -109,7 +126,11 @@ internal fun dockStatus(
                     R.string.dock_forwarding,
                     R.string.dock_standby,
                     StatusTone.Off,
-                    R.string.dock_detail_starts_when_docked,
+                    if (mirror.docked) {
+                        R.string.dock_detail_starts_when_ready
+                    } else {
+                        R.string.dock_detail_starts_when_docked
+                    },
                 )
         }
     val controller =
@@ -181,10 +202,21 @@ internal fun dockStatus(
                 )
             mirror.enabled ->
                 Triple(R.string.dock_overall_playing, R.string.dock_summary_playing, StatusTone.Good)
+            startFailed ->
+                Triple(R.string.dock_overall_problem, R.string.dock_summary_start_failed, StatusTone.Bad)
             mirror.restartWaiting ->
                 Triple(R.string.dock_overall_starting, R.string.dock_summary_starting, StatusTone.Busy)
             playingBuiltIn && mirror.docked ->
-                Triple(R.string.dock_overall_retroid_controls, R.string.dock_summary_retroid_controls, StatusTone.Good)
+                Triple(
+                    R.string.dock_overall_retroid_controls,
+                    // Only the setting is shown on this tab, so say when this dock alone was switched.
+                    if (mirror.dockController == DockController.BuiltIn) {
+                        R.string.dock_summary_retroid_controls
+                    } else {
+                        R.string.dock_summary_retroid_controls_this_dock
+                    },
+                    StatusTone.Good,
+                )
             playingBuiltIn ->
                 Triple(R.string.dock_overall_ready, R.string.dock_summary_ready_retroid, StatusTone.Off)
             mirror.localDevice == null ->

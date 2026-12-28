@@ -67,10 +67,14 @@ internal class DiagnosticsReport(
     // Which apps someone chose says what is installed, which a public report has no use for. The
     // hook log names the apps it closed and reopened, including ones no longer chosen.
     private fun maskChosenApps(report: String): String {
+        var warning = ""
         val chosen =
             runCatching { settings.getSettings().let { it.hookPackageNames + it.autoCloseAppNames } }
-                .getOrDefault(emptyList())
-        val named = HOOK_APP.replace(report) { "${it.groupValues[1]} $APP_MASK" }
+                .onFailure {
+                    AppLog.w("DiagnosticsReport", "Could not read the chosen apps to mask them", it)
+                    warning = "WARNING: chosen app names could not be masked. Check before sharing.\n"
+                }.getOrDefault(emptyList())
+        val named = warning + HOOK_APP.replace(report) { "${it.groupValues[1]} $APP_MASK" }
         return chosen
             .filter { it.isNotBlank() }
             .sortedByDescending { it.length }
@@ -163,8 +167,14 @@ internal class DiagnosticsReport(
     private fun daemonState(): String =
         buildString {
             val heartbeat = files.heartbeatFile
-            val text = if (heartbeat.exists()) runCatching { heartbeat.readText() }.getOrNull() else null
-            line(heartbeatSummary(text, if (text != null) nowMs() - heartbeat.lastModified() else null))
+            val read = if (heartbeat.exists()) runCatching { heartbeat.readText() } else null
+            read?.onFailure { AppLog.w("DiagnosticsReport", "Could not read the heartbeat", it) }
+            val text = read?.getOrNull()
+            if (read?.isFailure == true) {
+                line("Heartbeat: unreadable")
+            } else {
+                line(heartbeatSummary(text, if (text != null) nowMs() - heartbeat.lastModified() else null))
+            }
             val hidden = files.hiddenStateFile
             val hiddenText =
                 if (hidden.exists()) runCatching { hidden.readText() }.getOrElse { "(unreadable: $it)" } else ""
@@ -205,7 +215,10 @@ internal class DiagnosticsReport(
         private val UNIQ = Regex("(?i)\\b(Uniq|Phys)=([^\\s#]+)")
 
         // stableId form printed in the resolved-controller and settings sections (`uniq/<serial>`).
-        private val STABLE_UNIQ = Regex("(?i)\\buniq/([^\\s,)\\]}#]+)")
+        private val STABLE_UNIQ =
+            Regex(
+                "(?i)\\buniq/((?:[0-9a-f]{2}:){5}[0-9a-f]{2}|[^,\\n\\r)\\]}#\"]+?(?=[ \\t]+(?:[a-z]+=|uniq/|->|\\()|[ \\t]*(?:[,\\n\\r)\\]}#\"]|$)))",
+            )
 
         internal fun heartbeatSummary(
             text: String?,

@@ -1,5 +1,6 @@
 package com.odininputmirror.ui.profile
 
+import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.KeyEvent
 import com.odininputmirror.domain.model.CaptureKind
@@ -14,11 +15,14 @@ import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.PressSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowInputDevice
 
 @RunWith(RobolectricTestRunner::class)
@@ -65,22 +69,52 @@ class UndockedInputTest {
 
     @Test
     fun undockedSetupRefusesAPadAndroidReadsItsOwnWay() {
-        val daemon = RecordingPresses()
-        val presses = SetupPressSource(daemon)
+        register(pad)
         var listed: FrameworkDevice? = null
-        val devices =
-            object : InputDeviceRepository {
-                override fun getConnectedControllers() = emptyList<ControllerDevice>()
-
-                override fun frameworkDevice(path: String) = listed
-            }
-        val setup = UndockedSetup(presses, devices) { _, _, _ -> null }
+        val setup = UndockedSetup(SetupPressSource(RecordingPresses()), listing { listed }) { _, _, _ -> null }
 
         assertFalse(setup.open(MappingKey("045e:02e0"), "/dev/input/event9", 1))
-        listed = FrameworkDevice("/dev/input/event9", "Pad", 1, 2, keyLayoutFile = "/system/usr/keylayout/Vendor.kl")
+        listed = FrameworkDevice("/dev/input/event9", "Pad", 0, 0, keyLayoutFile = "/system/usr/keylayout/Vendor.kl")
         assertFalse(setup.open(MappingKey("045e:02e0"), "/dev/input/event9", 1))
         assertNull(AndroidPadInput.active)
     }
+
+    @Test
+    fun undockedSetupReadsAPadWithTheStockLayout() {
+        register(pad)
+        val listed =
+            FrameworkDevice("/dev/input/event9", "Pad", 0, 0, keyLayoutFile = "/system/usr/keylayout/Generic.kl")
+        val setup = UndockedSetup(SetupPressSource(RecordingPresses()), listing { listed }) { _, _, _ -> null }
+
+        assertTrue(setup.open(MappingKey("045e:02e0"), "/dev/input/event9", 1))
+        assertNotNull(AndroidPadInput.active)
+        setup.close()
+    }
+
+    @Test
+    fun aHatLetGoWhileNavigatingPressesAgainAfterwards() {
+        val travel = AxisRange(-1, 1, 0)
+        input.follow(0x10, 1, travel)
+        input.navigating = true
+        capture.endCapture(1)
+        input.follow(0x10, 0, travel)
+        input.navigating = false
+        capture.beginCapture(CaptureKind.PRESS, 1)
+        input.follow(0x10, 1, travel)
+
+        assertEquals(2, pressed.count { it.down })
+    }
+
+    private fun register(device: InputDevice) =
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(InputManager::class.java))
+            .addInputDevice(device)
+
+    private fun listing(listed: () -> FrameworkDevice?) =
+        object : InputDeviceRepository {
+            override fun getConnectedControllers() = emptyList<ControllerDevice>()
+
+            override fun frameworkDevice(path: String) = listed()
+        }
 
     @Test
     fun theRealPadBehindATwinIsSwallowedAndNeverRead() {

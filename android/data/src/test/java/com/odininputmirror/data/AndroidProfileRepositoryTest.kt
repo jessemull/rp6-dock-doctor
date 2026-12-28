@@ -12,6 +12,7 @@ import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.SdlMapping
 import com.odininputmirror.domain.profile.UserProfile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -89,8 +90,21 @@ class AndroidProfileRepositoryTest {
         val stored = "v2\nsomething newer"
         prefs.values["${KEY_PROFILE_PREFIX}${key.value}"] = stored
 
-        repository().saveRemaps(key, Remaps.dpadAsLeftStick())
+        assertFalse(repository().saveRemaps(key, Remaps.dpadAsLeftStick()))
+        assertFalse(repository().clearUsers(key))
 
+        assertEquals(stored, prefs.values["${KEY_PROFILE_PREFIX}${key.value}"])
+    }
+
+    @Test
+    fun aNewerModelWideRecordDoesNotStopAPadSavingItsOwn() {
+        val stored = "v2\nsomething newer"
+        prefs.values["${KEY_PROFILE_PREFIX}${key.value}"] = stored
+        val pad = key.withPad("uniq/aa")
+
+        assertTrue(repository().saveRemaps(pad, Remaps.dpadAsLeftStick()))
+
+        assertEquals(Remaps.dpadAsLeftStick(), repository().remaps(pad))
         assertEquals(stored, prefs.values["${KEY_PROFILE_PREFIX}${key.value}"])
     }
 

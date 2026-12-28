@@ -15,6 +15,9 @@ import java.io.InputStream
 /** The only pack format this build reads. A pack of any other version is rejected, not guessed at. */
 internal const val PACK_VERSION = 1
 
+/** How the report that no pack names this model starts. */
+internal const val NO_DEVICE_PACK = "no device pack names model"
+
 /** Where packs are read from: the APK's assets in the app, the same files on disk in tests. */
 internal interface PackSource {
     fun list(dir: String): List<String>
@@ -47,10 +50,10 @@ class PackLoader internal constructor(
             report("model \"$model\" is named by ${matching.joinToString { it.id }}; using the first")
         }
         return matching.firstOrNull()
-            ?: null.also { report("no device pack names model \"$model\"; device hooks and extras are off") }
+            ?: null.also { report("$NO_DEVICE_PACK \"$model\"; device hooks and extras are off") }
     }
 
-    /** Every rejection reported so far in this process, oldest first. */
+    /** Every rejection reported so far, oldest first. The app keeps one loader per process. */
     fun problems(): List<String> = synchronized(reported) { reported.toList() }
 
     private fun <T> loadAll(
@@ -66,7 +69,9 @@ class PackLoader internal constructor(
     private fun readJsonObject(path: String): JSONObject =
         source.open(path).bufferedReader().use { JSONObject(it.readText()) }
 
-    // Packs are re-read on every transition, so each problem is reported once per process.
+    private val reported = LinkedHashSet<String>()
+
+    // Packs are re-read on every transition, so each problem is reported once.
     private fun report(
         problem: String,
         cause: Throwable? = null,
@@ -80,8 +85,6 @@ class PackLoader internal constructor(
         const val TAG = "PackLoader"
         const val ACTIONS_PATH = "packs/hooks/actions.json"
         const val DEVICES_DIR = "packs/devices"
-
-        val reported = LinkedHashSet<String>()
     }
 }
 

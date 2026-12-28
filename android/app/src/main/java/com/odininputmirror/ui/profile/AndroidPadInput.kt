@@ -79,16 +79,28 @@ class AndroidPadInput(
     /** True when [event] came from the pad being set up and is the screen's to ignore. */
     fun offerMotion(event: MotionEvent): Boolean {
         val device = event.device ?: return false
-        if (!claims(device) || navigating) return false
+        if (!claims(device)) return false
+        val passThrough = navigating
         if (reads.matches(device) && event.action == MotionEvent.ACTION_MOVE) {
             for ((axis, code) in GENERIC_AXES) {
                 val range = device.getMotionRange(axis, event.source) ?: continue
                 val travel = travelOf(code, range.min)
-                val value = rawValue(event.getAxisValue(axis), code)
-                if (last.put(code, value) != value) capture.feed(PadEvent(EV_ABS, code, value), travel)
+                follow(code, rawValue(event.getAxisValue(axis), code), travel)
             }
         }
-        return true
+        return !passThrough
+    }
+
+    /**
+     * Feed an axis that moved. While navigating it is only noted, so a hat let go then does not
+     * swallow its next press.
+     */
+    internal fun follow(
+        code: Int,
+        value: Int,
+        travel: AxisRange,
+    ) {
+        if (last.put(code, value) != value && !navigating) capture.feed(PadEvent(EV_ABS, code, value), travel)
     }
 
     private fun claims(device: InputDevice): Boolean = reads.matches(device) || silenced.any { it.matches(device) }

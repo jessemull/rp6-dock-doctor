@@ -386,6 +386,45 @@ class ControllerTestControllerTest {
             }
         }
 
+    @Test
+    fun aPadNotBeingForwardedIsBlockedWithoutAskingTheDaemon() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = controller(process)
+            controller.open("Pad", player = 2, probe = true, unforwarded = true)
+            awaitUntil("slots never loaded") {
+                controller.state.value.slots
+                    .isNotEmpty()
+            }
+
+            assertEquals(MappingBlocker.TestNeedsForwarding, controller.state.value.blocker)
+            assertFalse("beginMonitor" in process.calls)
+        }
+
+    @Test
+    fun losingTheMonitorDarkensWhatWasLit() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = controller(process)
+            controller.open("Pad")
+            awaitUntil("slots never loaded") {
+                controller.state.value.slots
+                    .isNotEmpty()
+            }
+            controller.resume()
+            awaitUntil("the monitor never started") { "beginMonitor" in process.calls }
+            process.push(CaptureResult.Forwarded(EV_KEY, 0x130, 1))
+            awaitUntil("A never lit") { controller.state.value.lit == setOf(SlotIcon.A) }
+
+            process.monitorAccepted = false
+            awaitUntil("the loss was never seen") { controller.state.value.blocker != null }
+
+            assertTrue(
+                controller.state.value.lit
+                    .isEmpty(),
+            )
+        }
+
     /** Cancel the monitor before runTest drains the scheduler, or the poll loop never goes idle. */
     private fun runControllerTest(block: suspend kotlinx.coroutines.test.TestScope.() -> Unit) =
         runTest(dispatcher) {

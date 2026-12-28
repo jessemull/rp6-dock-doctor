@@ -50,6 +50,10 @@ internal class ControllerSetupController(
     private var switching: Job? = null
     private var opening: Job? = null
 
+    // The dock and forwarding as they were when the open setup was asked for.
+    private var openedDocked = false
+    private var openedRunning = false
+
     /**
      * Open the controller setup for [player]: the pad live, its remaps, and mapping, all on one
      * screen. Remaps are written as they are made, so the live view shows each change straight away.
@@ -62,12 +66,13 @@ internal class ControllerSetupController(
             opening = null
             switching?.cancel()
             navigation.close()
+            // Nothing may act on the pad being left while the next one is read.
+            target = null
             switching =
                 scope.launch {
                     if (mappingWizard.state.value.open) mappingWizard.cancelAndWait()
                     controllerTest.close()
                     remapEditor.close()
-                    target = null
                     undocked.close()
                     replacing = true
                     open(player)
@@ -76,6 +81,7 @@ internal class ControllerSetupController(
         }
         replacing = false
         if (opening?.isActive == true) return
+        openedDocked = state.value.docked
         state.update {
             it.copy(
                 setupShown = true,
@@ -93,6 +99,7 @@ internal class ControllerSetupController(
                 }
                 val foundTarget =
                     withContext(io) {
+                        openedRunning = graph.processRepository.isRunning()
                         setupTargetFor(player, graph, state.value.devices, state.value.externalDevice)
                     }
                 val found = elapsed()
@@ -135,6 +142,8 @@ internal class ControllerSetupController(
                     key = foundTarget.key,
                     sourcePath = foundTarget.source ?: foundTarget.nodePath,
                     axesRestAtZero = foundTarget.undocked,
+                    // Docked with no Dock Pad for this player: the daemon would ignore a monitor for it.
+                    unforwarded = player > 1 && !foundTarget.undocked && foundTarget.source == null,
                 )
                 remapEditor.open(foundTarget.name, foundTarget.key, player)
                 state.update { it.copy(setupPads = graph.setupPadsNow(it.devices, it.externalDevice)) }
@@ -146,7 +155,24 @@ internal class ControllerSetupController(
             }
     }
 
+    /**
+     * Setup reads its pad one way docked and another undocked, chosen when it opens, so it closes
+     * when that stops being true.
+     */
+    fun onDockStatus(
+        docked: Boolean,
+        running: Boolean,
+    ) {
+        val open = target ?: return
+        val grabbed = open.undocked && running && !openedRunning
+        if (docked == openedDocked && !grabbed) return
+        AppLog.i(TAG, "Setup closed: docked=$docked forwarding=$running")
+        close()
+        state.update { it.copy(message = appContext.getString(R.string.mirror_dock_changed_setup_closed)) }
+    }
+
     fun close() {
+        target = null
         opening?.cancel()
         opening = null
         switching?.cancel()
@@ -157,7 +183,6 @@ internal class ControllerSetupController(
             if (mappingWizard.state.value.open) mappingWizard.cancelAndWait()
             controllerTest.close()
             remapEditor.close()
-            target = null
             undocked.close()
             padLayout.close()
             state.update {
@@ -245,20 +270,26 @@ internal class ControllerSetupController(
     /** The wizard wrote its profile: back to the live view, which now shows it. */
     fun mappingSaved() {
         val changed = mappingWizard.state.value.wizard.changed
+        val refused = mappingWizard.state.value.saveRefused
         mappingWizard.close()
         remapEditor.reload()
+        navigation.refresh()
         controllerTest.resume()
         controllerTest.say(
-            if (changed) {
-                appContext.getString(R.string.mirror_saved_try_it_the_controller)
-            } else {
-                appContext.getString(R.string.mirror_nothing_was_pressed_so_nothing)
-            },
+            appContext.getString(
+                when {
+                    refused -> R.string.mirror_not_saved_newer_version
+                    changed -> R.string.mirror_saved_try_it_the_controller
+                    else -> R.string.mirror_nothing_was_pressed_so_nothing
+                },
+            ),
         )
     }
 
     /** Leave Press to Map and light the pad again. */
     fun cancelMapping() {
+        // A save already under way finishes and closes mapping itself.
+        if (mappingWizard.state.value.saving) return
         mappingWizard.cancel()
         controllerTest.resume()
     }
@@ -269,17 +300,29 @@ internal class ControllerSetupController(
      * keep theirs.
      */
     fun resetToDefault() {
-        val key = target?.key ?: state.value.externalDevice?.mappingKey ?: return
+        // No fallback to Player 1's pad: while another player's setup is read there is nothing to reset.
+        val key = target?.key ?: return
         scope.launch {
-            withContext(io) {
-                // The emptied per-pad record also hides the model-wide one it would fall back to.
-                graph.profileRepository.clearUsers(key)
-                graph.profileRepository.saveRemaps(key, Remaps())
-                graph.forgetResolvedProfiles()
-                graph.settingsRepository.bumpConfigGeneration()
-            }
+            val reset =
+                withContext(io) {
+                    // The emptied per-pad record also hides the model-wide one it would fall back to.
+                    val cleared = graph.profileRepository.clearUsers(key)
+                    val emptied = graph.profileRepository.saveRemaps(key, Remaps())
+                    graph.forgetResolvedProfiles()
+                    graph.settingsRepository.bumpConfigGeneration()
+                    cleared && emptied
+                }
             remapEditor.reload()
-            controllerTest.say(appContext.getString(R.string.mirror_back_to_default_the_controller))
+            navigation.refresh()
+            controllerTest.say(
+                appContext.getString(
+                    if (reset) {
+                        R.string.mirror_back_to_default_the_controller
+                    } else {
+                        R.string.mirror_not_saved_newer_version
+                    },
+                ),
+            )
         }
     }
 

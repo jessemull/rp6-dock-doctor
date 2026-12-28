@@ -1,9 +1,12 @@
 package com.odininputmirror.ui.profile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.runComposeUiTest
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.roborazziSystemPropertyTaskType
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
@@ -107,11 +110,20 @@ class SetupScreenshotTest {
             )
         }
 
+    @OptIn(ExperimentalTestApi::class)
     private fun capture(
         name: String,
         content: @Composable () -> Unit,
     ) {
-        captureRoboImage("src/test/screenshots/$name.png") { DockDoctorTheme { content() } }
+        // Capture does nothing unless a Roborazzi task asked for it, so compose here as well.
+        if (roborazziSystemPropertyTaskType().isEnabled()) {
+            captureRoboImage("src/test/screenshots/$name.png") { DockDoctorTheme { content() } }
+        } else {
+            runComposeUiTest {
+                setContent { DockDoctorTheme { content() } }
+                onRoot().assertExists()
+            }
+        }
     }
 }
 

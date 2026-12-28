@@ -81,17 +81,20 @@ job assumes. Trust is limited to the repository's `release` environment: the sub
 read the keystore secret. The template contains no key material and does not create the secret or
 the GitHub OIDC provider; both must already exist in the account.
 
+Create the secret and the stack in **us-west-2**: `release.yml` configures AWS with that region and
+reads the secret by name there.
+
 ```bash
 aws cloudformation deploy \
   --template-file infra/release-keystore-role.yaml \
   --stack-name <stack-name> \
-  --region <region> \
+  --region us-west-2 \
   --capabilities CAPABILITY_NAMED_IAM \
   --parameter-overrides \
     GitHubOrg=<owner> \
     GitHubSubjectPrefix=<sub_claim_prefix> \
     GitHubOidcProviderArn=arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com \
-    KeystoreSecretArn=arn:aws:secretsmanager:<region>:<account-id>:secret:<secret-name>-<suffix>
+    KeystoreSecretArn=arn:aws:secretsmanager:us-west-2:<account-id>:secret:<secret-name>-<suffix>
 ```
 
 `<sub_claim_prefix>` is the `sub_claim_prefix` from

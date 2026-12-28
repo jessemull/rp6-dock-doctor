@@ -11,7 +11,7 @@ Related: native memory safety is in [native.md](native.md), secrets in [security
 List every string that reaches `MirrorShell.exec`/`read`, `PServerShell`, `PServerExec.executeAsRoot`, `PrivilegedHookShell`, or the daemon launcher script, and trace each interpolated value back to its source. Then list every file the root side reads, writes, executes, or chmods, and every device node it touches.
 
 ```bash
-rg -n "\.exec\(|\.read\(|executeAsRoot\(|transact\(" android --glob '!**/test/**'
+rg -n "\.exec\(|\.read\(|\.readFirstLine\(|launchDaemon\(|executeAsRoot\(|transact\(" android --glob '!**/test/**'
 rg -n "chmod|mknod|unlink|link\(|setxattr|0666|0777|setReadable\(true, false\)|setWritable|setExecutable" android
 ```
 

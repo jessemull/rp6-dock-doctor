@@ -57,13 +57,14 @@ class ControllerSlotsTest {
 
     @Test
     fun setSlotNameStoresLabelAndClearsVacated() {
-        val (ids, names) = ControllerSlots.setSlotName(
-            listOf("a", "b", "", ""),
-            listOf("Alpha", "Bravo", "", ""),
-            2,
-            "a",
-            "Alpha",
-        )!!
+        val (ids, names) =
+            ControllerSlots.setSlotName(
+                listOf("a", "b", "", ""),
+                listOf("Alpha", "Bravo", "", ""),
+                2,
+                "a",
+                "Alpha",
+            )!!
         assertEquals(listOf("", "b", "a", ""), ids)
         assertEquals(listOf("", "Bravo", "Alpha", ""), names)
     }

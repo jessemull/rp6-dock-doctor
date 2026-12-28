@@ -8,8 +8,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Reads the built-in pad's and each connected pad's layout whenever the controllers change, while
- * nothing waits on them, so the setup screens open without reading.
+ * Reads the built-in pad's layout again whenever the controllers change, while nothing waits on it,
+ * so the setup screens open without reading it.
  */
 internal class LayoutPrefetch(
     private val devices: InputDeviceRepository,
@@ -34,7 +34,6 @@ internal class LayoutPrefetch(
                 previous?.join()
                 devices.forgetLayouts()
                 devices.targetTraits()
-                available.filter { !it.isInternal }.forEach { devices.readNodeLayout(it.path) }
             }
     }
 }

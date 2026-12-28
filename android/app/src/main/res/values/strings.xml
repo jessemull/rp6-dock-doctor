@@ -8,7 +8,7 @@
     <string name="qs_tile_label">RP6 Dock Doctor</string>
     <string name="tile_master_off">RP6 Dock Doctor is off</string>
     <string name="tile_not_docked">Not docked</string>
-    <string name="bluetooth_connect_denied">Bluetooth permission was denied. Grant it in system settings so controllers can reconnect after a reboot.</string>
+    <string name="bluetooth_connect_denied">Bluetooth permission was denied. Grant it in system settings so a controller that drops while docked can be reconnected.</string>
     <string name="notif_action_switch_to_external">Switch to My Controller</string>
     <string name="notif_action_switch_to_built_in">Switch to Retroid\'s Buttons</string>
     <string name="no_pad_while_docked">External display connected, but no controller yet. Staying on built-in controls.</string>
@@ -54,6 +54,9 @@
     <string name="dock_detail_retroid_controls">Using Retroid\'s controls</string>
     <string name="dock_detail_scanning">Looking for controllers</string>
     <string name="dock_detail_starts_when_docked">Starts when you dock</string>
+    <string name="dock_detail_starts_when_ready">Starts when your controller is ready</string>
+    <string name="dock_detail_start_failed">Couldn\'t start, trying again</string>
+    <string name="dock_detail_checking_display">Checking for a TV</string>
     <string name="dock_detail_your_controller">Your controller</string>
     <string name="dock_detail_retroid_not_found">Retroid\'s own controls aren\'t responding</string>
     <string name="dock_detail_turn_on_controller">Turn on your controller or choose one on the Controllers tab</string>
@@ -69,6 +72,8 @@
     <string name="dock_overall_starting">Starting…</string>
     <string name="dock_summary_starting">Your controller will be ready in a moment.</string>
     <string name="dock_overall_retroid_controls">Using Retroid\'s Controls</string>
+    <string name="dock_summary_start_failed">Forwarding could not start and will try again. If it keeps failing, reconnect your controller.</string>
+    <string name="dock_summary_retroid_controls_this_dock">You switched this dock to Retroid\'s controls. The switch ends when you undock.</string>
     <string name="dock_summary_retroid_controls">Use Retroid\'s Controls When Docked is on, so your controller isn\'t swapped in.</string>
     <string name="dock_overall_ready">Ready to Dock</string>
     <string name="dock_summary_ready">Plug in your TV. Your controller takes over when you dock.</string>
@@ -78,6 +83,7 @@
     <string name="dock_overall_no_controller">Waiting for Your Controller</string>
     <string name="dock_summary_no_controller">Turn on your controller, or choose one on the Controllers tab.</string>
     <string name="mirror_turn_this_controller_on">Turn this controller on to set it up.</string>
+    <string name="mirror_dock_changed_setup_closed">Controller setup closed because the dock or forwarding changed. Open it again.</string>
     <string name="mirror_set_this_controller_up_docked">This controller can only be set up while docked.</string>
     <string name="dock_dock_options">Options</string>
     <string name="dock_core_controls_for_docked_play">Core controls for docked play.</string>
@@ -103,9 +109,9 @@
     <string name="extras_shorter_timeout_on_the_pocket">The handheld\'s screen sleeps after 15 seconds while you play on the TV.</string>
     <string name="extras_performance_fan_mode">Run Fan Faster</string>
     <string name="extras_increase_fan_speed_while_docked">Switches the fan to performance mode while docked. Some firmware versions ignore this.</string>
-    <string name="emulators_restart_chosen_emulators_when_you">Apps switched on below restart when you dock or undock, so they pick up the right controllers. Save your game first.</string>
+    <string name="emulators_restart_chosen_emulators_when_you">Apps switched on below are closed when you dock or undock, so they pick up the right controllers. The one on screen is reopened. Save your game first.</string>
     <string name="emulators_add_app">Add App</string>
-    <string name="emulators_add_app_description">Pick an installed app to restart on dock and undock.</string>
+    <string name="emulators_add_app_description">Pick an installed app to close on dock and undock.</string>
     <string name="emulators_add">Add</string>
     <string name="emulators_undo">Undo</string>
     <string name="emulators_cannot_add_that_app">Apps that came with the handheld, the home screen and Dock Doctor can\'t be added.</string>
@@ -121,6 +127,8 @@
     <string name="emulators_delay_after_the_display_disconnects">Default is 750. Raise this if a loose cable makes the app undock by mistake.</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_advanced_description">Most people never need these.</string>
+    <string name="settings_advanced_needs_extras">%1$s Needs Use Extras, on the Extras tab.</string>
+    <string name="settings_resetting">Resetting… This can take a few seconds.</string>
     <string name="settings_built_in_controller">Built-In Controller</string>
     <string name="settings_choose_this_handheld_s_default">Pick the Retroid\'s own controller if the app detected the wrong one.</string>
     <string name="settings_no_controllers_detected">No controllers detected</string>
@@ -191,7 +199,7 @@
     <string name="help_status_scanning">Looking for your controllers.</string>
     <string name="help_status_standby">Ready. Forwarding starts when you dock with your controller on.</string>
     <string name="help_status_forwarding_off">RP6 Dock Doctor is off, or forwarding can\'t start.</string>
-    <string name="help_status_forwarding_retroid">Use Retroid\'s Controls When Docked is on.</string>
+    <string name="help_status_forwarding_retroid">You\'re playing with Retroid\'s controls, by the setting or a switch for this dock.</string>
     <string name="help_status_controller_connected">Your controller is ready.</string>
     <string name="help_status_connecting">Reconnecting your controller.</string>
     <string name="help_status_no_external">Turn on your controller or choose one on the Controllers tab.</string>
@@ -256,7 +264,7 @@
     <string name="help_use_the_tv_stays_black">The TV Stays Black</string>
     <string name="help_use_check_the_dock_cable_and">Check the HDMI cable and make sure the TV is on the right input. If there\'s still no picture, restart the Retroid with the dock attached.</string>
     <string name="help_use_forwarding_stays_on_standby">Forwarding Stays on Standby</string>
-    <string name="help_use_read_the_dock_status_line">Check the line under Status on the Dock tab. It says what\'s missing. Usually the TV isn\'t connected, Use Retroid\'s Controls When Docked is on, or your controller is asleep. Press a button on the controller to wake it.</string>
+    <string name="help_use_read_the_dock_status_line">Check the line under Status on the Dock tab. It says what\'s missing. Usually the TV isn\'t connected or your controller is asleep. Press a button on the controller to wake it.</string>
     <string name="help_use_the_pad_does_nothing_in">The Controller Does Nothing in a Game</string>
     <string name="help_use_confirm_forwarding_is_on_and">On the Dock tab, check that Forwarding says On and Controller says Connected. In the emulator, Player 1 should be set to Retroid Pocket Controller, and Players 2–4 to the Dock Pad with the same number.</string>
     <string name="help_use_dock_pads_do_not_show_up">Dock Pad 2, 3 or 4 Doesn\'t Show Up</string>
@@ -290,14 +298,15 @@
     <string name="setup_wizard_get_started">Get Started</string>
     <string name="setup_wizard_next">Next</string>
     <string name="setup_wizard_leave_setup">Leave Setup?</string>
-    <string name="setup_wizard_settings_you_already_changed_are">Anything you already changed stays changed. You can come back anytime from the Dock tab.</string>
+    <string name="setup_wizard_settings_you_already_changed_are">Anything you already changed stays changed, and the app stays on or off as it is now. You can come back anytime from the Dock tab.</string>
+    <string name="setup_wizard_could_not_save_try_again">Could not save setup. Try again.</string>
     <string name="setup_wizard_stay">Stay</string>
     <string name="setup_wizard_leave">Leave</string>
     <string name="setup_wizard_step_of">%1$d of %2$d</string>
     <string name="setup_wizard_dock_a_display_and_keep">Play on your TV with any controller. When you dock, your controller works like the Retroid\'s own buttons, and up to three more players can join.</string>
     <string name="setup_wizard_checking">Checking…</string>
     <string name="setup_wizard_covers_options">Notifications, what you play with when docked, and the Quick Settings tile.</string>
-    <string name="setup_wizard_controllers_then_done">Choose a controller for each player. You can map its buttons after you assign it, then tap Done to turn on RP6 Dock Doctor.</string>
+    <string name="setup_wizard_controllers_then_done">Choose a controller for each player. You can map its buttons after you assign it, then tap Done to finish with RP6 Dock Doctor turned on.</string>
     <string name="setup_wizard_covers_gestures">Optional button shortcuts on your external controller.</string>
     <string name="setup_wizard_gestures_all_optional">Optional button shortcuts on your external controller while docked. Each one stays off until you turn it on.</string>
     <string name="setup_wizard_covers_controllers">Choose which controller plays as each player. You can map its buttons after you assign it.</string>
@@ -406,6 +415,7 @@
     <string name="privileged_error_unexpected">Something went wrong. Try again. The app log has the details.</string>
     <string name="mirror_saved_try_it_the_controller">Saved. Try it: the controller lights up with the new mapping.</string>
     <string name="mirror_nothing_was_pressed_so_nothing">Nothing was pressed, so nothing changed.</string>
+    <string name="mirror_not_saved_newer_version">Not changed: this controller\'s profile was saved by a newer version of the app.</string>
     <string name="mirror_back_to_default_the_controller">Back to default: the controller works as the console first detected it.</string>
     <string name="mirror_could_not_read_the_controllers">Could not read the controllers. Reopen the app.</string>
     <string name="mirror_could_not_save_setup_try">Could not save setup. Try Done again.</string>
@@ -434,13 +444,13 @@
     <string name="controllers_pressed">Pressed</string>
     <string name="notification_rp6_dock_doctor_is_stuck">RP6 Dock Doctor is stuck</string>
     <plurals name="notification_a_system_call_has_not">
-        <item quantity="one">Something has been stuck for %1$d second. Undock, then reopen the app. If it keeps happening, share a report from Settings.</item>
-        <item quantity="other">Something has been stuck for %1$d seconds. Undock, then reopen the app. If it keeps happening, share a report from Settings.</item>
+        <item quantity="one">Something has been stuck for %1$d second. Force stop the app in the system settings or restart the handheld. If it keeps happening, share a report from Settings.</item>
+        <item quantity="other">Something has been stuck for %1$d seconds. Force stop the app in the system settings or restart the handheld. If it keeps happening, share a report from Settings.</item>
     </plurals>
     <string name="notification_controller_forwarding">Controller forwarding</string>
+    <string name="notification_waiting_for_system_service">Waiting for the handheld\'s system service</string>
     <string name="notification_waiting_for_external_display">Waiting for external display</string>
     <string name="notification_rp6_dock_doctor_is_off">RP6 Dock Doctor is off</string>
-    <string name="notification_waiting_for_built_in_controller">Waiting for built-in controller</string>
     <string name="notification_using_built_in_controller_while">Using built-in controller while docked</string>
     <string name="notification_starting_controller_forwarding">Starting controller forwarding</string>
     <string name="notification_controller_forwarding_active">Controller forwarding active</string>

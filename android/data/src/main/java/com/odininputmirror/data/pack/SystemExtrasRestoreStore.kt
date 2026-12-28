@@ -33,15 +33,24 @@ internal class SystemExtrasRestoreStore(
     private val baselines = mutableMapOf<String, List<RestoredValue>>()
     private var loadProblem: String? = null
 
-    // Set when the file on disk is from a newer app: it is kept as it is, so nothing is written over it.
+    // Set when the file on disk must be kept as it is, so nothing is written over it: it is from a newer
+    // app, or it could not be parsed or moved aside.
     private var frozen = false
     private var stampVersion = false
+
+    // A restore that succeeded but could not be saved: the file still lists what has been put back.
+    private var unsaved = false
 
     init {
         synchronized(lock) {
             baselines.putAll(loadFromDisk(storageFile))
             // A file from before the version field reads as version 1, and is rewritten with it once.
-            if (stampVersion) persistLocked() else writeRestorePlanLocked()
+            // After a failed load the plan is left alone: it may hold the only copy of the old values.
+            if (stampVersion) {
+                persistLocked()
+            } else if (loadProblem == null) {
+                writeRestorePlanLocked()
+            }
         }
     }
 
@@ -92,10 +101,26 @@ internal class SystemExtrasRestoreStore(
             if (succeeded.isNotEmpty()) {
                 synchronized(lock) {
                     succeeded.forEach { baselines.remove(it) }
-                    persistLocked()
+                    if (!persistLocked()) forgetSavedLocked()
                 }
             }
         }
+
+    /** Write again what a restore could not save. A no-op when the file is up to date. */
+    fun retryUnsaved() =
+        synchronized(lock) {
+            if (unsaved) persistLocked()
+        }
+
+    // Best effort, so that a restart or the keeper does not replay values over ones set since. Both
+    // steps can succeed on a full disk: the plan is tiny, and deleting needs no space.
+    private fun forgetSavedLocked() {
+        unsaved = true
+        writeRestorePlanLocked()
+        if (baselines.isEmpty() && !storageFile.delete()) {
+            AppLog.w(TAG, "Could not delete the restored baselines")
+        }
+    }
 
     fun trackedExtraIds(): Set<String> = synchronized(lock) { baselines.keys.toSet() }
 
@@ -246,6 +271,7 @@ internal class SystemExtrasRestoreStore(
                 out.fd.sync()
             }
             check(tmp.renameTo(file)) { "rename ${tmp.name} -> ${file.name} failed" }
+            unsaved = false
             writeRestorePlanLocked()
             true
         }.onFailure { AppLog.w(TAG, "Could not persist system-extra baselines", it) }
@@ -301,12 +327,22 @@ internal class SystemExtrasRestoreStore(
             .onFailure { failure ->
                 val kept = File(file.absolutePath + ".corrupt-${System.currentTimeMillis()}")
                 val moved = file.renameTo(kept)
+                // Still in place, so the next write would destroy it.
+                if (!moved) frozen = true
+                keepRestorePlan()
                 loadProblem = "Saved system-extra baselines could not be read" +
                     (if (moved) "; kept as ${kept.name}" else "") +
                     ". Values changed while docked may need restoring by hand."
                 AppLog.w(TAG, "Could not load system-extra baselines", failure)
                 HookEventLog.record("FAIL baselines unreadable${if (moved) ", kept ${kept.name}" else ""}")
             }.getOrDefault(emptyMap())
+    }
+
+    // A later capture writes a new plan over this one.
+    private fun keepRestorePlan() {
+        val plan = restorePlanFile?.takeIf { it.exists() } ?: return
+        runCatching { plan.copyTo(File("${plan.absolutePath}.kept-${System.currentTimeMillis()}")) }
+            .onFailure { AppLog.w(TAG, "Could not keep a copy of the restore plan", it) }
     }
 
     private fun parse(text: String): Map<String, List<RestoredValue>> {

@@ -28,6 +28,8 @@ import java.util.Locale
 internal class RootMirrorProcessRepository(
     private val mirrorRuntimeRepository: MirrorRuntimeRepository,
     private val files: InputMirrorFiles,
+    // Each /dev/input node's own unique string, from /proc/bus/input/devices.
+    private val nodeUniqs: () -> Map<String, String>,
     private val shell: MirrorShell = UnavailableShell,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     // Grace uses the same monotonic clock [StartMirrorUseCase] stores in startedAt. Heartbeat
@@ -70,7 +72,7 @@ internal class RootMirrorProcessRepository(
         )
         files.ensureControlFifo()
 
-        val extraSources = request.extraPads.map { it.toExtraSource() }
+        val extraSources = toExtraSources(request.extraPads)
         val argv =
             if (!request.playerOne) {
                 DaemonPadsOnly(
@@ -147,7 +149,7 @@ internal class RootMirrorProcessRepository(
 
     /**
      * Heal regardless of the backoff, for Turn Off and Reset. True when the hidden-state file is empty
-     * afterwards, which is the only evidence the nodes are back.
+     * afterwards and the daemon set no copy of it aside, the only evidence the nodes are back.
      */
     fun healNow(): Boolean {
         val now = monoNow()
@@ -161,10 +163,13 @@ internal class RootMirrorProcessRepository(
         // a mirror starved of CPU for a few seconds reads as dead — healing on that would recreate
         // the very node it still has hidden and hand the framework a duplicate pad mid-session. The
         // daemon restores its own nodes on exit, so a live one is never the orphan we are after.
+        files.ensureDaemonLog()
+        val keptBefore = keptStateCopies(stateFile)
         val delivered =
             shell.exec(
                 "${ownDaemonPids(binary)}; [ -n \"\$pids\" ] && exit 0; " +
-                    shellCommand(binary, DaemonHeal(stateFile.absolutePath).argv()).joinToString(" "),
+                    shellCommand(binary, DaemonHeal(stateFile.absolutePath).argv()).joinToString(" ") +
+                    " >>${files.daemonLogFile.absolutePath.shellQuote()} 2>&1",
             )
         if (!delivered) {
             AppLog.w("RootMirrorProcess", "Heal command was not delivered")
@@ -177,8 +182,20 @@ internal class RootMirrorProcessRepository(
             return false
         }
         healBackoffUntilMs = 0L
+        // A state file the daemon could not act on is renamed, not emptied: its nodes are not restored.
+        if ((keptStateCopies(stateFile) - keptBefore).isNotEmpty()) {
+            AppLog.w("RootMirrorProcess", "Heal set the hidden-state file aside; some nodes may still be hidden")
+            return false
+        }
         return true
     }
+
+    private fun keptStateCopies(stateFile: File): Set<String> =
+        stateFile.parentFile
+            ?.list()
+            .orEmpty()
+            .filter { it.startsWith("${stateFile.name}.corrupt-") || it.startsWith("${stateFile.name}.future-") }
+            .toSet()
 
     override fun stop() {
         if (!shell.exec(stopMirrorCommand(files.installedBinary))) {
@@ -285,7 +302,7 @@ internal class RootMirrorProcessRepository(
         send(if (player > 1) ControlCommand.SlotMonitor(player, false) else ControlCommand.MonitorOff)
 
     override fun addExtraPads(pads: List<ExtraPadSlot>): Boolean =
-        pads.all { send(ControlCommand.AddExtra(it.toExtraSource())) }
+        toExtraSources(pads).all { send(ControlCommand.AddExtra(it)) }
 
     override fun clearCaptures() {
         files.captureFile.delete()
@@ -312,8 +329,28 @@ internal class RootMirrorProcessRepository(
             extraSources = extraSources,
             sourceVendor = vendorProduct(request.sourceGuid)?.first,
             sourceProduct = vendorProduct(request.sourceGuid)?.second,
-            sourceUniq = uniqOf(request.sourceStableId),
+            sourceUniq = checkableUniq(request.source, request.sourceStableId, readNodeUniqs()),
         ).argv()
+
+    private fun toExtraSources(pads: List<ExtraPadSlot>): List<ExtraSource> {
+        if (pads.isEmpty()) return emptyList()
+        val uniqs = readNodeUniqs()
+        return pads.map { it.toExtraSource(checkableUniq(it.source, it.sourceStableId, uniqs)) }
+    }
+
+    private fun readNodeUniqs(): Map<String, String> =
+        runCatching(nodeUniqs)
+            .onFailure { AppLog.w("RootMirrorProcess", "Could not read the input nodes' unique strings", it) }
+            .getOrDefault(emptyMap())
+
+    // The daemon compares this with what the node it opens reports. A firmware twin reports nothing,
+    // while its stable id carries the real pad's address or serial, so sending that would have the
+    // daemon refuse the pad. A node with its own string is still held to the expected one.
+    private fun checkableUniq(
+        path: String,
+        stableId: String?,
+        uniqs: Map<String, String>,
+    ): String? = uniqOf(stableId)?.takeIf { !uniqs[path].isNullOrEmpty() }
 
     private fun send(command: ControlCommand): Boolean = sendCommand(files.ensureControlFifo(), command.line)
 
@@ -491,7 +528,7 @@ internal fun vendorProduct(guid: String?): Pair<Int, Int>? {
 internal fun uniqOf(stableId: String?): String? =
     stableId?.takeIf { it.startsWith("uniq/") }?.removePrefix("uniq/")?.takeIf { it.isNotBlank() }
 
-private fun ExtraPadSlot.toExtraSource(): ExtraSource {
+private fun ExtraPadSlot.toExtraSource(uniq: String?): ExtraSource {
     val identity = vendorProduct(sourceGuid)
     return ExtraSource(
         path = source,
@@ -499,7 +536,7 @@ private fun ExtraPadSlot.toExtraSource(): ExtraSource {
         hideNodes = hideNodes,
         vendor = identity?.first,
         product = identity?.second,
-        uniq = uniqOf(sourceStableId),
+        uniq = uniq,
     )
 }
 

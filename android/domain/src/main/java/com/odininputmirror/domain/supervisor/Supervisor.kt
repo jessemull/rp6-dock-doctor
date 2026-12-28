@@ -61,6 +61,7 @@ class Supervisor(
             maxQuickRetries = timing.maxQuickStartRetries,
         )
     private val announcer = MirrorStartAnnouncer()
+    private val launchWatch = LaunchWatch(confirmMs = timing.restartThrottleMs)
     private val liveSettingsWatch = LiveSettingsWatch()
     private val protocolGuard = DaemonProtocolGuard()
     private val resolveDecision = ResolveAutoMirrorDecisionUseCase()
@@ -103,6 +104,7 @@ class Supervisor(
 
     /** Stop the daemon; a failure is logged, not thrown. Also how a hook's `mirror.stop` lands. */
     fun stopMirror(reason: String) {
+        launchWatch.onStop()
         runCatching { env.withDaemonLock { env.stopMirror() } }
             .onFailure { env.warn("stopMirror failed ($reason)", it) }
     }
@@ -132,8 +134,11 @@ class Supervisor(
         val runtime = env.runtime()
         if (!env.isSchemaSupported()) {
             // Settings from a newer version mean nothing reliable to this one: no allowlist, no
-            // extras, no mirror — only putting back what is running, until the user resets.
-            return standDown(Observation(docked, allDevices, env.isMirrorRunning(), runtime), StandDown.SettingsTooNew)
+            // extras, no mirror — only putting back what this app left changed, until the user resets.
+            finishPendingBluetoothEnable()
+            val running = env.isMirrorRunning()
+            if (!running) healOrphanedHideNodes()
+            return standDown(Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
         }
 
         // Always, including when the list is empty, so a removed slot leaves the bounce allowlist.
@@ -141,30 +146,37 @@ class Supervisor(
         runCatching {
             env.withDaemonLock { if (!resetSinceTickStarted()) env.rememberBondedPads(configuredPadIds) }
         }.onFailure { env.warn("remember bonded pads failed", it) }
-        runCatching { env.finishPendingBluetoothEnable() }
-            .onFailure { env.warn("Bluetooth pending enable failed", it) }
-        if (docked && settings.masterEnabled && (sessionChoice ?: settings.dockController) == DockController.External) {
+        finishPendingBluetoothEnable()
+        // A switch to the Retroid's buttons not yet taken below already stops the bounces.
+        if (docked &&
+            settings.masterEnabled &&
+            (sessionChoice ?: settings.dockController) == DockController.External &&
+            requestedChoice.get() != DockController.BuiltIn
+        ) {
             // Under the lock, so a Turn Off cannot finish its Bluetooth check and then be followed
             // by a bounce decided from the settings read before it.
             runCatching {
                 env.withDaemonLock { if (!resetSinceTickStarted()) env.reconnectBondedPads() }
             }.onFailure { env.warn("Bluetooth reconnect failed", it) }
-        } else if (!docked) {
+        } else if (!docked || !settings.masterEnabled) {
+            // Turning the app off ends the dock session too: the pads seen in it are forgotten.
             env.endDockSession()
         }
         val mirrorRunning = env.isMirrorRunning()
         startGate.observe(now, mirrorRunning)
+        // A Reset or Turn Off during this tick stopped the daemon itself.
+        if (!resetSinceTickStarted()) launchWatch.observe(now, mirrorRunning)
         // A node a crashed daemon left hidden is healed while nothing runs.
-        if (!mirrorRunning) {
-            runCatching { env.withDaemonLock { env.healOrphanedHideNodes() } }
-                .onFailure { env.warn("heal orphaned hide nodes failed", it) }
-        }
+        if (!mirrorRunning) healOrphanedHideNodes()
         val seen = Observation(docked, allDevices, mirrorRunning, runtime)
         publish(seen, mirrorRunning)
         // A list read before a Reset is not remembered after it.
         env.observed(docked, allDevices, enumerated && !resetSinceTickStarted())
 
-        when (val edge = dockSession.observe(docked, settings.masterEnabled)) {
+        // Settings read before a Reset or Turn Off must not apply extras again after it restored them;
+        // the next tick reads them afresh. One that lands while a hook runs is undone by that tick.
+        val edge = if (resetSinceTickStarted()) null else dockSession.observe(docked, settings.masterEnabled)
+        when (edge) {
             is DockSessionTracker.Edge.Started -> env.onDockSessionStarted(edge.reason, settings)
             is DockSessionTracker.Edge.Ended -> {
                 sessionChoice = null
@@ -213,7 +225,6 @@ class Supervisor(
         val runningExtras = extraPadWatch.running(runtime.startedExtraPads, devices)
         val decision =
             resolveDecision(
-                dockActive = seen.docked,
                 devices = devices,
                 settings = settings,
                 runtime = runtime.copy(startedExtraPads = runningExtras),
@@ -225,99 +236,108 @@ class Supervisor(
                 runningBinaryCurrent =
                     !mirrorRunning ||
                         (verdict == DaemonProtocolGuard.Verdict.Compatible && env.isRunningBinaryCurrent()),
-            )
+            ) ?: return standDown(seen, StandDown.Pending)
         // A start held by the boot grace is logged as that, not as a start.
         val booting =
             (decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart) &&
                 SupervisorBootGrace.inGracePeriod(now)
-        logDecision(
-            when {
-                booting -> "BootGrace"
-                decision is AutoMirrorDecision.Start ||
-                    decision is AutoMirrorDecision.Restart ||
-                    decision is AutoMirrorDecision.AddExtraPads -> decision.toString()
-                else -> decision.javaClass.simpleName
-            },
-        )
+        logDecision(if (booting) "BootGrace" else decision.toString())
 
         var stoppedForLiveSettings = false
         val sleepMs =
             when (decision) {
-                AutoMirrorDecision.StopForDock -> {
-                    if (mirrorRunning || runtime.expectedRunning) stopMirror("dock disconnected")
-                    // No gate reset: a flickering dock would otherwise earn an unthrottled start on
-                    // every blink. A real redock still starts at once through the quick retries.
-                    setState(SupervisorState.WaitingForDock)
-                    timing.idleIntervalMs
-                }
-                AutoMirrorDecision.WaitingForInternalController -> {
-                    setState(SupervisorState.WaitingForInternalController)
-                    timing.waitingForDeviceIntervalMs
-                }
-                AutoMirrorDecision.WaitingForExternalController -> {
-                    setState(SupervisorState.WaitingForExternalController)
-                    timing.waitingForDeviceIntervalMs
-                }
-                AutoMirrorDecision.StopForSourceChange -> {
-                    stopMirror("external source changed")
-                    // The user picked another pad; starting on it is not a retry of the old one.
-                    startGate.reset()
-                    setState(SupervisorState.WaitingForExternalController)
-                    timing.waitingForDeviceIntervalMs
-                }
                 AutoMirrorDecision.WaitingForRestartThrottle -> {
-                    if (state != SupervisorState.MirrorStartFailed) setState(SupervisorState.Restarting)
+                    if (launchWatch.failing || state == SupervisorState.MirrorStartFailed) {
+                        setState(SupervisorState.MirrorStartFailed)
+                    } else {
+                        setState(SupervisorState.Restarting)
+                    }
                     timing.intervalMs
                 }
                 AutoMirrorDecision.Running -> {
-                    setState(SupervisorState.Active)
+                    setState(forwardingState())
                     timing.intervalMs
                 }
                 AutoMirrorDecision.ApplyLiveSettings -> {
                     stoppedForLiveSettings = applyLiveSettings(settings, devices, runtime)
-                    setState(if (stoppedForLiveSettings) SupervisorState.Restarting else SupervisorState.Active)
+                    setState(if (stoppedForLiveSettings) SupervisorState.Restarting else forwardingState())
                     timing.intervalMs
                 }
                 is AutoMirrorDecision.AddExtraPads -> {
                     // The joining pad's table goes into the config first, so its Dock Pad starts mapped.
-                    val tablesSent =
-                        runCatching { pushConfig(settings, devices, runtime.source, decision.all) }.getOrDefault(false)
-                    if (!tablesSent || !env.addExtraPads(decision.joined, decision.all)) {
-                        stopMirror("could not add a joining pad")
-                        stoppedForLiveSettings = true
-                    } else {
-                        extraPadWatch.onRequested(decision.joined)
-                    }
-                    setState(if (stoppedForLiveSettings) SupervisorState.Restarting else SupervisorState.Active)
+                    stoppedForLiveSettings = !addJoinedPads(decision, settings, devices, runtime)
+                    setState(if (stoppedForLiveSettings) SupervisorState.Restarting else forwardingState())
                     timing.intervalMs
                 }
                 is AutoMirrorDecision.Start -> launch(now, decision.request, devices, restart = false, verdict)
                 is AutoMirrorDecision.Restart -> launch(now, decision.request, devices, restart = true, verdict)
             }
         var runningNow = mirrorRunning
-        if (decision.changesMirror() || stoppedForLiveSettings) {
+        val launched = decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart
+        if (launched || stoppedForLiveSettings) {
             // The snapshot above predates this tick's action; publish the outcome now.
             runningNow = env.isMirrorRunning()
             publish(seen, runningNow)
         }
-        announce(runningNow)
+        // "On" waits for a later tick: a daemon that exits at once still reads as running in this one.
+        if (!launched || !runningNow) announce(runningNow)
         return sleepMs
     }
 
-    /** True when the daemon was stopped so the next tick starts a fresh one with the new options. */
+    /** False when the daemon could not be told and was stopped, for a fresh start with every pad. */
+    private fun addJoinedPads(
+        decision: AutoMirrorDecision.AddExtraPads,
+        settings: MirrorSettings,
+        devices: List<ControllerDevice>,
+        runtime: MirrorRuntimeState,
+    ): Boolean {
+        val tablesSent =
+            runCatching { pushConfig(settings, devices, runtime.source, decision.all) }.getOrDefault(false)
+        // Null after a reset: nothing to add to, and nothing to record as started.
+        val added =
+            when (tablesSent) {
+                true -> unlessReset { env.addExtraPads(decision.joined, decision.all) }
+                false -> false
+                null -> null
+            }
+        if (added == true) extraPadWatch.onRequested(decision.joined)
+        if (added == false) stopMirror("could not add a joining pad")
+        return added != false
+    }
+
+    /**
+     * Hands the running daemon its options and tables; false when they could not be delivered, null
+     * when nothing was sent because of a reset since the tick started.
+     */
     private fun pushConfig(
         settings: MirrorSettings,
         devices: List<ControllerDevice>,
         source: String?,
         extras: List<ExtraPadSlot>,
-    ): Boolean =
-        env.applyLiveSettings(
-            settings,
-            env.mappingFor(devices, source?.ifEmpty { null }),
-            env.extraMappingsFor(devices, extras),
-        )
+    ): Boolean? {
+        // The tables are slow privileged reads, so they are built before the lock is taken.
+        val mapping = env.mappingFor(devices, source?.ifEmpty { null })
+        val extraMappings = env.extraMappingsFor(devices, extras)
+        return unlessReset { env.applyLiveSettings(settings, mapping, extraMappings) }
+    }
 
+    /** Runs [block] under the daemon lock, or not at all (null) after a reset since the tick started. */
+    private fun <T> unlessReset(block: () -> T): T? =
+        env.withDaemonLock { if (resetSinceTickStarted()) null else block() }
+
+    /** True when the daemon was stopped so the next tick starts a fresh one with the new options. */
     private fun applyLiveSettings(
+        settings: MirrorSettings,
+        devices: List<ControllerDevice>,
+        runtime: MirrorRuntimeState,
+    ): Boolean =
+        if (resetSinceTickStarted()) {
+            false
+        } else {
+            actOnLiveSettings(settings, devices, runtime)
+        }
+
+    private fun actOnLiveSettings(
         settings: MirrorSettings,
         devices: List<ControllerDevice>,
         runtime: MirrorRuntimeState,
@@ -329,12 +349,12 @@ class Supervisor(
                     runCatching { pushConfig(settings, devices, runtime.source, runtime.startedExtraPads) }
                         .onFailure { deliveryError = it }
                         .getOrDefault(false)
-                if (!delivered) {
+                if (delivered == false) {
                     // Alive but deaf on its control channel: a restart carries the new options.
                     env.warn("Could not deliver settings to the daemon; restarting it", deliveryError)
                     stopMirror("live settings undelivered")
                 }
-                !delivered
+                delivered == false
             }
             LiveSettingsWatch.Action.Restart -> {
                 // Delivered but never adopted. A fresh daemon also gets the options as flags.
@@ -371,16 +391,18 @@ class Supervisor(
                 mapping = env.mappingFor(devices, planned.source.ifEmpty { null }),
                 extraMappings = env.extraMappingsFor(devices, planned.extraPads),
             )
-        if (restart) {
-            setState(SupervisorState.Restarting)
-            stopMirror("restart")
+        if (launchWatch.failing) {
+            env.warn("The daemon keeps exiting right after launch; see the daemon log")
+            setState(SupervisorState.MirrorStartFailed)
         } else {
-            setState(SupervisorState.Starting)
+            setState(if (restart) SupervisorState.Restarting else SupervisorState.Starting)
         }
+        if (restart) stopMirror("restart")
         val delivered = startMirror(request)
         if (delivered == true) {
             extraPadWatch.reset()
-            setState(SupervisorState.Active)
+            launchWatch.onLaunch(now)
+            setState(forwardingState())
             if (restart && verdict == DaemonProtocolGuard.Verdict.Relaunch) protocolGuard.onRelaunched()
         }
         if (delivered != null) {
@@ -411,6 +433,16 @@ class Supervisor(
             false
         }
 
+    private fun finishPendingBluetoothEnable() {
+        runCatching { env.finishPendingBluetoothEnable() }
+            .onFailure { env.warn("Bluetooth pending enable failed", it) }
+    }
+
+    private fun healOrphanedHideNodes() {
+        runCatching { env.withDaemonLock { env.healOrphanedHideNodes() } }
+            .onFailure { env.warn("heal orphaned hide nodes failed", it) }
+    }
+
     /** The one way a tick ends without forwarding: stop what runs, publish, maybe announce, sleep. */
     private fun standDown(
         seen: Observation,
@@ -426,6 +458,7 @@ class Supervisor(
         if (why.announces) announce(runningNow)
         // Switched off by the user: switching back on is a fresh start, not a flapping device.
         if (why.resetsStartGate) startGate.reset()
+        launchWatch.reset()
         setState(why.state)
         return why.sleep(timing)
     }
@@ -442,10 +475,16 @@ class Supervisor(
             daemonIncompatible = protocolGuard.isHolding,
             inDockSession = inDockSession,
             sessionChoice = sessionChoice,
+            startFailed = state == SupervisorState.MirrorStartFailed,
         ),
     )
 
+    /** Active, unless launches keep dying and this one has not proved itself yet. */
+    private fun forwardingState() =
+        if (launchWatch.failing) SupervisorState.MirrorStartFailed else SupervisorState.Active
+
     private fun announce(mirrorRunning: Boolean) {
+        if (launchWatch.failing && mirrorRunning) return
         announcer.next(mirrorRunning)?.let(env::announce)
     }
 
@@ -569,16 +608,6 @@ internal fun preferredPadPresent(
     return playerOne != null ||
         SlotAssigner.assignWithoutPlayerOne(devices, local, settings.controllerSlotIds).isNotEmpty()
 }
-
-private fun AutoMirrorDecision.changesMirror(): Boolean =
-    when (this) {
-        is AutoMirrorDecision.Start,
-        is AutoMirrorDecision.Restart,
-        AutoMirrorDecision.StopForDock,
-        AutoMirrorDecision.StopForSourceChange,
-        -> true
-        else -> false
-    }
 
 /** How long the supervisor sleeps after each kind of tick, and how often it may launch. */
 data class SupervisorTiming(

@@ -3,10 +3,12 @@ package com.odininputmirror.data.pack
 import com.odininputmirror.data.ExtrasKeeper
 import com.odininputmirror.data.InputMirrorFiles
 import com.odininputmirror.data.MirrorShell
+import com.odininputmirror.data.restoreSavedExtras
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.pack.SettingsPermit
 import com.odininputmirror.domain.supervisor.DockSessionEnd
 import com.odininputmirror.domain.supervisor.DockSessionStart
+import com.odininputmirror.domain.usecase.UndoSystemChanges
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -73,7 +75,28 @@ class DockPadHookOrchestratorTest {
     @Test
     fun aMissingPackIsReported() {
         orchestrator("Pixel")
-        assertEquals(listOf("Some packs were not loaded"), notices)
+        assertEquals(listOf("No dock extras for this model"), notices)
+    }
+
+    @Test
+    fun savedExtrasAreWrittenBackForTurnOffWithoutADevicePack() {
+        orchestrator("Retroid Pocket 6").onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+
+        val outcome = restoreSavedExtras(orchestrator("Pixel"))
+
+        assertEquals(UndoSystemChanges.ExtrasOutcome.Restored, outcome)
+        assertEquals("0", shell.props["persist.sys.retroid.gamepad_takeover"])
+        assertEquals(UndoSystemChanges.ExtrasOutcome.NothingSaved, restoreSavedExtras(orchestrator("Pixel")))
+    }
+
+    @Test
+    fun turnOffSaysWhenTheSavedValuesCouldNotBeLoaded() {
+        val file = temp.newFile("corrupt.json").apply { writeText("not json") }
+        store = SystemExtrasRestoreStore(file)
+
+        val outcome = restoreSavedExtras(orchestrator("Retroid Pocket 6"))
+
+        assertEquals(UndoSystemChanges.ExtrasOutcome.NotLoaded(checkNotNull(store.loadProblem())), outcome)
     }
 
     @Test

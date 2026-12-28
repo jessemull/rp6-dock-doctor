@@ -61,16 +61,16 @@ class PressTracker(
         )
     }
 
-    /** [PressVerdict.Hold] each time the gesture has been held to its next hold. */
+    /** [PressVerdict.Hold] each time the gesture's first control has been held to its next hold. */
     fun tick(nowMs: Long): PressVerdict? {
-        if (held.isEmpty() || nowMs < nextHoldAt) return null
+        if (!firstHeld() || nowMs < nextHoldAt) return null
         holds++
         nextHoldAt = nowMs + if (holds < FAST_AFTER) REPEAT_MS else FAST_REPEAT_MS
         return PressVerdict.Hold(first, holds)
     }
 
     /** Held long enough to show, so an ordinary press never flashes anything. */
-    fun holding(nowMs: Long): Boolean = held.isNotEmpty() && nowMs - firstAt >= HOLD_SHOWN_AFTER_MS
+    fun holding(nowMs: Long): Boolean = firstHeld() && nowMs - firstAt >= HOLD_SHOWN_AFTER_MS
 
     /** How long until the next [PressVerdict.Hold]. */
     fun untilNextHold(nowMs: Long): Long = (nextHoldAt - nowMs).coerceAtLeast(0)
@@ -78,12 +78,14 @@ class PressTracker(
     /** How many holds this gesture has given so far. */
     val holdCount: Int get() = holds
 
-    /** The control the gesture started with, while anything is still down. */
+    /** The control the gesture started with, while it is still down. */
     val holdingControl: CaptureResult?
         get() =
-            first?.takeIf { held.isNotEmpty() }?.let {
+            first?.takeIf { firstHeld() }?.let {
                 if (it.axis) CaptureResult.AxisButton(it.code, it.sign) else CaptureResult.Button(it.code)
             }
+
+    private fun firstHeld(): Boolean = first?.let { (it.axis to it.code) in held } == true
 
     fun reset() {
         held.clear()

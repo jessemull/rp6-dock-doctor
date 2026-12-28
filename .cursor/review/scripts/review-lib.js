@@ -56,7 +56,13 @@ const REQUIRED_GATES = [
   },
   { name: 'test', command: 'cd android && ./gradlew test' },
   { name: 'lint', command: 'cd android && ./gradlew lint :domain:lint' },
-  { name: 'format', command: 'cd android && ./gradlew spotlessCheck' },
+  {
+    // Spotless only checks files that differ from its base. From the root commit that is the whole
+    // tree, so the gate still checks something when HEAD is origin/main.
+    name: 'format',
+    command:
+      'cd android && ./gradlew spotlessCheck -PratchetFrom="$(git rev-list --max-parents=0 HEAD | tail -n 1)"',
+  },
   {
     name: 'static-analysis',
     command: 'cd android && ./gradlew detekt koverVerify',
@@ -88,6 +94,12 @@ const REQUIRED_GATES = [
   },
   { name: 'daemon-sync', command: 'scripts/check-input-mirror-sync.sh' },
   {
+    // CI's daemon-linux-ndk job: daemon-sync only compares hash files.
+    name: 'daemon-rebuild',
+    command:
+      'ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}" scripts/verify-input-mirror-linux-ndk.sh',
+  },
+  {
     name: 'secrets',
     command: `docker run --rm -v "$PWD":/repo:ro -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' ${GITLEAKS_IMAGE} git /repo --redact --no-banner`,
   },
@@ -118,8 +130,10 @@ const KINDS_PATTERN = /^\*\*Review kinds:\*\*\s*(.+)$/m;
 const CRITERIA_FILE_PATTERN = /^[a-z0-9-]+\.md$/;
 const LOCATION_PATTERN = /^([^\s:]+):(\d+)(?:-(\d+))?$/;
 const FINDING_ID_PATTERN = /^F-\d+$/;
+// Spans are taken in pairs, so the prose between two backticked words is never read as a command.
+const CODE_SPAN_PATTERN = /`([^`\n]*)`/g;
+const COMMAND_OR_PATH_PATTERN = /[\/\s]/;
 const EVIDENCE_REFERENCE_PATTERNS = [
-  /`[^`\n]*(?:\/|\s)[^`\n]*`/,
   /[\w@.-]+(?:\/[\w@.-]+)*\.[A-Za-z0-9]+:\d+/,
   /[\w@.-]+\/[\w@./-]+:\d+/,
 ];
@@ -481,7 +495,10 @@ const hasText = (value, minimum) =>
 
 const citesReference = (value) =>
   typeof value === 'string' &&
-  EVIDENCE_REFERENCE_PATTERNS.some((pattern) => pattern.test(value));
+  (EVIDENCE_REFERENCE_PATTERNS.some((pattern) => pattern.test(value)) ||
+    [...value.matchAll(CODE_SPAN_PATTERN)].some(([, span]) =>
+      COMMAND_OR_PATH_PATTERN.test(span.trim()),
+    ));
 
 const checkFiles = (ledger, inventory, errors) => {
   const expected = new Map(inventory.files.map((file) => [file.path, file]));

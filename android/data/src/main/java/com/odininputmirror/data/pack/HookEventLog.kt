@@ -12,7 +12,7 @@ object HookEventLog {
     private val entries = ArrayDeque<String>(MAX)
 
     fun record(line: String) {
-        val stamped = "${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())} $line"
+        val stamped = "${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())} $line"
         synchronized(lock) {
             while (entries.size >= MAX) entries.removeFirst()
             entries.addLast(stamped)

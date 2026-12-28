@@ -1,7 +1,11 @@
 package com.odininputmirror.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.runComposeUiTest
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.roborazziSystemPropertyTaskType
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -9,8 +13,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Golden images of the main panes, under `src/test/screenshots`. `./gradlew test` only renders
- * them; `recordRoborazziDebug` rewrites the goldens and `verifyRoborazziDebug` compares.
+ * Golden images of the main panes, under `src/test/screenshots`. `./gradlew test` composes each pane
+ * without capturing it; `recordRoborazziDebug` rewrites the goldens and `verifyRoborazziDebug`
+ * compares.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -32,10 +37,19 @@ class PaneScreenshotTest {
     @Test
     fun helpPane() = capture("help") { HelpPanePreview() }
 
+    @OptIn(ExperimentalTestApi::class)
     private fun capture(
         name: String,
         content: @Composable () -> Unit,
     ) {
-        captureRoboImage("src/test/screenshots/$name.png") { content() }
+        // Capture does nothing unless a Roborazzi task asked for it, so compose here as well.
+        if (roborazziSystemPropertyTaskType().isEnabled()) {
+            captureRoboImage("src/test/screenshots/$name.png") { content() }
+        } else {
+            runComposeUiTest {
+                setContent { content() }
+                onRoot().assertExists()
+            }
+        }
     }
 }

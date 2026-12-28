@@ -129,7 +129,10 @@ internal class InputMirrorFiles(
             if (cached != null && cached.first == size && cached.second == modified) {
                 cached.third
             } else {
-                val sha = runCatching { target.inputStream().use { it.sha256() } }.getOrNull() ?: return false
+                val sha =
+                    runCatching { target.inputStream().use { it.sha256() } }
+                        .onFailure { AppLog.w("InputMirrorFiles", "Could not hash the installed daemon", it) }
+                        .getOrNull() ?: return false
                 installedShaCache = Triple(size, modified, sha)
                 sha
             }
@@ -168,7 +171,14 @@ internal class InputMirrorFiles(
         // (rather than an mtime-vs-package-update shortcut) re-extracts on any mismatch. Mirror
         // starts are rare (dock events), so hashing both sides is cheap.
         val assetSha = openBinaryAsset().use { it.sha256() }
-        val installedSha = runCatching { target.inputStream().use { it.sha256() } }.getOrNull()
+        val installedSha =
+            if (target.exists()) {
+                runCatching { target.inputStream().use { it.sha256() } }
+                    .onFailure { AppLog.w("InputMirrorFiles", "Could not hash the installed $name", it) }
+                    .getOrNull()
+            } else {
+                null
+            }
         if (assetSha.contentEquals(installedSha)) {
             return target
         }
@@ -225,6 +235,12 @@ internal class InputMirrorFiles(
             }
             log.appendText("$header\n")
         }.onFailure { AppLog.w("InputMirrorFiles", "Could not prepare the daemon log", it) }
+    }
+
+    /** Create the daemon log, as the app, before a root command that only appends to it. */
+    fun ensureDaemonLog() {
+        runCatching { daemonLogFile.createNewFile() }
+            .onFailure { AppLog.w("InputMirrorFiles", "Could not create the daemon log", it) }
     }
 
     private companion object {

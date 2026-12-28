@@ -155,7 +155,8 @@ internal fun NumberValueRow(
                     width = if (rowFocused || fieldFocused) 2.dp else 1.dp,
                     color = if (rowFocused || fieldFocused) MaterialTheme.dockColors.focus else idleBorder,
                     shape = shape,
-                ).focusable(enabled = !disabled, interactionSource = rowInteraction)
+                ) // Focusable while greyed, like other rows, so the D-pad can walk past it.
+                .focusable(interactionSource = rowInteraction)
                 .onKeyEvent { event ->
                     if (disabled || event.type != KeyEventType.KeyUp) return@onKeyEvent false
                     when (event.key) {

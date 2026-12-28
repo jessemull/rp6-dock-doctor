@@ -13,6 +13,9 @@ gradlew text eol=lf
 # Git runs hooks through sh, which chokes on a CRLF shebang with "bad interpreter". They carry no
 # extension, so they need naming outright.
 scripts/hooks/* text eol=lf
+# The sync check hashes these bytes, so a CRLF checkout would not match the recorded digest.
+android/app/src/main/native/*.c text eol=lf
+android/app/src/main/native/*.h text eol=lf
 # Compared byte for byte by the Kotlin and the native tests alike.
 android/protocol/src/test/resources/golden/* text eol=lf
 

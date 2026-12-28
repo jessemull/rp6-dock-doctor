@@ -25,7 +25,8 @@ it. Turn Off, Reset and the daemon lock they share with the supervisor tick are 
 
 Each rail pane has its own file (`DockPane.kt`, `SettingsPane.kt`, …); Help is split into the
 navigation in `HelpPane.kt`, shared parts in `HelpParts.kt`, and one file per topic group.
-`ControllersScreen.kt` and `SetupWizardScreen.kt` are still large. Slot labels and Controllers
+`MirrorViewModel.kt`, `ControllersViewModel.kt`, `SettingsViewModel.kt`, `ControllerSlotCard.kt` and
+`SetupWizardScreen.kt` are still large. Slot labels and Controllers
 name backfill live in pure helpers so they can be tested on the JVM.
 
 Colours come from `MaterialTheme.colorScheme`, plus `MaterialTheme.dockColors` for the status and
@@ -35,8 +36,11 @@ goes through `LocalGamepadBridge`. View models are built with `viewModelFactory`
 dispatchers as constructor parameters so tests can swap them.
 
 On-screen and notification text lives in `app/src/main/res/values/strings.xml`, including the
-failure wording in `UserMessages.kt`. Diagnostics reports and logs stay English in code, and so do
-the button names from `:domain` (`roleLabel`), which has no Android resources. Settings rows
+failure wording in `UserMessages.kt`. Some text is still English outside resources: diagnostics
+reports and logs; the button names (`roleLabel`) and the step results of Turn Off and Reset
+(`UndoSystemChanges`) from `:domain`, which has no Android resources; the "System extras need
+attention" and "Some packs were not loaded" notifications from `:data`; and the text in the pack
+JSON (extra labels and the dock and undock notices). Settings rows
 announce as switches with their on/off state; icons that sit beside their own text label have no
 content description, so a screen reader does not say the label twice.
 
@@ -48,7 +52,7 @@ behaviour, such as `ScriptedShell`, stay with that test.
 `PanePreviews.kt` holds `@Preview`s of the main panes. `PaneScreenshotTest` renders them with
 Roborazzi under Robolectric native graphics at `w640dp-h1000dp-port-mdpi`, tall enough for a whole pane. `SetupScreenshotTest`
 and `ControllerSetupScreenTest` render the controller setup screens the same way. All their goldens live in
-`android/app/src/test/screenshots/`. `./gradlew test` only renders them;
+`android/app/src/test/screenshots/`. `./gradlew test` composes these screens without capturing or comparing images;
 `./gradlew :app:recordRoborazziDebug` rewrites the goldens and `:app:verifyRoborazziDebug` compares.
 CI runs the compare in its own non-blocking job because the goldens are recorded on macOS.
 
@@ -129,7 +133,7 @@ Before unlinking anything the daemon confirms the node's identity via `EVIOCGID`
 the grabbed source (`own_rdev`). It also refuses the built-in target's device number. Event numbers
 get recycled across reconnects, so a path resolved a moment ago may point at a different device by
 the time the daemon acts on it. Immediately before a grab, the daemon confirms `EVIOCGID` against the
-vendor, product, and uniq the app named. What it hid is recorded to a state file, so a crash can be healed rather
+vendor, product, and uniq the app named (a uniq only for a node that reports one). What it hid is recorded to a state file, so a crash can be healed rather
 than leaving a controller invisible. The supervisor heals orphans on its next tick.
 
 ## Changing a setting without restarting
@@ -185,8 +189,8 @@ version: each is a small value that is rebuilt or rewritten in normal use.
 
 | File | Version | Newer than this build |
 |---|---|---|
-| Settings (`SharedPreferences`, `schema_version`) | 3. Ordered migrations run once, on first touch: v1 moves the old favourite and priority list into the four slots and deletes those keys; v2 moves the launch record out to its own file; v3 turns Automatic Forwarding and the stored TV/handheld override into the one When Docked choice (a stored override wins, otherwise Automatic Forwarding decides) and deletes those keys and the old rumble settings. | Read but never written. The supervisor stops forwarding and starts nothing privileged (no daemon, no extras), and the app shows a dialog whose only action is Reset. |
-| Launch record (`input_mirror_runtime` prefs) | None of its own: written by start and stop only, so checking whether the daemon runs writes no settings. | — |
+| Settings (`SharedPreferences`, `schema_version`) | 3. Ordered migrations run once, on first touch: v1 moves the old favourite and priority list into the four slots and deletes those keys; v2 moves the launch record out to its own file; v3 turns Automatic Forwarding and the stored TV/handheld override into the one When Docked choice (a stored override wins, otherwise Automatic Forwarding decides) and deletes those keys and the old rumble settings. | Read but never written. The supervisor stops forwarding, puts back hidden controllers and Bluetooth left off by an interrupted bounce, and starts nothing else (no daemon, no extras); the app shows a dialog whose only action is Reset. |
+| Launch record (`input_mirror_runtime` prefs) | None of its own: written by start, stop, adding a Dock Pad and Reset, so checking whether the daemon runs writes no settings. | — |
 | Hidden-state file | Header line, version 1. | Kept as `.future-<time>`, not healed. |
 | Restore plan (`input_mirror.restore`) | Header line, format 1. Rewritten from the baselines whenever they change. | Not replayed. |
 | Extras baselines (`system_extras_baselines.json`) | `"version": 1`. | Kept untouched. Nothing is restored from it, no new baselines are saved over it, and dock writes that would need one are skipped. A notification says so. |
@@ -220,11 +224,12 @@ numbers as historical. Re-measure on device if you need a fresh figure.
     (`--no-primary`), and the daemon restarts with Player 1 when it arrives.
   - An empty Controller 1 with any other slot set auto-picks the first eligible pad that is not
     reserved for Controllers 2–4.
-  - Controllers 2–4 use only the pads assigned to those slots. A pad that turns on while the
-    daemon runs joins through the `add-extra` fifo command, without a restart.
+  - With any slot set, Controllers 2–4 use only the pads assigned to those slots. A pad that turns
+    on while the daemon runs joins through the `add-extra` fifo command, without a restart.
   - With every slot empty, a **manual pick** matches its saved stableId when one was recorded,
     otherwise GUID plus name (GUID alone when no name was saved). With no pick, the first other
-    controller is used.
+    controller is used. Up to three further connected pads become Players 2–4, and are grabbed and
+    hidden like assigned ones.
   - A source that is not the live pick is matched by stable id, then by the slot assignment.
   - **Same-name tags.** When two pads on the Controllers screen share a name, each shows a tag
     in parentheses: the end of its Bluetooth address, the end of a USB serial, or `#n`. A pad
@@ -299,8 +304,7 @@ the artifact is committed, a warning nobody notices in a local build would other
 (`input_mirror.sha256`) and a content-only digest of all `native/*.c` / `*.h`
 (`input_mirror.sources.sha256`, sorted per-file hashes with no paths so checkouts agree across OSes).
 `scripts/check-input-mirror-sync.sh` / `.ps1` verify the committed binary matches `input_mirror.sha256` and
-that the native tree matches `input_mirror.sources.sha256` when present (otherwise they fall back to
-mtime-vs-binary). The tracked `pre-commit` hook (install once with `scripts/install-hooks.sh` or `.ps1`)
+that the native tree matches `input_mirror.sources.sha256`; a missing hash file fails the check. The tracked `pre-commit` hook (install once with `scripts/install-hooks.sh` or `.ps1`)
 runs `spotlessCheck` when it finds a JDK, and refuses a commit that touches `native/*.c` / `*.h` without
 staging the rebuilt binary and refreshed hash files; `commit-msg`
 checks the message. CI repeats the sync check and also rebuilds the daemon with the Linux NDK
@@ -364,8 +368,9 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   `<queries>` entries, no `QUERY_ALL_PACKAGES`) with a valid package name. System apps, the home
   screen and this app's own packages are never candidates. A launch follows a close only for the
   chosen app that was on screen, and only on a real dock or undock.
-  Undock restores the captured value, or a sentinel when that read was empty, unset, or failed
-  (`setprop` of `""` or the pack's undock value; `settings delete` when a setting had no value).
+  Undock restores the captured value. An unset property is put back as `""`. A failed `setprop`
+  read is restored from the pack's undock value, or `""` without one. A setting that had no value,
+  or whose read failed, is written with the pack's undock value, and deleted when there is none.
 - Hooks follow the dock session (docked and the master on, `DockSessionTracker`), not the pad
   mode, so a dropped pad or a controller switch never runs them. A real dock applies extras, runs
   the device dock hooks, and closes Auto-Close emulators; turning on while docked or a restarted
@@ -389,7 +394,10 @@ Unit tests cover the pure logic. The C sources also have host tests in
 `android/app/src/test/native/`. `run.sh` compiles the daemon together with the tests using the host C
 compiler (`cc`, or `$CC`), with AddressSanitizer and UndefinedBehaviorSanitizer, and runs them with
 no device. They cover the combos, capture, mouse mode, config reload, exit cleanup, `--heal` and the `--keeper` restore plan.
-They need Linux or WSL (or Docker) for the `linux/input.h` headers.
+They need Linux or WSL (or Docker) for the `linux/input.h` headers, and root and `/dev/uinput`,
+because they create uinput devices and nodes under `/dev/input`. A plain user shell or an
+unprivileged container fails; [CONTRIBUTING.md](../CONTRIBUTING.md#build-and-test) has the
+`docker run --privileged` command CI uses.
 
 Unit tests, Android Lint, `scripts/check-input-mirror-sync`, the daemon rebuild, the Docker native
 daemon tests, and the gitleaks scan run in the release workflow without a device. Run

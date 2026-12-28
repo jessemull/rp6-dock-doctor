@@ -9,7 +9,8 @@
 
 // Capture expires this long after the last command. Long enough that a user reading the prompt is
 // never cut off, short enough that a crashed app does not leave the pad mute for a whole session.
-static const long long CAPTURE_IDLE_TIMEOUT_MS = 30000;
+// Not const so the host tests can expire a session without waiting for it.
+static long long capture_idle_timeout_ms = 30000;
 
 // How far an axis must move from rest to count as pressed, as a fraction of its FULL travel. A stick
 // pushed to its limit moves half of it; a trigger pressed fully moves all of it. Anything below this
@@ -64,7 +65,7 @@ void capture_end(struct capture *c) {
 }
 
 int capture_expired(const struct capture *c, long long now_ms) {
-    return c->want != CAPTURE_OFF && now_ms - c->last_command_ms >= CAPTURE_IDLE_TIMEOUT_MS;
+    return c->want != CAPTURE_OFF && now_ms - c->last_command_ms >= capture_idle_timeout_ms;
 }
 
 void monitor_begin(struct capture *c, long long now_ms) {
@@ -111,7 +112,7 @@ void monitor_rest(const struct capture *c, const struct axis_range *axes, const 
 // Same reasoning as capture: the log grows with every event, so an app that died with the test view
 // open must not leave the daemon appending to it for the rest of the session.
 int monitor_expired(const struct capture *c, long long now_ms) {
-    return c->monitoring && now_ms - c->monitor_command_ms >= CAPTURE_IDLE_TIMEOUT_MS;
+    return c->monitoring && now_ms - c->monitor_command_ms >= capture_idle_timeout_ms;
 }
 
 // Press capture: a key reports its press and release (not repeats); an axis reports crossing the

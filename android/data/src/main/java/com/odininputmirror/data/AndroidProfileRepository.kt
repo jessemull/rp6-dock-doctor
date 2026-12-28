@@ -43,16 +43,18 @@ internal class AndroidProfileRepository(
     private fun update(
         key: MappingKey,
         change: (ProfileRecord) -> ProfileRecord,
-    ) {
+    ): Boolean =
         synchronized(lock) {
-            val record = read(key)
+            var record = read(key)
+            // A newer model-wide record is only this pad's fallback: writing the pad's own record
+            // leaves it untouched, so it does not block the save.
+            if (!record.writable && !prefs.contains(keyOf(key))) record = ProfileCodec.decode(null)
             if (!record.writable) {
                 AppLog.w("ProfileRepository", "Left a profile from a newer version as it is; the change was not saved")
-                return
+                return false
             }
             prefs.edit().putString(keyOf(key), ProfileCodec.encode(change(record))).commit()
         }
-    }
 
     private fun keyOf(key: MappingKey) = "$KEY_PROFILE_PREFIX${key.value}"
 }

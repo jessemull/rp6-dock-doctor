@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
     private val requestStartupPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
             if (granted[Manifest.permission.BLUETOOTH_CONNECT] == false) {
-                AppLog.w(TAG, "BLUETOOTH_CONNECT denied; controllers will not auto-connect after reboot")
+                AppLog.w(TAG, "BLUETOOTH_CONNECT denied; a controller that drops while docked cannot be reconnected")
                 Toast.makeText(this, R.string.bluetooth_connect_denied, Toast.LENGTH_LONG).show()
             }
         }

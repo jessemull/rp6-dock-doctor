@@ -30,7 +30,7 @@ class SupervisorTest {
         assertEquals(SupervisorState.Active, supervisor.state)
         assertEquals(PadMode.TvPad, supervisor.padMode)
         assertEquals(SupervisorTiming().postLaunchCheckMs, sleep)
-        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        assertTrue(env.notices.isEmpty())
         assertEquals(env.starts.single().hideNodes, env.runtime.startedHideNodes)
         assertEquals(env.starts.single().extraPads, env.runtime.startedExtraPads)
     }
@@ -149,6 +149,56 @@ class SupervisorTest {
     }
 
     @Test
+    fun `undocking while forwarding stops the daemon`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.docked = false
+        env.devices = emptyList()
+
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+
+        assertEquals(1, env.stops)
+        assertFalse(env.running)
+        assertEquals(SupervisorState.WaitingForDock, supervisor.state)
+    }
+
+    @Test
+    fun `undocking still stops the daemon when the controllers cannot be listed`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.docked = false
+        env.listFails = true
+
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = true)
+
+        assertEquals(1, env.stops)
+        assertEquals(SupervisorState.WaitingForDock, supervisor.state)
+    }
+
+    @Test
+    fun `a daemon recorded as running but read as dead is still stopped`() {
+        env.runtime = runtimeFor(env.settings)
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.stops)
+    }
+
+    @Test
+    fun `hidden nodes are healed only while nothing is forwarding`() {
+        env.dockWithPad()
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertEquals(0, env.heals)
+        env.running = false
+
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+
+        assertEquals(1, env.heals)
+    }
+
+    @Test
     fun `the first tick reconciles extras a previous process left applied`() {
         supervisor.tick(AFTER_GRACE, uiVisible = false)
 
@@ -161,6 +211,7 @@ class SupervisorTest {
     fun `master off while docked ends the session as turned off and stops forwarding`() {
         env.dockWithPad()
         supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
         env.settings = env.settings.copy(masterEnabled = false)
 
         supervisor.tick(AFTER_GRACE + 10_000, uiVisible = false)
@@ -183,7 +234,7 @@ class SupervisorTest {
     }
 
     @Test
-    fun `settings from a newer version stop forwarding and touch nothing else`() {
+    fun `settings from a newer version stop forwarding and start nothing`() {
         env.dockWithPad()
         env.running = true
         env.schemaSupported = false
@@ -194,9 +245,18 @@ class SupervisorTest {
         assertEquals(SupervisorState.SettingsTooNew, supervisor.state)
         assertTrue(env.starts.isEmpty())
         assertTrue(env.reconciled.isEmpty())
-        assertEquals(0, env.pendingEnables)
+        assertEquals(1, env.pendingEnables)
         assertTrue(env.remembered.isEmpty())
         assertTrue(env.notices.isEmpty())
+    }
+
+    @Test
+    fun `settings from a newer version still heal what a dead daemon left hidden`() {
+        env.schemaSupported = false
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.heals)
     }
 
     @Test
@@ -235,6 +295,61 @@ class SupervisorTest {
     }
 
     @Test
+    fun `a start is announced once the daemon is still up at the next tick`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+    }
+
+    @Test
+    fun `a daemon that keeps exiting after launch is reported as a failed start`() {
+        env.dockWithPad()
+
+        for (tick in 0L..8L) {
+            supervisor.tick(AFTER_GRACE + tick * CHECK, uiVisible = false)
+            env.running = false
+        }
+
+        assertEquals(SupervisorState.MirrorStartFailed, supervisor.state)
+        assertTrue(env.notices.isEmpty())
+        val failedFrom = env.states.indexOf(SupervisorState.MirrorStartFailed)
+        assertTrue(env.states.drop(failedFrom).all { it == SupervisorState.MirrorStartFailed })
+    }
+
+    @Test
+    fun `one daemon lost right after launch is not a failed start`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.running = false
+
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+
+        assertEquals(SupervisorState.Active, supervisor.state)
+        assertFalse(SupervisorState.MirrorStartFailed in env.states)
+    }
+
+    @Test
+    fun `a failed start clears once a launched daemon stays up`() {
+        env.dockWithPad()
+        for (tick in 0L..2L) {
+            supervisor.tick(AFTER_GRACE + tick * CHECK, uiVisible = false)
+            env.running = false
+        }
+        assertEquals(SupervisorState.MirrorStartFailed, supervisor.state)
+        val later = AFTER_GRACE + 60_000L
+        supervisor.tick(later, uiVisible = false)
+        assertEquals(SupervisorState.MirrorStartFailed, supervisor.state)
+
+        supervisor.tick(later + SupervisorTiming().restartThrottleMs, uiVisible = false)
+
+        assertEquals(SupervisorState.Active, supervisor.state)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+    }
+
+    @Test
     fun `a reset during the tick skips the start without a failure`() {
         env.dockWithPad()
         env.onListControllers = { env.resetGeneration++ }
@@ -244,6 +359,75 @@ class SupervisorTest {
         assertTrue(env.starts.isEmpty())
         assertTrue(env.remembered.isEmpty())
         assertEquals(SupervisorState.Starting, supervisor.state)
+    }
+
+    @Test
+    fun `a Turn Off during the tick keeps its session hooks from running`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.dockWithPad()
+        env.onListControllers = { env.turnOff() }
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertTrue(env.sessionStarts.isEmpty())
+    }
+
+    @Test
+    fun `a session skipped by a reset starts on the next tick`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.dockWithPad()
+        env.onListControllers = { env.resetGeneration++ }
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.onListControllers = {}
+
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.Docked), env.sessionStarts)
+    }
+
+    @Test
+    fun `a Turn Off during the tick keeps a joining pad from being added`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.onListControllers = { env.turnOff() }
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertTrue(env.calls.isEmpty())
+        assertTrue(env.added.isEmpty())
+        assertEquals(0, env.stops)
+    }
+
+    @Test
+    fun `a Turn Off while a joining pad's tables are built sends nothing`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.onBuildTables = { env.turnOff() }
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertTrue(env.calls.isEmpty())
+        assertTrue(env.added.isEmpty())
+        assertEquals(0, env.stops)
+    }
+
+    @Test
+    fun `a Turn Off during the tick keeps changed settings from being pushed`() {
+        env.dockWithPad()
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        env.settings = env.settings.copy(configGeneration = 2)
+        env.appliedGeneration = 1
+        env.onListControllers = { env.turnOff() }
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertTrue(env.calls.isEmpty())
+        assertEquals(0, env.stops)
     }
 
     @Test
@@ -287,6 +471,29 @@ class SupervisorTest {
         supervisor.tick(AFTER_GRACE, uiVisible = false)
 
         assertEquals(1, env.reconnects)
+    }
+
+    @Test
+    fun `a switch to the Retroid's buttons stops the bounce on the tick that takes it`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.reconnects)
+    }
+
+    @Test
+    fun `turning off while docked forgets the pads seen in the session`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertEquals(0, env.dockSessionsEnded)
+        env.settings = env.settings.copy(masterEnabled = false)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.dockSessionsEnded)
     }
 
     @Test
@@ -613,6 +820,7 @@ class SupervisorTest {
         var liveDelivered = true
         var resetGeneration = 0L
         var onListControllers: () -> Unit = {}
+        var onBuildTables: () -> Unit = {}
 
         val starts = mutableListOf<MirrorStartRequest>()
         var stops = 0
@@ -628,6 +836,8 @@ class SupervisorTest {
         val decisions = mutableListOf<String>()
         val published = mutableListOf<Published>()
         var reconnects = 0
+        var heals = 0
+        val states = mutableListOf<SupervisorState>()
         var extrasDelivered = true
         val added = mutableListOf<List<ExtraPadSlot>>()
         val calls = mutableListOf<String>()
@@ -638,6 +848,11 @@ class SupervisorTest {
         fun dockWithPad() {
             docked = true
             devices = listOf(INTERNAL, PAD)
+        }
+
+        fun turnOff() {
+            settings = settings.copy(masterEnabled = false)
+            resetGeneration++
         }
 
         override fun settings() = settings
@@ -679,7 +894,10 @@ class SupervisorTest {
         override fun extraMappingsFor(
             devices: List<ControllerDevice>,
             extras: List<ExtraPadSlot>,
-        ) = extras.associate { it.slot to ControllerMapping() }
+        ): Map<Int, ControllerMapping> {
+            onBuildTables()
+            return extras.associate { it.slot to ControllerMapping() }
+        }
 
         override fun applyLiveSettings(
             settings: MirrorSettings,
@@ -726,7 +944,9 @@ class SupervisorTest {
             runtime = runtime.copy(expectedRunning = false)
         }
 
-        override fun healOrphanedHideNodes() = Unit
+        override fun healOrphanedHideNodes() {
+            heals++
+        }
 
         override fun resetGeneration() = resetGeneration
 
@@ -784,7 +1004,9 @@ class SupervisorTest {
             enumerated: Boolean,
         ) = Unit
 
-        override fun showState(state: SupervisorState) = Unit
+        override fun showState(state: SupervisorState) {
+            states += state
+        }
 
         override fun announce(notice: MirrorStartAnnouncer.Notice) {
             notices += notice
@@ -818,6 +1040,7 @@ class SupervisorTest {
             )
 
         const val AFTER_GRACE = SupervisorBootGrace.MS + 1_000L
+        val CHECK = SupervisorTiming().postLaunchCheckMs
 
         val INTERNAL =
             ControllerDevice(

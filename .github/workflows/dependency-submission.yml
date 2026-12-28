@@ -16,14 +16,14 @@ permissions:
   contents: read
 
 jobs:
+  # Runs Gradle and every build plugin, so it holds no write token. The job id is part of the
+  # snapshot's correlator: renaming it leaves the previous snapshot, and its alerts, in place.
   submit:
-    name: Submit Gradle dependencies
+    name: Generate Gradle dependency graph
     # A manual run from another branch must not overwrite what main reports.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    permissions:
-      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,7 +41,22 @@ jobs:
         with:
           packages: platform-tools platforms;android-37.1
 
-      - name: Submit dependency graph
+      - name: Generate dependency graph
         uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           build-root-directory: android
+          dependency-graph: generate-and-upload
+
+  # The only job with contents: write. It runs no Gradle, only the upload of the graph above.
+  send:
+    name: Submit Gradle dependencies
+    needs: submit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Submit dependency graph
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          dependency-graph: download-and-submit

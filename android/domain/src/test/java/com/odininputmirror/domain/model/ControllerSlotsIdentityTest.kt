@@ -8,11 +8,12 @@ import org.junit.Test
 class ControllerSlotsIdentityTest {
     @Test
     fun setSlotClearsMigratedSerialDuplicates() {
-        val slots = ControllerSlots.setSlot(
-            listOf("2022:3001/uniq/aabbccddeeff", "uniq/other", "", ""),
-            2,
-            "uniq/aabbccddeeff",
-        )
+        val slots =
+            ControllerSlots.setSlot(
+                listOf("2022:3001/uniq/aabbccddeeff", "uniq/other", "", ""),
+                2,
+                "uniq/aabbccddeeff",
+            )
         assertEquals(listOf("", "uniq/other", "uniq/aabbccddeeff", ""), slots)
     }
 

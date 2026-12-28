@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.provider.Settings
 import com.odininputmirror.data.fixtures.RecordingShell
 import com.odininputmirror.domain.usecase.UndoSystemChanges
 import org.junit.Assert.assertEquals
@@ -88,6 +89,84 @@ class BondedGamepadReconnecterTest {
     }
 
     @Test
+    fun aBounceWhoseEnableFailsLeavesTheEnablePending() {
+        val link = hidLink()
+        // Run the real script, with `cmd` refusing the enable.
+        shell.readResult = { script ->
+            val fake = "cmd() { [ \"\$2\" != enable ]; }; sleep() { :; }; "
+            ProcessBuilder("/bin/sh", "-c", fake + script)
+                .start()
+                .inputStream
+                .bufferedReader()
+                .readText()
+        }
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+
+        assertEquals(0, reconnecter.reconnectIfNeeded())
+
+        assertTrue(prefs.getBoolean("pending_enable", false))
+    }
+
+    @Test
+    fun endingTheDockSessionForgetsWhichPadsWereSeen() {
+        val link = hidLink()
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+
+        reconnecter.endDockSession()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+
+        assertEquals(0, reconnecter.reconnectIfNeeded())
+        assertTrue(shell.reads.isEmpty())
+    }
+
+    @Test
+    fun aRestartedProcessDoesNotGetAFreshBounceAllowance() {
+        val link = hidLink()
+        prefs
+            .edit()
+            .putInt("bounces_this_boot", BluetoothBouncePolicy.MAX_BOUNCES_PER_BOOT)
+            .putInt("bounce_boot_count", bootCount())
+            .commit()
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+
+        assertEquals(0, reconnecter.reconnectIfNeeded())
+
+        assertTrue(shell.reads.isEmpty())
+    }
+
+    @Test
+    fun aSecondPadThatIsUpOrComingUpStopsTheBounce() {
+        listOf(BluetoothProfile.STATE_CONNECTED, BluetoothProfile.STATE_CONNECTING).forEach { otherState ->
+            val link = hidLink()
+            shadowOf(adapter.getRemoteDevice(OTHER_MAC)).setBondState(BluetoothDevice.BOND_BONDED)
+            val subject = BondedGamepadReconnecter(context, shell)
+            subject.remember(listOf(PAD, "uniq/$OTHER_MAC"))
+            link.state = BluetoothProfile.STATE_CONNECTED
+            subject.reconnectIfNeeded()
+            link.state = BluetoothProfile.STATE_DISCONNECTED
+            link.states[OTHER_MAC] = otherState
+
+            assertEquals("state $otherState", 0, subject.reconnectIfNeeded())
+            assertTrue("state $otherState", shell.reads.isEmpty())
+        }
+    }
+
+    private fun bootCount(): Int =
+        Settings.Global.getInt(
+            context.contentResolver,
+            Settings.Global.BOOT_COUNT,
+            BluetoothBouncePolicy.UNKNOWN_BOOT,
+        )
+
+    @Test
     fun nothingIsBouncedWhileTheAdapterIsOff() {
         val link = hidLink()
         reconnecter.remember(listOf(PAD))
@@ -110,8 +189,12 @@ class BondedGamepadReconnecterTest {
             Proxy.newProxyInstance(
                 BluetoothProfile::class.java.classLoader,
                 arrayOf(BluetoothProfile::class.java),
-            ) { _, method, _ ->
-                if (method.name == "getConnectionState") link.state else null
+            ) { _, method, args ->
+                if (method.name == "getConnectionState") {
+                    link.states[(args[0] as BluetoothDevice).address] ?: link.state
+                } else {
+                    null
+                }
             } as BluetoothProfile
         shadowOf(adapter).setProfileProxy(PROFILE_HID_HOST, proxy)
         shadowOf(adapter.getRemoteDevice(PAD_MAC)).setBondState(BluetoothDevice.BOND_BONDED)
@@ -120,6 +203,9 @@ class BondedGamepadReconnecterTest {
 
     private class HidLink {
         var state = BluetoothProfile.STATE_DISCONNECTED
+
+        // Overrides [state] for one address.
+        val states = mutableMapOf<String, Int>()
     }
 
     @Test
@@ -149,6 +235,7 @@ class BondedGamepadReconnecterTest {
     private companion object {
         const val PAD_MAC = "E4:17:D8:12:34:56"
         const val PAD = "uniq/e4:17:d8:12:34:56"
+        const val OTHER_MAC = "E4:17:D8:65:43:21"
         const val PROFILE_HID_HOST = 4
     }
 }

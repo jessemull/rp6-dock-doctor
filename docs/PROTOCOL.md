@@ -5,8 +5,9 @@ the app chooses every path and passes it on the command line, so none of these n
 the daemon.
 
 The contract is defined once, in the `:protocol` Gradle module (Kotlin), and pinned by golden files in
-`android/protocol/src/test/resources/golden/` that the Kotlin tests read, and that the native tests read except `heartbeat-v1.txt`, which `GoldenFilesTest` covers
-byte for byte. `PROTOCOL_VERSION` is 4; a daemon that writes no `protocol` line is treated as
+`android/protocol/src/test/resources/golden/`. The Kotlin tests read all of them but
+`hidden-state.txt`, which only the native tests read. The native tests read all of them but
+`heartbeat-v1.txt`, which `GoldenFilesTest` only decodes. `PROTOCOL_VERSION` is 4; a daemon that writes no `protocol` line is treated as
 version 1. The daemon refuses any flag it does not know with exit status 2 (heal mode too), and the app
 only ever builds flags of its own protocol version and launches the binary it bundles.
 
@@ -34,10 +35,12 @@ advertised while the fifo command is a stub, and the app sends no rumble command
 | `--extra-source PATH` | Evdev source for an extra player (P2–P4). Up to three extras. |
 | `--slot N` | Slot number (2–4) for the preceding `--extra-source`. Creates virtual **Dock Pad N**. |
 | `--extra-hide-node PATH` | Node to hide for that extra slot (repeatable; follows the latest `--extra-source`). |
-| `--source-vendor XXXX`, `--source-product XXXX`, `--source-uniq VALUE` | Identity `SOURCE` must still have when it is opened: USB/Bluetooth ids in hex, and the kernel's unique string (compared without case, under 128 bytes). The daemon refuses to grab a node that differs. |
+| `--source-vendor XXXX`, `--source-product XXXX`, `--source-uniq VALUE` | Identity `SOURCE` must still have when it is opened: USB/Bluetooth ids in hex, and the kernel's unique string (compared without case, under 128 bytes). The daemon refuses to grab a node that differs. A node with no unique string, as the firmware's copy of a pad has none, is checked by its ids alone. |
 | `--extra-vendor XXXX`, `--extra-product XXXX`, `--extra-uniq VALUE` | The same for the latest `--extra-source`; that slot does not start if it differs. |
 
-The app sends a vendor only together with its product, and omits a blank uniq. A vendor or product
+The app sends a vendor only together with its product. It omits a blank uniq, and any uniq when
+`SOURCE`'s own `/proc/bus/input/devices` entry has none: a firmware twin reports no unique string,
+even when the pad behind it has one. A vendor or product
 that is not a 16-bit hex number, or a uniq that is too long, refuses the whole launch with exit
 status 2.
 
@@ -131,8 +134,8 @@ file may be at most 16 KB; a larger one is ignored.
 | `add-extra SLOT SOURCE [id VVVV PPPP] [uniq VALUE] [HIDE_NODE ...]` | Start Dock Pad `SLOT` (2–4) from `SOURCE` without a restart, hiding the given nodes. `id` (vendor and product, four hex digits each) and `uniq` are the identity `SOURCE` must still have; fields are separated by spaces, so a value cannot contain one. Ignored when the slot is busy, the identity differs, a path is not `/dev/input/eventN`, or a path is the Player 1 source or the built-in pad. Works in both modes. |
 | `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). The app does not send it today. |
 
-A command line stays under 512 bytes. One so long that it fills the daemon's 2 KB read buffer is
-discarded up to its newline, and the commands after it still run.
+A command line stays under 512 bytes. The daemon discards a longer one up to its newline, and the
+commands after it still run.
 
 A capture or monitor session with no command for 30 s ends on its own, so a crashed wizard or test
 view cannot leave the pad mute or keep growing the capture file.
