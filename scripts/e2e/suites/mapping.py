@@ -139,6 +139,8 @@ def press_to_map(report, pad, mapping):
     for _ in range(40):
         seen = ui.texts()
         if "Save these buttons?" in seen:
+            internal = [text for text in seen if text.endswith(" Axis")]
+            report.check("Press to Map names every control the usual way", not internal, str(internal))
             break
         prompt = next((match[1] for text in seen
                        if (match := re.fullmatch(r"Press (.+) on the Controller", text))), None)
