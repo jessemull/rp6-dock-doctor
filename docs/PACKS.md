@@ -41,7 +41,8 @@ permit) rejects its pack rather than being dropped from it.
 | Field | Used by | Notes |
 |---|---|---|
 | `type` | all | Required. Must be allowlisted. |
-| `title`, `text` | `notify` | Notification title/body. |
+| `titleKey`, `textKey` | `notify` | Notification title/body in the app's own words. `titleKey`: `product_name`. `textKey`: `display_connected`, `display_disconnected`. A new key needs a string resource, an entry in `PACK_WORDS` (`ProblemText.kt`) and in the schema. |
+| `title`, `text` | `notify` | Literal title/body, used when there is no key or the build lacks it. A `notify` hook needs `title` or `titleKey`. |
 | `package` | `forceStop`, `launch` | Package name; it must be an app the user added to Auto-Close. |
 | `key`, `value` | `setprop` | Key must be on the device pack `permittedSetprops` list. |
 | `namespace`, `key`, `value` | `settings` | Namespace+key must be on `permittedSettings`. |

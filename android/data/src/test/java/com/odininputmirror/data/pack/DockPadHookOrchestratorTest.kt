@@ -5,6 +5,7 @@ import com.odininputmirror.data.InputMirrorFiles
 import com.odininputmirror.data.MirrorShell
 import com.odininputmirror.data.restoreSavedExtras
 import com.odininputmirror.domain.model.MirrorSettings
+import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.SettingsPermit
 import com.odininputmirror.domain.supervisor.DockSessionEnd
 import com.odininputmirror.domain.supervisor.DockSessionStart
@@ -177,12 +178,8 @@ class DockPadHookOrchestratorTest {
         extras = store,
         callbacks =
             object : DockPadHookOrchestrator.Callbacks {
-                override fun postNotification(
-                    kind: DockPadHookOrchestrator.NoticeKind,
-                    title: String,
-                    text: String,
-                ) {
-                    notices += title
+                override fun postNotification(notice: HookAction) {
+                    notices += notice.textKey.orEmpty()
                 }
 
                 override fun postProblem(problem: DockPadHookOrchestrator.PackProblem) {

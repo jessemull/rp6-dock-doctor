@@ -9,13 +9,15 @@
     "type": { "enum": ["notify", "mirror.stop", "forceStop", "launch", "setprop", "settings"] },
     "title": { "type": "string", "minLength": 1 },
     "text": { "type": "string" },
+    "titleKey": { "enum": ["product_name"] },
+    "textKey": { "enum": ["display_connected", "display_disconnected"] },
     "package": { "type": "string", "minLength": 1 },
     "namespace": { "enum": ["system", "secure", "global"] },
     "key": { "type": "string", "minLength": 1 },
     "value": { "type": "string" }
   },
   "allOf": [
-    { "if": { "properties": { "type": { "const": "notify" } } }, "then": { "required": ["title"] } },
+    { "if": { "properties": { "type": { "const": "notify" } } }, "then": { "anyOf": [{ "required": ["title"] }, { "required": ["titleKey"] }] } },
     { "if": { "properties": { "type": { "enum": ["forceStop", "launch"] } } }, "then": { "required": ["package"] } },
     { "if": { "properties": { "type": { "const": "setprop" } } }, "then": { "required": ["key", "value"] } },
     {

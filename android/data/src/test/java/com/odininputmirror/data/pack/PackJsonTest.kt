@@ -41,7 +41,7 @@ class PackJsonTest {
         val loader = shippedLoader("Retroid Pocket 5")
 
         assertNull(loader.loadDevicePack())
-        assertTrue(loader.problems().any { it.contains("\"Retroid Pocket 5\"") })
+        assertTrue(PackIssue.NoDevicePack("Retroid Pocket 5") in loader.problems())
     }
 
     @Test
@@ -65,8 +65,8 @@ class PackJsonTest {
             )
 
         assertEquals("ok", loader.loadDevicePack()?.id)
-        assertTrue(loader.problems().any { it.contains("new.json") && it.contains("version 2") })
-        assertTrue(loader.problems().any { it.contains("old.json") && it.contains("no version") })
+        assertTrue(rejected("new.json", PackFault.WrongVersion(2, PACK_VERSION)) in loader.problems())
+        assertTrue(rejected("old.json", PackFault.NoVersion(PACK_VERSION)) in loader.problems())
     }
 
     @Test
@@ -81,7 +81,7 @@ class PackJsonTest {
             )
 
         assertNull(loader.loadDevicePack())
-        assertTrue(loader.problems().any { it.contains("typeless.json") })
+        assertTrue(rejected("typeless.json", PackFault.NoHookType) in loader.problems())
     }
 
     @Test
@@ -98,7 +98,7 @@ class PackJsonTest {
             )
 
         assertNull(loader.loadDevicePack())
-        assertTrue(loader.problems().any { it.contains("d.json") && it.contains("permittedSetprops") })
+        assertTrue(rejected("d.json", PackFault.ExtraNeedsUnlistedProp("e")) in loader.problems())
     }
 
     @Test
@@ -144,6 +144,32 @@ class PackJsonTest {
             assertThrows(hook, IllegalArgumentException::class.java) { parseDevicePack(JSONObject(pack)) }
         }
     }
+
+    @Test
+    fun aNoticeInTheOlderFormWithItsOwnWordsStillLoads() {
+        val pack =
+            """{"version":1,"id":"x","models":["X"],
+            "dockHooks":[{"type":"notify","title":"Title","text":"Text"}]}"""
+        val notice = parseDevicePack(JSONObject(pack)).dockHooks.single()
+
+        assertEquals("Title" to "Text", notice.title to notice.text)
+        assertNull(notice.textKey)
+    }
+
+    @Test
+    fun aNoticeMayBeTitledByKeyAlone() {
+        val pack =
+            """{"version":1,"id":"x","models":["X"],
+            "dockHooks":[{"type":"notify","titleKey":"product_name","textKey":"display_connected"}]}"""
+        val notice = parseDevicePack(JSONObject(pack)).dockHooks.single()
+
+        assertEquals("product_name" to "display_connected", notice.titleKey to notice.textKey)
+    }
+
+    private fun rejected(
+        name: String,
+        fault: PackFault,
+    ) = PackIssue.Rejected("packs/devices/$name", fault)
 
     @Test
     fun anEmptyValueIsKept() {

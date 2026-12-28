@@ -12,6 +12,9 @@ data class HookAction(
     val key: String? = null,
     val value: String? = null,
     val namespace: String? = null,
+    /** Names the app's own words for a notice; [title] and [text] stand in when it has none. */
+    val titleKey: String? = null,
+    val textKey: String? = null,
 )
 
 data class SettingsPermit(

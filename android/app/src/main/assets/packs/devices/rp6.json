@@ -116,15 +116,15 @@
   "dockHooks": [
     {
       "type": "notify",
-      "title": "RP6 Dock Doctor",
-      "text": "Display connected."
+      "titleKey": "product_name",
+      "textKey": "display_connected"
     }
   ],
   "undockHooks": [
     {
       "type": "notify",
-      "title": "RP6 Dock Doctor",
-      "text": "Display disconnected."
+      "titleKey": "product_name",
+      "textKey": "display_disconnected"
     }
   ]
 }

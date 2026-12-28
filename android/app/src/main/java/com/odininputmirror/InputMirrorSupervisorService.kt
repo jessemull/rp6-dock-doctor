@@ -25,6 +25,7 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.supervisor.DockSessionEnd
 import com.odininputmirror.domain.supervisor.DockSessionStart
 import com.odininputmirror.domain.supervisor.MirrorStartAnnouncer
@@ -70,17 +71,9 @@ class InputMirrorSupervisorService : Service() {
     private val hooks: DockPadHookOrchestrator by lazy {
         graph.dockPadHookOrchestrator(
             object : DockPadHookOrchestrator.Callbacks {
-                override fun postNotification(
-                    kind: DockPadHookOrchestrator.NoticeKind,
-                    title: String,
-                    text: String,
-                ) {
-                    val id =
-                        when (kind) {
-                            DockPadHookOrchestrator.NoticeKind.PackNotice -> PACK_NOTICE_NOTIFICATION_ID
-                            DockPadHookOrchestrator.NoticeKind.PackProblem -> PACK_PROBLEM_NOTIFICATION_ID
-                        }
-                    scope.launch { postNotice(id, title, text) }
+                override fun postNotification(notice: HookAction) {
+                    val (title, text) = notice.notice(this@InputMirrorSupervisorService)
+                    scope.launch { postNotice(PACK_NOTICE_NOTIFICATION_ID, title, text) }
                 }
 
                 override fun postProblem(problem: DockPadHookOrchestrator.PackProblem) {

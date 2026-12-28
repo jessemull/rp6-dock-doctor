@@ -12,6 +12,7 @@ import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.mappingSlots
+import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.ProfileSource
@@ -317,11 +318,7 @@ class InputMirrorGraph(
         val hooks =
             dockPadHookOrchestrator(
                 object : DockPadHookOrchestrator.Callbacks {
-                    override fun postNotification(
-                        kind: DockPadHookOrchestrator.NoticeKind,
-                        title: String,
-                        text: String,
-                    ) = Unit
+                    override fun postNotification(notice: HookAction) = Unit
 
                     override fun postProblem(problem: DockPadHookOrchestrator.PackProblem) = Unit
 

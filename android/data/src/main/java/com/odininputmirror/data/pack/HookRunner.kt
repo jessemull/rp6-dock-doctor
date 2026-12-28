@@ -32,10 +32,8 @@ internal class HookRunner(
     }
 
     interface Callbacks {
-        fun postNotification(
-            title: String,
-            text: String,
-        )
+        /** A `notify` hook; the app words and posts it. */
+        fun postNotification(notice: HookAction)
 
         fun requestMirrorStop()
     }
@@ -160,10 +158,9 @@ internal class HookRunner(
         }
         when (action.type) {
             "notify" -> {
-                val title = action.title ?: return
-                val text = action.text ?: ""
-                callbacks.postNotification(title, text)
-                HookEventLog.record("notify: $title")
+                val title = action.titleKey ?: action.title ?: return
+                callbacks.postNotification(action)
+                HookEventLog.record("notify: ${action.textKey ?: title}")
             }
             "mirror.stop" -> {
                 callbacks.requestMirrorStop()

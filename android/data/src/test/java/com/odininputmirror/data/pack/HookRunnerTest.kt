@@ -30,11 +30,8 @@ class HookRunnerTest {
                         .toFile(),
                 ),
                 object : HookRunner.Callbacks {
-                    override fun postNotification(
-                        title: String,
-                        text: String,
-                    ) {
-                        notified += title
+                    override fun postNotification(notice: HookAction) {
+                        notified += checkNotNull(notice.title)
                     }
 
                     override fun requestMirrorStop() = Unit
@@ -69,10 +66,7 @@ class HookRunnerTest {
                 PrivilegedHookShell(shell) { "$it/.Main" },
                 SystemExtrasRestoreStore(unwritable),
                 object : HookRunner.Callbacks {
-                    override fun postNotification(
-                        title: String,
-                        text: String,
-                    ) = Unit
+                    override fun postNotification(notice: HookAction) = Unit
 
                     override fun requestMirrorStop() = Unit
                 },
@@ -294,10 +288,7 @@ class HookRunnerTest {
                         .toFile(),
                 ),
                 object : HookRunner.Callbacks {
-                    override fun postNotification(
-                        title: String,
-                        text: String,
-                    ) = Unit
+                    override fun postNotification(notice: HookAction) = Unit
 
                     override fun requestMirrorStop() {
                         stops++

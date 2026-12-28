@@ -6,6 +6,7 @@ import com.odininputmirror.data.MirrorShell
 import com.odininputmirror.domain.model.BaselineProblem
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.pack.DevicePack
+import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.supervisor.DockSessionEnd
 import com.odininputmirror.domain.supervisor.DockSessionStart
 
@@ -71,11 +72,7 @@ class DockPadHookOrchestrator private constructor(
 
     /** Public seam for the supervisor — mirrors HookRunner.Callbacks without exposing it. */
     interface Callbacks {
-        fun postNotification(
-            kind: NoticeKind,
-            title: String,
-            text: String,
-        )
+        fun postNotification(notice: HookAction)
 
         fun postProblem(problem: PackProblem)
 
@@ -91,17 +88,11 @@ class DockPadHookOrchestrator private constructor(
         data object NoPackForModel : PackProblem
 
         data class PacksNotLoaded(
-            val problems: List<String>,
+            val problems: List<PackIssue>,
         ) : PackProblem
 
         /** An undock left an extra applied: it could not be written back. */
         data object RestoreFailed : PackProblem
-    }
-
-    /** Each kind is its own notification, so a dock notice never replaces a problem report. */
-    enum class NoticeKind {
-        PackNotice,
-        PackProblem,
     }
 
     // Worker thread only: when reconcile last tried a restore, so a failing restore is retried on
@@ -114,7 +105,7 @@ class DockPadHookOrchestrator private constructor(
         val problems = loader.problems()
         if (problems.isEmpty()) return
         // With no other problem, nothing failed to load: no pack is written for this model.
-        if (device == null && problems.all { it.startsWith(NO_DEVICE_PACK) }) {
+        if (device == null && problems.all { it is PackIssue.NoDevicePack }) {
             callbacks.postProblem(PackProblem.NoPackForModel)
         } else {
             callbacks.postProblem(PackProblem.PacksNotLoaded(problems))
@@ -244,10 +235,7 @@ class DockPadHookOrchestrator private constructor(
                 privileged,
                 extras,
                 object : HookRunner.Callbacks {
-                    override fun postNotification(
-                        title: String,
-                        text: String,
-                    ) = callbacks.postNotification(NoticeKind.PackNotice, title, text)
+                    override fun postNotification(notice: HookAction) = callbacks.postNotification(notice)
 
                     override fun requestMirrorStop() = callbacks.requestMirrorStop()
                 },
