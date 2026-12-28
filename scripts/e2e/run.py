@@ -56,7 +56,8 @@ def main(arguments):
     if arguments[0] == "restore":
         state.restore()
         return 0
-    chosen = names() if arguments == ["all"] else arguments
+    # "all" leaves out the suites that only run when named, such as the hour-long one.
+    chosen = [n for n in names() if not getattr(importlib.import_module(f"suites.{n}"), "BY_NAME", False)] if arguments == ["all"] else arguments
     unknown = [name for name in chosen if name not in names()]
     if unknown:
         raise SystemExit(f"Unknown suite: {', '.join(unknown)}")
@@ -69,10 +70,11 @@ def main(arguments):
         for name in chosen:
             report.suite = name
             print(f"== {name}", flush=True)
-            signal.alarm(SUITE_SECONDS)
             try:
+                module = importlib.import_module(f"suites.{name}")
+                signal.alarm(getattr(module, "SECONDS", SUITE_SECONDS))
                 tv.wake(1)
-                importlib.import_module(f"suites.{name}").run(report)
+                module.run(report)
             except device.Lost:
                 raise
             except Exception as error:

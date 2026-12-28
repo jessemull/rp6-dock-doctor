@@ -23,6 +23,14 @@ python3 scripts/e2e/run.py all        # or: list, or the names of some suites
 python3 scripts/e2e/run.py restore    # after an interrupted run
 ```
 
+`all` leaves out two suites that run only when named: `soak` (an hour docked) and `upgrade` (from the
+last release candidate; its file says which two APKs it needs). A release APK has its own short
+check:
+
+```bash
+python3 scripts/e2e/release_smoke.py path/to/release.apk
+```
+
 It backs up the app's data and the settings it changes first, and puts them back afterwards. It does
 not reboot the handheld. Screenshots of failures are written to `scripts/e2e/.out/`. A simulated
 display and `uinput` pads are not the real thing, so the manual checks below still apply.

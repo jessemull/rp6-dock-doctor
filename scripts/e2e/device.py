@@ -91,3 +91,24 @@ def input_nodes():
         if name and event:
             found["/dev/input/" + event[1]] = name[1]
     return found
+
+
+def privileged(command):
+    """Runs a command through the handheld's privileged service, using the debug build's receiver."""
+    script = os.path.join(os.path.dirname(__file__), "..", "device-check.sh")
+    done = subprocess.run(
+        [script, "pserver", "read", "1", command], capture_output=True, text=True, timeout=90
+    )
+    if done.returncode:
+        raise RuntimeError(f"privileged command failed: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def daemons():
+    """Process ids of the running forwarding daemon."""
+    return privileged("pidof input_mirror").split()
+
+
+def outputs():
+    """The pads and pointer the app has created."""
+    return {name for name in input_nodes().values() if name.startswith(("Dock Pad", "RP6 Dock Doctor"))}
