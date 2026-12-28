@@ -48,7 +48,9 @@ internal class SystemExtrasRestoreStore(
             // After a failed load the plan is left alone: it may hold the only copy of the old values.
             if (stampVersion) {
                 persistLocked()
-            } else if (loadProblem == null) {
+            } else if (loadProblem == null && (baselines.isNotEmpty() || restorePlanFile?.exists() == true)) {
+                // With nothing saved and no plan, none is created: after Clear storage a keeper still
+                // running holds the old values, and would take an empty plan in their place.
                 writeRestorePlanLocked()
             }
         }

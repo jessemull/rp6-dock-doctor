@@ -118,3 +118,4 @@ First release of the RP6 Dock Doctor fork.
 - Auto-Close reopening an app no longer turns auto-rotate on or undoes Lock to Landscape.
 - Auto-Close opens an app again only after forwarding has started or stopped, so it starts with the right controllers. Docked with no controller yet, it waits up to 10 seconds.
 - Settings from a newer version of the app no longer stop left-over dock extras being put back.
+- Opening the app right after Clear storage no longer stops the keeper putting the dock extras back.

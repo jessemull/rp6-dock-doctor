@@ -72,7 +72,8 @@ class SystemExtrasRestoreStoreTest {
     fun theUninstallRestorePlanFollowsTheBaselines() {
         val planFile = File(temp.root, "input_mirror.restore")
         store = SystemExtrasRestoreStore(baselineFile, restorePlanFile = planFile)
-        assertEquals("rp6dd-restore 1\n", planFile.readText())
+        // Nothing saved yet: a keeper left from before Clear storage must not be handed an empty plan.
+        assertFalse(planFile.exists())
 
         val permit = SettingsPermit("system", "user_rotation")
         shell.settingsValues[permit] = "0"
