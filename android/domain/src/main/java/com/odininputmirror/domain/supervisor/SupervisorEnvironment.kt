@@ -3,6 +3,7 @@ package com.odininputmirror.domain.supervisor
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSettings
@@ -96,6 +97,9 @@ interface SupervisorEnvironment {
      * caught up with that dock or undock.
      */
     val pendingReopen: (() -> Unit)?
+
+    /** The per-dock switch as last kept, so a restarted process resumes the dock it was on. */
+    var savedSessionChoice: DockController?
 
     /** Put back extras left applied while no session is active; called every tick. */
     fun reconcileExtras(

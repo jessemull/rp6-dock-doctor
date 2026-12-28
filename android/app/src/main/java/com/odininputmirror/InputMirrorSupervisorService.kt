@@ -456,6 +456,12 @@ class InputMirrorSupervisorService : Service() {
         override val pendingReopen: (() -> Unit)?
             get() = if (hooks.hasAppToReopen()) hooks::reopenClosedApp else null
 
+        override var savedSessionChoice: DockController?
+            get() = graph.sessionChoices.choice
+            set(value) {
+                graph.sessionChoices.choice = value
+            }
+
         override fun reconcileExtras(
             sessionActive: Boolean,
             nowMs: Long,

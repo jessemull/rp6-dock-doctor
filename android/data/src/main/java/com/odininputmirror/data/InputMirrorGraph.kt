@@ -250,6 +250,7 @@ class InputMirrorGraph(
 
     val packLoader = PackLoader(appContext)
     val bondedGamepadReconnecter = BondedGamepadReconnecter(appContext, shell)
+    val sessionChoices = SessionChoiceStore(appContext)
     val seenPads = SeenPads(appContext.getSharedPreferences(SeenPads.PREFS, Context.MODE_PRIVATE))
     val padLayouts = PadLayouts(appContext.getSharedPreferences(PadLayouts.PREFS, Context.MODE_PRIVATE))
 
@@ -294,6 +295,7 @@ class InputMirrorGraph(
                     warn = { message, error -> AppLog.w(RESTORE_TAG, message, error) },
                 ),
             log = { AppLog.i(RESTORE_TAG, it) },
+            forgetSessionChoice = { sessionChoices.choice = null },
         )
 
     val resetProduct =

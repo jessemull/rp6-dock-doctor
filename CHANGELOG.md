@@ -134,3 +134,4 @@ First release of the RP6 Dock Doctor fork.
 - Press to Map on a controller that already has a profile now does what it asks: the button you press for X becomes X. Before, it was saved the other way round, which showed when more than two buttons were wrong. If an earlier run left buttons wrong, map them again or Reset that controller.
 - README now says that Bluetooth can be restarted when a Bluetooth pad drops even though a wired or other non-Bluetooth pad is still connected. The behaviour is unchanged.
 - The Dock tab and the Quick Settings tile now report a problem whenever the notification does, in the notification's words, instead of showing the last good state.
+- A controller switch made for one dock now lasts until undock or turn off, even if Android restarts or updates the app in between.

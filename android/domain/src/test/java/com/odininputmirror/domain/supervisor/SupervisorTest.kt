@@ -649,6 +649,54 @@ class SupervisorTest {
     }
 
     @Test
+    fun `a per-dock switch survives a process restart in the same dock`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        val restarted = Supervisor(env)
+        restarted.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(DockController.BuiltIn, restarted.sessionChoice)
+        assertEquals(PadMode.Handheld, restarted.padMode)
+    }
+
+    @Test
+    fun `a restart undocked drops the kept switch`() {
+        env.savedSessionChoice = DockController.BuiltIn
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertNull(env.savedSessionChoice)
+
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertNull(supervisor.sessionChoice)
+    }
+
+    @Test
+    fun `undock and turn off clear the kept switch`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertEquals(DockController.BuiltIn, env.savedSessionChoice)
+        env.docked = false
+        env.devices = emptyList()
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+        assertNull(env.savedSessionChoice)
+
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 4, uiVisible = false)
+        env.turnOff()
+        supervisor.tick(AFTER_GRACE + 5, uiVisible = false)
+
+        assertNull(env.savedSessionChoice)
+    }
+
+    @Test
     fun `a per-dock switch asked for while undocked is dropped`() {
         supervisor.tick(AFTER_GRACE, uiVisible = false)
         supervisor.requestSessionChoice(DockController.BuiltIn)
@@ -1082,6 +1130,8 @@ class SupervisorTest {
         fun closeForEdge() {
             if (closesAnApp) toReopen = true
         }
+
+        override var savedSessionChoice: DockController? = null
 
         override val pendingReopen: (() -> Unit)?
             get() =

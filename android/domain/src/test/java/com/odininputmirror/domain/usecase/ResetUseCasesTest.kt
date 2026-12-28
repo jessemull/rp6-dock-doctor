@@ -56,9 +56,12 @@ class ResetUseCasesTest {
                 finishBluetooth = { BluetoothOutcome.NothingPending },
             )
 
-        val report = TurnOffUseCase(lock, settings, restore).invoke()
+        var switchForgotten = false
+        val report =
+            TurnOffUseCase(lock, settings, restore, forgetSessionChoice = { switchForgotten = true }).invoke()
 
         assertTrue(report.ok)
+        assertTrue(switchForgotten)
         assertEquals(false, masterWhenStopping)
         assertFalse(settings.state.masterEnabled)
         assertEquals(1L, lock.resetGeneration)

@@ -188,6 +188,8 @@ class Supervisor(
             is DockSessionTracker.Edge.Started -> {
                 // Only a real dock closes apps; its pad may still be on the way.
                 reopenGate.deadlineMs = now + timing.reopenWaitMs
+                // A process that starts on a dock carries on with it, the switch included.
+                if (edge.reason == DockSessionStart.Resumed) sessionChoice = env.savedSessionChoice
                 env.onDockSessionStarted(edge.reason, settings)
             }
             is DockSessionTracker.Edge.Ended -> {
@@ -539,6 +541,8 @@ class Supervisor(
         if (active && requested != null) sessionChoice = requested
         if (sessionChoice == settings.dockController) sessionChoice = null
         val controller = sessionChoice ?: settings.dockController
+        // Outside a session there is none, so undock and turn off both clear the kept one.
+        if (!resetSinceTickStarted()) env.savedSessionChoice = sessionChoice
         inDockSession = active
         sessionController = if (active) controller else null
         return controller
