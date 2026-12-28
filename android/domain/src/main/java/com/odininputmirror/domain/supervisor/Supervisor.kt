@@ -72,10 +72,7 @@ class Supervisor(
     private var lastController: DockController? = null
     private var loggedDecision: String? = null
     private var tickResetGeneration = 0L
-
-    // When a closed app is opened again even if forwarding has not caught up.
-    private var reopenBy = 0L
-    private var forwardingSettled = false
+    private val reopenGate = ReopenGate(env)
     private val extraPadWatch = ExtraPadWatch(warn = { env.warn(it) })
     private val stateLock = Any()
 
@@ -97,7 +94,7 @@ class Supervisor(
         nowMs: Long,
         uiVisible: Boolean,
     ): Long {
-        forwardingSettled = false
+        reopenGate.forwardingSettled = false
         val sleepMs =
             try {
                 runTick(nowMs, uiVisible)
@@ -108,19 +105,7 @@ class Supervisor(
                 setState(SupervisorState.Error)
                 timing.errorIntervalMs
             }
-        return reopenWhenSettled(nowMs, sleepMs)
-    }
-
-    // An app closed at a dock or undock is opened once the controllers it should find are in place,
-    // so it does not start on the old set.
-    private fun reopenWhenSettled(
-        now: Long,
-        sleepMs: Long,
-    ): Long {
-        if (!env.hasAppToReopen()) return sleepMs
-        if (!forwardingSettled && now < reopenBy) return minOf(sleepMs, reopenBy - now)
-        runCatching { env.reopenClosedApp() }.onFailure { env.warn("Could not reopen the closed app", it) }
-        return sleepMs
+        return reopenGate.afterTick(nowMs, sleepMs)
     }
 
     /** Stop the daemon; a failure is logged, not thrown. Also how a hook's `mirror.stop` lands. */
@@ -202,13 +187,13 @@ class Supervisor(
         when (edge) {
             is DockSessionTracker.Edge.Started -> {
                 // Only a real dock closes apps; its pad may still be on the way.
-                reopenBy = now + timing.reopenWaitMs
+                reopenGate.deadlineMs = now + timing.reopenWaitMs
                 env.onDockSessionStarted(edge.reason, settings)
             }
             is DockSessionTracker.Edge.Ended -> {
                 sessionChoice = null
                 // Nothing is coming: this tick stops whatever was forwarding.
-                reopenBy = now
+                reopenGate.deadlineMs = now
                 env.onDockSessionEnded(edge.reason, settings)
             }
             null -> Unit
@@ -328,7 +313,7 @@ class Supervisor(
         // "On" waits for a later tick: a daemon that exits at once still reads as running in this one.
         if (!launched || !runningNow) announce(runningNow)
         // Up since before this tick, so it has had time to hide the pads it forwards.
-        forwardingSettled = mirrorRunning && runningNow && !launched && !stoppedForLiveSettings
+        reopenGate.forwardingSettled = mirrorRunning && runningNow && !launched && !stoppedForLiveSettings
         return sleepMs
     }
 
@@ -508,7 +493,7 @@ class Supervisor(
         if (why.resetsStartGate) startGate.reset()
         launchWatch.reset()
         // Anything but waiting for a pad is what this dock will have.
-        forwardingSettled = why != StandDown.Pending
+        reopenGate.forwardingSettled = why != StandDown.Pending
         setState(why.state)
         return why.sleep(timing)
     }

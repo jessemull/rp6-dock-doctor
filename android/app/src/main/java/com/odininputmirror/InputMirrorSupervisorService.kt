@@ -444,9 +444,8 @@ class InputMirrorSupervisorService : Service() {
             settings: MirrorSettings,
         ) = hooks.onDockSessionEnded(reason, settings)
 
-        override fun hasAppToReopen(): Boolean = hooks.hasAppToReopen()
-
-        override fun reopenClosedApp() = hooks.reopenClosedApp()
+        override val pendingReopen: (() -> Unit)?
+            get() = if (hooks.hasAppToReopen()) hooks::reopenClosedApp else null
 
         override fun reconcileExtras(
             sessionActive: Boolean,

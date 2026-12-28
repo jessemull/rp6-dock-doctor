@@ -91,11 +91,11 @@ interface SupervisorEnvironment {
         settings: MirrorSettings,
     )
 
-    /** True while an app closed by a dock or undock is waiting to be opened again. */
-    fun hasAppToReopen(): Boolean
-
-    /** Open that app; asked for once forwarding has caught up with the dock or undock. */
-    fun reopenClosedApp()
+    /**
+     * Opens the app a dock or undock closed, or null when none is waiting. Run once forwarding has
+     * caught up with that dock or undock.
+     */
+    val pendingReopen: (() -> Unit)?
 
     /** Put back extras left applied while no session is active; called every tick. */
     fun reconcileExtras(

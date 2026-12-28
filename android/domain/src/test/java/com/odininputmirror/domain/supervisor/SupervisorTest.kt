@@ -1083,12 +1083,16 @@ class SupervisorTest {
             if (closesAnApp) toReopen = true
         }
 
-        override fun hasAppToReopen() = toReopen
-
-        override fun reopenClosedApp() {
-            toReopen = false
-            order += "reopen"
-        }
+        override val pendingReopen: (() -> Unit)?
+            get() =
+                if (!toReopen) {
+                    null
+                } else {
+                    {
+                        toReopen = false
+                        order += "reopen"
+                    }
+                }
 
         override fun reconcileExtras(
             sessionActive: Boolean,
