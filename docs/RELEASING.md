@@ -67,6 +67,7 @@ before releasing, and record the result in [COMPATIBILITY.md](COMPATIBILITY.md).
 | `AWS_ROLE_ARN` | variable | The `RoleArn` output of the signing stack below |
 | `AWS_KEYSTORE_SECRET_ID` | variable (optional) | Secrets Manager id of the keystore; defaults to the name in `release.yml` |
 | `ANDROID_CERT_SHA256` | `release` environment secret | The certificate SHA-256 above (colon-separated or bare hex) |
+| `Protect release tags` | tag ruleset | `v*` tags cannot be moved or deleted |
 | `release` | environment | Deploys only from `v*` tags; required reviewer: the maintainer, who may approve their own release; administrator bypass is off |
 
 The keystore secret is a JSON document with `keystore_base64`, `store_password`, `key_alias` and
@@ -124,3 +125,22 @@ gh api --method POST repos/<owner>/<repo>/environments/release/deployment-branch
 ```
 
 `<maintainer-user-id>` is the numeric id from `gh api users/<login> --jq .id`.
+
+## Release tag protection
+
+A tag ruleset stops any `v*` tag from being moved or deleted, so a version keeps naming the code it
+was built from. No one bypasses it. When a release candidate is wrong, tag the next `-rcN`; to remove
+a tag anyway, disable the ruleset first and enable it again afterwards.
+
+```bash
+gh api --method POST repos/<owner>/<repo>/rulesets --input - <<'EOF'
+{
+  "name": "Protect release tags",
+  "target": "tag",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": { "ref_name": { "include": ["refs/tags/v*"], "exclude": [] } },
+  "rules": [{ "type": "deletion" }, { "type": "update" }]
+}
+EOF
+```
