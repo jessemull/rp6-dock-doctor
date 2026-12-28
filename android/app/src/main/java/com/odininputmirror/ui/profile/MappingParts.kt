@@ -72,6 +72,8 @@ internal fun MappingHeader(
     wizard: WizardUiState,
     focus: FocusAnchor,
     mapping: MappingActions,
+    /** Said in place of the line under the title while the controller is disconnected. */
+    lostPad: String? = null,
 ) {
     val blocker = wizard.blocker
     val steps: @Composable () -> Unit = {
@@ -89,7 +91,7 @@ internal fun MappingHeader(
                 reading = true,
                 trailing = steps,
             )
-        else -> StepHeader(wizard, wizard.current, steps)
+        else -> StepHeader(wizard, wizard.current, steps, lostPad)
     }
 }
 
@@ -98,6 +100,7 @@ private fun StepHeader(
     wizard: WizardUiState,
     step: WizardStep?,
     trailing: @Composable () -> Unit,
+    lostPad: String?,
 ) {
     val navigating = wizard.paused && !wizard.confirming
     Header(
@@ -112,7 +115,7 @@ private fun StepHeader(
         trailing = trailing,
     )
     // One line, always there and the full width, so a notice replacing it never moves the drawing.
-    val notice = wizard.wizard.notice
+    val notice = lostPad ?: wizard.wizard.notice
     val hint =
         stringResource(
             if (navigating) R.string.controller_setup_navigating_hint else R.string.controller_setup_mapping_hint,

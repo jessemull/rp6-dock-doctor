@@ -4,6 +4,7 @@ import android.content.Context
 import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.ProfileSource
 import com.odininputmirror.domain.profile.Remaps
@@ -47,6 +48,9 @@ internal class ControllerSetupController(
         private set
 
     private var replacing = false
+
+    // The open setup's controller went away and has not been read again since.
+    private var dropped = false
     private var switching: Job? = null
     private var opening: Job? = null
 
@@ -128,6 +132,7 @@ internal class ControllerSetupController(
                 }
                 val read = elapsed()
                 target = foundTarget
+                dropped = false
                 AppLog.i(
                     TAG,
                     "Setup open player $player source=${foundTarget.source ?: "mirror"} undocked=${foundTarget.undocked}",
@@ -136,6 +141,7 @@ internal class ControllerSetupController(
                     it.copy(
                         setupPlayer = player,
                         setupUndocked = foundTarget.undocked,
+                        setupDisconnected = false,
                     )
                 }
                 padLayout.open(foundTarget.key.model().value)
@@ -176,6 +182,28 @@ internal class ControllerSetupController(
         state.update { it.copy(message = appContext.getString(R.string.mirror_dock_changed_setup_closed)) }
     }
 
+    /**
+     * Track whether the open setup's controller is still among [devices], and read it again when it
+     * comes back, as its node may be new. [running] is whether the mirror is.
+     */
+    fun onControllers(
+        devices: List<ControllerDevice>,
+        running: Boolean,
+    ) {
+        val open = target ?: return
+        // An empty list was not read: the built-in pad is otherwise always on it.
+        if (devices.isEmpty()) return
+        val connected = devices.any { it.mappingKey == open.key }
+        state.update { it.copy(setupDisconnected = !connected) }
+        if (!connected) dropped = true
+        // Press to Map holds what was pressed, so it is left open. Docked, wait for the mirror.
+        val ready = connected && dropped && !mappingWizard.state.value.open && (open.undocked || running)
+        val stillPlayerOne = open.player > 1 || state.value.externalDevice?.mappingKey == open.key
+        if (!ready || !stillPlayerOne) return
+        target = null
+        open(open.player)
+    }
+
     fun close() {
         target = null
         opening?.cancel()
@@ -194,6 +222,7 @@ internal class ControllerSetupController(
                 it.copy(
                     setupPlayer = 1,
                     setupUndocked = false,
+                    setupDisconnected = false,
                     setupShown = false,
                     setupName = "",
                     setupPads = emptyList(),

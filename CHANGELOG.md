@@ -137,3 +137,4 @@ First release of the RP6 Dock Doctor fork.
 - A controller switch made for one dock now lasts until undock or turn off, even if Android restarts or updates the app in between.
 - A notification now says when your settings could not be restored after undocking, and how to try again.
 - When the app gives up on a system service that has not answered for half an hour, it now leaves a notification saying so, instead of disappearing.
+- When the controller being mapped is turned off or goes to sleep, the mapping screen says it is disconnected and greys out Test and Press to Map until it returns.

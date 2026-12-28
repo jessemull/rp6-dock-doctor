@@ -238,6 +238,30 @@ class SetupSessionTest {
     }
 
     @Test
+    fun aControllerThatGoesAwayIsSaidToBeDisconnectedAndReadAgainOnReturn() {
+        val pad = forwardedPad()
+        val builtIn =
+            ControllerDevice("Retroid Pocket Controller", "/dev/input/event5", "builtin", 1, isInternal = true)
+        state.value = MirrorUiState(externalDevice = pad, docked = true)
+        val session = session()
+        session.open(1)
+
+        session.onControllers(emptyList(), running = true)
+        assertFalse(state.value.setupDisconnected)
+
+        session.onControllers(listOf(builtIn), running = true)
+        assertTrue(state.value.setupDisconnected)
+        val before = session.target
+
+        session.onControllers(listOf(builtIn, pad), running = true)
+
+        assertFalse(state.value.setupDisconnected)
+        assertTrue(state.value.setupShown)
+        assertNotNull(session.target)
+        assertTrue(before !== session.target)
+    }
+
+    @Test
     fun aDockedPlayerWithNoDockPadCannotTestOrMap() {
         forwardedPad()
         graph.settingsRepository.setControllerSlotIds(listOf("", "uniq/b", "", ""), null)

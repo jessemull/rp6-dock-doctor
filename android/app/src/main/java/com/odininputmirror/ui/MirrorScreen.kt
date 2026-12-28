@@ -324,6 +324,7 @@ private fun ControllerSetupOverlay(
         faceSides = state.setupFaceLink.sides,
         faceLink = state.setupFaceLink,
         undocked = state.setupUndocked,
+        disconnected = state.setupDisconnected,
         pads = state.setupPads,
         setupPlayer = state.setupPlayer,
         onSelectPad = viewModel::openControllerSetup,

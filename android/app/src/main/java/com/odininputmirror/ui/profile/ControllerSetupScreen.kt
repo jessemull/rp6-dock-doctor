@@ -119,6 +119,8 @@ fun ControllerSetupScreen(
     pads: List<SetupPadChoice> = emptyList(),
     setupPlayer: Int = 1,
     onSelectPad: (Int) -> Unit = {},
+    /** The controller has been turned off or has gone to sleep. */
+    disconnected: Boolean = false,
 ) {
     LandscapeWhileShown()
     var selected by remember { mutableStateOf<SlotIcon?>(null) }
@@ -138,7 +140,8 @@ fun ControllerSetupScreen(
         actions.session.onTesting(false)
     }
     LaunchedEffect(test.exitRequested) { if (testing && test.exitRequested) endTest() }
-    SessionEffects(lost = testing && test.blocker != null, endTest, actions.session.onShown)
+    SessionEffects(lost = testing && (test.blocker != null || disconnected), endTest, actions.session.onShown)
+    val lostPad = lostPadLine(disconnected, wizard.listening, actions.mapping.onPause)
     ResumeTest(testing, setupPlayer, test, actions.session.onTesting)
     SilencePadWhileTesting(testing, undocked)
     // The controls behind the Reset question take no focus while it is up.
@@ -179,7 +182,8 @@ fun ControllerSetupScreen(
     val navigable = wizard.paused && !wizard.confirming
     AnchorFocus(
         focus,
-        Triple(mode.panel, test.slots.size, Triple(wizard.paused, wizard.confirming, confirmingReset)),
+        // A disconnect greys out the button that may have had focus.
+        listOf(mode.panel, test.slots.size, wizard.paused, wizard.confirming, confirmingReset, disconnected),
         enabled = test.slots.isNotEmpty() || mode == SetupMode.MAPPING || confirmingReset,
     )
 
@@ -193,7 +197,7 @@ fun ControllerSetupScreen(
     val name = pads.shownName(setupPlayer, test.controllerName)
     // Test and Press to Map need the controls read, and forwarding; remaps and presets still save
     // without it.
-    val live = test.slots.isNotEmpty() && test.blocker != MappingBlocker.TestNeedsForwarding
+    val live = canTest(test, disconnected)
 
     // Setup covers the wizard, which must not take a tap on this screen's blank areas.
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).blocksTouches()) {
@@ -207,11 +211,13 @@ fun ControllerSetupScreen(
         ) {
             // Title on the left; the actions for this mode sit opposite, split between the top and bottom.
             when (mode) {
-                SetupMode.MAPPING -> MappingHeader(wizard, focus, actions.mapping)
+                SetupMode.MAPPING -> MappingHeader(wizard, focus, actions.mapping, lostPad)
                 SetupMode.TEST ->
                     Header(
                         title = name,
-                        subtitle = test.blocker?.label() ?: stringResource(R.string.controller_setup_press_anything),
+                        subtitle =
+                            lostPad ?: test.blocker?.label()
+                                ?: stringResource(R.string.controller_setup_press_anything),
                         // Touch only: every button on the controller is being tested.
                         titleContent =
                             padPicker(
@@ -227,7 +233,7 @@ fun ControllerSetupScreen(
                     Header(
                         title = name,
                         subtitle =
-                            test.blocker?.label() ?: remap.blocker?.label() ?: test.message
+                            lostPad ?: test.blocker?.label() ?: remap.blocker?.label() ?: test.message
                                 ?: stringResource(R.string.controller_setup_browse_hint),
                         reading = test.slots.isEmpty() && test.blocker == null,
                         titleContent = padPicker(name, pads, setupPlayer, onSelectPad, enabled = !confirmingReset),
@@ -368,6 +374,12 @@ fun ControllerSetupScreen(
         )
     }
 }
+
+/** Test and Press to Map need the controller there, its controls read, and forwarding. */
+private fun canTest(
+    test: TestUiState,
+    disconnected: Boolean,
+): Boolean = !disconnected && test.slots.isNotEmpty() && test.blocker != MappingBlocker.TestNeedsForwarding
 
 /** Whatever covers the screen in this mode: a choice list, or Press to Map's question. */
 @Composable

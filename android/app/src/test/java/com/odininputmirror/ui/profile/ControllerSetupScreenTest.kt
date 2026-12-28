@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -102,6 +103,7 @@ class ControllerSetupScreenTest {
         )
 
     private var testState by mutableStateOf(SetupFixtures.test())
+    private var disconnected by mutableStateOf(false)
 
     private fun show(
         test: TestUiState = SetupFixtures.test(),
@@ -122,6 +124,7 @@ class ControllerSetupScreenTest {
                     pads = pads,
                     setupPlayer = setupPlayer,
                     onSelectPad = onSelectPad,
+                    disconnected = disconnected,
                 )
             }
         }
@@ -251,6 +254,40 @@ class ControllerSetupScreenTest {
         compose.onNodeWithText("Test").performClick()
         set { testState = testState.copy(blocker = MappingBlocker.TestNeedsForwarding) }
         assertEquals(listOf("test", "endTest"), calls)
+    }
+
+    @Test
+    fun aDisconnectedControllerCannotBeTestedOrMappedUntilItReturns() {
+        show()
+        compose.onNodeWithText("Press to Map").requestFocus()
+
+        set { disconnected = true }
+        compose.mainClock.advanceTimeBy(2_000)
+
+        compose.onNodeWithText("This controller is disconnected.").assertExists()
+        compose.onNodeWithText("Test").assertIsNotEnabled()
+        compose.onNodeWithText("Press to Map").assertIsNotEnabled()
+        compose.onNode(isFocused()).assertExists()
+
+        set { disconnected = false }
+
+        compose.onNodeWithText("This controller is disconnected.").assertDoesNotExist()
+        compose.onNodeWithText("Test").assert(isEnabled())
+        compose.onNodeWithText("Press to Map").assert(isEnabled())
+    }
+
+    @Test
+    fun losingTheControllerEndsTheTestAndStopsPressToMapListening() {
+        show()
+        compose.onNodeWithText("Test").performClick()
+        set { disconnected = true }
+        assertEquals(listOf("test", "endTest"), calls)
+
+        calls.clear()
+        set { wizard = SetupFixtures.mapping() }
+
+        assertEquals(listOf("pause"), calls)
+        compose.onNodeWithText("This controller is disconnected.").assertExists()
     }
 
     @Test

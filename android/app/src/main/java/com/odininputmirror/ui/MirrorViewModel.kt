@@ -74,6 +74,8 @@ data class MirrorUiState(
     // Assigned connected pads the mapping screen can switch to from its title.
     val setupPads: List<SetupPadChoice> = emptyList(),
     val setupFaceLink: FaceLink = FaceLink.NONE,
+    // The controller the setup screen is open for has been turned off or has gone to sleep.
+    val setupDisconnected: Boolean = false,
     // Why [unsupported] is true. A service that is published but never answers (Odin 2 Mini) is
     // told apart from an absent one: "your device does not have it" would be wrong for that owner.
     val serviceStatus: PrivilegedServiceStatus? = null,
@@ -411,6 +413,7 @@ class MirrorViewModel(
         }
         // Only Player 1 being forwarded takes the pad away from a setup screen reading it directly.
         controllerSetup.onDockStatus(status.docked, status.running && !status.source.isNullOrEmpty())
+        controllerSetup.onControllers(available, status.running)
     }
 
     /**

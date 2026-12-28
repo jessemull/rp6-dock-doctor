@@ -9,7 +9,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.odininputmirror.R
 import com.odininputmirror.ui.LocalGamepadBridge
 import kotlinx.coroutines.delay
 
@@ -92,4 +94,18 @@ internal fun SilencePadWhileTesting(
         gamepad.padSilenced = silenced
         onDispose { gamepad.padSilenced = false }
     }
+}
+
+/**
+ * The line to show while the controller is disconnected, or null. Press to Map has nothing to listen
+ * to then, so it is switched to navigating; what it holds stays, to be saved or carried on with.
+ */
+@Composable
+internal fun lostPadLine(
+    disconnected: Boolean,
+    listening: Boolean,
+    pause: () -> Unit,
+): String? {
+    LaunchedEffect(disconnected, listening) { if (disconnected && listening) pause() }
+    return if (disconnected) stringResource(R.string.controller_setup_disconnected) else null
 }

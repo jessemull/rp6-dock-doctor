@@ -342,6 +342,7 @@
     <string name="controller_setup_layout_side_by_side">Side-by-Side</string>
     <string name="controller_setup_layout_side_by_side_note">D-pad on top.</string>
     <string name="controller_setup_press_anything">Press any button to highlight it on the diagram.</string>
+    <string name="controller_setup_disconnected">This controller is disconnected.</string>
     <string name="controller_setup_browse_hint">Map buttons and test out your controller.</string>
     <string name="controller_setup_test">Test</string>
     <string name="controller_setup_hold_b_to_finish">Hold Select + Start to Exit</string>
