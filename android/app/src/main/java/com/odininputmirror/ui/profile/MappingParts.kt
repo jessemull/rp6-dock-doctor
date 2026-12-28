@@ -113,11 +113,13 @@ private fun StepHeader(
     )
     // One line, always there and the full width, so a notice replacing it never moves the drawing.
     val notice = wizard.wizard.notice
+    val hint =
+        stringResource(
+            if (navigating) R.string.controller_setup_navigating_hint else R.string.controller_setup_mapping_hint,
+        )
     Text(
-        notice
-            ?: stringResource(
-                if (navigating) R.string.controller_setup_navigating_hint else R.string.controller_setup_mapping_hint,
-            ),
+        // Which pad is being mapped leads, so two controllers are never mistaken for each other.
+        notice ?: listOf(wizard.controllerName, hint).filter { it.isNotBlank() }.joinToString(" · "),
         modifier = Modifier.padding(top = 2.dp),
         color = if (notice != null) MaterialTheme.colorScheme.error else MaterialTheme.dockColors.textMuted,
         fontSize = 13.sp,

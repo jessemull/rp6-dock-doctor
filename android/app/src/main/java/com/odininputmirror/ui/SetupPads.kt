@@ -36,8 +36,11 @@ internal fun setupPadChoices(
         } else {
             assignedDevices
         }
+    // Every connected pad counts, so a twin that has no slot still tells these apart.
     val labels =
-        distinctPadLabels(listed.mapNotNull { (_, device) -> device.stableId?.let { it to device.name } })
+        distinctPadLabels(
+            (listed.map { it.second } + devices).mapNotNull { device -> device.stableId?.let { it to device.name } },
+        )
     return listed.map { (player, device) ->
         SetupPadChoice(player, labels[device.stableId] ?: device.name)
     }

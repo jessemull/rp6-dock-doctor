@@ -101,6 +101,7 @@ First release of the RP6 Dock Doctor fork.
 - The left stick moves around the button screen while docked, as it does everywhere else.
 - Letting go of Select + Start after a test no longer opens a button's menu.
 - Moving through the preset menu no longer previews each preset on the drawing; it changes when you choose one.
+- The button screen names two pads of the same model apart, in its title and while mapping, and the pad can be switched by touch during a test.
 - The connect and disconnect delays now apply to what the app does, not only to when it checks.
 - Dock extras are restored reliably, and a change that could not be delivered is reported instead of shown as done.
 - A Bluetooth bounce counts as finished only when the adapter was turned back on.

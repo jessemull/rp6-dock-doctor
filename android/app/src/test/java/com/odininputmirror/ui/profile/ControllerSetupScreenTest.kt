@@ -181,6 +181,7 @@ class ControllerSetupScreenTest {
         compose
             .onNodeWithText(
                 "Press and hold L1 for the previous button, R1 for the next button and A to navigate the screen.",
+                substring = true,
             ).assertExists()
         compose.onNodeWithText("Mapping").assertDoesNotExist()
     }
@@ -508,8 +509,10 @@ class ControllerSetupScreenTest {
         compose.onRoot().captureRoboImage("src/test/screenshots/setup_map_paused.png")
         compose.onNodeWithText("Next Up: Right Bumper").assertExists()
         compose
-            .onNodeWithText("Use the D-pad in navigation mode to make a selection. Press B to map more buttons.")
-            .assertExists()
+            .onNodeWithText(
+                "Use the D-pad in navigation mode to make a selection. Press B to map more buttons.",
+                substring = true,
+            ).assertExists()
         compose.onNodeWithText("Next").assertIsFocused()
         compose.onNodeWithText("Previous").performClick()
         compose.onNodeWithText("Next").performClick()
@@ -617,6 +620,23 @@ class ControllerSetupScreenTest {
         compose.waitForIdle()
         compose.onNodeWithTag(presetTag(0)).assertDoesNotExist()
         assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun thePadCanBeSwitchedWhileTesting() {
+        val picked = mutableListOf<Int>()
+        show(
+            pads = listOf(SetupPadChoice(1, "Pad (B2:C3)"), SetupPadChoice(2, "Pad (D4:E5)")),
+            onSelectPad = { picked += it },
+        )
+        compose.onNodeWithText("Test").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Pad (B2:C3)").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Pad (D4:E5)").performClick()
+
+        assertEquals(listOf(2), picked)
     }
 
     @Test
