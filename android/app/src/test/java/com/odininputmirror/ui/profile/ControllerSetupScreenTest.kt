@@ -38,9 +38,15 @@ import androidx.lifecycle.Lifecycle
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
+import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.CaptureResult
+import com.odininputmirror.domain.model.ControlRef
+import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
+import com.odininputmirror.domain.model.mappingSlots
+import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.ui.GamepadBridge
@@ -522,6 +528,34 @@ class ControllerSetupScreenTest {
         // Set in this walk: no longer dimmed.
         assertEquals(TileLook.IDLE, look(SlotIcon.A))
         assertEquals(TileLook.DIM, look(SlotIcon.VIEW))
+    }
+
+    @Test
+    fun aTriggerOnAnAxisOnlyTheProfileNamesShowsItsUsualName() {
+        val step = SetupFixtures.steps.indexOfFirst { it.role == GamepadRole.LEFTTRIGGER }
+        val walk = SetupFixtures.mapping(index = step + 1)
+        wizard =
+            walk.copy(
+                wizard =
+                    walk.wizard.copy(
+                        pressed =
+                            walk.wizard.pressed +
+                                (GamepadRole.LEFTTRIGGER to CaptureResult.Press(true, 0x02, 1, true)),
+                    ),
+            )
+        val traits = odinFallbackTraits()
+        val test =
+            SetupFixtures.test().copy(
+                meaning =
+                    ControllerMeaning(
+                        ControllerMapping(listOf(Binding(ControlRef.half(0x02, 1), ControlRef.half(0x0a, 1)))),
+                        setOf(0x00, 0x01, 0x02, 0x05),
+                        traits.axes,
+                        mappingSlots(traits),
+                    ),
+            )
+        show(test)
+        tile(SlotIcon.LEFT_TRIGGER).assertTextContains("Left Trigger")
     }
 
     @Test

@@ -49,6 +49,9 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -155,7 +158,16 @@ internal fun NumberValueRow(
                     width = if (rowFocused || fieldFocused) 2.dp else 1.dp,
                     color = if (rowFocused || fieldFocused) MaterialTheme.dockColors.focus else idleBorder,
                     shape = shape,
-                ) // Focusable while greyed, like other rows, so the D-pad can walk past it.
+                ) // A screen reader does not see the platform field, so the row says the number and opens it.
+                .semantics(mergeDescendants = true) {
+                    stateDescription = localText
+                    if (!disabled) {
+                        onClick {
+                            openEditor()
+                            true
+                        }
+                    }
+                } // Focusable while greyed, like other rows, so the D-pad can walk past it.
                 .focusable(interactionSource = rowInteraction)
                 .onKeyEvent { event ->
                     if (disabled || event.type != KeyEventType.KeyUp) return@onKeyEvent false

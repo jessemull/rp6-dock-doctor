@@ -6,6 +6,7 @@ import com.odininputmirror.R
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
+import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.stickDirections
@@ -126,16 +127,26 @@ internal fun roleName(role: GamepadRole): String =
 
 /** The long name of what was pressed, the same wording the tiles use when nothing is remapped. */
 @Composable
-internal fun pressedName(result: CaptureResult): String {
-    val target = pressedTarget(result) ?: return pressedLabel(result)
+internal fun pressedName(
+    result: CaptureResult,
+    meaning: ControllerMeaning?,
+): String {
+    // Some controllers report a trigger on an axis only their profile can name.
+    val target = pressedTarget(result, meaning) ?: return pressedLabel(result)
     return choiceName(target)
 }
 
-private fun pressedTarget(result: CaptureResult): RoleTarget? =
+private fun pressedTarget(
+    result: CaptureResult,
+    meaning: ControllerMeaning?,
+): RoleTarget? =
     when (result) {
         is CaptureResult.Button -> standardTarget(result.code, null)
-        is CaptureResult.AxisButton -> standardTarget(result.code, result.sign)
-        is CaptureResult.Press -> standardTarget(result.code, result.sign.takeIf { result.axis })
+        is CaptureResult.AxisButton ->
+            standardTarget(result.code, result.sign) ?: meaning?.roleTargetOfAxis(result.code, result.sign)
+        is CaptureResult.Press ->
+            standardTarget(result.code, result.sign.takeIf { result.axis })
+                ?: result.takeIf { it.axis }?.let { meaning?.roleTargetOfAxis(it.code, it.sign) }
         else -> null
     }
 
