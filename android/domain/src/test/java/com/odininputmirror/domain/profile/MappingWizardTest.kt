@@ -54,7 +54,7 @@ class MappingWizardTest {
         val outcome = wizard.accept(pulled.copy(index = leftX), CaptureResult.AxisButton(0x02, 1))
 
         assertEquals(WizardVerdict.REFUSED, outcome.verdict)
-        assertEquals("Tilt the stick for this one, not a trigger", outcome.state.notice)
+        assertEquals("Tilt the stick for this one, not a trigger.", outcome.state.notice)
         assertNull(outcome.state.captured[GamepadRole.LEFTX])
     }
 
@@ -62,7 +62,7 @@ class MappingWizardTest {
     fun aGasOrBrakeAxisIsRefusedOnAStickStepEvenWithNoTriggerMapped() {
         for (code in listOf(0x09, 0x0a)) {
             val outcome = wizard.accept(wizard.start().copy(index = leftX), CaptureResult.AxisButton(code, 1))
-            assertEquals("Tilt the stick for this one, not a trigger", outcome.state.notice)
+            assertEquals("Tilt the stick for this one, not a trigger.", outcome.state.notice)
         }
     }
 
@@ -71,7 +71,7 @@ class MappingWizardTest {
         val right = wizard.accept(wizard.start().copy(index = leftX), CaptureResult.AxisButton(0x00, 1)).state
         val sameWay = wizard.accept(right, CaptureResult.AxisButton(0x00, 1))
         assertEquals(WizardVerdict.REFUSED, sameWay.verdict)
-        assertEquals("That isn't the same stick tilted the other way. Tilt it left.", sameWay.state.notice)
+        assertEquals("Tilt the same stick to the left.", sameWay.state.notice)
         assertEquals(WizardVerdict.REFUSED, wizard.accept(right, CaptureResult.AxisButton(0x01, -1)).verdict)
         val left = wizard.accept(right, CaptureResult.AxisButton(0x00, -1))
         assertEquals(WizardVerdict.ACCEPTED, left.verdict)

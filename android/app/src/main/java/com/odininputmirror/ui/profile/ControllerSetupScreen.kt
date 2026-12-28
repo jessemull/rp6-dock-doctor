@@ -207,7 +207,7 @@ fun ControllerSetupScreen(
         ) {
             // Title on the left; the actions for this mode sit opposite, split between the top and bottom.
             when (mode) {
-                SetupMode.MAPPING -> MappingHeader(wizard.copy(controllerName = name), focus, actions.mapping)
+                SetupMode.MAPPING -> MappingHeader(wizard, focus, actions.mapping)
                 SetupMode.TEST ->
                     Header(
                         title = name,

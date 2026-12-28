@@ -118,8 +118,7 @@ private fun StepHeader(
             if (navigating) R.string.controller_setup_navigating_hint else R.string.controller_setup_mapping_hint,
         )
     Text(
-        // Which pad is being mapped leads, so two controllers are never mistaken for each other.
-        notice ?: listOf(wizard.controllerName, hint).filter { it.isNotBlank() }.joinToString(" · "),
+        notice ?: hint,
         modifier = Modifier.padding(top = 2.dp),
         color = if (notice != null) MaterialTheme.colorScheme.error else MaterialTheme.dockColors.textMuted,
         fontSize = 13.sp,

@@ -160,21 +160,21 @@ class MappingWizard(
         // A stick step is a tilt: a click there is the stick's own button, which has a step of its own.
         if (step.role.isStick && result is CaptureResult.Button) {
             return WizardOutcome(
-                state.copy(notice = "Tilt the stick for this one, without clicking it"),
+                state.copy(notice = "Tilt the stick for this one, without clicking it."),
                 WizardVerdict.REFUSED,
             )
         }
         // A d-pad on a stick step would drive the stick one way only and take the d-pad away.
         if (step.role.isStick && result is CaptureResult.AxisButton && result.code in ABS_HAT0X..ABS_HAT3Y) {
             return WizardOutcome(
-                state.copy(notice = "Tilt the stick for this one, not the D-pad"),
+                state.copy(notice = "Tilt the stick for this one, not the D-pad."),
                 WizardVerdict.REFUSED,
             )
         }
         // A trigger rests at one end of its travel, so it cannot drive a stick both ways.
         if (step.role.isStick && result is CaptureResult.AxisButton && isTriggerAxis(result.code, state)) {
             return WizardOutcome(
-                state.copy(notice = "Tilt the stick for this one, not a trigger"),
+                state.copy(notice = "Tilt the stick for this one, not a trigger."),
                 WizardVerdict.REFUSED,
             )
         }
@@ -191,7 +191,7 @@ class MappingWizard(
                     WizardOutcome(state, WizardVerdict.IGNORED)
                 } else {
                     WizardOutcome(
-                        state.copy(notice = "That control isn't one this controller reports here"),
+                        state.copy(notice = "That control isn't one this controller reports here."),
                         WizardVerdict.REFUSED,
                     )
                 }
@@ -231,7 +231,7 @@ class MappingWizard(
         val expected = if (axis.inverted) 1 else -1
         if (SdlJoystickIndex.axisIndexOf(press.code, read.axes) != axis.index || press.sign != expected) {
             return WizardOutcome(
-                state.copy(notice = "That isn't the same stick tilted the other way. Tilt it ${otherWay(step)}."),
+                state.copy(notice = "Tilt the same stick ${otherWay(step)}."),
                 WizardVerdict.REFUSED,
             )
         }
@@ -242,7 +242,7 @@ class MappingWizard(
     }
 
     private fun otherWay(step: WizardStep): String =
-        if (step.role == GamepadRole.LEFTX || step.role == GamepadRole.RIGHTX) "left" else "up"
+        if (step.role == GamepadRole.LEFTX || step.role == GamepadRole.RIGHTX) "to the left" else "up"
 
     // A redo walks its own steps, then the earliest control that is still unset.
     private fun advance(state: WizardState): WizardState {

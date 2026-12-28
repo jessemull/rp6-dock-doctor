@@ -350,7 +350,7 @@
     <string name="controller_setup_press_on_controller">Press %1$s on the Controller</string>
     <string name="controller_setup_step_of">%1$d of %2$d</string>
     <string name="controller_setup_next_up">Next Up: %1$s</string>
-    <string name="controller_setup_mapping_hint">Press and hold L1 for the previous button, R1 for the next button and A to navigate the screen.</string>
+    <string name="controller_setup_mapping_hint">Press and hold L1 for previous, R1 for next and A for navigation mode.</string>
     <string name="controller_setup_navigating_hint">Use the D-pad in navigation mode to make a selection. Press B to map more buttons.</string>
     <string name="controller_setup_pick_to_redo">Choose a Button to Redo</string>
     <string name="controller_setup_previous">Previous</string>

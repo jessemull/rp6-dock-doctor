@@ -180,7 +180,7 @@ class ControllerSetupScreenTest {
         show()
         compose
             .onNodeWithText(
-                "Press and hold L1 for the previous button, R1 for the next button and A to navigate the screen.",
+                "Press and hold L1 for previous, R1 for next and A for navigation mode.",
                 substring = true,
             ).assertExists()
         compose.onNodeWithText("Mapping").assertDoesNotExist()
