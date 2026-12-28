@@ -143,6 +143,21 @@ class BondedGamepadReconnecterTest {
     }
 
     @Test
+    fun theReportDoesNotShowAnEarlierBootsBounces() {
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 5)
+        prefs
+            .edit()
+            .putInt("bounces_this_boot", 3)
+            .putLong("bounce_last_attempt_elapsed", 5_000_000L)
+            .putInt("bounce_boot_count", bootCount() - 1)
+            .commit()
+
+        val summary = BondedGamepadReconnecter(context, shell).bounceSummary()
+
+        assertTrue(summary, summary.startsWith("Bounces this boot: 0, last bounce: never"))
+    }
+
+    @Test
     fun aSecondPadThatIsUpOrComingUpStopsTheBounce() {
         listOf(BluetoothProfile.STATE_CONNECTED, BluetoothProfile.STATE_CONNECTING).forEach { otherState ->
             val link = hidLink()
