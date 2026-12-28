@@ -121,3 +121,5 @@ First release of the RP6 Dock Doctor fork.
 - Opening the app right after Clear storage no longer stops the keeper putting the dock extras back.
 - On Android 9 and 10 the app can match its own daemon again when stopping it.
 - A USB controller that was never paired over Bluetooth keeps its slot when unplugged, even if it reports a Bluetooth address.
+- Choosing Keep It Off no longer removes an Auto-Close app carried over from an earlier build.
+- An app installed while RP6 Dock Doctor was in the background is listed in Add App when you come back.

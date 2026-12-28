@@ -159,6 +159,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     viewModel.onResume()
+                    settingsViewModel.onResume()
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)

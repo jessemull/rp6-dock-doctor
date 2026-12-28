@@ -43,6 +43,7 @@ class SettingsViewModelTest {
     private lateinit var context: Context
     private lateinit var cacheDir: File
     private lateinit var settings: FakeSettingsRepository
+    private val installed = mutableListOf(AutoCloseApp("com.example.emu", "Emu"))
 
     @Before
     fun installMainDispatcher() {
@@ -57,6 +58,7 @@ class SettingsViewModelTest {
 
     private fun viewModel(
         report: String = "diag",
+        repository: MirrorSettingsRepository? = null,
         onClear: () -> Unit = {},
         onReset: () -> PrivilegedResult<Unit> = {
             settings.resetToDefaults()
@@ -73,7 +75,7 @@ class SettingsViewModelTest {
                 appContext = context,
                 deps =
                     SettingsDependencies(
-                        settingsRepository = settings,
+                        settingsRepository = repository ?: settings,
                         buildReport = { report },
                         clearLogs = onClear,
                         wakeSupervisor = { wakeCount.incrementAndGet() },
@@ -83,7 +85,7 @@ class SettingsViewModelTest {
                             DockPadSettingsUiState(
                                 masterEnabled = settings.state.masterEnabled,
                                 connectDebounceMs = settings.state.connectDebounceMs,
-                                installedApps = listOf(AutoCloseApp("com.example.emu", "Emu")),
+                                installedApps = installed.toList(),
                             )
                         },
                         diagnosticsCacheDir = cacheDir,
@@ -391,6 +393,37 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             assertEquals(emptyList<String>(), settings.state.autoCloseAppNames)
             assertEquals(emptyList<String>(), settings.state.hookPackageNames)
+        }
+
+    @Test
+    fun switchingOffAnAppFromBeforeTheListWasSavedKeepsItsRow() =
+        runTest(dispatcher) {
+            val real =
+                com.odininputmirror.data
+                    .InputMirrorGraph(context, false)
+                    .settingsRepository
+            real.setHookPackageNames(listOf("com.example.emu"))
+            val (vm, _) = viewModel(repository = real)
+            advanceUntilIdle()
+
+            vm.toggleAutoCloseApp("com.example.emu", false)
+            advanceUntilIdle()
+
+            assertEquals(listOf("com.example.emu"), real.getSettings().autoCloseAppNames)
+            assertEquals(emptyList<String>(), real.getSettings().hookPackageNames)
+        }
+
+    @Test
+    fun comingBackReadsTheInstalledAppsAgain() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+            installed += AutoCloseApp("com.example.new", "New")
+
+            vm.onResume()
+            advanceUntilIdle()
+
+            assertEquals(installed, vm.state.value.dockPad.installedApps)
         }
 
     @Test

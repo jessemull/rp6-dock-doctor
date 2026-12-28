@@ -164,6 +164,11 @@ class SettingsViewModel(
         }
     }
 
+    /** Read again on return: apps may have been installed or removed while the screen was away. */
+    fun onResume() {
+        viewModelScope.launch { refreshDockPad() }
+    }
+
     /**
      * Off is the one way to stop: it stops forwarding, brings hidden controllers back, writes back
      * dock extras and finishes a Bluetooth bounce, without closing any app. Settings stay.
@@ -262,6 +267,8 @@ class SettingsViewModel(
             } else {
                 settings.hookPackageNames.filter { it != packageName }
             }
+        // Written too: a list never saved is read from the apps switched on, and would lose this one.
+        settingsRepo.setAutoCloseAppNames(settings.autoCloseAppNames)
         settingsRepo.setHookPackageNames(next)
     }
 
