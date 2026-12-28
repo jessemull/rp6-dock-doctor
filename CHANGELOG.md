@@ -138,3 +138,4 @@ First release of the RP6 Dock Doctor fork.
 - A notification now says when your settings could not be restored after undocking, and how to try again.
 - When the app gives up on a system service that has not answered for half an hour, it now leaves a notification saying so, instead of disappearing.
 - When the controller being mapped is turned off or goes to sleep, the mapping screen says it is disconnected and greys out Test and Press to Map until it returns.
+- - Setup now puts the controller's focus on Get Started, Next or Done on every page, instead of sometimes leaving it on Back, Skip or Cancel.

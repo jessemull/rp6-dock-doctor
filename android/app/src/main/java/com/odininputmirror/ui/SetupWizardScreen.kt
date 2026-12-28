@@ -155,6 +155,10 @@ fun SetupWizardScreen(
     val optionsStep = step == OPTIONS_STEP
     val buttonsUp = if (optionsStep) Modifier.focusProperties { up = lastRowFocus } else Modifier
     var wizardHasFocus by remember { mutableStateOf(false) }
+    var primaryHasFocus by remember { mutableStateOf(false) }
+    // The page the focus was last put on.
+    var seededStep by remember { mutableIntStateOf(-1) }
+    val primary = Modifier.focusRequester(primaryFocus).onFocusChanged { primaryHasFocus = it.isFocused }
     val inputModeManager = LocalInputModeManager.current
     val seedFocus: () -> Unit = {
         inputModeManager.requestInputMode(InputMode.Keyboard)
@@ -168,10 +172,20 @@ fun SetupWizardScreen(
     }
     LaunchedEffect(step, primaryShown, covered) {
         if (covered) return@LaunchedEffect
+        // A new page starts on its primary button. The button that was pressed to get here may be
+        // gone, leaving the focus on the first one, or still be there, as Back is.
+        val pageChanged = seededStep != step
         repeat(FOCUS_SEED_TRIES) {
-            if (wizardHasFocus) return@LaunchedEffect
+            if (!pageChanged && wizardHasFocus) return@LaunchedEffect
             seedFocus()
             delay(FOCUS_SEED_DELAY_MS)
+            // Until the service answers, the first page has only the leave button. The page is not
+            // counted as started, so the primary button takes the focus when it appears.
+            if (!primaryShown && wizardHasFocus) return@LaunchedEffect
+            if (primaryShown && primaryHasFocus) {
+                seededStep = step
+                return@LaunchedEffect
+            }
         }
     }
 
@@ -260,7 +274,7 @@ fun SetupWizardScreen(
                         stringResource(R.string.settings_done),
                         ButtonKind.Primary,
                         onClick = onFinished,
-                        modifier = Modifier.focusRequester(primaryFocus),
+                        modifier = primary,
                     )
                 // Nothing works without the privileged service, so setup does not go on past it.
                 0 ->
@@ -271,7 +285,7 @@ fun SetupWizardScreen(
                             ),
                             ButtonKind.Primary,
                             onClick = { savedStep = step + 1 },
-                            modifier = Modifier.focusRequester(primaryFocus),
+                            modifier = primary,
                         )
                     }
                 else ->
@@ -281,7 +295,7 @@ fun SetupWizardScreen(
                         ),
                         ButtonKind.Primary,
                         onClick = { savedStep = step + 1 },
-                        modifier = buttonsUp.focusRequester(primaryFocus),
+                        modifier = buttonsUp.then(primary),
                     )
             }
         }
