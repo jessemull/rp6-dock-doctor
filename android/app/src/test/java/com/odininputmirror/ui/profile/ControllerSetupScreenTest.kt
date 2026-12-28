@@ -331,7 +331,7 @@ class ControllerSetupScreenTest {
     fun theLayoutSelectAsksForTheChosenDrawing() {
         show()
         val layout = compose.onNodeWithTag(LAYOUT_FIELD_TAG)
-        layout.assertTextContains("Offset Sticks")
+        layout.assertTextContains("Offset")
         layout.performClick()
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/setup_layout.png")

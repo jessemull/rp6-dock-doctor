@@ -335,11 +335,11 @@
     <string name="controller_setup_reading_the_controller">Reading the controller…</string>
     <string name="controller_setup_map_all">Press to Map</string>
     <string name="controller_setup_done">Done</string>
-    <string name="controller_setup_layout">Layout</string>
-    <string name="controller_setup_layout_offset">Offset Sticks</string>
-    <string name="controller_setup_layout_offset_note">Left stick on top, like Xbox.</string>
-    <string name="controller_setup_layout_side_by_side">Side-by-Side Sticks</string>
-    <string name="controller_setup_layout_side_by_side_note">D-pad on top, like PlayStation.</string>
+    <string name="controller_setup_layout">Sticks</string>
+    <string name="controller_setup_layout_offset">Offset</string>
+    <string name="controller_setup_layout_offset_note">Left stick on top.</string>
+    <string name="controller_setup_layout_side_by_side">Side-by-Side</string>
+    <string name="controller_setup_layout_side_by_side_note">D-pad on top.</string>
     <string name="controller_setup_press_anything">Press any button to highlight it on the diagram.</string>
     <string name="controller_setup_browse_hint">Map buttons and test out your controller.</string>
     <string name="controller_setup_test">Test</string>
