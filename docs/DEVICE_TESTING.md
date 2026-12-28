@@ -60,3 +60,4 @@ controller, so the script cannot do them.
 | M36 | Newer settings with an extra applied | As M9, but with Lock to Landscape applied while docked when the older build is installed. | Within a minute the rotation setting is back to its value from before docking. | |
 | M37 | Reopen right after Clear storage | As M21 with Clear storage, then open the app at once. | Rotation and the screen timeout still return to their values from before docking. | |
 | M38 | Daemon match on Android 9 or 10 | On a PServer handheld running Android 9 or 10, turn the app on and then off. | No `input_mirror` process of this app is left running. | |
+| M39 | USB pad keeps its slot | With another Bluetooth device paired, plug in a DualSense or DS4 that was never paired, assign it to Controller 2, unplug it and open Controllers. Then pair a pad, assign it, and forget it in Android. | The USB pad stays in its slot, also after restarting the app. The forgotten Bluetooth pad's slot is cleared. | |

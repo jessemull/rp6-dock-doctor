@@ -238,7 +238,8 @@ numbers as historical. Re-measure on device if you need a fresh figure.
     Bluetooth pad in a slot also counts while it is off but still paired. A pad without a
     Bluetooth MAC counts only while connected. Forgetting a pad in Android settings clears its
     slot; nothing is cleared while the paired list cannot be read (no permission, Bluetooth off,
-    or an empty list).
+    or an empty list). An address the app has never seen paired is not cleared by the list: some
+    USB pads report their Bluetooth address.
 - Controller GUIDs still derive from vendor + product only, so two identical controllers share a GUID;
   when both expose a distinct `uniq`, stableId tells them apart. When two listed pads still resolve
   to one stableId (no MAC or port, or a twin that inherited a same-name pad's MAC), the pad that

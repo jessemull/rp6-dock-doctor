@@ -71,6 +71,21 @@ class ControllersViewModelTest {
     }
 
     @Test
+    fun aPadNeverPairedKeepsItsSlotOnceUnplugged() {
+        ShadowBluetoothAdapter.reset()
+        val adapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
+        shadowOf(adapter).setEnabled(true)
+        shadowOf(adapter).setBondedDevices(setOf(adapter.getRemoteDevice("E4:17:D8:D4:E5:F6")))
+        shadowOf(context).grantPermissions(android.Manifest.permission.BLUETOOTH_CONNECT)
+        val viewModel = viewModel()
+
+        viewModel.assign(0, AwayPad("uniq/e4:17:d8:a1:b2:c3", "USB Pad"))
+        idle()
+
+        assertEquals("uniq/e4:17:d8:a1:b2:c3", slots[0])
+    }
+
+    @Test
     fun aPairingThatFailsKeepsTheSlot() {
         val viewModel = viewModel()
         viewModel.assign(0, AwayPad("uniq/e4:17:d8:a1:b2:c3", "Pad"))
