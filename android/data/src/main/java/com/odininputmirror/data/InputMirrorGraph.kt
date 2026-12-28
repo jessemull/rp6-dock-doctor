@@ -341,8 +341,15 @@ internal fun restoreSavedExtras(hooks: DockPadHookOrchestrator): UndoSystemChang
     if (saved) hooks.restoreAllExtras()
     val remaining = hooks.pendingRestoreIds()
     val problem = hooks.baselineProblem()
+    val names =
+        hooks
+            .devicePack()
+            ?.systemExtras
+            .orEmpty()
+            .associate { it.id to it.label }
     return when {
-        remaining.isNotEmpty() -> UndoSystemChanges.ExtrasOutcome.Remaining(remaining)
+        remaining.isNotEmpty() ->
+            UndoSystemChanges.ExtrasOutcome.Remaining(remaining.map { names[it] ?: it }.toSet())
         problem != null -> UndoSystemChanges.ExtrasOutcome.NotLoaded(problem)
         saved -> UndoSystemChanges.ExtrasOutcome.Restored
         else -> UndoSystemChanges.ExtrasOutcome.NothingSaved

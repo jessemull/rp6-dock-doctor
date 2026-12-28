@@ -407,7 +407,7 @@
     <string name="settings_turn_off_did_not_finish">Turning Off Didn\'t Finish</string>
     <string name="settings_result_could_not_turn_off">Could not turn RP6 Dock Doctor off</string>
     <string name="settings_result_turn_off_did_not_finish">RP6 Dock Doctor is off, but something could not be undone. See the steps.</string>
-    <string name="settings_restore_run_again">Turn it on and off again to retry, or see Reset &amp; Uninstall in Help for manual steps.</string>
+    <string name="settings_restore_run_again">Turn it on and off again to retry. For manual steps, see RECOVERY.md on the project page.</string>
     <string name="settings_diagnostics_subject">RP6 Dock Doctor diagnostics</string>
     <string name="privileged_service_available">The privileged service is working.</string>
     <string name="privileged_service_absent">This firmware doesn\'t include the PServer service RP6 Dock Doctor needs. Stock Retroid firmware has it. Custom ROMs remove it.</string>

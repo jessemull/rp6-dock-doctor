@@ -128,3 +128,4 @@ First release of the RP6 Dock Doctor fork.
 - The Built-In Controller select leaves out only the controllers being forwarded, so docked it no longer offers the pads of Players 2–4, and undocked it offers every pad.
 - Help's If the App Won't Open page says to clear storage or uninstall before restarting, matching docs/RECOVERY.md.
 - Help's setup steps name the button that turns the notification on, instead of waiting for a prompt that does not come.
+- A Turn Off report names the extras it could not restore as the screen does, and points to RECOVERY.md for the manual steps.

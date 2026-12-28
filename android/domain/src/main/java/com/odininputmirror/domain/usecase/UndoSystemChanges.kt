@@ -23,8 +23,9 @@ class UndoSystemChanges(
 
         data object Restored : ExtrasOutcome
 
+        /** [names] are the extras' on-screen names, or their ids when the pack no longer has them. */
         data class Remaining(
-            val extraIds: Set<String>,
+            val names: Set<String>,
         ) : ExtrasOutcome
 
         /** The saved values could not be loaded; [problem] says why, for the user. */
@@ -85,7 +86,7 @@ class UndoSystemChanges(
                         Step(
                             "Dock Extras",
                             ok = false,
-                            detail = "Could not restore: ${outcome.extraIds.sorted().joinToString(", ")}.",
+                            detail = "Could not restore: ${outcome.names.sorted().joinToString(", ")}.",
                         )
                     // Trying again cannot load them, so Reset must not be blocked forever by them.
                     is ExtrasOutcome.NotLoaded ->
