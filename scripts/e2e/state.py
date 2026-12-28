@@ -4,6 +4,7 @@ import json
 import pathlib
 import tarfile
 import time
+from xml.etree import ElementTree
 from xml.sax.saxutils import escape, quoteattr
 
 import device
@@ -71,13 +72,13 @@ def restore():
     if not PENDING.exists():
         print("Nothing to restore.")
         return
-    saved = json.loads(PENDING.read_text())
+    saved_state = json.loads(PENDING.read_text())
     pads.all_off()
     tv.wake(1)
     tv.undock(4)
     if not installed():
         device.adb("install", "-r", str(APK), timeout=180)
-    for name, was in saved["permissions"].items():
+    for name, was in saved_state["permissions"].items():
         device.sh(f"pm {'grant' if was else 'revoke'} {device.PKG} {name}")
     # The first start creates the data folders that a cleared or reinstalled app lacks.
     device.sh(f"am start -n {device.ACTIVITY}")
@@ -91,10 +92,12 @@ def restore():
         ),
         settings,
     )
-    for namespace, key, value in saved["settings"]:
+    for namespace, key, value in saved_state["settings"]:
         device.put_setting(namespace, key, value)
-    if saved["tile"] and TILE.split("/")[1] not in device.setting("secure", "sysui_qs_tiles"):
+    if saved_state["tile"] and TILE.split("/")[1] not in device.setting("secure", "sysui_qs_tiles"):
         device.sh(f"cmd statusbar add-tile {TILE}")
+    elif not saved_state["tile"]:
+        device.sh(f"cmd statusbar remove-tile {TILE}")
     device.sh(f"am start -n {device.ACTIVITY}")
     PENDING.replace(BACKUP / "last-state.json")
     print("Handheld restored.")
@@ -149,6 +152,23 @@ def replace_data(write, expected):
             return
         time.sleep(1)
     raise RuntimeError("the app's settings could not be written")
+
+
+def clear_app(wait=5):
+    """Leaves the app as newly installed: no settings and no permissions."""
+    device.sh(f"pm clear {device.PKG}")
+    open_app(wait)
+
+
+def saved(name):
+    """One saved setting as text, or None when the app has not written it."""
+    xml = device.run_as("cat shared_prefs/input_mirror.xml 2>/dev/null")
+    if not xml.startswith("<?xml"):
+        return None
+    for element in ElementTree.fromstring(xml):
+        if element.get("name") == name:
+            return element.get("value", element.text or "")
+    return None
 
 
 def open_app(wait=4):
