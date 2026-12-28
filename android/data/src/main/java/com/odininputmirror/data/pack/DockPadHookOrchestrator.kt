@@ -31,7 +31,13 @@ class DockPadHookOrchestrator private constructor(
         extras = extras,
         keeper = keeper,
         loader = loader,
-        runner = runnerFor(shell, extras, callbacks, loader, support),
+        runner =
+            runnerFor(shell, extras, callbacks, loader, support) { packageName ->
+                context.applicationContext.packageManager
+                    .getLaunchIntentForPackage(packageName)
+                    ?.component
+                    ?.flattenToString()
+            },
         offeredApps = {
             autoCloseApps(context.applicationContext.packageManager, context.applicationContext.packageName)
                 .map { it.packageName }
@@ -48,11 +54,12 @@ class DockPadHookOrchestrator private constructor(
         loader: PackLoader,
         offered: List<String>,
         keeper: ExtrasKeeper? = null,
+        launcherComponent: (String) -> String? = { "$it/.Main" },
     ) : this(
         extras = extras,
         keeper = keeper,
         loader = loader,
-        runner = runnerFor(shell, extras, callbacks, loader, null),
+        runner = runnerFor(shell, extras, callbacks, loader, null, launcherComponent),
         offeredApps = { offered },
     ) {
         reportLoadProblems(callbacks)
@@ -210,8 +217,9 @@ class DockPadHookOrchestrator private constructor(
             callbacks: Callbacks,
             loader: PackLoader,
             support: SystemExtraSupport?,
+            launcherComponent: (String) -> String?,
         ): HookRunner {
-            val privileged = PrivilegedHookShell(shell)
+            val privileged = PrivilegedHookShell(shell, launcherComponent)
             return HookRunner(
                 loader.loadActionCatalog(),
                 privileged,

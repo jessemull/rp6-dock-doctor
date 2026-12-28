@@ -362,7 +362,7 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
 - Debug builds only: `DeviceCheckReceiver` runs any command it is sent through `PServerShell`, for
   `scripts/device-check.sh`. It requires `android.permission.DUMP`, which adb's shell holds and an
   installed app gets only if someone grants it over adb. Release builds do not contain it.
-- Pack hooks (`PrivilegedHookShell`): `am force-stop`, `monkey` launch, `setprop`, `settings put` /
+- Pack hooks (`PrivilegedHookShell`): `am force-stop`, `am start` of the launcher activity, `setprop`, `settings put` /
   `settings get` / `settings delete`, `getprop` — only keys allowlisted on the device pack.
   Force-stop and launch reach only packages the user turned on in Auto-Close, out of the
   candidates `autoCloseCandidates` offers: user-installed launchable apps (LAUNCHER and HOME

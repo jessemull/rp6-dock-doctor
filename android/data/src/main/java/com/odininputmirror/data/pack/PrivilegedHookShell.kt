@@ -10,13 +10,22 @@ import com.odininputmirror.domain.pack.SettingsPermit
  */
 internal class PrivilegedHookShell(
     private val shell: MirrorShell,
+    /** The launcher activity of a package as "package/class", or null when it has none. */
+    private val launcherComponent: (String) -> String? = { null },
 ) {
     fun forceStop(packageName: String): Boolean = shell.exec("am force-stop ${packageName.shellQuote()}")
 
-    fun launch(packageName: String): Boolean =
-        shell.exec(
-            "monkey -p ${packageName.shellQuote()} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1",
+    /**
+     * Open [packageName] from its launcher activity. Not with `monkey`, which unfreezes rotation on
+     * exit and so turns auto-rotate on.
+     */
+    fun launch(packageName: String): Boolean {
+        val component = launcherComponent(packageName) ?: return false
+        return shell.exec(
+            "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
+                "-n ${component.shellQuote()} >/dev/null 2>&1",
         )
+    }
 
     /** The package of the app on screen, or null when the read fails. */
     fun foregroundPackage(): String? {
