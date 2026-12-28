@@ -181,7 +181,7 @@
     <string name="help_start_do_these_steps_once_after">You only need to do this once. After that, just dock and play.</string>
     <string name="help_start_pair_each_pad_in_the">Pair your controllers in Bluetooth settings, or plug in a USB controller.</string>
     <string name="help_start_open_controllers_and_assign_controller">On the Controllers tab, choose a controller for each player.</string>
-    <string name="help_start_allow_the_status_notification_when">Allow the notification when the app asks.</string>
+    <string name="help_start_allow_the_status_notification_when">To get the status notification, choose Turn On during setup or turn on Show Status Notification in Settings, then allow it in Android.</string>
     <string name="help_start_dock_the_handheld_to_the">Dock your Retroid.</string>
     <string name="help_start_confirm_that_dock_status_shows">On the Dock tab, check that Forwarding says On.</string>
     <string name="help_start_you_can_reopen_the_guided">To run guided setup again, open the Dock tab and choose Setup.</string>
