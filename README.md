@@ -7,7 +7,7 @@ Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL
 - Auto swap when an external display connects / disconnects
 - Quick switch between the built-in and external controller while docked (notification, Quick Settings tile, and Dock tab)
 - Players 1–4 (P1 forwarded to the built-in pad; P2–P4 as stable virtual pads)
-- Rumble is not forwarded to external controllers yet. The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
+- Rumble is not forwarded to external controllers yet. The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path. See the [roadmap](docs/ROADMAP.md).
 - Auto-Close: close the apps you add when you dock or undock, and open again only the one that was on screen, plus optional Retroid system extras
 - Device data packs (permit lists and system extras live in JSON packs)
 
