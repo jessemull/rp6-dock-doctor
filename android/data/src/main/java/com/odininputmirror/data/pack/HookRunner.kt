@@ -19,11 +19,21 @@ internal class HookRunner(
 ) {
     private var allowedPackages: Set<String> = emptySet()
 
+    // The app that was on screen when it was closed, until [reopenClosedApp] opens it again.
+    private var closedOnScreen: Pair<String, DevicePack>? = null
+
+    val hasAppToReopen: Boolean get() = closedOnScreen != null
+
+    /** Open the app the last close took off the screen; called once forwarding has caught up. */
+    fun reopenClosedApp() {
+        val (app, device) = closedOnScreen ?: return
+        closedOnScreen = null
+        runActions(listOf(OPEN), device, app)
+    }
+
     interface Callbacks {
-        fun postNotification(
-            title: String,
-            text: String,
-        )
+        /** A `notify` hook; the app words and posts it. */
+        fun postNotification(notice: HookAction)
 
         fun requestMirrorStop()
     }
@@ -104,8 +114,9 @@ internal class HookRunner(
         extras.restoreAll(privileged)
     }
 
-    // Closes each chosen app. The one on screen is opened again, so docking or undocking mid-game
-    // lands back in it; an app in the background stays closed and is not pushed in front.
+    // Closes each chosen app. The one on screen is kept for [reopenClosedApp], so docking or
+    // undocking mid-game lands back in it; an app in the background stays closed and is not pushed
+    // in front. One still waiting from the edge before stays waiting.
     private fun restartApps(
         offeredApps: List<String>,
         enabledHookPackages: Set<String>,
@@ -116,7 +127,7 @@ internal class HookRunner(
         val onScreen = privileged.foregroundPackage()
         chosen.forEach { app ->
             runActions(listOf(CLOSE), device, app)
-            if (app == onScreen) runActions(listOf(OPEN), device, app)
+            if (app == onScreen) closedOnScreen = app to device
         }
     }
 
@@ -147,10 +158,9 @@ internal class HookRunner(
         }
         when (action.type) {
             "notify" -> {
-                val title = action.title ?: return
-                val text = action.text ?: ""
-                callbacks.postNotification(title, text)
-                HookEventLog.record("notify: $title")
+                val title = action.titleKey ?: action.title ?: return
+                callbacks.postNotification(action)
+                HookEventLog.record("notify: ${action.textKey ?: title}")
             }
             "mirror.stop" -> {
                 callbacks.requestMirrorStop()

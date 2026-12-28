@@ -4,6 +4,7 @@ import android.content.Context
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import com.odininputmirror.label
 
 // Wording for privileged-service failures. Exception text is for the log, never for the screen: it
 // names files, commands and binder internals, and it changes with the firmware.
@@ -21,7 +22,11 @@ internal fun PrivilegedServiceStatus.userMessage(context: Context): String =
 internal fun PrivilegedError.userMessage(context: Context): String =
     when (this) {
         is PrivilegedError.ServiceUnavailable -> status.userMessage(context)
-        is PrivilegedError.ResetBlocked -> context.getString(R.string.privileged_error_reset_blocked, step)
+        is PrivilegedError.ResetBlocked ->
+            context.getString(
+                R.string.privileged_error_reset_blocked,
+                step.label(context),
+            )
         PrivilegedError.NotDelivered -> context.getString(R.string.privileged_error_not_delivered)
         is PrivilegedError.Unexpected -> context.getString(R.string.privileged_error_unexpected)
     }

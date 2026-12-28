@@ -630,7 +630,7 @@ class RootMirrorProcessRepositoryTest {
         val path = files.installedBinary.absolutePath
 
         assertTrue(pids.contains("readlink /proc/\$p/exe"))
-        assertTrue(pids.contains("'$path'|'$path (deleted)')"))
+        assertTrue(pids.contains("'$path'|'$path (deleted)'|"))
         assertTrue(stopMirrorCommand(files.installedBinary).startsWith(pids))
     }
 

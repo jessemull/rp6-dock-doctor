@@ -72,6 +72,8 @@ internal fun MappingHeader(
     wizard: WizardUiState,
     focus: FocusAnchor,
     mapping: MappingActions,
+    /** Said in place of the line under the title while the controller is disconnected. */
+    lostPad: String? = null,
 ) {
     val blocker = wizard.blocker
     val steps: @Composable () -> Unit = {
@@ -89,7 +91,7 @@ internal fun MappingHeader(
                 reading = true,
                 trailing = steps,
             )
-        else -> StepHeader(wizard, wizard.current, steps)
+        else -> StepHeader(wizard, wizard.current, steps, lostPad)
     }
 }
 
@@ -98,6 +100,7 @@ private fun StepHeader(
     wizard: WizardUiState,
     step: WizardStep?,
     trailing: @Composable () -> Unit,
+    lostPad: String?,
 ) {
     val navigating = wizard.paused && !wizard.confirming
     Header(
@@ -112,12 +115,13 @@ private fun StepHeader(
         trailing = trailing,
     )
     // One line, always there and the full width, so a notice replacing it never moves the drawing.
-    val notice = wizard.wizard.notice
+    val notice = lostPad ?: wizard.wizard.notice
+    val hint =
+        stringResource(
+            if (navigating) R.string.controller_setup_navigating_hint else R.string.controller_setup_mapping_hint,
+        )
     Text(
-        notice
-            ?: stringResource(
-                if (navigating) R.string.controller_setup_navigating_hint else R.string.controller_setup_mapping_hint,
-            ),
+        notice ?: hint,
         modifier = Modifier.padding(top = 2.dp),
         color = if (notice != null) MaterialTheme.colorScheme.error else MaterialTheme.dockColors.textMuted,
         fontSize = 13.sp,
@@ -130,11 +134,23 @@ private fun StepHeader(
 @Composable
 private fun HoldMeter(
     held: CaptureResult,
+    action: HoldAction,
     cycle: Int,
     cycleMs: Long,
 ) {
     Row(Modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-        MarkText(pressedLabel(held), MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+        // Where the hold leads, not the button being held: the user knows which one that is.
+        Text(
+            stringResource(
+                when (action) {
+                    HoldAction.PREVIOUS -> R.string.controller_setup_previous
+                    HoldAction.NEXT -> R.string.controller_setup_next
+                    HoldAction.NAVIGATE -> R.string.controller_setup_navigate
+                },
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 13.sp,
+        )
         Spacer(Modifier.width(10.dp))
         val fill = remember { Animatable(0f) }
         LaunchedEffect(held, cycle) {
@@ -374,7 +390,7 @@ internal fun MappingFooter(
     Row(verticalAlignment = Alignment.CenterVertically) {
         val held = wizard.held
         if (held != null) {
-            HoldMeter(held, wizard.holdCycle, wizard.holdCycleMs)
+            HoldMeter(held, wizard.holdAction, wizard.holdCycle, wizard.holdCycleMs)
         } else if (wizard.blocker == null && wizard.steps.isNotEmpty()) {
             val at = wizard.wizard.index.coerceAtMost(wizard.steps.size - 1) + 1
             FooterText(stringResource(R.string.controller_setup_step_of, at, wizard.steps.size))

@@ -225,10 +225,20 @@ class BondedGamepadReconnecter(
 
     /** The persisted bounce state as one line, for the diagnostics report. No addresses. */
     fun bounceSummary(): String {
-        val last = prefs.getLong(KEY_LAST_ATTEMPT_ELAPSED, 0L)
-        val sinceLast = if (last > 0L) "${(SystemClock.elapsedRealtime() - last) / 1000}s ago" else "never"
-        return "Bounces this boot: ${prefs.getInt(KEY_BOUNCES_THIS_BOOT, 0)}, last bounce: $sinceLast, " +
-            "recorded boot: ${prefs.getInt(KEY_BOOT_COUNT, BluetoothBouncePolicy.UNKNOWN_BOOT)} " +
+        val now = SystemClock.elapsedRealtime()
+        val recordedBoot = prefs.getInt(KEY_BOOT_COUNT, BluetoothBouncePolicy.UNKNOWN_BOOT)
+        // Resolved as a bounce would, without saving: counters from an earlier boot say nothing here.
+        val (last, bounces) =
+            BluetoothBouncePolicy.resolveCounters(
+                now,
+                prefs.getLong(KEY_LAST_ATTEMPT_ELAPSED, 0L),
+                prefs.getInt(KEY_BOUNCES_THIS_BOOT, 0),
+                recordedBoot,
+                currentBoot,
+            )
+        val sinceLast = if (last > 0L) "${(now - last) / 1000}s ago" else "never"
+        return "Bounces this boot: $bounces, last bounce: $sinceLast, " +
+            "recorded boot: $recordedBoot " +
             "(now $currentBoot), pending enable: ${prefs.getBoolean(KEY_PENDING_ENABLE, false)}, " +
             "allowlisted pads: ${loadAllowlist().size}"
     }

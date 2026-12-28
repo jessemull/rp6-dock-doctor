@@ -26,7 +26,7 @@ First release of the RP6 Dock Doctor fork.
 - Optional Retroid system extras, captured on dock and restored on undock.
 - Device data packs in JSON.
 - Turning the app off undoes every system change: it stops forwarding, brings back hidden controllers, writes back dock extras and finishes an interrupted Bluetooth bounce, without closing any app. A report of each step appears if one fails. Reset Everything turns off the same way first.
-- Undo Changes and Uninstall help, and [docs/RECOVERY.md](docs/RECOVERY.md).
+- Reset & Uninstall help, and [docs/RECOVERY.md](docs/RECOVERY.md).
 - Recovery from interruptions: system extras left applied are restored on the next start, a stuck privileged command times out, Bluetooth comes back on after an interrupted bounce, and the supervisor restarts after an app update.
 - App–daemon handshake: the heartbeat reports the daemon's protocol version and capabilities. An old daemon is relaunched once, and a daemon that still does not match stops forwarding with a notification instead of misbehaving.
 - Settings carry a schema version. Settings from a newer version of the app are never overwritten: forwarding and extras stay off, and the app offers Reset.
@@ -44,7 +44,7 @@ First release of the RP6 Dock Doctor fork.
 - Dock Pads 2–4 now use the standard gamepad layout. A pad that reports its right stick and triggers the other way (many Xbox-style pads on Linux) now lands on the Dock Pad's right stick and triggers, with full trigger travel. If you set up Players 2–4 in an emulator before, check the right stick and triggers there once.
 - Button mapping moved from Settings to Map on each controller. Settings no longer has a Controls section.
 - The app is restyled: settings in grouped panels with divided rows, one compact button style, a slimmer left rail, smaller headings, and a muted slate blue used only for focus, toggles and the main button. Help, Controllers and setup use the same layout, and each controller's Map button sits beside its select.
-- The app asks for notification permission only when you tap Turn On in setup or Settings, not at every start, so notifications you turned off in Android stay off.
+- The app no longer asks for notification permission at every start, so notifications you turned off in Android stay off. Turn On in setup or Settings opens Android's notification settings for the app, because a controller cannot work Android's permission prompt.
 - New application id, `com.jessemull.rp6dockdoctor`, so the app installs beside upstream Docking Enhancer.
 - Version codes come from the release tag and only increase.
 - The daemon refuses unknown command-line flags instead of ignoring them.
@@ -89,19 +89,53 @@ First release of the RP6 Dock Doctor fork.
 - Dock notices, pack problems and the "stuck" warning no longer replace each other in the notification shade.
 - Errors on the controller setup screens are translatable strings instead of hardcoded English.
 - Messages from the main screen (for example a failed switch or save) now appear as a snackbar. They were set but never shown. Settings results use the same snackbar instead of a toast, and each message shows once.
-- Map is only enabled while your controller is forwarding, and says why when it is not.
+- Map is enabled for any assigned controller that is connected, docked or not. Some controllers can only be set up docked, and the app says so.
 - Help has a "Dock Pad 2, 3 or 4 Doesn't Show Up" entry.
-- Virtual Mouse copy says to hold Select + R3 for half a second, which the daemon requires, and mentions right-stick scrolling.
+- Virtual Mouse copy says to hold Select + R3, and Help says it takes half a second, which the daemon requires, and that the right stick scrolls.
 - Holding Select + Start never closes your default home app, so a front end such as ES-DE set as home is left running.
 - A Dock Pad comes back after its controller reconnects.
 - Remapping one direction no longer stops the other half of the same D-pad axis, or moves a right stick onto the triggers. Face buttons chosen for a stick direction keep their names, and Press to Map refuses the D-pad for a stick.
 - A button or stick held while mapping starts or a mapping changes is released instead of sticking.
 - Testing a controller no longer mistakes a quick first push of a stick for its rest position.
+- While docked, the controller no longer moves or presses the screen behind an open menu on the button screen, and the menu no longer gets a second, remapped copy of each press.
+- The left stick moves around the button screen while docked, as it does everywhere else.
+- Letting go of Select + Start after a test no longer opens a button's menu.
+- Moving through the preset menu no longer previews each preset on the drawing; it changes when you choose one.
+- The button screen names two pads of the same model apart, in its title, and the pad can be switched by touch during a test.
+- A controller that Android reads directly, as with Use Retroid's Controls When Docked, works the app's screens by its saved button layout. With the bottom and right buttons swapped, the button that had just selected went Back, and setup returned to its first page.
+- Use Retroid's Controls When Docked now changes only who is Player 1. Players 2–4 keep playing on their Dock Pads; before, turning it on stopped all forwarding and removed them.
 - The connect and disconnect delays now apply to what the app does, not only to when it checks.
 - Dock extras are restored reliably, and a change that could not be delivered is reported instead of shown as done.
 - A Bluetooth bounce counts as finished only when the adapter was turned back on.
 - Controller setup, testing and mapping close and reopen cleanly, and touches no longer pass through to the screen behind them.
 - The Controllers tab keeps up with what happens to your pads: forgetting a controller in Android clears its slot, and an old "Pressed" badge no longer replays.
 - The Quick Settings tile stays current, and a held direction stops repeating when a dialog opens.
-- Android's notification settings open when it denies permission without asking, messages also show during setup, and Turn Off asked for during another action runs when that one ends.
+- Messages also show during setup, and Turn Off asked for during another action runs when that one ends.
 - Number fields keep what you typed, and help and number rows work correctly with a controller and a screen reader.
+- A controller with no saved profile that reports its right stick the Linux way no longer has its triggers move the right stick.
+- Running Press to Map again on a pad whose face buttons send unusual codes no longer swaps A and B, and Test lights what the game receives.
+- Press to Map refuses a press that does nothing on the controller, such as an unassigned paddle, instead of showing it as set and dropping it on save.
+- Auto-Close reopening an app no longer turns auto-rotate on or undoes Lock to Landscape.
+- Auto-Close opens an app again only after forwarding has started or stopped, so it starts with the right controllers. Docked with no controller yet, it waits up to 10 seconds.
+- Settings from a newer version of the app no longer stop left-over dock extras being put back.
+- Opening the app right after Clear storage no longer stops the keeper putting the dock extras back.
+- On Android 9 and 10 the app can match its own daemon again when stopping it.
+- A USB controller that was never paired over Bluetooth keeps its slot when unplugged, even if it reports a Bluetooth address.
+- Choosing Keep It Off no longer removes an Auto-Close app carried over from an earlier build.
+- An app installed while RP6 Dock Doctor was in the background is listed in Add App when you come back.
+- Share Report no longer shows an earlier boot's Bluetooth bounce count.
+- A failed start with only Players 2–4 connected is shown as a problem on the Dock tab, not as waiting for your controller.
+- The Built-In Controller select leaves out only the controllers being forwarded, so docked it no longer offers the pads of Players 2–4, and undocked it offers every pad.
+- Help's If the App Won't Open page says to clear storage or uninstall before restarting, matching docs/RECOVERY.md.
+- Help's setup steps name the button that turns the notification on, instead of waiting for a prompt that does not come.
+- A Turn Off report names the extras it could not restore as the screen does, and points to RECOVERY.md for the manual steps.
+- Stalled and pack-problem notifications can be expanded to read in full, and tapping one opens the app.
+- TalkBack says which controller option is selected, that a select opens a list, and whether a pad is connected.
+- Press to Map on a controller that already has a profile now does what it asks: the button you press for X becomes X. Before, it was saved the other way round, which showed when more than two buttons were wrong. If an earlier run left buttons wrong, map them again or Reset that controller.
+- README now says that Bluetooth can be restarted when a Bluetooth pad drops even though a wired or other non-Bluetooth pad is still connected. The behaviour is unchanged.
+- The Dock tab and the Quick Settings tile now report a problem whenever the notification does, in the notification's words, instead of showing the last good state.
+- A controller switch made for one dock now lasts until undock or turn off, even if Android restarts or updates the app in between.
+- A notification now says when your settings could not be restored after undocking, and how to try again.
+- When the app gives up on a system service that has not answered for half an hour, it now leaves a notification saying so, instead of disappearing.
+- When the controller being mapped is turned off or goes to sleep, the mapping screen says it is disconnected and greys out Test and Press to Map until it returns.
+- - Setup now puts the controller's focus on Get Started, Next or Done on every page, instead of sometimes leaving it on Back, Skip or Cancel.

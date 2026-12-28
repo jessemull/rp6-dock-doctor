@@ -1,6 +1,9 @@
 package com.odininputmirror.domain.usecase
 
+import com.odininputmirror.domain.model.BaselineProblem
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import com.odininputmirror.domain.model.RestoreDetail
+import com.odininputmirror.domain.model.RestoreStep
 
 /**
  * Undo everything this app changed on the system, working only from what it saved: stop the
@@ -23,13 +26,14 @@ class UndoSystemChanges(
 
         data object Restored : ExtrasOutcome
 
+        /** [names] are the extras' on-screen names, or their ids when the pack no longer has them. */
         data class Remaining(
-            val extraIds: Set<String>,
+            val names: Set<String>,
         ) : ExtrasOutcome
 
-        /** The saved values could not be loaded; [problem] says why, for the user. */
+        /** The saved values could not be loaded; [problem] says why. */
         data class NotLoaded(
-            val problem: String,
+            val problem: BaselineProblem,
         ) : ExtrasOutcome
     }
 
@@ -37,9 +41,9 @@ class UndoSystemChanges(
 
     /** [blocksReset] is false for a failure Reset may clear settings past. */
     data class Step(
-        val name: String,
+        val name: RestoreStep,
         val ok: Boolean,
-        val detail: String,
+        val detail: RestoreDetail,
         val blocksReset: Boolean = !ok,
     )
 
@@ -55,64 +59,57 @@ class UndoSystemChanges(
     fun run(): Report {
         val status = serviceStatus()
         if (status != PrivilegedServiceStatus.Available) {
-            return Report(listOf(Step("Privileged Service", ok = false, detail = NO_SERVICE_DETAIL)), status)
+            return Report(
+                listOf(Step(RestoreStep.PrivilegedService, ok = false, detail = RestoreDetail.NoService)),
+                status,
+            )
         }
         val steps = mutableListOf<Step>()
         steps +=
-            attempt("Stop Forwarding", stopDaemon) { stopped ->
-                if (stopped) {
-                    Step("Stop Forwarding", ok = true, detail = "No forwarding process is running.")
-                } else {
-                    Step("Stop Forwarding", ok = false, detail = "A forwarding process is still running.")
-                }
+            attempt(RestoreStep.StopForwarding, stopDaemon) { stopped ->
+                val detail =
+                    if (stopped) RestoreDetail.NoForwardingProcess else RestoreDetail.ForwardingStillRunning
+                Step(RestoreStep.StopForwarding, stopped, detail)
             }
         steps +=
-            attempt("Hidden Controllers", healHiddenNodes) { healed ->
-                if (healed) {
-                    Step("Hidden Controllers", ok = true, detail = "Every hidden controller is back.")
-                } else {
-                    Step("Hidden Controllers", ok = false, detail = "Some controllers are still hidden.")
-                }
+            attempt(RestoreStep.HiddenControllers, healHiddenNodes) { healed ->
+                val detail = if (healed) RestoreDetail.ControllersBack else RestoreDetail.ControllersStillHidden
+                Step(RestoreStep.HiddenControllers, healed, detail)
             }
         steps +=
-            attempt("Dock Extras", restoreExtras) { outcome ->
+            attempt(RestoreStep.DockExtras, restoreExtras) { outcome ->
+                val step = RestoreStep.DockExtras
                 when (outcome) {
-                    ExtrasOutcome.NothingSaved ->
-                        Step("Dock Extras", ok = true, detail = "No dock extras were applied.")
-                    ExtrasOutcome.Restored ->
-                        Step("Dock Extras", ok = true, detail = "Dock extras were written back and verified.")
+                    ExtrasOutcome.NothingSaved -> Step(step, ok = true, detail = RestoreDetail.NoExtrasApplied)
+                    ExtrasOutcome.Restored -> Step(step, ok = true, detail = RestoreDetail.ExtrasRestored)
                     is ExtrasOutcome.Remaining ->
-                        Step(
-                            "Dock Extras",
-                            ok = false,
-                            detail = "Could not restore: ${outcome.extraIds.sorted().joinToString(", ")}.",
-                        )
+                        Step(step, ok = false, detail = RestoreDetail.ExtrasRemaining(outcome.names.sorted()))
                     // Trying again cannot load them, so Reset must not be blocked forever by them.
                     is ExtrasOutcome.NotLoaded ->
-                        Step("Dock Extras", ok = false, detail = outcome.problem, blocksReset = false)
+                        Step(
+                            step,
+                            ok = false,
+                            detail = RestoreDetail.ExtrasNotLoaded(outcome.problem),
+                            blocksReset = false,
+                        )
                 }
             }
         steps +=
-            attempt("Bluetooth", finishBluetooth) { outcome ->
+            attempt(RestoreStep.Bluetooth, finishBluetooth) { outcome ->
+                val step = RestoreStep.Bluetooth
                 when (outcome) {
                     BluetoothOutcome.NothingPending ->
-                        Step("Bluetooth", ok = true, detail = "Nothing to finish.")
-                    BluetoothOutcome.Enabled ->
-                        Step("Bluetooth", ok = true, detail = "Turned Bluetooth back on after an interrupted bounce.")
+                        Step(step, ok = true, detail = RestoreDetail.BluetoothNothingPending)
+                    BluetoothOutcome.Enabled -> Step(step, ok = true, detail = RestoreDetail.BluetoothEnabled)
                     BluetoothOutcome.StillOff ->
-                        Step(
-                            "Bluetooth",
-                            ok = false,
-                            detail = "Bluetooth is still off. Turn it on in Quick Settings.",
-                            blocksReset = false,
-                        )
+                        Step(step, ok = false, detail = RestoreDetail.BluetoothStillOff, blocksReset = false)
                 }
             }
         return Report(steps)
     }
 
     private fun <T> attempt(
-        name: String,
+        name: RestoreStep,
         action: () -> T,
         describe: (T) -> Step,
     ): Step =
@@ -120,12 +117,7 @@ class UndoSystemChanges(
             onSuccess = describe,
             onFailure = { failure ->
                 warn("Undo step failed: $name", failure)
-                Step(name, ok = false, detail = FAILED_DETAIL)
+                Step(name, ok = false, detail = RestoreDetail.StepFailed)
             },
         )
-
-    companion object {
-        private const val NO_SERVICE_DETAIL = "The privileged service is unavailable, so nothing could be undone."
-        private const val FAILED_DETAIL = "This step failed. Try again. The app log has the details."
-    }
 }

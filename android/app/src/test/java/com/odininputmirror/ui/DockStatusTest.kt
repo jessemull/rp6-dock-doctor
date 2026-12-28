@@ -18,6 +18,35 @@ class DockStatusTest {
     ) = dockStatus(mirror, master)
 
     @Test
+    fun playersTwoToFourBesideTheRetroidsControlsAreNotReportedAsAMissingController() {
+        val beside =
+            status(
+                ready.copy(
+                    docked = true,
+                    dockController = DockController.BuiltIn,
+                    enabled = true,
+                    playersTwoToFourOnly = true,
+                ),
+            )
+
+        assertEquals(R.string.dock_overall_retroid_controls, beside.headline)
+        assertEquals(R.string.dock_on, beside.forwarding.label)
+        assertEquals(R.string.dock_controller_connected, beside.controller.label)
+    }
+
+    @Test
+    fun aProblemTheNotificationReportsReplacesTheLastReading() {
+        val problem = R.string.notification_forwarding_error_open_the_app
+        for (mirror in listOf(ready.copy(docked = true, enabled = true), MirrorUiState(loading = true))) {
+            val status = status(mirror.copy(problem = problem))
+
+            assertEquals(R.string.dock_overall_problem, status.headline)
+            assertEquals(problem, status.summary)
+            assertEquals(StatusTone.Bad, status.tone)
+        }
+    }
+
+    @Test
     fun undockedIsReadyAndNeutral() {
         val status = status(ready)
         assertEquals(R.string.dock_overall_ready, status.headline)
@@ -113,6 +142,12 @@ class DockStatusTest {
         assertEquals(R.string.dock_overall_ready, status(ready.copy(startFailed = true)).headline)
         val running = ready.copy(docked = true, enabled = true, startFailed = true)
         assertEquals(R.string.dock_overall_playing, status(running).headline)
+    }
+
+    @Test
+    fun aFailedStartWithOnlyPlayersTwoToFourIsAProblemToo() {
+        val failed = status(ready.copy(docked = true, externalDevice = null, startFailed = true))
+        assertEquals(R.string.dock_overall_problem, failed.headline)
     }
 
     @Test

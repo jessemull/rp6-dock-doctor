@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -41,9 +43,13 @@ import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
+import com.odininputmirror.ui.GamepadBridge
+import com.odininputmirror.ui.LocalGamepadBridge
 import com.odininputmirror.ui.SetupPadChoice
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,6 +103,7 @@ class ControllerSetupScreenTest {
         )
 
     private var testState by mutableStateOf(SetupFixtures.test())
+    private var disconnected by mutableStateOf(false)
 
     private fun show(
         test: TestUiState = SetupFixtures.test(),
@@ -117,6 +124,7 @@ class ControllerSetupScreenTest {
                     pads = pads,
                     setupPlayer = setupPlayer,
                     onSelectPad = onSelectPad,
+                    disconnected = disconnected,
                 )
             }
         }
@@ -175,7 +183,8 @@ class ControllerSetupScreenTest {
         show()
         compose
             .onNodeWithText(
-                "Press and hold L1 for the previous button, R1 for the next button and A to navigate the screen.",
+                "Press and hold L1 for previous, R1 for next and A for navigation mode.",
+                substring = true,
             ).assertExists()
         compose.onNodeWithText("Mapping").assertDoesNotExist()
     }
@@ -248,6 +257,40 @@ class ControllerSetupScreenTest {
     }
 
     @Test
+    fun aDisconnectedControllerCannotBeTestedOrMappedUntilItReturns() {
+        show()
+        compose.onNodeWithText("Press to Map").requestFocus()
+
+        set { disconnected = true }
+        compose.mainClock.advanceTimeBy(2_000)
+
+        compose.onNodeWithText("This controller is disconnected.").assertExists()
+        compose.onNodeWithText("Test").assertIsNotEnabled()
+        compose.onNodeWithText("Press to Map").assertIsNotEnabled()
+        compose.onNode(isFocused()).assertExists()
+
+        set { disconnected = false }
+
+        compose.onNodeWithText("This controller is disconnected.").assertDoesNotExist()
+        compose.onNodeWithText("Test").assert(isEnabled())
+        compose.onNodeWithText("Press to Map").assert(isEnabled())
+    }
+
+    @Test
+    fun losingTheControllerEndsTheTestAndStopsPressToMapListening() {
+        show()
+        compose.onNodeWithText("Test").performClick()
+        set { disconnected = true }
+        assertEquals(listOf("test", "endTest"), calls)
+
+        calls.clear()
+        set { wizard = SetupFixtures.mapping() }
+
+        assertEquals(listOf("pause"), calls)
+        compose.onNodeWithText("This controller is disconnected.").assertExists()
+    }
+
+    @Test
     fun leavingTheAppSaysTheScreenIsNoLongerShowing() {
         show()
         assertEquals(listOf(true), shown)
@@ -261,6 +304,31 @@ class ControllerSetupScreenTest {
         compose.onNodeWithTag(RESET_FOOTER_TAG).performClick()
         compose.mainClock.advanceTimeBy(2_000)
         compose.onNodeWithTag(RESET_CONFIRM_TAG).assertIsFocused()
+    }
+
+    // What a key does inside the menu cannot be shown here: nothing in a popup takes focus.
+    @Test
+    fun anOpenMenuTakesTheInjectedKeysAndClosingItLeavesTheFocusOnItsSelect() {
+        val bridge = GamepadBridge()
+        compose.setContent {
+            DockDoctorTheme {
+                CompositionLocalProvider(LocalGamepadBridge provides bridge) {
+                    ControllerSetupScreen(testState, wizard, remap, actions)
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithTag(PRESET_FIELD_TAG).requestFocus()
+        compose.onNodeWithTag(PRESET_FIELD_TAG).performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithTag(presetTag(0)).assertExists()
+        assertNotNull(bridge.topWindow)
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.mainClock.advanceTimeBy(2_000)
+
+        assertNull(bridge.topWindow)
+        compose.onNodeWithTag(PRESET_FIELD_TAG).assertIsFocused()
     }
 
     @Test
@@ -300,7 +368,7 @@ class ControllerSetupScreenTest {
     fun theLayoutSelectAsksForTheChosenDrawing() {
         show()
         val layout = compose.onNodeWithTag(LAYOUT_FIELD_TAG)
-        layout.assertTextContains("Offset Sticks")
+        layout.assertTextContains("Offset")
         layout.performClick()
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/setup_layout.png")
@@ -419,13 +487,14 @@ class ControllerSetupScreenTest {
     }
 
     @Test
-    fun aHoldShowsTheHeldControlBesideItsBar() {
-        // HOME is not a tile mark, so this is the hold meter and not the Right Bumper tile.
+    fun aHoldShowsWhereItLeadsBesideItsBar() {
         wizard = SetupFixtures.mapping().copy(held = CaptureResult.Button(0x13c), holdCycle = 0, holdCycleMs = 450)
         show()
-        compose.onNodeWithText("HOME").assertExists()
-        set { wizard = SetupFixtures.mapping() }
+        compose.onNodeWithText("Navigate").assertExists()
+        // Never the held control's own name.
         compose.onNodeWithText("HOME").assertDoesNotExist()
+        set { wizard = SetupFixtures.mapping() }
+        compose.onNodeWithText("Navigate").assertDoesNotExist()
     }
 
     @Test
@@ -478,8 +547,10 @@ class ControllerSetupScreenTest {
         compose.onRoot().captureRoboImage("src/test/screenshots/setup_map_paused.png")
         compose.onNodeWithText("Next Up: Right Bumper").assertExists()
         compose
-            .onNodeWithText("Use the D-pad in navigation mode to make a selection. Press B to map more buttons.")
-            .assertExists()
+            .onNodeWithText(
+                "Use the D-pad in navigation mode to make a selection. Press B to map more buttons.",
+                substring = true,
+            ).assertExists()
         compose.onNodeWithText("Next").assertIsFocused()
         compose.onNodeWithText("Previous").performClick()
         compose.onNodeWithText("Next").performClick()
@@ -545,7 +616,6 @@ class ControllerSetupScreenTest {
         compose.onNodeWithText("Press to Map").assertExists()
     }
 
-    // Robolectric's popup window never takes focus, so preview-on-focus is checked on a device.
     @Test
     fun presetsApplyOnA() {
         remap = SetupFixtures.remap(remaps = Remaps())
@@ -588,6 +658,23 @@ class ControllerSetupScreenTest {
         compose.waitForIdle()
         compose.onNodeWithTag(presetTag(0)).assertDoesNotExist()
         assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun thePadCanBeSwitchedWhileTesting() {
+        val picked = mutableListOf<Int>()
+        show(
+            pads = listOf(SetupPadChoice(1, "Pad (B2:C3)"), SetupPadChoice(2, "Pad (D4:E5)")),
+            onSelectPad = { picked += it },
+        )
+        compose.onNodeWithText("Test").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Pad (B2:C3)").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Pad (D4:E5)").performClick()
+
+        assertEquals(listOf(2), picked)
     }
 
     @Test

@@ -12,6 +12,7 @@ import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.mappingSlots
+import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.ProfileSource
@@ -170,7 +171,13 @@ class InputMirrorGraph(
                     } else {
                         controllerProfiles.bindingsFor(key, sourcePath, withRemaps)
                     }
-                ControllerMeaning(mapping, read.axes, it.axes, mappingSlots(it))
+                ControllerMeaning(
+                    mapping,
+                    read.axes,
+                    it.axes,
+                    mappingSlots(it),
+                    userProfile = controllerProfiles.playsUserProfile(key, sourcePath),
+                )
             }
         }.getOrElse { failure ->
             AppLog.w(
@@ -244,6 +251,7 @@ class InputMirrorGraph(
 
     val packLoader = PackLoader(appContext)
     val bondedGamepadReconnecter = BondedGamepadReconnecter(appContext, shell)
+    val sessionChoices = SessionChoiceStore(appContext)
     val seenPads = SeenPads(appContext.getSharedPreferences(SeenPads.PREFS, Context.MODE_PRIVATE))
     val padLayouts = PadLayouts(appContext.getSharedPreferences(PadLayouts.PREFS, Context.MODE_PRIVATE))
 
@@ -288,6 +296,7 @@ class InputMirrorGraph(
                     warn = { message, error -> AppLog.w(RESTORE_TAG, message, error) },
                 ),
             log = { AppLog.i(RESTORE_TAG, it) },
+            forgetSessionChoice = { sessionChoices.choice = null },
         )
 
     val resetProduct =
@@ -309,11 +318,9 @@ class InputMirrorGraph(
         val hooks =
             dockPadHookOrchestrator(
                 object : DockPadHookOrchestrator.Callbacks {
-                    override fun postNotification(
-                        kind: DockPadHookOrchestrator.NoticeKind,
-                        title: String,
-                        text: String,
-                    ) = Unit
+                    override fun postNotification(notice: HookAction) = Unit
+
+                    override fun postProblem(problem: DockPadHookOrchestrator.PackProblem) = Unit
 
                     override fun requestMirrorStop() = Unit
                 },
@@ -335,8 +342,15 @@ internal fun restoreSavedExtras(hooks: DockPadHookOrchestrator): UndoSystemChang
     if (saved) hooks.restoreAllExtras()
     val remaining = hooks.pendingRestoreIds()
     val problem = hooks.baselineProblem()
+    val names =
+        hooks
+            .devicePack()
+            ?.systemExtras
+            .orEmpty()
+            .associate { it.id to it.label }
     return when {
-        remaining.isNotEmpty() -> UndoSystemChanges.ExtrasOutcome.Remaining(remaining)
+        remaining.isNotEmpty() ->
+            UndoSystemChanges.ExtrasOutcome.Remaining(remaining.map { names[it] ?: it }.toSet())
         problem != null -> UndoSystemChanges.ExtrasOutcome.NotLoaded(problem)
         saved -> UndoSystemChanges.ExtrasOutcome.Restored
         else -> UndoSystemChanges.ExtrasOutcome.NothingSaved

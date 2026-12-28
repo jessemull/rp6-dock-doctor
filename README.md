@@ -7,7 +7,7 @@ Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL
 - Auto swap when an external display connects / disconnects
 - Quick switch between the built-in and external controller while docked (notification, Quick Settings tile, and Dock tab)
 - Players 1–4 (P1 forwarded to the built-in pad; P2–P4 as stable virtual pads)
-- Rumble is not forwarded to external controllers yet. The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path
+- Rumble is not forwarded to external controllers yet. The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path. See the [roadmap](docs/ROADMAP.md).
 - Auto-Close: close the apps you add when you dock or undock, and open again only the one that was on screen, plus optional Retroid system extras
 - Device data packs (permit lists and system extras live in JSON packs)
 
@@ -67,7 +67,7 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 
 ## Bluetooth reconnect (important)
 
-While docked and playing with your controller (not the Retroid's buttons), if a Controllers-assigned pad that was connected earlier in this dock session drops, and **no** assigned pad is still connected, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). A pad that is simply switched off and never connected this session does not cause a bounce. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most three bounces per boot, at least 45 seconds apart. If the app is stopped between disabling and re-enabling the adapter, it turns Bluetooth back on the next time it starts. Turn off the master switch, or play with the Retroid's buttons, to disable this.
+While docked and playing with your controller (not the Retroid's buttons), if a Controllers-assigned pad that was connected earlier in this dock session drops, and **no** assigned pad is still connected over Bluetooth, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). Only Bluetooth connections count: a wired or other non-Bluetooth controller that is still connected does not prevent a bounce. A pad that is simply switched off and never connected this session does not cause one. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most three bounces per boot, at least 45 seconds apart. If the app is stopped between disabling and re-enabling the adapter, it turns Bluetooth back on the next time it starts. Turn off the master switch, or play with the Retroid's buttons, to disable this.
 
 ## What runs as root (PServer)
 

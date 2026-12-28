@@ -4,6 +4,7 @@ import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.ControlKind
 import com.odininputmirror.domain.model.ControlRef
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.model.mappingSlots
@@ -160,6 +161,36 @@ class CompileBindingsTest {
             assertTrue(Binding(ControlRef.half(code, direction), ControlRef.half(code, direction)) in bindings)
         }
         assertTrue(Binding(ControlRef.half(0x03, 1), ControlRef.half(0x0a, 1)) in bindings)
+    }
+
+    @Test
+    fun anUnprofiledKernelLayoutPadLeavesItsTriggersToTheDaemon() {
+        val read = Layout(odin.keys, setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x11))
+        for (target in listOf(odin, DOCK_PAD_TRAITS)) {
+            val targetSlots = mappingSlots(target)
+            val targetLayout = Layout(target.keys, target.axes)
+            val sources = identitySources(targetSlots, read, targetLayout)
+
+            val bindings =
+                compileBindings(sources, targetSlots, Remaps(), read, targetLayout, guessed = sources.keys)
+
+            assertEquals(emptyList<Binding>(), bindings.bindings)
+            assertEquals(ControlRef.axis(0x03), sources[GamepadRole.RIGHTX])
+            assertEquals(ControlRef.half(0x02, 1), sources[GamepadRole.LEFTTRIGGER])
+        }
+    }
+
+    @Test
+    fun anUnprofiledKernelLayoutPadsRightStickCanStillBeRemapped() {
+        val read = Layout(odin.keys, setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x11))
+        val sources = identitySources(slots, read, odinLayout)
+        val remaps = Remaps(halves = mapOf(RoleTarget(GamepadRole.RIGHTY, -1) to RoleTarget(GamepadRole.A)))
+
+        val bindings = compileBindings(sources, slots, remaps, read, odinLayout, guessed = sources.keys).bindings
+
+        assertTrue(Binding(ControlRef.half(0x04, -1), ControlRef.button(0x130)) in bindings)
+        assertTrue(Binding(ControlRef.half(0x04, 1), ControlRef.half(0x05, 1)) in bindings)
+        assertTrue(bindings.none { it.source.code == 0x02 || it.source.code == 0x05 })
     }
 
     @Test

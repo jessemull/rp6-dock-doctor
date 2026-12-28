@@ -76,6 +76,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val notificationSettingsFailed = stringResource(R.string.settings_could_not_open_notification_settings)
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory)
+    FaceKeyReloads(viewModel)
 
     val setupCompleted = state.setupCompleted
     LaunchedEffect(setupCompleted) {
@@ -112,7 +113,12 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                     }
                 },
                 onSkip = { viewModel.markSetupDone { wizardOpen = false } },
-                onNotificationSettingsFailed = { settingsViewModel.noteFailure(notificationSettingsFailed) },
+                onNotificationSettingsFailed = {
+                    settingsViewModel.noteResult(
+                        notificationSettingsFailed,
+                        isError = true,
+                    )
+                },
             )
             if (testState.open || state.setupShown) {
                 ControllerSetupOverlay(
@@ -158,6 +164,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     viewModel.onResume()
+                    settingsViewModel.onResume()
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -317,6 +324,7 @@ private fun ControllerSetupOverlay(
         faceSides = state.setupFaceLink.sides,
         faceLink = state.setupFaceLink,
         undocked = state.setupUndocked,
+        disconnected = state.setupDisconnected,
         pads = state.setupPads,
         setupPlayer = state.setupPlayer,
         onSelectPad = viewModel::openControllerSetup,
@@ -354,4 +362,15 @@ private fun ControllerSetupOverlay(
                 )
             },
     )
+}
+
+/** Lets the activity have the controllers' face buttons read again, for as long as the app is up. */
+@Composable
+private fun FaceKeyReloads(viewModel: MirrorViewModel) {
+    val bridge = LocalGamepadBridge.current
+    DisposableEffect(viewModel, bridge) {
+        bridge.reloadFaceKeys = { viewModel.faceKeys.load(bridge.faceKeys) }
+        bridge.reloadFaceKeys?.invoke()
+        onDispose { bridge.reloadFaceKeys = null }
+    }
 }

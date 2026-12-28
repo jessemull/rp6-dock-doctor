@@ -1,6 +1,8 @@
 package com.odininputmirror.ui
 
 import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.View
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,6 +39,57 @@ class GamepadBridge {
     /** True while a text field holds focus / soft keyboard; window-focus re-anchoring must not steal it. */
     @Volatile
     var suppressFocusAnchor: Boolean = false
+
+    /** How each controller's face buttons play, for when Android reads one directly. */
+    val faceKeys = PadFaceKeys()
+
+    /** Read [faceKeys] again: controllers came or went, or a layout may have been saved. */
+    var reloadFaceKeys: (() -> Unit)? = null
+
+    /** The pad is being tried on screen: its buttons must not work anything. */
+    var padSilenced: Boolean = false
+
+    // Menus are windows of their own, newest last. What the activity injects has to go to the one on top.
+    private val windows = mutableListOf<View>()
+
+    val topWindow: View? get() = windows.lastOrNull()
+
+    fun addWindow(root: View) {
+        windows += root
+    }
+
+    fun removeWindow(root: View) {
+        windows -= root
+    }
+}
+
+/** Whether a key came from a pad. The D-pad taps the activity injects carry no source. */
+internal fun isFromPad(event: KeyEvent): Boolean =
+    event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_JOYSTICK)
+
+/**
+ * Keeps a silenced pad's buttons from working the screen, including the release of one that was still
+ * held when the silence ended: letting go of the hold that ends a test must not click anything.
+ */
+class SilencedPadKeys {
+    private val held = mutableSetOf<Pair<Int, Int>>()
+
+    /** Whether the screen must not see this pad key. */
+    fun consume(
+        deviceId: Int,
+        keyCode: Int,
+        action: Int,
+        silenced: Boolean,
+    ): Boolean {
+        val key = deviceId to keyCode
+        if (silenced) {
+            if (action == KeyEvent.ACTION_DOWN) held += key else held -= key
+            return true
+        }
+        if (key !in held) return false
+        if (action == KeyEvent.ACTION_UP) held -= key
+        return true
+    }
 }
 
 /** Previews and tests get a bridge nothing drives. */

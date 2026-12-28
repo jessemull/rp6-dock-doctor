@@ -6,6 +6,7 @@ import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import com.odininputmirror.domain.model.RestoreStep
 import com.odininputmirror.domain.usecase.UndoSystemChanges.BluetoothOutcome
 import com.odininputmirror.domain.usecase.UndoSystemChanges.ExtrasOutcome
 import org.junit.Assert.assertEquals
@@ -55,9 +56,12 @@ class ResetUseCasesTest {
                 finishBluetooth = { BluetoothOutcome.NothingPending },
             )
 
-        val report = TurnOffUseCase(lock, settings, restore).invoke()
+        var switchForgotten = false
+        val report =
+            TurnOffUseCase(lock, settings, restore, forgetSessionChoice = { switchForgotten = true }).invoke()
 
         assertTrue(report.ok)
+        assertTrue(switchForgotten)
         assertEquals(false, masterWhenStopping)
         assertFalse(settings.state.masterEnabled)
         assertEquals(1L, lock.resetGeneration)
@@ -92,7 +96,7 @@ class ResetUseCasesTest {
     fun resetNamesTheStepThatBlockedIt() {
         val result = reset(extras = ExtrasOutcome.Remaining(setOf("fan")))
 
-        assertEquals(PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock Extras")), result)
+        assertEquals(PrivilegedResult.Failed(PrivilegedError.ResetBlocked(RestoreStep.DockExtras)), result)
         assertTrue(settings.state.homeAsBack)
         assertEquals("/dev/input/event9", runtime.state.source)
     }

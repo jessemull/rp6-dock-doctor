@@ -164,6 +164,11 @@ class SettingsViewModel(
         }
     }
 
+    /** Read again on return: apps may have been installed or removed while the screen was away. */
+    fun onResume() {
+        viewModelScope.launch { refreshDockPad() }
+    }
+
     /**
      * Off is the one way to stop: it stops forwarding, brings hidden controllers back, writes back
      * dock extras and finishes a Bluetooth bounce, without closing any app. Settings stay.
@@ -262,6 +267,8 @@ class SettingsViewModel(
             } else {
                 settings.hookPackageNames.filter { it != packageName }
             }
+        // Written too: a list never saved is read from the apps switched on, and would lose this one.
+        settingsRepo.setAutoCloseAppNames(settings.autoCloseAppNames)
         settingsRepo.setHookPackageNames(next)
     }
 
@@ -300,17 +307,12 @@ class SettingsViewModel(
         _state.update { it.copy(result = null, resultIsError = false) }
     }
 
-    /** Surface the outcome of something the screen did itself, such as a system prompt. */
+    /** Surface the outcome of something the screen did itself, such as a page that would not open. */
     fun noteResult(
         message: String,
         isError: Boolean = false,
     ) {
         _state.update { it.copy(result = message, resultIsError = isError) }
-    }
-
-    /** Surface a failure that happened on the screen itself (a chooser or settings page that would not open). */
-    fun noteFailure(message: String) {
-        _state.update { it.copy(result = message, resultIsError = true) }
     }
 
     private suspend fun refreshDockPad() {

@@ -244,6 +244,7 @@ private fun MapButtonsPrompt(
         Column(
             modifier =
                 Modifier
+                    .padFaceKeys()
                     .fillMaxWidth()
                     .clip(shape)
                     .background(MaterialTheme.colorScheme.surface)

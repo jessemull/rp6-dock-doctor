@@ -296,7 +296,11 @@ class ControllersViewModel(
                     if (bonded != null) graph.seenPads.retainOnly(bonded)
                     var slots = ControllerSlots.normalize(settings.controllerSlotIds)
                     var names = ControllerSlots.normalize(settings.controllerSlotNames)
-                    val forgotten = forgottenSlots(slots, devices, bonded, unpairedMacs)
+                    if (bonded != null) {
+                        graph.seenPads.noteBonded(slots.mapNotNull(::bluetoothMacOf).filter { it in bonded }.toSet())
+                    }
+                    val forgotten =
+                        forgottenSlots(slots, devices, bonded, graph.seenPads.everBonded(), unpairedMacs)
                     if (forgotten.isNotEmpty()) {
                         slots = slots.mapIndexed { index, id -> if (index in forgotten) "" else id }
                         names = names.mapIndexed { index, name -> if (index in forgotten) "" else name }
@@ -458,13 +462,15 @@ private fun externalsOf(devices: List<ControllerDevice>) =
 
 /**
  * Slots that remember a Bluetooth pad Android no longer has paired: the user forgot it. Never a
- * pad that is connected. When [bondedMacs] is null (the list is empty or could not be read), only
+ * pad that is connected, nor an address in neither [everBonded] nor [unpaired]: a USB pad can report
+ * its Bluetooth address without ever having been paired. When [bondedMacs] is null (the list is empty or could not be read), only
  * the pads Android reported as unpaired, in [unpaired], count.
  */
 internal fun forgottenSlots(
     slots: List<String>,
     devices: List<ControllerDevice>,
     bondedMacs: Set<String>?,
+    everBonded: Set<String>,
     unpaired: Set<String> = emptySet(),
 ): Set<Int> {
     val externals = externalsOf(devices)
@@ -472,7 +478,7 @@ internal fun forgottenSlots(
         .filter { index ->
             val id = slots[index]
             val mac = bluetoothMacOf(id) ?: return@filter false
-            val gone = mac in unpaired || (bondedMacs != null && mac !in bondedMacs)
+            val gone = mac in unpaired || (bondedMacs != null && mac in everBonded && mac !in bondedMacs)
             gone && externals.none { it.isFavorite(id) }
         }.toSet()
 }

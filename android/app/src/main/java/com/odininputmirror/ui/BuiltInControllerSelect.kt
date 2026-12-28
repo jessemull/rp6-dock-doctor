@@ -32,15 +32,16 @@ import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.ui.theme.dockColors
 
 /**
- * What the Built-In Controller menu may offer: neither the pad forwarded as Player 1 nor the Dock
- * Pads the app itself creates for Players 2–4 can be the Retroid's own controls.
+ * What the Built-In Controller menu may offer: neither a pad being forwarded nor the Dock Pads the
+ * app itself creates for Players 2–4 can be the Retroid's own controls. With nothing forwarded every
+ * pad is offered, so a wrong automatic pick can always be corrected.
  */
 internal fun builtInControllerChoices(
     devices: List<ControllerDevice>,
-    externalPath: String?,
+    forwardedPaths: List<String>,
 ): List<ControllerDevice> =
     devices.filter { device ->
-        !device.isOwnVirtualDockPad() && (externalPath.isNullOrEmpty() || device.path != externalPath)
+        !device.isOwnVirtualDockPad() && device.path !in forwardedPaths
     }
 
 /**
@@ -101,6 +102,7 @@ internal fun BuiltInControllerSelect(
             ControllerMenu(width = with(density) { widthPx.toDp() }, onDismiss = close) {
                 ControllerMenuItem(
                     focusFirst = selectedGuid == null || picked == null,
+                    selected = selectedGuid == null,
                     onClick = {
                         close()
                         if (selectedGuid != null) onSelect(null)
@@ -135,6 +137,7 @@ internal fun BuiltInControllerSelect(
                     ControllerMenuItem(
                         enabled = device.guid.isNotEmpty(),
                         focusFirst = selected,
+                        selected = selected,
                         onClick = {
                             close()
                             if (!selected) onSelect(device)

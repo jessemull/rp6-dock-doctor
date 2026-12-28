@@ -9,6 +9,7 @@ import com.odininputmirror.domain.model.PadMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -23,7 +24,9 @@ class Rp6DockDoctorTileService : TileService() {
         listening?.cancel()
         listening =
             CoroutineScope(Dispatchers.Main.immediate).launch {
-                MirrorStateStore.snapshot.collect { applyState(tileState(it?.status)) }
+                combine(MirrorStateStore.snapshot, MirrorStateStore.problem) { snapshot, problem ->
+                    tileState(snapshot?.status, problem)
+                }.collect(::applyState)
             }
     }
 
@@ -67,7 +70,18 @@ internal data class TileState(
     val playing: DockController? = null,
 )
 
-internal fun tileState(status: MirrorStatus?): TileState {
+internal fun tileState(
+    status: MirrorStatus?,
+    problem: Int? = null,
+): TileState {
+    val tile = healthyTileState(status)
+    if (problem == null) return tile
+    // Never lit while the notification reports a problem; a tap still switches this dock.
+    val state = if (tile.state == Tile.STATE_ACTIVE) Tile.STATE_INACTIVE else tile.state
+    return tile.copy(state = state, subtitle = problem)
+}
+
+private fun healthyTileState(status: MirrorStatus?): TileState {
     val view = status?.supervisor
     return when {
         status != null && !status.masterEnabled -> TileState(Tile.STATE_UNAVAILABLE, R.string.tile_master_off)

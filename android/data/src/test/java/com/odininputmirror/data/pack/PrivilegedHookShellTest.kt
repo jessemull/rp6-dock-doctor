@@ -58,10 +58,12 @@ class PrivilegedHookShellTest {
     @Test
     fun forceStopAndLaunchQuotePackageNames() {
         val shell = RecordingShell()
-        val privileged = PrivilegedHookShell(shell)
+        val privileged = PrivilegedHookShell(shell) { "$it/.Main" }
         privileged.forceStop("org.example.app")
         privileged.launch("org.example.app")
         assertTrue(shell.commands.any { it.contains("'org.example.app'") && it.startsWith("am force-stop") })
-        assertTrue(shell.commands.any { it.contains("monkey -p 'org.example.app'") })
+        assertTrue(shell.commands.any { it.startsWith("am start ") && it.contains("-n 'org.example.app/.Main'") })
+        // monkey would turn auto-rotate on as it exits.
+        assertTrue(shell.commands.none { it.contains("monkey") })
     }
 }

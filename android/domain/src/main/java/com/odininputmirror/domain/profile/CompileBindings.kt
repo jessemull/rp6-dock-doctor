@@ -20,6 +20,8 @@ import com.odininputmirror.domain.model.MappingSlot
  *
  * @param read the layout of the node the daemon reads, and [target] the one it writes to. Without
  *   both, no axis is taken to move.
+ * @param guessed roles whose source is only [identitySources]' guess: left out, unless remapped, when
+ *   the daemon already sends the source to the same target unbound.
  */
 fun compileBindings(
     sources: Map<GamepadRole, ControlRef>,
@@ -27,8 +29,10 @@ fun compileBindings(
     remaps: Remaps,
     read: Layout? = null,
     target: Layout? = null,
+    guessed: Set<GamepadRole> = emptySet(),
 ): ControllerMapping {
     val bindings = mutableListOf<Binding>()
+    val unprofiled = mutableSetOf<Binding>()
     for ((role, source) in sources) {
         if (role.isStick && source.kind == ControlKind.AXIS && remaps.halves.keys.any { it.role == role }) {
             bindings += halfBindings(role, source, slots, remaps)
@@ -36,19 +40,29 @@ fun compileBindings(
         }
         val wanted = remaps.map[role] ?: RoleTarget(role)
         // A remap onto a role this target lacks lands nowhere; the role keeps its own place instead.
-        bindings += landing(source, wanted, slots).ifEmpty { landing(source, RoleTarget(role), slots) }
+        val landed = landing(source, wanted, slots).ifEmpty { landing(source, RoleTarget(role), slots) }
+        bindings += landed
+        if (role in guessed && role !in remaps.map) unprofiled += landed
     }
 
     fun route(code: Int): Int? =
         if (read == null || target == null) code else unboundAxisRoute(read.axes, target.axes, code)
 
+    // A guessed source the daemon moves onto its own target anyway needs no binding.
+    fun routedAlready(binding: Binding): Boolean =
+        binding in unprofiled &&
+            binding.source.kind != ControlKind.BUTTON &&
+            binding.source.direction == binding.target.direction &&
+            route(binding.source.code) == binding.target.code
+
     val claimed =
         bindings
-            .filter { it.source.kind != ControlKind.BUTTON }
+            .filter { it.source.kind != ControlKind.BUTTON && !routedAlready(it) }
             .filter { it.source != it.target || route(it.source.code) != it.source.code }
             .map { it.source.code }
             .toSet()
-    val needed = bindings.filter { it.source != it.target || it.source.code in claimed }
+    val needed =
+        bindings.filter { (it.source != it.target && !routedAlready(it)) || it.source.code in claimed }
     return ControllerMapping(needed + passThroughs(sources.values, claimed, slots, ::route))
 }
 
@@ -76,13 +90,37 @@ private fun passThroughs(
 /**
  * The sources an identity profile stands for: every slot's own target. Lets remaps work on a pad
  * that needs no translation, and compiles to nothing on its own.
+ *
+ * With [read] and [target], an axis source is the code on the node the daemon reads that it sends to
+ * the slot unbound: a pad with its right stick on RX and RY reaches the target's Z from RX, and its
+ * own Z is a trigger. A slot no axis reaches, whose own code the daemon sends elsewhere, is left out.
  */
-fun identitySources(slots: List<MappingSlot>): Map<GamepadRole, ControlRef> {
+fun identitySources(
+    slots: List<MappingSlot>,
+    read: Layout? = null,
+    target: Layout? = null,
+): Map<GamepadRole, ControlRef> {
     val sources = mutableMapOf<GamepadRole, ControlRef>()
     for (slot in slots) {
-        sources[slot.role] = if (slot.role.isStick) ControlRef.axis(slot.target.code) else slot.target
+        var ref = slot.target
+        if (ref.kind != ControlKind.BUTTON && read != null && target != null) {
+            val code = unboundSource(read.axes, target.axes, ref.code) ?: continue
+            ref = ref.copy(code = code)
+        }
+        sources[slot.role] = if (slot.role.isStick) ControlRef.axis(ref.code) else ref
     }
     return sources
+}
+
+private fun unboundSource(
+    read: Set<Int>,
+    target: Set<Int>,
+    code: Int,
+): Int? {
+    val own = unboundAxisRoute(read, target, code)
+    if (own == code && code in read) return code
+    return read.firstOrNull { unboundAxisRoute(read, target, it) == code }
+        ?: code.takeIf { own == code }
 }
 
 private fun landing(

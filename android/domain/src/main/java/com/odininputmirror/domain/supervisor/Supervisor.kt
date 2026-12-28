@@ -69,8 +69,10 @@ class Supervisor(
 
     private val dockSession = DockSessionTracker()
     private var announcedPadMode: PadMode? = null
+    private var lastController: DockController? = null
     private var loggedDecision: String? = null
     private var tickResetGeneration = 0L
+    private val reopenGate = ReopenGate(env)
     private val extraPadWatch = ExtraPadWatch(warn = { env.warn(it) })
     private val stateLock = Any()
 
@@ -91,16 +93,20 @@ class Supervisor(
     fun tick(
         nowMs: Long,
         uiVisible: Boolean,
-    ): Long =
-        try {
-            runTick(nowMs, uiVisible)
-        } catch (failure: Exception) {
-            if (failure is CancellationException || failure is InterruptedException) throw failure
-            // Transient root/device failures are expected during reconnects.
-            env.warn("Supervisor tick failed", failure)
-            setState(SupervisorState.Error)
-            timing.errorIntervalMs
-        }
+    ): Long {
+        reopenGate.forwardingSettled = false
+        val sleepMs =
+            try {
+                runTick(nowMs, uiVisible)
+            } catch (failure: Exception) {
+                if (failure is CancellationException || failure is InterruptedException) throw failure
+                // Transient root/device failures are expected during reconnects.
+                env.warn("Supervisor tick failed", failure)
+                setState(SupervisorState.Error)
+                timing.errorIntervalMs
+            }
+        return reopenGate.afterTick(nowMs, sleepMs)
+    }
 
     /** Stop the daemon; a failure is logged, not thrown. Also how a hook's `mirror.stop` lands. */
     fun stopMirror(reason: String) {
@@ -138,6 +144,8 @@ class Supervisor(
             finishPendingBluetoothEnable()
             val running = env.isMirrorRunning()
             if (!running) healOrphanedHideNodes()
+            // The saved values have their own format, and no session is run on these settings.
+            env.reconcileExtras(false, now)
             return standDown(Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
         }
 
@@ -177,9 +185,17 @@ class Supervisor(
         // the next tick reads them afresh. One that lands while a hook runs is undone by that tick.
         val edge = if (resetSinceTickStarted()) null else dockSession.observe(docked, settings.masterEnabled)
         when (edge) {
-            is DockSessionTracker.Edge.Started -> env.onDockSessionStarted(edge.reason, settings)
+            is DockSessionTracker.Edge.Started -> {
+                // Only a real dock closes apps; its pad may still be on the way.
+                reopenGate.deadlineMs = now + timing.reopenWaitMs
+                // A process that starts on a dock carries on with it, the switch included.
+                if (edge.reason == DockSessionStart.Resumed) sessionChoice = env.savedSessionChoice
+                env.onDockSessionStarted(edge.reason, settings)
+            }
             is DockSessionTracker.Edge.Ended -> {
                 sessionChoice = null
+                // Nothing is coming: this tick stops whatever was forwarding.
+                reopenGate.deadlineMs = now
                 env.onDockSessionEnded(edge.reason, settings)
             }
             null -> Unit
@@ -194,10 +210,14 @@ class Supervisor(
             padMode = desiredMode(seen, settings, controller)
             return standDown(seen, StandDown.MasterOff)
         }
+        val switched = lastController != null && lastController != controller
+        lastController = controller
         val mode = desiredMode(seen, settings, controller)
         padMode = mode
         announcePadModeIfNeeded(mode)
-        if (mode != PadMode.TvPad) return standDown(seen, StandDown.notTvPad(mode, docked))
+        // Docked on the Retroid's own controls, Players 2–4 still play.
+        val builtInPlays = docked && controller == DockController.BuiltIn
+        if (mode != PadMode.TvPad && !builtInPlays) return standDown(seen, StandDown.notTvPad(mode, docked))
 
         val verdict = protocolGuard.observe(if (mirrorRunning) env.daemonHandshake() else null)
         if (verdict == DaemonProtocolGuard.Verdict.Hold) {
@@ -209,7 +229,18 @@ class Supervisor(
         if (verdict == DaemonProtocolGuard.Verdict.Relaunch) {
             env.warn("The running daemon reports another protocol; relaunching the bundled one")
         }
-        return decide(now, seen, settings, verdict)
+        val current = if (switched && seen.mirrorRunning) stopForSwitch(seen) else seen
+        return decide(now, current, settings, verdict, builtInPlays)
+    }
+
+    /**
+     * The player changed what plays this dock: stop now, and let the start that follows count as a
+     * fresh one, so neither direction waits out the restart throttle.
+     */
+    private fun stopForSwitch(seen: Observation): Observation {
+        stopMirror("controller switched")
+        startGate.reset()
+        return Observation(seen.docked, seen.allDevices, env.isMirrorRunning(), env.runtime())
     }
 
     private fun decide(
@@ -217,6 +248,7 @@ class Supervisor(
         seen: Observation,
         settings: MirrorSettings,
         verdict: DaemonProtocolGuard.Verdict,
+        builtInPlays: Boolean,
     ): Long {
         val mirrorRunning = seen.mirrorRunning
         val runtime = seen.runtime
@@ -236,7 +268,8 @@ class Supervisor(
                 runningBinaryCurrent =
                     !mirrorRunning ||
                         (verdict == DaemonProtocolGuard.Verdict.Compatible && env.isRunningBinaryCurrent()),
-            ) ?: return standDown(seen, StandDown.Pending)
+                builtInPlays = builtInPlays,
+            ) ?: return standDown(seen, if (builtInPlays) StandDown.HandheldDocked else StandDown.Pending)
         // A start held by the boot grace is logged as that, not as a start.
         val booting =
             (decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart) &&
@@ -281,6 +314,8 @@ class Supervisor(
         }
         // "On" waits for a later tick: a daemon that exits at once still reads as running in this one.
         if (!launched || !runningNow) announce(runningNow)
+        // Up since before this tick, so it has had time to hide the pads it forwards.
+        reopenGate.forwardingSettled = mirrorRunning && runningNow && !launched && !stoppedForLiveSettings
         return sleepMs
     }
 
@@ -459,6 +494,8 @@ class Supervisor(
         // Switched off by the user: switching back on is a fresh start, not a flapping device.
         if (why.resetsStartGate) startGate.reset()
         launchWatch.reset()
+        // Anything but waiting for a pad is what this dock will have.
+        reopenGate.forwardingSettled = why != StandDown.Pending
         setState(why.state)
         return why.sleep(timing)
     }
@@ -504,6 +541,8 @@ class Supervisor(
         if (active && requested != null) sessionChoice = requested
         if (sessionChoice == settings.dockController) sessionChoice = null
         val controller = sessionChoice ?: settings.dockController
+        // Outside a session there is none, so undock and turn off both clear the kept one.
+        if (!resetSinceTickStarted()) env.savedSessionChoice = sessionChoice
         inDockSession = active
         sessionController = if (active) controller else null
         return controller
@@ -622,4 +661,6 @@ data class SupervisorTiming(
     // Just after the starting grace (1.5 s): the first tick that can tell a daemon that died on
     // arrival from one still coming up, so the earliest a quick retry can fire.
     val postLaunchCheckMs: Long = 1_800L,
+    // The longest a closed app waits, docked, for a controller to be forwarded before it is reopened.
+    val reopenWaitMs: Long = 10_000L,
 )

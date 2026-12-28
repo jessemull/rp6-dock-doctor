@@ -50,9 +50,23 @@ class SeenPads(
         if (kept.size != known.size) write(kept)
     }
 
+    /** Addresses seen paired while they held a slot: only those can be said to have been forgotten. */
+    fun everBonded(): Set<String> = prefs.getStringSet(KEY_BONDED, emptySet()).orEmpty().toSet()
+
+    @Synchronized
+    fun noteBonded(macs: Set<String>) {
+        val known = everBonded()
+        if (known.containsAll(macs)) return
+        prefs.edit().putStringSet(KEY_BONDED, HashSet(known + macs)).apply()
+    }
+
     @Synchronized
     fun clear() {
-        prefs.edit().remove(KEY_PADS).apply()
+        prefs
+            .edit()
+            .remove(KEY_PADS)
+            .remove(KEY_BONDED)
+            .apply()
     }
 
     private fun write(pads: Map<String, String>) {
@@ -63,6 +77,7 @@ class SeenPads(
     companion object {
         const val PREFS = "seen_pads"
         private const val KEY_PADS = "pads"
+        private const val KEY_BONDED = "ever_bonded"
         private const val SEPARATOR = '|'
     }
 }

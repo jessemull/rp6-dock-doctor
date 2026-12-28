@@ -253,10 +253,9 @@ internal fun presets(current: Remaps): List<Preset> =
 internal fun List<Preset>.matching(current: Remaps): Preset =
     firstOrNull { it.kind == Preset.Kind.APPLY && it.remaps == current } ?: last { it.kind == Preset.Kind.KEEP }
 
-/** What the preset select needs from the screen: opening and closing it, previewing and applying. */
+/** What the preset select needs from the screen: opening and closing it, and applying. */
 internal class PresetActions(
     val onOpen: () -> Unit,
-    val onPreview: (Remaps) -> Unit,
     val onApply: (Remaps) -> Unit,
     val onClose: () -> Unit,
 )
@@ -267,7 +266,6 @@ internal class SelectOption(
     val note: String,
     val selected: Boolean,
     val onClick: () -> Unit,
-    val onFocus: (() -> Unit)? = null,
 )
 
 /**
@@ -310,7 +308,7 @@ internal fun LabeledSelect(
                         onClick = option.onClick,
                         modifier = Modifier.testTag("$tag:$index"),
                         focusFirst = option.selected,
-                        onFocus = option.onFocus,
+                        selected = option.selected,
                     ) {
                         ControllerMenuLabel(option.title, option.selected, presence = null, note = option.note)
                     }
@@ -321,8 +319,8 @@ internal fun LabeledSelect(
 }
 
 /**
- * The preset in force, under the drawing. Focusing a preset in the menu previews it on the drawing
- * without saving; A applies it, and B or a tap outside closes the menu. Custom is offered only while the
+ * The preset in force, under the drawing. The drawing changes only once one is chosen: A applies it,
+ * and B or a tap outside closes the menu. Custom is offered only while the
  * remaps match no preset.
  */
 @Composable
@@ -344,7 +342,6 @@ internal fun PresetSelect(
                     title = preset.title,
                     note = preset.note,
                     selected = preset === inForce,
-                    onFocus = { actions.onPreview(preset.remaps) },
                     onClick = {
                         when (preset.kind) {
                             Preset.Kind.APPLY -> actions.onApply(preset.remaps)

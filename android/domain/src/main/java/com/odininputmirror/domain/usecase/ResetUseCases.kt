@@ -41,10 +41,13 @@ class TurnOffUseCase(
     private val settings: MirrorSettingsRepository,
     private val restore: UndoSystemChanges,
     private val log: (String) -> Unit = {},
+    /** Drops the per-dock controller switch, which ends with the dock session. */
+    private val forgetSessionChoice: () -> Unit = {},
 ) {
     operator fun invoke(): UndoSystemChanges.Report =
         lock.withLock {
             settings.setMasterEnabled(false)
+            forgetSessionChoice()
             lock.markReset()
             restore.run().also { report ->
                 report.steps.forEach { step ->

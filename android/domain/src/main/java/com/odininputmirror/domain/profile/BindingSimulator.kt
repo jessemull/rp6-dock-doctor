@@ -226,6 +226,8 @@ data class ControllerMeaning(
     val sourceAxes: Set<Int>,
     val targetAxes: Set<Int>,
     val slots: List<MappingSlot>,
+    /** A profile the user made is in force: it, not a code's Linux name, says what a press is. */
+    val userProfile: Boolean = false,
 ) {
     fun simulator(sourceRanges: Map<Int, AxisRange> = emptyMap()) =
         BindingSimulator(mapping, sourceAxes, targetAxes, sourceRanges)

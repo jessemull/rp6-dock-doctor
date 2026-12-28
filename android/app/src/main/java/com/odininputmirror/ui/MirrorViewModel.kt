@@ -74,6 +74,8 @@ data class MirrorUiState(
     // Assigned connected pads the mapping screen can switch to from its title.
     val setupPads: List<SetupPadChoice> = emptyList(),
     val setupFaceLink: FaceLink = FaceLink.NONE,
+    // The controller the setup screen is open for has been turned off or has gone to sleep.
+    val setupDisconnected: Boolean = false,
     // Why [unsupported] is true. A service that is published but never answers (Odin 2 Mini) is
     // told apart from an absent one: "your device does not have it" would be wrong for that owner.
     val serviceStatus: PrivilegedServiceStatus? = null,
@@ -88,10 +90,14 @@ data class MirrorUiState(
     val settingsTooNew: Boolean = false,
     // The running daemon does not speak this build's protocol, and a relaunch did not fix it.
     val daemonIncompatible: Boolean = false,
+    // The notification's words while it reports a problem.
+    val problem: Int? = null,
     // Forwarding was asked to start and could not; the supervisor keeps retrying.
     val startFailed: Boolean = false,
     // The daemon runs Players 2–4 only, because Controller 1 is not connected.
     val playersTwoToFourOnly: Boolean = false,
+    // The pads the daemon is reading, none of which can be picked as the built-in controller.
+    val forwardedPaths: List<String> = emptyList(),
     // Null until read: the first-run wizard opens only once this says setup never finished.
     val setupCompleted: Boolean? = null,
     val setupSaveError: String? = null,
@@ -182,6 +188,8 @@ class MirrorViewModel(
 
     val padLayout = PadLayoutController(graph.padLayouts, viewModelScope, io)
 
+    val faceKeys = PadFaceKeysLoader(graph, viewModelScope, io)
+
     val rawNav = RawNavigator(graph.processRepository, RawNavGate.shared, viewModelScope, io)
 
     /**
@@ -236,6 +244,9 @@ class MirrorViewModel(
     init {
         // Process-wide, so a session an earlier activity left open would keep swallowing that pad.
         undocked.close()
+        viewModelScope.launch {
+            MirrorStateStore.problem.collect { problem -> _state.update { it.copy(problem = problem) } }
+        }
         viewModelScope.launch {
             val completed =
                 withContext(io) { runCatching { graph.settingsRepository.getSettings().setupCompleted } }
@@ -390,6 +401,7 @@ class MirrorViewModel(
                 daemonIncompatible = status.supervisor?.daemonIncompatible == true,
                 startFailed = status.supervisor?.startFailed == true,
                 playersTwoToFourOnly = status.running && status.source.isNullOrEmpty(),
+                forwardedPaths = status.forwardedSources,
                 // Before the supervisor's first publish there is no pad mode; keep the last one.
                 padMode = status.supervisor?.padMode ?: it.padMode,
                 inDockSession = status.supervisor?.inDockSession ?: it.inDockSession,
@@ -399,7 +411,9 @@ class MirrorViewModel(
                 settingsTooNew = status.settingsTooNew,
             )
         }
-        controllerSetup.onDockStatus(status.docked, status.running)
+        // Only Player 1 being forwarded takes the pad away from a setup screen reading it directly.
+        controllerSetup.onDockStatus(status.docked, status.running && !status.source.isNullOrEmpty())
+        controllerSetup.onControllers(available, status.running)
     }
 
     /**

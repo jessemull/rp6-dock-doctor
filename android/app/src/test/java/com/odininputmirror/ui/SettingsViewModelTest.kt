@@ -10,6 +10,8 @@ import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
+import com.odininputmirror.domain.model.RestoreDetail
+import com.odininputmirror.domain.model.RestoreStep
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.usecase.UndoSystemChanges
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +45,7 @@ class SettingsViewModelTest {
     private lateinit var context: Context
     private lateinit var cacheDir: File
     private lateinit var settings: FakeSettingsRepository
+    private val installed = mutableListOf(AutoCloseApp("com.example.emu", "Emu"))
 
     @Before
     fun installMainDispatcher() {
@@ -57,6 +60,7 @@ class SettingsViewModelTest {
 
     private fun viewModel(
         report: String = "diag",
+        repository: MirrorSettingsRepository? = null,
         onClear: () -> Unit = {},
         onReset: () -> PrivilegedResult<Unit> = {
             settings.resetToDefaults()
@@ -73,7 +77,7 @@ class SettingsViewModelTest {
                 appContext = context,
                 deps =
                     SettingsDependencies(
-                        settingsRepository = settings,
+                        settingsRepository = repository ?: settings,
                         buildReport = { report },
                         clearLogs = onClear,
                         wakeSupervisor = { wakeCount.incrementAndGet() },
@@ -83,7 +87,7 @@ class SettingsViewModelTest {
                             DockPadSettingsUiState(
                                 masterEnabled = settings.state.masterEnabled,
                                 connectDebounceMs = settings.state.connectDebounceMs,
-                                installedApps = listOf(AutoCloseApp("com.example.emu", "Emu")),
+                                installedApps = installed.toList(),
                             )
                         },
                         diagnosticsCacheDir = cacheDir,
@@ -173,7 +177,7 @@ class SettingsViewModelTest {
         runTest(dispatcher) {
             val (vm, wakes) =
                 viewModel(
-                    onReset = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")) },
+                    onReset = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked(RestoreStep.DockExtras)) },
                 )
             advanceUntilIdle()
 
@@ -185,7 +189,7 @@ class SettingsViewModelTest {
             assertEquals(0, wakes.get())
             assertTrue(vm.state.value.resultIsError)
             assertEquals(
-                "Could not reset RP6 Dock Doctor: Dock extras could not be undone, so settings were not reset. " +
+                "Could not reset RP6 Dock Doctor: Dock Extras could not be undone, so settings were not reset. " +
                     "Forwarding is off. Try again.",
                 vm.state.value.result,
             )
@@ -239,14 +243,14 @@ class SettingsViewModelTest {
                 UndoSystemChanges.Report(
                     listOf(
                         UndoSystemChanges.Step(
-                            "Stop forwarding",
+                            RestoreStep.StopForwarding,
                             ok = true,
-                            detail = "No forwarding process is running.",
+                            detail = RestoreDetail.NoForwardingProcess,
                         ),
                         UndoSystemChanges.Step(
-                            "Hidden controllers",
+                            RestoreStep.HiddenControllers,
                             ok = false,
-                            detail = "Some controller nodes are still hidden.",
+                            detail = RestoreDetail.ControllersStillHidden,
                         ),
                     ),
                 )
@@ -352,7 +356,7 @@ class SettingsViewModelTest {
     fun aFailedResetKeepsItsReasonForTheDialogAfterTheSnackbar() =
         runTest(dispatcher) {
             val (vm, _) =
-                viewModel(onReset = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")) })
+                viewModel(onReset = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked(RestoreStep.DockExtras)) })
             advanceUntilIdle()
 
             vm.resetProduct {}
@@ -391,6 +395,37 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             assertEquals(emptyList<String>(), settings.state.autoCloseAppNames)
             assertEquals(emptyList<String>(), settings.state.hookPackageNames)
+        }
+
+    @Test
+    fun switchingOffAnAppFromBeforeTheListWasSavedKeepsItsRow() =
+        runTest(dispatcher) {
+            val real =
+                com.odininputmirror.data
+                    .InputMirrorGraph(context, false)
+                    .settingsRepository
+            real.setHookPackageNames(listOf("com.example.emu"))
+            val (vm, _) = viewModel(repository = real)
+            advanceUntilIdle()
+
+            vm.toggleAutoCloseApp("com.example.emu", false)
+            advanceUntilIdle()
+
+            assertEquals(listOf("com.example.emu"), real.getSettings().autoCloseAppNames)
+            assertEquals(emptyList<String>(), real.getSettings().hookPackageNames)
+        }
+
+    @Test
+    fun comingBackReadsTheInstalledAppsAgain() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+            installed += AutoCloseApp("com.example.new", "New")
+
+            vm.onResume()
+            advanceUntilIdle()
+
+            assertEquals(installed, vm.state.value.dockPad.installedApps)
         }
 
     @Test

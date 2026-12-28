@@ -1,6 +1,7 @@
 package com.odininputmirror.ui.profile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -8,7 +9,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.odininputmirror.R
+import com.odininputmirror.ui.LocalGamepadBridge
 import kotlinx.coroutines.delay
 
 /**
@@ -73,4 +77,35 @@ internal fun SessionEffects(
         onShown(true)
         onStopOrDispose { onShown(false) }
     }
+}
+
+/**
+ * Keeps the pad's buttons from working the screen while it is tried. Undocked its own events are
+ * already held back where they are read.
+ */
+@Composable
+internal fun SilencePadWhileTesting(
+    testing: Boolean,
+    undocked: Boolean,
+) {
+    val gamepad = LocalGamepadBridge.current
+    val silenced = testing && !undocked
+    DisposableEffect(gamepad, silenced) {
+        gamepad.padSilenced = silenced
+        onDispose { gamepad.padSilenced = false }
+    }
+}
+
+/**
+ * The line to show while the controller is disconnected, or null. Press to Map has nothing to listen
+ * to then, so it is switched to navigating; what it holds stays, to be saved or carried on with.
+ */
+@Composable
+internal fun lostPadLine(
+    disconnected: Boolean,
+    listening: Boolean,
+    pause: () -> Unit,
+): String? {
+    LaunchedEffect(disconnected, listening) { if (disconnected && listening) pause() }
+    return if (disconnected) stringResource(R.string.controller_setup_disconnected) else null
 }

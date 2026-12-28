@@ -24,6 +24,8 @@ import com.odininputmirror.ui.GamepadBridge
 import com.odininputmirror.ui.LocalGamepadBridge
 import com.odininputmirror.ui.MirrorScreen
 import com.odininputmirror.ui.MirrorViewModel
+import com.odininputmirror.ui.SilencedPadKeys
+import com.odininputmirror.ui.isFromPad
 import com.odininputmirror.ui.profile.AndroidPadInput
 import com.odininputmirror.ui.profile.NavKey
 import com.odininputmirror.ui.profile.NavPress
@@ -33,6 +35,8 @@ import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
     private val gamepad = GamepadBridge()
+
+    private val silencedKeys = SilencedPadKeys()
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -68,9 +72,13 @@ class MainActivity : ComponentActivity() {
 
     private val inputDeviceListener =
         object : InputManager.InputDeviceListener {
-            override fun onInputDeviceAdded(deviceId: Int) = Unit
+            override fun onInputDeviceAdded(deviceId: Int) {
+                gamepad.reloadFaceKeys?.invoke()
+            }
 
-            override fun onInputDeviceChanged(deviceId: Int) = Unit
+            override fun onInputDeviceChanged(deviceId: Int) {
+                gamepad.reloadFaceKeys?.invoke()
+            }
 
             override fun onInputDeviceRemoved(deviceId: Int) {
                 ignoreActivationUntilElapsed = SystemClock.elapsedRealtime() + INPUT_REMOVE_GUARD_MS
@@ -108,6 +116,7 @@ class MainActivity : ComponentActivity() {
         // the process is also spawned in the background.
         startSupervisor(TAG)
         MirrorStateStore.setUiVisible(true)
+        gamepad.reloadFaceKeys?.invoke()
         val inputManager = getSystemService(INPUT_SERVICE) as InputManager
         inputManager.registerInputDeviceListener(inputDeviceListener, handler)
     }
@@ -133,6 +142,11 @@ class MainActivity : ComponentActivity() {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             // Undocked setup: the pad being set up feeds the screen and never moves around it.
             if (AndroidPadInput.active?.offerKey(event) == true) return true
+            if (isFromPad(event) &&
+                silencedKeys.consume(event.deviceId, event.keyCode, event.action, gamepad.padSilenced)
+            ) {
+                return true
+            }
             // The setup screen is navigating from the raw stream: what Android gets is remapped.
             if (isFromPad(event) && RawNavGate.shared.shouldDrop()) return true
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isFromPad(event)) {
@@ -144,6 +158,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 return true
             }
+            // A pad Android reads directly does what its saved layout says, as when it is forwarded.
+            if (AndroidPadInput.active == null && dispatchByLayout(event)) return true
             return delegate.dispatchKeyEvent(event)
         }
 
@@ -153,6 +169,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun dispatchByLayout(event: KeyEvent): Boolean {
+        val translated = gamepad.faceKeys.translate(event) ?: return false
+        injectKey(translated)
+        // A layout saved since the last read applies from the next press.
+        if (event.action == KeyEvent.ACTION_UP) gamepad.reloadFaceKeys?.invoke()
+        return true
+    }
+
     private fun requestStartupPermissionsIfNeeded() {
         val needed = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -160,8 +184,8 @@ class MainActivity : ComponentActivity() {
         ) {
             needed += Manifest.permission.BLUETOOTH_CONNECT
         }
-        // Notifications are asked for only from Turn On in setup or Settings. Revoking a permission
-        // restarts the app, and asking here would undo the user's choice on the next launch.
+        // Notifications are never asked for: Turn On in setup or Settings opens Android's settings, and
+        // asking here would undo the user's choice on the next launch.
         if (needed.isNotEmpty()) {
             requestStartupPermissions.launch(needed.toTypedArray())
         }
@@ -263,6 +287,10 @@ class MainActivity : ComponentActivity() {
     // interaction keeps idle timers in step with a real press.
     private fun injectKey(event: KeyEvent) {
         onUserInteraction()
+        gamepad.topWindow?.let {
+            it.dispatchKeyEvent(event)
+            return
+        }
         val win = window
         if (win.superDispatchKeyEvent(event)) return
         event.dispatch(this, win.decorView.keyDispatcherState, this)
@@ -302,10 +330,6 @@ class MainActivity : ComponentActivity() {
         private const val HAT_INITIAL_MS = 350L
         private const val HAT_REPEAT_MS = 140L
         private const val INPUT_REMOVE_GUARD_MS = 400L
-
-        // The D-pad taps this activity injects carry no source, so they never count as a pad press.
-        private fun isFromPad(event: KeyEvent): Boolean =
-            event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_JOYSTICK)
 
         private fun isActivationKey(keyCode: Int): Boolean =
             when (keyCode) {

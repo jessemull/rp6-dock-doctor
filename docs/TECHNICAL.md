@@ -220,8 +220,9 @@ numbers as historical. Re-measure on device if you need a fresh figure.
 - Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots. Match order
   depends on which pick it is:
   - **Controller slots** (`controllerSlotIds`) are the assignment source of truth. An assigned
-    Controller 1 matches stableId only. While that pad is absent, Players 2–4 run on their own
-    (`--no-primary`), and the daemon restarts with Player 1 when it arrives.
+    Controller 1 matches stableId only. While that pad is absent, or while the Retroid's controls
+    play the dock, Players 2–4 run on their own (`--no-primary`), and the daemon restarts with Player 1
+    when it takes over again.
   - An empty Controller 1 with any other slot set auto-picks the first eligible pad that is not
     reserved for Controllers 2–4.
   - With any slot set, Controllers 2–4 use only the pads assigned to those slots. A pad that turns
@@ -237,7 +238,8 @@ numbers as historical. Re-measure on device if you need a fresh figure.
     Bluetooth pad in a slot also counts while it is off but still paired. A pad without a
     Bluetooth MAC counts only while connected. Forgetting a pad in Android settings clears its
     slot; nothing is cleared while the paired list cannot be read (no permission, Bluetooth off,
-    or an empty list).
+    or an empty list). An address the app has never seen paired is not cleared by the list: some
+    USB pads report their Bluetooth address.
 - Controller GUIDs still derive from vendor + product only, so two identical controllers share a GUID;
   when both expose a distinct `uniq`, stableId tells them apart. When two listed pads still resolve
   to one stableId (no MAC or port, or a twin that inherited a same-name pad's MAC), the pad that
@@ -361,7 +363,7 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
 - Debug builds only: `DeviceCheckReceiver` runs any command it is sent through `PServerShell`, for
   `scripts/device-check.sh`. It requires `android.permission.DUMP`, which adb's shell holds and an
   installed app gets only if someone grants it over adb. Release builds do not contain it.
-- Pack hooks (`PrivilegedHookShell`): `am force-stop`, `monkey` launch, `setprop`, `settings put` /
+- Pack hooks (`PrivilegedHookShell`): `am force-stop`, `am start` of the launcher activity, `setprop`, `settings put` /
   `settings get` / `settings delete`, `getprop` — only keys allowlisted on the device pack.
   Force-stop and launch reach only packages the user turned on in Auto-Close, out of the
   candidates `autoCloseCandidates` offers: user-installed launchable apps (LAUNCHER and HOME

@@ -46,7 +46,7 @@ class ControllerSlotRowsTest {
     @Test
     fun aPadReportedUnpairedIsForgottenEvenWhenThePairingListReadsEmpty() {
         val slots = listOf("uniq/e4:17:d8:a1:b2:c3", "uniq/e4:17:d8:d4:e5:f6", "", "")
-        assertEquals(setOf(0), forgottenSlots(slots, emptyList(), null, setOf("E4:17:D8:A1:B2:C3")))
+        assertEquals(setOf(0), forgottenSlots(slots, emptyList(), null, emptySet(), setOf("E4:17:D8:A1:B2:C3")))
     }
 
     private fun pad(
@@ -113,15 +113,28 @@ class ControllerSlotRowsTest {
     @Test
     fun aForgottenPadsSlotIsClearedButNeverAConnectedOne() {
         val devices = listOf(pad(macA, 2))
-        assertEquals(setOf(1), forgottenSlots(listOf(macA, macB, "", ""), devices, setOf("E4:17:D8:A1:B2:C3")))
+        val bothOnce = setOf("E4:17:D8:A1:B2:C3", "E4:17:D8:D4:E5:F6")
+
+        fun forgotten(
+            slots: List<String>,
+            bonded: Set<String>?,
+            everBonded: Set<String> = bothOnce,
+        ) = forgottenSlots(slots, devices, bonded, everBonded)
+
+        assertEquals(setOf(1), forgotten(listOf(macA, macB, "", ""), setOf("E4:17:D8:A1:B2:C3")))
         // Connected but missing from the list (a stale read): left alone.
-        assertEquals(emptySet<Int>(), forgottenSlots(listOf(macA, "", "", ""), devices, setOf("E4:17:D8:D4:E5:F6")))
+        assertEquals(emptySet<Int>(), forgotten(listOf(macA, "", "", ""), setOf("E4:17:D8:D4:E5:F6")))
         // The paired list could not be read: nothing is cleared.
-        assertEquals(emptySet<Int>(), forgottenSlots(listOf(macA, macB, "", ""), devices, null))
+        assertEquals(emptySet<Int>(), forgotten(listOf(macA, macB, "", ""), null))
         // A USB serial that happens to be twelve hex digits has no pairing to check.
         assertEquals(
             emptySet<Int>(),
-            forgottenSlots(listOf("uniq/e4aa8fa3ba12", "", "", ""), emptyList(), setOf("E4:17:D8:A1:B2:C3")),
+            forgottenSlots(listOf("uniq/e4aa8fa3ba12", "", "", ""), emptyList(), bothOnce, bothOnce),
+        )
+        // A USB pad that reports a Bluetooth address it was never paired with keeps its slot.
+        assertEquals(
+            emptySet<Int>(),
+            forgotten(listOf(macA, macB, "", ""), setOf("E4:17:D8:A1:B2:C3"), setOf("E4:17:D8:A1:B2:C3")),
         )
     }
 

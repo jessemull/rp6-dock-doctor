@@ -36,8 +36,11 @@ internal fun setupPadChoices(
         } else {
             assignedDevices
         }
+    // Every connected pad counts, so a twin that has no slot still tells these apart.
     val labels =
-        distinctPadLabels(listed.mapNotNull { (_, device) -> device.stableId?.let { it to device.name } })
+        distinctPadLabels(
+            (listed.map { it.second } + devices).mapNotNull { device -> device.stableId?.let { it to device.name } },
+        )
     return listed.map { (player, device) ->
         SetupPadChoice(player, labels[device.stableId] ?: device.name)
     }
@@ -69,7 +72,13 @@ internal fun setupTargetFor(
     if (player <= 1) {
         val device = externalDevice ?: return null
         val key = device.mappingKey ?: return null
-        val mirrored = graph.processRepository.isRunning() && graph.runtimeRepository.getRuntime().source != null
+        // A daemon running Players 2–4 only records an empty source: Player 1 is not forwarded then.
+        val mirrored =
+            graph.processRepository.isRunning() &&
+                !graph.runtimeRepository
+                    .getRuntime()
+                    .source
+                    .isNullOrEmpty()
         return if (mirrored) {
             SetupTarget(1, device.name, key, null, device.path)
         } else {

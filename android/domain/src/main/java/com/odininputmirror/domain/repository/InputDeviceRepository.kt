@@ -43,4 +43,7 @@ interface InputDeviceRepository {
 
     /** How Android lists the node at [path], key layout file included; null when it does not list it. */
     fun frameworkDevice(path: String): FrameworkDevice? = null
+
+    /** Every node Android lists, in one read, for asking about several. */
+    fun frameworkDevices(): List<FrameworkDevice> = emptyList()
 }

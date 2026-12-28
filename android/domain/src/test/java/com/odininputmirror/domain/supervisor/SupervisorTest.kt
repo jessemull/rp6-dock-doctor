@@ -244,7 +244,8 @@ class SupervisorTest {
         assertEquals(1, env.stops)
         assertEquals(SupervisorState.SettingsTooNew, supervisor.state)
         assertTrue(env.starts.isEmpty())
-        assertTrue(env.reconciled.isEmpty())
+        // Extras left applied are still put back.
+        assertEquals(listOf(false), env.reconciled)
         assertEquals(1, env.pendingEnables)
         assertTrue(env.remembered.isEmpty())
         assertTrue(env.notices.isEmpty())
@@ -465,6 +466,43 @@ class SupervisorTest {
     }
 
     @Test
+    fun `playing with the Retroid's buttons still forwards Players 2 to 4`() {
+        env.dockWithPad()
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.settings =
+            env.settings.copy(
+                controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""),
+                dockController = DockController.BuiltIn,
+            )
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        val start = env.starts.single()
+        assertFalse(start.playerOne)
+        assertEquals(listOf(2), start.extraPads.map { it.slot })
+        assertEquals(SECOND.path, start.extraPads.single().source)
+        assertEquals(PadMode.Handheld, supervisor.padMode)
+        assertEquals(0, env.reconnects)
+    }
+
+    @Test
+    fun `switching to the Retroid's buttons and back swaps the mirror at once and keeps Player 2`() {
+        env.dockWithPad()
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        env.settings = env.settings.copy(dockController = DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.settings = env.settings.copy(dockController = DockController.External)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(listOf(true, false, true), env.starts.map { it.playerOne })
+        assertTrue(env.starts.all { start -> start.extraPads.map { it.slot } == listOf(2) })
+        assertEquals(2, env.stops)
+    }
+
+    @Test
     fun `playing with my controller reconnects bonded pads while docked`() {
         env.dockWithPad()
 
@@ -608,6 +646,54 @@ class SupervisorTest {
 
         assertNull(supervisor.sessionChoice)
         assertEquals(PadMode.TvPad, supervisor.padMode)
+    }
+
+    @Test
+    fun `a per-dock switch survives a process restart in the same dock`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        val restarted = Supervisor(env)
+        restarted.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(DockController.BuiltIn, restarted.sessionChoice)
+        assertEquals(PadMode.Handheld, restarted.padMode)
+    }
+
+    @Test
+    fun `a restart undocked drops the kept switch`() {
+        env.savedSessionChoice = DockController.BuiltIn
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertNull(env.savedSessionChoice)
+
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertNull(supervisor.sessionChoice)
+    }
+
+    @Test
+    fun `undock and turn off clear the kept switch`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertEquals(DockController.BuiltIn, env.savedSessionChoice)
+        env.docked = false
+        env.devices = emptyList()
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+        assertNull(env.savedSessionChoice)
+
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 4, uiVisible = false)
+        env.turnOff()
+        supervisor.tick(AFTER_GRACE + 5, uiVisible = false)
+
+        assertNull(env.savedSessionChoice)
     }
 
     @Test
@@ -806,6 +892,54 @@ class SupervisorTest {
         val daemonIncompatible: Boolean get() = view.daemonIncompatible
     }
 
+    @Test
+    fun `a docked app is reopened only once forwarding is up`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.closesAnApp = true
+        env.dockWithPad()
+
+        val sleep = supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertEquals(listOf("start"), env.order)
+        assertTrue(sleep <= SupervisorTiming().reopenWaitMs)
+
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        supervisor.tick(AFTER_GRACE + 2_000, uiVisible = false)
+
+        assertEquals(listOf("start", "reopen"), env.order)
+    }
+
+    @Test
+    fun `an undocked app is reopened after forwarding has stopped`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        env.closesAnApp = true
+        env.order.clear()
+        env.docked = false
+        env.devices = emptyList()
+
+        supervisor.tick(AFTER_GRACE + 2_000, uiVisible = false)
+
+        assertEquals(listOf("stop", "reopen"), env.order)
+    }
+
+    @Test
+    fun `a docked app is reopened after a wait when no pad arrives`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.closesAnApp = true
+        env.docked = true
+        env.devices = listOf(INTERNAL)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertTrue(env.order.isEmpty())
+        supervisor.tick(AFTER_GRACE + 1 + SupervisorTiming().reopenWaitMs, uiVisible = false)
+
+        assertEquals(listOf("reopen"), env.order)
+    }
+
     private class FakeEnvironment : SupervisorEnvironment {
         var settings = MirrorSettings()
         var schemaSupported = true
@@ -921,6 +1055,7 @@ class SupervisorTest {
         }
 
         override fun startMirror(request: MirrorStartRequest) {
+            order += "start"
             if (startFails) error("not delivered")
             starts += request
             running = true
@@ -939,6 +1074,7 @@ class SupervisorTest {
         }
 
         override fun stopMirror() {
+            order += "stop"
             stops++
             running = false
             runtime = runtime.copy(expectedRunning = false)
@@ -972,6 +1108,7 @@ class SupervisorTest {
             reason: DockSessionStart,
             settings: MirrorSettings,
         ) {
+            closeForEdge()
             sessionStarts += reason
         }
 
@@ -979,8 +1116,33 @@ class SupervisorTest {
             reason: DockSessionEnd,
             settings: MirrorSettings,
         ) {
+            closeForEdge()
             sessionEnds += reason
         }
+
+        /** Set to have each dock edge leave an app to reopen, as Auto-Close does. */
+        var closesAnApp = false
+        private var toReopen = false
+
+        /** What was forwarding, in order, around a reopen: "start", "stop" and "reopen". */
+        val order = mutableListOf<String>()
+
+        fun closeForEdge() {
+            if (closesAnApp) toReopen = true
+        }
+
+        override var savedSessionChoice: DockController? = null
+
+        override val pendingReopen: (() -> Unit)?
+            get() =
+                if (!toReopen) {
+                    null
+                } else {
+                    {
+                        toReopen = false
+                        order += "reopen"
+                    }
+                }
 
         override fun reconcileExtras(
             sessionActive: Boolean,

@@ -43,7 +43,7 @@ A feature is not complete because its code exists. A successful return value doe
 
 ### 0. Context
 
-Run the `load-context` skill. Then read `audit/README.md` (decisions log, finding registry), every earlier run under `audit/runs/`, `CHANGELOG.md`, `docs/FOLLOW_UPS.md`, `docs/DEVICE_TESTING.md`, `docs/COMPATIBILITY.md`, and the latest `repo-review` report.
+Run the `load-context` skill. Then read `audit/README.md` (decisions log, finding registry), every earlier run under `audit/runs/`, `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/DEVICE_TESTING.md`, `docs/COMPATIBILITY.md`, and the latest `repo-review` report.
 
 If `audit/` still has reports at its top level from before runs existed, move them unchanged into `audit/runs/<date>-<commit>/` using the date and commit they record, and note the move. Never edit an earlier run.
 

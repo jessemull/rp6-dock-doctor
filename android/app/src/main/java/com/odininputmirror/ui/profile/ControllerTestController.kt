@@ -13,7 +13,6 @@ import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.ForwardedTracker
 import com.odininputmirror.domain.profile.RoleTarget
-import com.odininputmirror.domain.profile.faceScreenRole
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.PressSource
 import kotlinx.coroutines.CoroutineDispatcher
@@ -388,7 +387,9 @@ private fun rawTarget(
     link: FaceLink,
     meaning: ControllerMeaning?,
 ): RoleTarget? {
-    if (sign == null) faceScreenRole(code)?.let { return RoleTarget(it) }
+    if (sign == null) {
+        screenButtonTarget(code, meaning, link)?.let { return it }
+    }
     val played =
         if (sign == null) {
             meaning?.roleTargetOfButton(code)

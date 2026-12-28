@@ -152,29 +152,37 @@ class MappingWizard(
         )
     }
 
+    /**
+     * @param hasRole false when the press is nothing on the controller as it plays, so it could not be
+     *   saved as a remap: it is refused rather than shown as set.
+     */
     fun accept(
         state: WizardState,
         result: CaptureResult,
+        hasRole: Boolean = true,
     ): WizardOutcome {
         val step = steps.getOrNull(state.index) ?: return WizardOutcome(state, WizardVerdict.IGNORED)
+        if (!hasRole && (result is CaptureResult.Button || result is CaptureResult.AxisButton)) {
+            return WizardOutcome(state.copy(notice = NOT_REPORTED), WizardVerdict.REFUSED)
+        }
         // A stick step is a tilt: a click there is the stick's own button, which has a step of its own.
         if (step.role.isStick && result is CaptureResult.Button) {
             return WizardOutcome(
-                state.copy(notice = "Tilt the stick for this one, without clicking it"),
+                state.copy(notice = "Tilt the stick for this one, without clicking it."),
                 WizardVerdict.REFUSED,
             )
         }
         // A d-pad on a stick step would drive the stick one way only and take the d-pad away.
         if (step.role.isStick && result is CaptureResult.AxisButton && result.code in ABS_HAT0X..ABS_HAT3Y) {
             return WizardOutcome(
-                state.copy(notice = "Tilt the stick for this one, not the D-pad"),
+                state.copy(notice = "Tilt the stick for this one, not the D-pad."),
                 WizardVerdict.REFUSED,
             )
         }
         // A trigger rests at one end of its travel, so it cannot drive a stick both ways.
         if (step.role.isStick && result is CaptureResult.AxisButton && isTriggerAxis(result.code, state)) {
             return WizardOutcome(
-                state.copy(notice = "Tilt the stick for this one, not a trigger"),
+                state.copy(notice = "Tilt the stick for this one, not a trigger."),
                 WizardVerdict.REFUSED,
             )
         }
@@ -191,7 +199,7 @@ class MappingWizard(
                     WizardOutcome(state, WizardVerdict.IGNORED)
                 } else {
                     WizardOutcome(
-                        state.copy(notice = "That control isn't one this controller reports here"),
+                        state.copy(notice = NOT_REPORTED),
                         WizardVerdict.REFUSED,
                     )
                 }
@@ -205,7 +213,7 @@ class MappingWizard(
                 notice = null,
                 fresh = state.fresh + step.role,
                 pressed = pressed,
-                stepPresses = state.stepPresses + (state.index to result),
+                stepPresses = latest(state, result),
             )
         return WizardOutcome(advance(filled), WizardVerdict.ACCEPTED)
     }
@@ -231,18 +239,24 @@ class MappingWizard(
         val expected = if (axis.inverted) 1 else -1
         if (SdlJoystickIndex.axisIndexOf(press.code, read.axes) != axis.index || press.sign != expected) {
             return WizardOutcome(
-                state.copy(notice = "That isn't the same stick tilted the other way. Tilt it ${otherWay(step)}."),
+                state.copy(notice = "Tilt the same stick ${otherWay(step)}."),
                 WizardVerdict.REFUSED,
             )
         }
         return WizardOutcome(
-            advance(state.copy(notice = null, stepPresses = state.stepPresses + (state.index to press))),
+            advance(state.copy(notice = null, stepPresses = latest(state, press))),
             WizardVerdict.ACCEPTED,
         )
     }
 
+    // Newest last, a redone step included: where one control answered two steps, the later press stands.
+    private fun latest(
+        state: WizardState,
+        result: CaptureResult,
+    ): Map<Int, CaptureResult> = state.stepPresses - state.index + (state.index to result)
+
     private fun otherWay(step: WizardStep): String =
-        if (step.role == GamepadRole.LEFTX || step.role == GamepadRole.RIGHTX) "left" else "up"
+        if (step.role == GamepadRole.LEFTX || step.role == GamepadRole.RIGHTX) "to the left" else "up"
 
     // A redo walks its own steps, then the earliest control that is still unset.
     private fun advance(state: WizardState): WizardState {
@@ -363,6 +377,7 @@ class MappingWizard(
     }
 
     private companion object {
+        const val NOT_REPORTED = "That control isn't one this controller reports here."
         const val ABS_HAT0X = 0x10
         const val ABS_HAT3Y = 0x17
         const val ABS_GAS = 0x09

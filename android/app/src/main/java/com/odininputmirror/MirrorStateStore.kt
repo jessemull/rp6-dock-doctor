@@ -1,5 +1,6 @@
 package com.odininputmirror
 
+import androidx.annotation.StringRes
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.MirrorStatus
 import kotlinx.coroutines.channels.Channel
@@ -30,6 +31,20 @@ object MirrorStateStore {
         status: MirrorStatus,
     ) {
         _snapshot.value = Snapshot(devices, status)
+    }
+
+    private val _problem = MutableStateFlow<Int?>(null)
+
+    /**
+     * The notification's words while it reports a problem, so the Dock tab and the tile report it
+     * too; null otherwise. Kept apart from [snapshot]: a tick that fails publishes none.
+     */
+    val problem: StateFlow<Int?> = _problem.asStateFlow()
+
+    fun publishProblem(
+        @StringRes text: Int?,
+    ) {
+        _problem.value = text
     }
 
     // Whether the UI is currently on-screen. The supervisor skips its one privileged PServer call

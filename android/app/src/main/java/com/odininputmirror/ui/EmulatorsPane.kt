@@ -184,6 +184,7 @@ private fun AppPicker(
         Column(
             modifier =
                 Modifier
+                    .padFaceKeys()
                     .fillMaxWidth(PICKER_WIDTH_FRACTION)
                     .widthIn(max = 640.dp)
                     .heightIn(max = maxHeight)
@@ -306,6 +307,7 @@ private fun TurnOffAppDialog(
         Column(
             modifier =
                 Modifier
+                    .padFaceKeys()
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surface)

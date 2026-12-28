@@ -72,6 +72,37 @@ class RawNavigatorTest {
         }
 
     @Test
+    fun theLeftStickNavigatesFromWhereItRests() =
+        runNavTest {
+            val process = FakeProcess()
+            val presses = mutableListOf<NavPress>()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            scope.launch { navigator.presses.collect { presses += it } }
+            process.push(CaptureResult.Rest(0x00, 128), CaptureResult.Rest(0x01, 128))
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+
+            process.push(
+                // A small drift is not a push.
+                CaptureResult.Raw(EV_ABS, 0x01, 150),
+                CaptureResult.Raw(EV_ABS, 0x01, 255),
+                CaptureResult.Raw(EV_ABS, 0x01, 128),
+                CaptureResult.Raw(EV_ABS, 0x00, 0),
+                CaptureResult.Raw(EV_ABS, 0x00, 128),
+            )
+            awaitUntil("the pushes never came through") { presses.size == 4 }
+            assertEquals(
+                listOf(
+                    NavPress(NavKey.DOWN, true),
+                    NavPress(NavKey.DOWN, false),
+                    NavPress(NavKey.LEFT, true),
+                    NavPress(NavKey.LEFT, false),
+                ),
+                presses,
+            )
+        }
+
+    @Test
     fun theProfileStillApplies() {
         // A pad whose A arrives on B's code: its own meaning still says A.
         runNavTest {

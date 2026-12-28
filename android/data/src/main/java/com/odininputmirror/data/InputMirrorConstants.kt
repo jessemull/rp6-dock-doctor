@@ -118,15 +118,20 @@ internal const val HEAL_BACKOFF_MS = 30_000L
  * Shell that sets `pids` to the daemons running [binary]: those `pidof` names whose
  * executable is this app's copy. Upstream Docking Enhancer, installable beside this app, runs its
  * own `input_mirror`, and a bare pidof would stop or wait on that one too. A daemon whose binary an
- * update has since replaced still matches, through the kernel's " (deleted)" suffix.
+ * update has since replaced still matches, through the kernel's " (deleted)" suffix. The path is
+ * also compared resolved: before Android 11 `/data/user/0` is a symlink, and the kernel reports
+ * where it leads.
  */
 internal fun ownDaemonPids(binary: File): String {
     val path = binary.absolutePath
     val name = binary.name
     require(name.matches(Regex("[A-Za-z0-9_.-]+"))) { "unexpected daemon name $name" }
-    return "pids=; for p in \$(pidof $name 2>/dev/null); do " +
+    // "x" when it cannot be resolved: an empty pattern would match a process that cannot be read.
+    return "real=\$(readlink -f ${path.shellQuote()} 2>/dev/null); real=\${real:-x}; " +
+        "pids=; for p in \$(pidof $name 2>/dev/null); do " +
         "case \"\$(readlink /proc/\$p/exe 2>/dev/null)\" in " +
-        "${path.shellQuote()}|${"$path (deleted)".shellQuote()}) pids=\"\$pids \$p\";; esac; done"
+        "${path.shellQuote()}|${"$path (deleted)".shellQuote()}|\"\$real\"|\"\$real (deleted)\") " +
+        "pids=\"\$pids \$p\";; esac; done"
 }
 
 /** Prints BUSY while one of this app's daemons is running, CLEAR otherwise. */

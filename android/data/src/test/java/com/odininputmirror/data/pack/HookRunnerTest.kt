@@ -23,18 +23,15 @@ class HookRunnerTest {
         runner =
             HookRunner(
                 HookActionCatalog(1, setOf("notify", "setprop", "settings", "forceStop", "launch", "mirror.stop")),
-                PrivilegedHookShell(shell),
+                PrivilegedHookShell(shell) { "$it/.Main" },
                 SystemExtrasRestoreStore(
                     kotlin.io.path
                         .createTempFile()
                         .toFile(),
                 ),
                 object : HookRunner.Callbacks {
-                    override fun postNotification(
-                        title: String,
-                        text: String,
-                    ) {
-                        notified += title
+                    override fun postNotification(notice: HookAction) {
+                        notified += checkNotNull(notice.title)
                     }
 
                     override fun requestMirrorStop() = Unit
@@ -66,13 +63,10 @@ class HookRunnerTest {
         val subject =
             HookRunner(
                 HookActionCatalog(1, setOf("setprop")),
-                PrivilegedHookShell(shell),
+                PrivilegedHookShell(shell) { "$it/.Main" },
                 SystemExtrasRestoreStore(unwritable),
                 object : HookRunner.Callbacks {
-                    override fun postNotification(
-                        title: String,
-                        text: String,
-                    ) = Unit
+                    override fun postNotification(notice: HookAction) = Unit
 
                     override fun requestMirrorStop() = Unit
                 },
@@ -114,16 +108,19 @@ class HookRunnerTest {
     }
 
     @Test
-    fun theAppOnScreenIsReopenedRightAfterItIsClosed() {
+    fun theAppOnScreenIsClosedAtTheEdgeAndReopenedWhenAsked() {
         shell.readResult = { ON_SCREEN_RETROARCH }
         val enabled = setOf(RETROARCH)
         runner.runDockStart(devicePack(), listOf(RETROARCH), enabled, emptySet(), false, realDock = true)
+        assertTrue(shell.executed.none { it.contains("am start") })
+        runner.reopenClosedApp()
         runner.runDockEnd(devicePack(), listOf(RETROARCH), enabled, realUndock = true)
+        runner.reopenClosedApp()
 
         val forRetroarch = shell.executed.filter { it.contains(RETROARCH) }
         assertEquals(4, forRetroarch.size)
-        assertTrue(forRetroarch[0].contains("force-stop") && forRetroarch[1].contains("monkey"))
-        assertTrue(forRetroarch[2].contains("force-stop") && forRetroarch[3].contains("monkey"))
+        assertTrue(forRetroarch[0].contains("force-stop") && forRetroarch[1].contains("am start"))
+        assertTrue(forRetroarch[2].contains("force-stop") && forRetroarch[3].contains("am start"))
     }
 
     @Test
@@ -140,7 +137,7 @@ class HookRunnerTest {
     @Test
     fun anUnreadableScreenOnlyCloses() {
         runner.runDockStart(devicePack(), listOf(RETROARCH), setOf(RETROARCH), emptySet(), false, realDock = true)
-        assertTrue(shell.executed.none { it.contains("monkey") })
+        assertTrue(shell.executed.none { it.contains("am start") })
         assertEquals(1, shell.executed.count { it.contains("force-stop") })
     }
 
@@ -284,17 +281,14 @@ class HookRunnerTest {
         runner =
             HookRunner(
                 HookActionCatalog(1, setOf("mirror.stop")),
-                PrivilegedHookShell(shell),
+                PrivilegedHookShell(shell) { "$it/.Main" },
                 SystemExtrasRestoreStore(
                     kotlin.io.path
                         .createTempFile()
                         .toFile(),
                 ),
                 object : HookRunner.Callbacks {
-                    override fun postNotification(
-                        title: String,
-                        text: String,
-                    ) = Unit
+                    override fun postNotification(notice: HookAction) = Unit
 
                     override fun requestMirrorStop() {
                         stops++
