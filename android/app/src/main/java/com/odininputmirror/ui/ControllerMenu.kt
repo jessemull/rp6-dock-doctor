@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,6 +40,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +56,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.odininputmirror.R
+import com.odininputmirror.ui.profile.RawNavGate
 import com.odininputmirror.ui.theme.dockColors
 import kotlinx.coroutines.delay
 
@@ -89,11 +93,17 @@ internal fun ControllerMenu(
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(6.dp)
+    val bridge = LocalGamepadBridge.current
     Popup(
         popupPositionProvider = BelowOrAbove,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
+        val root = LocalView.current.rootView
+        DisposableEffect(bridge, root) {
+            bridge.addWindow(root)
+            onDispose { bridge.removeWindow(root) }
+        }
         Column(
             modifier =
                 Modifier
@@ -103,6 +113,9 @@ internal fun ControllerMenu(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .border(1.dp, MaterialTheme.colorScheme.outline, shape)
                     .padding(4.dp)
+                    // While the screen navigates from the raw stream, what Android delivers to this
+                    // window is the same press again, remapped.
+                    .onPreviewKeyEvent { isFromPad(it.nativeKeyEvent) && RawNavGate.shared.shouldDrop() }
                     .focusGroup(),
         ) { content() }
     }
@@ -114,14 +127,12 @@ internal fun ControllerMenuItem(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     focusFirst: Boolean = false,
-    onFocus: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val requester = remember { FocusRequester() }
     val shape = RoundedCornerShape(4.dp)
-    if (onFocus != null) LaunchedEffect(focused) { if (focused) onFocus() }
     if (focusFirst && enabled) {
         // The popup window takes focus a few frames after it opens; keep asking until it sticks.
         LaunchedEffect(Unit) {

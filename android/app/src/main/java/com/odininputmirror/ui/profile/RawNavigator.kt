@@ -139,7 +139,11 @@ class RawNavigator(
         monitoredPlayer = player
         var keptAlive = nowMs()
         // Start from the end: anything already in the log was pressed before this screen could act on it.
-        var offset = process.readCaptures(0L).offset
+        // Where each axis rests is still worth reading from it.
+        val earlier = process.readCaptures(0L)
+        var offset = earlier.offset
+        val stick = StickNavigation(own)
+        earlier.results.forEach(stick::note)
         gate.live = true
         try {
             while (currentCoroutineContext().isActive) {
@@ -149,7 +153,12 @@ class RawNavigator(
                 }
                 val log = process.readCaptures(offset)
                 offset = log.offset
-                log.results.filterIsInstance<CaptureResult.Raw>().forEach { feed(it, simulator, roles) }
+                log.results.forEach { result ->
+                    stick.note(result)
+                    if (result !is CaptureResult.Raw) return@forEach
+                    feed(result, simulator, roles)
+                    stick.changes(result).forEach { emit(it) }
+                }
                 delay(POLL_INTERVAL_MS)
             }
         } finally {
@@ -168,9 +177,13 @@ class RawNavigator(
             .flatMap { roles.changes(it) }
             .forEach { change ->
                 val key = navKey(change.role) ?: return@forEach
-                if (change.down) held += key else held -= key
-                _presses.tryEmit(NavPress(key, change.down))
+                emit(NavPress(key, change.down))
             }
+    }
+
+    private fun emit(press: NavPress) {
+        if (press.down) held += press.key else held -= press.key
+        _presses.tryEmit(press)
     }
 
     private companion object {
@@ -179,7 +192,7 @@ class RawNavigator(
         // Short, so a monitor another screen closed under this one comes back quickly.
         const val KEEP_ALIVE_MS = 5_000L
 
-        // Sticks are left out: their travel is not known here, and the D-pad covers every move.
+        // The left stick is read by [StickNavigation], which needs to know where it rests.
         fun navKey(role: GamepadRole): NavKey? =
             when (role) {
                 GamepadRole.DPUP -> NavKey.UP
@@ -191,6 +204,66 @@ class RawNavigator(
                 GamepadRole.Y -> NavKey.RESET
                 else -> null
             }
+    }
+}
+
+/**
+ * The left stick as navigation. The raw stream does not say how far an axis travels, so that is told
+ * from where it rests: the middle of an 8, 10 or 16 bit range, or zero for a signed 16 bit one.
+ */
+private class StickNavigation(
+    private val meaning: ControllerMeaning,
+) {
+    private val rest = mutableMapOf<Int, Int>()
+    private val pushed = mutableMapOf<Int, NavKey>()
+
+    fun note(result: CaptureResult) {
+        if (result is CaptureResult.Rest) rest[result.code] = result.value
+    }
+
+    fun changes(raw: CaptureResult.Raw): List<NavPress> {
+        if (raw.type != EV_ABS) return emptyList()
+        // Without a rest there is no telling a centred stick from a pushed one.
+        val base = rest[raw.code] ?: return emptyList()
+        val travelled = (raw.value - base).toDouble() / travel(base)
+        val was = pushed[raw.code]
+        val threshold = if (was == null) ENTER else LEAVE
+        val now =
+            when {
+                travelled >= threshold -> key(raw.code, 1)
+                travelled <= -threshold -> key(raw.code, -1)
+                else -> null
+            }
+        if (now == was) return emptyList()
+        if (now == null) pushed.remove(raw.code) else pushed[raw.code] = now
+        return listOfNotNull(was?.let { NavPress(it, false) }, now?.let { NavPress(it, true) })
+    }
+
+    private fun key(
+        code: Int,
+        sign: Int,
+    ): NavKey? {
+        val target = meaning.roleTargetOfAxis(code, sign) ?: return null
+        return when (target.role) {
+            GamepadRole.LEFTX -> if (target.direction < 0) NavKey.LEFT else NavKey.RIGHT
+            GamepadRole.LEFTY -> if (target.direction < 0) NavKey.UP else NavKey.DOWN
+            else -> null
+        }
+    }
+
+    private fun travel(rest: Int): Int =
+        when (rest) {
+            in EIGHT_BIT_MIDDLE -> 127
+            in TEN_BIT_MIDDLE -> 511
+            else -> 32_767
+        }
+
+    private companion object {
+        const val EV_ABS = 0x03
+        const val ENTER = 0.6
+        const val LEAVE = 0.4
+        val EIGHT_BIT_MIDDLE = 96..160
+        val TEN_BIT_MIDDLE = 448..576
     }
 }
 

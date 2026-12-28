@@ -1,6 +1,7 @@
 package com.odininputmirror.ui.profile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -9,6 +10,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.odininputmirror.ui.LocalGamepadBridge
 import kotlinx.coroutines.delay
 
 /**
@@ -72,5 +74,22 @@ internal fun SessionEffects(
     LifecycleStartEffect(Unit) {
         onShown(true)
         onStopOrDispose { onShown(false) }
+    }
+}
+
+/**
+ * Keeps the pad's buttons from working the screen while it is tried. Undocked its own events are
+ * already held back where they are read.
+ */
+@Composable
+internal fun SilencePadWhileTesting(
+    testing: Boolean,
+    undocked: Boolean,
+) {
+    val gamepad = LocalGamepadBridge.current
+    val silenced = testing && !undocked
+    DisposableEffect(gamepad, silenced) {
+        gamepad.padSilenced = silenced
+        onDispose { gamepad.padSilenced = false }
     }
 }

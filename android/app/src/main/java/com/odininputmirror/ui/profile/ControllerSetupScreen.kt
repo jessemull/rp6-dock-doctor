@@ -105,6 +105,9 @@ class SessionActions(
 /** What the screen is doing; one at a time. */
 internal enum class SetupMode { BROWSE, TEST, PICKING, STICK, PRESETS, MAPPING }
 
+/** The panel behind: the preset menu is not one, so closing it leaves the focus on its select. */
+private val SetupMode.panel: SetupMode get() = if (this == SetupMode.PRESETS) SetupMode.BROWSE else this
+
 /**
  * One place for everything about the external controller: the pad drawn as an outline with a tile
  * for every control. Test lights the button that was pressed; the tile says what that press does. A on a tile changes what it acts as, Y
@@ -146,6 +149,7 @@ fun ControllerSetupScreen(
     }
     LaunchedEffect(test.exitRequested) { if (testing && test.exitRequested) endTest() }
     SessionEffects(lost = testing && test.blocker != null, endTest, actions.session.onShown)
+    SilencePadWhileTesting(testing, undocked)
     // The controls behind the Reset question take no focus while it is up.
     val browsing =
         setupMode(wizard.open, testing, choosingPreset, remap.picking != null, stick != null) ==
@@ -184,15 +188,13 @@ fun ControllerSetupScreen(
     val navigable = wizard.paused && !wizard.confirming
     AnchorFocus(
         focus,
-        Triple(mode, test.slots.size, Triple(wizard.paused, wizard.confirming, confirmingReset)),
+        Triple(mode.panel, test.slots.size, Triple(wizard.paused, wizard.confirming, confirmingReset)),
         enabled = test.slots.isNotEmpty() || mode == SetupMode.MAPPING || confirmingReset,
     )
 
-    var preview by remember { mutableStateOf<Remaps?>(null) }
-    LaunchedEffect(mode) { if (mode != SetupMode.PRESETS) preview = null }
     val screenSlots = remember(test.slots, faceLink) { test.slots.map { it.namedOnScreen(faceLink) } }
     val screenRemap = remember(remap, faceLink) { remap.namedOnScreen(faceLink) }
-    val shown = faceLink.screenRemaps(preview ?: remap.remaps)
+    val shown = faceLink.screenRemaps(remap.remaps)
     val presetField = remember { FocusRequester() }
     val layoutField = remember { FocusRequester() }
     val doneButton = remember { FocusRequester() }
@@ -344,12 +346,11 @@ fun ControllerSetupScreen(
                             PresetSelect(
                                 current = remap.remaps,
                                 open = mode == SetupMode.PRESETS,
-                                focusable = browsing && remap.rows.isNotEmpty(),
+                                focusable = (browsing || mode == SetupMode.PRESETS) && remap.rows.isNotEmpty(),
                                 requester = presetField,
                                 actions =
                                     PresetActions(
                                         onOpen = { choosingPreset = true },
-                                        onPreview = { preview = it },
                                         onApply = { remaps ->
                                             actions.onPreset(remaps)
                                             choosingPreset = false

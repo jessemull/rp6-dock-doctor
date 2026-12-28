@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -41,9 +42,13 @@ import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
+import com.odininputmirror.ui.GamepadBridge
+import com.odininputmirror.ui.LocalGamepadBridge
 import com.odininputmirror.ui.SetupPadChoice
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -261,6 +266,31 @@ class ControllerSetupScreenTest {
         compose.onNodeWithTag(RESET_FOOTER_TAG).performClick()
         compose.mainClock.advanceTimeBy(2_000)
         compose.onNodeWithTag(RESET_CONFIRM_TAG).assertIsFocused()
+    }
+
+    // What a key does inside the menu cannot be shown here: nothing in a popup takes focus.
+    @Test
+    fun anOpenMenuTakesTheInjectedKeysAndClosingItLeavesTheFocusOnItsSelect() {
+        val bridge = GamepadBridge()
+        compose.setContent {
+            DockDoctorTheme {
+                CompositionLocalProvider(LocalGamepadBridge provides bridge) {
+                    ControllerSetupScreen(testState, wizard, remap, actions)
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithTag(PRESET_FIELD_TAG).requestFocus()
+        compose.onNodeWithTag(PRESET_FIELD_TAG).performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithTag(presetTag(0)).assertExists()
+        assertNotNull(bridge.topWindow)
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.mainClock.advanceTimeBy(2_000)
+
+        assertNull(bridge.topWindow)
+        compose.onNodeWithTag(PRESET_FIELD_TAG).assertIsFocused()
     }
 
     @Test
@@ -545,7 +575,6 @@ class ControllerSetupScreenTest {
         compose.onNodeWithText("Press to Map").assertExists()
     }
 
-    // Robolectric's popup window never takes focus, so preview-on-focus is checked on a device.
     @Test
     fun presetsApplyOnA() {
         remap = SetupFixtures.remap(remaps = Remaps())

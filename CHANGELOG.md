@@ -97,6 +97,10 @@ First release of the RP6 Dock Doctor fork.
 - Remapping one direction no longer stops the other half of the same D-pad axis, or moves a right stick onto the triggers. Face buttons chosen for a stick direction keep their names, and Press to Map refuses the D-pad for a stick.
 - A button or stick held while mapping starts or a mapping changes is released instead of sticking.
 - Testing a controller no longer mistakes a quick first push of a stick for its rest position.
+- While docked, the controller no longer moves or presses the screen behind an open menu on the button screen, and the menu no longer gets a second, remapped copy of each press.
+- The left stick moves around the button screen while docked, as it does everywhere else.
+- Letting go of Select + Start after a test no longer opens a button's menu.
+- Moving through the preset menu no longer previews each preset on the drawing; it changes when you choose one.
 - The connect and disconnect delays now apply to what the app does, not only to when it checks.
 - Dock extras are restored reliably, and a change that could not be delivered is reported instead of shown as done.
 - A Bluetooth bounce counts as finished only when the adapter was turned back on.
