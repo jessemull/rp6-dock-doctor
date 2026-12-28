@@ -86,6 +86,11 @@ class InputMirrorSupervisorService : Service() {
                     scope.launch { postNotice(id, title, text) }
                 }
 
+                override fun postProblem(problem: DockPadHookOrchestrator.PackProblem) {
+                    val (title, text) = problem.notice(this@InputMirrorSupervisorService)
+                    scope.launch { postNotice(PACK_PROBLEM_NOTIFICATION_ID, title, text) }
+                }
+
                 override fun requestMirrorStop() = supervisor.stopMirror("hook requested stop")
             },
         )

@@ -1,6 +1,9 @@
 package com.odininputmirror.domain.usecase
 
+import com.odininputmirror.domain.model.BaselineProblem
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import com.odininputmirror.domain.model.RestoreDetail
+import com.odininputmirror.domain.model.RestoreStep
 import com.odininputmirror.domain.usecase.UndoSystemChanges.BluetoothOutcome
 import com.odininputmirror.domain.usecase.UndoSystemChanges.ExtrasOutcome
 import org.junit.Assert.assertEquals
@@ -54,7 +57,7 @@ class UndoSystemChangesTest {
         assertTrue(calls.isEmpty())
         assertFalse(report.ok)
         assertEquals(PrivilegedServiceStatus.AccessDenied, report.unavailable)
-        assertEquals("Privileged Service", report.firstResetBlocker?.name)
+        assertEquals(RestoreStep.PrivilegedService, report.firstResetBlocker?.name)
     }
 
     @Test
@@ -67,25 +70,25 @@ class UndoSystemChangesTest {
 
         assertEquals(listOf("stop", "heal", "extras", "bluetooth"), calls)
         assertEquals(listOf(false, false, true, true), report.steps.map { it.ok })
-        assertFalse(report.steps[0].detail.contains("PServer could not deliver"))
-        assertEquals("Stop Forwarding", report.firstResetBlocker?.name)
+        assertEquals(RestoreDetail.StepFailed, report.steps[0].detail)
+        assertEquals(RestoreStep.StopForwarding, report.firstResetBlocker?.name)
     }
 
     @Test
     fun namesTheExtrasThatCouldNotBeRestored() {
         val report = restore(extras = { ExtrasOutcome.Remaining(setOf("b", "a")) })
 
-        val step = report.steps.single { it.name == "Dock Extras" }
+        val step = report.steps.single { it.name == RestoreStep.DockExtras }
         assertFalse(step.ok)
         assertTrue(step.blocksReset)
-        assertEquals("Could not restore: a, b.", step.detail)
+        assertEquals(RestoreDetail.ExtrasRemaining(listOf("a", "b")), step.detail)
     }
 
     @Test
     fun aMissingDevicePackOrBluetoothStillOffFailsWithoutBlockingReset() {
         val report =
             restore(
-                extras = { ExtrasOutcome.NotLoaded("unreadable") },
+                extras = { ExtrasOutcome.NotLoaded(BaselineProblem.Unreadable(null)) },
                 bluetooth = { BluetoothOutcome.StillOff },
             )
 
@@ -99,10 +102,7 @@ class UndoSystemChangesTest {
 
         assertTrue(report.ok)
         assertEquals(
-            listOf(
-                "Dock extras were written back and verified.",
-                "Turned Bluetooth back on after an interrupted bounce.",
-            ),
+            listOf(RestoreDetail.ExtrasRestored, RestoreDetail.BluetoothEnabled),
             report.steps.takeLast(2).map { it.detail },
         )
     }
@@ -112,6 +112,6 @@ class UndoSystemChangesTest {
         val report = restore(extras = { error("x") }, bluetooth = { error("y") })
 
         assertEquals(listOf(true, true, false, false), report.steps.map { it.ok })
-        assertEquals("Dock Extras", report.firstResetBlocker?.name)
+        assertEquals(RestoreStep.DockExtras, report.firstResetBlocker?.name)
     }
 }

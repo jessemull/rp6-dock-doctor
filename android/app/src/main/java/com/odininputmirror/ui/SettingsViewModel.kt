@@ -307,17 +307,12 @@ class SettingsViewModel(
         _state.update { it.copy(result = null, resultIsError = false) }
     }
 
-    /** Surface the outcome of something the screen did itself, such as a system prompt. */
+    /** Surface the outcome of something the screen did itself, such as a page that would not open. */
     fun noteResult(
         message: String,
         isError: Boolean = false,
     ) {
         _state.update { it.copy(result = message, resultIsError = isError) }
-    }
-
-    /** Surface a failure that happened on the screen itself (a chooser or settings page that would not open). */
-    fun noteFailure(message: String) {
-        _state.update { it.copy(result = message, resultIsError = true) }
     }
 
     private suspend fun refreshDockPad() {

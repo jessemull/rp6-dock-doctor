@@ -44,6 +44,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.label
+import com.odininputmirror.text
 import com.odininputmirror.ui.profile.AnchorFocus
 import com.odininputmirror.ui.profile.FocusAnchor
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +67,7 @@ internal fun SettingsPane(
     val requestNotifications =
         rememberNotificationSettings(
             logTag = SETTINGS_PANE_TAG,
-            onFailed = { settingsViewModel.noteFailure(notificationSettingsFailed) },
+            onFailed = { settingsViewModel.noteResult(notificationSettingsFailed, isError = true) },
         )
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -322,11 +324,12 @@ internal fun SettingsFeedback(
         val stepDone = stringResource(R.string.settings_restore_step_done)
         val stepFailed = stringResource(R.string.settings_restore_step_failed)
         val runAgain = stringResource(R.string.settings_restore_run_again)
+        val context = LocalContext.current
         SettingsDialog(
             title = stringResource(R.string.settings_turn_off_did_not_finish),
             body =
                 report.steps.joinToString("\n") { step ->
-                    (if (step.ok) stepDone else stepFailed).format(step.name, step.detail)
+                    (if (step.ok) stepDone else stepFailed).format(step.name.label(context), step.detail.text(context))
                 } + "\n\n$runAgain",
             onDismiss = settingsViewModel::dismissUndoReport,
         ) {

@@ -11,6 +11,7 @@ import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import com.odininputmirror.domain.model.RestoreStep
 import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.profile.LocalPadCapture
 import com.odininputmirror.ui.profile.AndroidPadInput
@@ -138,7 +139,8 @@ class MirrorViewModelTest {
 
     @Test
     fun aResetThatFailsSaysWhyAndStopsBeingBusy() {
-        val vm = viewModel(resetProduct = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")) })
+        val vm =
+            viewModel(resetProduct = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked(RestoreStep.DockExtras)) })
 
         vm.resetTooNewSettings()
         assertTrue(vm.state.value.busy)
@@ -148,7 +150,7 @@ class MirrorViewModelTest {
         assertTrue(
             vm.state.value.message
                 .orEmpty()
-                .startsWith("Dock extras"),
+                .startsWith("Dock Extras"),
         )
     }
 

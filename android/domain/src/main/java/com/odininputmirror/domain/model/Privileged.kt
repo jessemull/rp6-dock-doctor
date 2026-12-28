@@ -22,7 +22,7 @@ sealed interface PrivilegedError {
 
     /** A system change in [step] could not be undone, so nothing after it ran. */
     data class ResetBlocked(
-        val step: String,
+        val step: RestoreStep,
     ) : PrivilegedError
 
     /** The service took the call but the command never arrived. */

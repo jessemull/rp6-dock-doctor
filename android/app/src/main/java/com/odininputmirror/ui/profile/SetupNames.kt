@@ -33,20 +33,21 @@ internal fun badgeFor(icon: SlotIcon): String =
  * gamepad names, an arrow for the D-pad and L or R with one for a stick, and the raw number for
  * anything else, since a pad's own labels are not knowable.
  */
+@Composable
 internal fun pressedLabel(result: CaptureResult): String =
     when (result) {
-        is CaptureResult.Button -> BUTTON_NAMES[result.code] ?: "Button ${result.code}"
+        is CaptureResult.Button ->
+            BUTTON_NAMES[result.code] ?: stringResource(R.string.controller_setup_code_button, result.code)
         is CaptureResult.AxisButton -> axisName(result.code, result.sign)
         is CaptureResult.Stick -> axisName(result.axisX, result.signX)
-        is CaptureResult.Forwarded -> "Code ${result.code}"
-        is CaptureResult.Raw -> "Code ${result.code}"
-        is CaptureResult.Rest -> "Code ${result.code}"
+        is CaptureResult.Forwarded -> stringResource(R.string.controller_setup_code_code, result.code)
+        is CaptureResult.Raw -> stringResource(R.string.controller_setup_code_code, result.code)
+        is CaptureResult.Rest -> stringResource(R.string.controller_setup_code_code, result.code)
         is CaptureResult.Press ->
             if (result.axis) {
                 axisName(result.code, result.sign)
             } else {
-                BUTTON_NAMES[result.code]
-                    ?: "Button ${result.code}"
+                BUTTON_NAMES[result.code] ?: stringResource(R.string.controller_setup_code_button, result.code)
             }
     }
 
@@ -74,6 +75,7 @@ private val BUTTON_NAMES =
     )
 
 // evdev axis codes; hat and stick Y count downward, X rightward.
+@Composable
 private fun axisName(
     code: Int,
     sign: Int,
@@ -85,13 +87,13 @@ private fun axisName(
         0x01 -> "L$vertical"
         0x03 -> "R$horizontal"
         0x04 -> "R$vertical"
-        0x02 -> "Z Axis"
-        0x05 -> "RZ Axis"
+        0x02 -> stringResource(R.string.controller_setup_code_z_axis)
+        0x05 -> stringResource(R.string.controller_setup_code_rz_axis)
         0x09 -> "R2"
         0x0a -> "L2"
         0x10 -> horizontal
         0x11 -> vertical
-        else -> "Axis $code"
+        else -> stringResource(R.string.controller_setup_code_axis, code)
     }
 }
 

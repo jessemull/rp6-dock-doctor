@@ -1,6 +1,7 @@
 package com.odininputmirror.data.pack
 
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.domain.model.BaselineProblem
 import com.odininputmirror.domain.pack.DevicePack
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.SettingsPermit
@@ -31,7 +32,7 @@ internal class SystemExtrasRestoreStore(
     // Held across device writes and restores; [lock] only guards the in-memory and on-disk baselines.
     private val deviceLock = Any()
     private val baselines = mutableMapOf<String, List<RestoredValue>>()
-    private var loadProblem: String? = null
+    private var loadProblem: BaselineProblem? = null
 
     // Set when the file on disk must be kept as it is, so nothing is written over it: it is from a newer
     // app, or it could not be parsed or moved aside.
@@ -57,7 +58,7 @@ internal class SystemExtrasRestoreStore(
     }
 
     /** Why the baselines file could not be loaded, or null when it loaded (or did not exist). */
-    fun loadProblem(): String? = synchronized(lock) { loadProblem }
+    fun loadProblem(): BaselineProblem? = synchronized(lock) { loadProblem }
 
     /** Run [block] with no restore running until it returns. */
     fun <T> exclusive(block: () -> T): T = synchronized(deviceLock, block)
@@ -318,8 +319,7 @@ internal class SystemExtrasRestoreStore(
         val version = text?.let { runCatching { JSONObject(it).optInt("version", 0) }.getOrNull() }
         if (version != null && version > BASELINES_VERSION) {
             frozen = true
-            loadProblem = "Saved system-extra baselines are from a newer version of the app (version $version). " +
-                "They are kept untouched and not restored, and extras stay off until that version runs again."
+            loadProblem = BaselineProblem.NewerVersion(version)
             AppLog.w(TAG, "Baselines file is version $version, newer than $BASELINES_VERSION; leaving it alone")
             HookEventLog.record("SKIP baselines version $version is newer than this build")
             return emptyMap()
@@ -332,9 +332,7 @@ internal class SystemExtrasRestoreStore(
                 // Still in place, so the next write would destroy it.
                 if (!moved) frozen = true
                 keepRestorePlan()
-                loadProblem = "Saved system-extra baselines could not be read" +
-                    (if (moved) "; kept as ${kept.name}" else "") +
-                    ". Values changed while docked may need restoring by hand."
+                loadProblem = BaselineProblem.Unreadable(kept.name.takeIf { moved })
                 AppLog.w(TAG, "Could not load system-extra baselines", failure)
                 HookEventLog.record("FAIL baselines unreadable${if (moved) ", kept ${kept.name}" else ""}")
             }.getOrDefault(emptyMap())

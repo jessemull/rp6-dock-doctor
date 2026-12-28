@@ -321,6 +321,8 @@ class InputMirrorGraph(
                         text: String,
                     ) = Unit
 
+                    override fun postProblem(problem: DockPadHookOrchestrator.PackProblem) = Unit
+
                     override fun requestMirrorStop() = Unit
                 },
             )

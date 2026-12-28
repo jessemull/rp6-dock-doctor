@@ -3,6 +3,7 @@ package com.odininputmirror.data.pack
 import android.content.Context
 import com.odininputmirror.data.ExtrasKeeper
 import com.odininputmirror.data.MirrorShell
+import com.odininputmirror.domain.model.BaselineProblem
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.pack.DevicePack
 import com.odininputmirror.domain.supervisor.DockSessionEnd
@@ -73,7 +74,22 @@ class DockPadHookOrchestrator private constructor(
             text: String,
         )
 
+        fun postProblem(problem: PackProblem)
+
         fun requestMirrorStop()
+    }
+
+    /** Something wrong with the packs or the saved values, worded by the app. */
+    sealed interface PackProblem {
+        data class SavedExtras(
+            val problem: BaselineProblem,
+        ) : PackProblem
+
+        data object NoPackForModel : PackProblem
+
+        data class PacksNotLoaded(
+            val problems: List<String>,
+        ) : PackProblem
     }
 
     /** Each kind is its own notification, so a dock notice never replaces a problem report. */
@@ -87,26 +103,15 @@ class DockPadHookOrchestrator private constructor(
     private var lastReconcileAtMs: Long? = null
 
     private fun reportLoadProblems(callbacks: Callbacks) {
-        extras.loadProblem()?.let { problem ->
-            callbacks.postNotification(NoticeKind.PackProblem, "System extras need attention", problem)
-        }
+        extras.loadProblem()?.let { callbacks.postProblem(PackProblem.SavedExtras(it)) }
         val device = loader.loadDevicePack()
         val problems = loader.problems()
         if (problems.isEmpty()) return
         // With no other problem, nothing failed to load: no pack is written for this model.
         if (device == null && problems.all { it.startsWith(NO_DEVICE_PACK) }) {
-            callbacks.postNotification(
-                NoticeKind.PackProblem,
-                "No dock extras for this model",
-                "Controller forwarding still works. Dock extras are off; a device report on the " +
-                    "project page asks for support.",
-            )
+            callbacks.postProblem(PackProblem.NoPackForModel)
         } else {
-            callbacks.postNotification(
-                NoticeKind.PackProblem,
-                "Some packs were not loaded",
-                problems.joinToString("\n"),
-            )
+            callbacks.postProblem(PackProblem.PacksNotLoaded(problems))
         }
     }
 
@@ -114,7 +119,7 @@ class DockPadHookOrchestrator private constructor(
     fun hasPendingRestores(): Boolean = extras.trackedExtraIds().isNotEmpty()
 
     /** Why saved values could not be loaded, so nothing tracked does not mean nothing is applied. */
-    fun baselineProblem(): String? = extras.loadProblem()
+    fun baselineProblem(): BaselineProblem? = extras.loadProblem()
 
     /** Extras whose baselines are still saved, i.e. not yet restored and verified. */
     fun pendingRestoreIds(): Set<String> = extras.trackedExtraIds()

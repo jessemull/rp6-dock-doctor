@@ -1,6 +1,7 @@
 package com.odininputmirror.data.pack
 
 import com.odininputmirror.data.MirrorShell
+import com.odininputmirror.domain.model.BaselineProblem
 import com.odininputmirror.domain.pack.DevicePack
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.SettingsPermit
@@ -358,7 +359,8 @@ class SystemExtrasRestoreStoreTest {
 
         assertTrue(store.trackedExtraIds().isEmpty())
         val problem = store.loadProblem()
-        assertTrue(problem != null && problem.contains("corrupt-"))
+        val keptAs = (problem as BaselineProblem.Unreadable).keptAs
+        assertTrue(keptAs.orEmpty().contains("corrupt-"))
         val kept =
             temp.root
                 .listFiles()
@@ -463,7 +465,7 @@ class SystemExtrasRestoreStoreTest {
         shell.props["persist.sys.retroid.gamepad_takeover"] = "1"
 
         assertTrue(store.trackedExtraIds().isEmpty())
-        assertTrue(store.loadProblem().orEmpty().contains("newer version"))
+        assertTrue(store.loadProblem() is BaselineProblem.NewerVersion)
         assertFalse(
             store.captureUndockBaseline(
                 privileged,

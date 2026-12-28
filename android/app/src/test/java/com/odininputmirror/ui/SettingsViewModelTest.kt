@@ -10,6 +10,8 @@ import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
+import com.odininputmirror.domain.model.RestoreDetail
+import com.odininputmirror.domain.model.RestoreStep
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.usecase.UndoSystemChanges
 import kotlinx.coroutines.Dispatchers
@@ -175,7 +177,7 @@ class SettingsViewModelTest {
         runTest(dispatcher) {
             val (vm, wakes) =
                 viewModel(
-                    onReset = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")) },
+                    onReset = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked(RestoreStep.DockExtras)) },
                 )
             advanceUntilIdle()
 
@@ -187,7 +189,7 @@ class SettingsViewModelTest {
             assertEquals(0, wakes.get())
             assertTrue(vm.state.value.resultIsError)
             assertEquals(
-                "Could not reset RP6 Dock Doctor: Dock extras could not be undone, so settings were not reset. " +
+                "Could not reset RP6 Dock Doctor: Dock Extras could not be undone, so settings were not reset. " +
                     "Forwarding is off. Try again.",
                 vm.state.value.result,
             )
@@ -241,14 +243,14 @@ class SettingsViewModelTest {
                 UndoSystemChanges.Report(
                     listOf(
                         UndoSystemChanges.Step(
-                            "Stop forwarding",
+                            RestoreStep.StopForwarding,
                             ok = true,
-                            detail = "No forwarding process is running.",
+                            detail = RestoreDetail.NoForwardingProcess,
                         ),
                         UndoSystemChanges.Step(
-                            "Hidden controllers",
+                            RestoreStep.HiddenControllers,
                             ok = false,
-                            detail = "Some controller nodes are still hidden.",
+                            detail = RestoreDetail.ControllersStillHidden,
                         ),
                     ),
                 )
@@ -354,7 +356,7 @@ class SettingsViewModelTest {
     fun aFailedResetKeepsItsReasonForTheDialogAfterTheSnackbar() =
         runTest(dispatcher) {
             val (vm, _) =
-                viewModel(onReset = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked("Dock extras")) })
+                viewModel(onReset = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked(RestoreStep.DockExtras)) })
             advanceUntilIdle()
 
             vm.resetProduct {}

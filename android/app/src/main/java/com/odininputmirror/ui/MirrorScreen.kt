@@ -113,7 +113,12 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                     }
                 },
                 onSkip = { viewModel.markSetupDone { wizardOpen = false } },
-                onNotificationSettingsFailed = { settingsViewModel.noteFailure(notificationSettingsFailed) },
+                onNotificationSettingsFailed = {
+                    settingsViewModel.noteResult(
+                        notificationSettingsFailed,
+                        isError = true,
+                    )
+                },
             )
             if (testState.open || state.setupShown) {
                 ControllerSetupOverlay(

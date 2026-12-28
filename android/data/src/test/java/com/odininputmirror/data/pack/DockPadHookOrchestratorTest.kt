@@ -75,7 +75,7 @@ class DockPadHookOrchestratorTest {
     @Test
     fun aMissingPackIsReported() {
         orchestrator("Pixel")
-        assertEquals(listOf("No dock extras for this model"), notices)
+        assertEquals(listOf(DockPadHookOrchestrator.PackProblem.NoPackForModel.toString()), notices)
     }
 
     @Test
@@ -157,6 +157,10 @@ class DockPadHookOrchestratorTest {
                     text: String,
                 ) {
                     notices += title
+                }
+
+                override fun postProblem(problem: DockPadHookOrchestrator.PackProblem) {
+                    notices += problem.toString()
                 }
 
                 override fun requestMirrorStop() {
