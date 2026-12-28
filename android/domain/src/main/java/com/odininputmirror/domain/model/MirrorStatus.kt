@@ -23,6 +23,8 @@ data class MirrorStatus(
     val masterEnabled: Boolean = true,
     /** Settings written by a newer app version: forwarding and extras are held until a reset. */
     val settingsTooNew: Boolean = false,
+    /** The nodes the running daemon reads: Player 1's and each Dock Pad's. Empty while stopped. */
+    val forwardedSources: List<String> = emptyList(),
     /** What only the supervisor knows; null until it has published. */
     val supervisor: SupervisorView? = null,
 )

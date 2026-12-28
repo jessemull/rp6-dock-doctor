@@ -125,3 +125,4 @@ First release of the RP6 Dock Doctor fork.
 - An app installed while RP6 Dock Doctor was in the background is listed in Add App when you come back.
 - Share Report no longer shows an earlier boot's Bluetooth bounce count.
 - A failed start with only Players 2–4 connected is shown as a problem on the Dock tab, not as waiting for your controller.
+- The Built-In Controller select leaves out only the controllers being forwarded, so docked it no longer offers the pads of Players 2–4, and undocked it offers every pad.

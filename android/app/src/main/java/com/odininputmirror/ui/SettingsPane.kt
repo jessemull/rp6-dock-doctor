@@ -167,7 +167,7 @@ internal fun SettingsPane(
                 description = stringResource(R.string.settings_choose_this_handheld_s_default),
             ) {
                 BuiltInControllerSelect(
-                    devices = builtInControllerChoices(mirror.devices, mirror.externalDevice?.path),
+                    devices = builtInControllerChoices(mirror.devices, mirror.forwardedPaths),
                     selectedGuid = mirror.manualInternalGuid,
                     selectedId = mirror.manualInternalId,
                     enabled = canPickBuiltIn,

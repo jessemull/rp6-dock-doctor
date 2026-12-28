@@ -48,6 +48,12 @@ class GetMirrorStatusUseCase(
             controllerSlotIds = settings.controllerSlotIds,
             masterEnabled = settings.masterEnabled,
             settingsTooNew = !mirrorSettingsRepository.isSchemaSupported(),
+            forwardedSources =
+                if (isRunning) {
+                    listOfNotNull(runtime.source?.ifEmpty { null }) + runtime.startedExtraPads.map { it.source }
+                } else {
+                    emptyList()
+                },
             supervisor = supervisor,
         )
     }

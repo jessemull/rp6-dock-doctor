@@ -92,6 +92,8 @@ data class MirrorUiState(
     val startFailed: Boolean = false,
     // The daemon runs Players 2–4 only, because Controller 1 is not connected.
     val playersTwoToFourOnly: Boolean = false,
+    // The pads the daemon is reading, none of which can be picked as the built-in controller.
+    val forwardedPaths: List<String> = emptyList(),
     // Null until read: the first-run wizard opens only once this says setup never finished.
     val setupCompleted: Boolean? = null,
     val setupSaveError: String? = null,
@@ -392,6 +394,7 @@ class MirrorViewModel(
                 daemonIncompatible = status.supervisor?.daemonIncompatible == true,
                 startFailed = status.supervisor?.startFailed == true,
                 playersTwoToFourOnly = status.running && status.source.isNullOrEmpty(),
+                forwardedPaths = status.forwardedSources,
                 // Before the supervisor's first publish there is no pad mode; keep the last one.
                 padMode = status.supervisor?.padMode ?: it.padMode,
                 inDockSession = status.supervisor?.inDockSession ?: it.inDockSession,
