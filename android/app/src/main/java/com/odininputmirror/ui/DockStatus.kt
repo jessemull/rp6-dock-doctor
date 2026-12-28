@@ -204,8 +204,12 @@ internal fun dockStatus(
                     externalName,
                 )
         }
+    // Ahead of everything else, loading included: ticks that fail publish no reading at all. The
+    // two problems with their own words here keep them.
+    val problem = mirror.problem.takeUnless { startFailed || (masterEnabled && mirror.daemonIncompatible) }
     val (headline, summary, tone) =
         when {
+            problem != null -> Triple(R.string.dock_overall_problem, problem, StatusTone.Bad)
             mirror.loading -> Triple(R.string.dock_overall_checking, R.string.dock_summary_checking, StatusTone.Busy)
             !masterEnabled -> Triple(R.string.dock_overall_off, R.string.dock_summary_off, StatusTone.Off)
             mirror.daemonIncompatible ->

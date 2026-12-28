@@ -270,7 +270,11 @@ class InputMirrorSupervisorService : Service() {
     }
 
     override fun onDestroy() {
-        synchronized(notifyLock) { destroyed = true }
+        synchronized(notifyLock) {
+            destroyed = true
+            // The notification goes with the service, so nothing is left reporting the problem.
+            MirrorStateStore.publishProblem(null)
+        }
         unregisterSystemListeners()
         scope.cancel()
         if (::graph.isInitialized) {
@@ -493,7 +497,12 @@ class InputMirrorSupervisorService : Service() {
             }
         }
 
-        override fun showState(state: SupervisorState) = showState(state, force = false)
+        override fun showState(state: SupervisorState) {
+            synchronized(notifyLock) {
+                if (!destroyed) MirrorStateStore.publishProblem(problemTextFor(state))
+            }
+            showState(state, force = false)
+        }
 
         override fun announce(notice: MirrorStartAnnouncer.Notice) {
             AppLog.i(TAG, "Mirror notice: $notice")
@@ -711,6 +720,18 @@ internal fun notificationTextFor(
         (state == SupervisorState.HandheldDocked || state == SupervisorState.Active) &&
             padMode == PadMode.Handheld -> R.string.mode_handheld
         else -> notificationText(state)
+    }
+
+/** The notification's words when [state] is a problem, or null. */
+@StringRes
+internal fun problemTextFor(state: SupervisorState): Int? =
+    when (state) {
+        SupervisorState.Error,
+        SupervisorState.MirrorStartFailed,
+        SupervisorState.DaemonIncompatible,
+        SupervisorState.SettingsTooNew,
+        -> notificationTextFor(state, PadMode.Handheld)
+        else -> null
     }
 
 // Device-neutral wording: support is gated on the PServerBinder service existing, not on a

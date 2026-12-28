@@ -88,6 +88,8 @@ data class MirrorUiState(
     val settingsTooNew: Boolean = false,
     // The running daemon does not speak this build's protocol, and a relaunch did not fix it.
     val daemonIncompatible: Boolean = false,
+    // The notification's words while it reports a problem.
+    val problem: Int? = null,
     // Forwarding was asked to start and could not; the supervisor keeps retrying.
     val startFailed: Boolean = false,
     // The daemon runs Players 2–4 only, because Controller 1 is not connected.
@@ -240,6 +242,9 @@ class MirrorViewModel(
     init {
         // Process-wide, so a session an earlier activity left open would keep swallowing that pad.
         undocked.close()
+        viewModelScope.launch {
+            MirrorStateStore.problem.collect { problem -> _state.update { it.copy(problem = problem) } }
+        }
         viewModelScope.launch {
             val completed =
                 withContext(io) { runCatching { graph.settingsRepository.getSettings().setupCompleted } }

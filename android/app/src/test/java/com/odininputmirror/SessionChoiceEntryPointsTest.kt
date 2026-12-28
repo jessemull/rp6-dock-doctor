@@ -5,6 +5,7 @@ import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.supervisor.SupervisorState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -80,6 +81,34 @@ class SessionChoiceEntryPointsTest {
                     view = SupervisorView(PadMode.Handheld, inDockSession = true),
                 ),
             ),
+        )
+    }
+
+    @Test
+    fun aProblemTheNotificationReportsShowsOnTheTile() {
+        val view = status(view = SupervisorView(PadMode.TvPad, inDockSession = true))
+        val problem = R.string.notification_forwarding_error_open_the_app
+
+        assertEquals(
+            TileState(Tile.STATE_INACTIVE, problem, DockController.External),
+            tileState(view, problem),
+        )
+        assertEquals(TileState(Tile.STATE_UNAVAILABLE, problem), tileState(null, problem))
+    }
+
+    @Test
+    fun onlyTheNotificationsProblemStatesArePublishedAsProblems() {
+        val problems =
+            SupervisorState.values().associateWith(::problemTextFor).filterValues { it != null }
+
+        assertEquals(
+            mapOf(
+                SupervisorState.Error to R.string.notification_forwarding_error_open_the_app,
+                SupervisorState.MirrorStartFailed to R.string.notification_could_not_start_forwarding_reconnect,
+                SupervisorState.DaemonIncompatible to R.string.notification_forwarding_is_off_this_build,
+                SupervisorState.SettingsTooNew to R.string.notification_forwarding_is_off_settings_are,
+            ),
+            problems,
         )
     }
 

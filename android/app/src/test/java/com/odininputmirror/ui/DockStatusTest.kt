@@ -35,6 +35,18 @@ class DockStatusTest {
     }
 
     @Test
+    fun aProblemTheNotificationReportsReplacesTheLastReading() {
+        val problem = R.string.notification_forwarding_error_open_the_app
+        for (mirror in listOf(ready.copy(docked = true, enabled = true), MirrorUiState(loading = true))) {
+            val status = status(mirror.copy(problem = problem))
+
+            assertEquals(R.string.dock_overall_problem, status.headline)
+            assertEquals(problem, status.summary)
+            assertEquals(StatusTone.Bad, status.tone)
+        }
+    }
+
+    @Test
     fun undockedIsReadyAndNeutral() {
         val status = status(ready)
         assertEquals(R.string.dock_overall_ready, status.headline)
