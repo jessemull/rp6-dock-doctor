@@ -170,7 +170,13 @@ class InputMirrorGraph(
                     } else {
                         controllerProfiles.bindingsFor(key, sourcePath, withRemaps)
                     }
-                ControllerMeaning(mapping, read.axes, it.axes, mappingSlots(it))
+                ControllerMeaning(
+                    mapping,
+                    read.axes,
+                    it.axes,
+                    mappingSlots(it),
+                    userProfile = controllerProfiles.playsUserProfile(key, sourcePath),
+                )
             }
         }.getOrElse { failure ->
             AppLog.w(

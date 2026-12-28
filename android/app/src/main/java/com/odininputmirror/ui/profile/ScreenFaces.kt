@@ -39,18 +39,26 @@ internal fun setupMode(
         else -> SetupMode.BROWSE
     }
 
-/** Face buttons by the code they send; anything else by the role that press currently fills. */
+/**
+ * What a button is on the setup screen. Face buttons go by the code they send; anything else by the
+ * role that press currently fills. A profile the user made comes before the code's name, which a pad
+ * with its face codes elsewhere gets wrong.
+ */
 internal fun screenButtonRole(
     code: Int,
     meaning: ControllerMeaning?,
     link: FaceLink,
-): GamepadRole? = faceScreenRole(code) ?: meaning?.roleOfButton(code)?.let(link::screenOf)
+): GamepadRole? = screenButtonTarget(code, meaning, link)?.role
 
 internal fun screenButtonTarget(
     code: Int,
     meaning: ControllerMeaning?,
     link: FaceLink,
-): RoleTarget? = faceScreenRole(code)?.let(::RoleTarget) ?: meaning?.roleTargetOfButton(code)?.let(link::screenOf)
+): RoleTarget? {
+    val named = faceScreenRole(code)?.let(::RoleTarget)
+    if (named != null && meaning?.userProfile != true) return named
+    return meaning?.roleTargetOfButton(code)?.let(link::screenOf) ?: named
+}
 
 /** Remap rows, choices, and the open choice, named the way the setup screen names face buttons. */
 internal fun RemapUiState.namedOnScreen(link: FaceLink): RemapUiState =
