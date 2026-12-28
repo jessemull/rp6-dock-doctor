@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
@@ -559,15 +560,7 @@ class InputMirrorSupervisorService : Service() {
         text: String,
     ) {
         runCatching {
-            val notification =
-                Notification
-                    .Builder(this, NOTIFICATION_CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_stat_mirror)
-                    .setContentTitle(title)
-                    .setContentText(text)
-                    .setAutoCancel(true)
-                    .build()
-            notificationManager.notify(id, notification)
+            notificationManager.notify(id, noticeNotification(this, title, text))
         }.onFailure { AppLog.w(TAG, "Notice $id failed", it) }
     }
 
@@ -613,13 +606,7 @@ class InputMirrorSupervisorService : Service() {
     }
 
     private fun buildNotification(state: SupervisorState): Notification {
-        val pendingIntent =
-            PendingIntent.getActivity(
-                this,
-                0,
-                Intent(this, MainActivity::class.java),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
+        val pendingIntent = openAppIntent(this)
         val padMode = if (::supervisor.isInitialized) supervisor.padMode else PadMode.Handheld
         val contentText =
             getString(
@@ -681,6 +668,30 @@ class InputMirrorSupervisorService : Service() {
         private const val DEFAULT_DISCONNECT_DEBOUNCE_MS = 750L
     }
 }
+
+private fun openAppIntent(context: Context): PendingIntent =
+    PendingIntent.getActivity(
+        context,
+        0,
+        Intent(context, MainActivity::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+/** A one-off notice: its whole text can be read when expanded, and a tap opens the app. */
+internal fun noticeNotification(
+    context: Context,
+    title: String,
+    text: String,
+): Notification =
+    Notification
+        .Builder(context, InputMirrorSupervisorService.NOTIFICATION_CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_stat_mirror)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(Notification.BigTextStyle().bigText(text))
+        .setContentIntent(openAppIntent(context))
+        .setAutoCancel(true)
+        .build()
 
 // A pad mode can outlive the state it belonged to, such as Pending after a failed tick, so it only
 // words the state it goes with.

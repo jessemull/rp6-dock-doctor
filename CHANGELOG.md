@@ -129,3 +129,4 @@ First release of the RP6 Dock Doctor fork.
 - Help's If the App Won't Open page says to clear storage or uninstall before restarting, matching docs/RECOVERY.md.
 - Help's setup steps name the button that turns the notification on, instead of waiting for a prompt that does not come.
 - A Turn Off report names the extras it could not restore as the screen does, and points to RECOVERY.md for the manual steps.
+- Stalled and pack-problem notifications can be expanded to read in full, and tapping one opens the app.

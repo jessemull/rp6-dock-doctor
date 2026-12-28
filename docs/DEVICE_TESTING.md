@@ -63,3 +63,4 @@ controller, so the script cannot do them.
 | M39 | USB pad keeps its slot | With another Bluetooth device paired, plug in a DualSense or DS4 that was never paired, assign it to Controller 2, unplug it and open Controllers. Then pair a pad, assign it, and forget it in Android. | The USB pad stays in its slot, also after restarting the app. The forgotten Bluetooth pad's slot is cleared. | |
 | M40 | Add App sees a new install | Open the Auto-Close tab, leave the app, install an emulator, and come back. Choose Add App. | The new emulator is listed. | |
 | M41 | Built-In Controller choices | Open Settings > Built-In Controller undocked with a pad connected, then docked with pads in Controllers 1 and 2. | Undocked every physical pad is listed. Docked neither forwarded pad is listed. | |
+| M42 | Notices can be read and tapped | Trigger a pack problem or the stuck notice, expand it in the shade, then tap it. | The whole message is readable and the app opens. | |
