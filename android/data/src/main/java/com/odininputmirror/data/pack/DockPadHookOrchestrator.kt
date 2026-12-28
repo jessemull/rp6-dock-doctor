@@ -140,6 +140,11 @@ class DockPadHookOrchestrator private constructor(
 
     fun devicePack(): DevicePack? = loader.loadDevicePack()
 
+    /** True while an app Auto-Close took off the screen has not been opened again. */
+    fun hasAppToReopen(): Boolean = runner.hasAppToReopen
+
+    fun reopenClosedApp() = runner.reopenClosedApp()
+
     fun onDockSessionStarted(
         reason: DockSessionStart,
         settings: MirrorSettings,

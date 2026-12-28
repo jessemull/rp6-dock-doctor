@@ -72,6 +72,10 @@ class Supervisor(
     private var lastController: DockController? = null
     private var loggedDecision: String? = null
     private var tickResetGeneration = 0L
+
+    // When a closed app is opened again even if forwarding has not caught up.
+    private var reopenBy = 0L
+    private var forwardingSettled = false
     private val extraPadWatch = ExtraPadWatch(warn = { env.warn(it) })
     private val stateLock = Any()
 
@@ -92,16 +96,32 @@ class Supervisor(
     fun tick(
         nowMs: Long,
         uiVisible: Boolean,
-    ): Long =
-        try {
-            runTick(nowMs, uiVisible)
-        } catch (failure: Exception) {
-            if (failure is CancellationException || failure is InterruptedException) throw failure
-            // Transient root/device failures are expected during reconnects.
-            env.warn("Supervisor tick failed", failure)
-            setState(SupervisorState.Error)
-            timing.errorIntervalMs
-        }
+    ): Long {
+        forwardingSettled = false
+        val sleepMs =
+            try {
+                runTick(nowMs, uiVisible)
+            } catch (failure: Exception) {
+                if (failure is CancellationException || failure is InterruptedException) throw failure
+                // Transient root/device failures are expected during reconnects.
+                env.warn("Supervisor tick failed", failure)
+                setState(SupervisorState.Error)
+                timing.errorIntervalMs
+            }
+        return reopenWhenSettled(nowMs, sleepMs)
+    }
+
+    // An app closed at a dock or undock is opened once the controllers it should find are in place,
+    // so it does not start on the old set.
+    private fun reopenWhenSettled(
+        now: Long,
+        sleepMs: Long,
+    ): Long {
+        if (!env.hasAppToReopen()) return sleepMs
+        if (!forwardingSettled && now < reopenBy) return minOf(sleepMs, reopenBy - now)
+        runCatching { env.reopenClosedApp() }.onFailure { env.warn("Could not reopen the closed app", it) }
+        return sleepMs
+    }
 
     /** Stop the daemon; a failure is logged, not thrown. Also how a hook's `mirror.stop` lands. */
     fun stopMirror(reason: String) {
@@ -178,9 +198,15 @@ class Supervisor(
         // the next tick reads them afresh. One that lands while a hook runs is undone by that tick.
         val edge = if (resetSinceTickStarted()) null else dockSession.observe(docked, settings.masterEnabled)
         when (edge) {
-            is DockSessionTracker.Edge.Started -> env.onDockSessionStarted(edge.reason, settings)
+            is DockSessionTracker.Edge.Started -> {
+                // Only a real dock closes apps; its pad may still be on the way.
+                reopenBy = now + timing.reopenWaitMs
+                env.onDockSessionStarted(edge.reason, settings)
+            }
             is DockSessionTracker.Edge.Ended -> {
                 sessionChoice = null
+                // Nothing is coming: this tick stops whatever was forwarding.
+                reopenBy = now
                 env.onDockSessionEnded(edge.reason, settings)
             }
             null -> Unit
@@ -299,6 +325,8 @@ class Supervisor(
         }
         // "On" waits for a later tick: a daemon that exits at once still reads as running in this one.
         if (!launched || !runningNow) announce(runningNow)
+        // Up since before this tick, so it has had time to hide the pads it forwards.
+        forwardingSettled = mirrorRunning && runningNow && !launched && !stoppedForLiveSettings
         return sleepMs
     }
 
@@ -477,6 +505,8 @@ class Supervisor(
         // Switched off by the user: switching back on is a fresh start, not a flapping device.
         if (why.resetsStartGate) startGate.reset()
         launchWatch.reset()
+        // Anything but waiting for a pad is what this dock will have.
+        forwardingSettled = why != StandDown.Pending
         setState(why.state)
         return why.sleep(timing)
     }
@@ -640,4 +670,6 @@ data class SupervisorTiming(
     // Just after the starting grace (1.5 s): the first tick that can tell a daemon that died on
     // arrival from one still coming up, so the earliest a quick retry can fire.
     val postLaunchCheckMs: Long = 1_800L,
+    // The longest a closed app waits, docked, for a controller to be forwarded before it is reopened.
+    val reopenWaitMs: Long = 10_000L,
 )

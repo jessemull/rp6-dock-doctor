@@ -114,11 +114,14 @@ class HookRunnerTest {
     }
 
     @Test
-    fun theAppOnScreenIsReopenedRightAfterItIsClosed() {
+    fun theAppOnScreenIsClosedAtTheEdgeAndReopenedWhenAsked() {
         shell.readResult = { ON_SCREEN_RETROARCH }
         val enabled = setOf(RETROARCH)
         runner.runDockStart(devicePack(), listOf(RETROARCH), enabled, emptySet(), false, realDock = true)
+        assertTrue(shell.executed.none { it.contains("am start") })
+        runner.reopenClosedApp()
         runner.runDockEnd(devicePack(), listOf(RETROARCH), enabled, realUndock = true)
+        runner.reopenClosedApp()
 
         val forRetroarch = shell.executed.filter { it.contains(RETROARCH) }
         assertEquals(4, forRetroarch.size)

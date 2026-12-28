@@ -843,6 +843,54 @@ class SupervisorTest {
         val daemonIncompatible: Boolean get() = view.daemonIncompatible
     }
 
+    @Test
+    fun `a docked app is reopened only once forwarding is up`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.closesAnApp = true
+        env.dockWithPad()
+
+        val sleep = supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertEquals(listOf("start"), env.order)
+        assertTrue(sleep <= SupervisorTiming().reopenWaitMs)
+
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        supervisor.tick(AFTER_GRACE + 2_000, uiVisible = false)
+
+        assertEquals(listOf("start", "reopen"), env.order)
+    }
+
+    @Test
+    fun `an undocked app is reopened after forwarding has stopped`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        env.closesAnApp = true
+        env.order.clear()
+        env.docked = false
+        env.devices = emptyList()
+
+        supervisor.tick(AFTER_GRACE + 2_000, uiVisible = false)
+
+        assertEquals(listOf("stop", "reopen"), env.order)
+    }
+
+    @Test
+    fun `a docked app is reopened after a wait when no pad arrives`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.closesAnApp = true
+        env.docked = true
+        env.devices = listOf(INTERNAL)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertTrue(env.order.isEmpty())
+        supervisor.tick(AFTER_GRACE + 1 + SupervisorTiming().reopenWaitMs, uiVisible = false)
+
+        assertEquals(listOf("reopen"), env.order)
+    }
+
     private class FakeEnvironment : SupervisorEnvironment {
         var settings = MirrorSettings()
         var schemaSupported = true
@@ -958,6 +1006,7 @@ class SupervisorTest {
         }
 
         override fun startMirror(request: MirrorStartRequest) {
+            order += "start"
             if (startFails) error("not delivered")
             starts += request
             running = true
@@ -976,6 +1025,7 @@ class SupervisorTest {
         }
 
         override fun stopMirror() {
+            order += "stop"
             stops++
             running = false
             runtime = runtime.copy(expectedRunning = false)
@@ -1009,6 +1059,7 @@ class SupervisorTest {
             reason: DockSessionStart,
             settings: MirrorSettings,
         ) {
+            closeForEdge()
             sessionStarts += reason
         }
 
@@ -1016,7 +1067,26 @@ class SupervisorTest {
             reason: DockSessionEnd,
             settings: MirrorSettings,
         ) {
+            closeForEdge()
             sessionEnds += reason
+        }
+
+        /** Set to have each dock edge leave an app to reopen, as Auto-Close does. */
+        var closesAnApp = false
+        private var toReopen = false
+
+        /** What was forwarding, in order, around a reopen: "start", "stop" and "reopen". */
+        val order = mutableListOf<String>()
+
+        fun closeForEdge() {
+            if (closesAnApp) toReopen = true
+        }
+
+        override fun hasAppToReopen() = toReopen
+
+        override fun reopenClosedApp() {
+            toReopen = false
+            order += "reopen"
         }
 
         override fun reconcileExtras(

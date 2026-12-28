@@ -443,6 +443,10 @@ class InputMirrorSupervisorService : Service() {
             settings: MirrorSettings,
         ) = hooks.onDockSessionEnded(reason, settings)
 
+        override fun hasAppToReopen(): Boolean = hooks.hasAppToReopen()
+
+        override fun reopenClosedApp() = hooks.reopenClosedApp()
+
         override fun reconcileExtras(
             sessionActive: Boolean,
             nowMs: Long,
