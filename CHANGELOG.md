@@ -119,3 +119,4 @@ First release of the RP6 Dock Doctor fork.
 - Auto-Close opens an app again only after forwarding has started or stopped, so it starts with the right controllers. Docked with no controller yet, it waits up to 10 seconds.
 - Settings from a newer version of the app no longer stop left-over dock extras being put back.
 - Opening the app right after Clear storage no longer stops the keeper putting the dock extras back.
+- On Android 9 and 10 the app can match its own daemon again when stopping it.
