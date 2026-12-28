@@ -98,10 +98,10 @@ fun remapChoices(slots: List<MappingSlot>): List<RoleTarget> =
 /**
  * Press to Map presses, turned into the same remaps the browse screen saves.
  *
- * The browse screen sets the control you picked to act as the choice you made. Press to Map is the
- * same edit: the control the step asked for acts as whatever was pressed for it. [roleOf] is what
- * that press currently is on the pad, before remaps. Several asked controls can act as the same
- * pressed control.
+ * A step asks for a control, and the one pressed for it acts as that control from then on, which is
+ * also what a press means on a pad with no profile. [roleOf] is what that press is on the pad before
+ * remaps, so the same presses give the same remaps however often they are made. A control pressed for
+ * several steps acts as the last one.
  */
 fun remapsFromFreshPresses(
     pressed: Iterable<Pair<RoleTarget, CaptureResult>>,
@@ -111,12 +111,7 @@ fun remapsFromFreshPresses(
     var result = current
     for ((wanted, press) in pressed) {
         val arrives = roleOf(press) ?: continue
-        result =
-            if (wanted.direction == 0 && arrives.direction == 0) {
-                result.with(wanted.role, arrives)
-            } else {
-                result.with(wanted, arrives)
-            }
+        result = result.with(arrives, wanted)
     }
     return result
 }

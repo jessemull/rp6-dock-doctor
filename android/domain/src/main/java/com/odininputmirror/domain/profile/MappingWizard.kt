@@ -213,7 +213,7 @@ class MappingWizard(
                 notice = null,
                 fresh = state.fresh + step.role,
                 pressed = pressed,
-                stepPresses = state.stepPresses + (state.index to result),
+                stepPresses = latest(state, result),
             )
         return WizardOutcome(advance(filled), WizardVerdict.ACCEPTED)
     }
@@ -244,10 +244,16 @@ class MappingWizard(
             )
         }
         return WizardOutcome(
-            advance(state.copy(notice = null, stepPresses = state.stepPresses + (state.index to press))),
+            advance(state.copy(notice = null, stepPresses = latest(state, press))),
             WizardVerdict.ACCEPTED,
         )
     }
+
+    // Newest last, a redone step included: where one control answered two steps, the later press stands.
+    private fun latest(
+        state: WizardState,
+        result: CaptureResult,
+    ): Map<Int, CaptureResult> = state.stepPresses - state.index + (state.index to result)
 
     private fun otherWay(step: WizardStep): String =
         if (step.role == GamepadRole.LEFTX || step.role == GamepadRole.RIGHTX) "to the left" else "up"

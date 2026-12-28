@@ -147,10 +147,10 @@ class MappingWizardControllerTest {
             val controller = controllerWith(process = process, profiles = profiles)
             controller.open("Test pad", key, startFrom = null, asRemaps = true, roleOf = ::roleOf)
             awaitUntil("the wizard never opened") { controller.state.value.open }
-            // B's code, pressed when asked for A: A should act as B.
+            // B's code, pressed when asked for A: B should act as A.
             process.tap(0x131)
             awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
-            // A's code, pressed when asked for B: B should act as A. Early Save must keep both.
+            // A's code, pressed when asked for B: A should act as B. Early Save must keep both.
             process.tap(0x130)
             awaitUntil("never advanced") { controller.state.value.wizard.index == 2 }
             controller.done()
@@ -160,6 +160,35 @@ class MappingWizardControllerTest {
             assertEquals(null, profiles.saved)
             assertEquals(RoleTarget(GamepadRole.B), profiles.remapsSaved?.targetOf(GamepadRole.A))
             assertEquals(RoleTarget(GamepadRole.A), profiles.remapsSaved?.targetOf(GamepadRole.B))
+        }
+
+    @Test
+    fun aThreeWayFixSavesEachPressedButtonAsTheOneAskedForAndARepeatChangesNothing() =
+        runWizardTest {
+            val process = FakeProcess()
+            val profiles = FakeProfiles()
+            val controller = controllerWith(process = process, profiles = profiles)
+
+            suspend fun mapThree(): Remaps? {
+                controller.open("Test pad", key, startFrom = null, asRemaps = true, roleOf = ::roleOf)
+                awaitUntil("the wizard never opened") { controller.state.value.open }
+                // Asked for A, B, X: the buttons now giving B, X and A.
+                listOf(0x131, 0x133, 0x130).forEachIndexed { index, code ->
+                    awaitUntil("never listened") { process.isCapturing }
+                    process.tap(code)
+                    awaitUntil("never advanced") { controller.state.value.wizard.index == index + 1 }
+                }
+                controller.finishLeavingRest()
+                awaitUntil("never saved") { controller.state.value.saved }
+                controller.close()
+                return profiles.remapsSaved
+            }
+
+            val first = checkNotNull(mapThree())
+            assertEquals(RoleTarget(GamepadRole.A), first.targetOf(GamepadRole.B))
+            assertEquals(RoleTarget(GamepadRole.B), first.targetOf(GamepadRole.X))
+            assertEquals(RoleTarget(GamepadRole.X), first.targetOf(GamepadRole.A))
+            assertEquals(first, mapThree())
         }
 
     @Test
@@ -253,7 +282,7 @@ class MappingWizardControllerTest {
             awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
             controller.finishLeavingRest()
             awaitUntil("never saved") { controller.state.value.saved }
-            assertEquals(RoleTarget(GamepadRole.B), profiles.remapsSaved?.targetOf(GamepadRole.A))
+            assertEquals(RoleTarget(GamepadRole.A), profiles.remapsSaved?.targetOf(GamepadRole.B))
             assertEquals(RoleTarget(GamepadRole.A), profiles.remapsSaved?.targetOf(GamepadRole.Y))
         }
 
