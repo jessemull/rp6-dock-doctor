@@ -12,6 +12,21 @@ scripts/device-check.sh all
 
 Every line should say PASS. These checks do not dock, touch Bluetooth, or need a controller.
 
+### End to end
+
+`scripts/e2e/` runs the app through dock and controller scenarios with a simulated TV and virtual
+controllers. It needs the debug build installed, the handheld undocked and on its charger, every
+real controller off, and nobody using it. It includes the checks above.
+
+```bash
+python3 scripts/e2e/run.py all        # or: list, or the names of some suites
+python3 scripts/e2e/run.py restore    # after an interrupted run
+```
+
+It backs up the app's data and the settings it changes first, and puts them back afterwards. It does
+not reboot the handheld. Screenshots of failures are written to `scripts/e2e/.out/`. A simulated
+display and `uinput` pads are not the real thing, so the manual checks below still apply.
+
 ## Manual
 
 Run these in one session before a release. Each needs hands on the device, a dock, or a
