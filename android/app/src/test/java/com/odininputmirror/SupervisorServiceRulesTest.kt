@@ -5,7 +5,6 @@ import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.supervisor.SupervisorState
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,7 +40,7 @@ class SupervisorServiceRulesTest {
                     onWaiting = {},
                     pause = { waits += it },
                 )
-            assertTrue(available)
+            assertEquals(PrivilegedServiceStatus.Available, available)
             assertEquals(21, asked)
             assertEquals(MAX_WAIT_MS, waits.last())
         }
@@ -58,7 +57,7 @@ class SupervisorServiceRulesTest {
                     onWaiting = {},
                     pause = {},
                 )
-            assertTrue(late)
+            assertEquals(PrivilegedServiceStatus.Available, late)
 
             asked = 0
             val missing =
@@ -70,7 +69,7 @@ class SupervisorServiceRulesTest {
                     onWaiting = {},
                     pause = {},
                 )
-            assertFalse(missing)
+            assertEquals(PrivilegedServiceStatus.Absent, missing)
             assertEquals(ABSENT_TRIES, asked)
         }
 
@@ -84,7 +83,7 @@ class SupervisorServiceRulesTest {
                     onWaiting = {},
                     pause = { waited += it },
                 )
-            assertFalse(available)
+            assertEquals(PrivilegedServiceStatus.Unresponsive, available)
             assertTrue(waited in MAX_UNRESPONSIVE_MS..(MAX_UNRESPONSIVE_MS + MAX_WAIT_MS))
         }
 }

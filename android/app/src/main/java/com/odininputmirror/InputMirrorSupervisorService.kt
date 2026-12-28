@@ -23,6 +23,7 @@ import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
+import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.supervisor.DockSessionEnd
 import com.odininputmirror.domain.supervisor.DockSessionStart
@@ -289,7 +290,7 @@ class InputMirrorSupervisorService : Service() {
     private suspend fun superviseUntilStopped() {
         // Without the PServerBinder service there is nothing to drive. Established here, off the
         // main thread, because the probe blocks on a binder transact.
-        val available =
+        val service =
             awaitPrivilegedService(
                 status = { graph.privilegedStatus },
                 onWaiting = {
@@ -302,13 +303,16 @@ class InputMirrorSupervisorService : Service() {
                     }
                 },
             )
-        if (!available) {
+        if (service != PrivilegedServiceStatus.Available) {
             // Stand down completely rather than idling: a foreground service with nothing behind it
             // would pin a notification the user cannot swipe away. The screen says why on its own.
             AppLog.i(TAG, "PServerBinder is unavailable; the supervisor has nothing to drive")
+            // Nothing wakes the app when a silent service starts answering, so leave word of why.
+            if (service == PrivilegedServiceStatus.Unresponsive) postServiceSilentNotice()
             stopSelf()
             return
         }
+        notificationManager.cancel(SERVICE_SILENT_NOTIFICATION_ID)
         if (waitingForService) {
             waitingForService = false
             showState(supervisor.state, force = true)
@@ -603,6 +607,13 @@ class InputMirrorSupervisorService : Service() {
         }
     }
 
+    private fun postServiceSilentNotice() =
+        postNotice(
+            SERVICE_SILENT_NOTIFICATION_ID,
+            getString(R.string.app_name),
+            getString(R.string.notification_stopped_service_silent),
+        )
+
     private fun showState(
         state: SupervisorState,
         force: Boolean,
@@ -676,6 +687,7 @@ class InputMirrorSupervisorService : Service() {
         private const val PACK_NOTICE_NOTIFICATION_ID = 1002
         private const val PACK_PROBLEM_NOTIFICATION_ID = 1003
         private const val STALL_NOTIFICATION_ID = 1004
+        private const val SERVICE_SILENT_NOTIFICATION_ID = 1005
         private const val SESSION_CHOICE_REQUEST_CODE = 1
         const val NOTIFICATION_CHANNEL_ID = "input_mirror_supervisor"
 

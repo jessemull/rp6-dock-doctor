@@ -451,6 +451,7 @@
         <item quantity="one">Something has been stuck for %1$d second. Force stop the app in the system settings or restart the handheld. If it keeps happening, share a report from Settings.</item>
         <item quantity="other">Something has been stuck for %1$d seconds. Force stop the app in the system settings or restart the handheld. If it keeps happening, share a report from Settings.</item>
     </plurals>
+    <string name="notification_stopped_service_silent">RP6 Dock Doctor stopped because the Retroid isn\'t responding. Open the app to try again.</string>
     <string name="notification_controller_forwarding">Controller forwarding</string>
     <string name="notification_waiting_for_system_service">Waiting for the handheld\'s system service</string>
     <string name="notification_waiting_for_external_display">Waiting for external display</string>

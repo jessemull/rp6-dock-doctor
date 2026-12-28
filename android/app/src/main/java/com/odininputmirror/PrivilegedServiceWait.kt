@@ -4,8 +4,9 @@ import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import kotlinx.coroutines.delay
 
 /**
- * Waits for the privileged service. False when this device does not have it, refuses the app, or it
- * has not answered for [MAX_UNRESPONSIVE_MS].
+ * Waits for the privileged service and returns what it was last: available, or why it was given up on,
+ * which is that this device does not have it, refuses the app, or it has not answered for
+ * [MAX_UNRESPONSIVE_MS].
  *
  * A service that does not answer may be restarting, so it is asked again for a while, but not for
  * ever: one that never answers would pin a notification. A missing one is asked a few times, since it
@@ -15,20 +16,22 @@ internal suspend fun awaitPrivilegedService(
     status: () -> PrivilegedServiceStatus,
     onWaiting: () -> Unit,
     pause: suspend (Long) -> Unit = { delay(it) },
-): Boolean {
+): PrivilegedServiceStatus {
     var waitMs = FIRST_WAIT_MS
     var absent = 0
     var waitedMs = 0L
     while (true) {
-        when (status()) {
-            PrivilegedServiceStatus.Available -> return true
-            PrivilegedServiceStatus.AccessDenied -> return false
-            PrivilegedServiceStatus.Absent -> if (++absent >= ABSENT_TRIES) return false
-            PrivilegedServiceStatus.Unresponsive -> {
-                absent = 0
-                if (waitedMs >= MAX_UNRESPONSIVE_MS) return false
+        val last = status()
+        val giveUp =
+            when (last) {
+                PrivilegedServiceStatus.Available, PrivilegedServiceStatus.AccessDenied -> true
+                PrivilegedServiceStatus.Absent -> ++absent >= ABSENT_TRIES
+                PrivilegedServiceStatus.Unresponsive -> {
+                    absent = 0
+                    waitedMs >= MAX_UNRESPONSIVE_MS
+                }
             }
-        }
+        if (giveUp) return last
         onWaiting()
         pause(waitMs)
         waitedMs += waitMs
