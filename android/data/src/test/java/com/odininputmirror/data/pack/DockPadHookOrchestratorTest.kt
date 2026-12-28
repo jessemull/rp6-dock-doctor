@@ -52,6 +52,32 @@ class DockPadHookOrchestratorTest {
     }
 
     @Test
+    fun aFailedRestoreOnUndockIsReportedOnce() {
+        val orchestrator = orchestrator("Retroid Pocket 6")
+        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        notices.clear()
+        shell.delivers = false
+
+        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+        orchestrator.reconcile(sessionActive = false, nowMs = 1_000)
+
+        assertEquals(1, notices.count { it == DockPadHookOrchestrator.PackProblem.RestoreFailed.toString() })
+    }
+
+    @Test
+    fun aRestoreThatWorksOrATurnOffPostsNoRestoreNotice() {
+        val orchestrator = orchestrator("Retroid Pocket 6")
+        val failed = DockPadHookOrchestrator.PackProblem.RestoreFailed.toString()
+        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        shell.delivers = false
+        orchestrator.onDockSessionEnded(DockSessionEnd.TurnedOff, extrasOn())
+
+        assertTrue(failed !in notices)
+    }
+
+    @Test
     fun undockRestoresATrackedExtraWhenTheDevicePackCannotLoad() {
         orchestrator("Retroid Pocket 6").onDockSessionStarted(DockSessionStart.Docked, extrasOn())
         assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])

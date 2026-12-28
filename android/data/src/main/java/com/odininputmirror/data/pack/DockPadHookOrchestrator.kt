@@ -19,6 +19,7 @@ class DockPadHookOrchestrator private constructor(
     private val loader: PackLoader,
     private val runner: HookRunner,
     private val offeredApps: () -> List<String>,
+    private val callbacks: Callbacks,
 ) {
     internal constructor(
         context: Context,
@@ -43,6 +44,7 @@ class DockPadHookOrchestrator private constructor(
             autoCloseApps(context.applicationContext.packageManager, context.applicationContext.packageName)
                 .map { it.packageName }
         },
+        callbacks = callbacks,
     ) {
         reportLoadProblems(callbacks)
     }
@@ -62,6 +64,7 @@ class DockPadHookOrchestrator private constructor(
         loader = loader,
         runner = runnerFor(shell, extras, callbacks, loader, null, launcherComponent),
         offeredApps = { offered },
+        callbacks = callbacks,
     ) {
         reportLoadProblems(callbacks)
     }
@@ -90,6 +93,9 @@ class DockPadHookOrchestrator private constructor(
         data class PacksNotLoaded(
             val problems: List<String>,
         ) : PackProblem
+
+        /** An undock left an extra applied: it could not be written back. */
+        data object RestoreFailed : PackProblem
     }
 
     /** Each kind is its own notification, so a dock notice never replaces a problem report. */
@@ -183,17 +189,20 @@ class DockPadHookOrchestrator private constructor(
         if (device == null) {
             HookEventLog.record("dock session end ($reason) without a device pack")
             runner.restoreAllSystemExtras()
-            syncKeeper()
-            return
+        } else {
+            HookEventLog.record("dock session end ($reason)")
+            runner.runDockEnd(
+                device = device,
+                offeredApps = offeredApps(),
+                enabledHookPackages = settings.hookPackageNames.toSet(),
+                realUndock = reason == DockSessionEnd.Undocked,
+            )
         }
-        HookEventLog.record("dock session end ($reason)")
-        runner.runDockEnd(
-            device = device,
-            offeredApps = offeredApps(),
-            enabledHookPackages = settings.hookPackageNames.toSet(),
-            realUndock = reason == DockSessionEnd.Undocked,
-        )
         syncKeeper()
+        // Turn Off reports its own restore; an undock would otherwise fail with nothing on screen.
+        if (reason == DockSessionEnd.Undocked && hasPendingRestores()) {
+            callbacks.postProblem(PackProblem.RestoreFailed)
+        }
     }
 
     /**

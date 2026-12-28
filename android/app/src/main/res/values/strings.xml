@@ -510,6 +510,7 @@
     <string name="pack_problem_baselines_unreadable_kept">Saved system-extra baselines could not be read; kept as %1$s. Values changed while docked may need restoring by hand.</string>
     <string name="pack_problem_no_pack_title">No dock extras for this model</string>
     <string name="pack_problem_no_pack_text">Controller forwarding still works. Dock extras are off; a device report on the project page asks for support.</string>
+    <string name="pack_problem_restore_failed">Couldn\'t restore your settings. Turn RP6 Dock Doctor off on the Dock tab to try again.</string>
     <string name="pack_problem_not_loaded_title">Some packs were not loaded</string>
     <string name="controller_setup_code_button">Button %1$d</string>
     <string name="controller_setup_code_code">Code %1$d</string>

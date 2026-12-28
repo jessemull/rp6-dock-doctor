@@ -135,3 +135,4 @@ First release of the RP6 Dock Doctor fork.
 - README now says that Bluetooth can be restarted when a Bluetooth pad drops even though a wired or other non-Bluetooth pad is still connected. The behaviour is unchanged.
 - The Dock tab and the Quick Settings tile now report a problem whenever the notification does, in the notification's words, instead of showing the last good state.
 - A controller switch made for one dock now lasts until undock or turn off, even if Android restarts or updates the app in between.
+- A notification now says when your settings could not be restored after undocking, and how to try again.
