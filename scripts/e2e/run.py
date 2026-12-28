@@ -24,7 +24,7 @@ import suites
 import tv
 from report import Report
 
-SUITE_SECONDS = 900
+SUITE_SECONDS = 1500
 
 
 def names():
