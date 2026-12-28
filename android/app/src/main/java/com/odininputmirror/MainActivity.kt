@@ -184,8 +184,8 @@ class MainActivity : ComponentActivity() {
         ) {
             needed += Manifest.permission.BLUETOOTH_CONNECT
         }
-        // Notifications are asked for only from Turn On in setup or Settings. Revoking a permission
-        // restarts the app, and asking here would undo the user's choice on the next launch.
+        // Notifications are never asked for: Turn On in setup or Settings opens Android's settings, and
+        // asking here would undo the user's choice on the next launch.
         if (needed.isNotEmpty()) {
             requestStartupPermissions.launch(needed.toTypedArray())
         }

@@ -44,7 +44,7 @@ First release of the RP6 Dock Doctor fork.
 - Dock Pads 2–4 now use the standard gamepad layout. A pad that reports its right stick and triggers the other way (many Xbox-style pads on Linux) now lands on the Dock Pad's right stick and triggers, with full trigger travel. If you set up Players 2–4 in an emulator before, check the right stick and triggers there once.
 - Button mapping moved from Settings to Map on each controller. Settings no longer has a Controls section.
 - The app is restyled: settings in grouped panels with divided rows, one compact button style, a slimmer left rail, smaller headings, and a muted slate blue used only for focus, toggles and the main button. Help, Controllers and setup use the same layout, and each controller's Map button sits beside its select.
-- The app asks for notification permission only when you tap Turn On in setup or Settings, not at every start, so notifications you turned off in Android stay off.
+- The app no longer asks for notification permission at every start, so notifications you turned off in Android stay off. Turn On in setup or Settings opens Android's notification settings for the app, because a controller cannot work Android's permission prompt.
 - New application id, `com.jessemull.rp6dockdoctor`, so the app installs beside upstream Docking Enhancer.
 - Version codes come from the release tag and only increase.
 - The daemon refuses unknown command-line flags instead of ignoring them.
@@ -109,5 +109,5 @@ First release of the RP6 Dock Doctor fork.
 - Controller setup, testing and mapping close and reopen cleanly, and touches no longer pass through to the screen behind them.
 - The Controllers tab keeps up with what happens to your pads: forgetting a controller in Android clears its slot, and an old "Pressed" badge no longer replays.
 - The Quick Settings tile stays current, and a held direction stops repeating when a dialog opens.
-- Android's notification settings open when it denies permission without asking, messages also show during setup, and Turn Off asked for during another action runs when that one ends.
+- Messages also show during setup, and Turn Off asked for during another action runs when that one ends.
 - Number fields keep what you typed, and help and number rows work correctly with a controller and a screen reader.

@@ -124,9 +124,8 @@ fun SetupWizardScreen(
     var notifState by remember { mutableStateOf<AppNotificationState?>(null) }
     var notifRead by remember { mutableIntStateOf(0) }
     val requestNotifications =
-        rememberNotificationRequest(
+        rememberNotificationSettings(
             logTag = "SetupWizard",
-            onAnswered = { notifRead++ },
             onFailed = onNotificationSettingsFailed,
         )
     val lifecycleOwner = LocalLifecycleOwner.current

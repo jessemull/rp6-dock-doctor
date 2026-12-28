@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- The supervisor's foreground-service notification reports its state outside the app. Stock
          Android 13+ blocks notifications for a target-33+ app that never declares this, whatever
-         this handheld's firmware allows. Requested only from Turn On in setup or Settings. -->
+         this handheld's firmware allows. Turned on in Android's settings, which Turn On opens. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Allow HID profile queries used when reconnecting allowlisted bonded pads while docked. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />

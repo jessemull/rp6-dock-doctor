@@ -63,9 +63,8 @@ internal fun SettingsPane(
     var notifications by remember { mutableStateOf<AppNotificationState?>(null) }
     var notificationRead by remember { mutableIntStateOf(0) }
     val requestNotifications =
-        rememberNotificationRequest(
+        rememberNotificationSettings(
             logTag = SETTINGS_PANE_TAG,
-            onAnswered = { notificationRead++ },
             onFailed = { settingsViewModel.noteFailure(notificationSettingsFailed) },
         )
     val lifecycleOwner = LocalLifecycleOwner.current
