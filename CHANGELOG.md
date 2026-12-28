@@ -112,3 +112,4 @@ First release of the RP6 Dock Doctor fork.
 - The Quick Settings tile stays current, and a held direction stops repeating when a dialog opens.
 - Messages also show during setup, and Turn Off asked for during another action runs when that one ends.
 - Number fields keep what you typed, and help and number rows work correctly with a controller and a screen reader.
+- A controller with no saved profile that reports its right stick the Linux way no longer has its triggers move the right stick.

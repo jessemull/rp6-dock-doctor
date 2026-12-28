@@ -47,6 +47,18 @@ internal class ControllerProfiles(
     /** The whole profile the last push used for [key]. */
     fun lastProfile(key: MappingKey): ResolvedProfile? = lastResolved[key]
 
+    /** Whether a profile the user made is in force for [key] on the node behind [sourcePath]. */
+    fun playsUserProfile(
+        key: MappingKey,
+        sourcePath: String,
+    ): Boolean {
+        val read = devices.readNodeLayout(sourcePath) ?: return false
+        val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
+        val twin = builtIn != null && read == builtIn
+        val translated = twin && !devices.twinPassesCodesThrough()
+        return !translated && profiles.users(key).any { it.fingerprint == read }
+    }
+
     /** Drop what earlier pushes resolved, after the profiles they came from were deleted. */
     fun forgetResolved() = lastResolved.clear()
 
@@ -121,10 +133,11 @@ internal class ControllerProfiles(
         // Roles the profile does not name still get their own code as a source, so a remap reaches
         // them too — unless that code already plays another role in the profile.
         val claimed = named.values.toSet()
-        val unnamed = identitySources(slots).filter { (role, ref) -> role !in named && ref !in claimed }
+        val unnamed =
+            identitySources(slots, read, target).filter { (role, ref) -> role !in named && ref !in claimed }
         val sources: Map<GamepadRole, ControlRef> = unnamed + named
         val remaps = if (withRemaps) profiles.remaps(key) else Remaps()
-        return compileBindings(sources, slots, remaps, read, target)
+        return compileBindings(sources, slots, remaps, read, target, guessed = unnamed.keys)
     }
 
     private fun database(key: MappingKey): Pair<String, SdlMapping>? {
