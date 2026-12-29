@@ -12,6 +12,7 @@ object LogSalt {
     private const val PREFS = "log_salt"
     private const val KEY = "salt"
     private const val BYTES = 16
+    private val random by lazy { SecureRandom() }
 
     @Volatile
     var value: String = ""
@@ -21,7 +22,7 @@ object LogSalt {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         value = prefs.getString(KEY, null)
             ?: ByteArray(BYTES)
-                .also { SecureRandom().nextBytes(it) }
+                .also { random.nextBytes(it) }
                 .joinToString("") { "%02x".format(it) }
                 .also { prefs.edit().putString(KEY, it).apply() }
     }

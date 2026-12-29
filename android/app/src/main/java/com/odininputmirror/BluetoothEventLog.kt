@@ -3,11 +3,13 @@ package com.odininputmirror
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.odininputmirror.data.AppLog
 
 /**
@@ -21,20 +23,15 @@ internal class BluetoothEventLog : BroadcastReceiver() {
         context: Context,
         intent: Intent,
     ) {
-        @Suppress("DEPRECATION")
-        val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+        val device =
+            IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
         // Phones, headphones and watches are none of this app's business.
         if (device != null && !isController(device)) return
         val numbers =
-            intent.extras
-                ?.keySet()
-                .orEmpty()
-                .sorted()
-                .mapNotNull { key ->
-                    @Suppress("DEPRECATION")
-                    val value = intent.extras?.get(key) as? Int ?: return@mapNotNull null
-                    key.substringAfterLast('.') to value
-                }
+            NUMBER_EXTRAS
+                .filter { intent.hasExtra(it) }
+                .map { it.substringAfterLast('.') to intent.getIntExtra(it, -1) }
+                .sortedBy { it.first }
         AppLog.later(TAG, line(intent.action.orEmpty(), device?.address, numbers))
     }
 
@@ -58,6 +55,19 @@ internal class BluetoothEventLog : BroadcastReceiver() {
         // Not in the public SDK: the controller (HID host) profile's own announcement.
         private const val HID_STATE_CHANGED =
             "android.bluetooth.input.profile.action.CONNECTION_STATE_CHANGED"
+
+        // The last two are not in the public SDK; they say why and how a link was lost.
+        private val NUMBER_EXTRAS =
+            listOf(
+                BluetoothAdapter.EXTRA_STATE,
+                BluetoothAdapter.EXTRA_PREVIOUS_STATE,
+                BluetoothProfile.EXTRA_STATE,
+                BluetoothProfile.EXTRA_PREVIOUS_STATE,
+                BluetoothDevice.EXTRA_BOND_STATE,
+                BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE,
+                "android.bluetooth.device.extra.REASON",
+                "android.bluetooth.device.extra.TRANSPORT",
+            )
 
         fun line(
             action: String,
