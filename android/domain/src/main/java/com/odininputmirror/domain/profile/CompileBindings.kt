@@ -16,7 +16,9 @@ import com.odininputmirror.domain.model.MappingSlot
  *
  * The daemon claims a whole axis code once any binding names it, and moves an unbound axis into the
  * target's layout (see [unboundAxisRoute]). So an axis that is remapped in one direction, or that the
- * daemon would move, keeps every half bound, the ones left as they are included.
+ * daemon would move, keeps every half bound, the ones left as they are included. So does an axis a
+ * remap drives: the daemon combines only what its table names, and an unnamed stick would overwrite
+ * the control remapped onto it.
  *
  * @param read the layout of the node the daemon reads, and [target] the one it writes to. Without
  *   both, no axis is taken to move.
@@ -33,15 +35,19 @@ fun compileBindings(
 ): ControllerMapping {
     val bindings = mutableListOf<Binding>()
     val unprofiled = mutableSetOf<Binding>()
+    val remapped = mutableSetOf<Binding>()
     for ((role, source) in sources) {
         if (role.isStick && source.kind == ControlKind.AXIS && remaps.halves.keys.any { it.role == role }) {
-            bindings += halfBindings(role, source, slots, remaps)
+            val halves = halfBindings(role, source, slots, remaps)
+            bindings += halves
+            remapped += halves
             continue
         }
         val wanted = remaps.map[role] ?: RoleTarget(role)
         // A remap onto a role this target lacks lands nowhere; the role keeps its own place instead.
         val landed = landing(source, wanted, slots).ifEmpty { landing(source, RoleTarget(role), slots) }
         bindings += landed
+        if (role in remaps.map) remapped += landed
         if (role in guessed && role !in remaps.map) unprofiled += landed
     }
 
@@ -55,11 +61,19 @@ fun compileBindings(
             binding.source.direction == binding.target.direction &&
             route(binding.source.code) == binding.target.code
 
+    fun drivesRemappedAxis(
+        binding: Binding,
+        driven: Set<Int>,
+    ): Boolean = binding.target.kind != ControlKind.BUTTON && binding.target.code in driven
+
+    val driven = remapped.filter { it.target.kind != ControlKind.BUTTON }.map { it.target.code }.toSet()
     val claimed =
         bindings
-            .filter { it.source.kind != ControlKind.BUTTON && !routedAlready(it) }
-            .filter { it.source != it.target || route(it.source.code) != it.source.code }
-            .map { it.source.code }
+            .filter { it.source.kind != ControlKind.BUTTON }
+            .filter {
+                drivesRemappedAxis(it, driven) ||
+                    (!routedAlready(it) && (it.source != it.target || route(it.source.code) != it.source.code))
+            }.map { it.source.code }
             .toSet()
     val needed =
         bindings.filter { (it.source != it.target && !routedAlready(it)) || it.source.code in claimed }

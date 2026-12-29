@@ -82,6 +82,29 @@ class BindingSimulatorTest {
     }
 
     @Test
+    fun aDpadMappedToTheStickHoldsWhileTheStickMoves() {
+        val mapping = compileBindings(identitySources(slots), slots, Remaps.dpadAsLeftStick())
+        val full = AxisRange(-32768, 32767, 0)
+        val sticks = mapOf(0x00 to full, 0x01 to full)
+        val sim = BindingSimulator(mapping, target.axes, target.axes, sticks, sticks)
+
+        fun x(
+            code: Int,
+            value: Int,
+        ) = sim.apply(PadEvent(EV_ABS, code, value)).last { it.code == 0x00 }.value
+
+        assertEquals(-32768, x(0x10, -1))
+        // A nudge the same way changes nothing; the other way it takes off only what it pushes.
+        assertEquals(-32768, x(0x00, -300))
+        assertEquals(-32468, x(0x00, 300))
+        assertEquals(-32768, x(0x00, 0))
+        // A full push the other way meets it in the middle.
+        assertEquals(0, x(0x00, 32767))
+        assertEquals(-32768, x(0x00, 0))
+        assertEquals(0, x(0x10, 0))
+    }
+
+    @Test
     fun anUnboundKernelRightStickIsRoutedOntoTheHidOne() {
         // An xpad-style pad: right stick on RX/RY, which the Odin's pad reads as Z/RZ.
         val sim = simulator(ControllerMapping(), sourceAxes = setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05))
