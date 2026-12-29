@@ -2750,6 +2750,41 @@ static void a_shared_button_stays_down_until_every_control_lets_go(void) {
     CHECK(written_for(&s, EV_KEY, BTN_EAST, 0) == 0);
 }
 
+static void a_repeat_does_not_let_a_shared_button_go(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    struct binding onto_a = {BIND_KEY, BTN_EAST, 0, BIND_KEY, BTN_SOUTH, 0};
+    mapping_load(&s.mapping, &onto_a, 1);
+
+    written_for(&s, EV_KEY, BTN_SOUTH, 1);
+    written_for(&s, EV_KEY, BTN_EAST, 1);
+    written_for(&s, EV_KEY, BTN_EAST, 2);
+    CHECK(written_for(&s, EV_KEY, BTN_SOUTH, 0) == -1);
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 0) == 0);
+}
+
+static void a_stick_held_at_start_still_centres_when_a_remap_shares_it(void) {
+    struct axis_range source[ABS_CNT];
+    struct axis_range target[ABS_CNT];
+    memset(source, 0, sizeof(source));
+    memset(target, 0, sizeof(target));
+    // Held well to the right when the daemon read its rest.
+    source[ABS_X] = (struct axis_range){1, -32767, 32767, 20000};
+    target[ABS_X] = (struct axis_range){1, -32767, 32767, 0};
+    struct binding halves[2] = {{BIND_HALF, ABS_X, -1, BIND_HALF, ABS_X, -1},
+                                {BIND_HALF, ABS_X, 1, BIND_HALF, ABS_X, 1}};
+    struct mapping_table table;
+    memset(&table, 0, sizeof(table));
+    mapping_load(&table, halves, 2);
+
+    struct input_event in = {.type = EV_ABS, .code = ABS_X, .value = 0};
+    struct input_event out[MAX_MAPPED_EVENTS];
+    int bound = 0;
+    int n = mapping_apply(&table, source, target, &in, out, MAX_MAPPED_EVENTS, &bound);
+    CHECK(n > 0);
+    CHECK(out[n - 1].value == 0);
+}
+
 static void two_remaps_and_a_trigger_share_a_button(void) {
     struct mirror_state s;
     fresh_state(&s);
@@ -3212,6 +3247,9 @@ int main(void) {
         {"a trigger as a button has hysteresis", a_trigger_as_a_button_has_hysteresis},
         {"a shared button stays down until every control lets go",
          a_shared_button_stays_down_until_every_control_lets_go},
+        {"a repeat does not let a shared button go", a_repeat_does_not_let_a_shared_button_go},
+        {"a stick held at start still centres when a remap shares it",
+         a_stick_held_at_start_still_centres_when_a_remap_shares_it},
         {"two remaps and a trigger share a button", two_remaps_and_a_trigger_share_a_button},
         {"the face button swap shares buttons too", the_face_button_swap_shares_buttons_too},
         {"a dock pad holds a shared button until both let go", a_dock_pad_holds_a_shared_button_until_both_let_go},

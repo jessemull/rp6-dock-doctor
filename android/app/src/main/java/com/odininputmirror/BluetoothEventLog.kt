@@ -1,6 +1,7 @@
 package com.odininputmirror
 
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -22,6 +23,8 @@ internal class BluetoothEventLog : BroadcastReceiver() {
     ) {
         @Suppress("DEPRECATION")
         val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+        // Phones, headphones and watches are none of this app's business.
+        if (device != null && !isController(device)) return
         val numbers =
             intent.extras
                 ?.keySet()
@@ -32,7 +35,21 @@ internal class BluetoothEventLog : BroadcastReceiver() {
                     val value = intent.extras?.get(key) as? Int ?: return@mapNotNull null
                     key.substringAfterLast('.') to value
                 }
-        AppLog.i(TAG, line(intent.action.orEmpty(), device?.address, numbers))
+        AppLog.later(TAG, line(intent.action.orEmpty(), device?.address, numbers))
+    }
+
+    // Unknown is kept: a pad whose class cannot be read is exactly the one worth seeing.
+    private fun isController(device: BluetoothDevice): Boolean {
+        val major =
+            try {
+                device.bluetoothClass?.majorDeviceClass
+            } catch (e: SecurityException) {
+                AppLog.w(TAG, "Could not read a device's kind", e)
+                null
+            }
+        return major == null ||
+            major == BluetoothClass.Device.Major.PERIPHERAL ||
+            major == BluetoothClass.Device.Major.UNCATEGORIZED
     }
 
     companion object {

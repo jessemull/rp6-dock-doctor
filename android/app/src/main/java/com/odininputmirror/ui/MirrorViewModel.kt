@@ -389,7 +389,8 @@ class MirrorViewModel(
                 devices = available,
                 localDevice = localDevice,
                 externalDevice = externalDevice,
-                dockPads = dockPlayers(status.controllerSlotIds, available, externalDevice),
+                dockPads =
+                    dockPlayers(status.controllerSlotIds, available, externalDevice, status.extraPads),
                 setupPads =
                     if (it.setupShown) graph.setupPadsNow(available, externalDevice) else it.setupPads,
                 enabled = status.running,

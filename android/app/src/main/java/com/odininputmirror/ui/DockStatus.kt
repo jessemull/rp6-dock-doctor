@@ -31,6 +31,8 @@ import com.odininputmirror.R
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.domain.model.ExtraPadSlot
+import com.odininputmirror.domain.model.SlotAssigner
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.ui.theme.dockColors
 
@@ -42,13 +44,15 @@ data class DockPlayer(
 
 /**
  * The connected controllers by the player each is: the ones in the Controllers slots, and, while
- * Controller 1 is left empty, the pad picked for it. Pads of one model are told apart by the same
- * tags as on the Controllers tab.
+ * Controller 1 is left empty, the pad picked for it. With every slot empty, the others get the
+ * numbers the daemon gives them. Pads of one model get the tags [distinctPadLabels] makes from
+ * every connected pad.
  */
 internal fun dockPlayers(
     slotIds: List<String>,
     devices: List<ControllerDevice>,
     playerOne: ControllerDevice?,
+    startedExtras: List<ExtraPadSlot> = emptyList(),
 ): List<DockPlayer> {
     val externals = devices.filterNot { it.isInternal }
     val slots = ControllerSlots.normalize(slotIds)
@@ -60,7 +64,21 @@ internal fun dockPlayers(
             }.toMutableList()
     val picked = playerOne?.takeIf { slots[0].isBlank() && it.path.isNotBlank() && !it.isInternal }
     if (picked != null && found.none { it.second.path == picked.path }) found.add(0, 1 to picked)
-    val labels = distinctPadLabels(found.mapNotNull { (_, pad) -> pad.stableId?.let { it to pad.name } })
+    val local = devices.firstOrNull { it.isInternal }
+    if (!ControllerSlots.isConfigured(slots) && picked != null && local != null) {
+        SlotAssigner
+            .assign(devices, local, picked, previousExtras = startedExtras)
+            .extraPads
+            .forEach { extra ->
+                externals.firstOrNull { it.path == extra.source }?.let { found.add(extra.slot to it) }
+            }
+    }
+    val labels =
+        distinctPadLabels(
+            (externals + found.map { it.second }).mapNotNull { pad ->
+                pad.stableId?.let { it to pad.name }
+            },
+        )
     return found.map { (player, pad) -> DockPlayer(player, labels[pad.stableId] ?: pad.name) }
 }
 
@@ -181,7 +199,7 @@ internal fun dockStatus(
                     },
                 )
         }
-    val controller = controllerRow(mirror, externalName, players, padsBesideBuiltIn)
+    val controller = controllerRow(mirror, externalName, players)
     // Ahead of everything else, loading included: ticks that fail publish no reading at all. The
     // two problems with their own words here keep them.
     val problem = mirror.problem.takeUnless { startFailed || (masterEnabled && mirror.daemonIncompatible) }
@@ -233,12 +251,11 @@ internal fun dockStatus(
     return DockStatus(headline, summary, tone, display, forwarding, controller)
 }
 
-// Green whenever a connected controller has a player, whichever player that is.
+// Which player a controller is does not change the row's colour: any connected player counts.
 private fun controllerRow(
     mirror: MirrorUiState,
     externalName: String?,
     players: List<DockPlayer>,
-    padsBesideBuiltIn: Boolean,
 ): DockStatusRow {
     fun row(
         @StringRes label: Int,
@@ -254,8 +271,10 @@ private fun controllerRow(
 
     val present = externalName != null || players.isNotEmpty()
     return when {
-        padsBesideBuiltIn -> connected(R.string.dock_detail_players_two_to_four)
-        mirror.enabled && mirror.playersTwoToFourOnly -> connected(R.string.dock_detail_players_two_to_four)
+        mirror.enabled && mirror.playersTwoToFourOnly && players.isNotEmpty() ->
+            connected(R.string.dock_detail_players_two_to_four)
+        mirror.enabled && mirror.playersTwoToFourOnly ->
+            row(R.string.dock_no_external_controller_detected, StatusTone.Wait, R.string.dock_detail_turn_on_controller)
         mirror.enabled -> connected(R.string.dock_detail_your_controller, externalName)
         mirror.loading -> row(R.string.dock_scanning, StatusTone.Busy, R.string.dock_detail_scanning)
         mirror.localDevice == null ->
@@ -366,7 +385,6 @@ private fun StatusDetail(
                 color = MaterialTheme.dockColors.textMuted,
                 fontSize = fontSize,
                 lineHeight = lineHeight,
-                // A long controller name wraps once, then is cut off.
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

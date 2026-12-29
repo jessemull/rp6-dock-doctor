@@ -26,6 +26,7 @@ class DockStatusTest {
                     dockController = DockController.BuiltIn,
                     enabled = true,
                     playersTwoToFourOnly = true,
+                    dockPads = listOf(DockPlayer(2, "8BitDo Pro 2")),
                 ),
             )
 
@@ -216,5 +217,35 @@ class DockStatusTest {
         val row = status(ready.copy(dockController = DockController.BuiltIn, dockPads = players)).controller
 
         assertEquals(listOf(DockPlayer(2, "B")), row.players)
+    }
+
+    @Test
+    fun withEverySlotEmptyTheOtherPadsAreListedAsPlayersTwoToFour() {
+        val first = pad.copy(stableId = "uniq/one")
+
+        val players = dockPlayers(listOf("", "", "", ""), listOf(builtIn, first, second), first)
+
+        assertEquals(listOf(1, 2), players.map { it.player })
+    }
+
+    @Test
+    fun aPickedPadThatAlsoHasASlotIsListedOnce() {
+        val players = dockPlayers(listOf("", "uniq/two", "", ""), listOf(second), second)
+
+        assertEquals(listOf(2), players.map { it.player })
+    }
+
+    @Test
+    fun aFilledControllerOneIsNotReplacedByAnotherPick() {
+        val players = dockPlayers(listOf("uniq/gone", "uniq/two", "", ""), listOf(pad, second), pad)
+
+        assertEquals(listOf(2), players.map { it.player })
+    }
+
+    @Test
+    fun playersTwoToFourWithNobodyListedAreNotCalledConnected() {
+        val mirror = ready.copy(docked = true, enabled = true, externalDevice = null, playersTwoToFourOnly = true)
+
+        assertEquals(R.string.dock_no_external_controller_detected, status(mirror).controller.label)
     }
 }

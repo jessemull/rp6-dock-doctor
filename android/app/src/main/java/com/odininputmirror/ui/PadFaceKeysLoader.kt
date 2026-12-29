@@ -21,10 +21,11 @@ class PadFaceKeysLoader(
 
     fun load(into: PadFaceKeys) {
         requests.trySend(into)
-        if (reader == null) reader = scope.launch(io) { for (keys in requests) keys.update(read()) }
+        if (reader == null) reader = scope.launch(io) { for (keys in requests) read(keys) }
     }
 
-    private fun read(): Map<String, Map<Int, Int>> {
+    private fun read(into: PadFaceKeys) {
+        val own = mutableMapOf<String, Map<Int, Int>>()
         val devices = graph.inputDeviceRepository
         val found = mutableMapOf<String, Map<Int, Int>>()
         val report = mutableListOf<String>()
@@ -49,18 +50,28 @@ class PadFaceKeysLoader(
                         return@forEach
                     }
                 val keys = PadFaceKeys.differences(meaning::roleOfButton)
-                descriptors.forEach { found[it] = keys }
+                val unmapped = graph.meaningFor(key, pad.path, player = 1, withRemaps = false) ?: meaning
+                val ownKeys = PadFaceKeys.differences(unmapped::roleOfButton)
+                descriptors.forEach {
+                    found[it] = keys
+                    own[it] = ownKeys
+                }
                 val ids = descriptors.joinToString { it.take(SHORT_ID) }
                 report += "${pad.name}: ${pad.path} id $ids changes ${keys.ifEmpty { "nothing" }}"
             }
-        }.onFailure { AppLog.w(TAG, "Could not read the controllers' buttons", it) }
+        }.onFailure {
+            AppLog.w(TAG, "Could not read the controllers' buttons", it)
+            // What was read before the failure still counts; there is nothing whole to report.
+            into.update(found, own)
+            return
+        }
         // Reads repeat on every device change: only a different answer is news.
         val summary = report.sorted().joinToString("; ").ifEmpty { "no external controller" }
         if (summary != lastReport) {
             lastReport = summary
             AppLog.i(TAG, "Face buttons: $summary")
         }
-        return found
+        into.update(found, own)
     }
 
     private companion object {

@@ -51,7 +51,7 @@ int mapping_same_table(const struct mapping_table *table, const struct binding *
 /** Adopt a binding table, clearing the drive state so nothing carries over from the old mapping. */
 void mapping_load(struct mapping_table *table, const struct binding *entries, int count);
 
-/** Forget what every binding is driving, keeping the table: the target has just been let go. */
+/** Forget what every binding drives and every held button, keeping the table: the target was let go. */
 void mapping_release(struct mapping_table *table);
 
 /**

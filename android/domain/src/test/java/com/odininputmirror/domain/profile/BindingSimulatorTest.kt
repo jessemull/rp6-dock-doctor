@@ -210,4 +210,15 @@ class BindingSimulatorTest {
         const val EV_KEY = 0x01
         const val EV_ABS = 0x03
     }
+
+    @Test
+    fun aStickHeldAtStartStillCentresWhenARemapSharesIt() {
+        val left = Binding(ControlRef.half(0, -1), ControlRef.half(0, -1))
+        val right = Binding(ControlRef.half(0, 1), ControlRef.half(0, 1))
+        val held = mapOf(0 to AxisRange(-32767, 32767, rest = 20000))
+        val centred = mapOf(0 to AxisRange(-32767, 32767, rest = 0))
+        val simulator = BindingSimulator(ControllerMapping(listOf(left, right)), setOf(0), setOf(0), held, centred)
+
+        assertEquals(0, simulator.apply(PadEvent(3, 0, 0)).last().value)
+    }
 }

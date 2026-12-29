@@ -10,17 +10,26 @@ import com.odininputmirror.data.AppLog
 internal object KeyLog {
     private const val TAG = "Keys"
 
-    fun received(event: KeyEvent) = write(event, event.device?.name ?: "no device")
+    fun received(event: KeyEvent) {
+        // The app's own keys come back through here with no real device; [sent] has them.
+        if (event.deviceId <= 0) return
+        write(line(event, event.device?.name ?: "no device"))
+    }
 
-    fun sent(event: KeyEvent) = write(event, "the app")
+    fun sent(event: KeyEvent) = write(line(event, "the app"))
 
-    private fun write(
+    private fun write(line: String?) {
+        if (line != null) AppLog.later(TAG, line)
+    }
+
+    /** The log line for [event], or null when it is not a press worth keeping. */
+    fun line(
         event: KeyEvent,
         from: String,
-    ) {
-        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0 || !matters(event.keyCode)) return
+    ): String? {
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0 || !matters(event.keyCode)) return null
         val name = KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")
-        AppLog.i(TAG, "$name (scan ${event.scanCode}) from $from")
+        return "$name (scan ${event.scanCode}) from $from"
     }
 
     private fun matters(keyCode: Int): Boolean =

@@ -79,6 +79,14 @@ static int binding_matches(const struct binding *b, const struct input_event *in
     return in->type == EV_ABS && b->source_code == in->code;
 }
 
+// Whether `code` is one of this device's sticks: Z/RZ are the right stick only without RX/RY.
+static int is_stick_axis(const struct axis_range *axes, unsigned short code) {
+    if (code == ABS_X || code == ABS_Y || code == ABS_RX || code == ABS_RY) {
+        return 1;
+    }
+    return (code == ABS_Z || code == ABS_RZ) && !(axes[ABS_RX].present && axes[ABS_RY].present);
+}
+
 /*
  * How hard this binding is being driven, 0..1.
  *
@@ -88,6 +96,7 @@ static int binding_matches(const struct binding *b, const struct input_event *in
  */
 static float source_drive(const struct binding *b,
                           const struct axis_range *source,
+                          const struct axis_range *target,
                           const struct input_event *in) {
     if (b->source_kind == BIND_KEY) {
         return in->value != 0 ? 1.0f : 0.0f;
@@ -98,11 +107,18 @@ static float source_drive(const struct binding *b,
         return 0.0f;
     }
     int dir = b->source_dir < 0 ? -1 : 1;
-    long available = dir > 0 ? (long)r->maximum - (long)r->rest : (long)r->rest - (long)r->minimum;
+    // A stick half driving a stick is measured from mid-travel, not the value read at start: a stick
+    // held at that instant would otherwise drift the other way for as long as the daemon runs.
+    long rest = r->rest;
+    if (b->source_kind == BIND_HALF && b->target_kind == BIND_HALF &&
+        is_stick_axis(source, b->source_code) && is_stick_axis(target, b->target_code)) {
+        rest = ((long)r->minimum + (long)r->maximum) / 2;
+    }
+    long available = dir > 0 ? (long)r->maximum - rest : rest - (long)r->minimum;
     if (available <= 0) {
         return 0.0f;
     }
-    long travelled = ((long)in->value - (long)r->rest) * dir;
+    long travelled = ((long)in->value - rest) * dir;
     if (travelled <= 0) {
         return 0.0f;
     }
@@ -293,7 +309,7 @@ static int apply_binding(struct mapping_table *table,
         return 1;
     }
 
-    float drive = source_drive(b, source, in);
+    float drive = source_drive(b, source, target, in);
 
     if (b->target_kind == BIND_KEY) {
         int held = table->pressed[index]
@@ -331,6 +347,10 @@ int mapping_apply(struct mapping_table *table,
                   struct input_event *out,
                   int max_out,
                   int *bound) {
+    // produced_by has one entry per event.
+    if (max_out > MAX_MAPPED_EVENTS) {
+        max_out = MAX_MAPPED_EVENTS;
+    }
     if (bound != NULL) {
         *bound = 0;
     }

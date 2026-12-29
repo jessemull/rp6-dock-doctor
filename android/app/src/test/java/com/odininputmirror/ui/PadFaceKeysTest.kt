@@ -48,6 +48,15 @@ class PadFaceKeysTest {
         assertNull(keys.translate(press(KeyEvent.KEYCODE_BUTTON_X, 0x133), PAD))
     }
 
+    @Test
+    fun `a setup screen uses the pad's own layout, without the remaps`() {
+        val remapped = PadFaceKeys().apply { update(mapOf(PAD to swapped), mapOf(PAD to emptyMap())) }
+        val press = press(KeyEvent.KEYCODE_BUTTON_B, 0x131)
+
+        assertNull(remapped.translate(press, PAD, setup = true))
+        assertEquals(KeyEvent.KEYCODE_DPAD_CENTER, remapped.translate(press, PAD, setup = false)?.keyCode)
+    }
+
     private companion object {
         const val PAD = "pad"
     }

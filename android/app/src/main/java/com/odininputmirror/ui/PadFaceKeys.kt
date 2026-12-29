@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalView
 import com.odininputmirror.KeyLog
 import com.odininputmirror.domain.model.GamepadRole
+import com.odininputmirror.ui.profile.AndroidPadInput
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -20,17 +21,29 @@ class PadFaceKeys {
     // they are already there when it comes back.
     private val pads = ConcurrentHashMap<String, Map<Int, Int>>()
 
-    fun update(found: Map<String, Map<Int, Int>>) {
+    // The same without the user's remaps, for the setup screens.
+    private val beforeRemaps = ConcurrentHashMap<String, Map<Int, Int>>()
+
+    fun update(
+        found: Map<String, Map<Int, Int>>,
+        foundBeforeRemaps: Map<String, Map<Int, Int>> = found,
+    ) {
         pads.putAll(found)
+        beforeRemaps.putAll(foundBeforeRemaps)
     }
 
-    /** What to send in place of [event] from the pad [descriptor], or null to leave it alone. */
+    /**
+     * What to send in place of [event] from the pad [descriptor], or null to leave it alone. While a
+     * [setup] screen is open a remap being edited must not change how that screen is driven, as when
+     * docked, so the pad's own layout is used.
+     */
     fun translate(
         event: KeyEvent,
         descriptor: String? = event.device?.descriptor,
+        setup: Boolean = AndroidPadInput.active != null,
     ): KeyEvent? {
         if (descriptor == null || !isFromPad(event)) return null
-        val keyCode = pads[descriptor]?.get(event.scanCode) ?: return null
+        val keyCode = (if (setup) beforeRemaps else pads)[descriptor]?.get(event.scanCode) ?: return null
         // No source: what comes back through here is not translated again.
         return KeyEvent(event.downTime, event.eventTime, event.action, keyCode, event.repeatCount)
     }
