@@ -576,7 +576,7 @@ class SettingsViewModelTest {
         }
 
         override fun resetToDefaults() {
-            state = MirrorSettings()
+            state = MirrorSettings(masterEnabled = false)
         }
     }
 }

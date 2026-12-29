@@ -1,8 +1,6 @@
 package com.odininputmirror.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.odininputmirror.R
 

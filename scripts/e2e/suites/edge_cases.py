@@ -280,10 +280,10 @@ def mouse_leftovers(report):
     playing(report, "virtual mouse", pad)
 
     def toggle():
-        for name in ("select", "r3"):
+        for name in ("l3", "r3"):
             pad.event(1, pads.BUTTONS[name], 1)
         time.sleep(1.2)
-        for name in ("r3", "select"):
+        for name in ("r3", "l3"):
             pad.event(1, pads.BUTTONS[name], 0)
         time.sleep(2)
 

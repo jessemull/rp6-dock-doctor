@@ -264,6 +264,7 @@ The measurement harness was part of an earlier device test suite and was not car
   when you remapped your face buttons would be a combo you could accidentally remap away, with no way
   left to get back. Remapping A does change what the game sees; it does not change which button
   left-clicks in mouse mode.
+- **With Select, L3 and R3 all held, no shortcut fires.** Each needs a fresh press afterwards.
 - **A config without a `bindings` key clears the mapping** rather than keeping the one in force. Every
   other field in a partial config falls back to the running value; this one does not, because
   "no bindings" has to be expressible — otherwise a cleared mapping could never be pushed to a live

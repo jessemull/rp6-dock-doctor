@@ -111,19 +111,19 @@ def check_inputs(report, label, run, seats):
 def check_shortcuts(report, label, run, pad):
     """Only for Player 1 while it is forwarded."""
     mouse = run["mouse"]
-    for name in ("select", "r3"):
+    for name in ("l3", "r3"):
         pad.event(1, pads.BUTTONS[name], 1)
     time.sleep(1.2)
-    for name in ("r3", "select"):
+    for name in ("r3", "l3"):
         pad.event(1, pads.BUTTONS[name], 0)
     time.sleep(2)
     shown = MOUSE in device.input_nodes().values()
     report.check(f"{label}: Virtual Mouse {'appears' if mouse else 'stays off'}", shown == mouse)
     if shown:
-        for name in ("select", "r3"):
+        for name in ("l3", "r3"):
             pad.event(1, pads.BUTTONS[name], 1)
         time.sleep(1.2)
-        for name in ("r3", "select"):
+        for name in ("r3", "l3"):
             pad.event(1, pads.BUTTONS[name], 0)
         time.sleep(2)
     with pads.Listener() as listener:

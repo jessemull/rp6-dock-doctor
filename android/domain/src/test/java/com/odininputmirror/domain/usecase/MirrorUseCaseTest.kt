@@ -513,7 +513,7 @@ class MirrorUseCaseTest {
         assertEquals(AutoMirrorDecision.Running, decision)
     }
 
-    // Automatic mode is deliberately unchanged: no pick, no external, mirror running -> just wait.
+    // A pick saved without a name still matches its pad.
     @Test
     fun autoMirrorStillHonoursAPickSavedWithoutAName() {
         val decision =
@@ -633,6 +633,20 @@ class MirrorUseCaseTest {
      * started on a matching pair. Pairing old flags with a newer generation would have it
      * acknowledge a toggle it never received.
      */
+    @Test
+    fun autoMirrorStartRequestCarriesSelectL3Back() {
+        for (on in listOf(true, false)) {
+            val decision =
+                ResolveAutoMirrorDecisionUseCase()(
+                    devices = listOf(localController(), externalController()),
+                    settings = MirrorSettings(selectL3Back = on),
+                    mirrorRunning = false,
+                )
+
+            assertEquals(on, (decision as AutoMirrorDecision.Start).request.selectL3Back)
+        }
+    }
+
     @Test
     fun autoMirrorStartRequestCarriesTheSnapshotsGeneration() {
         val decision =
@@ -1460,7 +1474,7 @@ private class FakeMirrorProcessRepository(
 }
 
 internal class FakeMirrorSettingsRepository(
-    initialState: MirrorSettings = MirrorSettings(comboHoldKillApp = false, selectL3Back = false),
+    initialState: MirrorSettings = MirrorSettings(),
 ) : MirrorSettingsRepository {
     var state = initialState
     var schemaSupported = true
@@ -1548,7 +1562,7 @@ internal class FakeMirrorSettingsRepository(
     }
 
     override fun resetToDefaults() {
-        state = MirrorSettings(comboHoldKillApp = false, selectL3Back = false)
+        state = MirrorSettings()
     }
 }
 

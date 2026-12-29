@@ -220,6 +220,7 @@ internal class RootMirrorProcessRepository(
             return false
         }
 
+        // A pid or heartbeat that cannot be read counts as not written yet.
         val pid =
             runCatching {
                 files.pidFile
@@ -425,6 +426,7 @@ internal class RootMirrorProcessRepository(
         return ageMs in 0L..HEARTBEAT_STALE_MS
     }
 
+    // Null when the process exits between the check and the read.
     private fun readProcessState(pid: Int): String? =
         runCatching {
             val stat = File(procRoot, "$pid/stat").readText()

@@ -375,10 +375,12 @@ struct mirror_state {
     int home_swallowed;
     long long home_pressed_at_ms;  // when that swallowed press went down
 
-    // Select+R3 "close app" combo.
+    // The keys the shortcuts are made of, as held now.
     int select_pressed;
     int thumbl_pressed;
     int thumbr_pressed;
+
+    // Select+R3 "close app" combo.
     int combo_triggered;
     long long combo_pressed_at_ms;
 
@@ -792,6 +794,14 @@ static void update_combo_tracking(struct mirror_state *s, const struct input_eve
             s->mouse_combo_triggered = 0;
         }
     }
+
+    // With Select, L3 and R3 all down the user's intent is unclear, and one of the shortcuts closes
+    // an app: drop every pending hold. Only a fresh press arms one again.
+    if (s->select_pressed && s->thumbl_pressed && s->thumbr_pressed) {
+        s->back_combo_pressed_at_ms = 0;
+        s->combo_pressed_at_ms = 0;
+        s->mouse_combo_pressed_at_ms = 0;
+    }
 }
 
 // Forget every combo key, hold and swallowed Home press. Used around a capture step: the step swallows events before the
@@ -850,7 +860,7 @@ static void handle_kill_combo_event(struct mirror_state *s, const struct input_e
         return;
     }
     // Only arms the hold; maybe_fire_kill_combo decides when it has lasted long enough.
-    if (ev->value == 1 && s->select_pressed && s->thumbr_pressed) {
+    if (ev->value == 1 && s->select_pressed && s->thumbr_pressed && !s->thumbl_pressed) {
         s->combo_pressed_at_ms = now_ms();
         s->combo_triggered = 0;
     }
@@ -1007,6 +1017,9 @@ static int run_pads_only(const struct daemon_args *args) {
     struct input_id target_id;
     memset(&target_id, 0, sizeof(target_id));
     int have_target_id = ioctl(target_fd, EVIOCGID, &target_id) == 0;
+    if (!have_target_id) {
+        fprintf(stderr, "EVIOCGID on the target: %s\n", strerror(errno));
+    }
     struct stat target_st;
     int have_target_st = fstat(target_fd, &target_st) == 0;
     close(target_fd);
@@ -1221,6 +1234,9 @@ int main(int argc, char **argv) {
     struct input_id target_id;
     memset(&target_id, 0, sizeof(target_id));
     int have_target_id = ioctl(s.target_fd, EVIOCGID, &target_id) == 0;
+    if (!have_target_id) {
+        fprintf(stderr, "EVIOCGID on the target: %s\n", strerror(errno));
+    }
     const unsigned short hide_vendor = hide_vendor_for_target(have_target_id, target_id.vendor);
 
     // Read both devices while the source is still ungrabbed: which source axes drive the pointer, and
@@ -1400,7 +1416,7 @@ int main(int argc, char **argv) {
             break;
         }
 
-        // Both holds may complete with or without a new event, so check them on every loop.
+        // A hold may complete with or without a new event, so check them on every loop.
         maybe_toggle_mouse_mode(&s);
         maybe_fire_kill_combo(&s);
         maybe_fire_back_combo(&s);
@@ -1490,7 +1506,7 @@ int main(int argc, char **argv) {
         }
 
         // Drain every event the source has queued in one read(). The mode is decided once per
-        // batch (maybe_toggle_mouse_mode above); a batch spans microseconds, far below the 500ms
+        // batch (maybe_toggle_mouse_mode above); a batch spans microseconds, far below the 1000ms
         // toggle hold, so processing it under a single mode matches the old event-at-a-time loop.
         struct input_event events[EVENT_BATCH_SIZE];
         ssize_t bytes_read = read(s.source_fd, events, sizeof(events));

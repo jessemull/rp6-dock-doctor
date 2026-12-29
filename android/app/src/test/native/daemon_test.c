@@ -175,6 +175,68 @@ static void back_combo_stays_quiet_when_off_or_released_early(void) {
     CHECK(s.back_combo_pressed_at_ms == 0);
 }
 
+static void holding_all_three_shortcut_keys_does_nothing(void) {
+    const unsigned short orders[][3] = {
+        {BTN_SELECT, BTN_THUMBL, BTN_THUMBR},
+        {BTN_SELECT, BTN_THUMBR, BTN_THUMBL},
+        {BTN_THUMBL, BTN_THUMBR, BTN_SELECT},
+    };
+    for (int i = 0; i < 3; i++) {
+        struct mirror_state s;
+        fresh_state(&s);
+        s.select_l3_back = 1;
+        s.combo_hold_kill_app = 1;
+        s.virtual_mouse = 1;
+        commands_run = 0;
+
+        for (int k = 0; k < 3; k++) key(&s, orders[i][k], 1);
+        CHECK(s.back_combo_pressed_at_ms == 0);
+        CHECK(s.combo_pressed_at_ms == 0);
+        CHECK(s.mouse_combo_pressed_at_ms == 0);
+        maybe_toggle_mouse_mode(&s);
+        maybe_fire_kill_combo(&s);
+        maybe_fire_back_combo(&s);
+        CHECK(commands_run == 0);
+        CHECK(!s.mouse_combo_triggered);
+
+        // Letting one go arms nothing: the holds need a fresh press.
+        key(&s, orders[i][2], 0);
+        CHECK(s.back_combo_pressed_at_ms == 0);
+        CHECK(s.combo_pressed_at_ms == 0);
+        CHECK(s.mouse_combo_pressed_at_ms == 0);
+    }
+}
+
+static void changing_a_setting_or_capturing_drops_a_hold(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    s.select_l3_back = 1;
+    commands_run = 0;
+
+    key(&s, BTN_SELECT, 1);
+    key(&s, BTN_THUMBL, 1);
+    s.back_combo_pressed_at_ms -= BACK_COMBO_HOLD_MS + 1;
+    struct config off = {.generation = 1};
+    apply_config(&s, &off);
+    struct config on = {.select_l3_back = 1, .generation = 2};
+    apply_config(&s, &on);
+    maybe_fire_back_combo(&s);
+    CHECK(commands_run == 0);
+
+    key(&s, BTN_THUMBL, 0);
+    key(&s, BTN_THUMBL, 1);
+    CHECK(s.back_combo_pressed_at_ms != 0);
+    reset_combos(&s);
+    CHECK(s.back_combo_pressed_at_ms == 0);
+    CHECK(!s.select_pressed && !s.thumbl_pressed && !s.thumbr_pressed);
+}
+
+static void hold_times_are_as_documented(void) {
+    CHECK(BACK_COMBO_HOLD_MS == 1000);
+    CHECK(MOUSE_TOGGLE_HOLD_MS == 1000);
+    CHECK(combo_hold_kill_app_ms == 3000);
+}
+
 static void kill_combo_never_fires_without_an_armed_hold(void) {
     struct mirror_state s;
     fresh_state(&s);
@@ -1502,6 +1564,8 @@ static void pads_only_refuses_player_one_options(void) {
     CHECK(parse_args(4, home, &args) != 0);
     char *combo[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--combo-hold-kill-app"};
     CHECK(parse_args(4, combo, &args) != 0);
+    char *back[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--select-l3-back"};
+    CHECK(parse_args(4, back, &args) != 0);
     char *nintendo[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--nintendo-layout"};
     CHECK(parse_args(4, nintendo, &args) != 0);
     char *capture[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--capture-file", "/tmp/c"};
@@ -1706,6 +1770,22 @@ static void golden_control_commands_parse(void) {
             CHECK(strcmp(payload, "3 on") == 0);
         }
     }
+}
+
+static void a_config_without_the_back_key_keeps_the_running_value(void) {
+    char path[] = "/tmp/daemon_partial_cfg_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    const char *json = "{\"generation\": 3}";
+    CHECK(write(fd, json, strlen(json)) == (ssize_t)strlen(json));
+    close(fd);
+    for (int running = 0; running <= 1; running++) {
+        struct config current = {.select_l3_back = running};
+        struct config out = {0};
+        CHECK(parse_config(path, &current, &out) == 0);
+        CHECK(out.select_l3_back == running);
+    }
+    unlink(path);
 }
 
 static void golden_config_parses(void) {
@@ -3210,6 +3290,9 @@ int main(void) {
         {"back combo sends back once per hold", back_combo_sends_back_once_per_hold},
         {"back combo stays quiet when off or released early", back_combo_stays_quiet_when_off_or_released_early},
         {"kill combo never fires without an armed hold", kill_combo_never_fires_without_an_armed_hold},
+        {"holding all three shortcut keys does nothing", holding_all_three_shortcut_keys_does_nothing},
+        {"changing a setting or capturing drops a hold", changing_a_setting_or_capturing_drops_a_hold},
+        {"hold times are as documented", hold_times_are_as_documented},
         {"a capture does not leave combo keys held", a_capture_does_not_leave_combo_keys_held},
         {"mouse entry releases axes to the target's rest", mouse_entry_releases_axes_to_the_targets_rest},
         {"a reload with the same table keeps a held trigger", a_reload_with_the_same_table_keeps_a_held_trigger},
@@ -3272,6 +3355,7 @@ int main(void) {
         {"a dropped extra does not rewrite the last kept extra", dropped_extra_does_not_rewrite_the_last_kept_extra},
         {"golden control commands parse", golden_control_commands_parse},
         {"golden config parses", golden_config_parses},
+        {"a config without the back key keeps the running value", a_config_without_the_back_key_keeps_the_running_value},
         {"golden heartbeat format", golden_heartbeat_format},
         {"golden hidden state round-trips", golden_hidden_state_round_trips},
         {"golden keeper args parse", golden_keeper_args_parse},

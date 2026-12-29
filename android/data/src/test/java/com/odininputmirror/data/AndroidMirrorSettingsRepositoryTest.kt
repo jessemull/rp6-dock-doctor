@@ -77,8 +77,10 @@ class AndroidMirrorSettingsRepositoryTest {
         assertFalse(repo.getSettings().virtualMouse)
 
         repo.setSelectL3BackEnabled(false)
+        repo.setComboHoldKillAppEnabled(false)
 
         assertFalse(repo(prefs).getSettings().selectL3Back)
+        assertFalse(repo(prefs).getSettings().comboHoldKillApp)
     }
 
     @Test

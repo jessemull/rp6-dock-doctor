@@ -1,4 +1,4 @@
-"""The three button shortcuts on the forwarded controller, each with its setting off and on."""
+"""The four button shortcuts on the forwarded controller, each with its setting off and on."""
 
 import time
 
@@ -84,6 +84,7 @@ def back_suite(report):
         report.check(f"Select + L3 {'goes back' if on else 'off: nothing happens'}",
                      ui.wait_for("Leave Setup?", 6) == on, str(ui.texts()[-8:]))
         disconnect(first, pad)
+
 
 def emulator():
     installed = device.sh("pm list packages")

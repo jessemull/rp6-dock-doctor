@@ -77,6 +77,15 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory)
     FaceKeyReloads(viewModel)
+    val gestures =
+        remember(viewModel) {
+            GestureActions(
+                onHomeAsBack = viewModel::toggleHomeAsBack,
+                onSelectL3Back = viewModel::toggleSelectL3Back,
+                onComboKill = viewModel::toggleComboHoldKillApp,
+                onVirtualMouse = viewModel::toggleVirtualMouse,
+            )
+        }
 
     val setupCompleted = state.setupCompleted
     LaunchedEffect(setupCompleted) {
@@ -100,13 +109,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                 returningUser = setupCompleted == true,
                 mirror = state,
                 onDockController = viewModel::setDockController,
-                gestures =
-                    GestureActions(
-                        onHomeAsBack = viewModel::toggleHomeAsBack,
-                        onSelectL3Back = viewModel::toggleSelectL3Back,
-                        onComboKill = viewModel::toggleComboHoldKillApp,
-                        onVirtualMouse = viewModel::toggleVirtualMouse,
-                    ),
+                gestures = gestures,
                 controllersViewModel = controllersViewModel,
                 onMapButtons = viewModel::openControllerSetup,
                 covered = testState.open || state.setupShown,
@@ -254,13 +257,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                     RailTab.Gestures ->
                         GesturesPane(
                             mirror = state,
-                            gestures =
-                                GestureActions(
-                                    onHomeAsBack = viewModel::toggleHomeAsBack,
-                                    onSelectL3Back = viewModel::toggleSelectL3Back,
-                                    onComboKill = viewModel::toggleComboHoldKillApp,
-                                    onVirtualMouse = viewModel::toggleVirtualMouse,
-                                ),
+                            gestures = gestures,
                         )
                     RailTab.Controllers ->
                         ControllersScreen(

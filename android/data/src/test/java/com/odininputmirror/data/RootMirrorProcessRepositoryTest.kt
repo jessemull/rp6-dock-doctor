@@ -468,6 +468,40 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
+    fun applyLiveSettingsCanTurnSelectL3BackOn() {
+        val reloading =
+            RootMirrorProcessRepository(
+                mirrorRuntimeRepository = runtime,
+                files = files,
+                nodeUniqs = { nodeUniqs },
+                shell = shell,
+                nowMillis = { now },
+                monoNow = { now },
+                procRoot = procRoot,
+                sendCommand = { _, _ -> true },
+            )
+
+        reloading.applyLiveSettings(MirrorSettings(selectL3Back = true), ControllerMapping(emptyList()))
+
+        assertTrue(files.configFile.readText().contains("\"select_l3_back\": true"))
+    }
+
+    @Test
+    fun startLeavesTheSelectL3FlagOutWhenItIsOff() {
+        repository.start(
+            MirrorStartRequest(
+                source = "/dev/input/event9",
+                target = "/dev/input/event2",
+                homeAsBack = false,
+                comboHoldKillApp = false,
+                selectL3Back = false,
+            ),
+        )
+
+        assertFalse(shell.launchedDaemons.single().contains("--select-l3-back"))
+    }
+
+    @Test
     fun appliedConfigGenerationReadsTheDaemonsAcknowledgement() {
         files.heartbeatFile.writeText("$now\ngeneration 12\n")
         files.heartbeatFile.setLastModified(now)

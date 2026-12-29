@@ -25,7 +25,7 @@ SETTINGS = [
 PERMISSIONS = ["android.permission.POST_NOTIFICATIONS", "android.permission.BLUETOOTH_CONNECT"]
 TILE = f"{device.PKG}/com.odininputmirror.Rp6DockDoctorTileService"
 
-# A finished setup with everything at its default and no controllers.
+# A finished setup with no controllers. Home As Back starts on here, unlike on a new install.
 DEFAULTS = {
     "schema_version": 3,
     "setup_completed": True,

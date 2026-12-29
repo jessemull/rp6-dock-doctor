@@ -94,6 +94,7 @@ def gestures(report):
         ui.tap(label, wait=1.5)
         saved(report, f"{label} saved {'off' if on else 'on'}", key, "false" if on else "true")
 
+
 def controllers(report, pad):
     ui.tap("Next", wait=2)
     pad.on(5)
