@@ -38,6 +38,7 @@ First release of the RP6 Dock Doctor fork.
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) lists checked firmware builds, and [docs/RELEASING.md](docs/RELEASING.md) lists firmware canaries to watch before a release.
 - The first screen tells a firmware that refuses the privileged service apart from one without it (a custom ROM) and from one where it does not answer, with advice for each.
 - The diagnostics report adds the hidden-node file, the extras baselines, the heartbeat's age and generation, the Bluetooth bounce counters, the hook event log, the firmware build (`ro.build.display.id`), the SELinux mode, and the privileged service's status. Bluetooth addresses stay masked.
+- The app log records Bluetooth connections and pairing, when RP6 Dock Doctor is turned on or off, button presses in the app, and how each controller's buttons are read there. Bluetooth addresses stay masked.
 
 ### Changed
 
@@ -75,6 +76,9 @@ First release of the RP6 Dock Doctor fork.
 
 ### Fixed
 
+- A button, D-pad or trigger mapped to a stick now works together with that stick. Before, any movement of the stick replaced it.
+- A button shared by two controls stays pressed until you let go of both.
+- The Dock tab lists every connected controller with its player number, and stays green when only Controller 2, 3 or 4 is on. It showed "None" before.
 - Automatic Forwarding, Use Built-In Controller While Docked and the stored TV/handheld override are replaced by the one Dock setting. Settings migrate once (schema 3): a stored override decides the choice, otherwise Automatic Forwarding does, and the old keys and rumble settings are deleted. A stale override can no longer keep forwarding on after Automatic Forwarding is turned off.
 - The Bluetooth reconnect bounce runs only while playing with your controller, never with the Retroid's buttons.
 - The Built-In Controller select in Settings works without turning anything else off first.
@@ -138,4 +142,4 @@ First release of the RP6 Dock Doctor fork.
 - A notification now says when your settings could not be restored after undocking, and how to try again.
 - When the app gives up on a system service that has not answered for half an hour, it now leaves a notification saying so, instead of disappearing.
 - When the controller being mapped is turned off or goes to sleep, the mapping screen says it is disconnected and greys out Test and Press to Map until it returns.
-- - Setup now puts the controller's focus on Get Started, Next or Done on every page, instead of sometimes leaving it on Back, Skip or Cancel.
+- Setup now puts the controller's focus on Get Started, Next or Done on every page, instead of sometimes leaving it on Back, Skip or Cancel.

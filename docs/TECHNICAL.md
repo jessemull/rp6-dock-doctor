@@ -212,8 +212,8 @@ so it excludes the measurement harness's own overhead. For scale, that is a frac
 single 60Hz frame, against the 10–25 ms a Bluetooth pad already spends on radio. Forwarding costs one
 read and one write per event, with the daemon at `nice -20`.
 
-The measurement harness lived with an on-device e2e suite that is no longer in this repo; treat the
-numbers as historical. Re-measure on device if you need a fresh figure.
+The measurement harness was part of an earlier device test suite and was not carried into
+`scripts/e2e/`, so treat the numbers as historical. Re-measure on device if you need a fresh figure.
 
 ## Known limitations
 

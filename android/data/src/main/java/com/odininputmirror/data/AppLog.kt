@@ -5,6 +5,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * The app's own history, kept on disk so a user can hand it over when something goes wrong.
@@ -15,7 +16,7 @@ import java.util.Locale
  *
  * Two files of at most [MAX_BYTES] each: when the current one fills, it becomes the previous one and
  * the oldest history goes. That bounds the disk cost while keeping enough to cover a docking session.
- * Writes are synchronous and serialized: they are rare (state changes, not ticks) and tiny.
+ * Writes are serialized and tiny: state changes, and presses through [later], never ticks.
  */
 object AppLog {
     private const val MAX_BYTES = 256 * 1024L
@@ -24,6 +25,7 @@ object AppLog {
     @Volatile
     private var dir: File? = null
     private val lock = Any()
+    private val writer = Executors.newSingleThreadExecutor { Thread(it, "app-log").apply { isDaemon = true } }
     private val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
 
     /** Where the log lives. Safe to call more than once; until it is called, lines go to logcat only. */
@@ -38,6 +40,14 @@ object AppLog {
     ) {
         Log.i(tag, message)
         append("I", tag, message, null)
+    }
+
+    /** [i] for a caller on the main thread: the line is written from a thread of its own. */
+    fun later(
+        tag: String,
+        message: String,
+    ) {
+        writer.execute { i(tag, message) }
     }
 
     fun w(

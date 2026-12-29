@@ -26,6 +26,7 @@ class DockStatusTest {
                     dockController = DockController.BuiltIn,
                     enabled = true,
                     playersTwoToFourOnly = true,
+                    dockPads = listOf(DockPlayer(2, "8BitDo Pro 2")),
                 ),
             )
 
@@ -92,9 +93,17 @@ class DockStatusTest {
     @Test
     fun playersTwoToFourWithoutControllerOneSaySo() {
         val status =
-            status(ready.copy(docked = true, enabled = true, externalDevice = null, playersTwoToFourOnly = true))
+            status(
+                ready.copy(
+                    docked = true,
+                    enabled = true,
+                    externalDevice = null,
+                    playersTwoToFourOnly = true,
+                    dockPads = listOf(DockPlayer(2, "8BitDo Pro 2")),
+                ),
+            )
         assertEquals(R.string.dock_overall_players_two_to_four, status.headline)
-        assertEquals(R.string.dock_no_external_controller_detected, status.controller.label)
+        assertEquals(R.string.dock_controller_connected, status.controller.label)
     }
 
     @Test
@@ -160,5 +169,83 @@ class DockStatusTest {
     @Test
     fun aLoadingTabDoesNotClaimToBeUndocked() {
         assertEquals(R.string.dock_scanning, status(MirrorUiState()).display.label)
+    }
+
+    private val second = ControllerDevice("8BitDo Pro 2", "/dev/input/event10", "pad", 3, stableId = "uniq/two")
+
+    @Test
+    fun onlyControllerTwoConnectedIsGreenAndListedAsPlayerTwo() {
+        val slots = listOf("uniq/one", "uniq/two", "", "")
+        val players = dockPlayers(slots, listOf(builtIn, second), playerOne = null)
+        assertEquals(listOf(DockPlayer(2, "8BitDo Pro 2")), players)
+
+        val alone = ready.copy(externalDevice = null, dockPads = players)
+        for (mirror in listOf(alone, alone.copy(docked = true, enabled = true, playersTwoToFourOnly = true))) {
+            val row = status(mirror).controller
+
+            assertEquals(R.string.dock_controller_connected, row.label)
+            assertEquals(StatusTone.Good, row.tone)
+            assertEquals(players, row.players)
+        }
+        assertEquals(R.string.dock_overall_ready, status(alone).headline)
+    }
+
+    @Test
+    fun everyConnectedControllerIsListedInPlayerOrder() {
+        val first = pad.copy(stableId = "uniq/one")
+
+        val players = dockPlayers(listOf("uniq/one", "uniq/two", "", ""), listOf(second, builtIn, first), first)
+
+        assertEquals(listOf(1, 2), players.map { it.player })
+        // Same model: each line has to say which pad it is.
+        assertEquals(2, players.map { it.name }.toSet().size)
+    }
+
+    @Test
+    fun anEmptyControllerOneListsThePadPickedForIt() {
+        val first = pad.copy(stableId = "uniq/one")
+
+        val players = dockPlayers(listOf("", "uniq/two", "", ""), listOf(first, second), first)
+
+        assertEquals(listOf(1, 2), players.map { it.player })
+    }
+
+    @Test
+    fun theControllerOnePadIsNotAPlayerWhileTheRetroidsControlsPlay() {
+        val players = listOf(DockPlayer(1, "A"), DockPlayer(2, "B"))
+
+        val row = status(ready.copy(dockController = DockController.BuiltIn, dockPads = players)).controller
+
+        assertEquals(listOf(DockPlayer(2, "B")), row.players)
+    }
+
+    @Test
+    fun withEverySlotEmptyTheOtherPadsAreListedAsPlayersTwoToFour() {
+        val first = pad.copy(stableId = "uniq/one")
+
+        val players = dockPlayers(listOf("", "", "", ""), listOf(builtIn, first, second), first)
+
+        assertEquals(listOf(1, 2), players.map { it.player })
+    }
+
+    @Test
+    fun aPickedPadThatAlsoHasASlotIsListedOnce() {
+        val players = dockPlayers(listOf("", "uniq/two", "", ""), listOf(second), second)
+
+        assertEquals(listOf(2), players.map { it.player })
+    }
+
+    @Test
+    fun aFilledControllerOneIsNotReplacedByAnotherPick() {
+        val players = dockPlayers(listOf("uniq/gone", "uniq/two", "", ""), listOf(pad, second), pad)
+
+        assertEquals(listOf(2), players.map { it.player })
+    }
+
+    @Test
+    fun playersTwoToFourWithNobodyListedAreNotCalledConnected() {
+        val mirror = ready.copy(docked = true, enabled = true, externalDevice = null, playersTwoToFourOnly = true)
+
+        assertEquals(R.string.dock_no_external_controller_detected, status(mirror).controller.label)
     }
 }

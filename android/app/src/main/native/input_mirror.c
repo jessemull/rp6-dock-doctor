@@ -562,8 +562,6 @@ static void leave_mouse_mode(struct mirror_state *s) {
     mouse_leave(&s->mouse);
 }
 
-// Poll timeout for the next iteration: fast while a hold combo is pending (to catch the threshold
-// without new events) or in mouse mode (frame cadence), otherwise idle at 1s (heartbeat rate).
 // The pointer holds still while a capture step is open: the stick being mapped must not drive it.
 static int pointer_is_live(const struct mirror_state *s) {
     return s->mouse.mode && s->capture.want == CAPTURE_OFF;
@@ -575,6 +573,8 @@ static void drive_pointer(struct mirror_state *s) {
     }
 }
 
+// Poll timeout for the next iteration: fast while a hold combo is pending (to catch the threshold
+// without new events) or in mouse mode (frame cadence), otherwise idle at 1s (heartbeat rate).
 static int compute_loop_timeout(const struct mirror_state *s) {
     int timeout_ms = 1000;
     // Frame cadence only while the pointer has somewhere to go. A pointer at rest emits nothing.
@@ -650,7 +650,7 @@ static void apply_rumble_command(struct mirror_state *s, const char *buffer) {
     }
     (void)duration_ms;
     fprintf(stderr, "rumble: slot=%d strong=%d weak=%d ms=%d (EV_FF stub)\n", slot, strong, weak, duration_ms);
-    // EV_FF upload stays unimplemented; docs/FOLLOW_UPS.md tracks rumble on external controllers.
+    // EV_FF upload stays unimplemented; docs/ROADMAP.md tracks rumble on external controllers.
     (void)s;
 }
 
@@ -674,7 +674,7 @@ static void apply_add_extra(struct multi_pad_state *extras, const char *payload,
     write_combined_hidden_state(hidden_state_path, primary, primary_count, extras);
 }
 
-// `slot-capture SLOT button|stick|off` and `slot-monitor SLOT on|off`: the Test and Fix screens for
+// `slot-capture SLOT button|press|stick|off` and `slot-monitor SLOT on|off`: the Test and Fix screens for
 // Players 2–4. Anything else is ignored.
 static void apply_slot_session(struct multi_pad_state *extras, enum control_command command, const char *payload) {
     char slot_text[8];
@@ -851,6 +851,10 @@ static int forward_event(struct mirror_state *s, const struct input_event *ev) {
         struct input_event *out = &mapped[i];
         if (swap && out->type == EV_KEY) {
             out->code = swap_nintendo_face_button(out->code);
+        }
+        // Another control may still be holding this button down.
+        if (!mapping_hold_key(&s->mapping, i, out)) {
+            continue;
         }
         // Post-swap: this is what the TARGET believes.
         if (out->type == EV_KEY && out->code < KEY_CNT) {

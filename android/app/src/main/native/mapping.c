@@ -47,6 +47,29 @@ void mapping_load(struct mapping_table *table, const struct binding *entries, in
 void mapping_release(struct mapping_table *table) {
     memset(table->drive, 0, sizeof(table->drive));
     memset(table->pressed, 0, sizeof(table->pressed));
+    memset(table->held, 0, sizeof(table->held));
+}
+
+int mapping_hold_key(struct mapping_table *table, int index, const struct input_event *out) {
+    // Autorepeat (2) is neither a press nor a release.
+    if (out->type != EV_KEY || out->value > 1) {
+        return 1;
+    }
+    int control = table->produced_by[index];
+    if (control < 0) {
+        return 1;
+    }
+    if (out->value == 1) {
+        table->held[control] = out->code;
+        return 1;
+    }
+    table->held[control] = 0;
+    for (int i = 0; i < MAX_BINDINGS + KEY_CNT; i++) {
+        if (table->held[i] == out->code) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 static int binding_matches(const struct binding *b, const struct input_event *in) {
@@ -54,6 +77,14 @@ static int binding_matches(const struct binding *b, const struct input_event *in
         return in->type == EV_KEY && b->source_code == in->code;
     }
     return in->type == EV_ABS && b->source_code == in->code;
+}
+
+// Whether `code` is one of this device's sticks: Z/RZ are the right stick only without RX/RY.
+static int is_stick_axis(const struct axis_range *axes, unsigned short code) {
+    if (code == ABS_X || code == ABS_Y || code == ABS_RX || code == ABS_RY) {
+        return 1;
+    }
+    return (code == ABS_Z || code == ABS_RZ) && !(axes[ABS_RX].present && axes[ABS_RY].present);
 }
 
 /*
@@ -65,6 +96,7 @@ static int binding_matches(const struct binding *b, const struct input_event *in
  */
 static float source_drive(const struct binding *b,
                           const struct axis_range *source,
+                          const struct axis_range *target,
                           const struct input_event *in) {
     if (b->source_kind == BIND_KEY) {
         return in->value != 0 ? 1.0f : 0.0f;
@@ -75,11 +107,18 @@ static float source_drive(const struct binding *b,
         return 0.0f;
     }
     int dir = b->source_dir < 0 ? -1 : 1;
-    long available = dir > 0 ? (long)r->maximum - (long)r->rest : (long)r->rest - (long)r->minimum;
+    // A stick half driving a stick is measured from mid-travel, not the value read at start: a stick
+    // held at that instant would otherwise drift the other way for as long as the daemon runs.
+    long rest = r->rest;
+    if (b->source_kind == BIND_HALF && b->target_kind == BIND_HALF &&
+        is_stick_axis(source, b->source_code) && is_stick_axis(target, b->target_code)) {
+        rest = ((long)r->minimum + (long)r->maximum) / 2;
+    }
+    long available = dir > 0 ? (long)r->maximum - rest : rest - (long)r->minimum;
     if (available <= 0) {
         return 0.0f;
     }
-    long travelled = ((long)in->value - (long)r->rest) * dir;
+    long travelled = ((long)in->value - rest) * dir;
     if (travelled <= 0) {
         return 0.0f;
     }
@@ -270,7 +309,7 @@ static int apply_binding(struct mapping_table *table,
         return 1;
     }
 
-    float drive = source_drive(b, source, in);
+    float drive = source_drive(b, source, target, in);
 
     if (b->target_kind == BIND_KEY) {
         int held = table->pressed[index]
@@ -308,13 +347,19 @@ int mapping_apply(struct mapping_table *table,
                   struct input_event *out,
                   int max_out,
                   int *bound) {
+    // produced_by has one entry per event.
+    if (max_out > MAX_MAPPED_EVENTS) {
+        max_out = MAX_MAPPED_EVENTS;
+    }
     if (bound != NULL) {
         *bound = 0;
     }
     if (max_out < 1) {
         return 0;
     }
+    int unbound = in->type == EV_KEY && in->code < KEY_CNT ? MAX_BINDINGS + in->code : -1;
     if (table->count == 0 || (in->type != EV_KEY && in->type != EV_ABS)) {
+        table->produced_by[0] = unbound;
         return forward_unbound(source, target, in, &out[0]);
     }
 
@@ -325,12 +370,14 @@ int mapping_apply(struct mapping_table *table,
             continue;
         }
         matched = 1;
+        table->produced_by[written] = i;
         written += apply_binding(table, i, source, target, in, &out[written]);
     }
 
     // Untouched is the default on purpose: it is what makes a control the user skipped in the wizard
     // go on working exactly as it did, instead of going dead because nobody named it.
     if (!matched) {
+        table->produced_by[0] = unbound;
         return forward_unbound(source, target, in, &out[0]);
     }
     if (bound != NULL) {

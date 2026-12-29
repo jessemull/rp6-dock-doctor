@@ -278,7 +278,12 @@ class AndroidMirrorSettingsRepository internal constructor(
         }
     }
 
-    override fun setMasterEnabled(enabled: Boolean) = write { putBoolean(KEY_MASTER_ENABLED, enabled) }
+    override fun setMasterEnabled(enabled: Boolean) =
+        write {
+            putBoolean(KEY_MASTER_ENABLED, enabled)
+            // Inside the write: a refused one must not be logged as done.
+            AppLog.i(TAG, "RP6 Dock Doctor turned ${if (enabled) "on" else "off"}")
+        }
 
     override fun setConnectDebounceMs(ms: Long) = write { putLong(KEY_CONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
 

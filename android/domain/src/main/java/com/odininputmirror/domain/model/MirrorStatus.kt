@@ -25,6 +25,8 @@ data class MirrorStatus(
     val settingsTooNew: Boolean = false,
     /** The nodes the running daemon reads: Player 1's and each Dock Pad's. Empty while stopped. */
     val forwardedSources: List<String> = emptyList(),
+    /** The Dock Pads the running daemon was started with, each with its player number. */
+    val extraPads: List<ExtraPadSlot> = emptyList(),
     /** What only the supervisor knows; null until it has published. */
     val supervisor: SupervisorView? = null,
 )

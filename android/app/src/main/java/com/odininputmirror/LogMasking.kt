@@ -1,5 +1,6 @@
 package com.odininputmirror
 
+import com.odininputmirror.data.LogSalt
 import java.security.MessageDigest
 
 // The same token the diagnostics report puts in place of an address or serial, so one controller
@@ -16,6 +17,6 @@ internal fun maskUniqIds(text: String): String =
 private fun shortHash(value: String): String =
     MessageDigest
         .getInstance("SHA-256")
-        .digest(value.trim().lowercase().toByteArray())
+        .digest((LogSalt.value + value.trim().lowercase()).toByteArray())
         .take(4)
         .joinToString("") { "%02x".format(it) }

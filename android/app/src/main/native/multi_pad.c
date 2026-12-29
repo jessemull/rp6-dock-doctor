@@ -449,6 +449,9 @@ static int forward_source_batch(struct multi_pad_state *state, struct extra_pad_
         int produced = mapping_apply(table, slot->source_axes, slot->target_axes, event, mapped,
                                      MAX_MAPPED_EVENTS, NULL);
         for (int j = 0; j < produced; j++) {
+            if (!mapping_hold_key(table, j, &mapped[j])) {
+                continue;
+            }
             if (write_to_dock_pad(slot, &mapped[j]) != 0) {
                 fprintf(stderr, "extra slot %d: write to uinput failed\n", slot->slot);
                 return -1;

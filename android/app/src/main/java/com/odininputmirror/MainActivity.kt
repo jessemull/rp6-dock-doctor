@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
         private val delegate: Window.Callback,
     ) : Window.Callback by delegate {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            KeyLog.received(event)
             // Undocked setup: the pad being set up feeds the screen and never moves around it.
             if (AndroidPadInput.active?.offerKey(event) == true) return true
             if (isFromPad(event) &&
@@ -159,7 +160,8 @@ class MainActivity : ComponentActivity() {
                 return true
             }
             // A pad Android reads directly does what its saved layout says, as when it is forwarded.
-            if (AndroidPadInput.active == null && dispatchByLayout(event)) return true
+            // Setup screens too: a press being captured was already taken above.
+            if (dispatchByLayout(event)) return true
             return delegate.dispatchKeyEvent(event)
         }
 
@@ -286,6 +288,7 @@ class MainActivity : ComponentActivity() {
     // Window dispatch first, then this activity as the key target. Counting the tap as user
     // interaction keeps idle timers in step with a real press.
     private fun injectKey(event: KeyEvent) {
+        KeyLog.sent(event)
         onUserInteraction()
         gamepad.topWindow?.let {
             it.dispatchKeyEvent(event)

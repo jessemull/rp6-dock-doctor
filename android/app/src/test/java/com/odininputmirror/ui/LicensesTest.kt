@@ -18,6 +18,8 @@ class LicensesTest {
             val licence = File("../../third-party/$component/LICENSE.txt").readText().trim()
             assertTrue(component, shipped.contains(licence))
         }
+        // The app's own licence has to reach whoever is handed the APK.
+        assertTrue("GPL", shipped.contains(File("../../LICENSE").readText().trim()))
         assertFalse(shipped.contains("PromptFont"))
     }
 }

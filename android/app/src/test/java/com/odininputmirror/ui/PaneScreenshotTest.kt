@@ -26,6 +26,9 @@ class PaneScreenshotTest {
     fun dockPane() = capture("dock") { DockPanePreview() }
 
     @Test
+    fun dockPaneWithFourPlayers() = capture("dock-players") { DockPanePlayersPreview() }
+
+    @Test
     fun gesturesPane() = capture("gestures") { GesturesPanePreview() }
 
     @Test
