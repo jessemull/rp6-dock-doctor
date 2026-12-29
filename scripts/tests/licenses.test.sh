@@ -20,6 +20,14 @@ for license in */LICENSE.txt; do
     fi
   done < <(tr -d '\r' < "$license")
 done
+while IFS= read -r line; do
+  [[ -z "${line//[[:space:]]/}" ]] && continue
+  if ! grep -qF -- "$line" licenses.txt; then
+    echo "FAIL licenses.txt lacks a line of LICENSE: $line"
+    FAILED=1
+    break
+  fi
+done < <(tr -d '\r' < ../LICENSE)
 grep -qF "SIL OPEN FONT LICENSE Version 1.1" licenses.txt || { echo "FAIL licenses.txt lacks the OFL"; FAILED=1; }
 [ "$FAILED" -eq 0 ] && echo "ok   licenses.txt covers every third-party license"
 exit $FAILED
