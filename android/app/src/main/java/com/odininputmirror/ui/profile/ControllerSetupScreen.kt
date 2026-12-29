@@ -453,22 +453,30 @@ private fun setupTiles(
                 }
             // Once this walk sets a control, the long label is the button that was pressed.
             val pressed = wizard.wizard.pressed[slot.role]?.takeIf { mapping && setNow && !wholeStick }
+            val shownText =
+                when {
+                    stickStep != null -> choiceName(RoleTarget(stickStep.role, stickStep.direction))
+                    wholeStick -> stickName(slot.role)
+                    pressed != null -> pressedName(pressed, test.meaning)
+                    remapped -> choiceName(acts)
+                    else -> roleName(slot.role)
+                }
             CalloutTile(
                 icon = slot.icon,
                 badge = badgeFor(slot.icon),
-                text =
-                    when {
-                        stickStep != null -> choiceName(RoleTarget(stickStep.role, stickStep.direction))
-                        wholeStick -> stickName(slot.role)
-                        pressed != null -> pressedName(pressed, test.meaning)
-                        remapped -> choiceName(acts)
-                        else -> roleName(slot.role)
-                    },
+                text = shownText,
                 // Green marks a remap while browsing. Test lights the button that was pressed. Press to Map uses green for this walk.
                 remapped = remapped && mode == SetupMode.BROWSE,
                 look = look,
                 stick = wholeStick,
                 set = mapping && setNow,
+                spoken =
+                    when {
+                        stickStep != null -> shownText
+                        pressed != null && shownText != roleName(slot.role) ->
+                            stringResource(R.string.controller_setup_spoken_pressed, roleName(slot.role), shownText)
+                        else -> spokenControl(slot.role, remaps)
+                    },
             )
         }
 }

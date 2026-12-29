@@ -24,7 +24,6 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 - **Saved settings after power loss.** Make sure the values that Extras restore survive a sudden loss of power.
 - **Bluetooth settings message.** Show a message when Android's Bluetooth settings cannot be opened.
 - **Failed Bluetooth restarts.** Tell the user when a Bluetooth restart does not finish. Today it is only logged.
-- **Screen reader labels.** Announce the selected option in menus, describe the controls on the controller drawing, and name the app on each Add button.
 
 ### Tests and upkeep
 

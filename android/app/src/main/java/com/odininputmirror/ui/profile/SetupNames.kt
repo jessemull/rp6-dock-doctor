@@ -249,6 +249,7 @@ internal fun loadingTiles(remaps: Remaps): List<CalloutTile> =
                 },
             look = TileLook.DIM,
             stick = wholeStick,
+            spoken = spokenControl(role, remaps),
         )
     }
 
