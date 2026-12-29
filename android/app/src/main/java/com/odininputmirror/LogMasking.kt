@@ -11,8 +11,13 @@ private val UNIQ_ID =
         "uniq/((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|[^,\\n\\r)\\]}#\"]+?(?=[ \\t]+(?:[A-Za-z]+=|uniq/|->|\\()|[ \\t]*(?:[,\\n\\r)\\]}#\"]|$)))",
     )
 
-internal fun maskUniqIds(text: String): String =
-    UNIQ_ID.replace(text) { match -> "uniq/#${shortHash(match.groupValues[1])}" }
+// A pad with no unique string is named by its `phys`, which over Bluetooth is an address.
+private val BARE_ADDRESS = Regex("(?i)\\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\\b")
+
+internal fun maskUniqIds(text: String): String {
+    val named = UNIQ_ID.replace(text) { match -> "uniq/#${shortHash(match.groupValues[1])}" }
+    return BARE_ADDRESS.replace(named) { match -> "#${shortHash(match.value)}" }
+}
 
 private fun shortHash(value: String): String =
     MessageDigest
