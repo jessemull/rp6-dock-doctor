@@ -98,6 +98,15 @@ static int read_target(struct input_event *out, int max) {
     return got <= 0 ? 0 : (int)(got / (ssize_t)sizeof(*out));
 }
 
+// The value of the last write of `code` since the last drain, or -1 if it was not written.
+static int last_written(const struct input_event *out, int n, unsigned short code) {
+    int value = -1;
+    for (int i = 0; i < n; i++) {
+        if (out[i].type == EV_KEY && out[i].code == code) value = out[i].value;
+    }
+    return value;
+}
+
 static void kill_combo_fires_once_held_long_enough(void) {
     struct mirror_state s;
     fresh_state(&s);
@@ -2046,6 +2055,23 @@ static void a_kernel_layout_pad_reaches_a_dock_pad_in_its_layout(void) {
     dock_pad_rig_close(&rig);
 }
 
+static void a_dock_pad_holds_a_shared_button_until_both_let_go(void) {
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, NULL);
+    struct binding onto_a = {BIND_KEY, BTN_EAST, 0, BIND_KEY, BTN_SOUTH, 0};
+    multi_pad_set_mapping(&rig.state, 2, &onto_a, 1);
+    struct input_event out[8];
+
+    dock_pad_feed(&rig, EV_KEY, BTN_SOUTH, 1);
+    dock_pad_feed(&rig, EV_KEY, BTN_EAST, 1);
+    CHECK(last_written(out, dock_pad_drain(&rig, out, 8), BTN_SOUTH) == 1);
+    dock_pad_feed(&rig, EV_KEY, BTN_EAST, 0);
+    CHECK(dock_pad_drain(&rig, out, 8) == 0);
+    dock_pad_feed(&rig, EV_KEY, BTN_SOUTH, 0);
+    CHECK(last_written(out, dock_pad_drain(&rig, out, 8), BTN_SOUTH) == 0);
+    dock_pad_rig_close(&rig);
+}
+
 static void a_new_dock_pad_table_lets_go_of_held_buttons(void) {
     struct dock_pad_rig rig;
     dock_pad_rig_open(&rig, NULL);
@@ -2731,6 +2757,112 @@ static void a_trigger_as_a_button_has_hysteresis(void) {
     CHECK(apply_one(&table, axes, axes, EV_ABS, ABS_Z, 0, out) == 0);
 }
 
+static int written_for(struct mirror_state *s, unsigned short type, unsigned short code, int value) {
+    struct input_event out[8];
+    forward(s, type, code, value);
+    return last_written(out, read_target(out, 8), BTN_SOUTH);
+}
+
+static void a_shared_button_stays_down_until_every_control_lets_go(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    struct binding onto_a = {BIND_KEY, BTN_EAST, 0, BIND_KEY, BTN_SOUTH, 0};
+    mapping_load(&s.mapping, &onto_a, 1);
+
+    // The remapped button lets go first, then the button's own.
+    CHECK(written_for(&s, EV_KEY, BTN_SOUTH, 1) == 1);
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 1) == 1);
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 0) == -1);
+    CHECK(s.key_down[BTN_SOUTH] == 1);
+    CHECK(written_for(&s, EV_KEY, BTN_SOUTH, 0) == 0);
+
+    // And the other way round.
+    written_for(&s, EV_KEY, BTN_SOUTH, 1);
+    written_for(&s, EV_KEY, BTN_EAST, 1);
+    CHECK(written_for(&s, EV_KEY, BTN_SOUTH, 0) == -1);
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 0) == 0);
+
+    // A release that never arrived is cleared by that control's next press and release.
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 1) == 1);
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 1) == 1);
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 0) == 0);
+
+    // Entering mouse mode or a capture lets go of everything and remembers none of it.
+    written_for(&s, EV_KEY, BTN_SOUTH, 1);
+    written_for(&s, EV_KEY, BTN_EAST, 1);
+    release_target_holds(&s);
+    struct input_event out[8];
+    CHECK(last_written(out, read_target(out, 8), BTN_SOUTH) == 0);
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 1) == 1);
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 0) == 0);
+}
+
+static void a_repeat_does_not_let_a_shared_button_go(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    struct binding onto_a = {BIND_KEY, BTN_EAST, 0, BIND_KEY, BTN_SOUTH, 0};
+    mapping_load(&s.mapping, &onto_a, 1);
+
+    written_for(&s, EV_KEY, BTN_SOUTH, 1);
+    written_for(&s, EV_KEY, BTN_EAST, 1);
+    written_for(&s, EV_KEY, BTN_EAST, 2);
+    CHECK(written_for(&s, EV_KEY, BTN_SOUTH, 0) == -1);
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 0) == 0);
+}
+
+static void a_stick_held_at_start_still_centres_when_a_remap_shares_it(void) {
+    struct axis_range source[ABS_CNT];
+    struct axis_range target[ABS_CNT];
+    memset(source, 0, sizeof(source));
+    memset(target, 0, sizeof(target));
+    // Held well to the right when the daemon read its rest.
+    source[ABS_X] = (struct axis_range){1, -32767, 32767, 20000};
+    target[ABS_X] = (struct axis_range){1, -32767, 32767, 0};
+    struct binding halves[2] = {{BIND_HALF, ABS_X, -1, BIND_HALF, ABS_X, -1},
+                                {BIND_HALF, ABS_X, 1, BIND_HALF, ABS_X, 1}};
+    struct mapping_table table;
+    memset(&table, 0, sizeof(table));
+    mapping_load(&table, halves, 2);
+
+    struct input_event in = {.type = EV_ABS, .code = ABS_X, .value = 0};
+    struct input_event out[MAX_MAPPED_EVENTS];
+    int bound = 0;
+    int n = mapping_apply(&table, source, target, &in, out, MAX_MAPPED_EVENTS, &bound);
+    CHECK(n > 0);
+    CHECK(out[n - 1].value == 0);
+}
+
+static void two_remaps_and_a_trigger_share_a_button(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    s.source_axes[ABS_Z] = (struct axis_range){1, 0, 255, 0};
+    struct binding onto_a[] = {{BIND_KEY, BTN_NORTH, 0, BIND_KEY, BTN_SOUTH, 0},
+                               {BIND_KEY, BTN_WEST, 0, BIND_KEY, BTN_SOUTH, 0},
+                               {BIND_HALF, ABS_Z, 1, BIND_KEY, BTN_SOUTH, 0}};
+    mapping_load(&s.mapping, onto_a, 3);
+
+    CHECK(written_for(&s, EV_KEY, BTN_NORTH, 1) == 1);
+    CHECK(written_for(&s, EV_KEY, BTN_WEST, 1) == 1);
+    CHECK(written_for(&s, EV_ABS, ABS_Z, 255) == 1);
+    CHECK(written_for(&s, EV_KEY, BTN_NORTH, 0) == -1);
+    CHECK(written_for(&s, EV_ABS, ABS_Z, 0) == -1);
+    CHECK(written_for(&s, EV_KEY, BTN_WEST, 0) == 0);
+}
+
+static void the_face_button_swap_shares_buttons_too(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    s.swap_nintendo_layout = 1;
+    // Unbound EAST is swapped onto SOUTH; NORTH is remapped there.
+    struct binding onto_a = {BIND_KEY, BTN_NORTH, 0, BIND_KEY, BTN_SOUTH, 0};
+    mapping_load(&s.mapping, &onto_a, 1);
+
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 1) == 1);
+    CHECK(written_for(&s, EV_KEY, BTN_NORTH, 1) == 1);
+    CHECK(written_for(&s, EV_KEY, BTN_EAST, 0) == -1);
+    CHECK(written_for(&s, EV_KEY, BTN_NORTH, 0) == 0);
+}
+
 static void analog_bindings_flip_and_combine(void) {
     struct axis_range axes[ABS_CNT];
     memset(axes, 0, sizeof(axes));
@@ -3163,6 +3295,14 @@ int main(void) {
         {"only a fifo is taken as the control channel", only_a_fifo_is_taken_as_the_control_channel},
         {"a capture step holds the pointer still", a_capture_step_holds_the_pointer_still},
         {"a trigger as a button has hysteresis", a_trigger_as_a_button_has_hysteresis},
+        {"a shared button stays down until every control lets go",
+         a_shared_button_stays_down_until_every_control_lets_go},
+        {"a repeat does not let a shared button go", a_repeat_does_not_let_a_shared_button_go},
+        {"a stick held at start still centres when a remap shares it",
+         a_stick_held_at_start_still_centres_when_a_remap_shares_it},
+        {"two remaps and a trigger share a button", two_remaps_and_a_trigger_share_a_button},
+        {"the face button swap shares buttons too", the_face_button_swap_shares_buttons_too},
+        {"a dock pad holds a shared button until both let go", a_dock_pad_holds_a_shared_button_until_both_let_go},
         {"analog bindings flip and combine", analog_bindings_flip_and_combine},
         {"a binding wins over the face button swap", a_binding_wins_over_the_face_button_swap},
         {"the keeper runs a command and reports its exit", the_keeper_runs_a_command_and_reports_its_exit},

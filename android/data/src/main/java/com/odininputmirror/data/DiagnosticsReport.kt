@@ -264,7 +264,7 @@ internal class DiagnosticsReport(
         }
 
         private fun shortHash(value: String): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+            val digest = MessageDigest.getInstance("SHA-256").digest((LogSalt.value + value).toByteArray())
             return digest.take(4).joinToString("") { "%02x".format(it) }
         }
 

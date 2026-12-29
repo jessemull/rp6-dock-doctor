@@ -43,13 +43,36 @@ class BindingSimulator(
     private val drive = FloatArray(bindings.size)
     private val pressed = BooleanArray(bindings.size)
 
+    // Which target button each control holds down: a binding by its index, an unbound button by
+    // [unboundControl].
+    private val held = mutableMapOf<Int, Int>()
+
     /** The events the daemon would write for [event], in order. */
     fun apply(event: PadEvent): List<PadEvent> {
         if (event.type != EV_KEY && event.type != EV_ABS) return listOf(event)
         val matched = bindings.indices.filter { matches(bindings[it], event) }
-        if (matched.isEmpty()) return listOfNotNull(forwardUnbound(event))
-        return matched.mapNotNull { applyBinding(it, event) }
+        if (matched.isEmpty()) {
+            return listOfNotNull(forwardUnbound(event)?.takeIf { holdKey(unboundControl(event.code), it) })
+        }
+        return matched.mapNotNull { index -> applyBinding(index, event)?.takeIf { holdKey(index, it) } }
     }
+
+    /** Whether to write [out]: a button shared by several controls is released by the last of them. */
+    private fun holdKey(
+        control: Int,
+        out: PadEvent,
+    ): Boolean {
+        // Autorepeat (2) is neither a press nor a release.
+        if (out.type != EV_KEY || out.value > 1) return true
+        if (out.value == 1) {
+            held[control] = out.code
+            return true
+        }
+        held.remove(control)
+        return out.code !in held.values
+    }
+
+    private fun unboundControl(code: Int): Int = bindings.size + code
 
     private fun matches(
         binding: Binding,
@@ -94,15 +117,37 @@ class BindingSimulator(
         if (binding.source.kind == ControlKind.BUTTON) return if (event.value != 0) 1f else 0f
         val range = sourceRange[binding.source.code] ?: return 0f
         val dir = direction(binding.source.direction)
-        val available = if (dir > 0) range.maximum.toLong() - range.rest else range.rest.toLong() - range.minimum
+        // A stick half driving a stick is measured from mid-travel, as the daemon does.
+        val rest =
+            if (binding.source.kind == ControlKind.HALF_AXIS &&
+                binding.target.kind == ControlKind.HALF_AXIS &&
+                isStickAxis(sourceAxes, binding.source.code) &&
+                isStickAxis(targetAxes, binding.target.code)
+            ) {
+                (range.minimum.toLong() + range.maximum) / 2
+            } else {
+                range.rest.toLong()
+            }
+        val available = if (dir > 0) range.maximum - rest else rest - range.minimum
         if (available <= 0) return 0f
-        val travelled = (event.value.toLong() - range.rest) * dir
+        val travelled = (event.value - rest) * dir
         return when {
             travelled <= 0 -> 0f
             travelled >= available -> 1f
             else -> (travelled.toDouble() / available).toFloat()
         }
     }
+
+    // Z and RZ are the right stick only without RX and RY.
+    private fun isStickAxis(
+        axes: Set<Int>,
+        code: Int,
+    ): Boolean =
+        code == ABS_X ||
+            code == ABS_Y ||
+            code == ABS_RX ||
+            code == ABS_RY ||
+            ((code == ABS_Z || code == ABS_RZ) && !(ABS_RX in axes && ABS_RY in axes))
 
     private fun combinedAxisValue(
         code: Int,
@@ -149,6 +194,12 @@ class BindingSimulator(
     private companion object {
         const val EV_KEY = 0x01
         const val EV_ABS = 0x03
+        const val ABS_X = 0x00
+        const val ABS_Y = 0x01
+        const val ABS_Z = 0x02
+        const val ABS_RX = 0x03
+        const val ABS_RY = 0x04
+        const val ABS_RZ = 0x05
         const val PRESS_ENTER = 0.55f
         const val PRESS_LEAVE = 0.45f
         val HATS = 0x10..0x17

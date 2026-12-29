@@ -55,6 +55,7 @@ class GetMirrorStatusUseCase(
                 } else {
                     emptyList()
                 },
+            extraPads = if (isRunning) runtime.startedExtraPads else emptyList(),
             supervisor = supervisor,
         )
     }

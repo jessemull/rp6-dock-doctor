@@ -63,9 +63,51 @@ class CompileBindingsTest {
     @Test
     fun dpadAsLeftStickPreset() {
         val mapping = compileBindings(identitySources(slots), slots, Remaps.dpadAsLeftStick())
-        val byTarget = mapping.bindings.associate { it.target to it.source }
-        assertEquals(ControlRef.half(0x11, -1), byTarget[ControlRef.half(0x01, -1)])
-        assertEquals(ControlRef.half(0x10, 1), byTarget[ControlRef.half(0x00, 1)])
+        assertTrue(Binding(ControlRef.half(0x11, -1), ControlRef.half(0x01, -1)) in mapping.bindings)
+        assertTrue(Binding(ControlRef.half(0x10, 1), ControlRef.half(0x00, 1)) in mapping.bindings)
+    }
+
+    @Test
+    fun aRemapOntoAStickKeepsThePhysicalStickInTheTable() {
+        val mapping = compileBindings(identitySources(slots), slots, Remaps.dpadAsLeftStick())
+
+        for ((code, direction) in listOf(0x00 to -1, 0x00 to 1, 0x01 to -1, 0x01 to 1)) {
+            val own = ControlRef.half(code, direction)
+            assertTrue(Binding(own, own) in mapping.bindings)
+        }
+        assertTrue(mapping.bindings.none { it.source.code == 0x02 || it.source.code == 0x05 })
+    }
+
+    @Test
+    fun oneButtonOntoAStickDirectionKeepsBothHalvesOfThatAxis() {
+        val remaps = Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.LEFTX, 1)))
+
+        for (target in listOf(odin, DOCK_PAD_TRAITS)) {
+            val targetSlots = mappingSlots(target)
+            val bindings = compileBindings(identitySources(targetSlots), targetSlots, remaps).bindings
+
+            val fromStick = bindings.filter { it.source.kind != ControlKind.BUTTON }
+            assertEquals(
+                setOf(
+                    Binding(ControlRef.half(0x00, -1), ControlRef.half(0x00, -1)),
+                    Binding(ControlRef.half(0x00, 1), ControlRef.half(0x00, 1)),
+                ),
+                fromStick.toSet(),
+            )
+        }
+    }
+
+    @Test
+    fun aRemapOntoTheRightStickKeepsAKernelLayoutPadsOwnRightStick() {
+        // Its right stick is on RX (0x03), which the daemon moves onto the built-in pad's Z (0x02).
+        val read = Layout(odin.keys, setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x11))
+        val sources = identitySources(slots, read, odinLayout)
+        val remaps = Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.RIGHTX, 1)))
+
+        val bindings = compileBindings(sources, slots, remaps, read, odinLayout, guessed = sources.keys).bindings
+
+        assertTrue(Binding(ControlRef.half(0x03, -1), ControlRef.half(0x02, -1)) in bindings)
+        assertTrue(Binding(ControlRef.half(0x03, 1), ControlRef.half(0x02, 1)) in bindings)
     }
 
     @Test

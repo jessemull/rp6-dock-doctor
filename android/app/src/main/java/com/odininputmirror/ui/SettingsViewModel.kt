@@ -174,6 +174,7 @@ class SettingsViewModel(
      * dock extras and finishes a Bluetooth bounce, without closing any app. Settings stay.
      */
     fun setMasterEnabled(enabled: Boolean) {
+        AppLog.i(TAG, "Dock switch pressed: ${if (enabled) "on" else "off"}")
         if (enabled) {
             turnOffQueued = false
             persist { settingsRepo.setMasterEnabled(true) }
@@ -187,6 +188,7 @@ class SettingsViewModel(
      * is how a user comes back from Reset (which leaves it off), so finishing it must leave it on.
      */
     fun finishSetup(onSaved: () -> Unit) {
+        AppLog.i(TAG, "Setup finished: turning on")
         viewModelScope.launch {
             try {
                 withContext(ioDispatcher) {
@@ -418,6 +420,7 @@ class SettingsViewModel(
      */
     fun resetProduct(onReset: () -> Unit) =
         run(appContext.getString(R.string.settings_result_could_not_reset_rp6_dock), isReset = true) {
+            AppLog.i(TAG, "Reset asked")
             val result = settingsWrite.withLock { deps.resetProduct() }
             if (result is PrivilegedResult.Failed) throw UserFacingException(result.error.userMessage(appContext))
             wakeSupervisor()

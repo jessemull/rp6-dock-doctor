@@ -35,6 +35,35 @@ internal fun DockPanePreview() {
 
 @Preview(widthDp = PREVIEW_WIDTH_DP, heightDp = PREVIEW_HEIGHT_DP)
 @Composable
+internal fun DockPanePlayersPreview() {
+    PanePreviewFrame {
+        DockPane(
+            mirror =
+                MirrorUiState(
+                    loading = false,
+                    docked = true,
+                    enabled = true,
+                    dockPads =
+                        listOf(
+                            DockPlayer(1, "Pad (B2:C3)"),
+                            DockPlayer(2, "Pad (D4:E5)"),
+                            DockPlayer(
+                                3,
+                                "A Wireless Controller With A Name Far Too Long To Fit On One Line Or Even On Two",
+                            ),
+                            DockPlayer(4, "Pad"),
+                        ),
+                ),
+            dockPad = DockPadSettingsUiState(),
+            onMaster = {},
+            onDockController = {},
+            onOpenSetup = {},
+        )
+    }
+}
+
+@Preview(widthDp = PREVIEW_WIDTH_DP, heightDp = PREVIEW_HEIGHT_DP)
+@Composable
 internal fun GesturesPanePreview() {
     PanePreviewFrame {
         GesturesPane(

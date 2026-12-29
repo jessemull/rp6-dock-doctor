@@ -36,6 +36,10 @@ struct mapping_table {
     int count;
     float drive[MAX_BINDINGS];           // 0..1, how hard each binding is currently driven
     unsigned char pressed[MAX_BINDINGS]; // for button targets: the edge detector's last answer
+    // Which target button each control holds down, 0 for none. A control is a binding, or for an
+    // unbound button its source code, after MAX_BINDINGS.
+    unsigned short held[MAX_BINDINGS + KEY_CNT];
+    int produced_by[MAX_MAPPED_EVENTS];  // the control behind each event of the last mapping_apply
 };
 
 /**
@@ -47,7 +51,7 @@ int mapping_same_table(const struct mapping_table *table, const struct binding *
 /** Adopt a binding table, clearing the drive state so nothing carries over from the old mapping. */
 void mapping_load(struct mapping_table *table, const struct binding *entries, int count);
 
-/** Forget what every binding is driving, keeping the table: the target has just been let go. */
+/** Forget what every binding drives and every held button, keeping the table: the target was let go. */
 void mapping_release(struct mapping_table *table);
 
 /**
@@ -71,6 +75,16 @@ int mapping_apply(struct mapping_table *table,
                   struct input_event *out,
                   int max_out,
                   int *bound);
+
+/**
+ * Note which control `out`, event `index` of the last mapping_apply, presses or releases, and
+ * return whether to write it. Several controls can share one target button, so it is released only
+ * when the last of them lets go. Call it with the button code the target will see.
+ *
+ * Kept per control rather than counted: a release that never arrives is then cleared by that
+ * control's next press and release, where a count would stay high for good.
+ */
+int mapping_hold_key(struct mapping_table *table, int index, const struct input_event *out);
 
 /**
  * Move `value` from `from`'s range onto `to`'s, end to end, optionally flipped. Returns `value`

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.LogSalt
 import java.io.File
 
 class MainApplication : Application() {
@@ -21,10 +22,12 @@ class MainApplication : Application() {
         super.onCreate()
         // First, so everything after it is on record.
         AppLog.init(File(filesDir, "logs"))
+        LogSalt.init(this)
         AppLog.i(
             TAG,
             "App started: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}",
         )
+        BluetoothEventLog.register(this)
     }
 
     private companion object {

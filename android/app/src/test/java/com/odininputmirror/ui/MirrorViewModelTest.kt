@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.odininputmirror.R
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedError
@@ -187,5 +188,15 @@ class MirrorViewModelTest {
         store.clear()
 
         assertNull(AndroidPadInput.active)
+    }
+
+    @Test
+    fun applyStatusListsTheConnectedPadsByPlayer() {
+        val vm = viewModel()
+        val pad = ControllerDevice("Pad", "/dev/input/event9", "pad", 2, stableId = "uniq/two")
+
+        vm.applyStatus(status().copy(controllerSlotIds = listOf("", "uniq/two", "", "")), listOf(pad))
+
+        assertEquals(listOf(DockPlayer(2, "Pad")), vm.state.value.dockPads)
     }
 }
