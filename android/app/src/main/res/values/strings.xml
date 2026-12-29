@@ -59,6 +59,7 @@
     <string name="dock_detail_start_failed">Couldn\'t start, trying again</string>
     <string name="dock_detail_checking_display">Checking for a TV</string>
     <string name="dock_detail_your_controller">Your controller</string>
+    <string name="dock_detail_player_pad">Player %1$d: %2$s</string>
     <string name="dock_detail_retroid_not_found">Retroid\'s own controls aren\'t responding</string>
     <string name="dock_detail_turn_on_controller">Turn on your controller or choose one on the Controllers tab</string>
     <string name="dock_overall_checking">Checking…</string>

@@ -22,12 +22,47 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
+import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.ui.theme.dockColors
+
+/** A connected controller and the player it is. */
+data class DockPlayer(
+    val player: Int,
+    val name: String,
+)
+
+/**
+ * The connected controllers by the player each is: the ones in the Controllers slots, and, while
+ * Controller 1 is left empty, the pad picked for it. Pads of one model are told apart by the same
+ * tags as on the Controllers tab.
+ */
+internal fun dockPlayers(
+    slotIds: List<String>,
+    devices: List<ControllerDevice>,
+    playerOne: ControllerDevice?,
+): List<DockPlayer> {
+    val externals = devices.filterNot { it.isInternal }
+    val slots = ControllerSlots.normalize(slotIds)
+    val found =
+        slots
+            .mapIndexedNotNull { index, id ->
+                if (id.isBlank()) return@mapIndexedNotNull null
+                externals.firstOrNull { it.isFavorite(id) }?.let { index + 1 to it }
+            }.toMutableList()
+    val picked = playerOne?.takeIf { slots[0].isBlank() && it.path.isNotBlank() && !it.isInternal }
+    if (picked != null && found.none { it.second.path == picked.path }) found.add(0, 1 to picked)
+    val labels = distinctPadLabels(found.mapNotNull { (_, pad) -> pad.stableId?.let { it to pad.name } })
+    return found.map { (player, pad) -> DockPlayer(player, labels[pad.stableId] ?: pad.name) }
+}
 
 internal data class DockStatusRow(
     @StringRes val title: Int,
@@ -36,6 +71,8 @@ internal data class DockStatusRow(
     @StringRes val detail: Int,
     // Shown instead of [detail] when set, such as the controller's name.
     val detailText: String? = null,
+    // Shown instead of both, one line each.
+    val players: List<DockPlayer> = emptyList(),
 )
 
 /** The Dock tab's overall status, its one-sentence summary, and the Display, Forwarding and Controller rows. */
@@ -57,7 +94,9 @@ internal fun dockStatus(
     val playing = mirror.sessionChoice.takeIf { mirror.inDockSession } ?: mirror.dockController
     val playingBuiltIn = playing == DockController.BuiltIn
     val externalName = mirror.externalDevice?.takeUnless { it.path.isBlank() }?.name
-    val externalPresent = externalName != null
+    // With the Retroid's controls playing, the Controller 1 pad is not a player.
+    val players = mirror.dockPads.filterNot { playingBuiltIn && it.player == 1 }
+    val externalPresent = externalName != null || players.isNotEmpty()
     val padsBesideBuiltIn = playingBuiltIn && mirror.enabled && mirror.playersTwoToFourOnly
 
     // A failed launch only matters while this dock still wants one.
@@ -142,68 +181,7 @@ internal fun dockStatus(
                     },
                 )
         }
-    val controller =
-        when {
-            padsBesideBuiltIn ->
-                DockStatusRow(
-                    R.string.dock_controller,
-                    R.string.dock_controller_connected,
-                    StatusTone.Good,
-                    R.string.dock_detail_players_two_to_four,
-                )
-            mirror.enabled && mirror.playersTwoToFourOnly ->
-                DockStatusRow(
-                    R.string.dock_controller,
-                    R.string.dock_no_external_controller_detected,
-                    StatusTone.Wait,
-                    R.string.dock_detail_turn_on_controller,
-                )
-            mirror.enabled ->
-                DockStatusRow(
-                    R.string.dock_controller,
-                    R.string.dock_controller_connected,
-                    StatusTone.Good,
-                    R.string.dock_detail_your_controller,
-                    externalName,
-                )
-            mirror.loading ->
-                DockStatusRow(
-                    R.string.dock_controller,
-                    R.string.dock_scanning,
-                    StatusTone.Busy,
-                    R.string.dock_detail_scanning,
-                )
-            mirror.localDevice == null ->
-                DockStatusRow(
-                    R.string.dock_controller,
-                    R.string.dock_no_built_in_controller_detected,
-                    StatusTone.Bad,
-                    R.string.dock_detail_retroid_not_found,
-                )
-            !externalPresent ->
-                DockStatusRow(
-                    R.string.dock_controller,
-                    R.string.dock_no_external_controller_detected,
-                    StatusTone.Wait,
-                    R.string.dock_detail_turn_on_controller,
-                )
-            mirror.restartWaiting ->
-                DockStatusRow(
-                    R.string.dock_controller,
-                    R.string.dock_connecting,
-                    StatusTone.Busy,
-                    R.string.dock_detail_your_controller,
-                    externalName,
-                )
-            else ->
-                DockStatusRow(
-                    R.string.dock_controller,
-                    R.string.dock_controller_connected,
-                    StatusTone.Good,
-                    R.string.dock_detail_your_controller,
-                    externalName,
-                )
-        }
+    val controller = controllerRow(mirror, externalName, players, padsBesideBuiltIn)
     // Ahead of everything else, loading included: ticks that fail publish no reading at all. The
     // two problems with their own words here keep them.
     val problem = mirror.problem.takeUnless { startFailed || (masterEnabled && mirror.daemonIncompatible) }
@@ -253,6 +231,42 @@ internal fun dockStatus(
             else -> Triple(R.string.dock_overall_starting, R.string.dock_summary_starting, StatusTone.Busy)
         }
     return DockStatus(headline, summary, tone, display, forwarding, controller)
+}
+
+// Green whenever a connected controller has a player, whichever player that is.
+private fun controllerRow(
+    mirror: MirrorUiState,
+    externalName: String?,
+    players: List<DockPlayer>,
+    padsBesideBuiltIn: Boolean,
+): DockStatusRow {
+    fun row(
+        @StringRes label: Int,
+        tone: StatusTone,
+        @StringRes detail: Int,
+        detailText: String? = null,
+    ) = DockStatusRow(R.string.dock_controller, label, tone, detail, detailText)
+
+    fun connected(
+        @StringRes detail: Int,
+        detailText: String? = null,
+    ) = row(R.string.dock_controller_connected, StatusTone.Good, detail, detailText).copy(players = players)
+
+    val present = externalName != null || players.isNotEmpty()
+    return when {
+        padsBesideBuiltIn -> connected(R.string.dock_detail_players_two_to_four)
+        mirror.enabled && mirror.playersTwoToFourOnly -> connected(R.string.dock_detail_players_two_to_four)
+        mirror.enabled -> connected(R.string.dock_detail_your_controller, externalName)
+        mirror.loading -> row(R.string.dock_scanning, StatusTone.Busy, R.string.dock_detail_scanning)
+        mirror.localDevice == null ->
+            row(R.string.dock_no_built_in_controller_detected, StatusTone.Bad, R.string.dock_detail_retroid_not_found)
+        !present ->
+            row(R.string.dock_no_external_controller_detected, StatusTone.Wait, R.string.dock_detail_turn_on_controller)
+        mirror.restartWaiting ->
+            connected(R.string.dock_detail_your_controller, externalName)
+                .copy(label = R.string.dock_connecting, tone = StatusTone.Busy)
+        else -> connected(R.string.dock_detail_your_controller, externalName)
+    }
 }
 
 // Below this width the detail column moves under each status.
@@ -308,7 +322,6 @@ private fun StatusTableRow(
     row: DockStatusRow,
     wide: Boolean,
 ) {
-    val detail = row.detailText ?: stringResource(row.detail)
     Row(
         modifier =
             Modifier
@@ -325,24 +338,38 @@ private fun StatusTableRow(
         )
         if (wide) {
             StatusValue(row, Modifier.width(StatusColumn))
-            Text(
-                detail,
-                color = MaterialTheme.dockColors.textMuted,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
-                modifier = Modifier.weight(1f),
-            )
+            StatusDetail(row, 13.sp, 16.sp, Modifier.weight(1f))
         } else {
             Column(modifier = Modifier.weight(1f)) {
                 StatusValue(row)
-                Text(
-                    detail,
-                    color = MaterialTheme.dockColors.textMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    modifier = Modifier.padding(start = 16.dp, top = 2.dp),
-                )
+                StatusDetail(row, 12.sp, 15.sp, Modifier.padding(start = 16.dp, top = 2.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun StatusDetail(
+    row: DockStatusRow,
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    val lines =
+        row.players.map { stringResource(R.string.dock_detail_player_pad, it.player, it.name) }.ifEmpty {
+            listOf(row.detailText ?: stringResource(row.detail))
+        }
+    Column(modifier = modifier) {
+        lines.forEach { line ->
+            Text(
+                line,
+                color = MaterialTheme.dockColors.textMuted,
+                fontSize = fontSize,
+                lineHeight = lineHeight,
+                // A long controller name wraps once, then is cut off.
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

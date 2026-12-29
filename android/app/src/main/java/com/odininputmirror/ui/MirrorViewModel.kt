@@ -96,6 +96,8 @@ data class MirrorUiState(
     val startFailed: Boolean = false,
     // The daemon runs Players 2–4 only, because Controller 1 is not connected.
     val playersTwoToFourOnly: Boolean = false,
+    // The connected controllers that have a player, for the Dock tab.
+    val dockPads: List<DockPlayer> = emptyList(),
     // The pads the daemon is reading, none of which can be picked as the built-in controller.
     val forwardedPaths: List<String> = emptyList(),
     // Null until read: the first-run wizard opens only once this says setup never finished.
@@ -387,6 +389,7 @@ class MirrorViewModel(
                 devices = available,
                 localDevice = localDevice,
                 externalDevice = externalDevice,
+                dockPads = dockPlayers(status.controllerSlotIds, available, externalDevice),
                 setupPads =
                     if (it.setupShown) graph.setupPadsNow(available, externalDevice) else it.setupPads,
                 enabled = status.running,
