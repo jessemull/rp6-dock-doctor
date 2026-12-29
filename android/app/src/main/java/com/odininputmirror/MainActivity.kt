@@ -159,7 +159,8 @@ class MainActivity : ComponentActivity() {
                 return true
             }
             // A pad Android reads directly does what its saved layout says, as when it is forwarded.
-            if (AndroidPadInput.active == null && dispatchByLayout(event)) return true
+            // Setup screens too: a press being captured was already taken above.
+            if (dispatchByLayout(event)) return true
             return delegate.dispatchKeyEvent(event)
         }
 
