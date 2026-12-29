@@ -97,13 +97,13 @@
     <string name="dock_use_retroid_controls_when_docked_description">Play on the TV with the Retroid\'s own buttons.</string>
     <string name="gestures_shortcuts_on_the_forwarded_controller">Button shortcuts on your external controller while docked.</string>
     <string name="gestures_home_as_back">Home As Back</string>
-    <string name="gestures_external_home_is_used_as">Press Home on your external controller to go back.</string>
+    <string name="gestures_external_home_is_used_as">Go back by pressing Home.</string>
     <string name="gestures_select_l3_back">Select + L3 Back</string>
-    <string name="gestures_hold_select_and_l3">Hold Select and L3 for 1 second to go back.</string>
+    <string name="gestures_hold_select_and_l3">Go back by holding Select + L3 for 1 second.</string>
     <string name="gestures_select_r3_exit">Select + R3 Exit</string>
-    <string name="gestures_hold_select_and_r3_for">Hold Select and R3 for 3 seconds to close an app.</string>
+    <string name="gestures_hold_select_and_r3_for">Close the current app by holding Select + R3 for 3 seconds.</string>
     <string name="gestures_virtual_mouse">Virtual Mouse</string>
-    <string name="gestures_l3_r3_toggles_cursor_mode">Hold L3 + R3 to use the left stick as a mouse.</string>
+    <string name="gestures_l3_r3_toggles_cursor_mode">Use the left stick as a mouse. Hold L3 + R3 for 1 second to turn it on or off.</string>
     <string name="extras_changes_while_docked_restored_when">Optional tweaks for when you\'re docked. Everything goes back to how it was when you undock.</string>
     <string name="extras_enable_extras">Use Extras</string>
     <string name="extras_off_ignores_every_option_below">Turn this on to apply the extras you pick below.</string>
