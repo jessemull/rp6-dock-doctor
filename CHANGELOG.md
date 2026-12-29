@@ -75,6 +75,8 @@ First release of the RP6 Dock Doctor fork.
 
 ### Fixed
 
+- A button, D-pad or trigger mapped to a stick now works together with that stick. Before, any movement of the stick replaced it.
+- A button shared by two controls stays pressed until you let go of both.
 - Automatic Forwarding, Use Built-In Controller While Docked and the stored TV/handheld override are replaced by the one Dock setting. Settings migrate once (schema 3): a stored override decides the choice, otherwise Automatic Forwarding does, and the old keys and rumble settings are deleted. A stale override can no longer keep forwarding on after Automatic Forwarding is turned off.
 - The Bluetooth reconnect bounce runs only while playing with your controller, never with the Retroid's buttons.
 - The Built-In Controller select in Settings works without turning anything else off first.
@@ -138,4 +140,4 @@ First release of the RP6 Dock Doctor fork.
 - A notification now says when your settings could not be restored after undocking, and how to try again.
 - When the app gives up on a system service that has not answered for half an hour, it now leaves a notification saying so, instead of disappearing.
 - When the controller being mapped is turned off or goes to sleep, the mapping screen says it is disconnected and greys out Test and Press to Map until it returns.
-- - Setup now puts the controller's focus on Get Started, Next or Done on every page, instead of sometimes leaving it on Back, Skip or Cancel.
+- Setup now puts the controller's focus on Get Started, Next or Done on every page, instead of sometimes leaving it on Back, Skip or Cancel.
