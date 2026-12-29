@@ -22,7 +22,6 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 - **Built-in controller check.** If Android does not list the Retroid's own controller, stop with an error instead of treating an external one as built-in.
 - **Settings that cannot be read.** When a setting cannot be read before docking, try again, then skip that extra instead of restoring a preset value later.
 - **Saved settings after power loss.** Make sure the values that Extras restore survive a sudden loss of power.
-- **Leaving the Test screen.** Holding Select + Start should end the test even when either button is remapped.
 - **Bluetooth settings message.** Show a message when Android's Bluetooth settings cannot be opened.
 - **Failed Bluetooth restarts.** Tell the user when a Bluetooth restart does not finish. Today it is only logged.
 - **Screen reader labels.** Announce the selected option in menus, describe the controls on the controller drawing, and name the app on each Add button.

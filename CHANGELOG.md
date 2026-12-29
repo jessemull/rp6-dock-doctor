@@ -81,6 +81,7 @@ First release of the RP6 Dock Doctor fork.
 
 ### Fixed
 
+- Holding Select + Start ends a test even when Select or Start is remapped.
 - Bluetooth addresses and serial numbers in logs and reports are hashed with a key unique to each install, so a shared report cannot be matched against guessed addresses. An address that stands for a controller with no ID of its own is masked in the app log too.
 - A button, D-pad or trigger mapped to a stick now works together with that stick. Before, any movement of the stick replaced it.
 - A button shared by two controls stays pressed until you let go of both.

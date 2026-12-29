@@ -306,6 +306,75 @@ class ControllerTestControllerTest {
             awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
         }
 
+    @Test
+    fun selectAndStartStopTestingWithSelectRemapped() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(
+                CaptureResult.Raw(EV_KEY, 0x13a, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x130, 1),
+                CaptureResult.Raw(EV_KEY, 0x13b, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x13b, 1),
+            )
+            awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
+        }
+
+    @Test
+    fun selectAndStartStopTestingWithStartRemapped() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(
+                CaptureResult.Raw(EV_KEY, 0x13a, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x13a, 1),
+                CaptureResult.Raw(EV_KEY, 0x13b, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x130, 1),
+            )
+            awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
+        }
+
+    @Test
+    fun selectAndStartStopTestingWithBothRemapped() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(
+                CaptureResult.Raw(EV_KEY, 0x13a, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x130, 1),
+                CaptureResult.Raw(EV_KEY, 0x13b, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x131, 1),
+            )
+            awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
+        }
+
+    // With the two swapped, one button is physically one and arrives as the other.
+    @Test
+    fun oneSwappedButtonHeldAloneDoesNotStopTesting() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(CaptureResult.Raw(EV_KEY, 0x13a, 1), CaptureResult.Forwarded(EV_KEY, 0x13b, 1))
+            awaitUntil("Select never lit") { SlotIcon.VIEW in controller.state.value.lit }
+            scheduler.advanceTimeBy(2_000)
+            scheduler.runCurrent()
+            assertFalse(controller.state.value.exitRequested)
+        }
+
+    @Test
+    fun lettingGoEarlyDoesNotStopTesting() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(CaptureResult.Raw(EV_KEY, 0x13a, 1), CaptureResult.Raw(EV_KEY, 0x13b, 1))
+            awaitUntil("the hold never started") { controller.state.value.exitHold > 0f }
+            process.push(CaptureResult.Raw(EV_KEY, 0x13b, 0))
+            awaitUntil("letting go never cleared the hold") { controller.state.value.exitHold == 0f }
+            scheduler.advanceTimeBy(2_000)
+            scheduler.runCurrent()
+            assertFalse(controller.state.value.exitRequested)
+        }
+
     // A press lights the button that was pressed. The tile says what that press does.
 
     @Test
