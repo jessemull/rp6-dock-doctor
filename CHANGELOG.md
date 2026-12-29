@@ -74,6 +74,10 @@ First release of the RP6 Dock Doctor fork.
 - Reset to default on a controller's screen resets only that controller, not every one of the same model.
 - The themed (monochrome) launcher icon is redrawn as a simple glyph.
 
+### Removed
+
+- Turn Off Handheld Screen Sooner, which had no useful effect on an official dock. If it was applied when you updated, your screen timeout comes back at the next undock, or right away if you are not docked.
+
 ### Fixed
 
 - Bluetooth addresses and serial numbers in logs and reports are hashed with a key unique to each install, so a shared report cannot be matched against guessed addresses. An address that stands for a controller with no ID of its own is masked in the app log too.

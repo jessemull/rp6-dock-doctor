@@ -11,9 +11,8 @@ ORDER = 50
 
 USE = "Use Extras"
 LANDSCAPE = "Lock to Landscape"
-DIM = "Turn Off Handheld Screen Sooner"
 FAN = "Run Fan Faster"
-KEYS = {LANDSCAPE: "tv_landscape", DIM: "handheld_screen_dim", FAN: "fan_performance"}
+KEYS = {LANDSCAPE: "tv_landscape", FAN: "fan_performance"}
 # What the handheld is set to before docking: values no extra uses, so a restore is visible.
 BEFORE = {"accelerometer_rotation": "1", "user_rotation": "3", "screen_off_timeout": "600000"}
 
@@ -32,8 +31,6 @@ def open_tab(**settings):
 def applied(extra, now, original):
     if extra == LANDSCAPE:
         return now["accelerometer_rotation"] == "0" and now["user_rotation"] == "1"
-    if extra == DIM:
-        return now["screen_off_timeout"] == "15000"
     return now["fan"] == "performance"
 
 
@@ -45,7 +42,7 @@ def changed(now, original):
 def check(report, label, wanted, original):
     now = values()
     wrong = [f"{extra} {'not ' if extra in wanted else ''}applied"
-             for extra in (LANDSCAPE, DIM, FAN) if applied(extra, now, original) != (extra in wanted)]
+             for extra in (LANDSCAPE, FAN) if applied(extra, now, original) != (extra in wanted)]
     report.check(label, not wrong, f"{wrong}: {now}, before {original}")
 
 
@@ -75,7 +72,7 @@ def run(report):
     original = values()
     # The fan option exists only on firmware that has the fan property.
     fan = bool(original["fan"])
-    extras = [LANDSCAPE, DIM] + ([FAN] if fan else [])
+    extras = [LANDSCAPE] + ([FAN] if fan else [])
     for extra in extras:
         report.check(f"Extras tab offers {extra}", reveal(extra), str(ui.texts()[-12:]))
     if not fan:
@@ -110,7 +107,7 @@ def run(report):
         restored(report, f"{extra} alone: put back", original)
 
     state.launch(system_extras_enabled=True,
-                 enabled_system_extra_ids=["tv_landscape", "handheld_screen_dim"])
+                 enabled_system_extra_ids=["tv_landscape"])
     for turn in range(3):
         tv.dock(6)
         tv.undock(6)

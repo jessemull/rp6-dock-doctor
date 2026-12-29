@@ -130,7 +130,7 @@ check_reconcile() {
   stock=$(sh_ settings get system screen_off_timeout | tr -d '\r')
   [[ "$stock" =~ ^[0-9]+$ ]] || { fail reconcile "could not read screen_off_timeout"; return; }
   seeded=$((stock == 15000 ? 16000 : 15000))
-  json="{\"extras\":{\"handheld_screen_dim\":[{\"kind\":\"settings\",\"namespace\":\"system\",\"key\":\"screen_off_timeout\",\"value\":\"$stock\"}]}}"
+  json="{\"extras\":{\"device_check_planted\":[{\"kind\":\"settings\",\"namespace\":\"system\",\"key\":\"screen_off_timeout\",\"value\":\"$stock\"}]}}"
   PLANTED_TIMEOUT=$stock
   sh_ "echo $(q "$json") | run-as $(q "$PKG") sh -c 'mkdir -p files; cat > $PLANTED_BASELINES'"
   sh_ settings put system screen_off_timeout $seeded
@@ -138,13 +138,13 @@ check_reconcile() {
   for _ in $(seq 1 30); do
     now=$(sh_ settings get system screen_off_timeout | tr -d '\r')
     if left=$(sh_ run-as "$(q "$PKG")" cat "$PLANTED_BASELINES" | tr -d '\r'); then
-      [[ "$now" == "$stock" && "$left" != *handheld_screen_dim* ]] && break
+      [[ "$now" == "$stock" && "$left" != *device_check_planted* ]] && break
     else
       left=unreadable
     fi
     sleep 1
   done
-  if [[ "$now" == "$stock" && "$left" != unreadable && "$left" != *handheld_screen_dim* ]]; then
+  if [[ "$now" == "$stock" && "$left" != unreadable && "$left" != *device_check_planted* ]]; then
     PLANTED_TIMEOUT=
     pass reconcile "restored $stock and dropped the verified baseline"
   else

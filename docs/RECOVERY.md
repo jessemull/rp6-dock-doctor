@@ -83,7 +83,8 @@ When the app cannot be opened or PServer does not answer:
 - **Then reboot.** This ends the daemon and recreates every `/dev/input` node, so hidden
   controllers come back. Dock extras do not change. Do this after the properties item above: a
   reboot also ends the keeper it relies on.
-- **Rotation and screen timeout** are ordinary system settings. With `adb`:
+- **Rotation** is an ordinary system setting. So is the **screen timeout**, which versions with Turn Off
+  Handheld Screen Sooner changed. With `adb`:
 
   ```sh
   adb shell settings put system accelerometer_rotation 1

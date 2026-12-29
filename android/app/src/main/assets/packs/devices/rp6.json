@@ -17,10 +17,6 @@
     {
       "namespace": "system",
       "key": "user_rotation"
-    },
-    {
-      "namespace": "system",
-      "key": "screen_off_timeout"
     }
   ],
   "systemExtras": [
@@ -68,27 +64,6 @@
           "namespace": "system",
           "key": "accelerometer_rotation",
           "value": "1"
-        }
-      ]
-    },
-    {
-      "id": "handheld_screen_dim",
-      "label": "Turn Off Handheld Screen Sooner",
-      "description": "The handheld's screen sleeps after 15 seconds while you play on the TV.",
-      "dockActions": [
-        {
-          "type": "settings",
-          "namespace": "system",
-          "key": "screen_off_timeout",
-          "value": "15000"
-        }
-      ],
-      "undockActions": [
-        {
-          "type": "settings",
-          "namespace": "system",
-          "key": "screen_off_timeout",
-          "value": "1800000"
         }
       ]
     },
