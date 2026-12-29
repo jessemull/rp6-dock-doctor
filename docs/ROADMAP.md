@@ -21,7 +21,6 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 - **Extras after a quick Off and On.** Turning the app off and straight back on while docked can leave Extras unapplied until the next dock.
 - **Built-in controller check.** If Android does not list the Retroid's own controller, stop with an error instead of treating an external one as built-in.
 - **Settings that cannot be read.** When a setting cannot be read before docking, try again, then skip that extra instead of restoring a preset value later.
-- **Saved settings after power loss.** Make sure the values that Extras restore survive a sudden loss of power.
 - **Bluetooth settings message.** Show a message when Android's Bluetooth settings cannot be opened.
 - **Failed Bluetooth restarts.** Tell the user when a Bluetooth restart does not finish. Today it is only logged.
 
@@ -30,4 +29,3 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 - **More automated tests.** Cover the supervisor service, Turn Off and Reset, Auto-Close's protection of system apps, and the release scripts.
 - **Shared mapping tests.** The mapping rules exist in both the daemon and the app. Run the same test cases against both so they always match.
 - **Higher coverage floors.** Raise the minimums to near the current coverage, starting with the app module.
-- **Old branches.** Delete remote branches that are no longer needed.

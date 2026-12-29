@@ -81,6 +81,7 @@ First release of the RP6 Dock Doctor fork.
 
 ### Fixed
 
+- The values that dock extras restore are flushed to disk before anything is changed, so a sudden loss of power is less likely to lose them.
 - A screen reader names the app on each Add and Undo button, names each control on the controller drawing and what it was changed to, and says which button choice is selected.
 - Holding Select + Start ends a test even when Select or Start is remapped.
 - Bluetooth addresses and serial numbers in logs and reports are hashed with a key unique to each install, so a shared report cannot be matched against guessed addresses. An address that stands for a controller with no ID of its own is masked in the app log too.

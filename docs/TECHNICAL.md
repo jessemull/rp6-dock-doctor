@@ -197,6 +197,12 @@ version: each is a small value that is rebuilt or rewritten in normal use.
 | Controller profiles and remaps (`input_mirror` prefs, one record per controller) | Header line `v1`. | Kept as it is. It reads as empty, and changes are not saved over it. |
 | Packs | `"version": 1`. | Rejected and reported (see [PACKS.md](PACKS.md)). |
 
+The extras baselines and the restore plan are written to a temporary file, flushed, renamed into
+place, and then their folder is flushed, all before a dock extra changes a setting.
+
+The TV connect and disconnect delays are kept between 0 and 5000 ms, and a longer one saved by an
+earlier build reads as 5000.
+
 Unversioned: the config JSON (rewritten for each session), the Bluetooth allowlist and bounce
 counters (`known_bt_pads`), and the `seen_pads`, `pad_layouts` and `learned_handheld` preferences.
 
