@@ -460,7 +460,7 @@ private fun setupTiles(
                     when {
                         stickStep != null -> choiceName(RoleTarget(stickStep.role, stickStep.direction))
                         wholeStick -> stickName(slot.role)
-                        pressed != null -> pressedName(pressed)
+                        pressed != null -> pressedName(pressed, test.meaning)
                         remapped -> choiceName(acts)
                         else -> roleName(slot.role)
                     },

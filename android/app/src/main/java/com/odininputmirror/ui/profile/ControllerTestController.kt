@@ -44,6 +44,8 @@ data class TestUiState(
     val exitHold: Float = 0f,
     /** Select and Start were held together long enough: the screen should stop testing. */
     val exitRequested: Boolean = false,
+    /** What the pad's profile says each of its inputs is, when it has one. */
+    val meaning: ControllerMeaning? = null,
 ) {
     /** The pad's controls have been read, or reading them has failed. */
     val hasBeenRead: Boolean get() = slots.isNotEmpty() || blocker != null
@@ -145,6 +147,7 @@ class ControllerTestController(
                             player = player,
                             slots = slots,
                             blocker = if (forwarding) null else MappingBlocker.TestNeedsForwarding,
+                            meaning = meaning,
                         )
                 }
             }

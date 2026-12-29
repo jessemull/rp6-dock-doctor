@@ -12,6 +12,31 @@ scripts/device-check.sh all
 
 Every line should say PASS. These checks do not dock, touch Bluetooth, or need a controller.
 
+### End to end
+
+These runs are optional and take hours. Run them when you want to; no release depends on them.
+
+`scripts/e2e/` runs the app through dock and controller scenarios with a simulated TV and virtual
+controllers. It needs the debug build installed, the handheld undocked and on its charger, every
+real controller off, and nobody using it. It includes the checks above.
+
+```bash
+python3 scripts/e2e/run.py all        # or: list, or the names of some suites
+python3 scripts/e2e/run.py restore    # after an interrupted run
+```
+
+`all` leaves out two suites that run only when named: `soak` (an hour docked) and `upgrade` (from the
+last release candidate; its file says which two APKs it needs). A release APK has its own short
+check:
+
+```bash
+python3 scripts/e2e/release_smoke.py path/to/release.apk
+```
+
+It backs up the app's data and the settings it changes first, and puts them back afterwards. It does
+not reboot the handheld. Screenshots of failures are written to `scripts/e2e/.out/`. A simulated
+display and `uinput` pads are not the real thing, so the manual checks below still apply.
+
 ## Manual
 
 Run these in one session before a release. Each needs hands on the device, a dock, or a

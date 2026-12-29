@@ -13,6 +13,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.odininputmirror.ui.profile.FocusAnchor
 import org.junit.Assert.assertEquals
@@ -54,6 +57,12 @@ class SettingsRowsTest {
             assertFalse(field()!!.isFocusable)
             assertFalse(field()!!.isFocusableInTouchMode)
         }
+    }
+
+    @Test
+    fun aScreenReaderHearsTheNumber() {
+        showNumberRow()
+        compose.onNode(hasText("On connect") and hasStateDescription("300")).assertHasClickAction()
     }
 
     @Test
