@@ -74,6 +74,8 @@ internal fun NumberValueRow(
     maxDigits: Int = 6,
     // Counts saves that failed, so the field goes back to the number that is stored.
     saveFailures: Int = 0,
+    // A larger number is taken as this one.
+    max: Long = Long.MAX_VALUE,
 ) {
     var localText by remember { mutableStateOf(value.toString()) }
     var fieldFocused by remember { mutableStateOf(false) }
@@ -107,13 +109,10 @@ internal fun NumberValueRow(
 
     fun commitFrom(raw: String) {
         val current = valueRef.value
-        val parsed = raw.toLongOrNull()
+        val parsed = raw.toLongOrNull()?.coerceAtMost(max)
         localText = (parsed ?: current).toString()
-        if (parsed == null) {
-            editRef.value?.let { e -> if (e.text.toString() != localText) e.setText(localText) }
-        } else if (parsed != current) {
-            onChangeRef.value(parsed)
-        }
+        editRef.value?.let { e -> if (e.text.toString() != localText) e.setText(localText) }
+        if (parsed != null && parsed != current) onChangeRef.value(parsed)
     }
 
     LaunchedEffect(value, saveFailures) {

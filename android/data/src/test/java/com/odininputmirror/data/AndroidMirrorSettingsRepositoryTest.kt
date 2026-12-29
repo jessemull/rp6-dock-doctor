@@ -75,6 +75,32 @@ class AndroidMirrorSettingsRepositoryTest {
     }
 
     @Test
+    fun theDockDelaysAreSavedWithinTheirLimits() {
+        val repo = repo(MemorySharedPreferences())
+
+        repo.setConnectDebounceMs(60_000L)
+        repo.setDisconnectDebounceMs(-1L)
+
+        assertEquals(5_000L, repo.getSettings().connectDebounceMs)
+        assertEquals(0L, repo.getSettings().disconnectDebounceMs)
+    }
+
+    @Test
+    fun aLongerDelaySavedByAnEarlierVersionReadsAsTheLimit() {
+        val prefs = MemorySharedPreferences()
+        prefs
+            .edit()
+            .putLong("connect_debounce_ms", 999_999L)
+            .putLong("disconnect_debounce_ms", 999_999L)
+            .apply()
+
+        val settings = repo(prefs).getSettings()
+
+        assertEquals(5_000L, settings.connectDebounceMs)
+        assertEquals(5_000L, settings.disconnectDebounceMs)
+    }
+
+    @Test
     fun aNewerSchemaIsReadButNeverWritten() {
         val prefs = MemorySharedPreferences()
         prefs

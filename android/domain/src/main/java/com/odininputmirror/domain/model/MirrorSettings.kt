@@ -56,4 +56,9 @@ data class MirrorSettings(
     val enabledSystemExtraIds: List<String> = emptyList(),
     /** First-run Controllers wizard finished or skipped. */
     val setupCompleted: Boolean = false,
-)
+) {
+    companion object {
+        /** The longest [connectDebounceMs] or [disconnectDebounceMs]: a longer one only looks broken. */
+        const val MAX_DEBOUNCE_MS = 5_000L
+    }
+}

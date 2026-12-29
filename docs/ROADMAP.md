@@ -25,7 +25,6 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 - **Leaving the Test screen.** Holding Select + Start should end the test even when either button is remapped.
 - **Bluetooth settings message.** Show a message when Android's Bluetooth settings cannot be opened.
 - **Failed Bluetooth restarts.** Tell the user when a Bluetooth restart does not finish. Today it is only logged.
-- **Dock delay limits.** Set a maximum for the dock and undock delays.
 - **Screen reader labels.** Announce the selected option in menus, describe the controls on the controller drawing, and name the app on each Add button.
 
 ### Tests and upkeep

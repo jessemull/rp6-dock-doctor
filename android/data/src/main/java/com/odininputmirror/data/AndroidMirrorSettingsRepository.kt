@@ -58,8 +58,8 @@ class AndroidMirrorSettingsRepository internal constructor(
             favoriteExternalName = prefs.getString(KEY_FAVORITE_EXTERNAL_NAME, null),
             configGeneration = prefs.getLong(KEY_CONFIG_GENERATION, 0L),
             masterEnabled = prefs.getBoolean(KEY_MASTER_ENABLED, true),
-            connectDebounceMs = prefs.getLong(KEY_CONNECT_DEBOUNCE_MS, 300L),
-            disconnectDebounceMs = prefs.getLong(KEY_DISCONNECT_DEBOUNCE_MS, 750L),
+            connectDebounceMs = withinDelayLimits(prefs.getLong(KEY_CONNECT_DEBOUNCE_MS, 300L)),
+            disconnectDebounceMs = withinDelayLimits(prefs.getLong(KEY_DISCONNECT_DEBOUNCE_MS, 750L)),
             padPriorityIds = ControllerSlots.extraIds(controllerSlotIds).filter { it.isNotBlank() },
             hookPackageNames = prefs.lines(KEY_HOOK_PACKAGE_NAMES),
             // Before the list was its own setting, every app on Auto-Close was a turned-on one.
@@ -285,9 +285,12 @@ class AndroidMirrorSettingsRepository internal constructor(
             AppLog.i(TAG, "RP6 Dock Doctor turned ${if (enabled) "on" else "off"}")
         }
 
-    override fun setConnectDebounceMs(ms: Long) = write { putLong(KEY_CONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
+    private fun withinDelayLimits(ms: Long) = ms.coerceIn(0L, MirrorSettings.MAX_DEBOUNCE_MS)
 
-    override fun setDisconnectDebounceMs(ms: Long) = write { putLong(KEY_DISCONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
+    override fun setConnectDebounceMs(ms: Long) = write { putLong(KEY_CONNECT_DEBOUNCE_MS, withinDelayLimits(ms)) }
+
+    override fun setDisconnectDebounceMs(ms: Long) =
+        write { putLong(KEY_DISCONNECT_DEBOUNCE_MS, withinDelayLimits(ms)) }
 
     override fun setHookPackageNames(packages: List<String>) =
         write { putString(KEY_HOOK_PACKAGE_NAMES, packages.joinToString("\n")) }

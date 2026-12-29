@@ -42,6 +42,7 @@ First release of the RP6 Dock Doctor fork.
 
 ### Changed
 
+- The TV connect and disconnect delays can be at most 5 seconds (5000 ms). A longer saved delay now counts as 5 seconds.
 - Dock Pads 2–4 now use the standard gamepad layout. A pad that reports its right stick and triggers the other way (many Xbox-style pads on Linux) now lands on the Dock Pad's right stick and triggers, with full trigger travel. If you set up Players 2–4 in an emulator before, check the right stick and triggers there once.
 - Button mapping moved from Settings to Map on each controller. Settings no longer has a Controls section.
 - The app is restyled: settings in grouped panels with divided rows, one compact button style, a slimmer left rail, smaller headings, and a muted slate blue used only for focus, toggles and the main button. Help, Controllers and setup use the same layout, and each controller's Map button sits beside its select.
