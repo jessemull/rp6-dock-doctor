@@ -105,6 +105,33 @@ class BindingSimulatorTest {
     }
 
     @Test
+    fun aSharedButtonStaysDownUntilEveryControlLetsGo() {
+        val sim = simulator(ControllerMapping(listOf(Binding(ControlRef.button(0x131), ControlRef.button(0x130)))))
+        sim.apply(PadEvent(EV_KEY, 0x130, 1))
+        sim.apply(PadEvent(EV_KEY, 0x131, 1))
+        assertEquals(emptyList<PadEvent>(), sim.apply(PadEvent(EV_KEY, 0x131, 0)))
+        assertEquals(listOf(PadEvent(EV_KEY, 0x130, 0)), sim.apply(PadEvent(EV_KEY, 0x130, 0)))
+    }
+
+    @Test
+    fun aTriggerAndAButtonShareAButton() {
+        val sim =
+            simulator(
+                ControllerMapping(
+                    listOf(
+                        Binding(ControlRef.half(0x0a, 1), ControlRef.button(0x130)),
+                        Binding(ControlRef.button(0x131), ControlRef.button(0x130)),
+                    ),
+                ),
+                sourceRanges = mapOf(0x0a to AxisRange(0, 255, 0)),
+            )
+        sim.apply(PadEvent(EV_ABS, 0x0a, 255))
+        sim.apply(PadEvent(EV_KEY, 0x131, 1))
+        assertEquals(emptyList<PadEvent>(), sim.apply(PadEvent(EV_ABS, 0x0a, 0)))
+        assertEquals(listOf(PadEvent(EV_KEY, 0x130, 0)), sim.apply(PadEvent(EV_KEY, 0x131, 0)))
+    }
+
+    @Test
     fun anUnboundKernelRightStickIsRoutedOntoTheHidOne() {
         // An xpad-style pad: right stick on RX/RY, which the Odin's pad reads as Z/RZ.
         val sim = simulator(ControllerMapping(), sourceAxes = setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05))

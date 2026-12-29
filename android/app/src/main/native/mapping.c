@@ -47,6 +47,29 @@ void mapping_load(struct mapping_table *table, const struct binding *entries, in
 void mapping_release(struct mapping_table *table) {
     memset(table->drive, 0, sizeof(table->drive));
     memset(table->pressed, 0, sizeof(table->pressed));
+    memset(table->held, 0, sizeof(table->held));
+}
+
+int mapping_hold_key(struct mapping_table *table, int index, const struct input_event *out) {
+    // Autorepeat (2) is neither a press nor a release.
+    if (out->type != EV_KEY || out->value > 1) {
+        return 1;
+    }
+    int control = table->produced_by[index];
+    if (control < 0) {
+        return 1;
+    }
+    if (out->value == 1) {
+        table->held[control] = out->code;
+        return 1;
+    }
+    table->held[control] = 0;
+    for (int i = 0; i < MAX_BINDINGS + KEY_CNT; i++) {
+        if (table->held[i] == out->code) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 static int binding_matches(const struct binding *b, const struct input_event *in) {
@@ -314,7 +337,9 @@ int mapping_apply(struct mapping_table *table,
     if (max_out < 1) {
         return 0;
     }
+    int unbound = in->type == EV_KEY && in->code < KEY_CNT ? MAX_BINDINGS + in->code : -1;
     if (table->count == 0 || (in->type != EV_KEY && in->type != EV_ABS)) {
+        table->produced_by[0] = unbound;
         return forward_unbound(source, target, in, &out[0]);
     }
 
@@ -325,12 +350,14 @@ int mapping_apply(struct mapping_table *table,
             continue;
         }
         matched = 1;
+        table->produced_by[written] = i;
         written += apply_binding(table, i, source, target, in, &out[written]);
     }
 
     // Untouched is the default on purpose: it is what makes a control the user skipped in the wizard
     // go on working exactly as it did, instead of going dead because nobody named it.
     if (!matched) {
+        table->produced_by[0] = unbound;
         return forward_unbound(source, target, in, &out[0]);
     }
     if (bound != NULL) {

@@ -650,7 +650,7 @@ static void apply_rumble_command(struct mirror_state *s, const char *buffer) {
     }
     (void)duration_ms;
     fprintf(stderr, "rumble: slot=%d strong=%d weak=%d ms=%d (EV_FF stub)\n", slot, strong, weak, duration_ms);
-    // EV_FF upload stays unimplemented; docs/FOLLOW_UPS.md tracks rumble on external controllers.
+    // EV_FF upload stays unimplemented; docs/ROADMAP.md tracks rumble on external controllers.
     (void)s;
 }
 
@@ -851,6 +851,10 @@ static int forward_event(struct mirror_state *s, const struct input_event *ev) {
         struct input_event *out = &mapped[i];
         if (swap && out->type == EV_KEY) {
             out->code = swap_nintendo_face_button(out->code);
+        }
+        // Another control may still be holding this button down.
+        if (!mapping_hold_key(&s->mapping, i, out)) {
+            continue;
         }
         // Post-swap: this is what the TARGET believes.
         if (out->type == EV_KEY && out->code < KEY_CNT) {

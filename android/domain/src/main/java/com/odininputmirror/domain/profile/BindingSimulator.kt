@@ -43,13 +43,36 @@ class BindingSimulator(
     private val drive = FloatArray(bindings.size)
     private val pressed = BooleanArray(bindings.size)
 
+    // Which target button each control holds down: a binding by its index, an unbound button by
+    // [unboundControl].
+    private val held = mutableMapOf<Int, Int>()
+
     /** The events the daemon would write for [event], in order. */
     fun apply(event: PadEvent): List<PadEvent> {
         if (event.type != EV_KEY && event.type != EV_ABS) return listOf(event)
         val matched = bindings.indices.filter { matches(bindings[it], event) }
-        if (matched.isEmpty()) return listOfNotNull(forwardUnbound(event))
-        return matched.mapNotNull { applyBinding(it, event) }
+        if (matched.isEmpty()) {
+            return listOfNotNull(forwardUnbound(event)?.takeIf { holdKey(unboundControl(event.code), it) })
+        }
+        return matched.mapNotNull { index -> applyBinding(index, event)?.takeIf { holdKey(index, it) } }
     }
+
+    /** Whether to write [out]: a button shared by several controls is released by the last of them. */
+    private fun holdKey(
+        control: Int,
+        out: PadEvent,
+    ): Boolean {
+        // Autorepeat (2) is neither a press nor a release.
+        if (out.type != EV_KEY || out.value > 1) return true
+        if (out.value == 1) {
+            held[control] = out.code
+            return true
+        }
+        held.remove(control)
+        return out.code !in held.values
+    }
+
+    private fun unboundControl(code: Int): Int = bindings.size + code
 
     private fun matches(
         binding: Binding,
