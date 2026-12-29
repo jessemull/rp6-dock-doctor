@@ -66,6 +66,7 @@ class MirrorViewModelTest {
                 privilegedStatus = { service },
                 setHomeAsBack = setHomeAsBack,
                 setComboHoldKillApp = {},
+                setSelectL3Back = {},
                 setVirtualMouse = {},
                 setDockController = setDockController,
                 setManualInternalController = { _, _ -> },

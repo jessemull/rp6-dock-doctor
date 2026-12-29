@@ -489,7 +489,7 @@ class RootMirrorProcessRepositoryTest {
 
     @Test
     fun theHandshakeReportsAMatchingProtocol() {
-        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 4\ngeneration 3\ncapabilities capture monitor rumble\n")
+        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 5\ngeneration 3\ncapabilities capture monitor rumble\n")
         files.heartbeatFile.setLastModified(now)
 
         assertEquals(DaemonHandshake(compatible = true), repository.daemonHandshake())

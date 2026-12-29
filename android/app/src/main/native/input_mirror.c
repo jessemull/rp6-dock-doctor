@@ -44,7 +44,7 @@ static const int LOG_TRIM_EVERY_BEATS = 60;
 
 // The app ↔ daemon contract this build speaks. PROTOCOL_VERSION in android/protocol must match;
 // the golden files both test suites read are what hold the two to it.
-#define INPUT_MIRROR_PROTOCOL_VERSION 4
+#define INPUT_MIRROR_PROTOCOL_VERSION 5
 
 struct hide_persist_ctx {
     const char *path;
@@ -130,6 +130,9 @@ static void settle_hidden_state(const char *path, const struct hidden_node *prim
 // command it occasionally asks for.
 static const long long MOUSE_TOGGLE_HOLD_MS = 500;
 
+// Select+L3 held this long sends Back (opt-in via --select-l3-back), for pads with no Home button.
+static const long long BACK_COMBO_HOLD_MS = 500;
+
 // Home-as-Back sends Back only for a press shorter than this. Holding Home is how many pads power
 // off (8BitDo ~3 s), and that hold ends in a release, either the user letting go or the one the
 // kernel synthesises as the pad drops off. A tap is well under half a second, so this leaves room
@@ -154,6 +157,9 @@ static const long long HOME_AS_BACK_MAX_PRESS_MS = 700;
 #endif
 #ifndef BTN_WEST
 #define BTN_WEST 0x134
+#endif
+#ifndef BTN_THUMBL
+#define BTN_THUMBL 0x13d
 #endif
 #ifndef BTN_THUMBR
 #define BTN_THUMBR 0x13e
@@ -374,6 +380,7 @@ struct mirror_state {
     int beats_since_log_trim;
     int home_as_back;
     int combo_hold_kill_app;
+    int select_l3_back;
     int virtual_mouse;
     int swap_nintendo_layout;
     // A Home press we swallowed and still owe a release for. Tracked so turning Home-as-Back off
@@ -385,11 +392,16 @@ struct mirror_state {
     // Select+Start "close app" combo.
     int select_pressed;
     int start_pressed;
+    int thumbl_pressed;
     int thumbr_pressed;
     int combo_triggered;
     long long combo_pressed_at_ms;
 
     long long last_heartbeat_ms;
+
+    // Select+L3 Back combo.
+    int back_combo_triggered;
+    long long back_combo_pressed_at_ms;
 
     // The pointer, when the user has summoned it. Owned by mouse.c: what is left here is only the
     // combo that toggles it and the one thing it cannot do for itself.
@@ -586,6 +598,9 @@ static int compute_loop_timeout(const struct mirror_state *s) {
     if (s->virtual_mouse && s->select_pressed && s->thumbr_pressed && !s->mouse_combo_triggered && timeout_ms > 50) {
         timeout_ms = 50;
     }
+    if (s->select_l3_back && s->select_pressed && s->thumbl_pressed && !s->back_combo_triggered && timeout_ms > 50) {
+        timeout_ms = 50;
+    }
     return timeout_ms;
 }
 
@@ -614,6 +629,11 @@ static void apply_config(struct mirror_state *s, const struct config *next) {
         s->combo_triggered = 0;
         s->combo_pressed_at_ms = 0;
     }
+    if (s->select_l3_back != next->select_l3_back) {
+        // As for Select+Start: a hold in progress is dropped whichever way the setting went.
+        s->back_combo_triggered = 0;
+        s->back_combo_pressed_at_ms = 0;
+    }
     if (!s->virtual_mouse && next->virtual_mouse) {
         // Same reason as above, for Select+R3.
         s->mouse_combo_triggered = 0;
@@ -622,6 +642,7 @@ static void apply_config(struct mirror_state *s, const struct config *next) {
 
     s->home_as_back = next->home_as_back;
     s->combo_hold_kill_app = next->combo_hold_kill_app;
+    s->select_l3_back = next->select_l3_back;
     s->virtual_mouse = next->virtual_mouse;
     s->config_generation = next->generation;
 
@@ -728,6 +749,16 @@ static void maybe_toggle_mouse_mode(struct mirror_state *s) {
     }
 }
 
+// Send Back once Select+L3 has been held long enough. Checked every loop, like the other holds, and
+// once per hold: a zero timestamp means none was armed.
+static void maybe_fire_back_combo(struct mirror_state *s) {
+    if (s->select_l3_back && s->select_pressed && s->thumbl_pressed && !s->back_combo_triggered &&
+        s->back_combo_pressed_at_ms != 0 && now_ms() - s->back_combo_pressed_at_ms >= BACK_COMBO_HOLD_MS) {
+        run_command("input keyevent 4");
+        s->back_combo_triggered = 1;
+    }
+}
+
 // Fire the kill-app combo once it has been held long enough. Checked on EVERY loop, events or not,
 // so a pad that keeps streaming events still reaches the hold threshold. A zero timestamp means no
 // hold was ever armed (see apply_config and reset_combos), and never counts as an old one.
@@ -739,7 +770,7 @@ static void maybe_fire_kill_combo(struct mirror_state *s) {
     }
 }
 
-// Track Select/Start/R3 press state (read by both combos) and (re)arm the mouse-toggle hold. Only a
+// Track Select/Start/L3/R3 press state (read by the combos) and (re)arm the two half-second holds. Only a
 // combo key's own press may (re)arm the timer, so another button pressed while both are held can't
 // reset an in-progress hold. Called for every EV_KEY event.
 static void update_combo_tracking(struct mirror_state *s, const struct input_event *ev) {
@@ -749,9 +780,24 @@ static void update_combo_tracking(struct mirror_state *s, const struct input_eve
     } else if (is_start_button(ev->code)) {
         if (ev->value == 1) s->start_pressed = 1;
         else if (ev->value == 0) s->start_pressed = 0;
+    } else if (ev->code == BTN_THUMBL) {
+        if (ev->value == 1) s->thumbl_pressed = 1;
+        else if (ev->value == 0) s->thumbl_pressed = 0;
     } else if (ev->code == BTN_THUMBR) {
         if (ev->value == 1) s->thumbr_pressed = 1;
         else if (ev->value == 0) s->thumbr_pressed = 0;
+    }
+
+    if (s->select_l3_back) {
+        int is_back_combo_key = is_select_button(ev->code) || ev->code == BTN_THUMBL;
+        if (is_back_combo_key && ev->value == 1 && s->select_pressed && s->thumbl_pressed) {
+            s->back_combo_pressed_at_ms = now_ms();
+            s->back_combo_triggered = 0;
+        }
+        if (ev->value == 0 && (!s->select_pressed || !s->thumbl_pressed)) {
+            s->back_combo_triggered = 0;
+            s->back_combo_pressed_at_ms = 0;
+        }
     }
 
     if (s->virtual_mouse) {
@@ -773,7 +819,10 @@ static void update_combo_tracking(struct mirror_state *s, const struct input_eve
 static void reset_combos(struct mirror_state *s) {
     s->select_pressed = 0;
     s->start_pressed = 0;
+    s->thumbl_pressed = 0;
     s->thumbr_pressed = 0;
+    s->back_combo_triggered = 0;
+    s->back_combo_pressed_at_ms = 0;
     s->combo_triggered = 0;
     s->combo_pressed_at_ms = 0;
     s->mouse_combo_triggered = 0;
@@ -1141,6 +1190,7 @@ int main(int argc, char **argv) {
     const char *capture_file_path = args.capture_file_path;
     const int home_as_back = args.home_as_back;
     const int combo_hold_kill_app = args.combo_hold_kill_app;
+    const int select_l3_back = args.select_l3_back;
     const int virtual_mouse = args.virtual_mouse;
     const int nintendo_layout = args.nintendo_layout;
     const char **hide_paths = args.hide_paths;
@@ -1162,6 +1212,7 @@ int main(int argc, char **argv) {
     s.heartbeat_file_path = heartbeat_file_path;
     s.home_as_back = home_as_back;
     s.combo_hold_kill_app = combo_hold_kill_app;
+    s.select_l3_back = select_l3_back;
     s.virtual_mouse = virtual_mouse;
     s.swap_nintendo_layout = nintendo_layout;
     s.capture.first_axis = -1;
@@ -1216,6 +1267,7 @@ int main(int argc, char **argv) {
         memset(&from_flags, 0, sizeof(from_flags));
         from_flags.home_as_back = s.home_as_back;
         from_flags.combo_hold_kill_app = s.combo_hold_kill_app;
+        from_flags.select_l3_back = s.select_l3_back;
         from_flags.virtual_mouse = s.virtual_mouse;
         initial = from_flags;
         // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
@@ -1366,6 +1418,7 @@ int main(int argc, char **argv) {
         // Both holds may complete with or without a new event, so check them on every loop.
         maybe_toggle_mouse_mode(&s);
         maybe_fire_kill_combo(&s);
+        maybe_fire_back_combo(&s);
 
         // Settings first: applying them before this batch of events means the events are handled
         // under the config the user has already asked for, never under the one they just replaced.
@@ -1409,6 +1462,7 @@ int main(int argc, char **argv) {
                 memset(&running, 0, sizeof(running));
                 running.home_as_back = s.home_as_back;
                 running.combo_hold_kill_app = s.combo_hold_kill_app;
+                running.select_l3_back = s.select_l3_back;
                 running.virtual_mouse = s.virtual_mouse;
                 running.generation = s.config_generation;
                 struct config next = running;

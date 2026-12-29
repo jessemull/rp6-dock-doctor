@@ -19,6 +19,8 @@ interface MirrorSettingsRepository {
 
     fun setVirtualMouseEnabled(enabled: Boolean)
 
+    fun setSelectL3BackEnabled(enabled: Boolean)
+
     fun setDockController(choice: DockController)
 
     /**

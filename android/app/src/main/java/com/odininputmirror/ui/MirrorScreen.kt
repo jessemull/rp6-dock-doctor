@@ -100,9 +100,13 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                 returningUser = setupCompleted == true,
                 mirror = state,
                 onDockController = viewModel::setDockController,
-                onHomeAsBack = viewModel::toggleHomeAsBack,
-                onComboKill = viewModel::toggleComboHoldKillApp,
-                onVirtualMouse = viewModel::toggleVirtualMouse,
+                gestures =
+                    GestureActions(
+                        onHomeAsBack = viewModel::toggleHomeAsBack,
+                        onSelectL3Back = viewModel::toggleSelectL3Back,
+                        onComboKill = viewModel::toggleComboHoldKillApp,
+                        onVirtualMouse = viewModel::toggleVirtualMouse,
+                    ),
                 controllersViewModel = controllersViewModel,
                 onMapButtons = viewModel::openControllerSetup,
                 covered = testState.open || state.setupShown,
@@ -250,9 +254,13 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                     RailTab.Gestures ->
                         GesturesPane(
                             mirror = state,
-                            onHomeAsBack = viewModel::toggleHomeAsBack,
-                            onComboKill = viewModel::toggleComboHoldKillApp,
-                            onVirtualMouse = viewModel::toggleVirtualMouse,
+                            gestures =
+                                GestureActions(
+                                    onHomeAsBack = viewModel::toggleHomeAsBack,
+                                    onSelectL3Back = viewModel::toggleSelectL3Back,
+                                    onComboKill = viewModel::toggleComboHoldKillApp,
+                                    onVirtualMouse = viewModel::toggleVirtualMouse,
+                                ),
                         )
                     RailTab.Controllers ->
                         ControllersScreen(

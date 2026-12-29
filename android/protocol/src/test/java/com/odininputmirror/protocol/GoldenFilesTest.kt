@@ -32,6 +32,7 @@ class GoldenFilesTest {
                 homeAsBack = true,
                 comboHoldKillApp = true,
                 virtualMouse = true,
+                selectL3Back = true,
                 nintendoLayout = true,
                 hideNodes = listOf("/dev/input/event11"),
                 extraSources = listOf(ExtraSource("/dev/input/event12", 2, listOf("/dev/input/event13"))),
@@ -133,7 +134,7 @@ class GoldenFilesTest {
 
     @Test
     fun everyFlagIsInTheUsageTextAndNothingElse() {
-        val inUsage = Regex("--[a-z-]+").findAll(golden("usage.txt")).map { it.value }.toSet()
+        val inUsage = Regex("--[a-z0-9-]+").findAll(golden("usage.txt")).map { it.value }.toSet()
         assertEquals(DaemonFlag.ALL, inUsage)
     }
 
@@ -166,6 +167,7 @@ class GoldenFilesTest {
                 homeAsBack = true,
                 comboHoldKillApp = false,
                 virtualMouse = true,
+                selectL3Back = true,
                 bindings = listOf(BindingRow(0, 304, 0, 0, 305, 0), BindingRow(1, 0, 1, 1, 3, -1)),
                 extraBindings =
                     mapOf(

@@ -97,6 +97,8 @@
     <string name="gestures_shortcuts_on_the_forwarded_controller">Button shortcuts on your external controller while docked.</string>
     <string name="gestures_home_as_back">Home As Back</string>
     <string name="gestures_external_home_is_used_as">Press Home on your external controller to go back.</string>
+    <string name="gestures_select_l3_back">Select + L3 Back</string>
+    <string name="gestures_hold_select_and_l3">Hold Select and L3 to go back.</string>
     <string name="gestures_select_start_exit">Select + Start Exit</string>
     <string name="gestures_hold_select_and_start_for">Hold Select and Start for 3 seconds to close an app.</string>
     <string name="gestures_virtual_mouse">Virtual Mouse</string>
@@ -220,6 +222,7 @@
     <string name="help_settings_clearing_every_slot_returns_the">If every row is set to None, the app uses any connected controller. Choose them again when you want a fixed player order.</string>
     <string name="help_settings_these_shortcuts_work_on_the">Button shortcuts on Controller 1 while you\'re docked and forwarding is running. All three start off.</string>
     <string name="help_settings_a_short_home_press_on">Press Home quickly to go back. Holding Home does nothing, so you can still hold it to turn the controller off. A few emulators ignore it.</string>
+    <string name="help_settings_hold_select_and_l3_for">Hold Select and L3, the left stick pressed in, for half a second to go back. Use it on a controller without a Home button. It always uses the physical buttons, so it keeps working after you fix your button mapping.</string>
     <string name="help_settings_hold_select_and_start_for">Hold Select and Start for 3 seconds to close the app you\'re in. Save your game first. It always uses the physical buttons, so it keeps working after you fix your button mapping.</string>
     <string name="help_settings_select_r3_turns_cursor_mode">Hold Select + R3 for half a second to turn the left stick into a mouse, and again to turn it off.\n\nThe right stick scrolls. A clicks, B right-clicks, and R1 opens or closes notifications.\n\nThese buttons stay the same after you fix your button mapping.</string>
     <string name="help_settings_these_live_on_the_extras">Optional tweaks for when you\'re docked. Everything goes back to how it was when you undock.</string>

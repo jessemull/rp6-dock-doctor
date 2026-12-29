@@ -118,6 +118,53 @@ static void kill_combo_fires_once_held_long_enough(void) {
     CHECK(commands_run == 1);  // once per hold
 }
 
+static void back_combo_sends_back_once_per_hold(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    s.select_l3_back = 1;
+    commands_run = 0;
+
+    key(&s, BTN_SELECT, 1);
+    key(&s, BTN_THUMBL, 1);
+    maybe_fire_back_combo(&s);
+    CHECK(commands_run == 0);  // just pressed
+
+    s.back_combo_pressed_at_ms -= BACK_COMBO_HOLD_MS + 1;
+    maybe_fire_back_combo(&s);
+    CHECK(commands_run == 1);
+    CHECK(strcmp(last_command, "input keyevent 4") == 0);
+    maybe_fire_back_combo(&s);
+    CHECK(commands_run == 1);  // once per hold
+
+    // Letting go of one button and pressing it again starts a new hold.
+    key(&s, BTN_THUMBL, 0);
+    key(&s, BTN_THUMBL, 1);
+    s.back_combo_pressed_at_ms -= BACK_COMBO_HOLD_MS + 1;
+    maybe_fire_back_combo(&s);
+    CHECK(commands_run == 2);
+}
+
+static void back_combo_stays_quiet_when_off_or_released_early(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    commands_run = 0;
+
+    // Off: held buttons arm nothing, and turning it on mid-hold does not fire.
+    key(&s, BTN_SELECT, 1);
+    key(&s, BTN_THUMBL, 1);
+    struct config next = {.select_l3_back = 1, .generation = 1};
+    apply_config(&s, &next);
+    maybe_fire_back_combo(&s);
+    CHECK(commands_run == 0);
+
+    key(&s, BTN_THUMBL, 0);
+    key(&s, BTN_THUMBL, 1);
+    key(&s, BTN_THUMBL, 0);
+    maybe_fire_back_combo(&s);
+    CHECK(commands_run == 0);
+    CHECK(s.back_combo_pressed_at_ms == 0);
+}
+
 static void kill_combo_never_fires_without_an_armed_hold(void) {
     struct mirror_state s;
     fresh_state(&s);
@@ -3013,6 +3060,9 @@ int main(void) {
         void (*run)(void);
     } tests[] = {
         {"kill combo fires once held long enough", kill_combo_fires_once_held_long_enough},
+
+        {"back combo sends back once per hold", back_combo_sends_back_once_per_hold},
+        {"back combo stays quiet when off or released early", back_combo_stays_quiet_when_off_or_released_early},
         {"kill combo never fires without an armed hold", kill_combo_never_fires_without_an_armed_hold},
         {"a capture does not leave combo keys held", a_capture_does_not_leave_combo_keys_held},
         {"mouse entry releases axes to the target's rest", mouse_entry_releases_axes_to_the_targets_rest},

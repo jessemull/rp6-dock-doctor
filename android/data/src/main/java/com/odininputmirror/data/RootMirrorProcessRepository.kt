@@ -66,6 +66,7 @@ internal class RootMirrorProcessRepository(
                 homeAsBack = request.homeAsBack,
                 comboHoldKillApp = request.comboHoldKillApp,
                 virtualMouse = request.virtualMouse,
+                selectL3Back = request.selectL3Back,
                 mapping = request.mapping,
                 extraMappings = request.extraMappings,
             ).encode(),
@@ -260,6 +261,7 @@ internal class RootMirrorProcessRepository(
                 homeAsBack = settings.homeAsBack,
                 comboHoldKillApp = settings.comboHoldKillApp,
                 virtualMouse = settings.virtualMouse,
+                selectL3Back = settings.selectL3Back,
                 mapping = mapping,
                 extraMappings = extraMappings,
             ).encode(),
@@ -324,6 +326,7 @@ internal class RootMirrorProcessRepository(
             homeAsBack = request.homeAsBack,
             comboHoldKillApp = request.comboHoldKillApp,
             virtualMouse = request.virtualMouse,
+            selectL3Back = request.selectL3Back,
             nintendoLayout = request.nintendoLayout,
             hideNodes = request.hideNodes,
             extraSources = extraSources,
@@ -499,6 +502,7 @@ private fun daemonConfig(
     homeAsBack: Boolean,
     comboHoldKillApp: Boolean,
     virtualMouse: Boolean,
+    selectL3Back: Boolean,
     mapping: ControllerMapping,
     extraMappings: Map<Int, ControllerMapping>,
 ) = DaemonConfig(
@@ -508,6 +512,7 @@ private fun daemonConfig(
     virtualMouse,
     mapping.configBindingRows(),
     extraMappings.mapValues { (_, table) -> table.configBindingRows() },
+    selectL3Back,
 )
 
 private fun shellCommand(

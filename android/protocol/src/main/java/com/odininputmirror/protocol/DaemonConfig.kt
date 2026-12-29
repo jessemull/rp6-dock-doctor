@@ -27,6 +27,7 @@ data class DaemonConfig(
     val bindings: List<BindingRow> = emptyList(),
     /** Dock Pad 2–4 tables, by player number. A player left out gets an empty table. */
     val extraBindings: Map<Int, List<BindingRow>> = emptyMap(),
+    val selectL3Back: Boolean = false,
 ) {
     // Every table is written even when empty: the daemon rebuilds its tables from whatever the
     // document names, so leaving a key out clears that mapping instead of keeping it.
@@ -39,6 +40,7 @@ data class DaemonConfig(
             "  \"generation\": $generation,\n" +
             "  \"home_as_back\": $homeAsBack,\n" +
             "  \"combo_hold_kill_app\": $comboHoldKillApp,\n" +
+            "  \"select_l3_back\": $selectL3Back,\n" +
             "  \"virtual_mouse\": $virtualMouse,\n" +
             "  \"mapping\": {\n" +
             "    \"bindings\": [${rows(bindings)}]$extras\n" +

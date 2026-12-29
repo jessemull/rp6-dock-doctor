@@ -10,7 +10,7 @@
 void print_usage(FILE *out, const char *program) {
     fprintf(out,
             "Usage: %s /dev/input/eventSOURCE /dev/input/eventTARGET [--home-as-back] [--combo-hold-kill-app] "
-            "[--virtual-mouse] [--nintendo-layout] [--hide-node PATH]... "
+            "[--select-l3-back] [--virtual-mouse] [--nintendo-layout] [--hide-node PATH]... "
             "[--source-vendor HEX] [--source-product HEX] [--source-uniq VALUE] "
             "[--extra-source PATH --slot N [--extra-vendor HEX] [--extra-product HEX] [--extra-uniq VALUE] "
             "[--extra-hide-node PATH]...]... "
@@ -116,6 +116,8 @@ int parse_args(int argc, char **argv, struct daemon_args *out) {
             out->home_as_back = 1;
         } else if (strcmp(argv[index], "--combo-hold-kill-app") == 0) {
             out->combo_hold_kill_app = 1;
+        } else if (strcmp(argv[index], "--select-l3-back") == 0) {
+            out->select_l3_back = 1;
         } else if (strcmp(argv[index], "--virtual-mouse") == 0) {
             out->virtual_mouse = 1;
         } else if (strcmp(argv[index], "--nintendo-layout") == 0) {
@@ -220,7 +222,7 @@ int parse_args(int argc, char **argv, struct daemon_args *out) {
     }
     // Options that only mean something with a Player 1 source are refused, not ignored.
     if (out->no_primary && (out->hide_count > 0 || out->home_as_back ||
-                            out->combo_hold_kill_app || out->virtual_mouse || out->nintendo_layout)) {
+                            out->combo_hold_kill_app || out->select_l3_back || out->virtual_mouse || out->nintendo_layout)) {
         fprintf(stderr, "--no-primary takes only Player 2-4 and file options\n");
         return -1;
     }

@@ -12,6 +12,7 @@ First release of the RP6 Dock Doctor fork.
 
 ### Added
 
+- Select + L3 Back, an optional gesture for controllers without a Home button: hold Select and the left stick button for half a second to go back.
 - Auto-Close can close any app you installed. Add App lists installed apps; system apps, the home screen and RP6 Dock Doctor itself are never listed, so they are never closed.
 - Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock tab says so; when it turns on, it joins as Player 1.
 - A controller turned on for Players 2–4 while you play joins without interrupting the others.

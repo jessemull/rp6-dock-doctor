@@ -39,9 +39,7 @@ internal fun GesturesPanePreview() {
     PanePreviewFrame {
         GesturesPane(
             mirror = MirrorUiState(),
-            onHomeAsBack = {},
-            onComboKill = {},
-            onVirtualMouse = {},
+            gestures = GestureActions({}, {}, {}, {}),
         )
     }
 }

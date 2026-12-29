@@ -1383,6 +1383,10 @@ internal class FakeMirrorSettingsRepository(
         state = state.copy(comboHoldKillApp = enabled, configGeneration = state.configGeneration + 1)
     }
 
+    override fun setSelectL3BackEnabled(enabled: Boolean) {
+        state = state.copy(selectL3Back = enabled, configGeneration = state.configGeneration + 1)
+    }
+
     override fun setVirtualMouseEnabled(enabled: Boolean) {
         state = state.copy(virtualMouse = enabled, configGeneration = state.configGeneration + 1)
     }

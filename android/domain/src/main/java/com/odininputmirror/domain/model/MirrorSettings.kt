@@ -6,6 +6,7 @@ data class MirrorSettings(
     val homeAsBack: Boolean = false,
     val comboHoldKillApp: Boolean = false,
     val virtualMouse: Boolean = false,
+    val selectL3Back: Boolean = false,
     // What plays while docked. A per-dock switch from the notification or tile lives in the
     // supervisor, not here, and ends with the dock.
     val dockController: DockController = DockController.External,

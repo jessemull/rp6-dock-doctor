@@ -10,6 +10,7 @@ data class MirrorStatus(
     val homeAsBack: Boolean,
     val comboHoldKillApp: Boolean,
     val virtualMouse: Boolean,
+    val selectL3Back: Boolean = false,
     val dockController: DockController = DockController.External,
     val docked: Boolean,
     val manualInternalGuid: String?,

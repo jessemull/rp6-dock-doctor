@@ -80,6 +80,7 @@ data class MirrorUiState(
     // told apart from an absent one: "your device does not have it" would be wrong for that owner.
     val serviceStatus: PrivilegedServiceStatus? = null,
     val virtualMouse: Boolean = false,
+    val selectL3Back: Boolean = false,
     val padMode: PadMode? = null,
     // Docked with the app on; the per-dock switch only exists then.
     val inDockSession: Boolean = false,
@@ -115,6 +116,7 @@ class MirrorDependencies(
     val setHomeAsBack: (Boolean) -> Unit,
     val setComboHoldKillApp: (Boolean) -> Unit,
     val setVirtualMouse: (Boolean) -> Unit,
+    val setSelectL3Back: (Boolean) -> Unit,
     val setDockController: (DockController) -> Unit,
     val setManualInternalController: (String?, String?) -> Unit,
     val setSetupCompleted: (Boolean) -> Unit,
@@ -127,6 +129,7 @@ class MirrorDependencies(
                 setHomeAsBack = { graph.setHomeAsBackEnabled(it) },
                 setComboHoldKillApp = { graph.setComboHoldKillAppEnabled(it) },
                 setVirtualMouse = { graph.setVirtualMouseEnabled(it) },
+                setSelectL3Back = { graph.setSelectL3BackEnabled(it) },
                 setDockController = { graph.setDockController(it) },
                 setManualInternalController = { guid, id -> graph.setManualInternalController(guid, id) },
                 setSetupCompleted = { graph.settingsRepository.setSetupCompleted(it) },
@@ -393,6 +396,7 @@ class MirrorViewModel(
                 homeAsBack = status.homeAsBack,
                 comboHoldKillApp = status.comboHoldKillApp,
                 virtualMouse = status.virtualMouse,
+                selectL3Back = status.selectL3Back,
                 dockController = status.dockController,
                 restartWaiting = status.expectedRunning && !status.running,
                 docked = status.docked,
@@ -461,6 +465,11 @@ class MirrorViewModel(
     fun toggleHomeAsBack(nextValue: Boolean) =
         toggle("Home as Back $nextValue", { copy(homeAsBack = nextValue) }, { copy(homeAsBack = !nextValue) }) {
             deps.setHomeAsBack(nextValue)
+        }
+
+    fun toggleSelectL3Back(nextValue: Boolean) =
+        toggle("Select+L3 Back $nextValue", { copy(selectL3Back = nextValue) }, { copy(selectL3Back = !nextValue) }) {
+            deps.setSelectL3Back(nextValue)
         }
 
     fun toggleComboHoldKillApp(nextValue: Boolean) =
