@@ -56,7 +56,7 @@ data class MirrorUiState(
     // One thing an action wants to tell the user, shown once in a snackbar, then cleared.
     val message: String? = null,
     val homeAsBack: Boolean = false,
-    val comboHoldKillApp: Boolean = false,
+    val comboHoldKillApp: Boolean = true,
     val dockController: DockController = DockController.External,
     val restartWaiting: Boolean = false,
     val docked: Boolean = false,
@@ -80,7 +80,7 @@ data class MirrorUiState(
     // told apart from an absent one: "your device does not have it" would be wrong for that owner.
     val serviceStatus: PrivilegedServiceStatus? = null,
     val virtualMouse: Boolean = false,
-    val selectL3Back: Boolean = false,
+    val selectL3Back: Boolean = true,
     val padMode: PadMode? = null,
     // Docked with the app on; the per-dock switch only exists then.
     val inDockSession: Boolean = false,
@@ -478,7 +478,7 @@ class MirrorViewModel(
 
     fun toggleComboHoldKillApp(nextValue: Boolean) =
         toggle(
-            "Select+Start closes app $nextValue",
+            "Select+R3 closes app $nextValue",
             { copy(comboHoldKillApp = nextValue) },
             { copy(comboHoldKillApp = !nextValue) },
         ) { deps.setComboHoldKillApp(nextValue) }

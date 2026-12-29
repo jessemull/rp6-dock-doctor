@@ -32,6 +32,7 @@ DEFAULTS = {
     "master_enabled": True,
     "dock_controller": "External",
     "home_as_back": True,
+    "select_l3_back": True,
     "combo_hold_kill_app": True,
     "virtual_mouse": False,
     "system_extras_enabled": False,

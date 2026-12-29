@@ -222,7 +222,8 @@ int parse_args(int argc, char **argv, struct daemon_args *out) {
     }
     // Options that only mean something with a Player 1 source are refused, not ignored.
     if (out->no_primary && (out->hide_count > 0 || out->home_as_back ||
-                            out->combo_hold_kill_app || out->select_l3_back || out->virtual_mouse || out->nintendo_layout)) {
+                            out->combo_hold_kill_app || out->select_l3_back ||
+                            out->virtual_mouse || out->nintendo_layout)) {
         fprintf(stderr, "--no-primary takes only Player 2-4 and file options\n");
         return -1;
     }

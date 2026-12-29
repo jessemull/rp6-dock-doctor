@@ -82,16 +82,17 @@ def options(report):
 
 def gestures(report):
     ui.tap("Next", wait=2)
-    shows(report, "gestures page", "Gestures", "2 of 3", "Home As Back", "Select + Start Exit",
+    shows(report, "gestures page", "Gestures", "2 of 3", "Home As Back", "Select + L3 Back", "Select + R3 Exit",
           "Virtual Mouse", "Back", "Next")
-    for label, key in (("Home As Back", "home_as_back"),
-                       ("Select + Start Exit", "combo_hold_kill_app"),
-                       ("Virtual Mouse", "virtual_mouse")):
+    for label, key, on in (("Home As Back", "home_as_back", False),
+                           ("Select + L3 Back", "select_l3_back", True),
+                           ("Select + R3 Exit", "combo_hold_kill_app", True),
+                           ("Virtual Mouse", "virtual_mouse", False)):
         value = state.saved(key)
-        report.check(f"{label} is off on a new install", value in (None, "false"), f"{key} is {value!r}")
+        report.check(f"{label} is {'on' if on else 'off'} on a new install",
+                     value in (None, "true" if on else "false"), f"{key} is {value!r}")
         ui.tap(label, wait=1.5)
-        saved(report, f"{label} saved on", key, "true")
-
+        saved(report, f"{label} saved {'off' if on else 'on'}", key, "false" if on else "true")
 
 def controllers(report, pad):
     ui.tap("Next", wait=2)

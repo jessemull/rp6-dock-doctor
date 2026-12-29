@@ -126,6 +126,7 @@ class SessionChoiceEntryPointsTest {
         homeAsBack = false,
         comboHoldKillApp = false,
         virtualMouse = false,
+        selectL3Back = false,
         dockController = controller,
         docked = view?.inDockSession == true,
         manualInternalGuid = null,

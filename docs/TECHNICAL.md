@@ -258,7 +258,7 @@ The measurement harness was part of an earlier device test suite and was not car
   may cost one extra press to resync.
 - The mirror writes directly to the internal controller's evdev node, which depends on the device
   exposing it that way. (The virtual mouse is the exception — it creates its own `uinput` pointer.)
-- **Custom mappings do not move the combos or the mouse buttons.** Select+Start, Select+L3, Select+R3, and the
+- **Custom mappings do not move the combos or the mouse buttons.** Select+L3, Select+R3, L3+R3, and the
   A/B/R1 controls inside mouse mode all read the pad's *physical* codes, because the mapping is
   applied on the forwarding path and those never reach it. This is deliberate: a combo that moved
   when you remapped your face buttons would be a combo you could accidentally remap away, with no way
@@ -385,7 +385,7 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
 - Bluetooth bounce: `cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable`.
 - Commands the **daemon** runs as root (fixed strings in `input_mirror.c`, never pack JSON):
   `input keyevent 4` (Home as Back and Select+L3), `cmd statusbar expand-notifications` / `cmd statusbar collapse`
-  (virtual-mouse shade), and the Select+Start hold (`dumpsys activity` / `dumpsys window`,
+  (virtual-mouse shade), and the Select+R3 hold (`dumpsys activity` / `dumpsys window`,
   `cmd package resolve-activity`, `cmd activity stack remove`, `am force-stop` of the resumed app,
   skipping the default home app, this app's packages, the upstream package, SystemUI, and
   launchers).

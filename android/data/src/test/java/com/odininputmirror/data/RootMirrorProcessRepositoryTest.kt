@@ -243,6 +243,7 @@ class RootMirrorProcessRepositoryTest {
                 homeAsBack = true,
                 comboHoldKillApp = true,
                 virtualMouse = true,
+                selectL3Back = true,
             ),
         )
 
@@ -261,6 +262,7 @@ class RootMirrorProcessRepositoryTest {
         assertTrue(command.contains("'/dev/input/event9' '/dev/input/event2'"))
         assertTrue(command.contains(" '--home-as-back'"))
         assertTrue(command.contains(" '--combo-hold-kill-app'"))
+        assertTrue(command.contains(" '--select-l3-back'"))
         assertTrue(command.contains(" '--virtual-mouse'"))
         assertTrue(command.contains("'--pid-file' '${files.pidFile.absolutePath}'"))
         assertTrue(command.contains("'--heartbeat-file' '${files.heartbeatFile.absolutePath}'"))
@@ -278,12 +280,14 @@ class RootMirrorProcessRepositoryTest {
                 homeAsBack = true,
                 comboHoldKillApp = false,
                 virtualMouse = true,
+                selectL3Back = true,
                 configGeneration = 3L,
             ),
         )
 
         val config = files.configFile.readText()
         assertTrue(config.contains("\"generation\": 3"))
+        assertTrue(config.contains("\"select_l3_back\": true"))
         assertTrue(config.contains("\"home_as_back\": true"))
         assertTrue(config.contains("\"combo_hold_kill_app\": false"))
         assertTrue(config.contains("\"virtual_mouse\": true"))
@@ -446,7 +450,7 @@ class RootMirrorProcessRepositoryTest {
 
         val delivered =
             reloading.applyLiveSettings(
-                MirrorSettings(configGeneration = 9L, homeAsBack = true, virtualMouse = false),
+                MirrorSettings(configGeneration = 9L, homeAsBack = true, virtualMouse = false, selectL3Back = false),
                 ControllerMapping(listOf(Binding(ControlRef.button(304), ControlRef.button(307)))),
             )
 
@@ -454,6 +458,7 @@ class RootMirrorProcessRepositoryTest {
         assertEquals(files.controlFifo, poked)
         val config = files.configFile.readText()
         assertTrue(config.contains("\"generation\": 9"))
+        assertTrue(config.contains("\"select_l3_back\": false"))
         assertTrue(config.contains("\"home_as_back\": true"))
         assertTrue(config.contains("\"virtual_mouse\": false"))
         assertTrue(config.contains("\"bindings\": [[0, 304, 0, 0, 307, 0]]"))

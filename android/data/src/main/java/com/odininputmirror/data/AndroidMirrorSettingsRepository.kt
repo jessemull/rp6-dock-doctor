@@ -44,9 +44,9 @@ class AndroidMirrorSettingsRepository internal constructor(
         val playerOneId = ControllerSlots.playerOneId(controllerSlotIds)
         return MirrorSettings(
             homeAsBack = prefs.getBoolean(KEY_HOME_AS_BACK, false),
-            comboHoldKillApp = prefs.getBoolean(KEY_COMBO_HOLD_KILL_APP, false),
+            comboHoldKillApp = prefs.getBoolean(KEY_COMBO_HOLD_KILL_APP, true),
             virtualMouse = prefs.getBoolean(KEY_VIRTUAL_MOUSE, false),
-            selectL3Back = prefs.getBoolean(KEY_SELECT_L3_BACK, false),
+            selectL3Back = prefs.getBoolean(KEY_SELECT_L3_BACK, true),
             dockController = DockController.fromStorage(prefs.getString(KEY_DOCK_CONTROLLER, null)),
             manualInternalGuid = prefs.getString(KEY_MANUAL_INTERNAL_GUID, null),
             manualInternalId = prefs.getString(KEY_MANUAL_INTERNAL_ID, null),

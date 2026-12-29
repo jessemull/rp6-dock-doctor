@@ -85,6 +85,7 @@ class SystemEntryPointsTest {
             homeAsBack = false,
             comboHoldKillApp = false,
             virtualMouse = false,
+            selectL3Back = false,
             dockController = choice,
             docked = true,
             manualInternalGuid = null,

@@ -124,14 +124,14 @@ static void settle_hidden_state(const char *path, const struct hidden_node *prim
     }
 }
 
-// Virtual mouse mode (opt-in via --virtual-mouse). Select+R3 held this long toggles the mode; while
+// Virtual mouse mode (opt-in via --virtual-mouse). L3+R3 held this long toggles the mode; while
 // on, the grabbed controller drives a self-created uinput pointer instead of the target node. The
 // pointer itself lives in mouse.c; what stays here is the combo that summons it and the shell
 // command it occasionally asks for.
-static const long long MOUSE_TOGGLE_HOLD_MS = 500;
+static const long long MOUSE_TOGGLE_HOLD_MS = 1000;
 
 // Select+L3 held this long sends Back (opt-in via --select-l3-back), for pads with no Home button.
-static const long long BACK_COMBO_HOLD_MS = 500;
+static const long long BACK_COMBO_HOLD_MS = 1000;
 
 // Home-as-Back sends Back only for a press shorter than this. Holding Home is how many pads power
 // off (8BitDo ~3 s), and that hold ends in a release, either the user letting go or the one the
@@ -252,20 +252,6 @@ static int is_select_button(unsigned short code) {
     }
 #endif
     return code == 314;
-}
-
-static int is_start_button(unsigned short code) {
-#ifdef BTN_START
-    if (code == BTN_START) {
-        return 1;
-    }
-#endif
-#ifdef KEY_START
-    if (code == KEY_START) {
-        return 1;
-    }
-#endif
-    return code == 315;
 }
 
 // Where the shell commands go. A pointer only so the host tests can record them instead of forking a
@@ -389,9 +375,8 @@ struct mirror_state {
     int home_swallowed;
     long long home_pressed_at_ms;  // when that swallowed press went down
 
-    // Select+Start "close app" combo.
+    // Select+R3 "close app" combo.
     int select_pressed;
-    int start_pressed;
     int thumbl_pressed;
     int thumbr_pressed;
     int combo_triggered;
@@ -592,10 +577,10 @@ static int compute_loop_timeout(const struct mirror_state *s) {
     // Frame cadence only while the pointer has somewhere to go. A pointer at rest emits nothing.
     if (pointer_is_live(s) && mouse_wants_frames(&s->mouse, now_ms())) {
         timeout_ms = (int)MOUSE_FRAME_INTERVAL_MS;
-    } else if (s->combo_hold_kill_app && s->select_pressed && s->start_pressed && !s->combo_triggered) {
+    } else if (s->combo_hold_kill_app && s->select_pressed && s->thumbr_pressed && !s->combo_triggered) {
         timeout_ms = 50;
     }
-    if (s->virtual_mouse && s->select_pressed && s->thumbr_pressed && !s->mouse_combo_triggered && timeout_ms > 50) {
+    if (s->virtual_mouse && s->thumbl_pressed && s->thumbr_pressed && !s->mouse_combo_triggered && timeout_ms > 50) {
         timeout_ms = 50;
     }
     if (s->select_l3_back && s->select_pressed && s->thumbl_pressed && !s->back_combo_triggered && timeout_ms > 50) {
@@ -624,18 +609,18 @@ static void apply_config(struct mirror_state *s, const struct config *next) {
     }
     if (s->combo_hold_kill_app != next->combo_hold_kill_app) {
         // Drop a hold in progress either way. Turning it off: re-enabling later must not inherit a
-        // stale, already-expired timer. Turning it on: Select and Start are tracked even while the
+        // stale, already-expired timer. Turning it on: Select and R3 are tracked even while the
         // combo is off, so both may already read as held with no timer ever armed for them.
         s->combo_triggered = 0;
         s->combo_pressed_at_ms = 0;
     }
     if (s->select_l3_back != next->select_l3_back) {
-        // As for Select+Start: a hold in progress is dropped whichever way the setting went.
+        // As for Select+R3: a hold in progress is dropped whichever way the setting went.
         s->back_combo_triggered = 0;
         s->back_combo_pressed_at_ms = 0;
     }
     if (!s->virtual_mouse && next->virtual_mouse) {
-        // Same reason as above, for Select+R3.
+        // Same reason as above, for L3+R3.
         s->mouse_combo_triggered = 0;
         s->mouse_combo_pressed_at_ms = 0;
     }
@@ -734,10 +719,10 @@ static void apply_extra_tables(struct multi_pad_state *extras, const struct conf
     }
 }
 
-// Flip mouse mode if Select+R3 has been held past the threshold. Checked every loop because the hold
+// Flip mouse mode if L3+R3 has been held past the threshold. Checked every loop because the hold
 // may complete on a poll timeout with no new event.
 static void maybe_toggle_mouse_mode(struct mirror_state *s) {
-    if (!s->virtual_mouse || !s->select_pressed || !s->thumbr_pressed || s->mouse_combo_triggered ||
+    if (!s->virtual_mouse || !s->thumbl_pressed || !s->thumbr_pressed || s->mouse_combo_triggered ||
         s->mouse_combo_pressed_at_ms == 0 || now_ms() - s->mouse_combo_pressed_at_ms < MOUSE_TOGGLE_HOLD_MS) {
         return;
     }
@@ -763,23 +748,20 @@ static void maybe_fire_back_combo(struct mirror_state *s) {
 // so a pad that keeps streaming events still reaches the hold threshold. A zero timestamp means no
 // hold was ever armed (see apply_config and reset_combos), and never counts as an old one.
 static void maybe_fire_kill_combo(struct mirror_state *s) {
-    if (s->combo_hold_kill_app && s->select_pressed && s->start_pressed && !s->combo_triggered &&
+    if (s->combo_hold_kill_app && s->select_pressed && s->thumbr_pressed && !s->combo_triggered &&
         s->combo_pressed_at_ms != 0 && now_ms() - s->combo_pressed_at_ms >= combo_hold_kill_app_ms) {
         force_stop_foreground_app();
         s->combo_triggered = 1;
     }
 }
 
-// Track Select/Start/L3/R3 press state (read by the combos) and (re)arm the two half-second holds. Only a
-// combo key's own press may (re)arm the timer, so another button pressed while both are held can't
-// reset an in-progress hold. Called for every EV_KEY event.
+// Track Select/L3/R3 press state (read by all three combos) and (re)arm the two one-second holds.
+// Only a combo key's own press may (re)arm a timer, so another button pressed while both are held
+// can't reset an in-progress hold. Called for every EV_KEY event.
 static void update_combo_tracking(struct mirror_state *s, const struct input_event *ev) {
     if (is_select_button(ev->code)) {
         if (ev->value == 1) s->select_pressed = 1;
         else if (ev->value == 0) s->select_pressed = 0;
-    } else if (is_start_button(ev->code)) {
-        if (ev->value == 1) s->start_pressed = 1;
-        else if (ev->value == 0) s->start_pressed = 0;
     } else if (ev->code == BTN_THUMBL) {
         if (ev->value == 1) s->thumbl_pressed = 1;
         else if (ev->value == 0) s->thumbl_pressed = 0;
@@ -801,12 +783,12 @@ static void update_combo_tracking(struct mirror_state *s, const struct input_eve
     }
 
     if (s->virtual_mouse) {
-        int is_mouse_combo_key = is_select_button(ev->code) || ev->code == BTN_THUMBR;
-        if (is_mouse_combo_key && ev->value == 1 && s->select_pressed && s->thumbr_pressed) {
+        int is_mouse_combo_key = ev->code == BTN_THUMBL || ev->code == BTN_THUMBR;
+        if (is_mouse_combo_key && ev->value == 1 && s->thumbl_pressed && s->thumbr_pressed) {
             s->mouse_combo_pressed_at_ms = now_ms();
             s->mouse_combo_triggered = 0;
         }
-        if (ev->value == 0 && (!s->select_pressed || !s->thumbr_pressed)) {
+        if (ev->value == 0 && (!s->thumbl_pressed || !s->thumbr_pressed)) {
             s->mouse_combo_triggered = 0;
         }
     }
@@ -814,11 +796,10 @@ static void update_combo_tracking(struct mirror_state *s, const struct input_eve
 
 // Forget every combo key, hold and swallowed Home press. Used around a capture step: the step swallows events before the
 // combo tracking sees them, so a key released inside it would otherwise stay "held" forever — and a
-// later Start alone would complete Select+Start. Failing closed is the safe side: a key still held
+// later R3 alone would complete Select+R3. Failing closed is the safe side: a key still held
 // when the step ends simply has to be pressed again to count.
 static void reset_combos(struct mirror_state *s) {
     s->select_pressed = 0;
-    s->start_pressed = 0;
     s->thumbl_pressed = 0;
     s->thumbr_pressed = 0;
     s->back_combo_triggered = 0;
@@ -862,18 +843,18 @@ static int handle_home_as_back(struct mirror_state *s, const struct input_event 
     return 1;
 }
 
-// Advance the Select+Start "close app" combo on a Select/Start event.
+// Advance the Select+R3 "close app" combo on a Select/R3 event.
 static void handle_kill_combo_event(struct mirror_state *s, const struct input_event *ev) {
     if (!s->combo_hold_kill_app || ev->type != EV_KEY ||
-        !(is_select_button(ev->code) || is_start_button(ev->code))) {
+        !(is_select_button(ev->code) || ev->code == BTN_THUMBR)) {
         return;
     }
     // Only arms the hold; maybe_fire_kill_combo decides when it has lasted long enough.
-    if (ev->value == 1 && s->select_pressed && s->start_pressed) {
+    if (ev->value == 1 && s->select_pressed && s->thumbr_pressed) {
         s->combo_pressed_at_ms = now_ms();
         s->combo_triggered = 0;
     }
-    if (ev->value == 0 && !s->select_pressed && !s->start_pressed) {
+    if (ev->value == 0 && !s->select_pressed && !s->thumbr_pressed) {
         s->combo_triggered = 0;
         s->combo_pressed_at_ms = 0;
     }
@@ -1546,7 +1527,7 @@ int main(int argc, char **argv) {
                 continue;
             }
 
-            // Track Select/Start/R3 for both combos, regardless of which feature is enabled.
+            // Track Select/L3/R3 for the combos, regardless of which feature is enabled.
             if (event->type == EV_KEY) {
                 update_combo_tracking(&s, event);
             }

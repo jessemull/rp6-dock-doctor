@@ -50,8 +50,8 @@ internal fun GestureSettings(
         )
         SettingsGroupDivider()
         SettingRow(
-            title = stringResource(R.string.gestures_select_start_exit),
-            description = stringResource(R.string.gestures_hold_select_and_start_for),
+            title = stringResource(R.string.gestures_select_r3_exit),
+            description = stringResource(R.string.gestures_hold_select_and_r3_for),
             checked = mirror.comboHoldKillApp,
             enabled = !mirror.busy,
             onCheckedChange = gestures.onComboKill,
@@ -59,7 +59,7 @@ internal fun GestureSettings(
         SettingsGroupDivider()
         SettingRow(
             title = stringResource(R.string.gestures_virtual_mouse),
-            description = stringResource(R.string.gestures_select_r3_toggles_cursor_mode),
+            description = stringResource(R.string.gestures_l3_r3_toggles_cursor_mode),
             checked = mirror.virtualMouse,
             enabled = !mirror.busy,
             onCheckedChange = gestures.onVirtualMouse,

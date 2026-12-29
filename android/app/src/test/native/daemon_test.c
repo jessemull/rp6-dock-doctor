@@ -114,7 +114,7 @@ static void kill_combo_fires_once_held_long_enough(void) {
     commands_run = 0;
 
     key(&s, BTN_SELECT, 1);
-    key(&s, BTN_START, 1);
+    key(&s, BTN_THUMBR, 1);
     maybe_fire_kill_combo(&s);
     CHECK(commands_run == 0);  // just pressed
 
@@ -163,6 +163,7 @@ static void back_combo_stays_quiet_when_off_or_released_early(void) {
     key(&s, BTN_THUMBL, 1);
     struct config next = {.select_l3_back = 1, .generation = 1};
     apply_config(&s, &next);
+    CHECK(s.select_l3_back == 1);
     maybe_fire_back_combo(&s);
     CHECK(commands_run == 0);
 
@@ -181,7 +182,7 @@ static void kill_combo_never_fires_without_an_armed_hold(void) {
 
     // Both held while the combo is OFF: tracked, but no timer armed.
     key(&s, BTN_SELECT, 1);
-    key(&s, BTN_START, 1);
+    key(&s, BTN_THUMBR, 1);
     struct config next = {.combo_hold_kill_app = 1, .generation = 1};
     apply_config(&s, &next);
     maybe_fire_kill_combo(&s);
@@ -197,8 +198,8 @@ static void a_capture_does_not_leave_combo_keys_held(void) {
     key(&s, BTN_SELECT, 1);
     // The capture step opens: the app's handler resets the combos (its release is never seen).
     reset_combos(&s);
-    // Later, Start alone, held well past the threshold.
-    key(&s, BTN_START, 1);
+    // Later, R3 alone, held well past the threshold.
+    key(&s, BTN_THUMBR, 1);
     s.combo_pressed_at_ms = now_ms() - combo_hold_kill_app_ms - 1;
     maybe_fire_kill_combo(&s);
     CHECK(commands_run == 0);
@@ -1012,7 +1013,7 @@ static int create_named_test_uinput(struct test_uinput *dev, unsigned short vend
     if (dev->fd < 0) {
         return -1;
     }
-    static const int keys[] = {BTN_SOUTH, BTN_TR, BTN_SELECT, BTN_START, BTN_THUMBR};
+    static const int keys[] = {BTN_SOUTH, BTN_TR, BTN_SELECT, BTN_THUMBL, BTN_THUMBR};
     int ok = ioctl(dev->fd, UI_SET_EVBIT, EV_KEY) == 0;
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
         ok = ok && ioctl(dev->fd, UI_SET_KEYBIT, keys[i]) == 0;
@@ -1454,7 +1455,8 @@ static void golden_launch_args_parse(void) {
     CHECK(!args.heal);
     CHECK(strcmp(args.source_path, "/dev/input/event9") == 0);
     CHECK(strcmp(args.target_path, "/dev/input/event2") == 0);
-    CHECK(args.home_as_back && args.combo_hold_kill_app && args.virtual_mouse && args.nintendo_layout);
+    CHECK(args.home_as_back && args.combo_hold_kill_app && args.select_l3_back && args.virtual_mouse &&
+          args.nintendo_layout);
     CHECK(args.hide_count == 1 && strcmp(args.hide_paths[0], "/dev/input/event11") == 0);
     CHECK(args.extra_source_count == 1);
     CHECK(strcmp(args.extra_sources[0].path, "/dev/input/event12") == 0);
@@ -1718,6 +1720,7 @@ static void golden_config_parses(void) {
     CHECK(parse_config(path, &current, &out) == 0);
     CHECK(out.generation == 7);
     CHECK(out.home_as_back == 1 && out.combo_hold_kill_app == 0 && out.virtual_mouse == 1);
+    CHECK(out.select_l3_back == 1);
     CHECK(out.binding_count == 2);
     CHECK(out.bindings[0].source_kind == BIND_KEY && out.bindings[0].source_code == 304);
     CHECK(out.bindings[0].target_code == 305);
@@ -2234,7 +2237,7 @@ static void an_unrestored_node_survives_the_next_session(void) {
     rmdir(dir);
 }
 
-// Runs the real Select+Start command against stand-ins for dumpsys, cmd and am.
+// Runs the real Select+R3 command against stand-ins for dumpsys, cmd and am.
 static int kill_command_stops(const char *resumed_package) {
     char dir[] = "/tmp/kill_cmd_XXXXXX";
     CHECK(mkdtemp(dir) != NULL);
@@ -3086,7 +3089,7 @@ static int gone_within(const char *path, int ms) {
 static void the_daemon_runs_a_session_from_grab_to_exit(void) {
     struct e2e e;
     e2e_open(&e);
-    const char *more[] = {"--combo-hold-kill-app", "--virtual-mouse", NULL};
+    const char *more[] = {"--combo-hold-kill-app", "--select-l3-back", "--virtual-mouse", NULL};
     e2e_start(&e, e.source.path, more);
     wait_for_path(e.heartbeat);
     CHECK(gone_within(e.twin.path, TEST_WAIT_MS));
@@ -3112,26 +3115,37 @@ static void the_daemon_runs_a_session_from_grab_to_exit(void) {
     press(&e.source, BTN_SOUTH, 0);
     CHECK(target_saw(&e, BTN_SOUTH, 0, TEST_WAIT_MS));
 
-    // A Select held into a step is forgotten: Start afterwards is not the force-stop combo.
+    // A Select held into a step is forgotten: R3 afterwards is not the force-stop combo.
     press(&e.source, BTN_SELECT, 1);
     CHECK(target_saw(&e, BTN_SELECT, 1, TEST_WAIT_MS));
     send_line(&e, "capture press\n");
     CHECK(target_saw(&e, BTN_SELECT, 0, TEST_WAIT_MS));
     send_line(&e, "capture off\n");
     usleep(100 * 1000);
-    press(&e.source, BTN_START, 1);
-    CHECK(target_saw(&e, BTN_START, 1, TEST_WAIT_MS));
+    press(&e.source, BTN_THUMBR, 1);
+    CHECK(target_saw(&e, BTN_THUMBR, 1, TEST_WAIT_MS));
     usleep(500 * 1000);
     CHECK(access(e.commands, F_OK) != 0);
-    press(&e.source, BTN_START, 0);
-    CHECK(target_saw(&e, BTN_START, 0, TEST_WAIT_MS));
+    press(&e.source, BTN_THUMBR, 0);
+    CHECK(target_saw(&e, BTN_THUMBR, 0, TEST_WAIT_MS));
     press(&e.source, BTN_SELECT, 0);  // the target already saw it released
+
+    // Select+L3 held sends Back: the flag reaches the daemon and the main loop runs the hold.
+    press(&e.source, BTN_SELECT, 1);
+    CHECK(target_saw(&e, BTN_SELECT, 1, TEST_WAIT_MS));
+    press(&e.source, BTN_THUMBL, 1);
+    CHECK(target_saw(&e, BTN_THUMBL, 1, TEST_WAIT_MS));
+    CHECK(file_gets(e.commands, "input keyevent 4"));
+    press(&e.source, BTN_THUMBL, 0);
+    CHECK(target_saw(&e, BTN_THUMBL, 0, TEST_WAIT_MS));
+    press(&e.source, BTN_SELECT, 0);
+    CHECK(target_saw(&e, BTN_SELECT, 0, TEST_WAIT_MS));
 
     // Entering mouse mode releases held buttons; leaving it resumes forwarding.
     press(&e.source, BTN_TR, 1);
     CHECK(target_saw(&e, BTN_TR, 1, TEST_WAIT_MS));
-    press(&e.source, BTN_SELECT, 1);
-    CHECK(target_saw(&e, BTN_SELECT, 1, TEST_WAIT_MS));
+    press(&e.source, BTN_THUMBL, 1);
+    CHECK(target_saw(&e, BTN_THUMBL, 1, TEST_WAIT_MS));
     press(&e.source, BTN_THUMBR, 1);
     CHECK(target_saw(&e, BTN_THUMBR, 1, TEST_WAIT_MS));
     int released = 0;
