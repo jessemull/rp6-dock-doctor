@@ -1,5 +1,6 @@
 package com.odininputmirror.ui
 
+import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ class PadFaceKeysLoader(
     // A read takes seconds and controllers change in bursts: only the latest request waits.
     private val requests = Channel<PadFaceKeys>(Channel.CONFLATED)
     private var reader: Job? = null
+    private var lastReport: String? = null
 
     fun load(into: PadFaceKeys) {
         requests.trySend(into)
@@ -25,19 +27,44 @@ class PadFaceKeysLoader(
     private fun read(): Map<String, Map<Int, Int>> {
         val devices = graph.inputDeviceRepository
         val found = mutableMapOf<String, Map<Int, Int>>()
+        val report = mutableListOf<String>()
         runCatching {
             val pads = devices.getConnectedControllers().filterNot { it.isInternal }
             val listed = devices.frameworkDevices().associateBy { it.path }
             pads.forEach { pad ->
-                val key = pad.mappingKey ?: return@forEach
+                val key =
+                    pad.mappingKey ?: run {
+                        report += "${pad.name}: no saved-layout key"
+                        return@forEach
+                    }
                 // The node the daemon reads, and the one Android lists, when they differ.
                 val descriptors = listOfNotNull(pad.path, pad.hideNodePath).mapNotNull { listed[it]?.descriptor }
-                if (descriptors.isEmpty()) return@forEach
-                val meaning = graph.meaningFor(key, pad.path, player = 1, withRemaps = true) ?: return@forEach
+                if (descriptors.isEmpty()) {
+                    report += "${pad.name}: ${pad.path} is not in Android's device list"
+                    return@forEach
+                }
+                val meaning =
+                    graph.meaningFor(key, pad.path, player = 1, withRemaps = true) ?: run {
+                        report += "${pad.name}: layout of ${pad.path} could not be read"
+                        return@forEach
+                    }
                 val keys = PadFaceKeys.differences(meaning::roleOfButton)
                 descriptors.forEach { found[it] = keys }
+                val ids = descriptors.joinToString { it.take(SHORT_ID) }
+                report += "${pad.name}: ${pad.path} id $ids changes ${keys.ifEmpty { "nothing" }}"
             }
+        }.onFailure { AppLog.w(TAG, "Could not read the controllers' buttons", it) }
+        // Reads repeat on every device change: only a different answer is news.
+        val summary = report.sorted().joinToString("; ").ifEmpty { "no external controller" }
+        if (summary != lastReport) {
+            lastReport = summary
+            AppLog.i(TAG, "Face buttons: $summary")
         }
         return found
+    }
+
+    private companion object {
+        const val TAG = "PadFaceKeys"
+        const val SHORT_ID = 8
     }
 }

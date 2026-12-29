@@ -25,6 +25,7 @@ class MainApplication : Application() {
             TAG,
             "App started: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}",
         )
+        BluetoothEventLog.register(this)
     }
 
     private companion object {

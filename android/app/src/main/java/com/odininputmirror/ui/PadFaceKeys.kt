@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalView
+import com.odininputmirror.KeyLog
 import com.odininputmirror.domain.model.GamepadRole
 import java.util.concurrent.ConcurrentHashMap
 
@@ -68,7 +69,9 @@ internal fun Modifier.padFaceKeys(): Modifier =
         val view: View = LocalView.current
         val keys = LocalGamepadBridge.current.faceKeys
         onPreviewKeyEvent { pressed ->
+            KeyLog.received(pressed.nativeKeyEvent)
             val translated = keys.translate(pressed.nativeKeyEvent) ?: return@onPreviewKeyEvent false
+            KeyLog.sent(translated)
             view.rootView.dispatchKeyEvent(translated)
             true
         }

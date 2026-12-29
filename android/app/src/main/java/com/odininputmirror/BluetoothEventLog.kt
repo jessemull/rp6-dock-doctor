@@ -1,0 +1,73 @@
+package com.odininputmirror
+
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
+import com.odininputmirror.data.AppLog
+
+/**
+ * Writes what Android announces about Bluetooth into the app's log: links made and lost, pairing,
+ * and each pad's controller connection. A pad that will not come back can then be told apart: no
+ * link at all, a link that drops, or a link that never becomes a controller. Read only; nothing here
+ * changes a connection. Addresses are masked as everywhere else in the log.
+ */
+internal class BluetoothEventLog : BroadcastReceiver() {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
+        @Suppress("DEPRECATION")
+        val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+        val numbers =
+            intent.extras
+                ?.keySet()
+                .orEmpty()
+                .sorted()
+                .mapNotNull { key ->
+                    @Suppress("DEPRECATION")
+                    val value = intent.extras?.get(key) as? Int ?: return@mapNotNull null
+                    key.substringAfterLast('.') to value
+                }
+        AppLog.i(TAG, line(intent.action.orEmpty(), device?.address, numbers))
+    }
+
+    companion object {
+        private const val TAG = "Bluetooth"
+
+        // Not in the public SDK: the controller (HID host) profile's own announcement.
+        private const val HID_STATE_CHANGED =
+            "android.bluetooth.input.profile.action.CONNECTION_STATE_CHANGED"
+
+        fun line(
+            action: String,
+            address: String?,
+            numbers: List<Pair<String, Int>>,
+        ): String {
+            val parts = mutableListOf(action.removePrefix("android.bluetooth."))
+            address?.let { parts += maskUniqIds("uniq/${it.lowercase()}") }
+            parts += numbers.map { (name, value) -> "$name=$value" }
+            return parts.joinToString(" ")
+        }
+
+        fun register(context: Context) {
+            val filter =
+                IntentFilter().apply {
+                    addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                    addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+                    addAction(BluetoothDevice.ACTION_ACL_DISCONNECT_REQUESTED)
+                    addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                    addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+                    addAction(HID_STATE_CHANGED)
+                }
+            // Exported: these come from the Bluetooth app, not from the system process. All are
+            // protected broadcasts, so no other app can send them.
+            runCatching {
+                ContextCompat.registerReceiver(context, BluetoothEventLog(), filter, ContextCompat.RECEIVER_EXPORTED)
+            }.onFailure { AppLog.w(TAG, "Could not listen for Bluetooth events", it) }
+        }
+    }
+}

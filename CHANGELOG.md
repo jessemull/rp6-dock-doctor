@@ -38,6 +38,7 @@ First release of the RP6 Dock Doctor fork.
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) lists checked firmware builds, and [docs/RELEASING.md](docs/RELEASING.md) lists firmware canaries to watch before a release.
 - The first screen tells a firmware that refuses the privileged service apart from one without it (a custom ROM) and from one where it does not answer, with advice for each.
 - The diagnostics report adds the hidden-node file, the extras baselines, the heartbeat's age and generation, the Bluetooth bounce counters, the hook event log, the firmware build (`ro.build.display.id`), the SELinux mode, and the privileged service's status. Bluetooth addresses stay masked.
+- The app log records Bluetooth connections and pairing, when RP6 Dock Doctor is turned on or off, button presses in the app, and how each controller's buttons are read there. Bluetooth addresses stay masked.
 
 ### Changed
 
