@@ -43,12 +43,16 @@ static const char *option_value(int argc, char **argv, int *index, const char *n
  * a bad --slot only disables its own extra: neither is worth losing Player 1 over.
  */
 int parse_args(int argc, char **argv, struct daemon_args *out) {
+    // Three command lines share this parser: --heal, --keeper and forwarding.
+    // The paths kept in `out` point into argv rather than being copied.
+
     memset(out, 0, sizeof(*out));
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--heal") == 0) {
             out->heal = 1;
         }
     }
+    // Healing only needs to know which record of hidden controllers to put back.
     if (out->heal) {
         for (int i = 1; i < argc; i++) {
             const char *value = NULL;
@@ -86,6 +90,8 @@ int parse_args(int argc, char **argv, struct daemon_args *out) {
                    : -1;
     }
 
+    // Forwarding: the source and target come first, or --no-primary and the target alone
+    // when only Players 2-4 are playing.
     int extra_dropped = 0;
     int first_option = 3;
     if (argc > 1 && strcmp(argv[1], "--no-primary") == 0) {
@@ -102,6 +108,8 @@ int parse_args(int argc, char **argv, struct daemon_args *out) {
         out->target_path = argv[2];
     }
 
+    // The --slot and --extra-* options describe the --extra-source named before them, so
+    // they are ignored when that source was dropped for being over capacity.
     for (int index = first_option; index < argc; index++) {
         const char *value = NULL;
         if (strcmp(argv[index], "--home-as-back") == 0) {

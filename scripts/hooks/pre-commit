@@ -71,8 +71,17 @@ binary_staged=$(printf '%s\n' "$staged" | grep -Fx "$binary" || true)
 hash_staged=$(printf '%s\n' "$staged" | grep -Fx "$hash_file" || true)
 sources_hash_staged=$(printf '%s\n' "$staged" | grep -Fx "$sources_hash_file" || true)
 
-if [ -n "$binary_staged" ] && [ -n "$hash_staged" ] && [ -n "$sources_hash_staged" ]; then
-    # All three present: confirm the staged binary matches its staged hash. Read from the index,
+# A change to comments alone rebuilds to the same binary, which leaves nothing to stage. The working
+# tree must then match the index, so a rebuild that did change the binary cannot be left behind.
+binary_current=$binary_staged$hash_staged
+if [ -z "$binary_current" ] && git diff --quiet -- "$binary" "$hash_file"; then
+    binary_current=unchanged
+elif [ -z "$binary_staged" ] || [ -z "$hash_staged" ]; then
+    binary_current=
+fi
+
+if [ -n "$binary_current" ] && [ -n "$sources_hash_staged" ]; then
+    # Confirm the staged binary matches its staged hash. Read from the index,
     # not the working tree, so a rebuild left unstaged cannot make this pass.
     actual=$(git show ":$binary" | shasum -a 256 | cut -d' ' -f1)
     recorded=$(git show ":$hash_file" | tr -d '[:space:]')

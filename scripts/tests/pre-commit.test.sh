@@ -53,4 +53,38 @@ shasum -a 256 "$REPO/$NATIVE/x.c" | cut -d' ' -f1 | shasum -a 256 | cut -d' ' -f
 git -C "$REPO" add -A
 expect "a source change with its rebuilt binary passes" pass
 
+# commit_build commits the base binary with hashes that match it and the base source.
+record_sources() {
+  shasum -a 256 "$REPO/$NATIVE/x.c" | cut -d' ' -f1 | shasum -a 256 | cut -d' ' -f1 > "$REPO/$ASSET.sources.sha256"
+}
+commit_build() {
+  printf 'binary' > "$REPO/$ASSET"
+  shasum -a 256 "$REPO/$ASSET" | cut -d' ' -f1 > "$REPO/$ASSET.sha256"
+  record_sources
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -qm build
+}
+
+new_repo
+commit_build
+echo '// note' >> "$REPO/$NATIVE/x.c"
+record_sources
+git -C "$REPO" add -A
+expect "a source change that rebuilds to the same binary passes" pass
+
+new_repo
+commit_build
+echo 'int y;' >> "$REPO/$NATIVE/x.c"
+record_sources
+printf 'rebuilt' > "$REPO/$ASSET"
+shasum -a 256 "$REPO/$ASSET" | cut -d' ' -f1 > "$REPO/$ASSET.sha256"
+git -C "$REPO" add "$NATIVE/x.c" "$ASSET.sources.sha256"
+expect "a rebuilt binary left unstaged is refused" refuse
+
+new_repo
+commit_build
+echo 'int y;' >> "$REPO/$NATIVE/x.c"
+git -C "$REPO" add -A
+expect "a source change without a new sources hash is refused" refuse
+
 exit $FAILED
