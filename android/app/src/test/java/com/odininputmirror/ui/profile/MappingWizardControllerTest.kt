@@ -37,6 +37,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -420,15 +421,31 @@ class MappingWizardControllerTest {
         }
 
     @Test
-    fun reopeningCaptureAfterAnAcceptedPressShowsTheBlocker() =
+    fun aCaptureThatCannotReopenPausesAndKeepsWhatWasMapped() =
         runWizardTest {
             val process = FakeProcess().apply { acceptBegins = 1 }
             val controller = controllerWith(process = process)
             controller.openAndAwait()
             process.tap(0x131)
-            awaitUntil("the failed reopen was never shown") { controller.state.value.blocker != null }
+            awaitUntil("the failed reopen was never shown") { controller.state.value.interrupted }
+            assertTrue(controller.state.value.paused)
+            assertNull(controller.state.value.blocker)
             assertEquals(1, controller.state.value.wizard.index)
-            assertFalse(controller.state.value.saved)
+
+            // Still gone: the step moves, and nothing is lost.
+            controller.skip()
+            awaitUntil("the second failure was never shown") {
+                controller.state.value.interrupted && controller.state.value.wizard.index == 2
+            }
+
+            process.acceptBegins = Int.MAX_VALUE
+            controller.resume()
+            awaitUntil("never listened again") { process.isCapturing }
+            assertFalse(controller.state.value.interrupted)
+
+            controller.done()
+            assertTrue(controller.state.value.confirming)
+            assertEquals(SdlSource.Button(1), controller.state.value.wizard.captured[GamepadRole.A])
         }
 
     @Test
@@ -439,6 +456,22 @@ class MappingWizardControllerTest {
             controller.openAndAwait()
             awaitUntil("the refusal was never shown") { controller.state.value.blocker != null }
             assertEquals(0, controller.state.value.wizard.index)
+        }
+
+    @Test
+    fun aSecondMappingRefusedAtItsFirstCaptureShowsTheBlocker() =
+        runWizardTest {
+            val process = FakeProcess()
+            val controller = controllerWith(process = process)
+            controller.openAndAwait()
+            awaitUntil("never listened") { process.isCapturing }
+            controller.cancelAndWait()
+
+            process.refuseCapture = true
+            controller.openAndAwait()
+
+            awaitUntil("the refusal was never shown") { controller.state.value.blocker != null }
+            assertFalse(controller.state.value.interrupted)
         }
 
     @Test

@@ -182,6 +182,8 @@ class InputMirrorSupervisorService : Service() {
             destroyed = true
             // The notification goes with the service, so nothing is left reporting the problem.
             MirrorStateStore.publishProblem(null)
+            MirrorStateStore.publishExtrasProblems(emptyList())
+            MirrorStateStore.publishBluetoothRestartFailed(false)
         }
         wakeListeners.unregister()
         scope.cancel()
@@ -329,10 +331,21 @@ class InputMirrorSupervisorService : Service() {
 
         override fun rememberBondedPads(stableIds: List<String>) = graph.bondedGamepadReconnecter.remember(stableIds)
 
-        override fun finishPendingBluetoothEnable() = graph.bondedGamepadReconnecter.finishPendingEnable()
+        override fun finishPendingBluetoothEnable() {
+            graph.bondedGamepadReconnecter.finishPendingEnable()
+            publishBluetoothRestart()
+        }
 
-        override fun reconnectBondedPads() {
-            graph.bondedGamepadReconnecter.reconnectIfNeeded()
+        override fun reconnectBondedPads(inUseStableIds: List<String>) {
+            graph.bondedGamepadReconnecter.reconnectIfNeeded(inUseStableIds)
+            publishBluetoothRestart()
+        }
+
+        private fun publishBluetoothRestart() {
+            val failed = graph.bondedGamepadReconnecter.restartFailed
+            synchronized(notifyLock) {
+                if (!destroyed) MirrorStateStore.publishBluetoothRestartFailed(failed)
+            }
         }
 
         override fun endDockSession() = graph.bondedGamepadReconnecter.endDockSession()
@@ -359,7 +372,13 @@ class InputMirrorSupervisorService : Service() {
         override fun reconcileExtras(
             sessionActive: Boolean,
             nowMs: Long,
-        ) = hooks.reconcile(sessionActive, nowMs)
+        ) {
+            hooks.reconcile(sessionActive, nowMs)
+            val problems = hooks.currentProblems()
+            synchronized(notifyLock) {
+                if (!destroyed) MirrorStateStore.publishExtrasProblems(problems)
+            }
+        }
 
         override fun publish(
             docked: Boolean,

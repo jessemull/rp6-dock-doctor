@@ -65,6 +65,8 @@ data class MirrorUiState(
     val unsupported: Boolean = false,
     // The controller the setup screen is open for: 1, or a Dock Pad's player number.
     val setupPlayer: Int = 1,
+    /** The controller asked for, which [setupPlayer] follows once it has been read. */
+    val setupChosenPlayer: Int = 1,
     // The setup screen reads its pad through Android, with no mirror running.
     val setupUndocked: Boolean = false,
     // The setup screen is up from the moment it is asked for, reading the controller until it is ready.
@@ -89,6 +91,8 @@ data class MirrorUiState(
     val masterEnabled: Boolean = true,
     // Settings stamped with a newer schema than this build knows: nothing privileged runs until reset.
     val settingsTooNew: Boolean = false,
+    // Why resetting those settings failed, shown in their dialog.
+    val settingsResetError: String? = null,
     // The running daemon does not speak this build's protocol, and a relaunch did not fix it.
     val daemonIncompatible: Boolean = false,
     // The notification's words while it reports a problem.
@@ -430,7 +434,7 @@ class MirrorViewModel(
      */
     fun resetTooNewSettings() {
         if (_state.value.busy) return
-        _state.update { it.copy(busy = true) }
+        _state.update { it.copy(busy = true, settingsResetError = null) }
         viewModelScope.launch {
             try {
                 when (val result = withContext(io) { deps.resetProduct() }) {
@@ -447,14 +451,15 @@ class MirrorViewModel(
                     }
                     is PrivilegedResult.Failed -> {
                         AppLog.w(TAG, "Could not reset settings written by a newer version: ${result.error}")
-                        _state.update { it.copy(message = result.error.userMessage(appContext)) }
+                        _state.update { it.copy(settingsResetError = result.error.userMessage(appContext)) }
                     }
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 _state.update {
                     it.copy(
-                        message = failed(appContext.getString(R.string.mirror_could_not_reset_the_settings), error),
+                        settingsResetError =
+                            failed(appContext.getString(R.string.mirror_could_not_reset_the_settings), error),
                     )
                 }
             } finally {

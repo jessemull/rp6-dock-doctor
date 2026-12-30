@@ -103,6 +103,7 @@ private val SetupMode.panel: SetupMode get() = if (this == SetupMode.PRESETS) Se
  * for every control. Test lights the button that was pressed; the tile says what that press does. A on a tile changes what it acts as, Y
  * resets it; Presets and Press to Map run on the same drawing, so the user never loses sight of the pad.
  */
+@Suppress("LongParameterList")
 @Composable
 fun ControllerSetupScreen(
     test: TestUiState,
@@ -118,6 +119,8 @@ fun ControllerSetupScreen(
     undocked: Boolean = false,
     pads: List<SetupPadChoice> = emptyList(),
     setupPlayer: Int = 1,
+    /** The controller picked, ahead of [setupPlayer] while it is being read. */
+    chosenPlayer: Int = setupPlayer,
     onSelectPad: (Int) -> Unit = {},
     /** The controller has been turned off or has gone to sleep. */
     disconnected: Boolean = false,
@@ -194,7 +197,7 @@ fun ControllerSetupScreen(
     val layoutField = remember { FocusRequester() }
     val doneButton = remember { FocusRequester() }
     // The name the picker gives the pad, which tells two of the same model apart.
-    val name = pads.shownName(setupPlayer, test.controllerName)
+    val name = pads.shownName(chosenPlayer, test.controllerName)
     // Test and Press to Map need the controls read, and forwarding; remaps and presets still save
     // without it.
     val live = canTest(test, disconnected)
@@ -236,7 +239,7 @@ fun ControllerSetupScreen(
                             lostPad ?: test.blocker?.label() ?: remap.blocker?.label() ?: test.message
                                 ?: stringResource(R.string.controller_setup_browse_hint),
                         reading = test.slots.isEmpty() && test.blocker == null,
-                        titleContent = padPicker(name, pads, setupPlayer, onSelectPad, enabled = !confirmingReset),
+                        titleContent = padPicker(name, pads, chosenPlayer, onSelectPad, enabled = !confirmingReset),
                     ) {
                         BrowseActions(
                             enabled = browsing,

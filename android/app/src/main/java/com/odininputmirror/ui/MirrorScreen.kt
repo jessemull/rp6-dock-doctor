@@ -32,6 +32,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.ui.profile.ControllerSetupActions
@@ -68,6 +69,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val settingsViewModel: SettingsViewModel =
         viewModel(factory = SettingsViewModel.factory)
     val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
+    val extrasProblems by MirrorStateStore.extrasProblems.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -95,10 +97,14 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     }
     if (setupCompleted == null) {
         if (state.unsupported) {
-            UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)
+            UnsupportedNotice(state, settingsViewModel)
         }
         if (state.settingsTooNew) {
-            SettingsTooNewDialog(busy = state.busy, onReset = viewModel::resetTooNewSettings)
+            SettingsTooNewDialog(
+                busy = state.busy,
+                onReset = viewModel::resetTooNewSettings,
+                error = state.settingsResetError,
+            )
         }
         return
     }
@@ -139,14 +145,18 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
-        SettingsFeedback(settingsViewModel, snackbar)
+        if (!state.unsupported) SettingsFeedback(settingsViewModel, snackbar)
         ShowOnce(state.message, snackbar, viewModel::messageShown)
         ShowOnce(state.setupSaveError, snackbar, viewModel::setupSaveErrorShown)
         if (state.unsupported) {
-            UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)
+            UnsupportedNotice(state, settingsViewModel)
         }
         if (state.settingsTooNew) {
-            SettingsTooNewDialog(busy = state.busy, onReset = viewModel::resetTooNewSettings)
+            SettingsTooNewDialog(
+                busy = state.busy,
+                onReset = viewModel::resetTooNewSettings,
+                error = state.settingsResetError,
+            )
         }
         return
     }
@@ -268,6 +278,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                         ExtrasPane(
                             dockPad = settingsState.dockPad,
                             busy = state.busy,
+                            problems = extrasProblems,
                             onSystemExtrasMaster = settingsViewModel::setSystemExtrasEnabled,
                             onToggleSystemExtra = settingsViewModel::toggleSystemExtra,
                         )
@@ -292,15 +303,19 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 
-    SettingsFeedback(settingsViewModel, snackbar)
+    if (!state.unsupported) SettingsFeedback(settingsViewModel, snackbar)
     ShowOnce(state.message, snackbar, viewModel::messageShown)
 
     if (state.unsupported) {
-        UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent)
+        UnsupportedNotice(state, settingsViewModel)
     }
 
     if (state.settingsTooNew) {
-        SettingsTooNewDialog(busy = state.busy, onReset = viewModel::resetTooNewSettings)
+        SettingsTooNewDialog(
+            busy = state.busy,
+            onReset = viewModel::resetTooNewSettings,
+            error = state.settingsResetError,
+        )
     }
 }
 
@@ -332,6 +347,7 @@ private fun ControllerSetupOverlay(
         disconnected = state.setupDisconnected,
         pads = state.setupPads,
         setupPlayer = state.setupPlayer,
+        chosenPlayer = state.setupChosenPlayer,
         onSelectPad = viewModel::openControllerSetup,
         actions =
             remember(viewModel) {
@@ -377,5 +393,21 @@ private fun FaceKeyReloads(viewModel: MirrorViewModel) {
         bridge.reloadFaceKeys = { viewModel.faceKeys.load(bridge.faceKeys) }
         bridge.reloadFaceKeys?.invoke()
         onDispose { bridge.reloadFaceKeys = null }
+    }
+}
+
+@Composable
+private fun UnsupportedNotice(
+    state: MirrorUiState,
+    settingsViewModel: SettingsViewModel,
+) {
+    val settings by settingsViewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    UnsupportedDeviceDialog(state.serviceStatus ?: PrivilegedServiceStatus.Absent) {
+        ReportActions(
+            settings = settings,
+            onShare = { settingsViewModel.prepareShare { uri -> shareSettingsReport(context, uri) } },
+            onSave = settingsViewModel::saveToDownloads,
+        )
     }
 }

@@ -77,7 +77,8 @@ interface SupervisorEnvironment {
 
     fun finishPendingBluetoothEnable()
 
-    fun reconnectBondedPads()
+    /** [inUseStableIds] are the pads being forwarded, which a Bluetooth restart must not cut off. */
+    fun reconnectBondedPads(inUseStableIds: List<String>)
 
     fun endDockSession()
 

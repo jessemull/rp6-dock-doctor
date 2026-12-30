@@ -1,5 +1,7 @@
 package com.odininputmirror
 
+import android.bluetooth.BluetoothManager
+import android.content.Context
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.PadMode
@@ -80,6 +82,33 @@ class SupervisorEnvironmentTest {
         assertEquals(listOf(pad), snapshot.devices)
         assertEquals(true, snapshot.status.docked)
         assertEquals(view, snapshot.status.supervisor)
+    }
+
+    @Test
+    fun aFailedBluetoothRestartIsPublishedUntilTheServiceGoes() {
+        val context = RuntimeEnvironment.getApplication()
+        context
+            .getSharedPreferences("known_bt_pads", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("pending_enable", true)
+            .commit()
+        shadowOf(context.getSystemService(BluetoothManager::class.java).adapter).setEnabled(false)
+
+        env.finishPendingBluetoothEnable()
+        assertEquals(true, MirrorStateStore.bluetoothRestartFailed.value)
+
+        controller.destroy()
+        assertEquals(false, MirrorStateStore.bluetoothRestartFailed.value)
+    }
+
+    @Test
+    fun extrasProblemsArePublishedUntilTheServiceGoes() {
+        // No pack is shipped for the test device, which is a problem of its own.
+        env.reconcileExtras(sessionActive = false, nowMs = 0L)
+        assertEquals(false, MirrorStateStore.extrasProblems.value.isEmpty())
+
+        controller.destroy()
+        assertEquals(true, MirrorStateStore.extrasProblems.value.isEmpty())
     }
 
     @Test

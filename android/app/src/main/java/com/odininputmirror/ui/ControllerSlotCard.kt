@@ -286,12 +286,14 @@ internal fun ControllerSlotCard(
             }
             if (onMapButtons != null) {
                 MapButton(
+                    player = row.index + 1,
                     active = !empty && row.connected && !busy,
                     interaction = mapInteraction,
                     onClick = onMapButtons,
                 )
             }
             ReorderArrow(
+                player = row.index + 1,
                 up = true,
                 active = row.canMoveUp && !busy,
                 focusRequester = upFocus,
@@ -299,6 +301,7 @@ internal fun ControllerSlotCard(
                 onClick = onMoveUp,
             )
             ReorderArrow(
+                player = row.index + 1,
                 up = false,
                 active = row.canMoveDown && !busy,
                 focusRequester = downFocus,
@@ -368,6 +371,7 @@ private val SlotSelectWidth = 216.dp
  */
 @Composable
 private fun ReorderArrow(
+    player: Int,
     up: Boolean,
     active: Boolean,
     focusRequester: FocusRequester,
@@ -382,7 +386,7 @@ private fun ReorderArrow(
             else -> MaterialTheme.colorScheme.onSurface
         }
     val shape = RoundedCornerShape(6.dp)
-    val label = stringResource(if (up) R.string.controllers_move_up else R.string.controllers_move_down)
+    val label = stringResource(if (up) R.string.controllers_move_up else R.string.controllers_move_down, player)
     Box(
         modifier =
             Modifier
@@ -412,6 +416,7 @@ private fun ReorderArrow(
 /** Opens mapping. Same chrome as [ReorderArrow], labelled so the row says what it does. */
 @Composable
 private fun MapButton(
+    player: Int,
     active: Boolean,
     interaction: MutableInteractionSource,
     onClick: () -> Unit,
@@ -425,7 +430,7 @@ private fun MapButton(
         }
     val shape = RoundedCornerShape(6.dp)
     val label = stringResource(R.string.controllers_map_buttons)
-    val openLabel = stringResource(R.string.controllers_map_buttons_open)
+    val openLabel = stringResource(R.string.controllers_map_buttons_open, player)
     Box(
         modifier =
             Modifier

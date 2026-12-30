@@ -167,7 +167,7 @@ class SystemExtrasRestoreStoreTest {
     }
 
     @Test
-    fun failedSettingsReadStillUndoesTheDockWrite() {
+    fun aSettingThatCannotBeReadStopsTheDockWrite() {
         val permit = SettingsPermit("system", "user_rotation")
         val device =
             device(
@@ -187,11 +187,39 @@ class SystemExtrasRestoreStoreTest {
                     ),
             )
         shell.readFails = true
-        store.captureUndockBaseline(privileged, device.systemExtras.first(), device)
-        assertTrue("tv_landscape" in store.trackedExtraIds())
+        assertFalse(store.captureUndockBaseline(privileged, device.systemExtras.first(), device))
+        assertTrue(store.trackedExtraIds().isEmpty())
+
         shell.readFails = false
-        store.restoreAll(privileged)
-        assertTrue(shell.execCommands.any { it.contains("settings delete") && it.contains("user_rotation") })
+        assertTrue(store.captureUndockBaseline(privileged, device.systemExtras.first(), device))
+        assertTrue("tv_landscape" in store.trackedExtraIds())
+    }
+
+    @Test
+    fun aReadThatFailsOnceIsTriedAgain() {
+        val pack = shippedRp6()
+        shell.failNextReads = 1
+        assertTrue(
+            store.captureUndockBaseline(privileged, pack.systemExtras.first { it.id == "gamepad_takeover" }, pack),
+        )
+
+        val (rotation, device) = rotationExtra()
+        shell.failNextReads = 1
+        assertTrue(store.captureUndockBaseline(privileged, rotation, device))
+    }
+
+    @Test
+    fun aSettingStoredEmptyIsNotAFailedRead() {
+        val (rotation, device) = rotationExtra()
+        shell.settingsValues[SettingsPermit("system", "user_rotation")] = ""
+
+        assertTrue(store.captureUndockBaseline(privileged, rotation, device))
+    }
+
+    private fun rotationExtra(): Pair<SystemExtraPack, DevicePack> {
+        val action = HookAction("settings", namespace = "system", key = "user_rotation", value = "1")
+        val extra = SystemExtraPack("tv_landscape", "TV", "", listOf(action), emptyList())
+        return extra to device(setOf(SettingsPermit("system", "user_rotation")), extras = listOf(extra))
     }
 
     @Test
@@ -298,16 +326,11 @@ class SystemExtrasRestoreStoreTest {
     }
 
     @Test
-    fun failedPropReadRestoresThePackOffValue() {
+    fun aPropThatCannotBeReadStopsTheDockWrite() {
         val pack = shippedRp6()
         val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
         shell.readFails = true
-        store.captureUndockBaseline(privileged, extra, pack)
-        assertTrue("gamepad_takeover" in store.trackedExtraIds())
-
-        shell.readFails = false
-        store.restoreAll(privileged)
-        assertTrue(shell.execCommands.contains("setprop 'persist.sys.retroid.gamepad_takeover' '0'"))
+        assertFalse(store.captureUndockBaseline(privileged, extra, pack))
         assertTrue(store.trackedExtraIds().isEmpty())
     }
 
@@ -635,6 +658,9 @@ private class ScriptedShell : MirrorShell {
     var writesApply = true
     var readFails = false
 
+    /** This many reads fail, then they work again. */
+    var failNextReads = 0
+
     override fun exec(command: String): Boolean {
         execCommands += command
         if (!execSucceeds) return false
@@ -661,10 +687,14 @@ private class ScriptedShell : MirrorShell {
 
     override fun read(command: String): String {
         if (readFails) return ""
-        val settingsMatch = Regex("""settings get '([^']+)' '([^']+)'""").find(command)
+        if (failNextReads > 0) {
+            failNextReads--
+            return ""
+        }
+        val settingsMatch = Regex("""^v=\$\(settings get '([^']+)' '([^']+)'\) && echo "v=\${'$'}v"$""").find(command)
         if (settingsMatch != null) {
             val permit = SettingsPermit(settingsMatch.groupValues[1], settingsMatch.groupValues[2])
-            return settingsValues[permit] ?: "null"
+            return "v=" + (settingsValues[permit] ?: "null")
         }
         val propMatch = Regex("""echo "v=\$\(getprop '([^']+)'\)"""").find(command)
         if (propMatch != null) {

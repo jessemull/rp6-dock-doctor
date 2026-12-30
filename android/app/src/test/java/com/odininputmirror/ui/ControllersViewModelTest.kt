@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothDevice
 import android.content.Intent
 import android.os.Looper
 import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.R
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,17 @@ class ControllersViewModelTest {
     }
 
     @Test
+    fun openingBluetoothSettingsClearsTheEarlierFailure() {
+        val viewModel = viewModel()
+        viewModel.bluetoothSettingsFailed()
+        assertEquals(context.getString(R.string.controllers_could_not_open_bluetooth), viewModel.state.value.error)
+
+        viewModel.bluetoothSettingsOpened()
+
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
     fun unpairingTheOnlyPadClearsItsSlot() {
         ShadowBluetoothAdapter.reset()
         val viewModel = viewModel()
@@ -83,6 +95,29 @@ class ControllersViewModelTest {
         idle()
 
         assertEquals("uniq/aa:bb:cc:a1:b2:c3", slots[0])
+    }
+
+    @Test
+    fun bluetoothSettingsThatDoNotOpenAreReported() {
+        val viewModel = viewModel()
+        viewModel.bluetoothSettingsFailed()
+        assertTrue(
+            viewModel.state.value.error
+                .orEmpty()
+                .startsWith("Could not open Bluetooth settings"),
+        )
+    }
+
+    @Test
+    fun aFailedBluetoothRestartShowsUntilItIsOver() {
+        val viewModel = viewModel()
+        MirrorStateStore.publishBluetoothRestartFailed(true)
+        idle()
+        assertTrue(viewModel.state.value.bluetoothRestartFailed)
+
+        MirrorStateStore.publishBluetoothRestartFailed(false)
+        idle()
+        assertFalse(viewModel.state.value.bluetoothRestartFailed)
     }
 
     @Test

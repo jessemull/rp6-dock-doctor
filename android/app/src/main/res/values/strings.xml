@@ -104,7 +104,7 @@
     <string name="gestures_hold_select_and_r1_for">Close the current app by holding Select + R1 for 3 seconds.</string>
     <string name="gestures_virtual_mouse">Virtual Mouse</string>
     <string name="gestures_l3_r3_toggles_cursor_mode">Use the left stick as a mouse. Hold L3 + R3 for 1 second to turn it on or off.</string>
-    <string name="extras_changes_while_docked_restored_when">Optional tweaks for when you\'re docked. Everything goes back to how it was when you undock.</string>
+    <string name="extras_changes_while_docked_restored_when">Optional tweaks for when you\'re docked. Changes apply the next time you dock. Everything goes back to how it was when you undock.</string>
     <string name="extras_enable_extras">Use Extras</string>
     <string name="extras_off_ignores_every_option_below">Turn this on to apply the extras you pick below.</string>
     <string name="extras_gamepad_takeover">Retroid Gamepad Takeover</string>
@@ -278,7 +278,7 @@
     <string name="help_use_the_pad_does_nothing_in">The Controller Does Nothing in a Game</string>
     <string name="help_use_confirm_forwarding_is_on_and">On the Dock tab, check that Forwarding says On and Controller says Connected. In the emulator, Player 1 should be set to Retroid Pocket Controller, and Players 2–4 to the Dock Pad with the same number.</string>
     <string name="help_use_dock_pads_do_not_show_up">Dock Pad 2, 3 or 4 Doesn\'t Show Up</string>
-    <string name="help_use_choose_and_turn_on_the_pad">Choose the controller for that player on the Controllers tab, and check that Use Retroid\'s Controls When Docked is off on the Dock tab. Then turn the controller on while docked. It joins without interrupting the others.</string>
+    <string name="help_use_choose_and_turn_on_the_pad">Choose the controller for that player on the Controllers tab. Then turn the controller on while docked. It joins without interrupting the others.</string>
     <string name="help_use_both_players_move_as_player">Both Players Move as Player 1</string>
     <string name="help_use_assign_each_pad_to_its">Give each controller its own row on the Controllers tab. Then, in your emulator\'s controller settings, set Player 2 to Dock Pad 2.</string>
     <string name="help_use_two_controllers_have_the_same">Two Controllers Have the Same Name</string>
@@ -334,6 +334,8 @@
     <string name="setup_wizard_turned_off">Turned Off</string>
     <string name="controllers_pair_or_power_them_on">Pair controllers in Bluetooth settings. Press a button on one to find its row.</string>
     <string name="controllers_bluetooth">Bluetooth</string>
+    <string name="controllers_could_not_open_bluetooth">Could not open Bluetooth settings. Open the system settings app and choose Bluetooth.</string>
+    <string name="controllers_bluetooth_restart_failed">RP6 Dock Doctor could not restart Bluetooth to reconnect your controller. Check that Bluetooth is on, then turn the controller on again.</string>
     <string name="controllers_you_pressed_it_is_not">You pressed %1$s. It is not assigned yet. Choose it in a controller menu below.</string>
     <string name="controllers_connect_a_controller_to_your">Connect a controller…</string>
     <string name="controllers_choose_a_controller">Choose a controller…</string>
@@ -359,6 +361,7 @@
     <string name="controller_setup_step_of">%1$d of %2$d</string>
     <string name="controller_setup_next_up">Next Up: %1$s</string>
     <string name="controller_setup_mapping_hint">Press and hold L1 for previous, R1 for next and A for navigation mode.</string>
+    <string name="controller_setup_interrupted">Forwarding stopped; mapping kept. Turn the controller on, then press B to go on.</string>
     <string name="controller_setup_navigating_hint">Use the D-pad in navigation mode to make a selection. Press B to map more buttons.</string>
     <string name="controller_setup_pick_to_redo">Choose a Button to Redo</string>
     <string name="controller_setup_previous">Previous</string>
@@ -485,9 +488,9 @@
     <string name="controllers_map_buttons_action">Map Buttons</string>
     <string name="controllers_map_buttons_title">Map Buttons</string>
     <string name="controllers_map_buttons_description">Re-map any controller\'s buttons.</string>
-    <string name="controllers_map_buttons_open">Open button mapping</string>
-    <string name="controllers_move_up">Move up</string>
-    <string name="controllers_move_down">Move down</string>
+    <string name="controllers_map_buttons_open">Open button mapping, Controller %1$d</string>
+    <string name="controllers_move_up">Move up, Controller %1$d</string>
+    <string name="controllers_move_down">Move down, Controller %1$d</string>
     <string name="controller_setup_choose_controller">Choose a controller</string>
     <string name="help_start_controllers_2_3_and_4_intro">Up to three more controllers can join for multiplayer. They show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4.</string>
     <string name="mapping_blocker_test_needs_forwarding">Dock with this controller on to light up presses and use Press to Map.</string>
@@ -518,7 +521,7 @@
     <string name="pack_problem_baselines_unreadable_kept">Your settings from before docking could not be read; kept as %1$s. Values changed while docked may need restoring by hand.</string>
     <string name="pack_problem_no_pack_title">No dock extras for this model</string>
     <string name="pack_problem_no_pack_text">Controller forwarding still works. Dock extras are off. To request support, send a device report on the project page.</string>
-    <string name="pack_problem_restore_failed">Couldn\'t restore your settings. Turn RP6 Dock Doctor off on the Dock tab to try again.</string>
+    <string name="pack_problem_restore_failed">Couldn\'t restore your settings. Turn RP6 Dock Doctor on, then off, on the Dock tab to try again.</string>
     <string name="pack_problem_not_loaded">Some device settings could not be loaded.</string>
     <string name="pack_notice_title">RP6 Dock Doctor</string>
     <string name="pack_notice_display_connected">Display connected.</string>

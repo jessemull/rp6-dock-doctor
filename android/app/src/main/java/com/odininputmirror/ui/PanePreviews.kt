@@ -80,6 +80,7 @@ internal fun ExtrasPanePreview() {
         ExtrasPane(
             dockPad = DockPadSettingsUiState(),
             busy = false,
+            problems = emptyList(),
             onSystemExtrasMaster = {},
             onToggleSystemExtra = { _, _ -> },
         )

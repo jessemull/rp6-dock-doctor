@@ -1,6 +1,7 @@
 package com.odininputmirror
 
 import androidx.annotation.StringRes
+import com.odininputmirror.data.pack.DockPadHookOrchestrator.PackProblem
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.MirrorStatus
 import kotlinx.coroutines.channels.Channel
@@ -45,6 +46,24 @@ object MirrorStateStore {
         @StringRes text: Int?,
     ) {
         _problem.value = text
+    }
+
+    private val _extrasProblems = MutableStateFlow<List<PackProblem>>(emptyList())
+
+    /** What is wrong with the extras now, for the Extras tab: a notification can be missed or off. */
+    val extrasProblems: StateFlow<List<PackProblem>> = _extrasProblems.asStateFlow()
+
+    fun publishExtrasProblems(problems: List<PackProblem>) {
+        _extrasProblems.value = problems
+    }
+
+    private val _bluetoothRestartFailed = MutableStateFlow(false)
+
+    /** The app restarted Bluetooth to bring a dropped pad back, and that did not finish. */
+    val bluetoothRestartFailed: StateFlow<Boolean> = _bluetoothRestartFailed.asStateFlow()
+
+    fun publishBluetoothRestartFailed(failed: Boolean) {
+        _bluetoothRestartFailed.value = failed
     }
 
     // Whether the UI is currently on-screen. The supervisor skips its one privileged PServer call

@@ -84,7 +84,7 @@ class HookRunnerTest {
         subject.runDockStart(device, emptyList(), emptySet(), setOf("takeover"), true, realDock = true)
 
         assertTrue(shell.executed.none { it.startsWith("setprop") })
-        assertTrue(HookEventLog.snapshot().any { it.contains("baseline not saved") })
+        assertTrue(HookEventLog.snapshot().any { it.contains("could not be read or saved") })
     }
 
     @Test
@@ -229,6 +229,7 @@ class HookRunnerTest {
 
     @Test
     fun turningOnWhileDockedAppliesExtrasButClosesNothing() {
+        shell.readResult = { "v=0" }
         val device = noticePack().copy(systemExtras = listOf(TAKEOVER))
 
         runner.runDockStart(
@@ -247,6 +248,7 @@ class HookRunnerTest {
 
     @Test
     fun turningOffWhileDockedRestoresExtrasButClosesNothing() {
+        shell.readResult = { "v=0" }
         val device = noticePack().copy(systemExtras = listOf(TAKEOVER))
         runner.runDockStart(device, emptyList(), emptySet(), setOf("takeover"), true, realDock = false)
         shell.executed.clear()

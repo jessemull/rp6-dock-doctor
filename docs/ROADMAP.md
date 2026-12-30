@@ -13,10 +13,4 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 
 ### Fixes
 
-- **Stuck buttons after a stall.** If the daemon stalls and Linux drops input events, a button can stay held until it is pressed again. Read the controller's state again when that happens.
-- **Remapped triggers.** On a controller that reports each trigger as both an axis and a button, a remapped trigger may also send its original L2 or R2.
-- **Extras after a quick Off and On.** Turning the app off and straight back on while docked can leave Extras unapplied until the next dock.
 - **Built-in controller check.** If Android does not list the Retroid's own controller, stop with an error instead of treating an external one as built-in.
-- **Settings that cannot be read.** When a setting cannot be read before docking, try again, then skip that extra instead of restoring a preset value later.
-- **Bluetooth settings message.** Show a message when Android's Bluetooth settings cannot be opened.
-- **Failed Bluetooth restarts.** Tell the user when a Bluetooth restart does not finish. Today it is only logged.

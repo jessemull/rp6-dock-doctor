@@ -154,6 +154,14 @@ class ControllerSetupScreenTest {
     private fun press(key: Key) = compose.onAllNodes(isRoot()).onLast().performKeyInput { pressKey(key) }
 
     @Test
+    fun aMappingCutOffByForwardingSaysHowToGoOn() {
+        wizard = WizardUiState(open = true, controllerName = "Pad", paused = true, interrupted = true)
+        show()
+
+        compose.onNodeWithText("press B to go on", substring = true).assertExists()
+    }
+
+    @Test
     fun theDpadWalksAColumnAndCrossesToTheOther() {
         show()
         // The Xbox drawing: Select and Start stand above it, the columns run top to bottom by where each

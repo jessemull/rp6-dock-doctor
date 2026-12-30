@@ -54,6 +54,10 @@ internal class ControllerSetupController(
     private var switching: Job? = null
     private var opening: Job? = null
 
+    // The last read that was cancelled by a switch, which may still be on its way out.
+    private var left: Job? = null
+    private var openingPlayer = 0
+
     // The dock and forwarding as they were when the open setup was asked for.
     private var openedDocked = false
     private var openedRunning = false
@@ -63,17 +67,23 @@ internal class ControllerSetupController(
      * screen. Remaps are written as they are made, so the live view shows each change straight away.
      */
     fun open(player: Int = 1) {
-        if (opening?.isActive == true && !replacing) return
+        // Asked for again while it is still being read.
+        if (opening?.isActive == true && !replacing && player == openingPlayer) return
         if (!replacing && state.value.setupShown) {
             if (player == state.value.setupPlayer && target != null) return
-            opening?.cancel()
+            opening?.let { left = it }
+            val leaving = left
+            leaving?.cancel()
             opening = null
             switching?.cancel()
             navigation.close()
+            state.update { it.copy(setupChosenPlayer = player) }
             // Nothing may act on the pad being left while the next one is read.
             target = null
             switching =
                 scope.launch {
+                    // It closes the pad it was reading on its way out, which must not be the next one.
+                    leaving?.join()
                     if (mappingWizard.state.value.open) mappingWizard.cancelAndWait()
                     controllerTest.close()
                     remapEditor.close()
@@ -85,10 +95,12 @@ internal class ControllerSetupController(
         }
         replacing = false
         if (opening?.isActive == true) return
+        openingPlayer = player
         openedDocked = state.value.docked
         state.update {
             it.copy(
                 setupShown = true,
+                setupChosenPlayer = player,
                 setupName = if (player <= 1) it.externalDevice?.name.orEmpty() else "",
                 setupPads = graph.setupPadsNow(it.devices, it.externalDevice),
             )
@@ -221,6 +233,7 @@ internal class ControllerSetupController(
             state.update {
                 it.copy(
                     setupPlayer = 1,
+                    setupChosenPlayer = 1,
                     setupUndocked = false,
                     setupDisconnected = false,
                     setupShown = false,

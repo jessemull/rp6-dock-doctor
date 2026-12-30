@@ -63,6 +63,14 @@ class ControllersScreenActionsTest {
     @After
     fun forgetThePad() = forgetPublishedState()
 
+    @Test
+    fun aFailedBluetoothRestartIsSaidOnTheTab() {
+        MirrorStateStore.publishBluetoothRestartFailed(true)
+        show()
+
+        compose.onNodeWithText(text(R.string.controllers_bluetooth_restart_failed)).assertExists()
+    }
+
     private fun show(): ControllersViewModel {
         val viewModel = ControllersViewModel(context, graph, Dispatchers.Unconfined)
         compose.setContent {
