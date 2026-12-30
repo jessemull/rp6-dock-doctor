@@ -159,9 +159,10 @@ def unsaveable_settings(report):
     state.launch()
     device.run_as("chmod 500 shared_prefs")
     try:
-        ui.tap("Enable RP6 Dock Doctor", wait=4)
-        alive(report, "settings that cannot be saved")
+        ui.tap("Enable RP6 Dock Doctor", wait=0.5)
+        # Read at once: the message leaves the screen after a few seconds.
         message = [text for text in ui.texts() if "ould not" in text]
+        alive(report, "settings that cannot be saved")
         report.check("settings that cannot be saved: the app says so", bool(message),
                      f"headline {ui.texts()[:6]}, saved master_enabled={state.saved('master_enabled')}")
     finally:
