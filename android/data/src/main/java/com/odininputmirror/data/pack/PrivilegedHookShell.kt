@@ -71,9 +71,10 @@ internal class PrivilegedHookShell(
      * `settings get` prints the literal `null` when the key is unset; a failed PServer read is "".
      */
     fun readSettings(permit: SettingsPermit): SettingsRead {
-        // The marker tells a setting stored empty from a read that failed, which prints nothing.
+        // The marker tells a setting stored empty from a read that failed, which prints nothing:
+        // a lost transaction, or `settings` itself failing.
         val command = "settings get ${permit.namespace.shellQuote()} ${permit.key.shellQuote()}"
-        val raw = shell.read("echo \"v=\$($command)\"").trim()
+        val raw = shell.read("v=\$($command) && echo \"v=\$v\"").trim()
         if (!raw.startsWith(VALUE_MARKER)) return SettingsRead.Failed
         val value = raw.removePrefix(VALUE_MARKER)
         return if (value.equals("null", ignoreCase = true)) SettingsRead.Unset else SettingsRead.Value(value)

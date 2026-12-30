@@ -26,9 +26,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.pack.DockPadHookOrchestrator.PackProblem
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.ExtraPadSlot
@@ -75,6 +77,7 @@ class MirrorScreenTest {
     private val calls = mutableListOf<String>()
     private var service = PrivilegedServiceStatus.Available
     private var setupSaveFails = false
+    private var resetFails = false
 
     // The view model's background reads, held until a test lets them run.
     private val held = ArrayDeque<Runnable>()
@@ -116,6 +119,7 @@ class MirrorScreenTest {
                     calls += "setupCompleted $it"
                 },
                 resetProduct = {
+                    check(!resetFails) { "disk full" }
                     calls += "reset"
                     PrivilegedResult.Ok(Unit)
                 },
@@ -188,6 +192,7 @@ class MirrorScreenTest {
         runNext(1)
 
         compose.onNodeWithText(text(R.string.mirror_access_denied)).assertExists()
+        compose.onNodeWithText("Share Report").assertExists()
         compose.onNodeWithText(text(R.string.app_rail_dock)).assertDoesNotExist()
     }
 
@@ -200,6 +205,28 @@ class MirrorScreenTest {
         drain()
 
         assertEquals(listOf("reset"), calls)
+    }
+
+    @Test
+    fun aResetThatFailsIsSaidInItsDialog() {
+        resetFails = true
+        start()
+        publish { it.copy(settingsTooNew = true) }
+
+        tap(R.string.mirror_reset_settings)
+        drain()
+
+        compose.onNodeWithText(text(R.string.mirror_could_not_reset_the_settings)).assertExists()
+    }
+
+    @Test
+    fun anExtrasProblemReachesTheExtrasTab() {
+        start()
+        compose.runOnUiThread { MirrorStateStore.publishExtrasProblems(listOf(PackProblem.RestoreFailed)) }
+
+        tab(RailTab.Extras)
+
+        compose.onNodeWithText("System extras need attention", substring = true).assertExists()
     }
 
     @Test

@@ -67,6 +67,12 @@ class DiagnosticsReportTest {
     }
 
     @Test
+    fun aHeartbeatStampedAheadOfTheClockIsFromBeforeARestart() {
+        val summary = DiagnosticsReport.heartbeatSummary("90000\n", ageMs = -1)
+        assertTrue(summary, summary.startsWith("Heartbeat: from before a restart,"))
+    }
+
+    @Test
     fun aSerialWithSpacesIsMaskedWhole() {
         val masked = DiagnosticsReport.maskAddresses("U: Uniq=AB 12 CD\nstableId=uniq/ab 12 cd, next")
 

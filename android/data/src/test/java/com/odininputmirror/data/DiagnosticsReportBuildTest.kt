@@ -62,6 +62,40 @@ class DiagnosticsReportBuildTest {
     }
 
     @Test
+    fun theHeartbeatAgeComesFromItsStampNotTheFilesTime() {
+        val context = RuntimeEnvironment.getApplication()
+        val files = InputMirrorFiles(temp.newFolder("beat")) { ByteArrayInputStream(byteArrayOf()) }
+        files.heartbeatFile.writeText("1000\n")
+        assertTrue(files.heartbeatFile.setLastModified(1L))
+        val shell = RecordingShell()
+
+        val report =
+            DiagnosticsReport(
+                shell = shell,
+                files = files,
+                settings = AndroidMirrorSettingsRepository(context),
+                dock =
+                    object : DockStateRepository {
+                        override fun isDockActive() = false
+                    },
+                process =
+                    RootMirrorProcessRepository(
+                        FakeMirrorRuntimeRepository(),
+                        files,
+                        { emptyMap() },
+                        shell,
+                        monoNow = { 0L },
+                    ),
+                devices = AndroidInputDeviceRepository(shell = shell),
+                extrasBaselines = { null },
+                bounceCounters = { "none" },
+                uptimeNow = { 13_000L },
+            ).build("app")
+
+        assertTrue(report, report.contains("Heartbeat: 12s old"))
+    }
+
+    @Test
     fun theBuiltReportCarriesNoAddressAndNoChosenApp() {
         val context = RuntimeEnvironment.getApplication()
         val files = InputMirrorFiles(temp.newFolder("files")) { ByteArrayInputStream(byteArrayOf()) }

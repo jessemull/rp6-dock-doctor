@@ -163,6 +163,21 @@ class MirrorViewModelTest {
     }
 
     @Test
+    fun aResetThatThrowsIsSaidInTheDialogToo() {
+        val vm = viewModel(resetProduct = { error("disk full") })
+
+        vm.resetTooNewSettings()
+        scheduler.runCurrent()
+
+        assertFalse(vm.state.value.busy)
+        assertNull(vm.state.value.message)
+        assertEquals(
+            RuntimeEnvironment.getApplication().getString(R.string.mirror_could_not_reset_the_settings),
+            vm.state.value.settingsResetError,
+        )
+    }
+
+    @Test
     fun aResetThatFailsSaysWhyAndStopsBeingBusy() {
         val vm =
             viewModel(resetProduct = { PrivilegedResult.Failed(PrivilegedError.ResetBlocked(RestoreStep.DockExtras)) })

@@ -241,6 +241,19 @@ class SetupSessionTest {
     }
 
     @Test
+    fun thePickerShowsTheControllerAskedForWhileItIsRead() {
+        state.value = MirrorUiState(externalDevice = forwardedPad())
+        val queued = StandardTestDispatcher()
+        val session = session(scope = CoroutineScope(queued))
+
+        session.open(2)
+        assertEquals(2, state.value.setupChosenPlayer)
+        session.open(1)
+
+        assertEquals(1, state.value.setupChosenPlayer)
+    }
+
+    @Test
     fun aSecondSwitchStillWaitsForTheReadBeingLeft() {
         state.value = MirrorUiState(externalDevice = forwardedPad())
         val queued = StandardTestDispatcher()

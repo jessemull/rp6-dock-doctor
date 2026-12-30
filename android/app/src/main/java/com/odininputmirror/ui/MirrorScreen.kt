@@ -347,6 +347,7 @@ private fun ControllerSetupOverlay(
         disconnected = state.setupDisconnected,
         pads = state.setupPads,
         setupPlayer = state.setupPlayer,
+        chosenPlayer = state.setupChosenPlayer,
         onSelectPad = viewModel::openControllerSetup,
         actions =
             remember(viewModel) {

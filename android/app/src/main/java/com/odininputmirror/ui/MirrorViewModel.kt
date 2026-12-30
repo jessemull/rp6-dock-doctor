@@ -65,6 +65,8 @@ data class MirrorUiState(
     val unsupported: Boolean = false,
     // The controller the setup screen is open for: 1, or a Dock Pad's player number.
     val setupPlayer: Int = 1,
+    /** The controller asked for, which [setupPlayer] follows once it has been read. */
+    val setupChosenPlayer: Int = 1,
     // The setup screen reads its pad through Android, with no mirror running.
     val setupUndocked: Boolean = false,
     // The setup screen is up from the moment it is asked for, reading the controller until it is ready.

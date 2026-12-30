@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothDevice
 import android.content.Intent
 import android.os.Looper
 import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.R
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,17 @@ class ControllersViewModelTest {
         viewModel.clear(1)
         idle()
         assertEquals("", slots[1])
+    }
+
+    @Test
+    fun openingBluetoothSettingsClearsTheEarlierFailure() {
+        val viewModel = viewModel()
+        viewModel.bluetoothSettingsFailed()
+        assertEquals(context.getString(R.string.controllers_could_not_open_bluetooth), viewModel.state.value.error)
+
+        viewModel.bluetoothSettingsOpened()
+
+        assertNull(viewModel.state.value.error)
     }
 
     @Test

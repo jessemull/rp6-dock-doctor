@@ -46,6 +46,28 @@ class PrivilegedHookShellTest {
     }
 
     @Test
+    fun aSettingsCommandThatFailsIsAFailedReadNotAnEmptyValue() {
+        // Run the real script, with `settings` failing as it does before its service is up.
+        fun read(settings: String): SettingsRead {
+            val shell =
+                RecordingShell(
+                    readResult = { script ->
+                        ProcessBuilder("/bin/sh", "-c", "settings() { $settings; }; $script")
+                            .start()
+                            .inputStream
+                            .bufferedReader()
+                            .readText()
+                    },
+                )
+            return PrivilegedHookShell(shell).readSettings(SettingsPermit("system", "k"))
+        }
+
+        assertEquals(SettingsRead.Failed, read("return 1"))
+        assertEquals(SettingsRead.Value(""), read("echo"))
+        assertEquals(SettingsRead.Value("7"), read("echo 7"))
+    }
+
+    @Test
     fun readSetpropDistinguishesUnsetFromFailed() {
         assertEquals(SetpropRead.Unset, PrivilegedHookShell(RecordingShell(readResult = { "v=" })).readSetprop("k"))
         assertEquals(SetpropRead.Failed, PrivilegedHookShell(RecordingShell(readResult = { "" })).readSetprop("k"))

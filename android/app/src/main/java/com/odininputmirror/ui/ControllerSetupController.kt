@@ -77,6 +77,7 @@ internal class ControllerSetupController(
             opening = null
             switching?.cancel()
             navigation.close()
+            state.update { it.copy(setupChosenPlayer = player) }
             // Nothing may act on the pad being left while the next one is read.
             target = null
             switching =
@@ -99,6 +100,7 @@ internal class ControllerSetupController(
         state.update {
             it.copy(
                 setupShown = true,
+                setupChosenPlayer = player,
                 setupName = if (player <= 1) it.externalDevice?.name.orEmpty() else "",
                 setupPads = graph.setupPadsNow(it.devices, it.externalDevice),
             )
@@ -231,6 +233,7 @@ internal class ControllerSetupController(
             state.update {
                 it.copy(
                     setupPlayer = 1,
+                    setupChosenPlayer = 1,
                     setupUndocked = false,
                     setupDisconnected = false,
                     setupShown = false,

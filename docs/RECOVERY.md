@@ -90,11 +90,11 @@ When the app cannot be opened or PServer does not answer:
   adb shell settings put system accelerometer_rotation 1
   ```
 
-  If you keep auto-rotate off, set the usual way up instead:
+  If you keep auto-rotate off, set landscape instead, as Lock to Landscape does:
 
   ```sh
   adb shell settings put system accelerometer_rotation 0
-  adb shell settings put system user_rotation 0
+  adb shell settings put system user_rotation 1
   ```
 
   Or change it in Android's Display settings.

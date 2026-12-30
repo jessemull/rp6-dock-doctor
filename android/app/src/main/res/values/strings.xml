@@ -361,7 +361,7 @@
     <string name="controller_setup_step_of">%1$d of %2$d</string>
     <string name="controller_setup_next_up">Next Up: %1$s</string>
     <string name="controller_setup_mapping_hint">Press and hold L1 for previous, R1 for next and A for navigation mode.</string>
-    <string name="controller_setup_interrupted">Forwarding stopped. Your mapping is kept. Turn the controller on, then choose Next or Previous to go on.</string>
+    <string name="controller_setup_interrupted">Forwarding stopped; mapping kept. Turn the controller on, then press B to go on.</string>
     <string name="controller_setup_navigating_hint">Use the D-pad in navigation mode to make a selection. Press B to map more buttons.</string>
     <string name="controller_setup_pick_to_redo">Choose a Button to Redo</string>
     <string name="controller_setup_previous">Previous</string>
@@ -521,7 +521,7 @@
     <string name="pack_problem_baselines_unreadable_kept">Your settings from before docking could not be read; kept as %1$s. Values changed while docked may need restoring by hand.</string>
     <string name="pack_problem_no_pack_title">No dock extras for this model</string>
     <string name="pack_problem_no_pack_text">Controller forwarding still works. Dock extras are off. To request support, send a device report on the project page.</string>
-    <string name="pack_problem_restore_failed">Couldn\'t restore your settings. Turn RP6 Dock Doctor off on the Dock tab to try again.</string>
+    <string name="pack_problem_restore_failed">Couldn\'t restore your settings. Turn RP6 Dock Doctor on, then off, on the Dock tab to try again.</string>
     <string name="pack_problem_not_loaded">Some device settings could not be loaded.</string>
     <string name="pack_notice_title">RP6 Dock Doctor</string>
     <string name="pack_notice_display_connected">Display connected.</string>

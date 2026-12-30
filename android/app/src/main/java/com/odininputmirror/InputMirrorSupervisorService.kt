@@ -183,6 +183,7 @@ class InputMirrorSupervisorService : Service() {
             // The notification goes with the service, so nothing is left reporting the problem.
             MirrorStateStore.publishProblem(null)
             MirrorStateStore.publishExtrasProblems(emptyList())
+            MirrorStateStore.publishBluetoothRestartFailed(false)
         }
         wakeListeners.unregister()
         scope.cancel()
@@ -340,8 +341,12 @@ class InputMirrorSupervisorService : Service() {
             publishBluetoothRestart()
         }
 
-        private fun publishBluetoothRestart() =
-            MirrorStateStore.publishBluetoothRestartFailed(graph.bondedGamepadReconnecter.restartFailed)
+        private fun publishBluetoothRestart() {
+            val failed = graph.bondedGamepadReconnecter.restartFailed
+            synchronized(notifyLock) {
+                if (!destroyed) MirrorStateStore.publishBluetoothRestartFailed(failed)
+            }
+        }
 
         override fun endDockSession() = graph.bondedGamepadReconnecter.endDockSession()
 

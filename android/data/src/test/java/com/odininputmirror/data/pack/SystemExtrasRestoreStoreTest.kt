@@ -691,7 +691,7 @@ private class ScriptedShell : MirrorShell {
             failNextReads--
             return ""
         }
-        val settingsMatch = Regex("""settings get '([^']+)' '([^']+)'""").find(command)
+        val settingsMatch = Regex("""^v=\$\(settings get '([^']+)' '([^']+)'\) && echo "v=\${'$'}v"$""").find(command)
         if (settingsMatch != null) {
             val permit = SettingsPermit(settingsMatch.groupValues[1], settingsMatch.groupValues[2])
             return "v=" + (settingsValues[permit] ?: "null")

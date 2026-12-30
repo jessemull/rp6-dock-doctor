@@ -459,6 +459,22 @@ class MappingWizardControllerTest {
         }
 
     @Test
+    fun aSecondMappingRefusedAtItsFirstCaptureShowsTheBlocker() =
+        runWizardTest {
+            val process = FakeProcess()
+            val controller = controllerWith(process = process)
+            controller.openAndAwait()
+            awaitUntil("never listened") { process.isCapturing }
+            controller.cancelAndWait()
+
+            process.refuseCapture = true
+            controller.openAndAwait()
+
+            awaitUntil("the refusal was never shown") { controller.state.value.blocker != null }
+            assertFalse(controller.state.value.interrupted)
+        }
+
+    @Test
     fun unreadablePadsShowTheBlocker() =
         runWizardTest {
             val controller =

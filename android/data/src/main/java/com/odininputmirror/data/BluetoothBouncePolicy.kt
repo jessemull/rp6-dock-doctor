@@ -54,10 +54,10 @@ object BluetoothBouncePolicy {
     ): Boolean = nowElapsedMs - disconnectedSinceMs >= DROP_CONFIRM_MS
 
     /**
-     * Bounce only when no allowlisted or forwarded pad is connected or connecting, and at least one pad that
-     * dropped was connected earlier in this dock session. A pad that is simply switched off was
-     * never seen, and restarting the adapter cannot bring it back; one pad on and another off must
-     * not restart the adapter either, since that drops the live pad.
+     * Bounce only when no controller is connected or connecting, and at least one pad that dropped
+     * was connected earlier in this dock session. A pad that was off when docking was never seen. One
+     * switched off later looks like a drop and gets one bounce, which cannot bring it back. One pad
+     * on and another off must not restart the adapter, since that drops the live pad.
      */
     fun shouldBounce(
         connectedOrConnecting: Int,

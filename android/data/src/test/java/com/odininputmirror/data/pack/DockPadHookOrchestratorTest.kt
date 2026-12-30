@@ -320,7 +320,7 @@ class DockPadHookOrchestratorTest {
         }
 
         override fun read(command: String): String {
-            Regex("""settings get '([^']+)' '([^']+)'""").find(command)?.let {
+            Regex("""^v=\$\(settings get '([^']+)' '([^']+)'\) && echo "v=\${'$'}v"$""").find(command)?.let {
                 return "v=" + (settings[SettingsPermit(it.groupValues[1], it.groupValues[2])] ?: "null")
             }
             Regex("""echo "v=\$\(getprop '([^']+)'\)"""").find(command)?.let {

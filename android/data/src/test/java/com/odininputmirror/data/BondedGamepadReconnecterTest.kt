@@ -342,6 +342,102 @@ class BondedGamepadReconnecterTest {
         assertFalse(reconnecter.restartFailed)
     }
 
+    @Test
+    fun aPadThatHasBeenDownLongerDoesNotCutShortAnothersWait() {
+        val link = twoSeenPads()
+        link.states[PAD_MAC] = BluetoothProfile.STATE_DISCONNECTED
+        assertEquals(0, reconnectAfterTheWait())
+
+        link.states[OTHER_MAC] = BluetoothProfile.STATE_DISCONNECTED
+
+        assertEquals(2, reconnectAfterTheWait())
+        assertEquals(1, shell.reads.size)
+    }
+
+    @Test
+    fun aPadTakenOffItsSlotWhileDownCausesNoRestart() {
+        val link = twoSeenPads()
+        link.states[PAD_MAC] = BluetoothProfile.STATE_DISCONNECTED
+        link.states[OTHER_MAC] = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+
+        reconnecter.remember(listOf("uniq/$OTHER_MAC"))
+        link.states[OTHER_MAC] = BluetoothProfile.STATE_CONNECTING
+        reconnecter.reconnectIfNeeded()
+        link.states[OTHER_MAC] = BluetoothProfile.STATE_DISCONNECTED
+        reconnecter.endDockSession()
+
+        assertEquals(0, reconnectAfterTheWait())
+        assertTrue(shell.reads.isEmpty())
+    }
+
+    @Test
+    fun turningBluetoothOffOrAnUnreadableStateStartsTheWaitAgain() {
+        val link = hidLink()
+        shell.readResult = { "bounce-done" }
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        val almost = Duration.ofMillis(BluetoothBouncePolicy.DROP_CONFIRM_MS - 1)
+
+        reconnecter.reconnectIfNeeded()
+        ShadowSystemClock.advanceBy(almost)
+        shadowOf(adapter).setEnabled(false)
+        reconnecter.reconnectIfNeeded()
+        shadowOf(adapter).setEnabled(true)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(1))
+        assertEquals(0, reconnecter.reconnectIfNeeded())
+
+        ShadowSystemClock.advanceBy(almost)
+        link.unreadable = true
+        reconnecter.reconnectIfNeeded()
+        link.unreadable = false
+        ShadowSystemClock.advanceBy(Duration.ofMillis(1))
+        assertEquals(0, reconnecter.reconnectIfNeeded())
+        assertTrue(shell.reads.isEmpty())
+    }
+
+    @Test
+    fun aListOfConnectedControllersThatCannotBeReadStopsTheRestart() {
+        val link = hidLink()
+        shell.readResult = { "bounce-done" }
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        link.listFails = true
+
+        assertEquals(0, reconnectAfterTheWait())
+        assertTrue(shell.reads.isEmpty())
+    }
+
+    @Test
+    fun turnOffDropsAFailureWithNothingLeftToFinish() {
+        val link = hidLink()
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        reconnectAfterTheWait()
+        reconnecter.finishPendingEnable()
+        assertTrue(reconnecter.restartFailed)
+
+        reconnecter.completePendingEnable()
+
+        assertFalse(reconnecter.restartFailed)
+    }
+
+    private fun twoSeenPads(): HidLink {
+        val link = hidLink()
+        shell.readResult = { "bounce-done" }
+        shadowOf(adapter.getRemoteDevice(OTHER_MAC)).setBondState(BluetoothDevice.BOND_BONDED)
+        reconnecter.remember(listOf(PAD, "uniq/$OTHER_MAC"))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        return link
+    }
+
     /** What the reconnecter does once a pad found disconnected now has stayed so for the whole wait. */
     private fun reconnectAfterTheWait(
         subject: BondedGamepadReconnecter = reconnecter,
@@ -384,8 +480,14 @@ class BondedGamepadReconnecterTest {
                 arrayOf(BluetoothProfile::class.java),
             ) { self, method, args ->
                 when (method.name) {
-                    "getConnectionState" -> link.states[(args[0] as BluetoothDevice).address] ?: link.state
-                    "getConnectedDevices" -> link.connected.map { adapter.getRemoteDevice(it) }
+                    "getConnectionState" -> {
+                        check(!link.unreadable)
+                        link.states[(args[0] as BluetoothDevice).address] ?: link.state
+                    }
+                    "getConnectedDevices" -> {
+                        check(!link.listFails)
+                        link.connected.map { adapter.getRemoteDevice(it) }
+                    }
                     // Closing a profile proxy compares it with the one that is bound.
                     "equals" -> args[0] === self
                     else -> null
@@ -398,6 +500,8 @@ class BondedGamepadReconnecterTest {
 
     private class HidLink {
         var state = BluetoothProfile.STATE_DISCONNECTED
+        var unreadable = false
+        var listFails = false
 
         // Overrides [state] for one address.
         val states = mutableMapOf<String, Int>()
