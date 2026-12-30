@@ -7,8 +7,10 @@ import com.odininputmirror.domain.model.MirrorSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class AndroidMirrorSettingsRepositoryTest {
     private val runtimePrefs = MemorySharedPreferences()
@@ -89,6 +91,43 @@ class AndroidMirrorSettingsRepositoryTest {
 
         assertTrue(repo(prefs).isSchemaSupported())
         assertEquals(3, prefs.getInt(KEY_SCHEMA_VERSION, 0))
+    }
+
+    @Test
+    fun aSwitchThatCannotBeSavedIsReported() {
+        val prefs = MemorySharedPreferences()
+        val repo = repo(prefs)
+        repo.setMasterEnabled(true)
+        prefs.commitFails = true
+
+        assertThrows(IOException::class.java) { repo.setMasterEnabled(false) }
+    }
+
+    @Test
+    fun theDockDelaysAreSavedWithinTheirLimits() {
+        val prefs = MemorySharedPreferences()
+        val repo = repo(prefs)
+
+        repo.setConnectDebounceMs(60_000L)
+        repo.setDisconnectDebounceMs(-1L)
+
+        assertEquals(5_000L, prefs.getLong("connect_debounce_ms", -2L))
+        assertEquals(0L, prefs.getLong("disconnect_debounce_ms", -2L))
+    }
+
+    @Test
+    fun aLongerDelaySavedByAnEarlierVersionReadsAsTheLimit() {
+        val prefs = MemorySharedPreferences()
+        prefs
+            .edit()
+            .putLong("connect_debounce_ms", 999_999L)
+            .putLong("disconnect_debounce_ms", 999_999L)
+            .apply()
+
+        val settings = repo(prefs).getSettings()
+
+        assertEquals(5_000L, settings.connectDebounceMs)
+        assertEquals(5_000L, settings.disconnectDebounceMs)
     }
 
     @Test

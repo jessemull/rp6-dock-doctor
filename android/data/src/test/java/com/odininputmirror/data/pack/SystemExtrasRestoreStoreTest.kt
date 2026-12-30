@@ -340,6 +340,40 @@ class SystemExtrasRestoreStoreTest {
         assertTrue("gamepad_takeover" in store.trackedExtraIds())
     }
 
+    // A rename is only safe from a power cut once its folder is flushed too.
+    @Test
+    fun theFolderIsFlushedAfterEachSave() {
+        val permit = SettingsPermit("system", "user_rotation")
+        shell.settingsValues[permit] = "3"
+        val planFile = File(temp.root, "input_mirror.restore")
+        val flushed = mutableListOf<String>()
+        store =
+            SystemExtrasRestoreStore(baselineFile, planFile) { folder ->
+                assertEquals(temp.root, folder)
+                flushed +=
+                    folder
+                        .list()
+                        .orEmpty()
+                        .filter { File(folder, it).length() > 0 }
+                        .sorted()
+                        .joinToString()
+            }
+        val pack = shippedRp6()
+
+        assertTrue(store.captureUndockBaseline(privileged, pack.systemExtras.first { it.id == "tv_landscape" }, pack))
+
+        assertEquals(listOf("baselines.json", "baselines.json, input_mirror.restore"), flushed)
+    }
+
+    @Test
+    fun aFolderThatCannotBeFlushedStillLetsTheDockApply() {
+        store = SystemExtrasRestoreStore(baselineFile) { throw java.io.IOException("no") }
+        val pack = shippedRp6()
+
+        assertTrue(store.captureUndockBaseline(privileged, pack.systemExtras.first { it.id == "tv_landscape" }, pack))
+        assertTrue("tv_landscape" in store.trackedExtraIds())
+    }
+
     @Test
     fun unsavableBaselineBlocksTheDockWrite() {
         val pack = shippedRp6()

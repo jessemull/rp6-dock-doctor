@@ -12,6 +12,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 
 /**
  * Captures prop/settings values before dock extras run so undock can restore them.
@@ -26,6 +28,7 @@ internal class SystemExtrasRestoreStore(
     // The copy `input_mirror --keeper` watches. In the app's own directory: only the app and root
     // can write it, so the root keeper never replays anything another app could have planted.
     private val restorePlanFile: File? = null,
+    private val flushFolder: (File) -> Unit = ::flushToDisk,
 ) {
     private val lock = Any()
 
@@ -274,11 +277,19 @@ internal class SystemExtrasRestoreStore(
                 out.fd.sync()
             }
             check(tmp.renameTo(file)) { "rename ${tmp.name} -> ${file.name} failed" }
+            keepRename(file)
             unsaved = false
             writeRestorePlanLocked()
             true
         }.onFailure { AppLog.w(TAG, "Could not persist system-extra baselines", it) }
             .getOrDefault(false)
+    }
+
+    // The file's bytes are already on disk; this puts its new name there too, so a power cut cannot
+    // leave the old file or none. Best effort: the save itself has worked.
+    private fun keepRename(file: File) {
+        runCatching { flushFolder(file.absoluteFile.parentFile!!) }
+            .onFailure { AppLog.w(TAG, "Could not flush the folder of ${file.name}", it) }
     }
 
     // Best effort: the keeper is a backstop for an uninstall, and the app's own restore does not
@@ -310,6 +321,7 @@ internal class SystemExtrasRestoreStore(
                 out.fd.sync()
             }
             check(tmp.renameTo(file)) { "rename ${tmp.name} -> ${file.name} failed" }
+            keepRename(file)
         }.onFailure { AppLog.w(TAG, "Could not write the uninstall restore plan", it) }
     }
 
@@ -408,4 +420,8 @@ internal class SystemExtrasRestoreStore(
         const val TAG = "SystemExtrasRestore"
         const val BASELINES_VERSION = 1
     }
+}
+
+private fun flushToDisk(folder: File) {
+    FileChannel.open(folder.toPath(), StandardOpenOption.READ).use { it.force(true) }
 }

@@ -14,9 +14,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
@@ -449,6 +452,38 @@ class ControllerSetupScreenTest {
         assertEquals(emptyList<String>(), calls)
         compose.onNodeWithTag(DONE_CHOICE_TAG).performClick()
         assertEquals(listOf("pick:Y"), calls)
+    }
+
+    @Test
+    fun aTileSaysItsControlAndWhatAChangedOneDoes() {
+        show()
+        tile(SlotIcon.LEFT_BUMPER).assertContentDescriptionEquals("Left Bumper")
+        tile(SlotIcon.A).assertContentDescriptionEquals("A Button, acts as B Button")
+    }
+
+    // A is saved as B; this walk then sets it with its own button, which replaces that.
+    @Test
+    fun aTileSetInPressToMapSaysWhatWasPressedNotTheSavedRemap() {
+        wizard = SetupFixtures.mapping(index = 1)
+        show()
+        tile(SlotIcon.A).assertContentDescriptionEquals("A Button")
+    }
+
+    @Test
+    fun aStickTileSaysWhenItWasChanged() {
+        remap =
+            SetupFixtures.remap(remaps = Remaps().with(RoleTarget(GamepadRole.RIGHTX, 1), RoleTarget(GamepadRole.A)))
+        show()
+        tile(SlotIcon.RIGHT_STICK_CLICK).assertContentDescriptionEquals("Right Stick, changed")
+        tile(SlotIcon.LEFT_STICK_CLICK).assertContentDescriptionEquals("Left Stick")
+    }
+
+    @Test
+    fun theChangeSheetSaysWhichChoiceIsSelected() {
+        remap = SetupFixtures.remap(picking = GamepadRole.A)
+        show()
+        compose.onNodeWithTag(choiceTag(RoleTarget(GamepadRole.X))).assertIsNotSelected().performClick()
+        compose.onNodeWithTag(choiceTag(RoleTarget(GamepadRole.X))).assertIsSelected()
     }
 
     @Test

@@ -156,7 +156,7 @@ class ControllerTestControllerTest {
             controller.open("Pad")
             controller.close()
             awaitUntil("close never dropped the monitor") { "endMonitor" in process.calls }
-            Thread.sleep(SETTLE_MS)
+            scheduler.advanceUntilIdle()
             assertTrue(!controller.state.value.open)
         }
 
@@ -304,6 +304,90 @@ class ControllerTestControllerTest {
 
             process.push(CaptureResult.Forwarded(EV_KEY, 0x13a, 1))
             awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
+        }
+
+    @Test
+    fun selectAndStartStopTestingWithSelectRemapped() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(
+                CaptureResult.Raw(EV_KEY, 0x13a, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x130, 1),
+                CaptureResult.Raw(EV_KEY, 0x13b, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x13b, 1),
+            )
+            awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
+        }
+
+    @Test
+    fun selectAndStartStopTestingWithStartRemapped() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(
+                CaptureResult.Raw(EV_KEY, 0x13a, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x13a, 1),
+                CaptureResult.Raw(EV_KEY, 0x13b, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x130, 1),
+            )
+            awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
+        }
+
+    @Test
+    fun selectAndStartStopTestingWithBothRemapped() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(
+                CaptureResult.Raw(EV_KEY, 0x13a, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x130, 1),
+                CaptureResult.Raw(EV_KEY, 0x13b, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x131, 1),
+            )
+            awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
+        }
+
+    // With the two swapped, one button is physically one and arrives as the other.
+    @Test
+    fun oneSwappedButtonHeldAloneDoesNotStopTesting() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(CaptureResult.Raw(EV_KEY, 0x13a, 1), CaptureResult.Forwarded(EV_KEY, 0x13b, 1))
+            awaitUntil("Select never lit") { SlotIcon.VIEW in controller.state.value.lit }
+            scheduler.advanceTimeBy(2_000)
+            scheduler.runCurrent()
+            assertFalse(controller.state.value.exitRequested)
+        }
+
+    @Test
+    fun lettingGoEarlyDoesNotStopTesting() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(CaptureResult.Raw(EV_KEY, 0x13a, 1), CaptureResult.Raw(EV_KEY, 0x13b, 1))
+            awaitUntil("the hold never started") { controller.state.value.exitHold > 0f }
+            process.push(CaptureResult.Raw(EV_KEY, 0x13b, 0))
+            awaitUntil("letting go never cleared the hold") { controller.state.value.exitHold == 0f }
+            scheduler.advanceTimeBy(2_000)
+            scheduler.runCurrent()
+            assertFalse(controller.state.value.exitRequested)
+        }
+
+    // Select remapped, so the hold rests on what was received as Select and Start.
+    @Test
+    fun lettingGoOfAReceivedButtonDoesNotStopTesting() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(CaptureResult.Forwarded(EV_KEY, 0x13a, 1), CaptureResult.Forwarded(EV_KEY, 0x13b, 1))
+            awaitUntil("the hold never started") { controller.state.value.exitHold > 0f }
+            process.push(CaptureResult.Forwarded(EV_KEY, 0x13a, 0))
+            awaitUntil("letting go never cleared the hold") { controller.state.value.exitHold == 0f }
+            scheduler.advanceTimeBy(2_000)
+            scheduler.runCurrent()
+            assertFalse(controller.state.value.exitRequested)
         }
 
     // A press lights the button that was pressed. The tile says what that press does.
@@ -537,7 +621,6 @@ class ControllerTestControllerTest {
     }
 
     private companion object {
-        const val SETTLE_MS = 100L
         const val EV_KEY = 1
         const val EV_ABS = 3
         val n30 =

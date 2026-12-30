@@ -32,4 +32,17 @@ class LogMaskingTest {
         assertEquals("[$token, $token]\nnext", maskUniqIds("[uniq/ab 12345, uniq/ab 12345]\nnext"))
         assertEquals("$token -> x", maskUniqIds("uniq/ab 12345 -> x"))
     }
+
+    @Test
+    fun anAddressUsedAsAPadsPathIsMasked() {
+        val masked = maskUniqIds("key=045e:02e0/phys/AA:BB:CC:01:02:03 id=045e:02e0/phys/aa:bb:cc:01:02:03")
+        val token = maskUniqIds("uniq/aa:bb:cc:01:02:03").removePrefix("uniq/")
+        assertEquals("key=045e:02e0/phys/$token id=045e:02e0/phys/$token", masked)
+    }
+
+    @Test
+    fun aUsbPortPathIsKept() {
+        val path = "2020:0111/phys/usb-xhci-hcd.0.auto-1.2/input0"
+        assertEquals(path, maskUniqIds(path))
+    }
 }

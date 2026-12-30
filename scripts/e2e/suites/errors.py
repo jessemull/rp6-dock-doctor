@@ -94,8 +94,8 @@ def plant(text):
 
 
 def bad_baselines(report):
-    extras = dict(system_extras_enabled=True, enabled_system_extra_ids=["handheld_screen_dim"])
-    device.put_setting("system", "screen_off_timeout", "600000")
+    extras = dict(system_extras_enabled=True, enabled_system_extra_ids=["tv_landscape"])
+    device.put_setting("system", "accelerometer_rotation", "1")
     for label, text, words in (
         ("newer saved extras", '{"version":99,"extras":{}}', "newer version"),
         ("unreadable saved extras", "{not json", "could not be read"),
@@ -109,9 +109,9 @@ def bad_baselines(report):
         pad.on(8)
         playing(report, label, pad)
         report.check(f"{label}: told in a notification", words in notices(), notices())
-        timeout = device.setting("system", "screen_off_timeout")
+        rotate = device.setting("system", "accelerometer_rotation")
         if "newer" in label:
-            report.check(f"{label}: extras stay off", timeout == "600000", timeout)
+            report.check(f"{label}: extras stay off", rotate == "1", rotate)
             report.check(f"{label}: the file is left alone", device.run_as(f"cat {BASELINES}").strip() == text)
         else:
             kept = device.run_as("ls files")
@@ -119,7 +119,7 @@ def bad_baselines(report):
                          any(n.startswith("system_extras_baselines.json.") for n in kept.split()), kept)
         alive(report, label)
         stop()
-        device.put_setting("system", "screen_off_timeout", "600000")
+        device.put_setting("system", "accelerometer_rotation", "1")
         device.run_as("rm -f files/system_extras_baselines.json*")
 
 
@@ -159,9 +159,10 @@ def unsaveable_settings(report):
     state.launch()
     device.run_as("chmod 500 shared_prefs")
     try:
-        ui.tap("Enable RP6 Dock Doctor", wait=4)
-        alive(report, "settings that cannot be saved")
+        ui.tap("Enable RP6 Dock Doctor", wait=0.5)
+        # Read at once: the message leaves the screen after a few seconds.
         message = [text for text in ui.texts() if "ould not" in text]
+        alive(report, "settings that cannot be saved")
         report.check("settings that cannot be saved: the app says so", bool(message),
                      f"headline {ui.texts()[:6]}, saved master_enabled={state.saved('master_enabled')}")
     finally:
@@ -200,7 +201,7 @@ def _refused(report):
 def starting_up(report):
     """What the Dock tab says while forwarding is on its way."""
     pad, dummy = pads.Pad("E2E Err One"), pads.Pad("E2E First")
-    state.launch([pad], **quiet(connect_debounce_ms=12000))
+    state.launch([pad], **quiet(connect_debounce_ms=5000))
     tv.dock()
     dummy.on(3)
     pad.on(0)

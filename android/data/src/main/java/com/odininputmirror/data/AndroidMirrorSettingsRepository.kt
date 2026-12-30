@@ -6,6 +6,7 @@ import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import java.io.IOException
 
 /**
  * The user's settings, in a file that carries its own schema version.
@@ -59,8 +60,8 @@ class AndroidMirrorSettingsRepository internal constructor(
             favoriteExternalName = prefs.getString(KEY_FAVORITE_EXTERNAL_NAME, null),
             configGeneration = prefs.getLong(KEY_CONFIG_GENERATION, 0L),
             masterEnabled = prefs.getBoolean(KEY_MASTER_ENABLED, true),
-            connectDebounceMs = prefs.getLong(KEY_CONNECT_DEBOUNCE_MS, 300L),
-            disconnectDebounceMs = prefs.getLong(KEY_DISCONNECT_DEBOUNCE_MS, 750L),
+            connectDebounceMs = withinDelayLimits(prefs.getLong(KEY_CONNECT_DEBOUNCE_MS, 300L)),
+            disconnectDebounceMs = withinDelayLimits(prefs.getLong(KEY_DISCONNECT_DEBOUNCE_MS, 750L)),
             padPriorityIds = ControllerSlots.extraIds(controllerSlotIds).filter { it.isNotBlank() },
             hookPackageNames = prefs.lines(KEY_HOOK_PACKAGE_NAMES),
             // Before the list was its own setting, every app on Auto-Close was a turned-on one.
@@ -168,12 +169,21 @@ class AndroidMirrorSettingsRepository internal constructor(
         }
     }
 
-    private inline fun write(block: SharedPreferences.Editor.() -> Unit) {
+    private inline fun write(
+        confirm: Boolean = false,
+        block: SharedPreferences.Editor.() -> Unit,
+    ) {
         if (!isSchemaSupported()) {
             AppLog.w(TAG, "Settings are from a newer version of the app; not saving over them")
             return
         }
-        prefs.edit().apply(block).apply()
+        val edit = prefs.edit().apply(block)
+        // Only commit says whether the disk took it. The value still changes for this process.
+        if (!confirm) {
+            edit.apply()
+        } else if (!edit.commit()) {
+            throw IOException("The setting was not saved")
+        }
     }
 
     override fun setHomeAsBackEnabled(enabled: Boolean) = setLiveOption(KEY_HOME_AS_BACK, enabled)
@@ -281,16 +291,22 @@ class AndroidMirrorSettingsRepository internal constructor(
         }
     }
 
-    override fun setMasterEnabled(enabled: Boolean) =
-        write {
+    override fun setMasterEnabled(enabled: Boolean) {
+        var accepted = false
+        write(confirm = true) {
             putBoolean(KEY_MASTER_ENABLED, enabled)
-            // Inside the write: a refused one must not be logged as done.
-            AppLog.i(TAG, "RP6 Dock Doctor turned ${if (enabled) "on" else "off"}")
+            accepted = true
         }
+        // Logged only once saved: a refused or failed write must not read as done.
+        if (accepted) AppLog.i(TAG, "RP6 Dock Doctor turned ${if (enabled) "on" else "off"}")
+    }
 
-    override fun setConnectDebounceMs(ms: Long) = write { putLong(KEY_CONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
+    private fun withinDelayLimits(ms: Long) = ms.coerceIn(0L, MirrorSettings.MAX_DEBOUNCE_MS)
 
-    override fun setDisconnectDebounceMs(ms: Long) = write { putLong(KEY_DISCONNECT_DEBOUNCE_MS, ms.coerceAtLeast(0L)) }
+    override fun setConnectDebounceMs(ms: Long) = write { putLong(KEY_CONNECT_DEBOUNCE_MS, withinDelayLimits(ms)) }
+
+    override fun setDisconnectDebounceMs(ms: Long) =
+        write { putLong(KEY_DISCONNECT_DEBOUNCE_MS, withinDelayLimits(ms)) }
 
     override fun setHookPackageNames(packages: List<String>) =
         write { putString(KEY_HOOK_PACKAGE_NAMES, packages.joinToString("\n")) }

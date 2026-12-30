@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -226,9 +227,16 @@ private fun AppPicker(
                         AppIcon(app.packageName, size = 28.dp)
                         AppName(app.label, Modifier.weight(1f))
                         val isAdded = app.packageName in added
+                        // Every row has the same button, so a screen reader is told which app it is for.
+                        val spoken =
+                            stringResource(
+                                if (isAdded) R.string.emulators_undo_named else R.string.emulators_add_named,
+                                app.label,
+                            )
                         RowAction(
                             stringResource(if (isAdded) R.string.emulators_undo else R.string.emulators_add),
                             onClick = { if (isAdded) onUndo(app.packageName) else onAdd(app.packageName) },
+                            modifier = Modifier.semantics { contentDescription = spoken },
                             danger = isAdded,
                             compact = true,
                         )

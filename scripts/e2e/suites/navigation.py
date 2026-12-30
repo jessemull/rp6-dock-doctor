@@ -11,7 +11,7 @@ TABS = {
     "Dock": ["Enable RP6 Dock Doctor", "Use Retroid's Controls When Docked", "Setup", "Add"],
     "Gestures": ["Home As Back", "Select + L1 Back", "Select + R1 Exit", "Virtual Mouse"],
     "Controllers": ["Bluetooth", "Open button mapping"],
-    "Extras": ["Use Extras", "Lock to Landscape", "Turn Off Handheld Screen Sooner"],
+    "Extras": ["Use Extras", "Lock to Landscape"],
     "Auto-Close": ["Add"],
     "Settings": ["Show Status Notification", "Wait After Connecting (ms)",
                  "Wait After Disconnecting (ms)", "Retroid Gamepad Takeover", "Share", "Save",

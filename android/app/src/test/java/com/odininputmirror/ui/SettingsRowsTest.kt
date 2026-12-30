@@ -2,6 +2,7 @@ package com.odininputmirror.ui
 
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -76,6 +77,59 @@ class SettingsRowsTest {
         }
         compose.runOnIdle { shown = false }
         compose.runOnIdle { assertEquals(listOf(450L), saved) }
+    }
+
+    @Test
+    fun aNumberOverTheLimitIsSavedAndShownAsTheLimit() {
+        compose.setContent {
+            CompositionLocalProvider(LocalGamepadBridge provides GamepadBridge()) {
+                NumberValueRow(
+                    "On connect",
+                    "Delay",
+                    value = 300,
+                    disabled = false,
+                    onChange = { saved += it },
+                    max = 5_000,
+                )
+            }
+        }
+        typeAndConfirm("9999")
+        compose.runOnIdle {
+            assertEquals(listOf(5_000L), saved)
+            assertEquals("5000", field()!!.text.toString())
+        }
+    }
+
+    // Nothing changes in the settings then, so the row itself has to put the limit back.
+    @Test
+    fun aNumberOverTheLimitAlreadyStoredStillShowsTheLimit() {
+        compose.setContent {
+            CompositionLocalProvider(LocalGamepadBridge provides GamepadBridge()) {
+                NumberValueRow(
+                    "On connect",
+                    "Delay",
+                    value = 5_000,
+                    disabled = false,
+                    onChange = { saved += it },
+                    max = 5_000,
+                )
+            }
+        }
+        typeAndConfirm("9999")
+        compose.runOnIdle {
+            assertEquals(emptyList<Long>(), saved)
+            assertEquals("5000", field()!!.text.toString())
+        }
+    }
+
+    private fun typeAndConfirm(number: String) {
+        compose.runOnIdle {
+            val edit = field()!!
+            edit.isFocusableInTouchMode = true
+            assertTrue(edit.requestFocus())
+            edit.setText(number)
+        }
+        compose.runOnIdle { field()!!.onEditorAction(EditorInfo.IME_ACTION_DONE) }
     }
 
     @Test

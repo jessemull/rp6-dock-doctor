@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.label
 import com.odininputmirror.text
 import com.odininputmirror.ui.profile.AnchorFocus
@@ -129,6 +130,7 @@ internal fun SettingsPane(
                 disabled = !dockPad.masterEnabled || mirror.busy,
                 onChange = settingsViewModel::setConnectDebounceMs,
                 saveFailures = state.saveFailures,
+                max = MirrorSettings.MAX_DEBOUNCE_MS,
             )
             SettingsGroupDivider()
             NumberValueRow(
@@ -138,6 +140,7 @@ internal fun SettingsPane(
                 disabled = !dockPad.masterEnabled || mirror.busy,
                 onChange = settingsViewModel::setDisconnectDebounceMs,
                 saveFailures = state.saveFailures,
+                max = MirrorSettings.MAX_DEBOUNCE_MS,
             )
             dockPad.systemExtras.filter { it.advanced }.forEach { extra ->
                 SettingsGroupDivider()

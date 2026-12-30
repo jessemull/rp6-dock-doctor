@@ -1,6 +1,7 @@
 package com.odininputmirror.data
 
 import android.content.Context
+import java.security.MessageDigest
 import java.security.SecureRandom
 
 /**
@@ -12,7 +13,19 @@ object LogSalt {
     private const val PREFS = "log_salt"
     private const val KEY = "salt"
     private const val BYTES = 16
+    private const val HASH_BYTES = 4
     private val random by lazy { SecureRandom() }
+
+    /** A Bluetooth address anywhere in a line. */
+    val ADDRESS = Regex("(?i)\\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\\b")
+
+    /** The token that stands for an address or serial, however it was cased or padded. */
+    fun shortHash(raw: String): String =
+        MessageDigest
+            .getInstance("SHA-256")
+            .digest((value + raw.trim().lowercase()).toByteArray())
+            .take(HASH_BYTES)
+            .joinToString("") { "%02x".format(it) }
 
     @Volatile
     var value: String = ""
