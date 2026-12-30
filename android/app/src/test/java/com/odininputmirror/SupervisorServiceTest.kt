@@ -177,8 +177,10 @@ class SupervisorServiceTest {
 
     @Test
     fun aStalledTickIsReportedAndTheNoticeGoesWhenTicksResume() {
+        context.appGraph.settingsRepository.setMasterEnabled(false)
         start()
-        awaitFirstTick()
+        // Posted as the tick's last step, so nothing of it is left to write over the report.
+        awaitText(R.string.notification_rp6_dock_doctor_is_off)
 
         controller.get().onStalled(STALL_SECONDS)
 
