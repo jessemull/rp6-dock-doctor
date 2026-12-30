@@ -286,7 +286,7 @@ private fun litAfter(
             else -> Unit
         }
     }
-    exit.feed(forwarded, now)
+    exit.feed(results, link, meaning, now)
     if (held.sawRaw) return held.lit(slots, link)
     return tracker.lit().map { it.onScreen(link) }.toSet()
 }
@@ -436,38 +436,55 @@ private fun faceIcon(role: GamepadRole): SlotIcon =
         else -> SlotIcon.A
     }
 
-/** Select and Start held together, by what the console receives: both, so either alone can still be tried. */
+/**
+ * Select and Start held together: the controller's own two buttons, or whatever the console receives as
+ * those two, so a remap of either cannot take away the way out. Each pair is counted apart, since with
+ * the two swapped one button alone is one of each.
+ */
 private class ExitChord(
     slots: List<MappingSlot>,
 ) {
-    private val keys =
-        listOf(GamepadRole.BACK, GamepadRole.START)
+    private val codes =
+        EXIT_ROLES
             .mapNotNull { role ->
                 slots
                     .firstOrNull { it.role == role }
                     ?.target
                     ?.takeIf { it.kind == ControlKind.BUTTON }
                     ?.code
-            }.takeIf { it.size == 2 }
+            }.takeIf { it.size == EXIT_ROLES.size }
             .orEmpty()
-    private val held = mutableSetOf<Int>()
+    private val received = mutableSetOf<Int>()
+    private val pressed = mutableMapOf<Int, GamepadRole>()
 
     /** When both went down, while both are still held. */
     var downAt: Long? = null
         private set
 
     fun feed(
-        forwarded: List<CaptureResult.Forwarded>,
+        results: List<CaptureResult>,
+        link: FaceLink,
+        meaning: ControllerMeaning?,
         now: Long,
     ) {
-        for (event in forwarded) {
-            if (event.type != EV_KEY || event.code !in keys) continue
-            if (event.value != 0) held += event.code else held -= event.code
+        results.forEach { result ->
+            when {
+                result is CaptureResult.Forwarded && result.type == EV_KEY && result.code in codes ->
+                    if (result.value != 0) received += result.code else received -= result.code
+                result is CaptureResult.Raw && result.type == EV_KEY ->
+                    if (result.value == 0) {
+                        pressed.remove(result.code)
+                    } else {
+                        rawTarget(result.code, null, link, meaning)?.let { pressed[result.code] = it.role }
+                    }
+            }
         }
-        downAt = if (keys.isNotEmpty() && held.containsAll(keys)) downAt ?: now else null
+        val both =
+            (codes.isNotEmpty() && received.containsAll(codes)) || pressed.values.containsAll(EXIT_ROLES)
+        downAt = if (both) downAt ?: now else null
     }
 
     private companion object {
-        const val EV_KEY = 0x01
+        val EXIT_ROLES = listOf(GamepadRole.BACK, GamepadRole.START)
     }
 }

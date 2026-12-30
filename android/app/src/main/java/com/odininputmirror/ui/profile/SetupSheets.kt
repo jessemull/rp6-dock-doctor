@@ -37,6 +37,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -184,7 +188,10 @@ private fun SheetCell(
                             else -> MaterialTheme.colorScheme.outline
                         },
                     shape = shape,
-                ).clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                ).semantics {
+                    this.selected = selected
+                    role = Role.RadioButton
+                }.clickable(interactionSource = interaction, indication = null, onClick = onClick)
                 .padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

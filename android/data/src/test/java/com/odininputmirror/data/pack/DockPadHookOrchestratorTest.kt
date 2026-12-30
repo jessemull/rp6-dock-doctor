@@ -52,6 +52,21 @@ class DockPadHookOrchestratorTest {
         assertTrue(store.trackedExtraIds().isEmpty())
     }
 
+    // Both copies of the old value have to be safe on disk before the dock changes anything.
+    @Test
+    fun theSavedValuesAreFlushedBeforeTheDockWritesAnything() {
+        val writesAtEachFlush = mutableListOf<Int>()
+        store =
+            SystemExtrasRestoreStore(temp.newFile("flushed.json"), temp.newFile("flushed.restore")) {
+                writesAtEachFlush += shell.commands.count { it.startsWith("setprop") }
+            }
+
+        orchestrator("Retroid Pocket 6").onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+
+        assertEquals(listOf(0, 0), writesAtEachFlush.take(2))
+        assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])
+    }
+
     @Test
     fun aFailedRestoreOnUndockIsReportedOnce() {
         val orchestrator = orchestrator("Retroid Pocket 6")
@@ -164,6 +179,46 @@ class DockPadHookOrchestratorTest {
         assertTrue(shell.commands.any { it.contains("pidof rp6dd_keeper") && it.contains("kill -TERM") })
     }
 
+    // Turn Off Handheld Screen Sooner is no longer in the pack. Someone who had it applied when they
+    // updated still has its saved file, which is all a restore needs.
+    @Test
+    fun anUpdateWhileUndockedGivesARemovedExtrasTimeoutBack() {
+        leftByTheRemovedScreenExtra()
+
+        orchestrator("Retroid Pocket 6").reconcile(sessionActive = false, nowMs = 1_000)
+
+        assertEquals("600000", shell.settings[SCREEN_TIMEOUT])
+        assertTrue(store.trackedExtraIds().isEmpty())
+    }
+
+    @Test
+    fun anUpdateWhileDockedKeepsARemovedExtraUntilUndock() {
+        leftByTheRemovedScreenExtra()
+        val stillOn = extrasOn().copy(enabledSystemExtraIds = listOf("handheld_screen_dim"))
+        val orchestrator = orchestrator("Retroid Pocket 6")
+
+        orchestrator.onDockSessionStarted(DockSessionStart.Resumed, stillOn)
+        orchestrator.reconcile(sessionActive = true, nowMs = 1_000)
+        assertEquals("15000", shell.settings[SCREEN_TIMEOUT])
+        assertTrue(shell.commands.none { it.startsWith("settings put") })
+
+        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, stillOn)
+        assertEquals("600000", shell.settings[SCREEN_TIMEOUT])
+        assertTrue(store.trackedExtraIds().isEmpty())
+    }
+
+    private fun leftByTheRemovedScreenExtra() {
+        val saved =
+            temp.newFile("from-0.1.json").apply {
+                writeText(
+                    """{"version":1,"extras":{"handheld_screen_dim":[""" +
+                        """{"kind":"settings","namespace":"system","key":"screen_off_timeout","value":"600000"}]}}""",
+                )
+            }
+        shell.settings[SCREEN_TIMEOUT] = "15000"
+        store = SystemExtrasRestoreStore(saved)
+    }
+
     private fun extrasOn() =
         MirrorSettings(
             systemExtrasEnabled = true,
@@ -206,6 +261,10 @@ class DockPadHookOrchestratorTest {
             },
             model,
         )
+
+    private companion object {
+        val SCREEN_TIMEOUT = SettingsPermit("system", "screen_off_timeout")
+    }
 
     private class DeviceShell : MirrorShell {
         val props = mutableMapOf<String, String>()

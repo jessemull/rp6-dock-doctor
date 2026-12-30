@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +86,8 @@ internal data class CalloutTile(
     val stick: Boolean = false,
     /** Press to Map: this control is set, so its border is green. */
     val set: Boolean = false,
+    /** What a screen reader says: the control, and what it does when that is something else. */
+    val spoken: String = text,
 )
 
 /** What the drawing shows apart from the tiles: parts held down, the part asked for, and dimming. */
@@ -179,8 +182,7 @@ internal fun CalloutPad(
     stickMenu: OpenStickMenu? = null,
 ) {
     val drawing = rememberPadDrawing(layout, art.faceSides)
-    // Empty tiles still take the loaded pad's places, so the drawing stays put until the labels arrive.
-    // Invisible stand-ins so a loading pad keeps the same tile geometry as the loaded one.
+    // Invisible stand-ins for a pad with no tiles yet, so the drawing stays put until the labels arrive.
     val geometry =
         tiles.ifEmpty {
             (LEFT_TILES + RIGHT_TILES).distinct().map { CalloutTile(icon = it, badge = "", text = "") }
@@ -564,8 +566,11 @@ private fun PadTileView(
         modifier =
             modifier
                 .testTag(calloutTileTag(tile.icon))
-                .semantics { this[TileLookKey] = tile.look }
-                .alpha(if (tile.look == TileLook.DIM && !focused) DIM_ALPHA else 1f)
+                .semantics {
+                    this[TileLookKey] = tile.look
+                    // The stand-ins for a pad still loading have nothing to say.
+                    if (tile.spoken.isNotEmpty()) contentDescription = tile.spoken
+                }.alpha(if (tile.look == TileLook.DIM && !focused) DIM_ALPHA else 1f)
                 .widthIn(max = maxWidth)
                 .height(TILE_HEIGHT)
                 .clip(shape)

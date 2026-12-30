@@ -46,14 +46,18 @@ class TurnOffUseCase(
 ) {
     operator fun invoke(): UndoSystemChanges.Report =
         lock.withLock {
-            settings.setMasterEnabled(false)
+            // A switch that cannot be saved still turns this run off, so undo everything, then say so.
+            val saved = runCatching { settings.setMasterEnabled(false) }
             forgetSessionChoice()
             lock.markReset()
-            restore.run().also { report ->
-                report.steps.forEach { step ->
-                    log("${if (step.ok) "OK" else "FAIL"} ${step.name}: ${step.detail}")
-                }
+            val report = restore.run()
+            report.steps.forEach { step ->
+                log("${if (step.ok) "OK" else "FAIL"} ${step.name}: ${step.detail}")
             }
+            saved.exceptionOrNull()?.let { log("FAIL saving the switch: ${it.message}") }
+            // Steps that failed say more than the save does, and throwing would drop them.
+            if (report.ok) saved.getOrThrow()
+            report
         }
 }
 
@@ -83,11 +87,13 @@ class ResetProductUseCase(
                 )
             }
             settings.resetToDefaults()
-            settings.setMasterEnabled(false)
+            // The reset has already stored it off, so finish the reset before reporting this.
+            val saved = runCatching { settings.setMasterEnabled(false) }
             runtime.clear()
             settings.setSetupCompleted(true)
             forgetLearned()
             lock.markReset()
+            saved.getOrThrow()
             PrivilegedResult.Ok(Unit)
         }
 }

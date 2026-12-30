@@ -111,8 +111,6 @@
     <string name="extras_use_external_controllers_on_tv">Turns on Retroid\'s gamepad takeover setting while docked.</string>
     <string name="extras_landscape_mode">Lock to Landscape</string>
     <string name="extras_enabled_when_docked_restored_when">Stops the screen from rotating while docked.</string>
-    <string name="extras_dim_screen">Turn Off Handheld Screen Sooner</string>
-    <string name="extras_shorter_timeout_on_the_pocket">The handheld\'s screen sleeps after 15 seconds while you play on the TV.</string>
     <string name="extras_performance_fan_mode">Run Fan Faster</string>
     <string name="extras_increase_fan_speed_while_docked">Switches the fan to performance mode while docked. Some firmware versions ignore this.</string>
     <string name="emulators_restart_chosen_emulators_when_you">Apps switched on below are closed when you dock or undock, so they pick up the right controllers. The one on screen is reopened. Save your game first.</string>
@@ -120,6 +118,12 @@
     <string name="emulators_add_app_description">Pick an installed app to close on dock and undock.</string>
     <string name="emulators_add">Add</string>
     <string name="emulators_undo">Undo</string>
+    <!-- Spoken by screen readers only. -->
+    <string name="emulators_add_named">Add %1$s</string>
+    <string name="emulators_undo_named">Undo %1$s</string>
+    <string name="controller_setup_spoken_acts_as">%1$s, acts as %2$s</string>
+    <string name="controller_setup_spoken_changed">%1$s, changed</string>
+    <string name="controller_setup_spoken_pressed">%1$s, %2$s</string>
     <string name="emulators_cannot_add_that_app">Apps that came with the handheld, the home screen and Dock Doctor can\'t be added.</string>
     <string name="emulators_add_an_app">Add an App</string>
     <string name="emulators_picker_message">Only apps you installed are listed. Apps that came with the handheld, the home screen and Dock Doctor can\'t be added.</string>
@@ -230,7 +234,6 @@
     <string name="help_settings_turns_the_extras_below_on">Turns the extras below on or off together. It starts off. You can pick extras while it\'s off, and they apply the next time you dock with it on.</string>
     <string name="help_settings_lets_the_docked_tv_path">Turns on Retroid\'s own gamepad takeover setting while docked.</string>
     <string name="help_settings_locks_the_display_to_landscape">Stops the screen from rotating while docked. Undocking puts your rotation setting back.</string>
-    <string name="help_settings_shortens_the_pocket_screen_timeout">The handheld\'s screen turns off after 15 seconds while you play on the TV. Undocking puts your screen timeout back.</string>
     <string name="help_settings_raises_the_fan_profile_while">Switches the fan to performance mode while docked, and back when you undock. Listed only on handhelds that support it, and some firmware versions ignore it.</string>
     <string name="help_settings_these_live_on_the_emulators">Auto-Close restarts the apps you add when you dock or undock, so they pick up the right controllers.\n\nThe app on screen opens again. Apps in the background stay closed.\n\nSwitching controllers or turning the app on or off while docked never restarts them.</string>
     <string name="help_settings_turn_on_an_emulator_if">Save your game first, because unsaved progress is lost. Apps that came with the handheld and the home screen can\'t be added.</string>
@@ -253,7 +256,7 @@
     <string name="help_use_go_back_to_an_older">Go Back to an Older Version</string>
     <string name="help_use_android_will_not_install_an">Android won\'t install an older version over a newer one. Uninstall, then install the older version. Your settings don\'t carry over.</string>
     <string name="help_use_if_the_app_will_not">If the App Won\'t Open</string>
-    <string name="help_use_reboot_that_stops_forwarding_and">If you haven\'t restarted since docking, first open Android\'s Settings &gt; Apps &gt; RP6 Dock Doctor &gt; Storage &gt; Clear storage, or uninstall the app. That puts back dock extras like Run Fan Faster within a few seconds. Clear storage also erases the app\'s settings.\n\nThen restart the Retroid. That brings back your controllers.\n\nIf you had already restarted, Run Fan Faster and Retroid Gamepad Takeover may only be undone from the app, so don\'t clear its storage. Rotation and screen timeout can be changed back in Android\'s Display settings.</string>
+    <string name="help_use_reboot_that_stops_forwarding_and">If you haven\'t restarted since docking, first open Android\'s Settings &gt; Apps &gt; RP6 Dock Doctor &gt; Storage &gt; Clear storage, or uninstall the app. That puts back dock extras like Run Fan Faster within a few seconds. Clear storage also erases the app\'s settings.\n\nThen restart the Retroid. That brings back your controllers.\n\nIf you had already restarted, Run Fan Faster and Retroid Gamepad Takeover may only be undone from the app, so don\'t clear its storage. Rotation can be changed back in Android\'s Display settings.</string>
     <string name="help_use_play_docked_with_one_pad">Play on the TV with One Controller</string>
     <string name="help_use_assign_controller_1_turn_on">Choose your controller as Controller 1 on the Controllers tab. Make sure Enable RP6 Dock Doctor is on and Use Retroid\'s Controls When Docked is off on the Dock tab. Then dock the Retroid and turn the controller on.</string>
     <string name="help_use_set_up_local_multiplayer">Set Up Multiplayer</string>

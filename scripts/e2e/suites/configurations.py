@@ -27,7 +27,6 @@ FACTORS = {
     "master": (True, False),
     "use_extras": (True, False),
     "landscape": (True, False),
-    "dim": (True, False),
     "auto_close": (True, False),
     "home": (True, False),
     "combo": (True, False),
@@ -62,7 +61,7 @@ def pairwise(seed=1):
 
 
 def describe(run):
-    on = [n for n in ("master", "use_extras", "landscape", "dim", "auto_close", "home", "combo",
+    on = [n for n in ("master", "use_extras", "landscape", "auto_close", "home", "combo",
                       "mouse", "notify") if run[n]]
     return (f"{run['choice']}, {run['count']} pads, {run['order']}, rotate={run['rotate']}, "
             f"on: {' '.join(on) or 'nothing'}")
@@ -141,8 +140,7 @@ def one_run(report, number, run, target):
         device.put_setting("system", key, value)
     seats = [pads.Pad(f"E2E Cfg {letter}") for letter in "ABCD"[: run["count"]]]
     dummy = pads.Pad("E2E First")
-    extras = [name for name, on in (("tv_landscape", run["landscape"]),
-                                    ("handheld_screen_dim", run["dim"])) if on]
+    extras = ["tv_landscape"] if run["landscape"] else []
     apps = [target] if target and run["auto_close"] else []
     state.write_prefs(
         seats, dock_controller=run["choice"], master_enabled=run["master"],
@@ -179,9 +177,8 @@ def one_run(report, number, run, target):
     locked = now["accelerometer_rotation"] == "0" and now["user_rotation"] == "1"
     report.check(f"{label}: landscape {'locked' if active and run['landscape'] else 'left alone'}",
                  locked == (active and run["landscape"]), f"{now}")
-    dimmed = now["screen_off_timeout"] == "15000"
-    report.check(f"{label}: screen timeout {'shortened' if active and run['dim'] else 'left alone'}",
-                 dimmed == (active and run["dim"]), f"{now}")
+    report.check(f"{label}: screen timeout left alone",
+                 now["screen_off_timeout"] == BEFORE["screen_off_timeout"], f"{now}")
     if target:
         closed = not device.pid(target)
         wanted = bool(apps) and run["master"]

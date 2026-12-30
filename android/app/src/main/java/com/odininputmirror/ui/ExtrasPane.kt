@@ -55,8 +55,6 @@ internal fun extrasCopy(
         "tv_landscape" ->
             stringResource(R.string.extras_landscape_mode) to
                 stringResource(R.string.extras_enabled_when_docked_restored_when)
-        "handheld_screen_dim" ->
-            stringResource(R.string.extras_dim_screen) to stringResource(R.string.extras_shorter_timeout_on_the_pocket)
         "fan_performance" ->
             stringResource(R.string.extras_performance_fan_mode) to
                 stringResource(R.string.extras_increase_fan_speed_while_docked)

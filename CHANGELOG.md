@@ -43,6 +43,7 @@ First release of the RP6 Dock Doctor fork.
 
 ### Changed
 
+- The TV connect and disconnect delays can be at most 5 seconds (5000 ms). A longer saved delay now counts as 5 seconds.
 - Dock Pads 2–4 now use the standard gamepad layout. A pad that reports its right stick and triggers the other way (many Xbox-style pads on Linux) now lands on the Dock Pad's right stick and triggers, with full trigger travel. If you set up Players 2–4 in an emulator before, check the right stick and triggers there once.
 - Button mapping moved from Settings to Map on each controller. Settings no longer has a Controls section.
 - The app is restyled: settings in grouped panels with divided rows, one compact button style, a slimmer left rail, smaller headings, and a muted slate blue used only for focus, toggles and the main button. Help, Controllers and setup use the same layout, and each controller's Map button sits beside its select.
@@ -75,8 +76,16 @@ First release of the RP6 Dock Doctor fork.
 - Reset to default on a controller's screen resets only that controller, not every one of the same model.
 - The themed (monochrome) launcher icon is redrawn as a simple glyph.
 
+### Removed
+
+- Turn Off Handheld Screen Sooner, which had no useful effect on an official dock. If it was applied when you updated, your screen timeout comes back at the next undock, or right away if you are not docked.
+
 ### Fixed
 
+- The values that dock extras restore are flushed to disk before anything is changed, so a sudden loss of power is less likely to lose them.
+- A screen reader names the app on each Add and Undo button, names each control on the controller drawing, says what a changed button does (a changed stick is read as changed), and says which button choice is selected.
+- Holding Select + Start ends a test even when Select or Start is remapped.
+- Bluetooth addresses and serial numbers in logs and reports are hashed with a key unique to each install, so a shared report cannot be matched against guessed addresses. An address that stands for a controller with no ID of its own is masked in the app log too.
 - A button, D-pad or trigger mapped to a stick now works together with that stick. Before, any movement of the stick replaced it.
 - A button shared by two controls stays pressed until you let go of both.
 - The Dock tab lists every connected controller with its player number, and stays green when only Controller 2, 3 or 4 is on. It showed "None" before.

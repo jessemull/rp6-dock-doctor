@@ -174,10 +174,6 @@ internal fun ExtrasTopic() {
         stringResource(R.string.help_settings_locks_the_display_to_landscape),
     )
     HelpSetting(
-        stringResource(R.string.extras_dim_screen),
-        stringResource(R.string.help_settings_shortens_the_pocket_screen_timeout),
-    )
-    HelpSetting(
         stringResource(R.string.extras_performance_fan_mode),
         stringResource(R.string.help_settings_raises_the_fan_profile_while),
     )
