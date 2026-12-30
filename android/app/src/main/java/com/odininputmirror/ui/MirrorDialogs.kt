@@ -133,9 +133,9 @@ internal fun ReportActions(
 @Composable
 internal fun SettingsTooNewDialog(
     busy: Boolean,
-    onReset: () -> Unit,
     // Why the last reset failed. The snackbar is behind the dialog, so it is said here.
     error: String? = null,
+    onReset: () -> Unit,
 ) {
     // No dismiss handler either: until a reset, nothing privileged runs on these settings.
     Dialog(onDismissRequest = {}) {
