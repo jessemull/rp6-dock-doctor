@@ -2,6 +2,7 @@
 /dev/input/event2
 --home-as-back
 --combo-hold-kill-app
+--select-l1-back
 --virtual-mouse
 --nintendo-layout
 --hide-node

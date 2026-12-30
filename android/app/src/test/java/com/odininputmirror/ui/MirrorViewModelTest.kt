@@ -58,6 +58,7 @@ class MirrorViewModelTest {
 
     private fun viewModel(
         setHomeAsBack: (Boolean) -> Unit = {},
+        setSelectL1Back: (Boolean) -> Unit = {},
         setDockController: (DockController) -> Unit = {},
         setSetupCompleted: (Boolean) -> Unit = {},
         resetProduct: () -> PrivilegedResult<Unit> = { PrivilegedResult.Ok(Unit) },
@@ -67,6 +68,7 @@ class MirrorViewModelTest {
                 privilegedStatus = { service },
                 setHomeAsBack = setHomeAsBack,
                 setComboHoldKillApp = {},
+                setSelectL1Back = setSelectL1Back,
                 setVirtualMouse = {},
                 setDockController = setDockController,
                 setManualInternalController = { _, _ -> },
@@ -111,6 +113,28 @@ class MirrorViewModelTest {
         assertEquals(DockController.BuiltIn, vm.state.value.sessionChoice)
         vm.applyStatus(status().copy(supervisor = SupervisorView(PadMode.Handheld)), emptyList())
         assertNull(vm.state.value.sessionChoice)
+    }
+
+    @Test
+    fun theSelectL1SwitchShowsAtOnceAndIsStored() {
+        val written = mutableListOf<Boolean>()
+        val vm = viewModel(setSelectL1Back = { written += it })
+
+        vm.toggleSelectL1Back(false)
+        assertFalse(vm.state.value.selectL1Back)
+        scheduler.runCurrent()
+
+        assertEquals(listOf(false), written)
+    }
+
+    @Test
+    fun applyStatusShowsTheStoredSelectL1Switch() {
+        val vm = viewModel()
+
+        vm.applyStatus(status().copy(selectL1Back = false), emptyList())
+        assertFalse(vm.state.value.selectL1Back)
+        vm.applyStatus(status().copy(selectL1Back = true), emptyList())
+        assertTrue(vm.state.value.selectL1Back)
     }
 
     @Test

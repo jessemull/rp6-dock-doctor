@@ -4,8 +4,9 @@ data class MirrorSettings(
     // Master off: when false the supervisor stands down completely (no mirror, no hooks).
     val masterEnabled: Boolean = true,
     val homeAsBack: Boolean = false,
-    val comboHoldKillApp: Boolean = false,
+    val comboHoldKillApp: Boolean = true,
     val virtualMouse: Boolean = false,
+    val selectL1Back: Boolean = true,
     // What plays while docked. A per-dock switch from the notification or tile lives in the
     // supervisor, not here, and ends with the dock.
     val dockController: DockController = DockController.External,

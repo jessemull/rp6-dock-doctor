@@ -31,6 +31,7 @@ import com.odininputmirror.domain.usecase.SetComboHoldKillAppEnabledUseCase
 import com.odininputmirror.domain.usecase.SetDockControllerUseCase
 import com.odininputmirror.domain.usecase.SetHomeAsBackEnabledUseCase
 import com.odininputmirror.domain.usecase.SetManualInternalControllerUseCase
+import com.odininputmirror.domain.usecase.SetSelectL1BackEnabledUseCase
 import com.odininputmirror.domain.usecase.SetVirtualMouseEnabledUseCase
 import com.odininputmirror.domain.usecase.StartMirrorUseCase
 import com.odininputmirror.domain.usecase.StopMirrorUseCase
@@ -245,6 +246,7 @@ class InputMirrorGraph(
         GetMirrorStatusUseCase(processRepository, settingsRepository, runtimeRepository, dockStateRepository)
     val setHomeAsBackEnabled = SetHomeAsBackEnabledUseCase(settingsRepository)
     val setComboHoldKillAppEnabled = SetComboHoldKillAppEnabledUseCase(settingsRepository)
+    val setSelectL1BackEnabled = SetSelectL1BackEnabledUseCase(settingsRepository)
     val setVirtualMouseEnabled = SetVirtualMouseEnabledUseCase(settingsRepository)
     val setDockController = SetDockControllerUseCase(settingsRepository)
     val setManualInternalController = SetManualInternalControllerUseCase(settingsRepository)

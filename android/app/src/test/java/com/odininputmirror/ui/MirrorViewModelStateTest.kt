@@ -119,6 +119,7 @@ class MirrorViewModelStateTest {
         homeAsBack = false,
         comboHoldKillApp = false,
         virtualMouse = false,
+        selectL1Back = false,
         docked = true,
         manualInternalGuid = null,
         manualExternalGuid = manualExternalGuid,

@@ -77,6 +77,15 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory)
     FaceKeyReloads(viewModel)
+    val gestures =
+        remember(viewModel) {
+            GestureActions(
+                onHomeAsBack = viewModel::toggleHomeAsBack,
+                onSelectL1Back = viewModel::toggleSelectL1Back,
+                onComboKill = viewModel::toggleComboHoldKillApp,
+                onVirtualMouse = viewModel::toggleVirtualMouse,
+            )
+        }
 
     val setupCompleted = state.setupCompleted
     LaunchedEffect(setupCompleted) {
@@ -100,9 +109,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                 returningUser = setupCompleted == true,
                 mirror = state,
                 onDockController = viewModel::setDockController,
-                onHomeAsBack = viewModel::toggleHomeAsBack,
-                onComboKill = viewModel::toggleComboHoldKillApp,
-                onVirtualMouse = viewModel::toggleVirtualMouse,
+                gestures = gestures,
                 controllersViewModel = controllersViewModel,
                 onMapButtons = viewModel::openControllerSetup,
                 covered = testState.open || state.setupShown,
@@ -250,9 +257,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                     RailTab.Gestures ->
                         GesturesPane(
                             mirror = state,
-                            onHomeAsBack = viewModel::toggleHomeAsBack,
-                            onComboKill = viewModel::toggleComboHoldKillApp,
-                            onVirtualMouse = viewModel::toggleVirtualMouse,
+                            gestures = gestures,
                         )
                     RailTab.Controllers ->
                         ControllersScreen(

@@ -1,8 +1,6 @@
 package com.odininputmirror.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.odininputmirror.BuildConfig
 import com.odininputmirror.R
@@ -41,7 +39,7 @@ internal fun TasksTopic() {
     )
     HelpSetting(
         stringResource(R.string.help_use_leave_a_game),
-        stringResource(R.string.help_use_turn_on_select_start_exit),
+        stringResource(R.string.help_use_select_r1_exit_how),
     )
     HelpSetting(
         stringResource(R.string.help_use_use_the_handheld_buttons_on),
@@ -97,8 +95,8 @@ internal fun ProblemsTopic() {
         stringResource(R.string.help_use_that_is_the_current_rp6),
     )
     HelpSetting(
-        stringResource(R.string.help_use_select_start_does_nothing),
-        stringResource(R.string.help_use_select_start_exit_hold),
+        stringResource(R.string.help_use_select_r1_does_nothing),
+        stringResource(R.string.help_use_select_r1_exit_hold),
     )
     HelpSetting(
         stringResource(R.string.help_use_reset_left_the_wizard_closed),

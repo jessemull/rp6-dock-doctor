@@ -36,6 +36,7 @@ class GetMirrorStatusUseCase(
             homeAsBack = settings.homeAsBack,
             comboHoldKillApp = settings.comboHoldKillApp,
             virtualMouse = settings.virtualMouse,
+            selectL1Back = settings.selectL1Back,
             dockController = settings.dockController,
             docked = docked ?: dockStateRepository.isDockActive(),
             manualInternalGuid = settings.manualInternalGuid,

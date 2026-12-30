@@ -1,8 +1,6 @@
 package com.odininputmirror.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.odininputmirror.R
 
@@ -147,12 +145,16 @@ internal fun GesturesTopic() {
         stringResource(R.string.help_settings_a_short_home_press_on),
     )
     HelpSetting(
-        stringResource(R.string.gestures_select_start_exit),
-        stringResource(R.string.help_settings_hold_select_and_start_for),
+        stringResource(R.string.gestures_select_l1_back),
+        stringResource(R.string.help_settings_hold_select_and_l1_for),
+    )
+    HelpSetting(
+        stringResource(R.string.gestures_select_r1_exit),
+        stringResource(R.string.help_settings_hold_select_and_r1_for),
     )
     HelpSetting(
         stringResource(R.string.gestures_virtual_mouse),
-        stringResource(R.string.help_settings_select_r3_turns_cursor_mode),
+        stringResource(R.string.help_settings_l3_r3_turns_cursor_mode),
     )
 }
 

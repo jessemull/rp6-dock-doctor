@@ -13,6 +13,8 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 - **Tests with new features.** Each feature gets a unit test, plus a device check if it touches docking or controllers.
 - **M1 and M2 from an external controller.** Let buttons or a combination on your controller press the Retroid's two rear buttons.
 - **Remove Turn Off Handheld Screen Sooner.** It has no useful effect on an official dock, where the Retroid controls its own screen.
+- **Per-game button mappings.** Give one game its own button layout without changing it in other apps.
+- **Button shortcuts on every controller.** Let Controllers 2–4 use the gestures too, not only Controller 1.
 - **New app icon.** Redraw the Android icon to match the app's current look.
 
 ### Fixes

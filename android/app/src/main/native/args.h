@@ -40,6 +40,7 @@ struct daemon_args {
     const char *capture_file_path;
     int home_as_back;
     int combo_hold_kill_app;
+    int select_l1_back;
     int virtual_mouse;
     int nintendo_layout;
     const char *hide_paths[MAX_HIDE_NODES];
