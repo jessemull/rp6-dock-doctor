@@ -37,10 +37,9 @@ dispatchers as constructor parameters so tests can swap them.
 
 On-screen and notification text lives in `app/src/main/res/values/strings.xml`, including the
 failure wording in `UserMessages.kt`. Some text is still English outside resources: diagnostics
-reports and logs; the button names (`roleLabel`) and the step results of Turn Off and Reset
-(`UndoSystemChanges`) from `:domain`, which has no Android resources; the "System extras need
-attention" and "Some packs were not loaded" notifications from `:data`; and the text in the pack
-JSON (extra labels and the dock and undock notices). Settings rows
+reports and logs; the notices Press to Map shows when it refuses a press (`MappingWizard`), from
+`:domain`, which has no Android resources; and the text in the pack JSON, which shows only where the
+app has no words of its own for it. Settings rows
 announce as switches with their on/off state; icons that sit beside their own text label have no
 content description, so a screen reader does not say the label twice.
 
