@@ -57,6 +57,15 @@ object MirrorStateStore {
         _extrasProblems.value = problems
     }
 
+    private val _bluetoothRestartFailed = MutableStateFlow(false)
+
+    /** The app restarted Bluetooth to bring a dropped pad back, and that did not finish. */
+    val bluetoothRestartFailed: StateFlow<Boolean> = _bluetoothRestartFailed.asStateFlow()
+
+    fun publishBluetoothRestartFailed(failed: Boolean) {
+        _bluetoothRestartFailed.value = failed
+    }
+
     // Whether the UI is currently on-screen. The supervisor skips its one privileged PServer call
     // per tick (the controller enumeration) when undocked AND the UI is hidden, since nobody reads
     // the device list then and the undocked auto-mirror decision ignores it — so a pocketed handheld

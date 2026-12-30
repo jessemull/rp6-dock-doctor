@@ -334,6 +334,8 @@
     <string name="setup_wizard_turned_off">Turned Off</string>
     <string name="controllers_pair_or_power_them_on">Pair controllers in Bluetooth settings. Press a button on one to find its row.</string>
     <string name="controllers_bluetooth">Bluetooth</string>
+    <string name="controllers_could_not_open_bluetooth">Could not open Bluetooth settings. Open the system settings app and choose Bluetooth.</string>
+    <string name="controllers_bluetooth_restart_failed">RP6 Dock Doctor could not restart Bluetooth to reconnect your controller. Check that Bluetooth is on, then turn the controller on again.</string>
     <string name="controllers_you_pressed_it_is_not">You pressed %1$s. It is not assigned yet. Choose it in a controller menu below.</string>
     <string name="controllers_connect_a_controller_to_your">Connect a controller…</string>
     <string name="controllers_choose_a_controller">Choose a controller…</string>
@@ -485,9 +487,9 @@
     <string name="controllers_map_buttons_action">Map Buttons</string>
     <string name="controllers_map_buttons_title">Map Buttons</string>
     <string name="controllers_map_buttons_description">Re-map any controller\'s buttons.</string>
-    <string name="controllers_map_buttons_open">Open button mapping</string>
-    <string name="controllers_move_up">Move up</string>
-    <string name="controllers_move_down">Move down</string>
+    <string name="controllers_map_buttons_open">Open button mapping, Controller %1$d</string>
+    <string name="controllers_move_up">Move up, Controller %1$d</string>
+    <string name="controllers_move_down">Move down, Controller %1$d</string>
     <string name="controller_setup_choose_controller">Choose a controller</string>
     <string name="help_start_controllers_2_3_and_4_intro">Up to three more controllers can join for multiplayer. They show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4.</string>
     <string name="mapping_blocker_test_needs_forwarding">Dock with this controller on to light up presses and use Press to Map.</string>

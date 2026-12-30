@@ -54,7 +54,7 @@ def choose(player, pad, shown):
 
 
 def move(player, direction):
-    ui.tap_at(*on_card(player, (f"Move {direction}",)).centre, wait=2.5)
+    ui.tap_at(*on_card(player, (f"Move {direction}, Controller {player}",)).centre, wait=2.5)
 
 
 def assign(report):

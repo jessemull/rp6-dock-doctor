@@ -86,6 +86,29 @@ class ControllersViewModelTest {
     }
 
     @Test
+    fun bluetoothSettingsThatDoNotOpenAreReported() {
+        val viewModel = viewModel()
+        viewModel.bluetoothSettingsFailed()
+        assertTrue(
+            viewModel.state.value.error
+                .orEmpty()
+                .startsWith("Could not open Bluetooth settings"),
+        )
+    }
+
+    @Test
+    fun aFailedBluetoothRestartShowsUntilItIsOver() {
+        val viewModel = viewModel()
+        MirrorStateStore.publishBluetoothRestartFailed(true)
+        idle()
+        assertTrue(viewModel.state.value.bluetoothRestartFailed)
+
+        MirrorStateStore.publishBluetoothRestartFailed(false)
+        idle()
+        assertFalse(viewModel.state.value.bluetoothRestartFailed)
+    }
+
+    @Test
     fun aPairingThatFailsKeepsTheSlot() {
         val viewModel = viewModel()
         viewModel.assign(0, AwayPad("uniq/e4:17:d8:a1:b2:c3", "Pad"))

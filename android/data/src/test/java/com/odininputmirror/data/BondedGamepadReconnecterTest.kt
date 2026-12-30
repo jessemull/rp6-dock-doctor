@@ -9,6 +9,7 @@ import android.provider.Settings
 import com.odininputmirror.data.fixtures.RecordingShell
 import com.odininputmirror.domain.usecase.UndoSystemChanges
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -89,6 +90,7 @@ class BondedGamepadReconnecterTest {
         assertEquals(0, reconnectAfterTheWait())
 
         assertTrue(prefs.getBoolean("pending_enable", false))
+        assertTrue(reconnecter.restartFailed)
     }
 
     @Test
@@ -111,6 +113,7 @@ class BondedGamepadReconnecterTest {
         assertEquals(0, reconnectAfterTheWait())
 
         assertTrue(prefs.getBoolean("pending_enable", false))
+        assertTrue(reconnecter.restartFailed)
     }
 
     @Test
@@ -197,6 +200,32 @@ class BondedGamepadReconnecterTest {
         link.state = BluetoothProfile.STATE_DISCONNECTED
         assertEquals(1, reconnectAfterTheWait())
         assertEquals(2, shell.reads.size)
+    }
+
+    @Test
+    fun aFailedRestartIsSaidUntilThePadIsBackOrTheNextDock() {
+        val link = hidLink()
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        reconnectAfterTheWait()
+        assertTrue(reconnecter.restartFailed)
+        // Bluetooth never went off, so it being on now is not a restart.
+        reconnecter.finishPendingEnable()
+        assertTrue(reconnecter.restartFailed)
+
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        assertFalse(reconnecter.restartFailed)
+
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        reconnectAfterTheWait()
+        reconnecter.endDockSession()
+        assertTrue(reconnecter.restartFailed)
+        reconnecter.reconnectIfNeeded()
+        assertFalse(reconnecter.restartFailed)
     }
 
     @Test

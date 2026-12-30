@@ -70,6 +70,8 @@ data class ControllersUiState(
     val pressedButton: PressedButton? = null,
     val busy: Boolean = false,
     val error: String? = null,
+    // The app restarted Bluetooth to bring a dropped pad back, and that did not finish.
+    val bluetoothRestartFailed: Boolean = false,
 )
 
 /** The framework device a gamepad button press came from. */
@@ -125,6 +127,11 @@ class ControllersViewModel(
             refresh()
             MirrorStateStore.snapshot.collect { refresh() }
         }
+        viewModelScope.launch {
+            MirrorStateStore.bluetoothRestartFailed.collect { failed ->
+                _state.update { it.copy(bluetoothRestartFailed = failed) }
+            }
+        }
     }
 
     private fun noteBondChange(intent: Intent) {
@@ -178,6 +185,11 @@ class ControllersViewModel(
             graph.settingsRepository.setControllerSlotIds(next.first, next.second)
             true
         }
+    }
+
+    /** Android's Bluetooth settings did not open. */
+    fun bluetoothSettingsFailed() {
+        _state.update { it.copy(error = appContext.getString(R.string.controllers_could_not_open_bluetooth)) }
     }
 
     /** True when this pad already has a profile or remap the user made. */
