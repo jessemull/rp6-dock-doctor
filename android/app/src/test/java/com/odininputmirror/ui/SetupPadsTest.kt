@@ -44,13 +44,13 @@ class SetupPadsTest {
     fun sameNamePadsGetTheControllersStyleTag() {
         val pads =
             setupPadChoices(
-                slotIds = listOf("uniq/e4:17:d8:a1:b2:c3", "uniq/e4:17:d8:d4:e5:f6", "", ""),
+                slotIds = listOf("uniq/aa:bb:cc:a1:b2:c3", "uniq/aa:bb:cc:d4:e5:f6", "", ""),
                 devices =
                     listOf(
-                        device("uniq/e4:17:d8:a1:b2:c3", "8BitDo N30 Pro 2"),
-                        device("uniq/e4:17:d8:d4:e5:f6", "8BitDo N30 Pro 2"),
+                        device("uniq/aa:bb:cc:a1:b2:c3", "8BitDo N30 Pro 2"),
+                        device("uniq/aa:bb:cc:d4:e5:f6", "8BitDo N30 Pro 2"),
                     ),
-                playerOne = device("uniq/e4:17:d8:a1:b2:c3", "8BitDo N30 Pro 2"),
+                playerOne = device("uniq/aa:bb:cc:a1:b2:c3", "8BitDo N30 Pro 2"),
             )
         assertEquals(
             listOf(

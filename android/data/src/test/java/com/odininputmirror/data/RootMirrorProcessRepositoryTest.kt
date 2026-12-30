@@ -250,7 +250,7 @@ class RootMirrorProcessRepositoryTest {
         val binary = File(File(files.pidFile.parentFile, "bin"), "input_mirror")
         assertTrue(binary.exists())
 
-        // Kill-then-CLEAR/BUSY guard (no same-argv KEEP): relaunch is always required after CLEAR.
+        // Kill-then-CLEAR/BUSY guard: relaunch is always required after CLEAR.
         assertTrue(shell.executed.any { it.contains("pidof input_mirror") && it.contains("kill") })
         val guard = shell.reads.single()
         assertTrue(guard.contains("echo BUSY"))
@@ -316,7 +316,7 @@ class RootMirrorProcessRepositoryTest {
     }
 
     /**
-     * Start always kills any prior daemon and relaunches (no same-argv KEEP). Pid/heartbeat are
+     * Start always kills any prior daemon and relaunches. Pid/heartbeat are
      * cleared only after the guard proves CLEAR, then a new launch runs.
      */
     @Test

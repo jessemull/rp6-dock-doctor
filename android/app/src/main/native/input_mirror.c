@@ -447,9 +447,9 @@ static int format_heartbeat(char *out, size_t size, long long timestamp_ms, long
                     HEARTBEAT_FORMAT, INPUT_MIRROR_PROTOCOL_VERSION, generation, INPUT_MIRROR_CAPABILITIES);
 }
 
-// Stamp the heartbeat by rewriting the held-open file in place. The app reads the timestamp on line 1,
-// so this is equivalent to the old rewrite-from-scratch, minus an open/close pair per second. A write
-// failure drops the fd so the next beat reopens, keeping the old code's self-healing behaviour.
+// Stamp the heartbeat by rewriting the held-open file in place. The watchdog on the app side only
+// checks that the file is non-empty and its mtime is recent, and a write updates mtime without an
+// open/close pair each second. A write failure drops the fd so the next beat reopens.
 static void write_heartbeat(struct mirror_state *s) {
     // A long session with a pad that keeps dropping logs on every reconnect; bound it here, about
     // once a minute, rather than only at the next launch.
@@ -705,7 +705,7 @@ static void apply_add_extra(struct multi_pad_state *extras, const char *payload,
     write_combined_hidden_state(hidden_state_path, primary, primary_count, extras);
 }
 
-// `slot-capture SLOT button|press|stick|off` and `slot-monitor SLOT on|off`: the Test and Fix screens for
+// `slot-capture SLOT button|press|stick|off` and `slot-monitor SLOT on|off`: Test and Press to Map for
 // Players 2–4. Anything else is ignored.
 static void apply_slot_session(struct multi_pad_state *extras, enum control_command command, const char *payload) {
     char slot_text[8];

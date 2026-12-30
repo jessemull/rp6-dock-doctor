@@ -35,7 +35,7 @@ printf '%s\n' "$certs"
 # One line per signer and scheme, e.g. "Signer #1 certificate SHA-256 digest: <hex>" or
 # "V2 Signer: certificate SHA-256 digest: <hex>". The digest is the text after the last colon;
 # the label itself contains hex letters, so it must not be included.
-digests="$(printf '%s\n' "$certs" | grep -F 'certificate SHA-256 digest:' | sed 's/.*://' | tr -d '[:space:]:' | tr 'A-F' 'a-f' | sort -u || true)"
+digests="$(printf '%s\n' "$certs" | grep -F 'certificate SHA-256 digest:' | sed 's/.*://' | tr -d '[:blank:]\r:' | tr 'A-F' 'a-f' | sort -u || true)"
 want="$(printf '%s' "$expected" | tr -d '[:space:]:' | tr 'A-F' 'a-f')"
 
 if [[ -z "$digests" ]]; then

@@ -2702,16 +2702,16 @@ static void source_identity_checks_the_unique_string(void) {
     CHECK(fd >= 0);
 
     // A uinput device has no unique string, like the firmware's copy of a pad.
-    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") == 0);
-    CHECK(confirm_source_identity(fd, 0x045e, 0x0001, "e4:17:d8:01:02:03") != 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "aa:bb:cc:01:02:03") == 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x0001, "aa:bb:cc:01:02:03") != 0);
 
     read_uniq = report_fake_uniq;
-    fake_uniq = "E4:17:D8:01:02:03";
-    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") == 0);
-    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:ff:ff:ff") != 0);
+    fake_uniq = "AA:BB:CC:01:02:03";
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "aa:bb:cc:01:02:03") == 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "aa:bb:cc:ff:ff:ff") != 0);
     fake_uniq = NULL;
     fake_uniq_errno = EFAULT;
-    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") != 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "aa:bb:cc:01:02:03") != 0);
     read_uniq = ioctl_uniq;
 
     close(fd);
@@ -3313,91 +3313,152 @@ static void the_daemon_refuses_the_built_in_pad_and_a_stranger(void) {
     e2e_close(&e);
 }
 
+// The mapping cases shared with BindingSimulator's Kotlin test; mapping-cases.txt explains the format.
 struct mapping_case {
     char name[96];
     struct axis_range source[ABS_CNT];
     struct axis_range target[ABS_CNT];
-    struct binding bindings[MAX_BINDINGS];
-    int binding_count;
+    struct binding entries[MAX_BINDINGS];
+    int count;
+    int events;
     struct mapping_table table;
-    struct input_event expected[MAX_MAPPED_EVENTS], actual[MAX_MAPPED_EVENTS];
-    int expected_count, actual_count;
-    int loaded;
 };
 
-// Compare what the last `in` line wrote with the `out` lines under it.
-static void mapping_case_settle(struct mapping_case *c) {
-    int same = c->expected_count == c->actual_count;
-    for (int i = 0; same && i < c->expected_count; i++) {
-        same = c->expected[i].type == c->actual[i].type && c->expected[i].code == c->actual[i].code &&
-               c->expected[i].value == c->actual[i].value;
-    }
-    if (!same) {
-        fprintf(stderr, "  mapping case \"%s\": %d events expected, %d written\n", c->name, c->expected_count,
-                c->actual_count);
-        for (int i = 0; i < c->actual_count; i++) {
-            fprintf(stderr, "    wrote %u %u %d\n", c->actual[i].type, c->actual[i].code, c->actual[i].value);
+static void case_axes(struct axis_range *axes, char **save) {
+    for (char *word = strtok_r(NULL, " ", save); word != NULL; word = strtok_r(NULL, " ", save)) {
+        char *end = word;
+        long code = strtol(end, &end, 0);
+        long minimum = strtol(end + 1, &end, 0);
+        long maximum = strtol(end + 1, &end, 0);
+        long rest = strtol(end + 1, &end, 0);
+        CHECK(*end == '\0' && code >= 0 && code < ABS_CNT);
+        if (code >= 0 && code < ABS_CNT) {
+            axes[code] = (struct axis_range){1, (int)minimum, (int)maximum, (int)rest};
         }
     }
-    CHECK(same);
-    c->expected_count = 0;
-    c->actual_count = 0;
 }
 
-static void mapping_case_feed(struct mapping_case *c, const struct input_event *in) {
-    if (!c->loaded) {
-        mapping_load(&c->table, c->bindings, c->binding_count);
-        c->loaded = 1;
+static void case_end(const char *word, unsigned char *kind, unsigned short *code, signed char *dir) {
+    const char *value = strchr(word, ':');
+    CHECK(value != NULL);
+    if (value == NULL) {
+        return;
+    }
+    *kind = strncmp(word, "button:", 7) == 0 ? BIND_KEY
+            : strncmp(word, "axis:", 5) == 0 ? BIND_AXIS
+                                             : BIND_HALF;
+    CHECK(*kind != BIND_HALF || strncmp(word, "half:", 5) == 0);
+    char *end = NULL;
+    *code = (unsigned short)strtol(value + 1, &end, 0);
+    *dir = *end == ':' ? (signed char)strtol(end + 1, NULL, 0) : 0;
+}
+
+// "key CODE VALUE" or "abs CODE VALUE". Returns 0 when `text` is not one.
+static int case_event(const char *text, struct input_event *event) {
+    char type[4];
+    int code = 0;
+    int value = 0;
+    memset(event, 0, sizeof(*event));
+    if (sscanf(text, " %3s %i %i", type, &code, &value) != 3 ||
+        (strcmp(type, "key") != 0 && strcmp(type, "abs") != 0)) {
+        return 0;
+    }
+    event->type = strcmp(type, "key") == 0 ? EV_KEY : EV_ABS;
+    event->code = (unsigned short)code;
+    event->value = value;
+    return 1;
+}
+
+// One `in` line: apply the event, drop what a shared button holds back, compare with what follows "->".
+static void case_input(struct mapping_case *c, char *text, int line_number) {
+    char *arrow = strstr(text, "->");
+    struct input_event in;
+    CHECK(arrow != NULL && case_event(text, &in));
+    if (arrow == NULL) {
+        return;
+    }
+    if (c->events++ == 0) {
+        mapping_load(&c->table, c->entries, c->count);
     }
     struct input_event out[MAX_MAPPED_EVENTS];
-    int n = mapping_apply(&c->table, c->source, c->target, in, out, MAX_MAPPED_EVENTS, NULL);
-    for (int i = 0; i < n; i++) {
-        if (mapping_hold_key(&c->table, i, &out[i])) {
-            c->actual[c->actual_count++] = out[i];
+    int produced = mapping_apply(&c->table, c->source, c->target, &in, out, MAX_MAPPED_EVENTS, NULL);
+    char actual[512] = "";
+    size_t used = 0;
+    for (int i = 0; i < produced; i++) {
+        if (!mapping_hold_key(&c->table, i, &out[i])) {
+            continue;
         }
+        used += (size_t)snprintf(actual + used, sizeof(actual) - used, "%s%s 0x%02x %d", used == 0 ? "" : "; ",
+                                 out[i].type == EV_KEY ? "key" : "abs", (unsigned)out[i].code, out[i].value);
+    }
+    const char *expected = arrow + 2 + strspn(arrow + 2, " ");
+    // Compared as events, so the file's choice of hex or decimal does not matter.
+    char wanted[512] = "";
+    size_t length = 0;
+    for (const char *part = expected; strcmp(expected, "none") != 0 && part != NULL;
+         part = strchr(part, ';') == NULL ? NULL : strchr(part, ';') + 1) {
+        struct input_event e;
+        CHECK(case_event(part, &e));
+        length += (size_t)snprintf(wanted + length, sizeof(wanted) - length, "%s%s 0x%02x %d",
+                                   length == 0 ? "" : "; ", e.type == EV_KEY ? "key" : "abs",
+                                   (unsigned)e.code, e.value);
+    }
+    if (strcmp(actual, wanted) != 0) {
+        fprintf(stderr, "  mapping-cases.txt:%d %s: expected [%s], got [%s]\n", line_number, c->name, wanted,
+                actual);
+        failures++;
     }
 }
 
-static void golden_mapping_cases_hold(void) {
-    char *lines[400];
-    int count = golden_lines(read_golden("mapping-cases.txt"), lines, 400);
-    CHECK(count < 400);  // as many lines as there is room for means some were skipped
+static void golden_mapping_cases(void) {
+    FILE *f = fopen(GOLDEN_DIR "mapping-cases.txt", "r");
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
     static struct mapping_case c;
+    char line[512];
+    int line_number = 0;
     int cases = 0;
-    for (int i = 0; i < count; i++) {
-        const char *line = lines[i];
-        int v[6];
-        if (line[0] == '#') {
+    while (fgets(line, sizeof(line), f) != NULL) {
+        line_number++;
+        line[strcspn(line, "\r\n")] = '\0';
+        if (line[0] == '\0' || line[0] == '#') {
             continue;
         }
-        if (strncmp(line, "case ", 5) == 0) {
-            mapping_case_settle(&c);
+        if (strncmp(line, "in ", 3) == 0) {
+            CHECK(cases > 0);
+            case_input(&c, line + 3, line_number);
+            continue;
+        }
+        char *save = NULL;
+        const char *directive = strtok_r(line, " ", &save);
+        if (strcmp(directive, "case") == 0) {
+            CHECK(cases == 0 || c.events > 0);
             memset(&c, 0, sizeof(c));
-            snprintf(c.name, sizeof(c.name), "%s", line + 5);
+            const char *name = strtok_r(NULL, " ", &save);
+            snprintf(c.name, sizeof(c.name), "%s", name == NULL ? "" : name);
             cases++;
-        } else if (sscanf(line, "source %d %d %d %d", &v[0], &v[1], &v[2], &v[3]) == 4) {
-            c.source[v[0]] = (struct axis_range){1, v[1], v[2], v[3]};
-        } else if (sscanf(line, "target %d %d %d %d", &v[0], &v[1], &v[2], &v[3]) == 4) {
-            c.target[v[0]] = (struct axis_range){1, v[1], v[2], v[3]};
-        } else if (sscanf(line, "bind %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6) {
-            c.bindings[c.binding_count++] =
-                (struct binding){(unsigned char)v[0], (unsigned short)v[1], (signed char)v[2],
-                                 (unsigned char)v[3], (unsigned short)v[4], (signed char)v[5]};
-        } else if (sscanf(line, "in %d %d %d", &v[0], &v[1], &v[2]) == 3) {
-            mapping_case_settle(&c);
-            struct input_event in = {
-                .type = (unsigned short)v[0], .code = (unsigned short)v[1], .value = v[2]};
-            mapping_case_feed(&c, &in);
-        } else if (sscanf(line, "out %d %d %d", &v[0], &v[1], &v[2]) == 3 && c.expected_count < MAX_MAPPED_EVENTS) {
-            c.expected[c.expected_count++] = (struct input_event){
-                .type = (unsigned short)v[0], .code = (unsigned short)v[1], .value = v[2]};
+        } else if (strcmp(directive, "source") == 0) {
+            case_axes(c.source, &save);
+        } else if (strcmp(directive, "target") == 0) {
+            case_axes(c.target, &save);
+        } else if (strcmp(directive, "bind") == 0) {
+            const char *from = strtok_r(NULL, " ", &save);
+            const char *to = strtok_r(NULL, " ", &save);
+            CHECK(c.events == 0 && c.count < MAX_BINDINGS && from != NULL && to != NULL);
+            if (c.count < MAX_BINDINGS && from != NULL && to != NULL) {
+                struct binding *b = &c.entries[c.count++];
+                case_end(from, &b->source_kind, &b->source_code, &b->source_dir);
+                case_end(to, &b->target_kind, &b->target_code, &b->target_dir);
+            }
         } else {
-            fprintf(stderr, "  unreadable mapping case line: %s\n", line);
-            CHECK(0);
+            fprintf(stderr, "  mapping-cases.txt:%d: unknown directive %s\n", line_number, directive);
+            failures++;
         }
     }
-    mapping_case_settle(&c);
-    CHECK(cases > 0);
+    fclose(f);
+    CHECK(cases > 0 && c.events > 0);
 }
 
 // The table CompileBindings sends for a remapped trigger that also has a button.
@@ -3877,6 +3938,7 @@ int main(void) {
         {"the pointer clicks and releases on leaving", the_pointer_clicks_and_releases_on_leaving},
         {"the restore plan limits are enforced", the_restore_plan_limits_are_enforced},
         {"golden source identity parses", golden_source_identity_parses},
+        {"golden mapping cases", golden_mapping_cases},
         {"source identity checks the unique string", source_identity_checks_the_unique_string},
         {"another pads twin does not keep a pad hidden", another_pads_twin_does_not_keep_a_pad_hidden},
         {"a pad the firmware republished stays hidden", a_pad_the_firmware_republished_stays_hidden},
@@ -3899,7 +3961,6 @@ int main(void) {
         {"config drops bindings with out of range codes", config_drops_bindings_with_out_of_range_codes},
         {"the daemon runs a session from grab to exit", the_daemon_runs_a_session_from_grab_to_exit},
         {"the daemon refuses the built in pad and a stranger", the_daemon_refuses_the_built_in_pad_and_a_stranger},
-        {"golden mapping cases hold", golden_mapping_cases_hold},
         {"config keeps a button bound to an axis the target lacks",
          config_keeps_a_button_bound_to_an_axis_the_target_lacks},
         {"a dock pad catches up after dropped events", a_dock_pad_catches_up_after_dropped_events},

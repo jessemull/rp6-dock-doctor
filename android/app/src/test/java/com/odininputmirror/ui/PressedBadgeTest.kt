@@ -22,7 +22,7 @@ class PressedBadgeTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val padId = "uniq/e4:17:d8:8f:09:7d"
+    private val padId = "uniq/aa:bb:cc:11:00:01"
     private var pressed by mutableStateOf<PressedButton?>(null)
 
     private fun show() {
@@ -99,7 +99,7 @@ class PressedBadgeTest {
     @Test
     fun anotherPadsPressLeavesThisSlotAlone() {
         show()
-        press(PressedButton("uniq/40:8e:2c:22:d3:63", 1))
+        press(PressedButton("uniq/aa:bb:cc:33:00:63", 1))
         compose.mainClock.advanceTimeBy(500)
         assertEquals(0, badges())
     }

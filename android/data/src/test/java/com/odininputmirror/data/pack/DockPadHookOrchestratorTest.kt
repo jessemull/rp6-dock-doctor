@@ -179,8 +179,8 @@ class DockPadHookOrchestratorTest {
         assertTrue(shell.commands.any { it.contains("pidof rp6dd_keeper") && it.contains("kill -TERM") })
     }
 
-    // Turn Off Handheld Screen Sooner is no longer in the pack. Someone who had it applied when they
-    // updated still has its saved file, which is all a restore needs.
+    // An extra that the pack no longer has can still be applied at update time. Its saved file is all
+    // a restore needs.
     @Test
     fun anUpdateWhileUndockedGivesARemovedExtrasTimeoutBack() {
         leftByTheRemovedScreenExtra()

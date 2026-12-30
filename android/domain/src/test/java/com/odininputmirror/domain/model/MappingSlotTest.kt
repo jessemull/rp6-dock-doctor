@@ -17,7 +17,7 @@ class MappingSlotTest {
     fun odinTraitsProduceTheMeasuredTargets() {
         // Regression pinned to what was measured on the device: dpad on the hat, right stick on
         // Z/RZ, triggers on BRAKE/GAS — the codes the internal pad declares, none of the ones it
-        // does not. Every one of these was once wrong precisely because it was assumed.
+        // does not. None of these may be assumed.
         val byLabel = mappingSlots(odinFallbackTraits()).associateBy { it.label }
 
         assertEquals(ControlRef.half(0x11, -1), byLabel.getValue("D-pad up").target)

@@ -2,7 +2,7 @@
 //
 // Kept separate from the P1 mirror path so mouse mode and home-as-back stay on the main source. Each
 // extra slot owns its grab, its hidden firmware twin nodes, one virtual pad, its own button mapping
-// and its own capture/monitor session for the app's Test and Fix screens.
+// and its own capture/monitor session for the app's Test and Press to Map screens.
 #ifndef MULTI_PAD_H
 #define MULTI_PAD_H
 

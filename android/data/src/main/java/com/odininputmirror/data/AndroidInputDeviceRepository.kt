@@ -144,9 +144,8 @@ internal class AndroidInputDeviceRepository(
     fun nodeUniqs(): Map<String, String> = readProcEntries().associate { it.path to it.uniq }
 
     private fun readProcEntries(): List<ProcInputEntry> {
-        // Prefer PServer (same view the daemon uses). If the staging readback fails — observed
-        // on-device as empty/ENOENT while Controllers stayed "(none)" with pads clearly present —
-        // fall back to a direct app read; /proc/bus/input/devices is world-readable on RP6.
+        // Prefer PServer (same view the daemon uses). The staged read can come back empty, so fall
+        // back to a direct app read; /proc/bus/input/devices is world-readable on RP6.
         val viaShell = shell.read("cat /proc/bus/input/devices")
         val raw =
             viaShell.ifBlank {
@@ -192,12 +191,6 @@ internal class AndroidInputDeviceRepository(
             onLearnedVendorChanged(next)
         }
     }
-
-    // When the hide-external feature has unlinked the mirror source's /dev node, the framework drops
-    // it from enumeration but its /proc entry persists. Rebuild a ControllerDevice from that entry so
-    // the external is still shown and still treated as present (it hides itself, so hideNodePath is
-    // its own path). Returns empty when the source isn't hidden (present in /dev, already resolved)
-    // or its /proc entry is gone (controller actually disconnected).
 
     /**
      * Pads the running daemon forwards and has hidden from Android: Controller 1's source and the
