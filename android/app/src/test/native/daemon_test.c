@@ -29,6 +29,7 @@
 #include "../../main/native/mouse.c"
 #include "../../main/native/multi_pad.c"
 #include "../../main/native/restore_plan.c"
+#include "../../main/native/source_state.c"
 #include <dirent.h>
 #include <linux/uinput.h>
 
@@ -3310,6 +3311,266 @@ static void the_daemon_refuses_the_built_in_pad_and_a_stranger(void) {
     e2e_close(&e);
 }
 
+struct mapping_case {
+    char name[96];
+    struct axis_range source[ABS_CNT];
+    struct axis_range target[ABS_CNT];
+    struct binding bindings[MAX_BINDINGS];
+    int binding_count;
+    struct mapping_table table;
+    struct input_event expected[MAX_MAPPED_EVENTS], actual[MAX_MAPPED_EVENTS];
+    int expected_count, actual_count;
+    int loaded;
+};
+
+// Compare what the last `in` line wrote with the `out` lines under it.
+static void mapping_case_settle(struct mapping_case *c) {
+    int same = c->expected_count == c->actual_count;
+    for (int i = 0; same && i < c->expected_count; i++) {
+        same = c->expected[i].type == c->actual[i].type && c->expected[i].code == c->actual[i].code &&
+               c->expected[i].value == c->actual[i].value;
+    }
+    if (!same) {
+        fprintf(stderr, "  mapping case \"%s\": %d events expected, %d written\n", c->name, c->expected_count,
+                c->actual_count);
+        for (int i = 0; i < c->actual_count; i++) {
+            fprintf(stderr, "    wrote %u %u %d\n", c->actual[i].type, c->actual[i].code, c->actual[i].value);
+        }
+    }
+    CHECK(same);
+    c->expected_count = 0;
+    c->actual_count = 0;
+}
+
+static void mapping_case_feed(struct mapping_case *c, const struct input_event *in) {
+    if (!c->loaded) {
+        mapping_load(&c->table, c->bindings, c->binding_count);
+        c->loaded = 1;
+    }
+    struct input_event out[MAX_MAPPED_EVENTS];
+    int n = mapping_apply(&c->table, c->source, c->target, in, out, MAX_MAPPED_EVENTS, NULL);
+    for (int i = 0; i < n; i++) {
+        if (mapping_hold_key(&c->table, i, &out[i])) {
+            c->actual[c->actual_count++] = out[i];
+        }
+    }
+}
+
+static void golden_mapping_cases_hold(void) {
+    char *lines[400];
+    int count = golden_lines(read_golden("mapping-cases.txt"), lines, 400);
+    static struct mapping_case c;
+    int cases = 0;
+    for (int i = 0; i < count; i++) {
+        const char *line = lines[i];
+        int v[6];
+        if (line[0] == '#') {
+            continue;
+        }
+        if (strncmp(line, "case ", 5) == 0) {
+            mapping_case_settle(&c);
+            memset(&c, 0, sizeof(c));
+            snprintf(c.name, sizeof(c.name), "%s", line + 5);
+            cases++;
+        } else if (sscanf(line, "source %d %d %d %d", &v[0], &v[1], &v[2], &v[3]) == 4) {
+            c.source[v[0]] = (struct axis_range){1, v[1], v[2], v[3]};
+        } else if (sscanf(line, "target %d %d %d %d", &v[0], &v[1], &v[2], &v[3]) == 4) {
+            c.target[v[0]] = (struct axis_range){1, v[1], v[2], v[3]};
+        } else if (sscanf(line, "bind %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6) {
+            c.bindings[c.binding_count++] =
+                (struct binding){(unsigned char)v[0], (unsigned short)v[1], (signed char)v[2],
+                                 (unsigned char)v[3], (unsigned short)v[4], (signed char)v[5]};
+        } else if (sscanf(line, "in %d %d %d", &v[0], &v[1], &v[2]) == 3) {
+            mapping_case_settle(&c);
+            struct input_event in = {
+                .type = (unsigned short)v[0], .code = (unsigned short)v[1], .value = v[2]};
+            mapping_case_feed(&c, &in);
+        } else if (sscanf(line, "out %d %d %d", &v[0], &v[1], &v[2]) == 3 && c.expected_count < MAX_MAPPED_EVENTS) {
+            c.expected[c.expected_count++] = (struct input_event){
+                .type = (unsigned short)v[0], .code = (unsigned short)v[1], .value = v[2]};
+        } else {
+            fprintf(stderr, "  unreadable mapping case line: %s\n", line);
+            CHECK(0);
+        }
+    }
+    mapping_case_settle(&c);
+    CHECK(cases > 0);
+}
+
+// The table CompileBindings sends for a remapped trigger that also has a button.
+static void config_keeps_a_button_bound_to_an_axis_the_target_lacks(void) {
+    char path[] = "/tmp/daemon_cfg_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    const char *json = "{\"generation\":3,\"bindings\":[[2,2,1,0,304,0],[0,312,0,2,63,1]]}";
+    CHECK(write(fd, json, strlen(json)) == (ssize_t)strlen(json));
+    close(fd);
+    struct config current = {0};
+    struct config out = {0};
+    CHECK(parse_config(path, &current, &out) == 0);
+    CHECK(out.binding_count == 2);
+    CHECK(out.bindings[1].source_code == BTN_TL2 && out.bindings[1].target_kind == BIND_HALF &&
+          out.bindings[1].target_code == ABS_MAX);
+    unlink(path);
+}
+
+// A real pad with a stick, read by the daemon through its own descriptor.
+static int create_test_stick_pad(struct test_uinput *dev) {
+    dev->path[0] = '\0';
+    dev->fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    if (dev->fd < 0) {
+        return -1;
+    }
+    static const int keys[] = {BTN_SOUTH, BTN_EAST, BTN_TR, BTN_SELECT};
+    int ok = ioctl(dev->fd, UI_SET_EVBIT, EV_KEY) == 0 && ioctl(dev->fd, UI_SET_EVBIT, EV_ABS) == 0;
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+        ok = ok && ioctl(dev->fd, UI_SET_KEYBIT, keys[i]) == 0;
+    }
+    static const int axes[] = {ABS_X, ABS_Y};
+    for (size_t i = 0; i < sizeof(axes) / sizeof(axes[0]); i++) {
+        struct uinput_abs_setup abs = {.code = (unsigned short)axes[i],
+                                       .absinfo = {.minimum = -32768, .maximum = 32767}};
+        ok = ok && ioctl(dev->fd, UI_ABS_SETUP, &abs) == 0;
+    }
+    struct uinput_setup setup;
+    memset(&setup, 0, sizeof(setup));
+    setup.id = (struct input_id){BUS_USB, 0x045e, 0x3001, 1};
+    snprintf(setup.name, sizeof(setup.name), "rp6-host-test-stick-pad");
+    char sysname[64] = {0};
+    if (!ok || ioctl(dev->fd, UI_DEV_SETUP, &setup) != 0 || ioctl(dev->fd, UI_DEV_CREATE) != 0 ||
+        ioctl(dev->fd, UI_GET_SYSNAME(sizeof(sysname)), sysname) < 0 ||
+        find_uinput_event(sysname, dev->path, sizeof(dev->path)) != 0) {
+        destroy_test_uinput(dev);
+        return -1;
+    }
+    return 0;
+}
+
+static void pad_reports(const struct test_uinput *dev, unsigned short type, unsigned short code, int value) {
+    CHECK(emit_event(dev->fd, type, code, value) == 0);
+    CHECK(emit_event(dev->fd, EV_SYN, SYN_REPORT, 0) == 0);
+}
+
+// Swing the other stick axis until the kernel's queue for the daemon has overflowed.
+static void pad_floods(const struct test_uinput *dev) {
+    for (int i = 1; i <= 400; i++) {
+        pad_reports(dev, EV_ABS, ABS_Y, i * 50);
+    }
+}
+
+static void slot_reads_everything(struct multi_pad_state *state) {
+    struct pollfd p = {.fd = state->slots[0].source_fd, .events = POLLIN};
+    while (poll(&p, 1, 50) > 0) {
+        CHECK(multi_pad_on_source_revents(state, 0, (unsigned short)p.revents) == 0);
+    }
+}
+
+static void a_dock_pad_catches_up_after_dropped_events(void) {
+    struct test_uinput pad;
+    CHECK(create_test_stick_pad(&pad) == 0);
+    struct multi_pad_state state;
+    multi_pad_init(&state, 0x18d1, 0);
+    CHECK(multi_pad_start_slot(&state, 2, pad.path, NULL, 0, 0x045e, 0x3001, "", NULL, NULL) == 0);
+    struct extra_pad_slot *slot = &state.slots[0];
+
+    pad_reports(&pad, EV_KEY, BTN_SOUTH, 1);
+    pad_reports(&pad, EV_KEY, BTN_TR, 1);
+    slot_reads_everything(&state);
+    CHECK(slot->key_down[BTN_SOUTH] && slot->key_down[BTN_TR]);
+
+    // Let go of one button, press another and push the stick while the daemon is not reading.
+    pad_reports(&pad, EV_KEY, BTN_SOUTH, 0);
+    pad_reports(&pad, EV_KEY, BTN_EAST, 1);
+    pad_reports(&pad, EV_ABS, ABS_X, 32767);
+    pad_floods(&pad);
+    slot_reads_everything(&state);
+    CHECK(!slot->key_down[BTN_SOUTH]);
+    CHECK(slot->key_down[BTN_EAST]);
+    CHECK(slot->key_down[BTN_TR]);  // held throughout
+    CHECK(slot->abs_last[ABS_X] == slot->target_axes[ABS_X].maximum);
+
+    // And everything still works afterwards.
+    pad_reports(&pad, EV_KEY, BTN_EAST, 0);
+    pad_reports(&pad, EV_KEY, BTN_TR, 0);
+    slot_reads_everything(&state);
+    CHECK(!slot->key_down[BTN_EAST] && !slot->key_down[BTN_TR]);
+    multi_pad_shutdown(&state);
+    destroy_test_uinput(&pad);
+}
+
+static void a_shortcut_let_go_during_dropped_events_does_not_fire(void) {
+    struct test_uinput pad;
+    CHECK(create_test_stick_pad(&pad) == 0);
+    struct mirror_state s;
+    fresh_state(&s);
+    s.combo_hold_kill_app = 1;
+    s.source_fd = open(pad.path, O_RDONLY | O_CLOEXEC);
+    CHECK(s.source_fd >= 0);
+    query_axis_ranges(s.source_fd, s.source_axes);
+    source_state_init(&s.source_now, s.source_fd, s.source_axes);
+
+    static const unsigned short combo[] = {BTN_SELECT, BTN_TR};
+    for (size_t i = 0; i < 2; i++) {
+        pad_reports(&pad, EV_KEY, combo[i], 1);
+        struct input_event down = {.type = EV_KEY, .code = combo[i], .value = 1};
+        CHECK(handle_source_event(&s, &down) == 0);
+    }
+    CHECK(s.combo_pressed_at_ms != 0);
+
+    // Still held after the drop: the hold goes on.
+    long long armed = s.combo_pressed_at_ms;
+    CHECK(source_state_resync(&s.source_now, s.source_fd, s.source_axes, handle_source_event, &s) == 0);
+    CHECK(s.select_pressed && s.tr_pressed && s.combo_pressed_at_ms == armed);
+
+    pad_reports(&pad, EV_KEY, BTN_SELECT, 0);
+    pad_reports(&pad, EV_KEY, BTN_TR, 0);
+    CHECK(source_state_resync(&s.source_now, s.source_fd, s.source_axes, handle_source_event, &s) == 0);
+    CHECK(!s.select_pressed && !s.tr_pressed);
+    CHECK(!s.key_down[BTN_SELECT] && !s.key_down[BTN_TR]);
+    commands_run = 0;
+    maybe_fire_kill_combo(&s);
+    CHECK(commands_run == 0);
+    close(s.source_fd);
+    destroy_test_uinput(&pad);
+}
+
+static void a_pad_that_cannot_be_read_after_a_drop_is_released(void) {
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, NULL);
+    dock_pad_feed(&rig, EV_KEY, BTN_SOUTH, 1);
+    dock_pad_feed(&rig, EV_ABS, ABS_X, 32767);
+    // The rig's source is a pipe, which has no state to read.
+    dock_pad_feed(&rig, EV_SYN, SYN_DROPPED, 0);
+    CHECK(!rig.state.slots[0].key_down[BTN_SOUTH]);
+    CHECK(rig.state.slots[0].abs_last[ABS_X] == 0);
+    dock_pad_rig_close(&rig);
+}
+
+static void the_daemon_lets_go_of_a_button_released_while_it_was_stalled(void) {
+    struct e2e e;
+    e2e_open(&e);
+    e2e_start(&e, e.source.path, NULL);
+    wait_for_path(e.heartbeat);
+    CHECK(gone_within(e.twin.path, TEST_WAIT_MS));
+    press(&e.source, BTN_TR, 1);
+    CHECK(target_saw(&e, BTN_TR, 1, TEST_WAIT_MS));
+
+    CHECK(kill(e.child, SIGSTOP) == 0);
+    int status = 0;
+    CHECK(waitpid(e.child, &status, WUNTRACED) == e.child && WIFSTOPPED(status));
+    press(&e.source, BTN_TR, 0);
+    for (int i = 0; i < 200; i++) {
+        press(&e.source, BTN_SOUTH, 1);
+        press(&e.source, BTN_SOUTH, 0);
+    }
+    CHECK(kill(e.child, SIGCONT) == 0);
+    CHECK(target_saw(&e, BTN_TR, 0, TEST_WAIT_MS));
+
+    destroy_test_uinput(&e.source);
+    CHECK(e2e_wait(&e) == 0);
+    e2e_close(&e);
+}
+
 int main(void) {
     run_command = record_command;
     struct {
@@ -3440,6 +3701,15 @@ int main(void) {
         {"config drops bindings with out of range codes", config_drops_bindings_with_out_of_range_codes},
         {"the daemon runs a session from grab to exit", the_daemon_runs_a_session_from_grab_to_exit},
         {"the daemon refuses the built in pad and a stranger", the_daemon_refuses_the_built_in_pad_and_a_stranger},
+        {"golden mapping cases hold", golden_mapping_cases_hold},
+        {"config keeps a button bound to an axis the target lacks",
+         config_keeps_a_button_bound_to_an_axis_the_target_lacks},
+        {"a dock pad catches up after dropped events", a_dock_pad_catches_up_after_dropped_events},
+        {"a shortcut let go during dropped events does not fire",
+         a_shortcut_let_go_during_dropped_events_does_not_fire},
+        {"a pad that cannot be read after a drop is released", a_pad_that_cannot_be_read_after_a_drop_is_released},
+        {"the daemon lets go of a button released while it was stalled",
+         the_daemon_lets_go_of_a_button_released_while_it_was_stalled},
     };
     size_t count = sizeof(tests) / sizeof(tests[0]);
     for (size_t i = 0; i < count; i++) {

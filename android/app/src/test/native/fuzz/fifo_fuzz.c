@@ -20,6 +20,7 @@
 #include "../../../main/native/mouse.c"
 #include "../../../main/native/multi_pad.c"
 #include "../../../main/native/restore_plan.c"
+#include "../../../main/native/source_state.c"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     // Room for a whole restore plan; the line parsers get the same bytes.

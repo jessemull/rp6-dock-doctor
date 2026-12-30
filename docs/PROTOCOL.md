@@ -7,7 +7,8 @@ the daemon.
 The contract is defined once, in the `:protocol` Gradle module (Kotlin), and pinned by golden files in
 `android/protocol/src/test/resources/golden/`. The Kotlin tests read all of them but
 `hidden-state.txt`, which only the native tests read. The native tests read all of them but
-`heartbeat-v1.txt`, which `GoldenFilesTest` only decodes. `PROTOCOL_VERSION` is 5; a daemon that writes no `protocol` line is treated as
+`heartbeat-v1.txt`, which `GoldenFilesTest` only decodes. `mapping-cases.txt` pins what a binding table
+does to events rather than a format: `mapping.c` and the app's `BindingSimulator` both run it. `PROTOCOL_VERSION` is 5; a daemon that writes no `protocol` line is treated as
 version 1. The daemon refuses any flag it does not know with exit status 2 (heal mode too), and the app
 only ever builds flags of its own protocol version and launches the binary it bundles.
 

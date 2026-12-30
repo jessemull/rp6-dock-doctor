@@ -13,6 +13,7 @@
 #include "config.h"
 #include "hide_nodes.h"
 #include "mapping.h"
+#include "source_state.h"
 
 #define MAX_EXTRA_PAD_SLOTS 3
 #define EXTRA_SLOT_MIN 2
@@ -30,6 +31,7 @@ struct extra_pad_slot {
     // BRAKE/GAS), so a kernel-layout source is routed into it the same way as into Player 1.
     struct axis_range target_axes[ABS_CNT];
     int neutral[ABS_CNT];
+    struct source_state source_now;  // what the pad itself holds, for catching up after a drop
     unsigned char key_down[KEY_CNT];
     int abs_last[ABS_CNT];
     struct capture capture;

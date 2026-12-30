@@ -22,6 +22,7 @@
 #include "mouse.h"
 #include "multi_pad.h"
 #include "restore_plan.h"
+#include "source_state.h"
 
 static volatile sig_atomic_t keep_running = 1;
 // Set when the heartbeat watchdog ended the run, as opposed to a signal: only then is the app gone.
@@ -423,6 +424,9 @@ struct mirror_state {
     // Each SOURCE axis's resting value, sampled before the grab. The capture step measures
     // deflection from here; it is the source's own rest, never the target's.
     int abs_neutral[ABS_CNT];
+
+    // What the controller itself holds, for catching up when the kernel drops events.
+    struct source_state source_now;
 };
 
 #define HEARTBEAT_MAX_BYTES 160
@@ -435,18 +439,17 @@ struct mirror_state {
 // apply_rumble_command drives EV_FF: the app does not send what is not advertised here.
 #define INPUT_MIRROR_CAPABILITIES "capture monitor raw-monitor pads-only add-extra slot-capture slot-mapping"
 
-// Line 1 stays exactly the timestamp: the app judges liveness by the file's mtime and
-// non-emptiness, and nothing after it may disturb that. `generation` is the config actually in
-// force, which is how a reload is acknowledged; `protocol` and `capabilities` are the handshake.
+// Line 1 stays exactly the timestamp, from the monotonic clock: the app judges liveness by its age,
+// and nothing after it may disturb that. `generation` is the config actually in force, which is how a
+// reload is acknowledged; `protocol` and `capabilities` are the handshake.
 static int format_heartbeat(char *out, size_t size, long long timestamp_ms, long long generation) {
     return snprintf(out, size, "%lld\nformat %d\nprotocol %d\ngeneration %lld\ncapabilities %s\n", timestamp_ms,
                     HEARTBEAT_FORMAT, INPUT_MIRROR_PROTOCOL_VERSION, generation, INPUT_MIRROR_CAPABILITIES);
 }
 
-// Stamp the heartbeat by rewriting the held-open file in place. The watchdog on the app side only
-// checks that the file is non-empty and its mtime is recent, and a write updates mtime — so this is
-// equivalent to the old rewrite-from-scratch, minus an open/close pair per second. A write failure
-// drops the fd so the next beat reopens, keeping the old code's self-healing behaviour.
+// Stamp the heartbeat by rewriting the held-open file in place. The app reads the timestamp on line 1,
+// so this is equivalent to the old rewrite-from-scratch, minus an open/close pair per second. A write
+// failure drops the fd so the next beat reopens, keeping the old code's self-healing behaviour.
 static void write_heartbeat(struct mirror_state *s) {
     // A long session with a pad that keeps dropping logs on every reconnect; bound it here, about
     // once a minute, rather than only at the next launch.
@@ -514,7 +517,7 @@ static void write_heartbeat(struct mirror_state *s) {
     // Trim any tail left by a longer previous stamp. now_ms() is monotonic so this never actually
     // shortens in practice; keeping it makes the file exact regardless.
     if (ftruncate(s->heartbeat_fd, (off_t)length) != 0) {
-        // Harmless to the reader (mtime + size); still worth logging when it fails.
+        // Harmless to the reader (it takes line 1); still worth logging when it fails.
         fprintf(stderr, "heartbeat: ftruncate %s: %s\n", s->heartbeat_file_path, strerror(errno));
     }
 }
@@ -943,6 +946,45 @@ static int forward_event(struct mirror_state *s, const struct input_event *ev) {
     return 0;
 }
 
+// One event from the main controller: the wizard, the shortcuts, the pointer, then the target.
+// Returns 0, or -1 if the target write kept failing.
+static int handle_source_event(void *ctx, const struct input_event *event) {
+    struct mirror_state *s = ctx;
+    source_state_note(&s->source_now, event);
+    monitor_source(&s->capture, event);
+
+    // The pointer keeps its own view of the sticks current in every mode. Tracked only while
+    // it was up, a stick still deflected when it went down (R3 is half of the toggle combo,
+    // and pressing it moves the stick) was remembered that way, and the next time the pointer
+    // came up it scrolled or drifted on its own until that stick was touched.
+    mouse_observe(&s->mouse, event);
+
+    // Capture first and alone: while the wizard has a step open the controller drives the
+    // wizard and nothing else — not the combos, not the mouse, and above all not the target.
+    if (capture_feed(&s->capture, event, s->source_axes, s->abs_neutral, now_ms())) {
+        return 0;
+    }
+
+    // Track the combo buttons, regardless of which feature is enabled.
+    if (event->type == EV_KEY) {
+        update_combo_tracking(s, event);
+    }
+
+    if (handle_home_as_back(s, event)) {
+        return 0;
+    }
+
+    handle_kill_combo_event(s, event);
+
+    if (s->mouse.mode) {
+        // The pointer reports back what it cannot do itself.
+        handle_mouse_shade(s, event, mouse_handle_event(&s->mouse, event));
+        return 0;
+    }
+
+    return forward_event(s, event);
+}
+
 static void close_failed_start(struct mirror_state *s) {
     mouse_destroy(&s->mouse);
     if (s->control_fd >= 0) {
@@ -1281,6 +1323,7 @@ int main(int argc, char **argv) {
     // their ranges (a trigger reporting 0..255 into one expecting -32767..32767, say).
     mouse_bind_source_axes(&s.mouse, s.source_fd);
     query_axis_ranges(s.source_fd, s.source_axes);
+    source_state_init(&s.source_now, s.source_fd, s.source_axes);
     query_axis_ranges(s.target_fd, s.target_axes);
     for (int code = 0; code < ABS_CNT; code++) {
         // The capture step measures deflection from the SOURCE's rest; the target side starts out
@@ -1560,46 +1603,17 @@ int main(int argc, char **argv) {
         }
 
         int fatal_write_error = 0;
-        for (size_t i = 0; i < event_count; i++) {
-            struct input_event *event = &events[i];
-            monitor_source(&s.capture, event);
-
-            // The pointer keeps its own view of the sticks current in every mode. Tracked only while
-            // it was up, a stick still deflected when it went down (R3 is half of the toggle combo,
-            // and pressing it moves the stick) was remembered that way, and the next time the pointer
-            // came up it scrolled or drifted on its own until that stick was touched.
-            mouse_observe(&s.mouse, event);
-
-            // Capture first and alone: while the wizard has a step open the controller drives the
-            // wizard and nothing else — not the combos, not the mouse, and above all not the target.
-            if (capture_feed(&s.capture, event, s.source_axes, s.abs_neutral, now_ms())) {
-                continue;
-            }
-
-            // Track the combo buttons, regardless of which feature is enabled.
-            if (event->type == EV_KEY) {
-                update_combo_tracking(&s, event);
-            }
-
-            if (handle_home_as_back(&s, event)) {
-                continue;
-            }
-
-            handle_kill_combo_event(&s, event);
-
-            if (s.mouse.mode) {
-                // The pointer reports back what it cannot do itself.
-                handle_mouse_shade(&s, event, mouse_handle_event(&s.mouse, event));
-                continue;
-            }
-
-            if (forward_event(&s, event) != 0) {
-                fprintf(stderr, "Write error to %s: %s\n", target_path, strerror(errno));
-                fatal_write_error = 1;
+        for (size_t i = 0; i < event_count && !fatal_write_error; i++) {
+            if (source_events_dropped(&events[i])) {
+                // The rest of this batch is older than what the resync reads.
+                fatal_write_error = source_state_resync(&s.source_now, s.source_fd, s.source_axes,
+                                                        handle_source_event, &s) != 0;
                 break;
             }
+            fatal_write_error = handle_source_event(&s, &events[i]) != 0;
         }
         if (fatal_write_error) {
+            fprintf(stderr, "Write error to %s: %s\n", target_path, strerror(errno));
             break;
         }
     }

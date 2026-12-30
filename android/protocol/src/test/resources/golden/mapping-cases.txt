@@ -1,0 +1,168 @@
+# What a binding table does to a controller's events, run by the daemon's mapping.c (daemon_test.c)
+# and by the app's BindingSimulator (MappingCasesTest.kt). Every number is decimal.
+#   source/target  <axis code> <minimum> <maximum> <rest>     an axis that side has
+#   bind  <kind> <code> <direction>  <kind> <code> <direction>  kind 0 button, 1 axis, 2 half axis
+#   in / out  <type> <code> <value>   an event in, and what must come out of it, in order (none: none)
+
+case an unbound button and hat pass through
+source 16 -1 1 0
+target 16 -1 1 0
+in 1 304 1
+out 1 304 1
+in 3 16 -1
+out 3 16 -1
+
+case an unbound stick is scaled to the target
+source 0 0 255 128
+target 0 -32768 32767 0
+in 3 0 255
+out 3 0 32767
+in 3 0 0
+out 3 0 -32768
+in 3 0 128
+out 3 0 128
+
+case a kernel layout pad reaches a HID layout target
+source 2 0 255 0
+source 3 -32768 32767 0
+source 4 -32768 32767 0
+source 5 0 255 0
+target 2 -32768 32767 0
+target 5 -32768 32767 0
+target 9 0 1023 0
+target 10 0 1023 0
+in 3 3 1000
+out 3 2 1000
+in 3 4 -1000
+out 3 5 -1000
+in 3 2 255
+out 3 10 1023
+in 3 5 100
+out 3 9 401
+
+case a HID layout pad reaches a kernel layout target
+source 2 -100 100 0
+source 5 -100 100 0
+source 9 0 255 0
+source 10 0 255 0
+target 2 0 255 0
+target 3 -100 100 0
+target 4 -100 100 0
+target 5 0 255 0
+in 3 2 50
+out 3 3 50
+in 3 5 -50
+out 3 4 -50
+in 3 10 200
+out 3 2 200
+in 3 9 200
+out 3 5 200
+
+case a trigger with no place on the target is dropped
+source 2 0 255 0
+source 3 -100 100 0
+source 4 -100 100 0
+source 5 0 255 0
+target 2 -100 100 0
+target 5 -100 100 0
+in 3 2 255
+in 3 3 40
+out 3 2 40
+
+case a button onto a button keeps repeats
+bind 0 305 0 0 304 0
+in 1 305 1
+out 1 304 1
+in 1 305 2
+out 1 304 2
+in 1 305 0
+out 1 304 0
+
+case a button two controls share waits for the last release
+bind 0 305 0 0 304 0
+in 1 304 1
+out 1 304 1
+in 1 305 1
+out 1 304 1
+in 1 304 0
+in 1 305 0
+out 1 304 0
+
+case a whole axis is flipped and scaled
+source 0 0 200 100
+target 1 -1000 1000 0
+bind 1 0 1 1 1 -1
+in 3 0 200
+out 3 1 -1000
+in 3 0 150
+out 3 1 -500
+in 3 0 0
+out 3 1 1000
+
+case a trigger as a button presses late and lets go later
+source 2 0 100 0
+bind 2 2 1 0 304 0
+in 3 2 50
+in 3 2 60
+out 1 304 1
+in 3 2 50
+in 3 2 40
+out 1 304 0
+in 3 2 0
+
+case two triggers meet in the middle of a stick
+source 2 0 100 0
+source 5 0 100 0
+target 0 -1000 1000 0
+bind 2 2 1 2 0 -1
+bind 2 5 1 2 0 1
+in 3 2 100
+out 3 0 -1000
+in 3 5 100
+out 3 0 0
+in 3 2 0
+out 3 0 1000
+in 3 5 0
+out 3 0 0
+
+case a stick held at start is measured from its middle
+source 0 -100 100 80
+target 1 -100 100 0
+bind 2 0 1 2 1 1
+bind 2 0 -1 2 1 -1
+in 3 0 0
+out 3 1 0
+out 3 1 0
+in 3 0 100
+out 3 1 100
+out 3 1 100
+in 3 0 -100
+out 3 1 0
+out 3 1 -100
+
+case a hat direction as a button and a button as a hat direction
+source 17 -1 1 0
+target 17 -1 1 0
+bind 2 17 -1 0 304 0
+bind 0 305 0 2 17 1
+in 3 17 -1
+out 1 304 1
+in 3 17 0
+out 1 304 0
+in 3 17 1
+in 1 305 1
+out 3 17 1
+in 1 305 0
+out 3 17 0
+
+case a button bound to an axis the target lacks is silent
+source 2 0 255 0
+target 10 0 1023 0
+bind 2 2 1 0 304 0
+bind 0 312 0 2 63 1
+in 3 2 255
+out 1 304 1
+in 1 312 1
+in 1 312 0
+in 1 313 1
+out 1 313 1

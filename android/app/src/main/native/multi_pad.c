@@ -353,6 +353,7 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
     entry->uinput_fd = uinput_fd;
     entry->active = 1;
     query_axis_ranges(source_fd, entry->source_axes);
+    source_state_init(&entry->source_now, source_fd, entry->source_axes);
     dock_pad_target_axes(entry->target_axes, abs_min, abs_max);
     for (int code = 0; code < ABS_CNT; code++) {
         entry->neutral[code] = entry->source_axes[code].rest;
@@ -421,6 +422,39 @@ static int write_to_dock_pad(struct extra_pad_slot *slot, const struct input_eve
     return 0;
 }
 
+struct slot_feed {
+    struct extra_pad_slot *slot;
+    struct mapping_table *table;
+    long long now;
+};
+
+// One event from the pad, through its capture session and mapping to its Dock Pad.
+static int forward_slot_event(void *ctx, const struct input_event *event) {
+    const struct slot_feed *in = ctx;
+    struct extra_pad_slot *slot = in->slot;
+    if (event->type != EV_KEY && event->type != EV_ABS && event->type != EV_SYN) {
+        return 0;
+    }
+    source_state_note(&slot->source_now, event);
+    monitor_source(&slot->capture, event);
+    if (capture_feed(&slot->capture, event, slot->source_axes, slot->neutral, in->now)) {
+        return 0;
+    }
+    struct input_event mapped[MAX_MAPPED_EVENTS];
+    int produced = mapping_apply(in->table, slot->source_axes, slot->target_axes, event, mapped,
+                                 MAX_MAPPED_EVENTS, NULL);
+    for (int j = 0; j < produced; j++) {
+        if (!mapping_hold_key(in->table, j, &mapped[j])) {
+            continue;
+        }
+        if (write_to_dock_pad(slot, &mapped[j]) != 0) {
+            fprintf(stderr, "extra slot %d: write to uinput failed\n", slot->slot);
+            return -1;
+        }
+    }
+    return 0;
+}
+
 static int forward_source_batch(struct multi_pad_state *state, struct extra_pad_slot *slot) {
     struct input_event events[32];
     ssize_t bytes_read = read(slot->source_fd, events, sizeof(events));
@@ -434,28 +468,14 @@ static int forward_source_batch(struct multi_pad_state *state, struct extra_pad_
         return -1;
     }
     size_t count = (size_t)bytes_read / sizeof(struct input_event);
-    struct mapping_table *table = table_for(state, slot->slot);
-    long long now = now_ms();
+    struct slot_feed feed = {.slot = slot, .table = table_for(state, slot->slot), .now = now_ms()};
     for (size_t i = 0; i < count; i++) {
-        const struct input_event *event = &events[i];
-        if (event->type != EV_KEY && event->type != EV_ABS && event->type != EV_SYN) {
-            continue;
+        if (source_events_dropped(&events[i])) {
+            return source_state_resync(&slot->source_now, slot->source_fd, slot->source_axes, forward_slot_event,
+                                       &feed);
         }
-        monitor_source(&slot->capture, event);
-        if (capture_feed(&slot->capture, event, slot->source_axes, slot->neutral, now)) {
-            continue;
-        }
-        struct input_event mapped[MAX_MAPPED_EVENTS];
-        int produced = mapping_apply(table, slot->source_axes, slot->target_axes, event, mapped,
-                                     MAX_MAPPED_EVENTS, NULL);
-        for (int j = 0; j < produced; j++) {
-            if (!mapping_hold_key(table, j, &mapped[j])) {
-                continue;
-            }
-            if (write_to_dock_pad(slot, &mapped[j]) != 0) {
-                fprintf(stderr, "extra slot %d: write to uinput failed\n", slot->slot);
-                return -1;
-            }
+        if (forward_slot_event(&feed, &events[i]) != 0) {
+            return -1;
         }
     }
     return 0;
