@@ -115,7 +115,8 @@ private fun StepHeader(
         trailing = trailing,
     )
     // One line, always there and the full width, so a notice replacing it never moves the drawing.
-    val notice = lostPad ?: wizard.wizard.notice
+    val interrupted = stringResource(R.string.controller_setup_interrupted).takeIf { wizard.interrupted }
+    val notice = lostPad ?: interrupted ?: wizard.wizard.notice
     val hint =
         stringResource(
             if (navigating) R.string.controller_setup_navigating_hint else R.string.controller_setup_mapping_hint,

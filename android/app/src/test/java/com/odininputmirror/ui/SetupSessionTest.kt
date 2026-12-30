@@ -223,6 +223,21 @@ class SetupSessionTest {
     }
 
     @Test
+    fun choosingAnotherControllerWhileOneIsReadSwitchesToIt() {
+        state.value = MirrorUiState(externalDevice = forwardedPad())
+        val queued = StandardTestDispatcher()
+        val session = session(scope = CoroutineScope(queued))
+        // Player 2 has no pad here, so its setup would end in a refusal.
+        session.open(2)
+        session.open(1)
+        queued.scheduler.advanceUntilIdle()
+
+        assertEquals(1, session.target?.player)
+        assertEquals(1, state.value.setupPlayer)
+        assertNull(state.value.message)
+    }
+
+    @Test
     fun setupClosesWhenTheDockChangesUnderIt() {
         state.value = MirrorUiState(externalDevice = forwardedPad(), docked = true)
         val session = session()

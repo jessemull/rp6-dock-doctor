@@ -48,6 +48,8 @@ data class WizardUiState(
     val wizard: WizardState = WizardState(),
     /** Shown instead of the steps when the wizard cannot run (no mirror, unreadable pads). */
     val blocker: MappingBlocker? = null,
+    /** With [paused]: forwarding stopped under a mapping already begun, which is kept. */
+    val interrupted: Boolean = false,
     /** Set once the profile has been written, so the screen can move on to the test view. */
     val saved: Boolean = false,
     /** With [saved]: the stored record is from a newer version of the app, so nothing was written. */
@@ -131,6 +133,10 @@ class MappingWizardController(
     // Counts resets, so an [open] still reading when mapping was closed does not reopen it.
     private var opened = 0
 
+    // A capture opened for this mapping.
+    @Volatile
+    private var listened = false
+
     // Off the screen, no capture is opened: the daemon forwards nothing to games while one is.
     private var shown = true
     private var roleOf: (Int) -> GamepadRole? = { null }
@@ -175,6 +181,7 @@ class MappingWizardController(
         this.asRemaps = asRemaps
         this.faceLink = faceLink
         this.player = player
+        listened = false
         val asked = opened
         scope.launch {
             val (traits, layout) =
@@ -369,7 +376,7 @@ class MappingWizardController(
 
     private fun move(change: (MappingWizard) -> WizardState) {
         val built = wizard ?: return
-        _state.update { it.copy(wizard = change(built), paused = false, held = null) }
+        _state.update { it.copy(wizard = change(built), paused = false, interrupted = false, held = null) }
         if (_state.value.wizard.done) confirm() else listen()
     }
 
@@ -377,7 +384,13 @@ class MappingWizardController(
     private fun confirm() {
         dropCapture()
         _state.update {
-            it.copy(paused = false, held = null, confirming = true, wizard = it.wizard.copy(notice = null))
+            it.copy(
+                paused = false,
+                interrupted = false,
+                held = null,
+                confirming = true,
+                wizard = it.wizard.copy(notice = null),
+            )
         }
     }
 
@@ -506,8 +519,20 @@ class MappingWizardController(
     }
 
     private suspend fun beginCapture(): Boolean {
-        if (process.beginCapture(CaptureKind.PRESS, player)) return true
-        withContext(mainDispatcher) { _state.update { it.copy(blocker = MappingBlocker.WizardNeedsForwarding) } }
+        if (process.beginCapture(CaptureKind.PRESS, player)) {
+            listened = true
+            return true
+        }
+        withContext(mainDispatcher) {
+            _state.update {
+                // Once begun there are presses to lose, so it waits: any step asked for tries again.
+                if (listened) {
+                    it.copy(paused = true, interrupted = true, held = null)
+                } else {
+                    it.copy(blocker = MappingBlocker.WizardNeedsForwarding)
+                }
+            }
+        }
         return false
     }
 
