@@ -104,7 +104,7 @@
     <string name="gestures_hold_select_and_r1_for">Close the current app by holding Select + R1 for 3 seconds.</string>
     <string name="gestures_virtual_mouse">Virtual Mouse</string>
     <string name="gestures_l3_r3_toggles_cursor_mode">Use the left stick as a mouse. Hold L3 + R3 for 1 second to turn it on or off.</string>
-    <string name="extras_changes_while_docked_restored_when">Optional tweaks for when you\'re docked. Everything goes back to how it was when you undock.</string>
+    <string name="extras_changes_while_docked_restored_when">Optional tweaks for when you\'re docked. Changes apply the next time you dock. Everything goes back to how it was when you undock.</string>
     <string name="extras_enable_extras">Use Extras</string>
     <string name="extras_off_ignores_every_option_below">Turn this on to apply the extras you pick below.</string>
     <string name="extras_gamepad_takeover">Retroid Gamepad Takeover</string>
@@ -278,7 +278,7 @@
     <string name="help_use_the_pad_does_nothing_in">The Controller Does Nothing in a Game</string>
     <string name="help_use_confirm_forwarding_is_on_and">On the Dock tab, check that Forwarding says On and Controller says Connected. In the emulator, Player 1 should be set to Retroid Pocket Controller, and Players 2–4 to the Dock Pad with the same number.</string>
     <string name="help_use_dock_pads_do_not_show_up">Dock Pad 2, 3 or 4 Doesn\'t Show Up</string>
-    <string name="help_use_choose_and_turn_on_the_pad">Choose the controller for that player on the Controllers tab, and check that Use Retroid\'s Controls When Docked is off on the Dock tab. Then turn the controller on while docked. It joins without interrupting the others.</string>
+    <string name="help_use_choose_and_turn_on_the_pad">Choose the controller for that player on the Controllers tab. Then turn the controller on while docked. It joins without interrupting the others.</string>
     <string name="help_use_both_players_move_as_player">Both Players Move as Player 1</string>
     <string name="help_use_assign_each_pad_to_its">Give each controller its own row on the Controllers tab. Then, in your emulator\'s controller settings, set Player 2 to Dock Pad 2.</string>
     <string name="help_use_two_controllers_have_the_same">Two Controllers Have the Same Name</string>

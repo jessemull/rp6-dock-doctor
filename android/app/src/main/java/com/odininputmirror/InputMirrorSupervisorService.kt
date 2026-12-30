@@ -182,6 +182,7 @@ class InputMirrorSupervisorService : Service() {
             destroyed = true
             // The notification goes with the service, so nothing is left reporting the problem.
             MirrorStateStore.publishProblem(null)
+            MirrorStateStore.publishExtrasProblems(emptyList())
         }
         wakeListeners.unregister()
         scope.cancel()
@@ -359,7 +360,13 @@ class InputMirrorSupervisorService : Service() {
         override fun reconcileExtras(
             sessionActive: Boolean,
             nowMs: Long,
-        ) = hooks.reconcile(sessionActive, nowMs)
+        ) {
+            hooks.reconcile(sessionActive, nowMs)
+            val problems = hooks.currentProblems()
+            synchronized(notifyLock) {
+                if (!destroyed) MirrorStateStore.publishExtrasProblems(problems)
+            }
+        }
 
         override fun publish(
             docked: Boolean,

@@ -172,11 +172,16 @@ class MirrorViewModelTest {
         scheduler.runCurrent()
 
         assertFalse(vm.state.value.busy)
+        // In the dialog's own field: a snackbar would show behind it.
+        assertNull(vm.state.value.message)
         assertTrue(
-            vm.state.value.message
+            vm.state.value.settingsResetError
                 .orEmpty()
                 .startsWith("Dock Extras"),
         )
+
+        vm.resetTooNewSettings()
+        assertNull(vm.state.value.settingsResetError)
     }
 
     @Test

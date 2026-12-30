@@ -386,7 +386,7 @@ private fun SettingsDialog(
     }
 }
 
-private fun shareSettingsReport(
+internal fun shareSettingsReport(
     context: Context,
     uri: Uri,
 ): Boolean {
