@@ -184,6 +184,16 @@ class MirrorScreenTest {
     }
 
     @Test
+    fun exitAtTheBottomOfTheRailClosesTheScreenAndChangesNothing() {
+        start()
+
+        tap(R.string.app_rail_exit)
+
+        assertTrue(compose.activity.isFinishing)
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
     fun nothingButTheUnsupportedNoticeShowsBeforeSettingsAreRead() {
         service = PrivilegedServiceStatus.AccessDenied
         show()

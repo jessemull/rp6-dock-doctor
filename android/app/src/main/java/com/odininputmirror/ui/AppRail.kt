@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Monitor
@@ -48,9 +49,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
@@ -74,6 +80,7 @@ internal fun LeftRail(
     selected: RailTab,
     onSelect: (RailTab) -> Unit,
     tabFocus: Map<RailTab, FocusRequester>,
+    onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Focus the newly selected tab only when the selection changes (user picked a tab).
@@ -101,6 +108,7 @@ internal fun LeftRail(
                 .focusGroup()
                 .padding(top = 5.dp),
     ) {
+        RailTitle()
         Column(
             modifier =
                 Modifier
@@ -109,57 +117,108 @@ internal fun LeftRail(
         ) {
             RailTab.entries.forEach { tab ->
                 val active = tab == selected
-                val interaction = remember(tab) { MutableInteractionSource() }
-                val focused by interaction.collectIsFocusedAsState()
                 val requester = tabFocus[tab]
-                Row(
+                RailItem(
+                    label = stringResource(tab.label),
+                    icon = tab.icon,
+                    active = active,
+                    role = Role.Tab,
                     modifier =
                         Modifier
-                            .fillMaxWidth()
                             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
-                            .border(
-                                width = if (focused) 1.dp else 0.dp,
-                                color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
-                            ).background(
-                                when {
-                                    focused -> MaterialTheme.dockColors.focusBg
-                                    active -> MaterialTheme.colorScheme.surfaceVariant
-                                    else -> Color.Transparent
-                                },
-                            ).semantics { this.selected = active }
-                            .clickable(interactionSource = interaction, indication = null, role = Role.Tab) {
-                                onSelect(tab)
-                                // Throws while the item is not attached; the D-pad still reaches it.
-                                requester?.let { runCatching { it.requestFocus() } }
-                            },
-                    verticalAlignment = Alignment.CenterVertically,
+                            .semantics { this.selected = active },
                 ) {
-                    val tabColor =
-                        if (active || focused) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = null,
-                        tint = tabColor,
-                        modifier =
-                            Modifier
-                                .padding(start = 12.dp)
-                                .size(20.dp),
-                    )
-                    Text(
-                        stringResource(tab.label),
-                        color = tabColor,
-                        fontSize = 14.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        modifier = Modifier.padding(start = 8.dp, top = 11.dp, bottom = 11.dp),
-                    )
+                    onSelect(tab)
+                    // Throws while the item is not attached; the D-pad still reaches it.
+                    requester?.let { runCatching { it.requestFocus() } }
                 }
             }
         }
+        // Pinned under the tabs: it leaves the app and opens no pane.
+        RailItem(
+            label = stringResource(R.string.app_rail_exit),
+            icon = Icons.AutoMirrored.Outlined.Logout,
+            active = false,
+            role = Role.Button,
+            onClick = onExit,
+        )
+    }
+}
+
+/** The app's name, centred, with its second word in the launcher icon's teal. */
+@Composable
+private fun RailTitle() {
+    val name = stringResource(R.string.app_rail_title)
+    val teal = MaterialTheme.dockColors.custom
+    Text(
+        buildAnnotatedString {
+            append(name)
+            addStyle(SpanStyle(color = teal), name.indexOf(' ') + 1, name.length)
+        },
+        color = MaterialTheme.colorScheme.onSurface,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 14.dp)
+                .semantics { heading() },
+    )
+}
+
+@Composable
+private fun RailItem(
+    label: String,
+    icon: ImageVector,
+    active: Boolean,
+    role: Role,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .border(
+                    width = if (focused) 1.dp else 0.dp,
+                    color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
+                ).background(
+                    when {
+                        focused -> MaterialTheme.dockColors.focusBg
+                        active -> MaterialTheme.colorScheme.surfaceVariant
+                        else -> Color.Transparent
+                    },
+                ).clickable(interactionSource = interaction, indication = null, role = role, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val color =
+            if (active || focused) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier =
+                Modifier
+                    .padding(start = 12.dp)
+                    .size(20.dp),
+        )
+        Text(
+            label,
+            color = color,
+            fontSize = 14.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 8.dp, top = 11.dp, bottom = 11.dp),
+        )
     }
 }
 

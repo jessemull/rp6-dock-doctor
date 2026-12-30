@@ -1,5 +1,6 @@
 package com.odininputmirror.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -188,6 +189,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val activity = LocalActivity.current
     val inputModeManager = LocalInputModeManager.current
     val anchorFocus: () -> Boolean =
         remember(inputModeManager, selectedTab, tabFocus) {
@@ -234,6 +236,8 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                 selected = selectedTab,
                 onSelect = { railTab = it.name },
                 tabFocus = tabFocus,
+                // Closes the screen only: the supervisor service keeps forwarding.
+                onExit = { activity?.finishAndRemoveTask() },
             )
             Box(
                 modifier =
