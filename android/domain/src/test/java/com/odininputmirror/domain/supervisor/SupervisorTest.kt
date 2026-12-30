@@ -387,6 +387,20 @@ class SupervisorTest {
     }
 
     @Test
+    fun `off and on again between two ticks applies the extras again`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.turnOff()
+        env.settings = env.settings.copy(masterEnabled = true)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.Resumed, DockSessionStart.TurnedOn), env.sessionStarts)
+        assertTrue(env.sessionEnds.isEmpty())
+    }
+
+    @Test
     fun `a Turn Off during the tick keeps a joining pad from being added`() {
         env.dockWithPad()
         env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))

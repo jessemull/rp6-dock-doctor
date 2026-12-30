@@ -41,9 +41,11 @@ internal class DockSessionTracker {
 
     val isActive: Boolean get() = active == true
 
+    /** [restarted]: the app was turned off, or reset, since the last call, which undid the session. */
     fun observe(
         docked: Boolean,
         masterEnabled: Boolean,
+        restarted: Boolean = false,
     ): Edge? {
         val now = docked && masterEnabled
         val previous = active
@@ -51,6 +53,7 @@ internal class DockSessionTracker {
         active = now
         lastDocked = docked
         return when {
+            restarted && previous == true && now -> Edge.Started(DockSessionStart.TurnedOn)
             previous == null -> if (now) Edge.Started(DockSessionStart.Resumed) else null
             !previous && now ->
                 Edge.Started(

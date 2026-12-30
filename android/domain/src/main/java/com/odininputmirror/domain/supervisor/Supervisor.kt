@@ -72,6 +72,9 @@ class Supervisor(
     private var lastController: DockController? = null
     private var loggedDecision: String? = null
     private var tickResetGeneration = 0L
+
+    // The reset count behind the last look at the dock session; null before the first.
+    private var observedGeneration: Long? = null
     private val reopenGate = ReopenGate(env)
     private val extraPadWatch = ExtraPadWatch(warn = { env.warn(it) })
     private val stateLock = Any()
@@ -185,13 +188,25 @@ class Supervisor(
 
         // Settings read before a Reset or Turn Off must not apply extras again after it restored them;
         // the next tick reads them afresh. One that lands while a hook runs is undone by that tick.
-        val edge = if (resetSinceTickStarted()) null else dockSession.observe(docked, settings.masterEnabled)
+        val edge =
+            if (resetSinceTickStarted()) {
+                null
+            } else {
+                val restarted = observedGeneration.let { it != null && it != tickResetGeneration }
+                observedGeneration = tickResetGeneration
+                dockSession.observe(docked, settings.masterEnabled, restarted)
+            }
         when (edge) {
             is DockSessionTracker.Edge.Started -> {
                 // Only a real dock closes apps; its pad may still be on the way.
                 reopenGate.deadlineMs = now + timing.reopenWaitMs
                 // A process that starts on a dock carries on with it, the switch included.
-                if (edge.reason == DockSessionStart.Resumed) sessionChoice = env.savedSessionChoice
+                when (edge.reason) {
+                    DockSessionStart.Resumed -> sessionChoice = env.savedSessionChoice
+                    // Off and on again between two ticks never reads as an end.
+                    DockSessionStart.TurnedOn -> sessionChoice = null
+                    DockSessionStart.Docked -> Unit
+                }
                 env.onDockSessionStarted(edge.reason, settings)
             }
             is DockSessionTracker.Edge.Ended -> {
