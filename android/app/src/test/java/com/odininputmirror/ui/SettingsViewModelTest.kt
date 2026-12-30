@@ -6,6 +6,7 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.lifecycle.ViewModelStore
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
@@ -14,6 +15,7 @@ import com.odininputmirror.domain.model.RestoreDetail
 import com.odininputmirror.domain.model.RestoreStep
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.usecase.UndoSystemChanges
+import com.odininputmirror.forgetPublishedState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -51,6 +53,7 @@ class SettingsViewModelTest {
     fun installMainDispatcher() {
         Dispatchers.setMain(dispatcher)
         context = RuntimeEnvironment.getApplication()
+        forgetPublishedState()
         cacheDir = File(context.cacheDir, "settings-vm-test").apply { mkdirs() }
         settings = FakeSettingsRepository()
     }
@@ -310,6 +313,55 @@ class SettingsViewModelTest {
 
             assertEquals(0, turnedOff)
             assertTrue(settings.state.masterEnabled)
+        }
+
+    @Test
+    fun aTurnOffStillWaitingWhenTheScreenClosesIsSaved() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel()
+            val store = ViewModelStore().apply { put("settings", vm) }
+            advanceUntilIdle()
+
+            vm.clearLogs()
+            vm.setMasterEnabled(false)
+            store.clear()
+            advanceUntilIdle()
+
+            assertFalse(settings.state.masterEnabled)
+        }
+
+    @Test
+    fun aTurnOffThatFailsAfterTheScreenClosedIsReportedOnTheNextOne() =
+        runTest(dispatcher) {
+            val failed =
+                UndoSystemChanges.Report(
+                    listOf(
+                        UndoSystemChanges.Step(
+                            RestoreStep.HiddenControllers,
+                            ok = false,
+                            detail = RestoreDetail.ControllersStillHidden,
+                        ),
+                    ),
+                )
+            val store = ViewModelStore()
+            val (vm, _) =
+                viewModel(onTurnOff = {
+                    store.clear()
+                    failed
+                })
+            store.put("settings", vm)
+            advanceUntilIdle()
+
+            vm.setMasterEnabled(false)
+            advanceUntilIdle()
+            val (next, _) = viewModel()
+            advanceUntilIdle()
+
+            assertEquals(failed, next.state.value.undoReport)
+            next.dismissUndoReport()
+            val (third, _) = viewModel()
+            advanceUntilIdle()
+            assertNull(third.state.value.undoReport)
         }
 
     @Test

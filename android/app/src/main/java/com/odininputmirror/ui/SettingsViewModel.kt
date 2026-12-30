@@ -29,7 +29,9 @@ import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.usecase.UndoSystemChanges
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -159,6 +161,9 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
+            MirrorStateStore.undoReport.collect { report -> _state.update { it.copy(undoReport = report) } }
+        }
+        viewModelScope.launch {
             refreshDockPad()
             MirrorStateStore.snapshot.collect { refreshDockPad() }
         }
@@ -177,6 +182,7 @@ class SettingsViewModel(
         AppLog.i(TAG, "Dock switch pressed: ${if (enabled) "on" else "off"}")
         if (enabled) {
             turnOffQueued = false
+            MirrorStateStore.publishUndoReport(null)
             persist { settingsRepo.setMasterEnabled(true) }
         } else {
             turnOff()
@@ -395,12 +401,28 @@ class SettingsViewModel(
     private fun turnOff() {
         _state.update { it.copy(dockPad = it.dockPad.copy(masterEnabled = false)) }
         turnOffQueued = _state.value.working
-        if (turnOffQueued) return
+        if (turnOffQueued) {
+            // The queued run dies with the screen, so the switch is stored off now and the supervisor
+            // stands down. Not cancellable, so closing the app cannot drop the write.
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                withContext(NonCancellable) {
+                    settingsWrite.withLock {
+                        withContext(ioDispatcher) {
+                            runCatching { settingsRepo.setMasterEnabled(false) }
+                                .onSuccess { wakeSupervisor() }
+                                .onFailure { AppLog.w(TAG, "Could not save the switch", it) }
+                        }
+                    }
+                }
+            }
+            return
+        }
         run(appContext.getString(R.string.settings_result_could_not_turn_off)) {
             val report = settingsWrite.withLock { deps.turnOff() }
+            // Held by the process, and before anything that suspends: the screen may be closing.
+            if (!report.ok) MirrorStateStore.publishUndoReport(report)
             wakeSupervisor()
             refreshDockPad()
-            if (!report.ok) _state.update { it.copy(undoReport = report) }
             val unavailable = report.unavailable
             when {
                 report.ok -> null
@@ -411,6 +433,7 @@ class SettingsViewModel(
     }
 
     fun dismissUndoReport() {
+        MirrorStateStore.publishUndoReport(null)
         _state.update { it.copy(undoReport = null) }
     }
 

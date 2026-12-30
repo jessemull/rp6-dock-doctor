@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import com.odininputmirror.data.pack.DockPadHookOrchestrator.PackProblem
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.MirrorStatus
+import com.odininputmirror.domain.usecase.UndoSystemChanges
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,15 @@ object MirrorStateStore {
         status: MirrorStatus,
     ) {
         _snapshot.value = Snapshot(devices, status)
+    }
+
+    private val _undoReport = MutableStateFlow<UndoSystemChanges.Report?>(null)
+
+    /** A Turn Off that did not finish, until dismissed: it can end after its screen has closed. */
+    val undoReport: StateFlow<UndoSystemChanges.Report?> = _undoReport.asStateFlow()
+
+    fun publishUndoReport(report: UndoSystemChanges.Report?) {
+        _undoReport.value = report
     }
 
     private val _problem = MutableStateFlow<Int?>(null)
