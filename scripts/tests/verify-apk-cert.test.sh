@@ -71,16 +71,14 @@ certs "Signer #1 certificate SHA-256 digest: $UPPER"
 run "$APK" "$DIGEST"
 expect "accepts an uppercase digest from apksigner" 0 "Signer matches $DIGEST"
 
-# Known bug: the script's tr also deletes the newlines between digest lines, so they are joined
-# into one. A second signer is still rejected, but as a mismatch, and one certificate reported
-# for two schemes is wrongly rejected. Assert the "more than one signer" message and add the
-# two-scheme case once the script is fixed.
 certs "Signer #1 certificate SHA-256 digest: $DIGEST" "Signer #2 certificate SHA-256 digest: $OTHER"
 run "$APK" "$DIGEST"
-expect "rejects a second signer" 1 "does not match the expected certificate"
+expect "rejects a second signer" 1 "more than one signer"
 run "$APK" "$OTHER"
-expect "rejects a second signer whichever is expected" 1 "does not match the expected certificate"
-echo "skip one certificate over two schemes is one signer (known bug)"
+expect "rejects a second signer whichever is expected" 1 "more than one signer"
+certs "V2 Signer: certificate SHA-256 digest: $DIGEST" "V3 Signer: certificate SHA-256 digest: $DIGEST"
+run "$APK" "$DIGEST"
+expect "accepts one certificate listed for two schemes" 0 "Signer matches $DIGEST"
 
 certs "Signer #1 certificate DN: CN=Test" "Signer #1 certificate SHA-1 digest: 0000"
 run "$APK" "$DIGEST"
