@@ -69,6 +69,29 @@ class RemappedTriggerButtonTest {
         assertEquals(listOf(0x13a), mapping.bindings.filter { it.source.code == TL2 }.map { it.target.code })
     }
 
+    /** As the controller database describes many pads: the trigger is its button, the axis goes unnamed. */
+    @Test
+    fun theAxisFollowsWhenTheTriggerIsReadFromItsButton() {
+        val hid = Layout(pad.keys, DOCK_PAD_TRAITS.axes)
+        val named =
+            identitySources(slots(DOCK_PAD_TRAITS), hid, layout(DOCK_PAD_TRAITS)) +
+                mapOf(
+                    GamepadRole.LEFTTRIGGER to ControlRef.button(TL2),
+                    GamepadRole.RIGHTTRIGGER to ControlRef.button(TR2),
+                )
+        val face = Remaps().with(GamepadRole.LEFTTRIGGER, RoleTarget(GamepadRole.A))
+        val sim = play(face, read = hid, sources = named)
+        assertEquals(listOf(PadEvent(EV_KEY, 0x130, 1)), sim.apply(PadEvent(EV_KEY, TL2, 1)))
+        assertTrue(sim.apply(PadEvent(EV_ABS, BRAKE, 255)).isEmpty())
+        assertEquals(listOf(PadEvent(EV_ABS, GAS, 255)), sim.apply(PadEvent(EV_ABS, GAS, 255)))
+
+        val other = Remaps().with(GamepadRole.LEFTTRIGGER, RoleTarget(GamepadRole.RIGHTTRIGGER))
+        assertEquals(
+            listOf(PadEvent(EV_ABS, GAS, 255)),
+            play(other, read = hid, sources = named).apply(PadEvent(EV_ABS, BRAKE, 255)),
+        )
+    }
+
     @Test
     fun aPadWithOnlyTheButtonKeepsIt() {
         val digital = Layout(pad.keys, setOf(0x00, 0x01, 0x02, 0x05, 0x10, 0x11))
@@ -80,11 +103,14 @@ class RemappedTriggerButtonTest {
     private fun play(
         remaps: Remaps,
         target: TargetTraits = DOCK_PAD_TRAITS,
+        read: Layout = pad,
+        sources: Map<GamepadRole, ControlRef> = identitySources(slots(target), read, layout(target)),
     ): BindingSimulator {
-        val ranges = pad.axes.associateWith { if (it == 0x02 || it == 0x05) AxisRange(0, 255, 0) else STICK }
+        val triggers = if (0x03 in read.axes) setOf(0x02, 0x05) else setOf(BRAKE, GAS)
+        val ranges = read.axes.associateWith { if (it in triggers) AxisRange(0, 255, 0) else STICK }
         return BindingSimulator(
-            compile(remaps, target),
-            pad.axes,
+            compile(remaps, target, read, sources),
+            read.axes,
             target.axes,
             ranges,
             target.axes.associateWith { AxisRange(0, 255, 0) },
@@ -108,6 +134,8 @@ class RemappedTriggerButtonTest {
         const val EV_ABS = 0x03
         const val TL2 = 0x138
         const val TR2 = 0x139
+        const val GAS = 0x09
+        const val BRAKE = 0x0a
         val STICK = AxisRange(-32768, 32767, 0)
     }
 }
