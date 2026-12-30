@@ -37,13 +37,15 @@ BUILT = ANDROID / "app/build/outputs/apk/release"
 
 def build():
     """Builds the release APK and returns its path, signing it with the debug key if need be."""
-    subprocess.run(["./gradlew", ":app:assembleRelease"], cwd=ANDROID, check=True)
-    if (ANDROID / "keystore.properties").exists():
-        return BUILT / "app-release.apk"
-    tools = sorted(pathlib.Path(os.environ["ANDROID_HOME"], "build-tools").glob("*/apksigner"),
+    signs = (ANDROID / "keystore.properties").exists()
+    # Looked for first, so a missing one does not waste the build.
+    tools = sorted(pathlib.Path(os.environ.get("ANDROID_HOME", ""), "build-tools").glob("*/apksigner"),
                    key=lambda tool: [int(n) for n in re.findall(r"\d+", tool.parent.name)])
-    if not tools:
-        raise SystemExit("No apksigner under ANDROID_HOME/build-tools.")
+    if not signs and ("ANDROID_HOME" not in os.environ or not tools):
+        raise SystemExit("Set ANDROID_HOME to an Android SDK with build-tools.")
+    subprocess.run(["./gradlew", ":app:assembleRelease"], cwd=ANDROID, check=True)
+    if signs:
+        return BUILT / "app-release.apk"
     signed = BUILT / "app-release-debug-signed.apk"
     print("No keystore.properties: signing with the Android debug key.", flush=True)
     subprocess.run([str(tools[-1]), "sign", "--ks", str(pathlib.Path.home() / ".android/debug.keystore"),

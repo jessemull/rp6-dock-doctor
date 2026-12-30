@@ -70,7 +70,8 @@ def snapshot():
 
 def reset():
     """What every suite starts from, whatever ran before it: undocked, the permissions granted, the
-    app's default settings, and the handheld's settings as they were before the run."""
+    test settings ([DEFAULTS], a finished setup), and the handheld's settings as they were before
+    the run."""
     saved_state = json.loads(PENDING.read_text())
     pads.all_off()
     tv.wake(1)

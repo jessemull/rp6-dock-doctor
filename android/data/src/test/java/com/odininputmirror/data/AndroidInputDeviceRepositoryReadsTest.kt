@@ -81,6 +81,7 @@ class AndroidInputDeviceRepositoryReadsTest {
                 pathExists = { false },
                 hiddenSourcePathProvider = { PATH },
                 mirrorRunningProvider = { true },
+                manualInternalIdProvider = { "uniq/aa:bb" },
             )
         assertNull(hidden.targetTraits())
     }

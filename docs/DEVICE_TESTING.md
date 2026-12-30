@@ -26,22 +26,25 @@ python3 scripts/e2e/run.py restore    # after an interrupted run
 ```
 
 `all` leaves out two suites that run only when named: `soak` (an hour docked) and `upgrade` (from the
-last release candidate; its file says which two APKs it needs). A release APK has its own short
-check, which builds the APK unless you give it one:
+last release candidate; its file says which two APKs it needs).
+
+A run backs up the app's data and the settings it changes first, and puts them back afterwards. It
+does not reboot the handheld. Screenshots of failures are written to `scripts/e2e/.out/`. A simulated
+display and `uinput` pads are not the real thing, so the manual checks below still apply.
+
+Every suite starts undocked, with the harness's test settings (a finished setup, not a new install's
+defaults), the app's permissions granted and the handheld's settings as they were before the run.
+
+### Release APK
+
+A release APK has its own short check, which builds the APK unless you give it one:
 
 ```bash
 python3 scripts/e2e/release_smoke.py
 ```
 
-It needs `ANDROID_HOME`. Without `android/keystore.properties` it signs the build with the Android
-debug key, which proves the minified app but not the release signature.
-
-It backs up the app's data and the settings it changes first, and puts them back afterwards. It does
-not reboot the handheld. Screenshots of failures are written to `scripts/e2e/.out/`. A simulated
-display and `uinput` pads are not the real thing, so the manual checks below still apply.
-
-Every suite starts undocked, with the app's default settings, its permissions granted and the
-handheld's settings as they were before the run.
+Building needs `ANDROID_HOME`. Without `android/keystore.properties` the build is signed with the
+Android debug key, which proves the minified app but not the release signature.
 
 ## Manual
 
