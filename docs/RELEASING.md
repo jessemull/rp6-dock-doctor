@@ -45,6 +45,13 @@ carry across a downgrade.
 
 The release notes are that version's CHANGELOG section plus the signer certificate.
 
+Each release also carries `rp6-dock-doctor-<tag>-mapping.txt`, R8's record of the names it shortened. To
+read a crash trace from that build, run it through the Android SDK's `retrace`:
+
+```sh
+retrace rp6-dock-doctor-vX.Y.Z-mapping.txt trace.txt
+```
+
 ## Firmware canaries
 
 The app depends on `PServerBinder`, which Retroid can change or remove in any OTA. Other apps depend
