@@ -20,7 +20,7 @@ Do not fix anything during the review. Fixes come afterwards, as separate PRs fr
 
 ## Phase 0 — Context
 
-Run the `load-context` skill in full. A repo review that has not read every doc cannot judge drift.
+Run the `load-context` skill, then read every file in `docs/` and `.cursor/review/`. A repo review that has not read every doc cannot judge drift.
 
 ## Phase 1 — Inventory and ledger
 
