@@ -61,6 +61,8 @@ class AndroidInputDeviceRepositoryReadsTest {
                 pathExists = { false },
                 hiddenSourcePathProvider = { PATH },
                 mirrorRunningProvider = { true },
+                // An unrecognised pad is the built-in one only when picked.
+                manualInternalIdProvider = { "uniq/aa:bb" },
             )
         assertEquals(setOf(0, 1), hidden.targetTraits()?.keys)
 
