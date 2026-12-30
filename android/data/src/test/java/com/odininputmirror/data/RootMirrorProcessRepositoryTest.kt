@@ -243,6 +243,7 @@ class RootMirrorProcessRepositoryTest {
                 homeAsBack = true,
                 comboHoldKillApp = true,
                 virtualMouse = true,
+                selectL1Back = true,
             ),
         )
 
@@ -261,6 +262,7 @@ class RootMirrorProcessRepositoryTest {
         assertTrue(command.contains("'/dev/input/event9' '/dev/input/event2'"))
         assertTrue(command.contains(" '--home-as-back'"))
         assertTrue(command.contains(" '--combo-hold-kill-app'"))
+        assertTrue(command.contains(" '--select-l1-back'"))
         assertTrue(command.contains(" '--virtual-mouse'"))
         assertTrue(command.contains("'--pid-file' '${files.pidFile.absolutePath}'"))
         assertTrue(command.contains("'--heartbeat-file' '${files.heartbeatFile.absolutePath}'"))
@@ -278,12 +280,14 @@ class RootMirrorProcessRepositoryTest {
                 homeAsBack = true,
                 comboHoldKillApp = false,
                 virtualMouse = true,
+                selectL1Back = true,
                 configGeneration = 3L,
             ),
         )
 
         val config = files.configFile.readText()
         assertTrue(config.contains("\"generation\": 3"))
+        assertTrue(config.contains("\"select_l1_back\": true"))
         assertTrue(config.contains("\"home_as_back\": true"))
         assertTrue(config.contains("\"combo_hold_kill_app\": false"))
         assertTrue(config.contains("\"virtual_mouse\": true"))
@@ -446,7 +450,7 @@ class RootMirrorProcessRepositoryTest {
 
         val delivered =
             reloading.applyLiveSettings(
-                MirrorSettings(configGeneration = 9L, homeAsBack = true, virtualMouse = false),
+                MirrorSettings(configGeneration = 9L, homeAsBack = true, virtualMouse = false, selectL1Back = false),
                 ControllerMapping(listOf(Binding(ControlRef.button(304), ControlRef.button(307)))),
             )
 
@@ -454,12 +458,47 @@ class RootMirrorProcessRepositoryTest {
         assertEquals(files.controlFifo, poked)
         val config = files.configFile.readText()
         assertTrue(config.contains("\"generation\": 9"))
+        assertTrue(config.contains("\"select_l1_back\": false"))
         assertTrue(config.contains("\"home_as_back\": true"))
         assertTrue(config.contains("\"virtual_mouse\": false"))
         assertTrue(config.contains("\"bindings\": [[0, 304, 0, 0, 307, 0]]"))
         // The reload must never travel through PServer: that queue is serialized process-wide, and
         // keeping a toggle off it is the whole reason the fifo exists.
         assertTrue(shell.executed.isEmpty())
+    }
+
+    @Test
+    fun applyLiveSettingsCanTurnSelectL1BackOn() {
+        val reloading =
+            RootMirrorProcessRepository(
+                mirrorRuntimeRepository = runtime,
+                files = files,
+                nodeUniqs = { nodeUniqs },
+                shell = shell,
+                nowMillis = { now },
+                monoNow = { now },
+                procRoot = procRoot,
+                sendCommand = { _, _ -> true },
+            )
+
+        reloading.applyLiveSettings(MirrorSettings(selectL1Back = true), ControllerMapping(emptyList()))
+
+        assertTrue(files.configFile.readText().contains("\"select_l1_back\": true"))
+    }
+
+    @Test
+    fun startLeavesTheSelectL1FlagOutWhenItIsOff() {
+        repository.start(
+            MirrorStartRequest(
+                source = "/dev/input/event9",
+                target = "/dev/input/event2",
+                homeAsBack = false,
+                comboHoldKillApp = false,
+                selectL1Back = false,
+            ),
+        )
+
+        assertFalse(shell.launchedDaemons.single().contains("--select-l1-back"))
     }
 
     @Test
@@ -489,7 +528,7 @@ class RootMirrorProcessRepositoryTest {
 
     @Test
     fun theHandshakeReportsAMatchingProtocol() {
-        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 4\ngeneration 3\ncapabilities capture monitor rumble\n")
+        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 5\ngeneration 3\ncapabilities capture monitor rumble\n")
         files.heartbeatFile.setLastModified(now)
 
         assertEquals(DaemonHandshake(compatible = true), repository.daemonHandshake())

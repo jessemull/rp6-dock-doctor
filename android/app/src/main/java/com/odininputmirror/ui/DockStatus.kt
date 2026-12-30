@@ -346,7 +346,7 @@ private fun StatusTableRow(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = if (wide) Alignment.CenterVertically else Alignment.Top,
+        verticalAlignment = Alignment.Top,
     ) {
         Text(
             stringResource(row.title),

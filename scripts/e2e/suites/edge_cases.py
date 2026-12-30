@@ -280,16 +280,18 @@ def mouse_leftovers(report):
     playing(report, "virtual mouse", pad)
 
     def toggle():
-        for name in ("select", "r3"):
+        for name in ("l3", "r3"):
             pad.event(1, pads.BUTTONS[name], 1)
         time.sleep(1.2)
-        for name in ("r3", "select"):
+        for name in ("r3", "l3"):
             pad.event(1, pads.BUTTONS[name], 0)
         time.sleep(2)
 
     toggle()
     with pads.Listener() as listener:
         listener.names = device.input_nodes()
+        report.check("virtual mouse: L3 + R3 adds a mouse",
+                     "RP6 Dock Doctor Mouse" in listener.names.values(), str(listener.names))
 
         def leave_while_holding():
             pad.event(1, pads.BUTTONS["south"], 1)

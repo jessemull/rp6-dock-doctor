@@ -93,7 +93,10 @@ class MirrorUseCaseTest {
     @Test
     fun getMirrorStatusReturnsRunningCheckAndPersistedSettings() {
         val process = FakeMirrorProcessRepository(running = true)
-        val settings = FakeMirrorSettingsRepository(MirrorSettings(homeAsBack = true, comboHoldKillApp = false))
+        val settings =
+            FakeMirrorSettingsRepository(
+                MirrorSettings(selectL1Back = false, homeAsBack = true, comboHoldKillApp = false),
+            )
         val runtime =
             FakeMirrorRuntimeRepository(
                 runningRuntime().copy(sourceGuid = "external-guid", targetGuid = "local-guid"),
@@ -135,15 +138,20 @@ class MirrorUseCaseTest {
 
     @Test
     fun setMirrorOptionsPersistIndividualFlagsWithoutChangingOtherSettings() {
-        val settings = FakeMirrorSettingsRepository(MirrorSettings(manualExternalGuid = "picked"))
+        val settings =
+            FakeMirrorSettingsRepository(
+                MirrorSettings(comboHoldKillApp = false, selectL1Back = false, manualExternalGuid = "picked"),
+            )
 
         SetHomeAsBackEnabledUseCase(settings)(true)
         SetComboHoldKillAppEnabledUseCase(settings)(true)
         SetVirtualMouseEnabledUseCase(settings)(true)
+        SetSelectL1BackEnabledUseCase(settings)(false)
 
         assertTrue(settings.state.homeAsBack)
         assertTrue(settings.state.comboHoldKillApp)
         assertTrue(settings.state.virtualMouse)
+        assertFalse(settings.state.selectL1Back)
         assertEquals("picked", settings.state.manualExternalGuid)
     }
 
@@ -177,7 +185,10 @@ class MirrorUseCaseTest {
     @Test
     fun getMirrorStatusReflectsVirtualMouseSetting() {
         val process = FakeMirrorProcessRepository(running = true)
-        val settings = FakeMirrorSettingsRepository(MirrorSettings(virtualMouse = true))
+        val settings =
+            FakeMirrorSettingsRepository(
+                MirrorSettings(comboHoldKillApp = false, selectL1Back = false, virtualMouse = true),
+            )
 
         val status =
             GetMirrorStatusUseCase(process, settings, FakeMirrorRuntimeRepository(), FakeDockStateRepository())()
@@ -193,7 +204,7 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(local, firstExternal),
-                settings = MirrorSettings(virtualMouse = true),
+                settings = MirrorSettings(comboHoldKillApp = false, selectL1Back = false, virtualMouse = true),
                 mirrorRunning = false,
             )
 
@@ -216,7 +227,7 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(externalController()),
-                settings = MirrorSettings(),
+                settings = MirrorSettings(comboHoldKillApp = false, selectL1Back = false),
                 mirrorRunning = false,
             )
 
@@ -231,7 +242,12 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), virtualMouse, realPad),
-                settings = MirrorSettings(manualExternalGuid = "real-pad"),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        manualExternalGuid = "real-pad",
+                    ),
                 mirrorRunning = false,
             )
 
@@ -266,6 +282,8 @@ class MirrorUseCaseTest {
                 devices = listOf(localController(), virtualMouse, pad),
                 settings =
                     MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
                         manualExternalGuid = sharedGuid,
                         manualExternalName = "Nintendo Switch Pro Controller",
                     ),
@@ -304,6 +322,8 @@ class MirrorUseCaseTest {
                 devices = listOf(localController(), first, second),
                 settings =
                     MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
                         manualExternalGuid = twinGuid,
                         manualExternalName = "GameSir-Tegenaria Lite",
                         manualExternalId = "uniq/bbbb",
@@ -356,6 +376,8 @@ class MirrorUseCaseTest {
                 devices = listOf(localController(), otherTwin, untwinned),
                 settings =
                     MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
                         manualExternalGuid = "00000000000001110000000000002020",
                         manualExternalName = "8BitDo 8BitDo Ultimate 2C Wireless Controller",
                         manualExternalId = "uniq/e4aa8fa3ba",
@@ -400,6 +422,8 @@ class MirrorUseCaseTest {
                 devices = listOf(localController(), pad),
                 settings =
                     MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
                         manualExternalGuid = "twin-guid",
                         manualExternalName = "GameSir-Tegenaria Lite",
                         manualExternalId = "3537:1094/phys/usb-1.4.1/input0",
@@ -434,6 +458,8 @@ class MirrorUseCaseTest {
                 devices = listOf(localController(), virtualMouse),
                 settings =
                     MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
                         manualExternalGuid = sharedGuid,
                         manualExternalName = "Nintendo Switch Pro Controller",
                     ),
@@ -450,7 +476,12 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), virtualMouse),
-                settings = MirrorSettings(manualExternalGuid = "real-pad"),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        manualExternalGuid = "real-pad",
+                    ),
                 runtime =
                     MirrorRuntimeState(
                         source = "/dev/input/event5",
@@ -469,7 +500,12 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), externalController(guid = "real-pad")),
-                settings = MirrorSettings(manualExternalGuid = "real-pad"),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        manualExternalGuid = "real-pad",
+                    ),
                 runtime = runningRuntime().copy(sourceGuid = "real-pad"),
                 mirrorRunning = true,
             )
@@ -477,13 +513,19 @@ class MirrorUseCaseTest {
         assertEquals(AutoMirrorDecision.Running, decision)
     }
 
-    // Automatic mode is deliberately unchanged: no pick, no external, mirror running -> just wait.
+    // A pick saved without a name still matches its pad.
     @Test
     fun autoMirrorStillHonoursAPickSavedWithoutAName() {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), externalController(guid = "real-pad")),
-                settings = MirrorSettings(manualExternalGuid = "real-pad", manualExternalName = null),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        manualExternalGuid = "real-pad",
+                        manualExternalName = null,
+                    ),
                 mirrorRunning = false,
             )
 
@@ -497,7 +539,12 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), virtualMouse),
-                settings = MirrorSettings(manualExternalGuid = "real-pad"),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        manualExternalGuid = "real-pad",
+                    ),
                 mirrorRunning = false,
             )
 
@@ -509,7 +556,12 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), externalController()),
-                settings = MirrorSettings(manualExternalGuid = "local-guid"),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        manualExternalGuid = "local-guid",
+                    ),
                 mirrorRunning = false,
             )
 
@@ -521,7 +573,7 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController()),
-                settings = MirrorSettings(),
+                settings = MirrorSettings(comboHoldKillApp = false, selectL1Back = false),
                 mirrorRunning = false,
             )
 
@@ -541,7 +593,7 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(local, duplicateInternalEvent),
-                settings = MirrorSettings(),
+                settings = MirrorSettings(comboHoldKillApp = false, selectL1Back = false),
                 mirrorRunning = false,
             )
 
@@ -557,7 +609,7 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(local, firstExternal, secondExternal),
-                settings = MirrorSettings(homeAsBack = true, comboHoldKillApp = true),
+                settings = MirrorSettings(selectL1Back = false, homeAsBack = true, comboHoldKillApp = true),
                 mirrorRunning = false,
             )
 
@@ -576,6 +628,20 @@ class MirrorUseCaseTest {
         )
     }
 
+    @Test
+    fun autoMirrorStartRequestCarriesSelectL1Back() {
+        for (on in listOf(true, false)) {
+            val decision =
+                ResolveAutoMirrorDecisionUseCase()(
+                    devices = listOf(localController(), externalController()),
+                    settings = MirrorSettings(selectL1Back = on),
+                    mirrorRunning = false,
+                )
+
+            assertEquals(on, (decision as AutoMirrorDecision.Start).request.selectL1Back)
+        }
+    }
+
     /**
      * The request carries the generation of the snapshot its flags came from, so the daemon is
      * started on a matching pair. Pairing old flags with a newer generation would have it
@@ -586,7 +652,13 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), externalController()),
-                settings = MirrorSettings(virtualMouse = true, configGeneration = 7L),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        virtualMouse = true,
+                        configGeneration = 7L,
+                    ),
                 mirrorRunning = false,
             )
 
@@ -654,7 +726,7 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(local, external),
-                settings = MirrorSettings(),
+                settings = MirrorSettings(comboHoldKillApp = false, selectL1Back = false),
                 mirrorRunning = false,
             )
 
@@ -669,7 +741,7 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(local, external),
-                settings = MirrorSettings(),
+                settings = MirrorSettings(comboHoldKillApp = false, selectL1Back = false),
                 mirrorRunning = false,
             )
 
@@ -684,7 +756,7 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(local, external),
-                settings = MirrorSettings(),
+                settings = MirrorSettings(comboHoldKillApp = false, selectL1Back = false),
                 mirrorRunning = false,
             )
 
@@ -787,7 +859,12 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), unlisted, extra),
-                settings = MirrorSettings(controllerSlotIds = listOf("", "uniq/bb", "", "")),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        controllerSlotIds = listOf("", "uniq/bb", "", ""),
+                    ),
                 mirrorRunning = false,
             )
 
@@ -818,7 +895,12 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), other),
-                settings = MirrorSettings(controllerSlotIds = listOf("uniq/missing", "", "", "")),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        controllerSlotIds = listOf("uniq/missing", "", "", ""),
+                    ),
                 mirrorRunning = false,
             )
 
@@ -833,7 +915,12 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), first, favorite),
-                settings = MirrorSettings(favoriteExternalId = "pad/uniq/bb"),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        favoriteExternalId = "pad/uniq/bb",
+                    ),
                 mirrorRunning = false,
             )
 
@@ -865,7 +952,13 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), picked, favorite),
-                settings = MirrorSettings(manualExternalGuid = "picked", favoriteExternalId = "b"),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        manualExternalGuid = "picked",
+                        favoriteExternalId = "b",
+                    ),
                 mirrorRunning = false,
             )
 
@@ -894,7 +987,12 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), externalController(stableId = "other")),
-                settings = MirrorSettings(favoriteExternalId = "favorite"),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        favoriteExternalId = "favorite",
+                    ),
                 mirrorRunning = false,
             )
 
@@ -1071,7 +1169,7 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), externalController(stableId = "other")),
-                settings = MirrorSettings(favoriteExternalId = null),
+                settings = MirrorSettings(comboHoldKillApp = false, selectL1Back = false, favoriteExternalId = null),
                 mirrorRunning = false,
             )
 
@@ -1089,7 +1187,12 @@ class MirrorUseCaseTest {
                         externalController(path = "/dev/input/event8", stableId = "uniq/other"),
                         externalController(stableId = "uniq/e4aa8fa3ba"),
                     ),
-                settings = MirrorSettings(favoriteExternalId = "2dc8:301b/uniq/e4aa8fa3ba"),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        favoriteExternalId = "2dc8:301b/uniq/e4aa8fa3ba",
+                    ),
                 mirrorRunning = false,
             )
 
@@ -1101,7 +1204,12 @@ class MirrorUseCaseTest {
         val decision =
             ResolveAutoMirrorDecisionUseCase()(
                 devices = listOf(localController(), externalController(stableId = "1234:5678/phys/usb-1")),
-                settings = MirrorSettings(favoriteExternalId = "abcd:ef01/phys/usb-1"),
+                settings =
+                    MirrorSettings(
+                        comboHoldKillApp = false,
+                        selectL1Back = false,
+                        favoriteExternalId = "abcd:ef01/phys/usb-1",
+                    ),
                 mirrorRunning = false,
             )
 
@@ -1244,7 +1352,7 @@ class MirrorUseCaseTest {
         assertEquals("WaitingForRestartThrottle", AutoMirrorDecision.WaitingForRestartThrottle.toString())
     }
 
-    private fun restartableSettings() = MirrorSettings(homeAsBack = true, comboHoldKillApp = true)
+    private fun restartableSettings() = MirrorSettings(selectL1Back = false, homeAsBack = true, comboHoldKillApp = true)
 
     private fun runningRuntime() =
         MirrorRuntimeState(
@@ -1381,6 +1489,10 @@ internal class FakeMirrorSettingsRepository(
 
     override fun setComboHoldKillAppEnabled(enabled: Boolean) {
         state = state.copy(comboHoldKillApp = enabled, configGeneration = state.configGeneration + 1)
+    }
+
+    override fun setSelectL1BackEnabled(enabled: Boolean) {
+        state = state.copy(selectL1Back = enabled, configGeneration = state.configGeneration + 1)
     }
 
     override fun setVirtualMouseEnabled(enabled: Boolean) {

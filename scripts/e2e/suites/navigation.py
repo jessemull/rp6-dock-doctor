@@ -9,7 +9,7 @@ ORDER = 91
 # Tab name to the controls its D-pad walk has to land on, by their text.
 TABS = {
     "Dock": ["Enable RP6 Dock Doctor", "Use Retroid's Controls When Docked", "Setup", "Add"],
-    "Gestures": ["Home As Back", "Select + Start Exit", "Virtual Mouse"],
+    "Gestures": ["Home As Back", "Select + L1 Back", "Select + R1 Exit", "Virtual Mouse"],
     "Controllers": ["Bluetooth", "Open button mapping"],
     "Extras": ["Use Extras", "Lock to Landscape"],
     "Auto-Close": ["Add"],

@@ -12,6 +12,7 @@ First release of the RP6 Dock Doctor fork.
 
 ### Added
 
+- Button shortcuts on Controller 1: hold Select + L1 for one second to go back, and Select + R1 for three seconds to close the app. Both are on by default. Virtual Mouse is L3 + R3, held for one second. Holding all three of Select, L1 and R1 neither goes back nor closes the app. Since the release candidates, Exit has moved from Select + Start to Select + R1 and is now on unless you turned it off, and Virtual Mouse has moved from Select + R3 to L3 + R3.
 - Auto-Close can close any app you installed. Add App lists installed apps; system apps, the home screen and RP6 Dock Doctor itself are never listed, so they are never closed.
 - Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock tab says so; when it turns on, it joins as Player 1.
 - A controller turned on for Players 2–4 while you play joins without interrupting the others.
@@ -96,7 +97,7 @@ First release of the RP6 Dock Doctor fork.
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
 - Pack problems are no longer dropped silently: a hook with no type or a bad list entry used to vanish from its pack without a word.
 - The old favourite and priority-list settings are no longer written alongside the slots, so they cannot drift from them.
-- With two copies of the app installed, one no longer deletes the other's privileged read files or ends its daemon-start wait early, and the Select+Start hold skips both.
+- With two copies of the app installed, one no longer deletes the other's privileged read files or ends its daemon-start wait early, and the close-app hold skips both.
 - Reset no longer starts forwarding straight away on a docked handheld. RP6 Dock Doctor stays off after a reset until you turn it on. Finishing setup afterwards turns it back on.
 - The app log no longer fills with a rumble line on every supervisor tick, which pushed useful history out of shared reports.
 - Dock notices, pack problems and the "stuck" warning no longer replace each other in the notification shade.
@@ -104,8 +105,8 @@ First release of the RP6 Dock Doctor fork.
 - Messages from the main screen (for example a failed switch or save) now appear as a snackbar. They were set but never shown. Settings results use the same snackbar instead of a toast, and each message shows once.
 - Map is enabled for any assigned controller that is connected, docked or not. Some controllers can only be set up docked, and the app says so.
 - Help has a "Dock Pad 2, 3 or 4 Doesn't Show Up" entry.
-- Virtual Mouse copy says to hold Select + R3, and Help says it takes half a second, which the daemon requires, and that the right stick scrolls.
-- Holding Select + Start never closes your default home app, so a front end such as ES-DE set as home is left running.
+- Virtual Mouse copy names the buttons to hold, and Help says how long, which the daemon requires, and that the right stick scrolls.
+- The close-app shortcut never closes your default home app, so a front end such as ES-DE set as home is left running.
 - A Dock Pad comes back after its controller reconnects.
 - Remapping one direction no longer stops the other half of the same D-pad axis, or moves a right stick onto the triggers. Face buttons chosen for a stick direction keep their names, and Press to Map refuses the D-pad for a stick.
 - A button or stick held while mapping starts or a mapping changes is released instead of sticking.

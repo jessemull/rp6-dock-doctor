@@ -12,6 +12,8 @@ internal class FakeSettings : MirrorSettingsRepository {
 
     override fun setComboHoldKillAppEnabled(enabled: Boolean) = Unit
 
+    override fun setSelectL1BackEnabled(enabled: Boolean) = Unit
+
     override fun setVirtualMouseEnabled(enabled: Boolean) = Unit
 
     override fun setDockController(choice: com.odininputmirror.domain.model.DockController) = Unit

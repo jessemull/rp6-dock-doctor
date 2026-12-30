@@ -48,6 +48,7 @@ internal const val KEY_SCHEMA_VERSION = "schema_version"
 internal const val KEY_HOME_AS_BACK = "home_as_back"
 internal const val KEY_COMBO_HOLD_KILL_APP = "combo_hold_kill_app"
 internal const val KEY_VIRTUAL_MOUSE = "virtual_mouse"
+internal const val KEY_SELECT_L1_BACK = "select_l1_back"
 internal const val KEY_DOCK_CONTROLLER = "dock_controller"
 
 // Generation of the live options (see MirrorSettings.configGeneration docs).

@@ -56,7 +56,7 @@ data class MirrorUiState(
     // One thing an action wants to tell the user, shown once in a snackbar, then cleared.
     val message: String? = null,
     val homeAsBack: Boolean = false,
-    val comboHoldKillApp: Boolean = false,
+    val comboHoldKillApp: Boolean = true,
     val dockController: DockController = DockController.External,
     val restartWaiting: Boolean = false,
     val docked: Boolean = false,
@@ -80,6 +80,7 @@ data class MirrorUiState(
     // told apart from an absent one: "your device does not have it" would be wrong for that owner.
     val serviceStatus: PrivilegedServiceStatus? = null,
     val virtualMouse: Boolean = false,
+    val selectL1Back: Boolean = true,
     val padMode: PadMode? = null,
     // Docked with the app on; the per-dock switch only exists then.
     val inDockSession: Boolean = false,
@@ -117,6 +118,7 @@ class MirrorDependencies(
     val setHomeAsBack: (Boolean) -> Unit,
     val setComboHoldKillApp: (Boolean) -> Unit,
     val setVirtualMouse: (Boolean) -> Unit,
+    val setSelectL1Back: (Boolean) -> Unit,
     val setDockController: (DockController) -> Unit,
     val setManualInternalController: (String?, String?) -> Unit,
     val setSetupCompleted: (Boolean) -> Unit,
@@ -129,6 +131,7 @@ class MirrorDependencies(
                 setHomeAsBack = { graph.setHomeAsBackEnabled(it) },
                 setComboHoldKillApp = { graph.setComboHoldKillAppEnabled(it) },
                 setVirtualMouse = { graph.setVirtualMouseEnabled(it) },
+                setSelectL1Back = { graph.setSelectL1BackEnabled(it) },
                 setDockController = { graph.setDockController(it) },
                 setManualInternalController = { guid, id -> graph.setManualInternalController(guid, id) },
                 setSetupCompleted = { graph.settingsRepository.setSetupCompleted(it) },
@@ -397,6 +400,7 @@ class MirrorViewModel(
                 homeAsBack = status.homeAsBack,
                 comboHoldKillApp = status.comboHoldKillApp,
                 virtualMouse = status.virtualMouse,
+                selectL1Back = status.selectL1Back,
                 dockController = status.dockController,
                 restartWaiting = status.expectedRunning && !status.running,
                 docked = status.docked,
@@ -467,9 +471,14 @@ class MirrorViewModel(
             deps.setHomeAsBack(nextValue)
         }
 
+    fun toggleSelectL1Back(nextValue: Boolean) =
+        toggle("Select+L1 Back $nextValue", { copy(selectL1Back = nextValue) }, { copy(selectL1Back = !nextValue) }) {
+            deps.setSelectL1Back(nextValue)
+        }
+
     fun toggleComboHoldKillApp(nextValue: Boolean) =
         toggle(
-            "Select+Start closes app $nextValue",
+            "Select+R1 closes app $nextValue",
             { copy(comboHoldKillApp = nextValue) },
             { copy(comboHoldKillApp = !nextValue) },
         ) { deps.setComboHoldKillApp(nextValue) }

@@ -66,6 +66,7 @@ internal class RootMirrorProcessRepository(
                 homeAsBack = request.homeAsBack,
                 comboHoldKillApp = request.comboHoldKillApp,
                 virtualMouse = request.virtualMouse,
+                selectL1Back = request.selectL1Back,
                 mapping = request.mapping,
                 extraMappings = request.extraMappings,
             ).encode(),
@@ -219,6 +220,7 @@ internal class RootMirrorProcessRepository(
             return false
         }
 
+        // A pid or heartbeat that cannot be read counts as not written yet.
         val pid =
             runCatching {
                 files.pidFile
@@ -260,6 +262,7 @@ internal class RootMirrorProcessRepository(
                 homeAsBack = settings.homeAsBack,
                 comboHoldKillApp = settings.comboHoldKillApp,
                 virtualMouse = settings.virtualMouse,
+                selectL1Back = settings.selectL1Back,
                 mapping = mapping,
                 extraMappings = extraMappings,
             ).encode(),
@@ -324,6 +327,7 @@ internal class RootMirrorProcessRepository(
             homeAsBack = request.homeAsBack,
             comboHoldKillApp = request.comboHoldKillApp,
             virtualMouse = request.virtualMouse,
+            selectL1Back = request.selectL1Back,
             nintendoLayout = request.nintendoLayout,
             hideNodes = request.hideNodes,
             extraSources = extraSources,
@@ -422,6 +426,7 @@ internal class RootMirrorProcessRepository(
         return ageMs in 0L..HEARTBEAT_STALE_MS
     }
 
+    // Null when the process exits between the check and the read.
     private fun readProcessState(pid: Int): String? =
         runCatching {
             val stat = File(procRoot, "$pid/stat").readText()
@@ -499,6 +504,7 @@ private fun daemonConfig(
     homeAsBack: Boolean,
     comboHoldKillApp: Boolean,
     virtualMouse: Boolean,
+    selectL1Back: Boolean,
     mapping: ControllerMapping,
     extraMappings: Map<Int, ControllerMapping>,
 ) = DaemonConfig(
@@ -508,6 +514,7 @@ private fun daemonConfig(
     virtualMouse,
     mapping.configBindingRows(),
     extraMappings.mapValues { (_, table) -> table.configBindingRows() },
+    selectL1Back,
 )
 
 private fun shellCommand(

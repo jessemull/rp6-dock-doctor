@@ -4,19 +4,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.odininputmirror.R
 
+/** What each gesture toggle does, in the order the rows are shown. */
+internal class GestureActions(
+    val onHomeAsBack: (Boolean) -> Unit,
+    val onSelectL1Back: (Boolean) -> Unit,
+    val onComboKill: (Boolean) -> Unit,
+    val onVirtualMouse: (Boolean) -> Unit,
+)
+
 @Composable
 internal fun GesturesPane(
     mirror: MirrorUiState,
-    onHomeAsBack: (Boolean) -> Unit,
-    onComboKill: (Boolean) -> Unit,
-    onVirtualMouse: (Boolean) -> Unit,
+    gestures: GestureActions,
 ) {
     PaneColumn {
         SectionHeader(
             stringResource(R.string.app_rail_gestures),
             stringResource(R.string.gestures_shortcuts_on_the_forwarded_controller),
         )
-        GestureSettings(mirror, onHomeAsBack, onComboKill, onVirtualMouse)
+        GestureSettings(mirror, gestures)
     }
 }
 
@@ -24,9 +30,7 @@ internal fun GesturesPane(
 @Composable
 internal fun GestureSettings(
     mirror: MirrorUiState,
-    onHomeAsBack: (Boolean) -> Unit,
-    onComboKill: (Boolean) -> Unit,
-    onVirtualMouse: (Boolean) -> Unit,
+    gestures: GestureActions,
 ) {
     SettingsGroup {
         SettingRow(
@@ -34,23 +38,31 @@ internal fun GestureSettings(
             description = stringResource(R.string.gestures_external_home_is_used_as),
             checked = mirror.homeAsBack,
             enabled = !mirror.busy,
-            onCheckedChange = onHomeAsBack,
+            onCheckedChange = gestures.onHomeAsBack,
         )
         SettingsGroupDivider()
         SettingRow(
-            title = stringResource(R.string.gestures_select_start_exit),
-            description = stringResource(R.string.gestures_hold_select_and_start_for),
+            title = stringResource(R.string.gestures_select_l1_back),
+            description = stringResource(R.string.gestures_hold_select_and_l1),
+            checked = mirror.selectL1Back,
+            enabled = !mirror.busy,
+            onCheckedChange = gestures.onSelectL1Back,
+        )
+        SettingsGroupDivider()
+        SettingRow(
+            title = stringResource(R.string.gestures_select_r1_exit),
+            description = stringResource(R.string.gestures_hold_select_and_r1_for),
             checked = mirror.comboHoldKillApp,
             enabled = !mirror.busy,
-            onCheckedChange = onComboKill,
+            onCheckedChange = gestures.onComboKill,
         )
         SettingsGroupDivider()
         SettingRow(
             title = stringResource(R.string.gestures_virtual_mouse),
-            description = stringResource(R.string.gestures_select_r3_toggles_cursor_mode),
+            description = stringResource(R.string.gestures_l3_r3_toggles_cursor_mode),
             checked = mirror.virtualMouse,
             enabled = !mirror.busy,
-            onCheckedChange = onVirtualMouse,
+            onCheckedChange = gestures.onVirtualMouse,
         )
     }
 }

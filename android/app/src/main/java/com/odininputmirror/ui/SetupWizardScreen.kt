@@ -65,13 +65,11 @@ import kotlinx.coroutines.withContext
  * as it is, which on a first run is on.
  */
 @Composable
-fun SetupWizardScreen(
+internal fun SetupWizardScreen(
     returningUser: Boolean,
     mirror: MirrorUiState,
     onDockController: (DockController) -> Unit,
-    onHomeAsBack: (Boolean) -> Unit,
-    onComboKill: (Boolean) -> Unit,
-    onVirtualMouse: (Boolean) -> Unit,
+    gestures: GestureActions,
     controllersViewModel: ControllersViewModel,
     onMapButtons: (Int) -> Unit,
     /** Mapping is up on top of setup; leave focus and Back to that screen. */
@@ -113,7 +111,7 @@ fun SetupWizardScreen(
         listOf(
             stringResource(R.string.setup_wizard_dock_a_display_and_keep),
             stringResource(R.string.dock_core_controls_for_docked_play),
-            stringResource(R.string.setup_wizard_gestures_all_optional),
+            stringResource(R.string.gestures_shortcuts_on_the_forwarded_controller),
             stringResource(R.string.setup_wizard_controllers_then_done),
         )
     val stepCount = titles.size
@@ -232,7 +230,7 @@ fun SetupWizardScreen(
             ) {
                 when (step) {
                     0 -> WelcomeStep(serviceStatus)
-                    GESTURES_STEP -> GestureSettings(mirror, onHomeAsBack, onComboKill, onVirtualMouse)
+                    GESTURES_STEP -> GestureSettings(mirror, gestures)
                     else ->
                         OptionsStep(
                             notifState = notifState,
