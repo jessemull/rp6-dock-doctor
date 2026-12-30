@@ -1,0 +1,245 @@
+package com.odininputmirror.ui
+
+import android.content.Intent
+import android.os.Looper
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.odininputmirror.R
+import com.odininputmirror.data.AndroidMirrorSettingsRepository
+import com.odininputmirror.domain.model.PrivilegedError
+import com.odininputmirror.domain.model.PrivilegedResult
+import com.odininputmirror.domain.model.RestoreDetail
+import com.odininputmirror.domain.model.RestoreStep
+import com.odininputmirror.domain.pack.SystemExtraPack
+import com.odininputmirror.domain.usecase.UndoSystemChanges
+import com.odininputmirror.ui.profile.RETROID_POCKET_6
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The Settings tab's buttons and dialogs, Reset and a Turn Off that did not finish included. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = RETROID_POCKET_6)
+class SettingsPaneActionsTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val settings by lazy { AndroidMirrorSettingsRepository(compose.activity) }
+    private var resets = 0
+    private var resetResult: PrivilegedResult<Unit> = PrivilegedResult.Ok(Unit)
+    private var clears = 0
+    private var turnOffReport = UndoSystemChanges.Report(emptyList())
+    private lateinit var viewModel: SettingsViewModel
+
+    private fun text(
+        id: Int,
+        vararg args: Any,
+    ) = compose.activity.getString(id, *args)
+
+    private fun show() {
+        viewModel =
+            SettingsViewModel(
+                appContext = compose.activity,
+                deps =
+                    SettingsDependencies(
+                        settingsRepository = settings,
+                        buildReport = { "report" },
+                        clearLogs = { clears++ },
+                        wakeSupervisor = {},
+                        resetProduct = {
+                            resets++
+                            resetResult
+                        },
+                        turnOff = { turnOffReport },
+                        loadDockPad = {
+                            DockPadSettingsUiState(
+                                enabledSystemExtraIds = settings.getSettings().enabledSystemExtraIds.toSet(),
+                                systemExtras =
+                                    listOf(
+                                        SystemExtraPack(
+                                            "example",
+                                            "Example extra",
+                                            "Does an example thing.",
+                                            emptyList(),
+                                            emptyList(),
+                                            advanced = true,
+                                        ),
+                                    ),
+                            )
+                        },
+                        diagnosticsCacheDir = compose.activity.cacheDir.resolve("diagnostics"),
+                    ),
+            )
+        compose.setContent {
+            CompositionLocalProvider(LocalGamepadBridge provides GamepadBridge()) {
+                SettingsPane(MirrorUiState(), viewModel, onSelectBuiltIn = {})
+                SettingsFeedback(viewModel, SnackbarHostState())
+            }
+        }
+    }
+
+    // Actions finish on a background thread and post back to the main looper, which has to be run.
+    private fun await(done: () -> Boolean) =
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            done()
+        }
+
+    private fun button(label: Int): SemanticsNodeInteraction =
+        compose.onAllNodesWithText(text(label)).onFirst().performScrollTo()
+
+    private fun inDialog(label: Int) =
+        compose.onNode(hasText(text(label)) and hasClickAction() and hasAnyAncestor(isDialog()))
+
+    private fun dialogShows(body: String) =
+        compose.onAllNodes(hasText(body, substring = true) and hasAnyAncestor(isDialog())).fetchSemanticsNodes()
+
+    @Test
+    fun resetAsksFirstAndCancellingDoesNothing() {
+        show()
+        button(R.string.settings_reset).performClick()
+        compose.onNodeWithText(text(R.string.settings_reset_confirm_title)).assertExists()
+
+        inDialog(R.string.settings_cancel).performClick()
+
+        compose.onNodeWithText(text(R.string.settings_reset_confirm_title)).assertDoesNotExist()
+        assertEquals(0, resets)
+    }
+
+    @Test
+    fun aResetThatWorksClosesTheDialog() {
+        show()
+        button(R.string.settings_reset).performClick()
+
+        inDialog(R.string.settings_reset).performClick()
+
+        await { viewModel.state.value.result != null }
+        compose.onNodeWithText(text(R.string.settings_reset_confirm_title)).assertDoesNotExist()
+        assertEquals(1, resets)
+    }
+
+    @Test
+    fun aResetThatFailsSaysWhyInTheDialogAndALaterDialogStartsClean() {
+        resetResult = PrivilegedResult.Failed(PrivilegedError.ResetBlocked(RestoreStep.DockExtras))
+        show()
+        button(R.string.settings_reset).performClick()
+
+        inDialog(R.string.settings_reset).performClick()
+
+        await { viewModel.state.value.resetError != null }
+        val why = viewModel.state.value.resetError!!
+        assertTrue(dialogShows(why).isNotEmpty())
+
+        inDialog(R.string.settings_cancel).performClick()
+        button(R.string.settings_reset).performClick()
+        assertTrue(dialogShows(why).isEmpty())
+        assertTrue(dialogShows(text(R.string.settings_this_restores_stock_then_restores)).isNotEmpty())
+    }
+
+    @Test
+    fun logsAreClearedOnlyAfterConfirming() {
+        show()
+        button(R.string.settings_clear).performClick()
+        inDialog(R.string.settings_cancel).performClick()
+        assertEquals(0, clears)
+
+        button(R.string.settings_clear).performClick()
+        inDialog(R.string.settings_clear).performClick()
+
+        await { clears == 1 }
+        compose.onNodeWithText(text(R.string.settings_clear_logs_confirm_title)).assertDoesNotExist()
+    }
+
+    @Test
+    fun sharingOpensTheShareSheetWithTheReport() {
+        show()
+
+        button(R.string.settings_share).performClick()
+        await { viewModel.state.value.result != null }
+
+        val chooser = shadowOf(compose.activity).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION")
+        val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals("text/plain", send.type)
+        assertTrue(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+    }
+
+    @Test
+    fun theStatusNotificationRowOpensNotificationSettings() {
+        show()
+        compose.waitForIdle()
+
+        compose.onNodeWithText(text(R.string.settings_status_notification)).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        val opened = shadowOf(compose.activity).nextStartedActivity
+        assertNotNull(opened)
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, opened.action)
+    }
+
+    @Test
+    fun anAdvancedExtraSaysItNeedsTheExtrasSwitchAndCanStillBeChosen() {
+        show()
+        compose.waitForIdle()
+        compose
+            .onNodeWithText(text(R.string.settings_advanced_needs_extras, "Does an example thing."))
+            .assertExists()
+
+        compose.onNodeWithText("Example extra").performScrollTo().performClick()
+
+        await { settings.getSettings().enabledSystemExtraIds == listOf("example") }
+    }
+
+    @Test
+    fun licencesOpenFromAbout() {
+        show()
+
+        compose.onNodeWithText(text(R.string.settings_licenses)).performScrollTo().performClick()
+
+        compose.onNodeWithText(text(R.string.settings_status_notification)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aTurnOffThatDidNotFinishListsEachStepUntilDismissed() {
+        turnOffReport =
+            UndoSystemChanges.Report(
+                listOf(
+                    UndoSystemChanges.Step(RestoreStep.StopForwarding, true, RestoreDetail.NoForwardingProcess),
+                    UndoSystemChanges.Step(RestoreStep.HiddenControllers, false, RestoreDetail.ControllersStillHidden),
+                ),
+            )
+        show()
+
+        compose.runOnIdle { viewModel.setMasterEnabled(false) }
+        await { viewModel.state.value.undoReport != null }
+
+        compose.onNodeWithText(text(R.string.settings_turn_off_did_not_finish)).assertExists()
+        assertTrue(dialogShows(text(R.string.settings_restore_run_again)).isNotEmpty())
+
+        inDialog(R.string.settings_done).performClick()
+
+        compose.onNodeWithText(text(R.string.settings_turn_off_did_not_finish)).assertDoesNotExist()
+    }
+}
