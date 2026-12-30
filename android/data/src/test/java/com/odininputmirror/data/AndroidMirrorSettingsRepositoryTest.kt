@@ -7,8 +7,10 @@ import com.odininputmirror.domain.model.MirrorSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class AndroidMirrorSettingsRepositoryTest {
     private val runtimePrefs = MemorySharedPreferences()
@@ -89,6 +91,16 @@ class AndroidMirrorSettingsRepositoryTest {
 
         assertTrue(repo(prefs).isSchemaSupported())
         assertEquals(3, prefs.getInt(KEY_SCHEMA_VERSION, 0))
+    }
+
+    @Test
+    fun aSwitchThatCannotBeSavedIsReported() {
+        val prefs = MemorySharedPreferences()
+        val repo = repo(prefs)
+        repo.setMasterEnabled(true)
+        prefs.commitFails = true
+
+        assertThrows(IOException::class.java) { repo.setMasterEnabled(false) }
     }
 
     @Test

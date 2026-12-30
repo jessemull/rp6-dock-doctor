@@ -46,14 +46,16 @@ class TurnOffUseCase(
 ) {
     operator fun invoke(): UndoSystemChanges.Report =
         lock.withLock {
-            settings.setMasterEnabled(false)
+            // A switch that cannot be saved still turns this run off, so undo everything, then say so.
+            val saved = runCatching { settings.setMasterEnabled(false) }
             forgetSessionChoice()
             lock.markReset()
-            restore.run().also { report ->
-                report.steps.forEach { step ->
-                    log("${if (step.ok) "OK" else "FAIL"} ${step.name}: ${step.detail}")
-                }
+            val report = restore.run()
+            report.steps.forEach { step ->
+                log("${if (step.ok) "OK" else "FAIL"} ${step.name}: ${step.detail}")
             }
+            saved.getOrThrow()
+            report
         }
 }
 

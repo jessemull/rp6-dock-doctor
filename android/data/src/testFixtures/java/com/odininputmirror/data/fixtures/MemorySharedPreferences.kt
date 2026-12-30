@@ -10,6 +10,9 @@ import android.content.SharedPreferences
  */
 class MemorySharedPreferences : SharedPreferences {
     val values = mutableMapOf<String, Any?>()
+
+    /** As with a full disk: the edit is kept in memory, and [commit] reports that it was not saved. */
+    var commitFails = false
     private val listeners = mutableSetOf<SharedPreferences.OnSharedPreferenceChangeListener>()
 
     override fun getAll(): MutableMap<String, *> = values.toMutableMap()
@@ -102,7 +105,7 @@ class MemorySharedPreferences : SharedPreferences {
 
         override fun commit(): Boolean {
             write()
-            return true
+            return !commitFails
         }
 
         override fun apply() {
