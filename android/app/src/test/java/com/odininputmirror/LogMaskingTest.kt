@@ -8,8 +8,8 @@ import org.junit.Test
 class LogMaskingTest {
     @Test
     fun twoPadsFromOneMakerKeepSeparateTokens() {
-        val first = maskUniqIds("uniq/e4:17:d8:00:00:01")
-        val second = maskUniqIds("uniq/e4:17:d8:00:00:02")
+        val first = maskUniqIds("uniq/aa:bb:cc:00:00:01")
+        val second = maskUniqIds("uniq/aa:bb:cc:00:00:02")
         assertNotEquals(first, second)
         assertFalse(first.contains("e4:17"))
     }

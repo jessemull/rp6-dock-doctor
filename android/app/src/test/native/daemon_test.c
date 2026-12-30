@@ -2699,16 +2699,16 @@ static void source_identity_checks_the_unique_string(void) {
     CHECK(fd >= 0);
 
     // A uinput device has no unique string, like the firmware's copy of a pad.
-    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") == 0);
-    CHECK(confirm_source_identity(fd, 0x045e, 0x0001, "e4:17:d8:01:02:03") != 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "aa:bb:cc:01:02:03") == 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x0001, "aa:bb:cc:01:02:03") != 0);
 
     read_uniq = report_fake_uniq;
-    fake_uniq = "E4:17:D8:01:02:03";
-    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") == 0);
-    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:ff:ff:ff") != 0);
+    fake_uniq = "AA:BB:CC:01:02:03";
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "aa:bb:cc:01:02:03") == 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "aa:bb:cc:ff:ff:ff") != 0);
     fake_uniq = NULL;
     fake_uniq_errno = EFAULT;
-    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "e4:17:d8:01:02:03") != 0);
+    CHECK(confirm_source_identity(fd, 0x045e, 0x3001, "aa:bb:cc:01:02:03") != 0);
     read_uniq = ioctl_uniq;
 
     close(fd);

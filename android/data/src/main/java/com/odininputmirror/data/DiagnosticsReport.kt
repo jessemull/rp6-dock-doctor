@@ -18,8 +18,7 @@ import java.util.Locale
 /**
  * One plain-text file with everything needed to diagnose a report from hardware we do not have.
  *
- * Built for the bug that cannot be reproduced here: "my controller is not detected". Answering it
- * needs what the kernel sees (/proc/bus/input/devices), what Android sees (every input device, not
+ * Its main case is "my controller is not detected" on hardware that cannot be tried. That needs what the kernel sees (/proc/bus/input/devices), what Android sees (every input device, not
  * only the ones we kept, since the question is usually why one was dropped), what the app decided
  * from both, and what the daemon said when it ran. The firmware build, SELinux mode and privileged
  * service status say whether a firmware update is the cause; the daemon's state files, the extras

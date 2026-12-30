@@ -9,13 +9,13 @@ class DistinctPadLabelsTest {
         val labels =
             distinctPadLabels(
                 listOf(
-                    "uniq/e4:17:d8:8f:f6:82" to "8BitDo N30 Pro 2",
-                    "uniq/e4:17:d8:c5:09:7d" to "8BitDo N30 Pro 2",
+                    "uniq/aa:bb:cc:11:00:02" to "8BitDo N30 Pro 2",
+                    "uniq/aa:bb:cc:22:00:01" to "8BitDo N30 Pro 2",
                 ),
             )
 
-        assertEquals("8BitDo N30 Pro 2 (F6:82)", labels["uniq/e4:17:d8:8f:f6:82"])
-        assertEquals("8BitDo N30 Pro 2 (09:7D)", labels["uniq/e4:17:d8:c5:09:7d"])
+        assertEquals("8BitDo N30 Pro 2 (00:02)", labels["uniq/aa:bb:cc:11:00:02"])
+        assertEquals("8BitDo N30 Pro 2 (00:01)", labels["uniq/aa:bb:cc:22:00:01"])
     }
 
     @Test
@@ -23,13 +23,13 @@ class DistinctPadLabelsTest {
         val labels =
             distinctPadLabels(
                 listOf(
-                    "uniq/e4:17:d8:8f:09:7d" to "8BitDo N30 Pro 2",
-                    "uniq/e4:17:d8:c5:09:7d" to "8BitDo N30 Pro 2",
+                    "uniq/aa:bb:cc:11:00:01" to "8BitDo N30 Pro 2",
+                    "uniq/aa:bb:cc:22:00:01" to "8BitDo N30 Pro 2",
                 ),
             )
 
-        assertEquals("8BitDo N30 Pro 2 (8F:09:7D)", labels["uniq/e4:17:d8:8f:09:7d"])
-        assertEquals("8BitDo N30 Pro 2 (C5:09:7D)", labels["uniq/e4:17:d8:c5:09:7d"])
+        assertEquals("8BitDo N30 Pro 2 (11:00:01)", labels["uniq/aa:bb:cc:11:00:01"])
+        assertEquals("8BitDo N30 Pro 2 (22:00:01)", labels["uniq/aa:bb:cc:22:00:01"])
     }
 
     @Test

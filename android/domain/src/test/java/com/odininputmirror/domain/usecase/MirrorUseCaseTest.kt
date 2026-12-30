@@ -360,7 +360,7 @@ class MirrorUseCaseTest {
                 path = "/dev/input/event11",
                 guid = "000000000000301c0000000000002dc8",
                 name = "8BitDo 8BitDo Ultimate 2C Wireless Controller",
-                stableId = "uniq/e4aa8fa3ba",
+                stableId = "uniq/aabbccdd01",
             )
         val otherTwin =
             externalController(
@@ -380,7 +380,7 @@ class MirrorUseCaseTest {
                         selectL1Back = false,
                         manualExternalGuid = "00000000000001110000000000002020",
                         manualExternalName = "8BitDo 8BitDo Ultimate 2C Wireless Controller",
-                        manualExternalId = "uniq/e4aa8fa3ba",
+                        manualExternalId = "uniq/aabbccdd01",
                     ),
                 mirrorRunning = false,
             )
@@ -390,7 +390,7 @@ class MirrorUseCaseTest {
                 mirrorRequest(
                     source = "/dev/input/event11",
                     sourceGuid = "000000000000301c0000000000002dc8",
-                    sourceStableId = "uniq/e4aa8fa3ba",
+                    sourceStableId = "uniq/aabbccdd01",
                     extraPads =
                         listOf(
                             ExtraPadSlot(
@@ -1185,18 +1185,18 @@ class MirrorUseCaseTest {
                     listOf(
                         localController(),
                         externalController(path = "/dev/input/event8", stableId = "uniq/other"),
-                        externalController(stableId = "uniq/e4aa8fa3ba"),
+                        externalController(stableId = "uniq/aabbccdd01"),
                     ),
                 settings =
                     MirrorSettings(
                         comboHoldKillApp = false,
                         selectL1Back = false,
-                        favoriteExternalId = "2dc8:301b/uniq/e4aa8fa3ba",
+                        favoriteExternalId = "2dc8:301b/uniq/aabbccdd01",
                     ),
                 mirrorRunning = false,
             )
 
-        assertEquals(AutoMirrorDecision.Start(mirrorRequest(sourceStableId = "uniq/e4aa8fa3ba")), decision)
+        assertEquals(AutoMirrorDecision.Start(mirrorRequest(sourceStableId = "uniq/aabbccdd01")), decision)
     }
 
     @Test

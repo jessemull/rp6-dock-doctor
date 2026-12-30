@@ -13,11 +13,11 @@ class DiagnosticsReportTest {
 
     @Test
     fun masksMacAddressesIrreversibly() {
-        val masked = DiagnosticsReport.maskAddresses("U: Uniq=e4:17:d8:12:34:56\nP: Phys=AA:BB:CC:01:02:03")
+        val masked = DiagnosticsReport.maskAddresses("U: Uniq=aa:bb:cc:12:34:56\nP: Phys=AA:BB:CC:01:02:03")
 
         assertFalse(masked.contains("12:34:56"))
         assertFalse(masked.contains("01:02:03"))
-        assertFalse(masked.contains("e4:17:d8"))
+        assertFalse(masked.contains("aa:bb:cc"))
         assertFalse(masked.contains("AA:BB:CC"))
         assertTrue(masked.contains("Uniq=#"))
         assertTrue(masked.contains("Phys=#"))
@@ -25,11 +25,11 @@ class DiagnosticsReportTest {
 
     @Test
     fun theSameAddressHashesOnceAcrossUniqPhysAndStableId() {
-        val mac = "e4:17:d8:12:34:56"
-        val masked = DiagnosticsReport.maskAddresses("Uniq=$mac pad $mac uniq/$mac uniq/e4aa8fa3ba")
+        val mac = "aa:bb:cc:12:34:56"
+        val masked = DiagnosticsReport.maskAddresses("Uniq=$mac pad $mac uniq/$mac uniq/aabbccdd01")
 
         assertFalse(masked.contains(mac))
-        assertFalse(masked.contains("e4aa8fa3ba"))
+        assertFalse(masked.contains("aabbccdd01"))
         val hashes = Regex("#([0-9a-f]+)").findAll(masked).map { it.groupValues[1] }.toList()
         assertEquals(4, hashes.size)
         assertEquals(hashes[0], hashes[1])
@@ -41,7 +41,7 @@ class DiagnosticsReportTest {
     fun theSameAddressMasksTheSameWayWhateverItsCase() {
         val masked =
             DiagnosticsReport
-                .maskAddresses("e4:17:d8:12:34:56 E4:17:D8:12:34:56 e4:17:d8:12:34:57")
+                .maskAddresses("aa:bb:cc:12:34:56 AA:BB:CC:12:34:56 aa:bb:cc:12:34:57")
                 .split(" ")
 
         assertEquals(masked[0], masked[1])
