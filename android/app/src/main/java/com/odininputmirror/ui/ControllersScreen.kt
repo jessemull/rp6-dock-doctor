@@ -144,6 +144,8 @@ fun ControllersScreen(
                         onClick = {
                             runCatching {
                                 context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                            }.onSuccess {
+                                viewModel.bluetoothSettingsOpened()
                             }.onFailure {
                                 com.odininputmirror.data.AppLog.w(
                                     CONTROLLERS_SCREEN_TAG,

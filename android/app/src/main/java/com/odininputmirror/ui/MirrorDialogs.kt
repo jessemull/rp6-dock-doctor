@@ -1,9 +1,12 @@
 package com.odininputmirror.ui
 
 import android.os.Build
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import com.odininputmirror.ui.theme.dockColors
 
 // The mirror screen's blocking notices: a device the app cannot run on, and settings written by a
 // newer version.
@@ -171,14 +175,25 @@ internal fun SettingsTooNewDialog(
                 )
             }
             Spacer(Modifier.height(18.dp))
+            val interaction = remember { MutableInteractionSource() }
+            val focused by interaction.collectIsFocusedAsState()
             Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.error)
-                        .clickable(enabled = !busy, role = Role.Button, onClick = onReset)
-                        .padding(vertical = 12.dp),
+                        .border(
+                            width = if (focused) 3.dp else 0.dp,
+                            color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
+                            shape = RoundedCornerShape(10.dp),
+                        ).clickable(
+                            enabled = !busy,
+                            role = Role.Button,
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                            onClick = onReset,
+                        ).padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -189,6 +204,8 @@ internal fun SettingsTooNewDialog(
                     } else {
                         stringResource(R.string.mirror_reset_settings)
                     },
+                    // Read aloud when it changes to "Resetting…".
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,

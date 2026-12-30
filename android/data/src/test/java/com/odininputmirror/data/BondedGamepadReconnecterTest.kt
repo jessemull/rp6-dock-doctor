@@ -284,12 +284,62 @@ class BondedGamepadReconnecterTest {
         link.states[PAD_MAC] = BluetoothProfile.STATE_DISCONNECTED
         assertEquals(0, reconnectAfterTheWait(inUse = played))
 
-        // Its own drop is not a reason to restart either; the assigned pad's still is.
+        // Its own drop is not a reason to restart.
         reconnecter.endDockSession()
+        link.states[PAD_MAC] = BluetoothProfile.STATE_CONNECTED
         reconnecter.reconnectIfNeeded(played)
         link.states[OTHER_MAC] = BluetoothProfile.STATE_DISCONNECTED
         assertEquals(0, reconnectAfterTheWait(inUse = played))
         assertTrue(shell.reads.isEmpty())
+
+        // The assigned pad's still is, once nothing else is connected.
+        link.states[PAD_MAC] = BluetoothProfile.STATE_DISCONNECTED
+        assertEquals(1, reconnectAfterTheWait(inUse = played))
+    }
+
+    @Test
+    fun aControllerNothingKnowsAboutStopsTheRestart() {
+        val link = hidLink()
+        shell.readResult = { "bounce-done" }
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        link.connected += OTHER_MAC
+
+        assertEquals(0, reconnectAfterTheWait())
+        assertTrue(shell.reads.isEmpty())
+    }
+
+    @Test
+    fun aGapInWatchingStartsTheWaitAgain() {
+        val link = hidLink()
+        shell.readResult = { "bounce-done" }
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        reconnecter.reconnectIfNeeded()
+
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+
+        assertEquals(1, reconnectAfterTheWait())
+    }
+
+    @Test
+    fun aFailedRestartIsForgottenWhenThePadIsBackWhileNothingLooksToRestart() {
+        val link = hidLink()
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        reconnectAfterTheWait()
+        assertTrue(reconnecter.restartFailed)
+
+        link.connected += PAD_MAC
+        reconnecter.finishPendingEnable()
+
+        assertFalse(reconnecter.restartFailed)
     }
 
     /** What the reconnecter does once a pad found disconnected now has stayed so for the whole wait. */
@@ -318,7 +368,7 @@ class BondedGamepadReconnecterTest {
         link.state = BluetoothProfile.STATE_DISCONNECTED
         shadowOf(adapter).setEnabled(false)
 
-        assertEquals(0, reconnecter.reconnectIfNeeded())
+        assertEquals(0, reconnectAfterTheWait())
 
         assertTrue(shell.commands.isEmpty())
     }
@@ -335,6 +385,7 @@ class BondedGamepadReconnecterTest {
             ) { self, method, args ->
                 when (method.name) {
                     "getConnectionState" -> link.states[(args[0] as BluetoothDevice).address] ?: link.state
+                    "getConnectedDevices" -> link.connected.map { adapter.getRemoteDevice(it) }
                     // Closing a profile proxy compares it with the one that is bound.
                     "equals" -> args[0] === self
                     else -> null
@@ -350,6 +401,9 @@ class BondedGamepadReconnecterTest {
 
         // Overrides [state] for one address.
         val states = mutableMapOf<String, Int>()
+
+        // What the profile lists as connected, whether or not the app knows of it.
+        val connected = mutableSetOf<String>()
     }
 
     @Test
@@ -361,10 +415,12 @@ class BondedGamepadReconnecterTest {
 
         assertEquals(listOf("cmd bluetooth_manager enable"), shell.executed)
         assertTrue(prefs.getBoolean("pending_enable", false))
+        assertTrue(reconnecter.restartFailed)
 
         shadowOf(adapter).setEnabled(true)
         reconnecter.finishPendingEnable()
         assertTrue(!prefs.contains("pending_enable"))
+        assertFalse(reconnecter.restartFailed)
     }
 
     @Test

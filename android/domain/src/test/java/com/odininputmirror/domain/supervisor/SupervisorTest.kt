@@ -401,6 +401,20 @@ class SupervisorTest {
     }
 
     @Test
+    fun `off and on again between two ticks ends a per-dock switch`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.turnOff()
+        env.settings = env.settings.copy(masterEnabled = true)
+
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertNull(supervisor.sessionChoice)
+    }
+
+    @Test
     fun `a Turn Off during the tick keeps a joining pad from being added`() {
         env.dockWithPad()
         env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))

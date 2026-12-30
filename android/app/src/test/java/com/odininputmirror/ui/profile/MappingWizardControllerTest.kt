@@ -445,6 +445,7 @@ class MappingWizardControllerTest {
 
             controller.done()
             assertTrue(controller.state.value.confirming)
+            assertEquals(SdlSource.Button(1), controller.state.value.wizard.captured[GamepadRole.A])
         }
 
     @Test

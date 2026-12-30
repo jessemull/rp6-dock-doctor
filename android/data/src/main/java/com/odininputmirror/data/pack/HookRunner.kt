@@ -86,7 +86,7 @@ internal class HookRunner(
         if (saved) {
             runActions(others, device, null)
         } else {
-            HookEventLog.record("SKIP systemExtra ${extra.id}: baseline not saved")
+            HookEventLog.record("SKIP systemExtra ${extra.id}: current value could not be read or saved")
         }
     }
 

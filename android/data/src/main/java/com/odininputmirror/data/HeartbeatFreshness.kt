@@ -7,14 +7,19 @@ import java.io.File
  * line. The file's own time follows the wall clock, which can jump while the daemon runs.
  *
  * [uptimeNow] is that same clock, `SystemClock.uptimeMillis()`, read after the file so a beat written
- * meanwhile is not ahead of it. A stamp that is was written before a reboot. An empty file means the
- * daemon has not beaten yet.
+ * meanwhile is not ahead of it. A stamp ahead of it was written before a reboot. An empty file means
+ * the daemon has not beaten yet.
  */
 internal fun isBeating(
     file: File,
     uptimeNow: () -> Long,
 ): Boolean {
-    val stamp = runCatching { heartbeatStamp(file.readText()) }.getOrNull() ?: return false
+    val text =
+        runCatching { file.readText() }
+            // No file is the usual "not running"; one that is there but cannot be read is worth saying.
+            .onFailure { if (file.exists()) AppLog.w("Heartbeat", "Could not read ${file.name}", it) }
+            .getOrNull() ?: return false
+    val stamp = heartbeatStamp(text) ?: return false
     return uptimeNow() - stamp in 0L..HEARTBEAT_STALE_MS
 }
 

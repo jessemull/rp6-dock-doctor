@@ -68,7 +68,8 @@ internal class SystemExtrasRestoreStore(
 
     /**
      * Record the values [extra]'s dock actions will overwrite. Returns false when one could not be
-     * read, after a second try, or the baseline could not be saved; the caller must then skip the dock write, since nothing could undo it.
+     * read, after a second try, or the baseline could not be saved; the caller must then skip the dock
+     * write, since nothing could undo it.
      */
     fun captureUndockBaseline(
         shell: PrivilegedHookShell,

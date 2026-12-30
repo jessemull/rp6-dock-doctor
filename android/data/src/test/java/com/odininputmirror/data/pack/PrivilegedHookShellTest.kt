@@ -35,13 +35,13 @@ class PrivilegedHookShellTest {
 
     @Test
     fun readSettingsDistinguishesUnsetFromFailed() {
-        val unset = RecordingShell(readResult = { "null" })
+        val unset = RecordingShell(readResult = { "v=null" })
         assertEquals(SettingsRead.Unset, PrivilegedHookShell(unset).readSettings(SettingsPermit("system", "k")))
 
         val failed = RecordingShell(readResult = { "" })
         assertEquals(SettingsRead.Failed, PrivilegedHookShell(failed).readSettings(SettingsPermit("system", "k")))
 
-        val value = RecordingShell(readResult = { "42" })
+        val value = RecordingShell(readResult = { "v=42" })
         assertEquals(SettingsRead.Value("42"), PrivilegedHookShell(value).readSettings(SettingsPermit("system", "k")))
     }
 

@@ -196,6 +196,33 @@ class SystemExtrasRestoreStoreTest {
     }
 
     @Test
+    fun aReadThatFailsOnceIsTriedAgain() {
+        val pack = shippedRp6()
+        shell.failNextReads = 1
+        assertTrue(
+            store.captureUndockBaseline(privileged, pack.systemExtras.first { it.id == "gamepad_takeover" }, pack),
+        )
+
+        val (rotation, device) = rotationExtra()
+        shell.failNextReads = 1
+        assertTrue(store.captureUndockBaseline(privileged, rotation, device))
+    }
+
+    @Test
+    fun aSettingStoredEmptyIsNotAFailedRead() {
+        val (rotation, device) = rotationExtra()
+        shell.settingsValues[SettingsPermit("system", "user_rotation")] = ""
+
+        assertTrue(store.captureUndockBaseline(privileged, rotation, device))
+    }
+
+    private fun rotationExtra(): Pair<SystemExtraPack, DevicePack> {
+        val action = HookAction("settings", namespace = "system", key = "user_rotation", value = "1")
+        val extra = SystemExtraPack("tv_landscape", "TV", "", listOf(action), emptyList())
+        return extra to device(setOf(SettingsPermit("system", "user_rotation")), extras = listOf(extra))
+    }
+
+    @Test
     fun unsetSettingUsesPackUndockValueWhenThePackHasOne() {
         val permit = SettingsPermit("system", "accelerometer_rotation")
         shell.settingsValues[permit] = "null"
@@ -631,6 +658,9 @@ private class ScriptedShell : MirrorShell {
     var writesApply = true
     var readFails = false
 
+    /** This many reads fail, then they work again. */
+    var failNextReads = 0
+
     override fun exec(command: String): Boolean {
         execCommands += command
         if (!execSucceeds) return false
@@ -657,10 +687,14 @@ private class ScriptedShell : MirrorShell {
 
     override fun read(command: String): String {
         if (readFails) return ""
+        if (failNextReads > 0) {
+            failNextReads--
+            return ""
+        }
         val settingsMatch = Regex("""settings get '([^']+)' '([^']+)'""").find(command)
         if (settingsMatch != null) {
             val permit = SettingsPermit(settingsMatch.groupValues[1], settingsMatch.groupValues[2])
-            return settingsValues[permit] ?: "null"
+            return "v=" + (settingsValues[permit] ?: "null")
         }
         val propMatch = Regex("""echo "v=\$\(getprop '([^']+)'\)"""").find(command)
         if (propMatch != null) {

@@ -223,7 +223,8 @@ internal class DiagnosticsReport(
         ): String {
             if (text == null || ageMs == null) return "Heartbeat: none"
             val beat = Heartbeat.decode(text)
-            return "Heartbeat: ${ageMs / 1000}s old, generation ${beat.generation ?: "?"}, " +
+            val age = if (ageMs < 0) "from before a restart" else "${ageMs / 1000}s old"
+            return "Heartbeat: $age, generation ${beat.generation ?: "?"}, " +
                 "protocol ${beat.protocol ?: "?"}, format ${beat.format ?: "?"}, " +
                 "capabilities ${beat.capabilities.sorted().joinToString(" ").ifBlank { "(none)" }}"
         }

@@ -119,7 +119,7 @@ class RootMirrorProcessRepositoryTest {
     @Test
     fun emptyHeartbeatFileIsNotFresh() {
         // The daemon writes content on every beat; an empty file means it never actually beat
-        // (e.g. a failed launch) and must not count as alive just because its mtime is recent.
+        // (e.g. a failed launch) and must not count as alive just because it was just written.
         files.heartbeatFile.writeText("")
 
         assertFalse(repository.isRunning())

@@ -84,7 +84,7 @@ class HookRunnerTest {
         subject.runDockStart(device, emptyList(), emptySet(), setOf("takeover"), true, realDock = true)
 
         assertTrue(shell.executed.none { it.startsWith("setprop") })
-        assertTrue(HookEventLog.snapshot().any { it.contains("baseline not saved") })
+        assertTrue(HookEventLog.snapshot().any { it.contains("could not be read or saved") })
     }
 
     @Test

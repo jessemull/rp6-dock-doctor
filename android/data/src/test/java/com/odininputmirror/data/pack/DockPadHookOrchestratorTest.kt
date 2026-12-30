@@ -133,6 +133,13 @@ class DockPadHookOrchestratorTest {
         docked.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
         assertEquals(failed, docked.currentProblems())
 
+        // Docked again, the extras are meant to be applied, so nothing is wrong.
+        shell.delivers = true
+        docked.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        assertTrue(docked.currentProblems().isEmpty())
+        shell.delivers = false
+        docked.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+
         // A new process finds the saved values, not the notification.
         val restarted = orchestrator("Retroid Pocket 6")
         restarted.reconcile(sessionActive = false, nowMs = 1_000)
@@ -314,7 +321,7 @@ class DockPadHookOrchestratorTest {
 
         override fun read(command: String): String {
             Regex("""settings get '([^']+)' '([^']+)'""").find(command)?.let {
-                return settings[SettingsPermit(it.groupValues[1], it.groupValues[2])] ?: "null"
+                return "v=" + (settings[SettingsPermit(it.groupValues[1], it.groupValues[2])] ?: "null")
             }
             Regex("""echo "v=\$\(getprop '([^']+)'\)"""").find(command)?.let {
                 return "v=" + props[it.groupValues[1]].orEmpty()

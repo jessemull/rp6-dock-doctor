@@ -187,6 +187,12 @@ class ControllersViewModel(
         }
     }
 
+    /** Android's Bluetooth settings opened, so an earlier failure to open them no longer applies. */
+    fun bluetoothSettingsOpened() {
+        val failed = appContext.getString(R.string.controllers_could_not_open_bluetooth)
+        _state.update { if (it.error == failed) it.copy(error = null) else it }
+    }
+
     /** Android's Bluetooth settings did not open. */
     fun bluetoothSettingsFailed() {
         _state.update { it.copy(error = appContext.getString(R.string.controllers_could_not_open_bluetooth)) }

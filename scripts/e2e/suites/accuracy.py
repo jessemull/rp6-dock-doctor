@@ -37,7 +37,7 @@ def send(pad, source):
         code = pad.axes[int(source.lstrip("+-~").rstrip("~")[1:])]
         low, high = pad.range(code)
         pad.event(3, code, high)
-        pad.event(3, code, 0 if low == 0 else 0)
+        pad.event(3, code, 0)
 
 
 def outputs(events, output_name):

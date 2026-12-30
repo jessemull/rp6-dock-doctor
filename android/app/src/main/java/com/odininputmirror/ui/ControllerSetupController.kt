@@ -53,6 +53,9 @@ internal class ControllerSetupController(
     private var dropped = false
     private var switching: Job? = null
     private var opening: Job? = null
+
+    // The last read that was cancelled by a switch, which may still be on its way out.
+    private var left: Job? = null
     private var openingPlayer = 0
 
     // The dock and forwarding as they were when the open setup was asked for.
@@ -68,7 +71,8 @@ internal class ControllerSetupController(
         if (opening?.isActive == true && !replacing && player == openingPlayer) return
         if (!replacing && state.value.setupShown) {
             if (player == state.value.setupPlayer && target != null) return
-            val leaving = opening
+            opening?.let { left = it }
+            val leaving = left
             leaving?.cancel()
             opening = null
             switching?.cancel()
