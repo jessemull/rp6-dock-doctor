@@ -3498,7 +3498,7 @@ static void a_dock_pad_catches_up_after_dropped_events(void) {
     destroy_test_uinput(&pad);
 }
 
-static void a_shortcut_let_go_during_dropped_events_does_not_fire(void) {
+static void a_shortcut_survives_a_drop_only_while_it_is_held(void) {
     struct test_uinput pad;
     CHECK(create_test_stick_pad(&pad) == 0);
     struct mirror_state s;
@@ -3527,10 +3527,24 @@ static void a_shortcut_let_go_during_dropped_events_does_not_fire(void) {
     CHECK(source_state_resync(&s.source_now, s.source_fd, s.source_axes, handle_source_event, &s) == 0);
     CHECK(!s.select_pressed && !s.tr_pressed);
     CHECK(!s.key_down[BTN_SELECT] && !s.key_down[BTN_TR]);
-    commands_run = 0;
-    maybe_fire_kill_combo(&s);
-    CHECK(commands_run == 0);
     close(s.source_fd);
+    destroy_test_uinput(&pad);
+}
+
+static void a_drop_does_not_replay_queued_axis_events(void) {
+    struct test_uinput pad;
+    CHECK(create_test_stick_pad(&pad) == 0);
+    struct multi_pad_state state;
+    multi_pad_init(&state, 0x18d1, 0);
+    CHECK(multi_pad_start_slot(&state, 2, pad.path, NULL, 0, 0x045e, 0x3001, "", NULL, NULL) == 0);
+    pad_floods(&pad);
+    struct extra_pad_slot *slot = &state.slots[0];
+    // One read finds the drop and catches up; nothing older may be left behind it.
+    CHECK(multi_pad_on_source_revents(&state, 0, POLLIN) == 0);
+    CHECK(slot->source_now.abs[ABS_Y] == 400 * 50);
+    struct pollfd p = {.fd = slot->source_fd, .events = POLLIN};
+    CHECK(poll(&p, 1, 0) == 0);
+    multi_pad_shutdown(&state);
     destroy_test_uinput(&pad);
 }
 
@@ -3565,6 +3579,35 @@ static void the_daemon_lets_go_of_a_button_released_while_it_was_stalled(void) {
     }
     CHECK(kill(e.child, SIGCONT) == 0);
     CHECK(target_saw(&e, BTN_TR, 0, TEST_WAIT_MS));
+
+    destroy_test_uinput(&e.source);
+    CHECK(e2e_wait(&e) == 0);
+    e2e_close(&e);
+}
+
+static void a_shortcut_let_go_during_a_stall_does_not_fire(void) {
+    struct e2e e;
+    e2e_open(&e);
+    const char *more[] = {"--select-l1-back", NULL};
+    e2e_start(&e, e.source.path, more);
+    wait_for_path(e.heartbeat);
+    CHECK(gone_within(e.twin.path, TEST_WAIT_MS));
+    press(&e.source, BTN_SELECT, 1);
+    press(&e.source, BTN_TL, 1);
+    CHECK(target_saw(&e, BTN_SELECT, 1, TEST_WAIT_MS));
+    CHECK(target_saw(&e, BTN_TL, 1, TEST_WAIT_MS));
+
+    CHECK(kill(e.child, SIGSTOP) == 0);
+    int status = 0;
+    CHECK(waitpid(e.child, &status, WUNTRACED) == e.child && WIFSTOPPED(status));
+    press(&e.source, BTN_TL, 0);
+    press(&e.source, BTN_SELECT, 0);
+    usleep(1200 * 1000);  // past the hold, though the buttons were not held for it
+    CHECK(kill(e.child, SIGCONT) == 0);
+    CHECK(target_saw(&e, BTN_TL, 0, TEST_WAIT_MS));
+    CHECK(target_saw(&e, BTN_SELECT, 0, TEST_WAIT_MS));
+    usleep(100 * 1000);
+    CHECK(access(e.commands, F_OK) != 0);
 
     destroy_test_uinput(&e.source);
     CHECK(e2e_wait(&e) == 0);
@@ -3705,8 +3748,9 @@ int main(void) {
         {"config keeps a button bound to an axis the target lacks",
          config_keeps_a_button_bound_to_an_axis_the_target_lacks},
         {"a dock pad catches up after dropped events", a_dock_pad_catches_up_after_dropped_events},
-        {"a shortcut let go during dropped events does not fire",
-         a_shortcut_let_go_during_dropped_events_does_not_fire},
+        {"a shortcut survives a drop only while it is held", a_shortcut_survives_a_drop_only_while_it_is_held},
+        {"a shortcut let go during a stall does not fire", a_shortcut_let_go_during_a_stall_does_not_fire},
+        {"a drop does not replay queued axis events", a_drop_does_not_replay_queued_axis_events},
         {"a pad that cannot be read after a drop is released", a_pad_that_cannot_be_read_after_a_drop_is_released},
         {"the daemon lets go of a button released while it was stalled",
          the_daemon_lets_go_of_a_button_released_while_it_was_stalled},

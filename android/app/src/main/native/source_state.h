@@ -31,8 +31,8 @@ int source_events_dropped(const struct input_event *event);
 /**
  * After a drop: read what the controller holds now and hand `feed` an event for each difference,
  * releases first, closed by a SYN_REPORT. `feed` must record them with source_state_note, as it does
- * any other event. The rest of the batch the drop was read in must be discarded: it is older than
- * what is read here, and the kernel removes the button events still queued as it answers.
+ * any other event. The caller discards the rest of the batch the drop was read in, and what is still
+ * queued is discarded here: all of it is older than the state that is read.
  *
  * A controller that cannot be read is taken as untouched, so nothing stays held. Returns 0, or -1 as
  * soon as `feed` does.

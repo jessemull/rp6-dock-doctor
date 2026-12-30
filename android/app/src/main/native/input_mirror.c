@@ -780,6 +780,12 @@ static void maybe_fire_kill_combo(struct mirror_state *s) {
     }
 }
 
+static void check_holds(struct mirror_state *s) {
+    maybe_toggle_mouse_mode(s);
+    maybe_fire_kill_combo(s);
+    maybe_fire_back_combo(s);
+}
+
 // Track Select/L1/R1/L3/R3 press state (read by the three combos) and (re)arm the two one-second holds.
 // Only a combo key's own press may (re)arm a timer, so another button pressed while both are held
 // can't reset an in-progress hold. Called for every EV_KEY event.
@@ -1492,10 +1498,12 @@ int main(int argc, char **argv) {
             break;
         }
 
-        // A hold may complete with or without a new event, so check them on every loop.
-        maybe_toggle_mouse_mode(&s);
-        maybe_fire_kill_combo(&s);
-        maybe_fire_back_combo(&s);
+        // A hold may complete with or without a new event, so check them on every loop. With events
+        // waiting, only once they are handled: after a stall the release may be among them.
+        int source_waiting = (fds[0].revents & POLLIN) != 0;
+        if (!source_waiting) {
+            check_holds(&s);
+        }
 
         // Settings first: applying them before this batch of events means the events are handled
         // under the config the user has already asked for, never under the one they just replaced.
@@ -1577,12 +1585,12 @@ int main(int argc, char **argv) {
             break;
         }
 
-        if (!(fds[0].revents & POLLIN)) {
+        if (!source_waiting) {
             continue;
         }
 
         // Drain every event the source has queued in one read(). The mode is decided once per
-        // batch (maybe_toggle_mouse_mode above); a batch spans microseconds, far below the 1000ms
+        // batch (check_holds); a batch spans microseconds, far below the 1000ms
         // toggle hold, so processing it under a single mode matches the old event-at-a-time loop.
         struct input_event events[EVENT_BATCH_SIZE];
         ssize_t bytes_read = read(s.source_fd, events, sizeof(events));
@@ -1616,6 +1624,7 @@ int main(int argc, char **argv) {
             fprintf(stderr, "Write error to %s: %s\n", target_path, strerror(errno));
             break;
         }
+        check_holds(&s);
     }
 
     // Quiesce the target before teardown so a stick/button held at disconnect does not stick.
