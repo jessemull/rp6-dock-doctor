@@ -255,8 +255,8 @@ The measurement harness was part of an earlier device test suite and was not car
   device to anything but the daemon.
 - The virtual mouse can't drag the notification shade open the way a finger swipe does, so **R1**
   toggles it via a system command. The app tracks that state itself, so closing the shade another way
-  may cost one extra press to resync. With Select held, R1 is the Exit shortcut and leaves the shade
-  alone.
+  may cost one extra press to resync. The shade moves when R1 is released, and not if Select was held
+  at any point of the press, which makes it the Exit shortcut.
 - The mirror writes directly to the internal controller's evdev node, which depends on the device
   exposing it that way. (The virtual mouse is the exception — it creates its own `uinput` pointer.)
 - **Custom mappings do not move the combos or the mouse buttons.** Select+L1, Select+R1, L3+R3, and the

@@ -401,6 +401,7 @@ struct mirror_state {
     int mouse_combo_triggered;
     long long mouse_combo_pressed_at_ms;
     int shade_open;  // our view of whether R1 last opened the notification shade
+    int shade_pending;  // R1 went down in the mouse without Select; the shade moves on its release
 
     // The mapping wizard's capture step, when one is open. While it is, nothing is forwarded.
     struct capture capture;
@@ -560,6 +561,7 @@ static void enter_mouse_mode(struct mirror_state *s) {
     }
     release_target_holds(s);
     s->shade_open = 0;
+    s->shade_pending = 0;
 }
 
 static void leave_mouse_mode(struct mirror_state *s) {
@@ -574,6 +576,19 @@ static int pointer_is_live(const struct mirror_state *s) {
 static void drive_pointer(struct mirror_state *s) {
     if (pointer_is_live(s)) {
         mouse_emit_frame(&s->mouse);
+    }
+}
+
+// R1 in the mouse opens or closes the notification shade, because a mouse has no way to drag it
+// down. It acts on release, so that Select pressed after R1 can still claim the press for Exit. The
+// commands are idempotent enough that a stale view of the shade just costs one extra press.
+static void handle_mouse_shade(struct mirror_state *s, const struct input_event *ev, int action) {
+    if (action == MOUSE_ACTION_TOGGLE_SHADE) {
+        s->shade_pending = !s->select_pressed;
+    } else if (ev->type == EV_KEY && ev->code == BTN_TR && ev->value == 0 && s->shade_pending) {
+        run_command(s->shade_open ? "cmd statusbar collapse" : "cmd statusbar expand-notifications");
+        s->shade_open = !s->shade_open;
+        s->shade_pending = 0;
     }
 }
 
@@ -806,6 +821,11 @@ static void update_combo_tracking(struct mirror_state *s, const struct input_eve
         }
     }
 
+    // Select at any point of an R1 press makes it the close-app shortcut, not a shade request.
+    if (s->select_pressed) {
+        s->shade_pending = 0;
+    }
+
     // With Select, L1 and R1 all down the user's intent is unclear, and one of the two closes an
     // app: drop both holds. Only a fresh press arms one again.
     if (s->select_pressed && s->tl_pressed && s->tr_pressed) {
@@ -824,6 +844,7 @@ static void reset_combos(struct mirror_state *s) {
     s->thumbr_pressed = 0;
     s->tl_pressed = 0;
     s->tr_pressed = 0;
+    s->shade_pending = 0;
     s->back_combo_triggered = 0;
     s->back_combo_pressed_at_ms = 0;
     s->combo_triggered = 0;
@@ -1567,15 +1588,8 @@ int main(int argc, char **argv) {
             handle_kill_combo_event(&s, event);
 
             if (s.mouse.mode) {
-                // The pointer reports back what it cannot do itself. R1 asks for the notification
-                // shade because a mouse has no way to drag it down; the commands are idempotent
-                // enough that a stale view of it just costs the user one extra press.
-                // Not with Select held: that R1 is half of the close-app shortcut.
-                if (mouse_handle_event(&s.mouse, event) == MOUSE_ACTION_TOGGLE_SHADE && !s.select_pressed) {
-                    run_command(s.shade_open ? "cmd statusbar collapse"
-                                              : "cmd statusbar expand-notifications");
-                    s.shade_open = !s.shade_open;
-                }
+                // The pointer reports back what it cannot do itself.
+                handle_mouse_shade(&s, event, mouse_handle_event(&s.mouse, event));
                 continue;
             }
 

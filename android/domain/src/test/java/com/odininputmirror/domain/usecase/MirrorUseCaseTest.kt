@@ -628,11 +628,6 @@ class MirrorUseCaseTest {
         )
     }
 
-    /**
-     * The request carries the generation of the snapshot its flags came from, so the daemon is
-     * started on a matching pair. Pairing old flags with a newer generation would have it
-     * acknowledge a toggle it never received.
-     */
     @Test
     fun autoMirrorStartRequestCarriesSelectL1Back() {
         for (on in listOf(true, false)) {
@@ -647,6 +642,11 @@ class MirrorUseCaseTest {
         }
     }
 
+    /**
+     * The request carries the generation of the snapshot its flags came from, so the daemon is
+     * started on a matching pair. Pairing old flags with a newer generation would have it
+     * acknowledge a toggle it never received.
+     */
     @Test
     fun autoMirrorStartRequestCarriesTheSnapshotsGeneration() {
         val decision =

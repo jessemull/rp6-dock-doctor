@@ -221,10 +221,29 @@ static void changing_a_setting_or_capturing_drops_a_hold(void) {
     key(&s, BTN_TL, 0);
     key(&s, BTN_TL, 1);
     CHECK(s.back_combo_pressed_at_ms != 0);
+    key(&s, BTN_TR, 1);
+    key(&s, BTN_THUMBL, 1);
+    key(&s, BTN_THUMBR, 1);
     reset_combos(&s);
     CHECK(s.back_combo_pressed_at_ms == 0);
     CHECK(!s.select_pressed && !s.thumbl_pressed && !s.thumbr_pressed);
     CHECK(!s.tl_pressed && !s.tr_pressed);
+}
+
+static void a_pending_hold_wakes_the_loop_quickly(void) {
+    const unsigned short buttons[] = {BTN_TL, BTN_TR};
+    for (int i = 0; i < 2; i++) {
+        struct mirror_state s;
+        fresh_state(&s);
+        s.select_l1_back = 1;
+        s.combo_hold_kill_app = 1;
+        CHECK(compute_loop_timeout(&s) == 1000);
+        key(&s, BTN_SELECT, 1);
+        key(&s, buttons[i], 1);
+        CHECK(compute_loop_timeout(&s) == 50);
+        key(&s, buttons[i], 0);
+        CHECK(compute_loop_timeout(&s) == 1000);
+    }
 }
 
 static void hold_times_are_as_documented(void) {
@@ -3240,10 +3259,15 @@ static void the_daemon_runs_a_session_from_grab_to_exit(void) {
     press(&e.source, BTN_TR, 1);
     press(&e.source, BTN_TR, 0);
     press(&e.source, BTN_SELECT, 0);
+    // The same when R1 goes down first.
+    press(&e.source, BTN_TR, 1);
+    press(&e.source, BTN_SELECT, 1);
+    press(&e.source, BTN_SELECT, 0);
+    press(&e.source, BTN_TR, 0);
     CHECK(!file_gets(e.commands, "cmd statusbar"));
     press(&e.source, BTN_TR, 1);
-    CHECK(file_gets(e.commands, "cmd statusbar expand-notifications"));
     press(&e.source, BTN_TR, 0);
+    CHECK(file_gets(e.commands, "cmd statusbar expand-notifications"));
 
     // A pad that joins later gets its own Dock Pad and capture session.
     char line[160];
@@ -3299,6 +3323,7 @@ int main(void) {
         {"kill combo never fires without an armed hold", kill_combo_never_fires_without_an_armed_hold},
         {"holding all three shortcut keys does nothing", holding_all_three_shortcut_keys_does_nothing},
         {"changing a setting or capturing drops a hold", changing_a_setting_or_capturing_drops_a_hold},
+        {"a pending hold wakes the loop quickly", a_pending_hold_wakes_the_loop_quickly},
         {"hold times are as documented", hold_times_are_as_documented},
         {"a capture does not leave combo keys held", a_capture_does_not_leave_combo_keys_held},
         {"mouse entry releases axes to the target's rest", mouse_entry_releases_axes_to_the_targets_rest},
