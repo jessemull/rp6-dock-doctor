@@ -8,6 +8,13 @@ dependencies {
     testImplementation testFixtures(project(":domain"))
 }
 
+// The mapping cases the daemon's native tests run too.
+sourceSets {
+    test {
+        resources.srcDir "../protocol/src/test/resources"
+    }
+}
+
 kover {
     reports {
         verify {
