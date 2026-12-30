@@ -156,9 +156,9 @@ class ControllerSlotCardTest {
     fun theArrowsAndMapButtonActOnTheSlot() {
         show(width = 420)
 
-        compose.onNodeWithContentDescription(text(R.string.controllers_move_up)).performClick()
-        compose.onNodeWithContentDescription(text(R.string.controllers_move_down)).performClick()
-        compose.onNodeWithContentDescription(text(R.string.controllers_map_buttons_open)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.controllers_move_up, 2)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.controllers_move_down, 2)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.controllers_map_buttons_open, 2)).performClick()
 
         assertEquals(listOf("up", "down", "map"), calls)
     }
@@ -171,11 +171,11 @@ class ControllerSlotCardTest {
 
         pending = PendingSlotFocus(1, SlotFocusTarget.Down)
         compose.waitForIdle()
-        compose.onNodeWithContentDescription(text(R.string.controllers_move_down)).assertIsFocused()
+        compose.onNodeWithContentDescription(text(R.string.controllers_move_down, 2)).assertIsFocused()
 
         pending = PendingSlotFocus(1, SlotFocusTarget.Up)
         compose.waitForIdle()
-        compose.onNodeWithContentDescription(text(R.string.controllers_move_up)).assertIsFocused()
+        compose.onNodeWithContentDescription(text(R.string.controllers_move_up, 2)).assertIsFocused()
         assertEquals(listOf("focused", "focused"), calls)
     }
 }
