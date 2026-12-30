@@ -1479,6 +1479,7 @@ internal class FakeMirrorSettingsRepository(
     var state = initialState
     var schemaSupported = true
     var masterUnsaveable = false
+    var unsaveableOnceReset = false
 
     override fun isSchemaSupported() = schemaSupported
 
@@ -1565,6 +1566,7 @@ internal class FakeMirrorSettingsRepository(
 
     override fun resetToDefaults() {
         state = MirrorSettings()
+        if (unsaveableOnceReset) masterUnsaveable = true
     }
 }
 
