@@ -13,7 +13,7 @@ import org.junit.Test
 class AndroidMirrorSettingsRepositoryTest {
     private val runtimePrefs = MemorySharedPreferences()
 
-    private fun repo(prefs: MemorySharedPreferences) = AndroidMirrorSettingsRepository(prefs, runtimePrefs)
+    private fun repo(prefs: android.content.SharedPreferences) = AndroidMirrorSettingsRepository(prefs, runtimePrefs)
 
     @Test
     fun migratesFavoriteAndPriorityIntoSlotsAndDropsTheLegacyKeys() {
@@ -64,6 +64,33 @@ class AndroidMirrorSettingsRepositoryTest {
         assertFalse(prefs.contains(KEY_SOURCE))
         assertFalse(prefs.contains(KEY_EXPECTED_RUNNING))
         assertFalse(prefs.contains(KEY_STARTED_AT))
+    }
+
+    @Test
+    fun aChangeDuringAReadIsNeverPairedWithItsOwnGeneration() {
+        val stored = MemorySharedPreferences()
+        val writer = repo(stored)
+        writer.getSettings()
+        var changed = false
+        val prefs =
+            object : android.content.SharedPreferences by stored {
+                // Another thread stores a change right after this one read the old value.
+                override fun getBoolean(
+                    key: String?,
+                    defValue: Boolean,
+                ): Boolean =
+                    stored.getBoolean(key, defValue).also {
+                        if (key == KEY_VIRTUAL_MOUSE && !changed) {
+                            changed = true
+                            writer.setVirtualMouseEnabled(true)
+                        }
+                    }
+            }
+
+        val read = repo(prefs).getSettings()
+
+        assertFalse(read.virtualMouse)
+        assertTrue(read.configGeneration < writer.getSettings().configGeneration)
     }
 
     @Test
