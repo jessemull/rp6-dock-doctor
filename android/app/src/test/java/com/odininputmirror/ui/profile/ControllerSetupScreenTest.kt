@@ -461,6 +461,14 @@ class ControllerSetupScreenTest {
         tile(SlotIcon.A).assertContentDescriptionEquals("A Button, acts as B Button")
     }
 
+    // A is saved as B; this walk then sets it with its own button, which replaces that.
+    @Test
+    fun aTileSetInPressToMapSaysWhatWasPressedNotTheSavedRemap() {
+        wizard = SetupFixtures.mapping(index = 1)
+        show()
+        tile(SlotIcon.A).assertContentDescriptionEquals("A Button")
+    }
+
     @Test
     fun aStickTileSaysWhenItWasChanged() {
         remap =

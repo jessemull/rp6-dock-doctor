@@ -237,7 +237,7 @@ internal fun loadingTiles(remaps: Remaps): List<CalloutTile> =
         val ways = stickDirections(role)
         val wholeStick = ways.isNotEmpty()
         val acts = remaps.targetOf(role)
-        val remapped = acts != RoleTarget(role) || (wholeStick && ways.any { remaps.targetOf(it) != it })
+        val remapped = remaps.changes(role)
         CalloutTile(
             icon = icon,
             badge = badgeFor(icon),

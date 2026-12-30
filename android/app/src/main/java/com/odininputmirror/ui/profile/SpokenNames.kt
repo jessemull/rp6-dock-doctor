@@ -8,6 +8,10 @@ import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.stickDirections
 
+/** Whether the remaps have a tile's control do something else. A stick's tile stands for each way too. */
+internal fun Remaps.changes(role: GamepadRole): Boolean =
+    targetOf(role) != RoleTarget(role) || stickDirections(role).any { targetOf(it) != it }
+
 /** A tile's control by name, and whether the remaps have it do something else. */
 @Composable
 internal fun spokenControl(
@@ -18,10 +22,8 @@ internal fun spokenControl(
     val control = if (ways.isEmpty()) roleName(role) else stickName(role)
     val acts = remaps.targetOf(role)
     return when {
-        ways.isNotEmpty() && (acts != RoleTarget(role) || ways.any { remaps.targetOf(it) != it }) ->
-            stringResource(R.string.controller_setup_spoken_changed, control)
-        ways.isEmpty() && acts != RoleTarget(role) ->
-            stringResource(R.string.controller_setup_spoken_acts_as, control, choiceName(acts))
-        else -> control
+        !remaps.changes(role) -> control
+        ways.isNotEmpty() -> stringResource(R.string.controller_setup_spoken_changed, control)
+        else -> stringResource(R.string.controller_setup_spoken_acts_as, control, choiceName(acts))
     }
 }

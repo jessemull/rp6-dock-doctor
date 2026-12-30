@@ -431,8 +431,7 @@ private fun setupTiles(
             // Changing what controls do, a stick's tile stands for the whole stick: its press and each way.
             val ways = stickDirections(slot.role)
             val wholeStick = ways.isNotEmpty()
-            val remapped =
-                acts != RoleTarget(slot.role) || (wholeStick && ways.any { remaps.targetOf(it) != it })
+            val remapped = remaps.changes(slot.role)
             // Press to Map dims a control until this walk sets it. A saved mapping stays on the tile, dimmed.
             val setNow = mappingSet(slot.role, ways, wizard.wizard.fresh)
             val look =
@@ -473,7 +472,8 @@ private fun setupTiles(
                 spoken =
                     when {
                         stickStep != null -> shownText
-                        pressed != null && shownText != roleName(slot.role) ->
+                        pressed != null && shownText == roleName(slot.role) -> shownText
+                        pressed != null ->
                             stringResource(R.string.controller_setup_spoken_pressed, roleName(slot.role), shownText)
                         else -> spokenControl(slot.role, remaps)
                     },
