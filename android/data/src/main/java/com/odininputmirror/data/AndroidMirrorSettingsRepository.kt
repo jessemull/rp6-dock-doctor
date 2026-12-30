@@ -6,6 +6,7 @@ import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import java.io.IOException
 
 /**
  * The user's settings, in a file that carries its own schema version.
@@ -168,12 +169,21 @@ class AndroidMirrorSettingsRepository internal constructor(
         }
     }
 
-    private inline fun write(block: SharedPreferences.Editor.() -> Unit) {
+    private inline fun write(
+        confirm: Boolean = false,
+        block: SharedPreferences.Editor.() -> Unit,
+    ) {
         if (!isSchemaSupported()) {
             AppLog.w(TAG, "Settings are from a newer version of the app; not saving over them")
             return
         }
-        prefs.edit().apply(block).apply()
+        val edit = prefs.edit().apply(block)
+        // Only commit says whether the disk took it. The value still changes for this process.
+        if (!confirm) {
+            edit.apply()
+        } else if (!edit.commit()) {
+            throw IOException("The setting was not saved")
+        }
     }
 
     override fun setHomeAsBackEnabled(enabled: Boolean) = setLiveOption(KEY_HOME_AS_BACK, enabled)
@@ -282,7 +292,7 @@ class AndroidMirrorSettingsRepository internal constructor(
     }
 
     override fun setMasterEnabled(enabled: Boolean) =
-        write {
+        write(confirm = true) {
             putBoolean(KEY_MASTER_ENABLED, enabled)
             // Inside the write: a refused one must not be logged as done.
             AppLog.i(TAG, "RP6 Dock Doctor turned ${if (enabled) "on" else "off"}")

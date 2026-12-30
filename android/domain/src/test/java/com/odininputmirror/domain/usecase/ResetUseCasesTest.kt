@@ -11,6 +11,7 @@ import com.odininputmirror.domain.usecase.UndoSystemChanges.BluetoothOutcome
 import com.odininputmirror.domain.usecase.UndoSystemChanges.ExtrasOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -65,6 +66,27 @@ class ResetUseCasesTest {
         assertEquals(false, masterWhenStopping)
         assertFalse(settings.state.masterEnabled)
         assertEquals(1L, lock.resetGeneration)
+    }
+
+    @Test
+    fun aSwitchThatCannotBeSavedStillUndoesEverythingAndThenFails() {
+        var restored = false
+        val restore =
+            UndoSystemChanges(
+                serviceStatus = { PrivilegedServiceStatus.Available },
+                stopDaemon = { true },
+                healHiddenNodes = { true },
+                restoreExtras = {
+                    restored = true
+                    ExtrasOutcome.NothingSaved
+                },
+                finishBluetooth = { BluetoothOutcome.NothingPending },
+            )
+        settings.masterUnsaveable = true
+
+        assertThrows(IllegalStateException::class.java) { TurnOffUseCase(lock, settings, restore).invoke() }
+
+        assertTrue(restored)
     }
 
     @Test
