@@ -13,7 +13,7 @@ kover {
         verify {
             rule {
                 // Line coverage when the floor was set, rounded down. Raise it as tests are added.
-                minBound(91)
+                minBound(95)
             }
         }
     }
