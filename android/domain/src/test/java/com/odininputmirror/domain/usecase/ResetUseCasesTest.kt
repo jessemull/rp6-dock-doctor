@@ -90,6 +90,32 @@ class ResetUseCasesTest {
     }
 
     @Test
+    fun aFailedStepIsStillReportedWhenTheSwitchCannotBeSavedEither() {
+        val restore =
+            UndoSystemChanges(
+                serviceStatus = { PrivilegedServiceStatus.Available },
+                stopDaemon = { false },
+                healHiddenNodes = { true },
+                restoreExtras = { ExtrasOutcome.NothingSaved },
+                finishBluetooth = { BluetoothOutcome.NothingPending },
+            )
+        settings.masterUnsaveable = true
+
+        assertFalse(TurnOffUseCase(lock, settings, restore).invoke().ok)
+    }
+
+    @Test
+    fun aSaveThatFailsAfterTheResetStillFinishesTheReset() {
+        settings.unsaveableOnceReset = true
+
+        assertThrows(IllegalStateException::class.java) { reset() }
+
+        assertEquals(MirrorRuntimeState(), runtime.state)
+        assertTrue(forgot)
+        assertTrue(settings.state.setupCompleted)
+    }
+
+    @Test
     fun resetClearsSettingsAndRuntimeButKeepsSetupDoneAndForwardingOff() {
         val result = reset()
 

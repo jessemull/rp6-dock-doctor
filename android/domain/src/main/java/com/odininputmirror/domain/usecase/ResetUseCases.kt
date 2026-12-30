@@ -54,7 +54,9 @@ class TurnOffUseCase(
             report.steps.forEach { step ->
                 log("${if (step.ok) "OK" else "FAIL"} ${step.name}: ${step.detail}")
             }
-            saved.getOrThrow()
+            saved.exceptionOrNull()?.let { log("FAIL saving the switch: ${it.message}") }
+            // Steps that failed say more than the save does, and throwing would drop them.
+            if (report.ok) saved.getOrThrow()
             report
         }
 }
@@ -85,11 +87,13 @@ class ResetProductUseCase(
                 )
             }
             settings.resetToDefaults()
-            settings.setMasterEnabled(false)
+            // The reset has already stored it off, so finish the reset before reporting this.
+            val saved = runCatching { settings.setMasterEnabled(false) }
             runtime.clear()
             settings.setSetupCompleted(true)
             forgetLearned()
             lock.markReset()
+            saved.getOrThrow()
             PrivilegedResult.Ok(Unit)
         }
 }

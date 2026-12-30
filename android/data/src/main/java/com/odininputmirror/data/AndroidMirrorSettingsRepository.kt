@@ -291,12 +291,15 @@ class AndroidMirrorSettingsRepository internal constructor(
         }
     }
 
-    override fun setMasterEnabled(enabled: Boolean) =
+    override fun setMasterEnabled(enabled: Boolean) {
+        var accepted = false
         write(confirm = true) {
             putBoolean(KEY_MASTER_ENABLED, enabled)
-            // Inside the write: a refused one must not be logged as done.
-            AppLog.i(TAG, "RP6 Dock Doctor turned ${if (enabled) "on" else "off"}")
+            accepted = true
         }
+        // Logged only once saved: a refused or failed write must not read as done.
+        if (accepted) AppLog.i(TAG, "RP6 Dock Doctor turned ${if (enabled) "on" else "off"}")
+    }
 
     private fun withinDelayLimits(ms: Long) = ms.coerceIn(0L, MirrorSettings.MAX_DEBOUNCE_MS)
 
