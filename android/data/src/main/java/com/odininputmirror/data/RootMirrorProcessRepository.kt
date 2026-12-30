@@ -415,7 +415,7 @@ internal class RootMirrorProcessRepository(
         return runCatching { Heartbeat.decode(files.heartbeatFile.readText()) }.getOrNull()
     }
 
-    private fun isHeartbeatFresh(): Boolean = isBeating(files.heartbeatFile, uptimeNow())
+    private fun isHeartbeatFresh(): Boolean = isBeating(files.heartbeatFile, uptimeNow)
 
     // Null when the process exits between the check and the read.
     private fun readProcessState(pid: Int): String? =

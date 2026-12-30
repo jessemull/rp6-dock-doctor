@@ -229,6 +229,32 @@ class BondedGamepadReconnecterTest {
     }
 
     @Test
+    fun aPadUnpairedWhileDownCausesNoRestart() {
+        val link = hidLink()
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        reconnecter.reconnectIfNeeded()
+
+        shadowOf(adapter.getRemoteDevice(PAD_MAC)).setBondState(BluetoothDevice.BOND_NONE)
+        assertEquals(0, reconnectAfterTheWait())
+        assertTrue(shell.reads.isEmpty())
+    }
+
+    @Test
+    fun turnOffClearsTheFailureOnceBluetoothIsBack() {
+        prefs.edit().putBoolean("pending_enable", true).commit()
+        shadowOf(adapter).setEnabled(false)
+        reconnecter.finishPendingEnable()
+        assertTrue(reconnecter.restartFailed)
+
+        shadowOf(adapter).setEnabled(true)
+        reconnecter.completePendingEnable()
+        assertFalse(reconnecter.restartFailed)
+    }
+
+    @Test
     fun aPadThatComesBackByItselfCausesNoRestart() {
         val link = hidLink()
         reconnecter.remember(listOf(PAD))
@@ -259,7 +285,8 @@ class BondedGamepadReconnecterTest {
 
         // Its own drop is not a reason to restart either; the assigned pad's still is.
         reconnecter.endDockSession()
-        link.state = BluetoothProfile.STATE_DISCONNECTED
+        reconnecter.reconnectIfNeeded(played)
+        link.states[OTHER_MAC] = BluetoothProfile.STATE_DISCONNECTED
         assertEquals(0, reconnectAfterTheWait(inUse = played))
         assertTrue(shell.reads.isEmpty())
     }

@@ -71,7 +71,7 @@ internal class ExtrasKeeper(
         return delivered
     }
 
-    private fun isAlive(): Boolean = isBeating(files.keeperHeartbeatFile, uptimeNow())
+    private fun isAlive(): Boolean = isBeating(files.keeperHeartbeatFile, uptimeNow)
 
     private companion object {
         const val TAG = "ExtrasKeeper"

@@ -54,7 +54,7 @@ class BondedGamepadReconnecter(
     private var sessionEnded = false
 
     // The adapter was off when last checked with an enable pending. Worker thread only.
-    private var foundOff = false
+    @Volatile private var foundOff = false
 
     // Also written by Turn Off on another thread; only throttles a retry.
     @Volatile
@@ -148,11 +148,15 @@ class BondedGamepadReconnecter(
                 runCatching { adapter.getRemoteDevice(mac) }
                     .onFailure { AppLog.w(TAG, "Could not resolve an allowlisted Bluetooth device", it) }
                     .getOrNull() ?: continue
-            if (!isBonded(device)) continue
+            if (!isBonded(device)) {
+                // Unpaired, perhaps to pair it again: a restart would interrupt that.
+                droppedSinceMs -= mac
+                continue
+            }
             val state =
                 runCatching { host.getConnectionState(device) }
                     .onFailure { AppLog.w(TAG, "Could not read HID connection state", it) }
-                    .getOrNull() ?: continue
+                    .getOrNull()
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     connectedOrConnecting++
@@ -168,6 +172,8 @@ class BondedGamepadReconnecter(
                 }
                 BluetoothProfile.STATE_DISCONNECTED ->
                     if (mac in seenThisSession) droppedSinceMs.putIfAbsent(mac, now)
+                // Unreadable: the wait starts again once it reads as disconnected.
+                null -> droppedSinceMs -= mac
             }
         }
         // A pad taken off its slot while down no longer counts.
@@ -267,6 +273,8 @@ class BondedGamepadReconnecter(
         }
         if (!adapter.isEnabled) return UndoSystemChanges.BluetoothOutcome.StillOff
         prefs.edit().remove(KEY_PENDING_ENABLE).commit()
+        restartFailed = false
+        foundOff = false
         return UndoSystemChanges.BluetoothOutcome.Enabled
     }
 

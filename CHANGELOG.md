@@ -93,7 +93,7 @@ First release of the RP6 Dock Doctor fork.
 - The Bluetooth reconnect bounce runs only while playing with your controller, never with the Retroid's buttons.
 - A controller that drops restarts Bluetooth once, after 12 seconds, instead of again and again, and never while another controller is being played. Bluetooth is turned back on even if the first try does not take, and the Controllers tab says when a restart failed.
 - The Unsupported Device notice has Share Report and Save Report, and a failed reset from the "settings too new" notice shows its error there.
-- The Extras tab shows why an extra could not be applied or restored. An extra whose current value cannot be read is skipped, since it could not be put back.
+- The Extras tab shows problems with extras, such as one that could not be restored. An extra whose current value cannot be read is skipped, since it could not be put back.
 - Extras apply again after the app is turned off and on quickly while docked.
 - Changing the clock no longer makes forwarding look stopped or running when it is not.
 - Press to Map keeps what you mapped when forwarding stops partway, and opening another controller while one loads switches to it.
