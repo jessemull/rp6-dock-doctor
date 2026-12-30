@@ -20,9 +20,6 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 
 - **Stuck buttons after a stall.** If the daemon stalls and Linux drops input events, a button can stay held until it is pressed again. Read the controller's state again when that happens.
 - **Remapped triggers.** On a controller that reports each trigger as both an axis and a button, a remapped trigger may also send its original L2 or R2.
-- **Repeated Bluetooth restarts.** Switching off the only connected controller while docked can restart Bluetooth up to three times. Restart once per drop, and only after the controller has been gone for 10 to 15 seconds.
-- **Bluetooth restarts during play.** With Controller 1 empty, a controller the app picked by itself can be cut off when an assigned one drops. Never restart Bluetooth while a controller in use is connected.
-- **Bluetooth left off.** The app stops checking once Android accepts the request to turn Bluetooth back on. Keep checking until it is on.
 - **Reports from unsupported devices.** The unsupported device message covers Settings, so no report can be sent. Add Share Report and Save Report to it.
 - **Clock changes.** If the system clock jumps by more than a few seconds, forwarding can stop briefly. Check the daemon against a clock that never jumps.
 - **Settings read during a change.** A gesture setting changed at the exact moment the app reads its settings can be missed by the daemon. Read the change number first.

@@ -8,6 +8,9 @@ object BluetoothBouncePolicy {
     const val MIN_INTERVAL_MS = 45_000L
     const val MAX_BOUNCES_PER_BOOT = 3
 
+    /** How long a pad must stay disconnected before it counts as dropped: many come back by themselves. */
+    const val DROP_CONFIRM_MS = 12_000L
+
     /** Boot count when it could not be read; falls back to the elapsed-time check alone. */
     const val UNKNOWN_BOOT = -1
 
@@ -44,8 +47,14 @@ object BluetoothBouncePolicy {
         return true
     }
 
+    /** Whether a pad disconnected since [disconnectedSinceMs] has been gone long enough to act on. */
+    fun isDropped(
+        nowElapsedMs: Long,
+        disconnectedSinceMs: Long,
+    ): Boolean = nowElapsedMs - disconnectedSinceMs >= DROP_CONFIRM_MS
+
     /**
-     * Bounce only when no allowlisted pad is connected or connecting, and at least one pad that
+     * Bounce only when no allowlisted or forwarded pad is connected or connecting, and at least one pad that
      * dropped was connected earlier in this dock session. A pad that is simply switched off was
      * never seen, and restarting the adapter cannot bring it back; one pad on and another off must
      * not restart the adapter either, since that drops the live pad.

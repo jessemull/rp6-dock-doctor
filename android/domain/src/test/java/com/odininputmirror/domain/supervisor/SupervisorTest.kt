@@ -512,6 +512,20 @@ class SupervisorTest {
     }
 
     @Test
+    fun `pads being forwarded are named to the Bluetooth reconnect even without a slot`() {
+        env.dockWithPad()
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.settings = env.settings.copy(controllerSlotIds = listOf("", SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertEquals(PAD.path, env.starts.single().source)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(setOf(PAD.stableId, SECOND.stableId), env.inUse.toSet())
+        assertEquals(listOf(SECOND.stableId), env.remembered.last())
+    }
+
+    @Test
     fun `a switch to the Retroid's buttons stops the bounce on the tick that takes it`() {
         env.dockWithPad()
         supervisor.tick(AFTER_GRACE, uiVisible = false)
@@ -970,6 +984,7 @@ class SupervisorTest {
         val decisions = mutableListOf<String>()
         val published = mutableListOf<Published>()
         var reconnects = 0
+        var inUse = emptyList<String>()
         var heals = 0
         val states = mutableListOf<SupervisorState>()
         var extrasDelivered = true
@@ -1096,8 +1111,9 @@ class SupervisorTest {
             pendingEnables++
         }
 
-        override fun reconnectBondedPads() {
+        override fun reconnectBondedPads(inUseStableIds: List<String>) {
             reconnects++
+            inUse = inUseStableIds
         }
 
         override fun endDockSession() {

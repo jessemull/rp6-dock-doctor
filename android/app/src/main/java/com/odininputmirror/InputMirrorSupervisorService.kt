@@ -331,8 +331,8 @@ class InputMirrorSupervisorService : Service() {
 
         override fun finishPendingBluetoothEnable() = graph.bondedGamepadReconnecter.finishPendingEnable()
 
-        override fun reconnectBondedPads() {
-            graph.bondedGamepadReconnecter.reconnectIfNeeded()
+        override fun reconnectBondedPads(inUseStableIds: List<String>) {
+            graph.bondedGamepadReconnecter.reconnectIfNeeded(inUseStableIds)
         }
 
         override fun endDockSession() = graph.bondedGamepadReconnecter.endDockSession()

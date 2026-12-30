@@ -346,7 +346,8 @@ Lint, Detekt and Kover are set once in the convention plugins in `android/build-
   i.e. `0x0001 + slot`). The virtual mouse is product `0x0001`; its touch helper is `0x0002`.
 - On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect
   of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
-  which drops every Bluetooth device briefly.
+  which drops every Bluetooth device briefly. It does so once per drop, after 12 seconds of
+  continuous disconnection, and never while a forwarded pad is connected over Bluetooth.
 - Application id: `com.jessemull.rp6dockdoctor`, and `com.jessemull.rp6dockdoctor.debug` for debug
   builds (Kotlin package namespace remains `com.odininputmirror` from the upstream fork). The two
   install side by side. Paths such as the daemon binary and its files come from the running app's

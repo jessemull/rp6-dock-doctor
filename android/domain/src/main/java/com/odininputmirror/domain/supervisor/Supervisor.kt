@@ -164,7 +164,9 @@ class Supervisor(
             // Under the lock, so a Turn Off cannot finish its Bluetooth check and then be followed
             // by a bounce decided from the settings read before it.
             runCatching {
-                env.withDaemonLock { if (!resetSinceTickStarted()) env.reconnectBondedPads() }
+                env.withDaemonLock {
+                    if (!resetSinceTickStarted()) env.reconnectBondedPads(forwardedPadIds(allDevices, runtime))
+                }
             }.onFailure { env.warn("Bluetooth reconnect failed", it) }
         } else if (!docked || !settings.masterEnabled) {
             // Turning the app off ends the dock session too: the pads seen in it are forgotten.
@@ -572,6 +574,14 @@ class Supervisor(
             state = next
             env.showState(next)
         }
+    }
+
+    private fun forwardedPadIds(
+        allDevices: List<ControllerDevice>,
+        runtime: MirrorRuntimeState,
+    ): List<String> {
+        val sources = listOfNotNull(runtime.source) + runtime.startedExtraPads.map { it.source }
+        return allDevices.filter { it.path in sources }.mapNotNull { it.stableId }
     }
 
     private fun resetSinceTickStarted() = env.resetGeneration() != tickResetGeneration
