@@ -300,7 +300,7 @@ internal fun SelectBox(
     }
 }
 
-/** Green = assigned and online. Amber = assigned but offline (slot still remembers it). */
+/** Teal = assigned and online. Amber = assigned but offline (slot still remembers it). */
 @Composable
 internal fun PresenceIndicator(
     away: Boolean,

@@ -90,7 +90,7 @@ private fun stickWays(
 
 /**
  * What [from], a control or one direction of a stick, acts as: every choice at once, a row per kind of
- * control, each named as its tile on the drawing is with its mark at the end, and the chosen one green
+ * control, each named as its tile on the drawing is with its mark at the end, and the chosen one teal
  * and checked. A chooses, as often as wanted; Done saves the choice and Cancel or B leaves it as it
  * was. Reset chooses the control's own cell, so Done puts it back to acting as itself.
  */

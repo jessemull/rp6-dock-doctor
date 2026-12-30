@@ -34,8 +34,8 @@ private object Palette {
     val accentSoft = Color(0xFF1A222B)
     val danger = Color(0xFFFF6B73)
     val dangerSoft = Color(0xFF3A1518)
-    val statusGood = Color(0xFF4CB782)
-    val statusGoodSoft = Color(0xFF0F2419)
+    val statusGood = Color(0xFF2EF2C5)
+    val statusGoodSoft = Color(0xFF0A2420)
     val statusBusy = accent
     val statusBusySoft = accentSoft
     val statusWait = Color(0xFFE2B340)
@@ -48,8 +48,8 @@ private object Palette {
     val focus = Color(0xFF6A829C)
     val focusBg = Color(0xFF18191A)
     val scrim = Color(0xCC020304)
-    val custom = Color(0xFF4ADE80)
-    val customSoft = Color(0xFF102418)
+    val custom = Color(0xFF2EF2C5)
+    val customSoft = Color(0xFF0A2420)
 }
 
 /**
