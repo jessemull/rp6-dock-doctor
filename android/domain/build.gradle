@@ -3,6 +3,9 @@ plugins {
     id "java-test-fixtures"
 }
 
+// The golden files the daemon's host tests read live with the protocol module's tests.
+sourceSets.test.resources.srcDir "../protocol/src/test/resources"
+
 dependencies {
     testImplementation libs.junit
     testImplementation testFixtures(project(":domain"))
@@ -12,8 +15,8 @@ kover {
     reports {
         verify {
             rule {
-                // Line coverage when the floor was set, rounded down. Raise it as tests are added.
-                minBound(91)
+                // Line coverage floor, set a little below what the tests reach. Raise it as tests are added.
+                minBound(95)
             }
         }
     }

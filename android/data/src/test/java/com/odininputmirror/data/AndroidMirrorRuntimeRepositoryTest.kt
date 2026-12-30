@@ -1,0 +1,57 @@
+package com.odininputmirror.data
+
+import com.odininputmirror.data.fixtures.MemorySharedPreferences
+import com.odininputmirror.domain.model.ExtraPadSlot
+import com.odininputmirror.domain.model.MirrorRuntimeState
+import com.odininputmirror.domain.model.MirrorStartRequest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class AndroidMirrorRuntimeRepositoryTest {
+    private val repository = AndroidMirrorRuntimeRepository(MemorySharedPreferences())
+    private val extra = ExtraPadSlot(slot = 2, source = "/dev/input/event5", hideNodes = listOf("/dev/input/event5"))
+    private val request =
+        MirrorStartRequest(
+            source = "/dev/input/event3",
+            target = "/dev/input/event1",
+            homeAsBack = true,
+            comboHoldKillApp = false,
+            sourceGuid = "source",
+            targetGuid = "target",
+            hideNodes = listOf("/dev/input/event3", "/dev/input/event4"),
+            extraPads = listOf(extra),
+        )
+
+    @Test
+    fun aStartIsRememberedUntilCleared() {
+        repository.saveStarted(request, startedAt = 42)
+
+        val state = repository.getRuntime()
+        assertEquals("/dev/input/event3", state.source)
+        assertEquals("/dev/input/event1", state.target)
+        assertEquals("source", state.sourceGuid)
+        assertEquals("target", state.targetGuid)
+        assertEquals(true, state.expectedRunning)
+        assertEquals(42L, state.startedAt)
+        assertEquals(request.hideNodes, state.startedHideNodes)
+        assertEquals(listOf(2), state.startedExtraPads.map { it.slot })
+
+        repository.clear()
+        assertEquals(MirrorRuntimeState(), repository.getRuntime())
+    }
+
+    @Test
+    fun extraPadsAndTheExpectationChangeWithoutANewStart() {
+        repository.saveStarted(request.copy(source = ""), startedAt = 1)
+        assertNull(repository.getRuntime().source)
+
+        repository.saveStartedExtraPads(emptyList())
+        repository.setExpectedRunning(false)
+
+        assertEquals(emptyList<ExtraPadSlot>(), repository.getRuntime().startedExtraPads)
+        assertFalse(repository.getRuntime().expectedRunning)
+        assertEquals("/dev/input/event1", repository.getRuntime().target)
+    }
+}
