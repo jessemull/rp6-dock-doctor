@@ -7,7 +7,6 @@ Thanks for helping improve RP6 Dock Doctor. This project targets the Retroid Poc
 - One logical change per pull request.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `chore:`, and so on). Pull request titles should follow the same style.
 - Do not commit secrets, keystores, or `local.properties`.
-- Do not commit `docs/ui-refs/` or `ui-refs/` (local design references only).
 
 ## Development setup
 
@@ -41,7 +40,7 @@ for t in scripts/tests/*.test.sh; do bash "$t"; done
 
 Install the git hooks once with `scripts/install-hooks.sh` (or `.ps1`). `pre-commit` checks Kotlin style and that a native change ships its rebuilt daemon; `commit-msg` refuses a message that is not a Conventional Commit or that carries AI attribution (it needs `node`). The script tests are bash.
 
-The pre-commit hook's `spotlessCheck` fails inside a linked git worktree (JGit cannot find the repository). From a worktree, run `cd android && ./gradlew spotlessCheck` in the main checkout before opening the pull request.
+The pre-commit hook's `spotlessCheck` fails inside a linked git worktree (JGit cannot find the repository). Before opening a pull request from a worktree, check your branch out in a normal clone and run `cd android && ./gradlew spotlessCheck` there.
 
 When you change native sources, rebuild and stage the asset in the **same commit**:
 
@@ -54,7 +53,7 @@ Pack authoring: [docs/PACKS.md](docs/PACKS.md). Release process: [docs/RELEASING
 
 ## Device testing
 
-Many behaviours only show up on a Retroid Pocket 6 with stock `PServerBinder`. Debug builds use the application id `com.jessemull.rp6dockdoctor.debug` and the name "RP6 Dock Doctor Debug", so they install beside a release. Each copy runs its own supervisor and daemon, and nothing stops two daemons from grabbing the same pad and hiding the same `/dev/input` nodes. Before docking, uninstall one copy or turn off its master switch. A debug build from before the suffix shares the release id; uninstall it once (`adb uninstall com.jessemull.rp6dockdoctor`) before installing a release.
+Many behaviours only show up on a Retroid Pocket 6 with stock `PServerBinder`. Debug builds use the application id `com.jessemull.rp6dockdoctor.debug` and the name "RP6 Dock Doctor Debug", so they install beside a release. Each copy runs its own supervisor and daemon, and nothing stops two daemons from grabbing the same pad and hiding the same `/dev/input` nodes. Before docking, uninstall one copy or turn off its master switch.
 
 After installing a **debug** build (`adb install -r` on the APK from `assembleDebug`), run:
 

@@ -37,7 +37,7 @@ Your settings stay. Turn RP6 Dock Doctor back on from the Dock tab when you want
 **Reset Everything** (Settings → Reset) turns off the same way first. If the daemon, the hidden nodes, or an extra could not be undone,
 Reset stops there: forwarding stays off and no settings are cleared. When it finishes, settings are
 back to defaults except that RP6 Dock Doctor stays off, even while docked, until you turn it on from
-the dock tab.
+the Dock tab.
 
 ## Force stop
 
@@ -89,7 +89,7 @@ When the app cannot be opened or PServer does not answer:
   adb shell settings put system accelerometer_rotation 1
   ```
 
-  Or change them in Android's Display settings.
+  Or change it in Android's Display settings.
 - **Bluetooth** left off: turn it on from quick settings.
 
 To see what the app thinks is still applied, share a report from Settings (Troubleshooting → Share
