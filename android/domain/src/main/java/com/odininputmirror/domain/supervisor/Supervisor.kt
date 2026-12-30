@@ -591,14 +591,6 @@ class Supervisor(
         }
     }
 
-    private fun forwardedPadIds(
-        allDevices: List<ControllerDevice>,
-        runtime: MirrorRuntimeState,
-    ): List<String> {
-        val sources = listOfNotNull(runtime.source) + runtime.startedExtraPads.map { it.source }
-        return allDevices.filter { it.path in sources }.mapNotNull { it.stableId }
-    }
-
     private fun resetSinceTickStarted() = env.resetGeneration() != tickResetGeneration
 
     private class Observation(
@@ -649,6 +641,14 @@ class Supervisor(
                 }
         }
     }
+}
+
+private fun forwardedPadIds(
+    allDevices: List<ControllerDevice>,
+    runtime: MirrorRuntimeState,
+): List<String> {
+    val sources = listOfNotNull(runtime.source) + runtime.startedExtraPads.map { it.source }
+    return allDevices.filter { it.path in sources }.mapNotNull { it.stableId }
 }
 
 /**
