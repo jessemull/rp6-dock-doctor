@@ -287,9 +287,11 @@ loop and its handlers, `multi_pad.c` the P2–P4 virtual Dock Pads, `config.c` t
 `control.c` the control fifo's commands, `args.c` the command line, `restore_plan.c` the keeper's
 restore plan, `hide_nodes.c` the hide/restore/heal of `/dev/input` entries, `mapping.c` the
 per-controller remapping, `capture.c` the wizard's capture step and monitor echo, `mouse.c` the
-virtual pointer (uinput identity `0x2323:0x0001`), `log_trim.c` the in-place trim that keeps the
-daemon's log bounded within one session, and `evdev.c` the few write primitives the rest share. The build script compiles every `.c` in that directory, so adding a module means dropping a
-file in rather than editing the script.
+virtual pointer (uinput identity `0x2323:0x0001`), `source_state.c` what the controller itself holds, to
+catch up when the kernel drops events (`SYN_DROPPED`), `log_trim.c` the in-place trim that keeps the
+daemon's log bounded within one session, and `evdev.c` the few write primitives the rest share. The
+build script compiles every `.c` in that directory, so adding a module means dropping a file in rather
+than editing the script.
 
 It builds with `-Werror` and the usual hardening for something that runs as root
 (`-fstack-protector-strong`, `-D_FORTIFY_SOURCE=2`, PIE, full RELRO, non-executable stack). Because

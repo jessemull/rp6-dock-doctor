@@ -22,6 +22,7 @@
 #include "mouse.h"
 #include "multi_pad.h"
 #include "restore_plan.h"
+#include "source_state.h"
 
 static volatile sig_atomic_t keep_running = 1;
 // Set when the heartbeat watchdog ended the run, as opposed to a signal: only then is the app gone.
@@ -423,6 +424,9 @@ struct mirror_state {
     // Each SOURCE axis's resting value, sampled before the grab. The capture step measures
     // deflection from here; it is the source's own rest, never the target's.
     int abs_neutral[ABS_CNT];
+
+    // What the controller itself holds, for catching up when the kernel drops events.
+    struct source_state source_now;
 };
 
 #define HEARTBEAT_MAX_BYTES 160
@@ -435,9 +439,9 @@ struct mirror_state {
 // apply_rumble_command drives EV_FF: the app does not send what is not advertised here.
 #define INPUT_MIRROR_CAPABILITIES "capture monitor raw-monitor pads-only add-extra slot-capture slot-mapping"
 
-// Line 1 stays exactly the timestamp: the app judges liveness by the file's mtime and
-// non-emptiness, and nothing after it may disturb that. `generation` is the config actually in
-// force, which is how a reload is acknowledged; `protocol` and `capabilities` are the handshake.
+// Line 1 stays exactly the timestamp, from the monotonic clock: the app judges liveness by its age,
+// and nothing after it may disturb that. `generation` is the config actually in force, which is how a
+// reload is acknowledged; `protocol` and `capabilities` are the handshake.
 static int format_heartbeat(char *out, size_t size, long long timestamp_ms, long long generation) {
     return snprintf(out, size, "%lld\nformat %d\nprotocol %d\ngeneration %lld\ncapabilities %s\n", timestamp_ms,
                     HEARTBEAT_FORMAT, INPUT_MIRROR_PROTOCOL_VERSION, generation, INPUT_MIRROR_CAPABILITIES);
@@ -513,7 +517,7 @@ static void write_heartbeat(struct mirror_state *s) {
     // Trim any tail left by a longer previous stamp. now_ms() is monotonic so this never actually
     // shortens in practice; keeping it makes the file exact regardless.
     if (ftruncate(s->heartbeat_fd, (off_t)length) != 0) {
-        // Harmless to the reader (mtime + size); still worth logging when it fails.
+        // Harmless to the reader (it takes line 1); still worth logging when it fails.
         fprintf(stderr, "heartbeat: ftruncate %s: %s\n", s->heartbeat_file_path, strerror(errno));
     }
 }
@@ -742,9 +746,18 @@ static void apply_extra_tables(struct multi_pad_state *extras, const struct conf
 
 // Flip mouse mode if L3+R3 has been held past the threshold. Checked every loop because the hold
 // may complete on a poll timeout with no new event.
+// Whether the controller has events still to be read, a release perhaps among them: a hold that looks
+// complete waits for them. Asked only after the hold's time was read, so a release made before then
+// cannot be missed, however long the daemon was stalled in between.
+static int input_waiting(const struct mirror_state *s) {
+    struct pollfd source = {.fd = s->source_fd, .events = POLLIN};
+    return poll(&source, 1, 0) > 0 && (source.revents & POLLIN) != 0;
+}
+
 static void maybe_toggle_mouse_mode(struct mirror_state *s) {
     if (!s->virtual_mouse || !s->thumbl_pressed || !s->thumbr_pressed || s->mouse_combo_triggered ||
-        s->mouse_combo_pressed_at_ms == 0 || now_ms() - s->mouse_combo_pressed_at_ms < MOUSE_TOGGLE_HOLD_MS) {
+        s->mouse_combo_pressed_at_ms == 0 || now_ms() - s->mouse_combo_pressed_at_ms < MOUSE_TOGGLE_HOLD_MS ||
+        input_waiting(s)) {
         return;
     }
     s->mouse_combo_triggered = 1;
@@ -759,7 +772,8 @@ static void maybe_toggle_mouse_mode(struct mirror_state *s) {
 // once per hold: a zero timestamp means none was armed.
 static void maybe_fire_back_combo(struct mirror_state *s) {
     if (s->select_l1_back && s->select_pressed && s->tl_pressed && !s->back_combo_triggered &&
-        s->back_combo_pressed_at_ms != 0 && now_ms() - s->back_combo_pressed_at_ms >= BACK_COMBO_HOLD_MS) {
+        s->back_combo_pressed_at_ms != 0 && now_ms() - s->back_combo_pressed_at_ms >= BACK_COMBO_HOLD_MS &&
+        !input_waiting(s)) {
         run_command("input keyevent 4");
         s->back_combo_triggered = 1;
     }
@@ -770,10 +784,17 @@ static void maybe_fire_back_combo(struct mirror_state *s) {
 // hold was ever armed (see apply_config and reset_combos), and never counts as an old one.
 static void maybe_fire_kill_combo(struct mirror_state *s) {
     if (s->combo_hold_kill_app && s->select_pressed && s->tr_pressed && !s->combo_triggered &&
-        s->combo_pressed_at_ms != 0 && now_ms() - s->combo_pressed_at_ms >= combo_hold_kill_app_ms) {
+        s->combo_pressed_at_ms != 0 && now_ms() - s->combo_pressed_at_ms >= combo_hold_kill_app_ms &&
+        !input_waiting(s)) {
         force_stop_foreground_app();
         s->combo_triggered = 1;
     }
+}
+
+static void check_holds(struct mirror_state *s) {
+    maybe_toggle_mouse_mode(s);
+    maybe_fire_kill_combo(s);
+    maybe_fire_back_combo(s);
 }
 
 // Track Select/L1/R1/L3/R3 press state (read by the three combos) and (re)arm the two one-second holds.
@@ -940,6 +961,45 @@ static int forward_event(struct mirror_state *s, const struct input_event *ev) {
         monitor_note(&s->capture, out);
     }
     return 0;
+}
+
+// One event from the main controller: the wizard, the shortcuts, the pointer, then the target.
+// Returns 0, or -1 if the target write kept failing.
+static int handle_source_event(void *ctx, const struct input_event *event) {
+    struct mirror_state *s = ctx;
+    source_state_note(&s->source_now, event);
+    monitor_source(&s->capture, event);
+
+    // The pointer keeps its own view of the sticks current in every mode. Tracked only while
+    // it was up, a stick still deflected when it went down (R3 is half of the toggle combo,
+    // and pressing it moves the stick) was remembered that way, and the next time the pointer
+    // came up it scrolled or drifted on its own until that stick was touched.
+    mouse_observe(&s->mouse, event);
+
+    // Capture first and alone: while the wizard has a step open the controller drives the
+    // wizard and nothing else — not the combos, not the mouse, and above all not the target.
+    if (capture_feed(&s->capture, event, s->source_axes, s->abs_neutral, now_ms())) {
+        return 0;
+    }
+
+    // Track the combo buttons, regardless of which feature is enabled.
+    if (event->type == EV_KEY) {
+        update_combo_tracking(s, event);
+    }
+
+    if (handle_home_as_back(s, event)) {
+        return 0;
+    }
+
+    handle_kill_combo_event(s, event);
+
+    if (s->mouse.mode) {
+        // The pointer reports back what it cannot do itself.
+        handle_mouse_shade(s, event, mouse_handle_event(&s->mouse, event));
+        return 0;
+    }
+
+    return forward_event(s, event);
 }
 
 static void close_failed_start(struct mirror_state *s) {
@@ -1280,6 +1340,7 @@ int main(int argc, char **argv) {
     // their ranges (a trigger reporting 0..255 into one expecting -32767..32767, say).
     mouse_bind_source_axes(&s.mouse, s.source_fd);
     query_axis_ranges(s.source_fd, s.source_axes);
+    source_state_init(&s.source_now, s.source_fd, s.source_axes);
     query_axis_ranges(s.target_fd, s.target_axes);
     for (int code = 0; code < ABS_CNT; code++) {
         // The capture step measures deflection from the SOURCE's rest; the target side starts out
@@ -1449,9 +1510,7 @@ int main(int argc, char **argv) {
         }
 
         // A hold may complete with or without a new event, so check them on every loop.
-        maybe_toggle_mouse_mode(&s);
-        maybe_fire_kill_combo(&s);
-        maybe_fire_back_combo(&s);
+        check_holds(&s);
 
         // Settings first: applying them before this batch of events means the events are handled
         // under the config the user has already asked for, never under the one they just replaced.
@@ -1533,16 +1592,16 @@ int main(int argc, char **argv) {
             break;
         }
 
-        if (!(fds[0].revents & POLLIN)) {
+        if ((fds[0].revents & POLLIN) == 0) {
             continue;
         }
 
-        // Drain every event the source has queued in one read(). The mode is decided once per
-        // batch (maybe_toggle_mouse_mode above); a batch spans microseconds, far below the 1000ms
-        // toggle hold, so one mode per batch is safe.
+        // Take up to a batch of what the source has queued in one read(). The holds are checked, and
+        // so the mode changes, only between batches.
         struct input_event events[EVENT_BATCH_SIZE];
         ssize_t bytes_read = read(s.source_fd, events, sizeof(events));
         if (bytes_read == 0) {
+            fprintf(stderr, "source %s closed; shutting down\n", source_path);
             break;
         }
         if (bytes_read < 0) {
@@ -1559,48 +1618,20 @@ int main(int argc, char **argv) {
         }
 
         int fatal_write_error = 0;
-        for (size_t i = 0; i < event_count; i++) {
-            struct input_event *event = &events[i];
-            monitor_source(&s.capture, event);
-
-            // The pointer keeps its own view of the sticks current in every mode. Tracked only while
-            // it was up, a stick still deflected when it went down (R3 is half of the toggle combo,
-            // and pressing it moves the stick) was remembered that way, and the next time the pointer
-            // came up it scrolled or drifted on its own until that stick was touched.
-            mouse_observe(&s.mouse, event);
-
-            // Capture first and alone: while the wizard has a step open the controller drives the
-            // wizard and nothing else — not the combos, not the mouse, and above all not the target.
-            if (capture_feed(&s.capture, event, s.source_axes, s.abs_neutral, now_ms())) {
-                continue;
-            }
-
-            // Track the combo buttons, regardless of which feature is enabled.
-            if (event->type == EV_KEY) {
-                update_combo_tracking(&s, event);
-            }
-
-            if (handle_home_as_back(&s, event)) {
-                continue;
-            }
-
-            handle_kill_combo_event(&s, event);
-
-            if (s.mouse.mode) {
-                // The pointer reports back what it cannot do itself.
-                handle_mouse_shade(&s, event, mouse_handle_event(&s.mouse, event));
-                continue;
-            }
-
-            if (forward_event(&s, event) != 0) {
-                fprintf(stderr, "Write error to %s: %s\n", target_path, strerror(errno));
-                fatal_write_error = 1;
+        for (size_t i = 0; i < event_count && !fatal_write_error; i++) {
+            if (source_events_dropped(&events[i])) {
+                // The rest of this batch is older than what the resync reads.
+                fatal_write_error = source_state_resync(&s.source_now, s.source_fd, source_path, s.source_axes,
+                                                        handle_source_event, &s) != 0;
                 break;
             }
+            fatal_write_error = handle_source_event(&s, &events[i]) != 0;
         }
         if (fatal_write_error) {
+            fprintf(stderr, "Write error to %s: %s\n", target_path, strerror(errno));
             break;
         }
+        check_holds(&s);
     }
 
     // Quiesce the target before teardown so a stick/button held at disconnect does not stick.

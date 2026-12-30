@@ -3,12 +3,16 @@ plugins {
     id "java-test-fixtures"
 }
 
-// The golden files the daemon's host tests read live with the protocol module's tests.
-sourceSets.test.resources.srcDir "../protocol/src/test/resources"
-
 dependencies {
     testImplementation libs.junit
     testImplementation testFixtures(project(":domain"))
+}
+
+// The mapping cases the daemon's native tests run too.
+sourceSets {
+    test {
+        resources.srcDir "../protocol/src/test/resources"
+    }
 }
 
 kover {

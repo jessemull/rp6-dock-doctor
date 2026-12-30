@@ -1,5 +1,7 @@
 package com.odininputmirror.domain.profile
 
+import com.odininputmirror.domain.model.BTN_TL2
+import com.odininputmirror.domain.model.BTN_TR2
 import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.ControlKind
 import com.odininputmirror.domain.model.ControlRef
@@ -20,6 +22,9 @@ import com.odininputmirror.domain.model.MappingSlot
  * remap drives: the daemon combines only what its table names, and an unnamed stick would overwrite
  * the control remapped onto it.
  *
+ * Some pads report a trigger twice, as an axis and as a button. Remapping it moves both
+ * (see [triggerTwinBindings]).
+ *
  * @param read the layout of the node the daemon reads, and [target] the one it writes to. Without
  *   both, no axis is taken to move.
  * @param guessed roles whose source is only [identitySources]' guess: left out, unless remapped, when
@@ -36,6 +41,7 @@ fun compileBindings(
     val bindings = mutableListOf<Binding>()
     val unprofiled = mutableSetOf<Binding>()
     val remapped = mutableSetOf<Binding>()
+    val triggerTwins = mutableListOf<Binding>()
     for ((role, source) in sources) {
         if (role.isStick && source.kind == ControlKind.AXIS && remaps.halves.keys.any { it.role == role }) {
             val halves = halfBindings(role, source, slots, remaps)
@@ -47,7 +53,10 @@ fun compileBindings(
         // A remap onto a role this target lacks lands nowhere; the role keeps its own place instead.
         val landed = landing(source, wanted, slots).ifEmpty { landing(source, RoleTarget(role), slots) }
         bindings += landed
-        if (role in remaps.map) remapped += landed
+        if (role in remaps.map) {
+            remapped += landed
+            triggerTwins += triggerTwinBindings(role, landed, sources, slots, read, target)
+        }
         if (role in guessed && role !in remaps.map) unprofiled += landed
     }
 
@@ -77,8 +86,87 @@ fun compileBindings(
             .toSet()
     val needed =
         bindings.filter { (it.source != it.target && !routedAlready(it)) || it.source.code in claimed }
-    return ControllerMapping(needed + passThroughs(sources.values, claimed, slots, ::route))
+    val compiled = needed + passThroughs(sources.values, claimed, slots, ::route) + triggerTwins
+    return ControllerMapping(compiled + axesUnderTwins(triggerTwins, compiled, slots, read, target))
 }
+
+/**
+ * A twin can drive an axis that the pad's own axis also reaches unbound, which would overwrite it.
+ * Binds that axis to the trigger it already is, so the daemon combines the two.
+ */
+private fun axesUnderTwins(
+    twins: List<Binding>,
+    compiled: List<Binding>,
+    slots: List<MappingSlot>,
+    read: Layout?,
+    target: Layout?,
+): List<Binding> {
+    if (read == null || target == null) return emptyList()
+    return twins.mapNotNull { twin ->
+        val slot =
+            slots.firstOrNull { it.target == twin.target && it.role in TRIGGER_BUTTONS } ?: return@mapNotNull null
+        val own = triggerAxis(slot.role, slots, read, target) ?: return@mapNotNull null
+        Binding(own, slot.target).takeIf { compiled.none { isSameControl(it.source, own) } }
+    }
+}
+
+/**
+ * What becomes of a trigger's other report, once the trigger is remapped, on a pad that sends both an
+ * axis and a button for it. Left unbound it would go on pressing the trigger the user moved away.
+ *
+ * Moved onto the other trigger, it follows there. Moved anywhere else it is silenced, not sent along:
+ * some pads fire the button at a light touch, which would push an analog control to its limit.
+ */
+private fun triggerTwinBindings(
+    role: GamepadRole,
+    landed: List<Binding>,
+    sources: Map<GamepadRole, ControlRef>,
+    slots: List<MappingSlot>,
+    read: Layout?,
+    target: Layout?,
+): List<Binding> {
+    val own = sources[role]
+    if (own == null || role !in TRIGGER_BUTTONS || read == null || target == null) return emptyList()
+    val landedRole = slots.firstOrNull { slot -> landed.any { it.target == slot.target } }?.role
+    if (landedRole == null || landedRole == role) return emptyList()
+    val twin =
+        (if (own.kind == ControlKind.BUTTON) triggerAxis(role, slots, read, target) else triggerButton(role, own, read))
+            ?.takeIf { twin -> sources.values.none { isSameControl(it, twin) } }
+            ?: return emptyList()
+    val moved =
+        if (twin.kind == ControlKind.BUTTON) {
+            TRIGGER_BUTTONS[landedRole]?.takeIf { it in target.keys }?.let(ControlRef::button)
+        } else {
+            slots.firstOrNull { it.role == landedRole && landedRole in TRIGGER_BUTTONS }?.target
+        }
+    // The daemon writes nothing for a control bound to an axis its target does not have, which silences it.
+    val to = moved ?: AXIS_CODES.lastOrNull { it !in target.axes }?.let { ControlRef.half(it, 1) }
+    return listOfNotNull(to?.let { Binding(twin, it) })
+}
+
+// The button beside a trigger read from an axis. With no such axis on the pad, the button is the trigger.
+private fun triggerButton(
+    role: GamepadRole,
+    own: ControlRef,
+    read: Layout,
+): ControlRef? = TRIGGER_BUTTONS[role]?.takeIf { own.code in read.axes && it in read.keys }?.let(ControlRef::button)
+
+// The axis beside a trigger read from a button: the one the daemon sends to that trigger unbound.
+private fun triggerAxis(
+    role: GamepadRole,
+    slots: List<MappingSlot>,
+    read: Layout,
+    target: Layout,
+): ControlRef? {
+    val slot = slots.firstOrNull { it.role == role && it.target.kind != ControlKind.BUTTON }?.target ?: return null
+    val code = read.axes.firstOrNull { unboundAxisRoute(read.axes, target.axes, it) == slot.code } ?: return null
+    return ControlRef.half(code, slot.direction)
+}
+
+private fun isSameControl(
+    a: ControlRef,
+    b: ControlRef,
+): Boolean = a.code == b.code && (a.kind == ControlKind.BUTTON) == (b.kind == ControlKind.BUTTON)
 
 // The directions of a claimed hat that the profile reads nothing from: bound to where the daemon would
 // have sent them, so claiming the other one does not silence them. Only hats: the unread half of a
@@ -180,3 +268,8 @@ private fun asHalf(source: ControlRef): ControlRef =
     if (source.kind == ControlKind.AXIS) ControlRef.half(source.code, source.direction) else source
 
 private val HAT_CODES = 0x10..0x17
+
+private val AXIS_CODES = 0x00..0x3f
+
+/** The button a pad pairs with each trigger: BTN_TL2 and BTN_TR2. */
+private val TRIGGER_BUTTONS = mapOf(GamepadRole.LEFTTRIGGER to BTN_TL2, GamepadRole.RIGHTTRIGGER to BTN_TR2)
