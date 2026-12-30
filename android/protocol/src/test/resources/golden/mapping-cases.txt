@@ -1,0 +1,334 @@
+# Mapping cases run by both implementations of the binding rules, so they cannot drift apart:
+#   mapping.c            through app/src/test/native/daemon_test.c
+#   BindingSimulator.kt  through domain/src/test/.../profile/SharedMappingCasesTest.kt
+# Change an expectation only when both sides are meant to change.
+#
+# One directive per line, space separated. Blank lines and lines starting with # are skipped.
+# Numbers are decimal or 0x hex; codes are evdev codes.
+#
+#   case NAME                     starts a case with an empty table and no state
+#   source CODE:MIN:MAX:REST ...  the absolute axes the controller has; an unlisted axis is absent
+#   target CODE:MIN:MAX:REST ...  the same for the pad written to
+#   bind FROM TO                  one table row, in order; all rows come before the first `in`.
+#                                 Each end is button:CODE, axis:CODE:DIR or half:CODE:DIR, DIR +1 or -1
+#   in TYPE CODE VALUE -> OUT     one event, TYPE key or abs. OUT is `none`, or the events written,
+#                                 in order, as TYPE CODE VALUE joined by `;`. State carries on to the
+#                                 next `in` of the case. Two rows naming one source write one event
+#                                 each, the first before the second row has seen the new value.
+#
+# Axes: X 0x00, Y 0x01, Z 0x02, RX 0x03, RY 0x04, RZ 0x05, GAS 0x09, BRAKE 0x0a, hat 0x10 and 0x11.
+# Buttons: A 0x130, B 0x131, X 0x133, L1 0x136, R1 0x137, L2 0x138, R2 0x139, d-pad 0x220 to 0x223.
+
+# --- button sources ---
+
+case button_to_button_keeps_the_value
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind button:0x131 button:0x130
+in key 0x131 1 -> key 0x130 1
+in key 0x131 2 -> key 0x130 2
+in key 0x131 0 -> key 0x130 0
+in key 0x133 1 -> key 0x133 1
+in key 0x133 0 -> key 0x133 0
+
+case button_to_stick_half
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind button:0x136 half:0x00:-1
+in key 0x136 1 -> abs 0x00 -32768
+in key 0x136 0 -> abs 0x00 0
+
+case button_to_whole_axis
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind button:0x138 axis:0x0a:+1
+bind button:0x137 axis:0x00:-1
+in key 0x138 1 -> abs 0x0a 32767
+in key 0x138 0 -> abs 0x0a 0
+in key 0x137 1 -> abs 0x00 -32768
+in key 0x137 0 -> abs 0x00 0
+
+case dpad_button_to_hat
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind button:0x220 half:0x11:-1
+bind button:0x221 half:0x11:+1
+in key 0x220 1 -> abs 0x11 -1
+in key 0x220 0 -> abs 0x11 0
+in key 0x221 1 -> abs 0x11 1
+in key 0x221 0 -> abs 0x11 0
+
+# --- whole axis sources: scaling and flips ---
+
+case axis_to_axis_scales_bytes_to_signed
+source 0x00:0:255:128 0x01:0:255:128 0x02:0:255:128 0x05:0:255:128 0x09:0:255:0 0x0a:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind axis:0x00:+1 axis:0x01:+1
+in abs 0x00 0 -> abs 0x01 -32768
+in abs 0x00 128 -> abs 0x01 128
+in abs 0x00 255 -> abs 0x01 32767
+in abs 0x00 300 -> abs 0x01 32767
+in abs 0x00 -5 -> abs 0x01 -32768
+
+case axis_to_axis_flipped_by_the_target
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind axis:0x00:+1 axis:0x00:-1
+in abs 0x00 -32768 -> abs 0x00 32767
+in abs 0x00 32767 -> abs 0x00 -32768
+in abs 0x00 0 -> abs 0x00 -1
+
+case axis_to_axis_flipped_by_the_source
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind axis:0x00:-1 axis:0x00:+1
+in abs 0x00 -32768 -> abs 0x00 32767
+in abs 0x00 32767 -> abs 0x00 -32768
+
+case axis_to_axis_two_flips_cancel
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind axis:0x00:-1 axis:0x00:-1
+in abs 0x00 -32768 -> abs 0x00 -32768
+in abs 0x00 1000 -> abs 0x00 1000
+
+case trigger_axis_to_trigger_axis_scales
+source 0x00:0:255:128 0x01:0:255:128 0x02:0:255:128 0x05:0:255:128 0x09:0:255:0 0x0a:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind axis:0x0a:+1 axis:0x09:+1
+in abs 0x0a 0 -> abs 0x09 0
+in abs 0x0a 128 -> abs 0x09 16447
+in abs 0x0a 255 -> abs 0x09 32767
+
+case hat_axis_to_hat_axis_flipped
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind axis:0x10:+1 axis:0x11:-1
+in abs 0x10 1 -> abs 0x11 -1
+in abs 0x10 -1 -> abs 0x11 1
+in abs 0x10 0 -> abs 0x11 0
+
+# --- axis sources to button and half targets ---
+
+case trigger_axis_to_button_has_hysteresis
+source 0x00:0:255:128 0x01:0:255:128 0x02:0:255:128 0x05:0:255:128 0x09:0:255:0 0x0a:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind axis:0x0a:+1 button:0x136
+in abs 0x0a 140 -> none
+in abs 0x0a 141 -> key 0x136 1
+in abs 0x0a 255 -> none
+in abs 0x0a 115 -> none
+in abs 0x0a 114 -> key 0x136 0
+in abs 0x0a 140 -> none
+
+case trigger_axis_to_stick_half_is_proportional
+source 0x00:0:255:128 0x01:0:255:128 0x02:0:255:128 0x05:0:255:128 0x09:0:255:0 0x0a:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind axis:0x0a:+1 half:0x00:+1
+in abs 0x0a 51 -> abs 0x00 6553
+in abs 0x0a 255 -> abs 0x00 32767
+in abs 0x0a 0 -> abs 0x00 0
+
+case stick_half_to_button_ignores_the_other_half
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind half:0x00:+1 button:0x130
+in abs 0x00 -32768 -> none
+in abs 0x00 18021 -> none
+in abs 0x00 18022 -> key 0x130 1
+in abs 0x00 -32768 -> key 0x130 0
+
+case stick_half_to_stick_half_flipped
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind half:0x00:+1 half:0x00:-1
+in abs 0x00 32767 -> abs 0x00 -32768
+in abs 0x00 -32768 -> abs 0x00 0
+
+case byte_stick_halves_scale_from_mid_travel
+source 0x00:0:255:128 0x01:0:255:128 0x02:0:255:128 0x05:0:255:128 0x09:0:255:0 0x0a:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind half:0x00:-1 half:0x00:-1
+bind half:0x00:+1 half:0x00:+1
+in abs 0x00 0 -> abs 0x00 -32768; abs 0x00 -32768
+in abs 0x00 255 -> abs 0x00 0; abs 0x00 32767
+in abs 0x00 127 -> abs 0x00 32767; abs 0x00 0
+
+case stick_held_at_start_still_centres
+source 0x00:-32768:32767:32767
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind half:0x00:+1 half:0x00:+1
+in abs 0x00 0 -> abs 0x00 0
+in abs 0x00 32767 -> abs 0x00 32767
+
+# --- d-pad hat sources ---
+
+case hat_half_to_button_presses_once
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind half:0x11:-1 button:0x220
+in abs 0x11 -1 -> key 0x220 1
+in abs 0x11 -1 -> none
+in abs 0x11 0 -> key 0x220 0
+in abs 0x11 1 -> none
+
+case hat_halves_swapped
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind half:0x11:-1 half:0x11:+1
+bind half:0x11:+1 half:0x11:-1
+in abs 0x11 -1 -> abs 0x11 1; abs 0x11 1
+in abs 0x11 0 -> abs 0x11 0; abs 0x11 0
+in abs 0x11 1 -> abs 0x11 0; abs 0x11 -1
+
+case hat_half_to_stick_half
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind half:0x10:+1 half:0x00:+1
+in abs 0x10 1 -> abs 0x00 32767
+in abs 0x10 0 -> abs 0x00 0
+
+# --- shared sources and targets ---
+
+case one_button_to_two_targets
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind button:0x136 button:0x130
+bind button:0x136 half:0x11:-1
+in key 0x136 1 -> key 0x130 1; abs 0x11 -1
+in key 0x136 0 -> key 0x130 0; abs 0x11 0
+
+case two_buttons_share_a_button
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind button:0x136 button:0x130
+bind button:0x137 button:0x130
+in key 0x136 1 -> key 0x130 1
+in key 0x137 1 -> key 0x130 1
+in key 0x136 0 -> none
+in key 0x137 0 -> key 0x130 0
+
+case bound_and_unbound_button_share_a_button
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind button:0x131 button:0x130
+in key 0x130 1 -> key 0x130 1
+in key 0x131 1 -> key 0x130 1
+in key 0x130 0 -> none
+in key 0x131 0 -> key 0x130 0
+
+case repeat_does_not_release_a_shared_button
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind button:0x136 button:0x130
+bind button:0x137 button:0x130
+in key 0x136 1 -> key 0x130 1
+in key 0x137 1 -> key 0x130 1
+in key 0x137 2 -> key 0x130 2
+in key 0x136 0 -> none
+in key 0x137 0 -> key 0x130 0
+
+case trigger_and_button_share_a_button
+source 0x00:0:255:128 0x01:0:255:128 0x02:0:255:128 0x05:0:255:128 0x09:0:255:0 0x0a:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind axis:0x0a:+1 button:0x130
+bind button:0x136 button:0x130
+in abs 0x0a 255 -> key 0x130 1
+in key 0x136 1 -> key 0x130 1
+in abs 0x0a 0 -> none
+in key 0x136 0 -> key 0x130 0
+
+case opposite_halves_meet_on_one_axis
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind button:0x136 half:0x00:-1
+bind button:0x137 half:0x00:+1
+in key 0x136 1 -> abs 0x00 -32768
+in key 0x137 1 -> abs 0x00 0
+in key 0x136 0 -> abs 0x00 32767
+in key 0x137 0 -> abs 0x00 0
+
+case same_half_takes_the_harder_push
+source 0x00:0:255:128 0x01:0:255:128 0x02:0:255:128 0x05:0:255:128 0x09:0:255:0 0x0a:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind axis:0x0a:+1 half:0x00:+1
+bind button:0x136 half:0x00:+1
+in abs 0x0a 51 -> abs 0x00 6553
+in key 0x136 1 -> abs 0x00 32767
+in key 0x136 0 -> abs 0x00 6553
+
+# --- axes one side does not have ---
+
+case half_target_the_pad_lacks_writes_nothing
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind button:0x136 half:0x03:+1
+in key 0x136 1 -> none
+in key 0x136 0 -> none
+
+case half_source_the_controller_lacks_reads_untouched
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind half:0x03:+1 button:0x130
+in abs 0x03 32767 -> none
+
+case axis_to_axis_without_a_source_range_keeps_the_value
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind axis:0x03:-1 axis:0x00:+1
+in abs 0x03 1000 -> abs 0x00 1000
+
+# --- unbound axes: layout routing and rescaling ---
+
+case unbound_axis_same_layout_is_identity
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+in abs 0x00 1234 -> abs 0x00 1234
+in abs 0x02 -1234 -> abs 0x02 -1234
+in abs 0x11 -1 -> abs 0x11 -1
+in key 0x130 1 -> key 0x130 1
+
+case unbound_axis_is_rescaled
+source 0x00:0:255:128 0x01:0:255:128 0x02:0:255:128 0x05:0:255:128 0x09:0:255:0 0x0a:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+in abs 0x00 0 -> abs 0x00 -32768
+in abs 0x02 255 -> abs 0x02 32767
+in abs 0x0a 128 -> abs 0x0a 16447
+
+case unbound_kernel_layout_onto_hid
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x03:-32768:32767:0 0x04:-32768:32767:0 0x02:0:255:0 0x05:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+in abs 0x00 500 -> abs 0x00 500
+in abs 0x03 500 -> abs 0x02 500
+in abs 0x04 -500 -> abs 0x05 -500
+in abs 0x02 255 -> abs 0x0a 32767
+in abs 0x05 128 -> abs 0x09 16447
+in abs 0x10 1 -> abs 0x10 1
+
+case unbound_hid_layout_onto_kernel
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x03:-32768:32767:0 0x04:-32768:32767:0 0x02:0:255:0 0x05:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+in abs 0x00 500 -> abs 0x00 500
+in abs 0x02 500 -> abs 0x03 500
+in abs 0x05 -500 -> abs 0x04 -500
+in abs 0x0a 32767 -> abs 0x02 255
+in abs 0x09 0 -> abs 0x05 0
+
+case unbound_axis_with_nowhere_to_go_is_dropped
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x03:-32768:32767:0 0x04:-32768:32767:0 0x02:0:255:0 0x05:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0
+in abs 0x02 255 -> none
+in abs 0x05 255 -> none
+in abs 0x03 500 -> abs 0x02 500
+
+case unbound_routing_applies_beside_a_binding
+source 0x00:-32768:32767:0 0x01:-32768:32767:0 0x03:-32768:32767:0 0x04:-32768:32767:0 0x02:0:255:0 0x05:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0 0x01:-32768:32767:0 0x02:-32768:32767:0 0x05:-32768:32767:0 0x09:0:32767:0 0x0a:0:32767:0 0x10:-1:1:0 0x11:-1:1:0
+bind button:0x131 button:0x130
+in abs 0x03 500 -> abs 0x02 500
+in key 0x136 1 -> key 0x136 1
+
+case unbound_axis_the_target_lacks_keeps_code_and_value
+source 0x00:0:255:128 0x01:0:255:128 0x02:0:255:128 0x05:0:255:128 0x09:0:255:0 0x0a:0:255:0 0x10:-1:1:0 0x11:-1:1:0
+target 0x00:-32768:32767:0
+in abs 0x01 77 -> abs 0x01 77
