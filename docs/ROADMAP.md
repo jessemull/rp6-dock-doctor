@@ -20,19 +20,11 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 
 - **Stuck buttons after a stall.** If the daemon stalls and Linux drops input events, a button can stay held until it is pressed again. Read the controller's state again when that happens.
 - **Remapped triggers.** On a controller that reports each trigger as both an axis and a button, a remapped trigger may also send its original L2 or R2.
-- **Clock changes.** If the system clock jumps by more than a few seconds, forwarding can stop briefly. Check the daemon against a clock that never jumps.
-- **Settings read during a change.** A gesture setting changed at the exact moment the app reads its settings can be missed by the daemon. Read the change number first.
-- **Resuming Press to Map.** Pressing Next before a returning controller is forwarded again loses every button mapped so far. Keep them and let the user try again.
-- **Switching controllers during setup.** Choosing another controller while the first is still loading does nothing. Switch to the one chosen.
-- **Extras after a quick Off and On.** Turning the app off and straight back on while docked can leave Extras unapplied until the next dock.
 - **Built-in controller check.** If Android does not list the Retroid's own controller, stop with an error instead of treating an external one as built-in.
-- **Settings that cannot be read.** When a setting cannot be read before docking, try again, then skip that extra instead of restoring a preset value later.
 
 ### Tests and upkeep
 
 - **More automated tests.** Cover the supervisor service, Turn Off and Reset, Auto-Close's protection of system apps, and the release scripts.
 - **Shared mapping tests.** The mapping rules exist in both the daemon and the app. Run the same test cases against both so they always match.
-- **Release crash reports.** Keep the R8 mapping file from each release build, so crash traces can be read.
-- **D-pad accuracy test.** The device test accepts any button as a correct D-pad press. Check for the expected direction.
 - **License check.** The app is GPL-2.0 and includes Apache-2.0 libraries. Confirm the two can be combined, with the upstream authors if needed.
 - **Higher coverage floors.** Raise the minimums to near the current coverage, starting with the app module.

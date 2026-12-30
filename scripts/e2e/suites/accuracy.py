@@ -17,6 +17,8 @@ BUTTONS = {
 STICKS = {"leftx": 0, "lefty": 1, "rightx": 2, "righty": 5}
 TRIGGERS = {"lefttrigger": 10, "righttrigger": 9}
 DPAD = {"dpup": (17, -1), "dpdown": (17, 1), "dpleft": (16, -1), "dpright": (16, 1)}
+# The same directions as buttons, on a built-in controller with a D-pad of buttons.
+DPAD_KEYS = {"dpup": 544, "dpdown": 545, "dpleft": 546, "dpright": 547}
 HAT_BITS = {"1": (pads.HAT_Y, -1), "4": (pads.HAT_Y, 1), "8": (pads.HAT_X, -1), "2": (pads.HAT_X, 1)}
 BRANDS = [("Xbox", pads.XBOX), ("PlayStation", pads.DS4), ("Switch", pads.SWITCH)]
 
@@ -55,17 +57,19 @@ def check_pad(report, label, pad, mapping, output, listener):
     wrong = []
     for control, axis in {**STICKS, **TRIGGERS}.items():
         got = outputs(listener.during(lambda: send(pad, mapping[control]), 0.35), output)
-        moved = {code for kind, code, value in got if kind == 3 and value != 0}
-        if moved != {axis}:
-            wrong.append(f"{control}: axes {sorted(moved)} not [{axis}]")
+        # send() pushes an axis to its high end, which the database marks ~ when it runs backwards.
+        sign = -1 if mapping[control].endswith("~") else 1
+        moved = {(code, 1 if value > 0 else -1) for kind, code, value in got if kind == 3 and value != 0}
+        if moved != {(axis, sign)}:
+            wrong.append(f"{control}: axes {sorted(moved)} not [{(axis, sign)}]")
     report.check(f"{label}: sticks and triggers", not wrong, "; ".join(wrong))
     wrong = []
     for control, (axis, direction) in DPAD.items():
         got = outputs(listener.during(lambda: send(pad, mapping[control]), 0.35), output)
-        hats = [(code, value) for kind, code, value in got if kind == 3 and value != 0]
-        keys = [code for kind, code, value in got if kind == 1 and value == 1]
-        if not ((axis, direction) in hats or keys):
-            wrong.append(f"{control}: {hats or keys}")
+        hats = {(code, value) for kind, code, value in got if kind == 3 and value != 0}
+        keys = {code for kind, code, value in got if kind == 1 and value == 1}
+        if (hats, keys) not in (({(axis, direction)}, set()), (set(), {DPAD_KEYS[control]})):
+            wrong.append(f"{control}: {sorted(hats)} {sorted(keys)}")
     report.check(f"{label}: D-pad", not wrong, "; ".join(wrong))
 
 
