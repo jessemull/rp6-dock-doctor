@@ -82,11 +82,11 @@ def options(report):
 
 def gestures(report):
     ui.tap("Next", wait=2)
-    shows(report, "gestures page", "Gestures", "2 of 3", "Home As Back", "Select + L3 Back", "Select + R3 Exit",
+    shows(report, "gestures page", "Gestures", "2 of 3", "Home As Back", "Select + L1 Back", "Select + R1 Exit",
           "Virtual Mouse", "Back", "Next")
     for label, key, on in (("Home As Back", "home_as_back", False),
-                           ("Select + L3 Back", "select_l3_back", True),
-                           ("Select + R3 Exit", "combo_hold_kill_app", True),
+                           ("Select + L1 Back", "select_l1_back", True),
+                           ("Select + R1 Exit", "combo_hold_kill_app", True),
                            ("Virtual Mouse", "virtual_mouse", False)):
         value = state.saved(key)
         report.check(f"{label} is {'on' if on else 'off'} on a new install",

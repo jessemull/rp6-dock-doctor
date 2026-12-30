@@ -20,8 +20,8 @@ class SetVirtualMouseEnabledUseCase(
     operator fun invoke(enabled: Boolean) = mirrorSettingsRepository.setVirtualMouseEnabled(enabled)
 }
 
-class SetSelectL3BackEnabledUseCase(
+class SetSelectL1BackEnabledUseCase(
     private val mirrorSettingsRepository: MirrorSettingsRepository,
 ) {
-    operator fun invoke(enabled: Boolean) = mirrorSettingsRepository.setSelectL3BackEnabled(enabled)
+    operator fun invoke(enabled: Boolean) = mirrorSettingsRepository.setSelectL1BackEnabled(enabled)
 }

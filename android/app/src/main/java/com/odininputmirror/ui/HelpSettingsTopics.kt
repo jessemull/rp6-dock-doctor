@@ -145,12 +145,12 @@ internal fun GesturesTopic() {
         stringResource(R.string.help_settings_a_short_home_press_on),
     )
     HelpSetting(
-        stringResource(R.string.gestures_select_l3_back),
-        stringResource(R.string.help_settings_hold_select_and_l3_for),
+        stringResource(R.string.gestures_select_l1_back),
+        stringResource(R.string.help_settings_hold_select_and_l1_for),
     )
     HelpSetting(
-        stringResource(R.string.gestures_select_r3_exit),
-        stringResource(R.string.help_settings_hold_select_and_r3_for),
+        stringResource(R.string.gestures_select_r1_exit),
+        stringResource(R.string.help_settings_hold_select_and_r1_for),
     )
     HelpSetting(
         stringResource(R.string.gestures_virtual_mouse),

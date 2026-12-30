@@ -46,7 +46,7 @@ class AndroidMirrorSettingsRepository internal constructor(
             homeAsBack = prefs.getBoolean(KEY_HOME_AS_BACK, false),
             comboHoldKillApp = prefs.getBoolean(KEY_COMBO_HOLD_KILL_APP, true),
             virtualMouse = prefs.getBoolean(KEY_VIRTUAL_MOUSE, false),
-            selectL3Back = prefs.getBoolean(KEY_SELECT_L3_BACK, true),
+            selectL1Back = prefs.getBoolean(KEY_SELECT_L1_BACK, true),
             dockController = DockController.fromStorage(prefs.getString(KEY_DOCK_CONTROLLER, null)),
             manualInternalGuid = prefs.getString(KEY_MANUAL_INTERNAL_GUID, null),
             manualInternalId = prefs.getString(KEY_MANUAL_INTERNAL_ID, null),
@@ -180,7 +180,7 @@ class AndroidMirrorSettingsRepository internal constructor(
 
     override fun setComboHoldKillAppEnabled(enabled: Boolean) = setLiveOption(KEY_COMBO_HOLD_KILL_APP, enabled)
 
-    override fun setSelectL3BackEnabled(enabled: Boolean) = setLiveOption(KEY_SELECT_L3_BACK, enabled)
+    override fun setSelectL1BackEnabled(enabled: Boolean) = setLiveOption(KEY_SELECT_L1_BACK, enabled)
 
     override fun setVirtualMouseEnabled(enabled: Boolean) = setLiveOption(KEY_VIRTUAL_MOUSE, enabled)
 

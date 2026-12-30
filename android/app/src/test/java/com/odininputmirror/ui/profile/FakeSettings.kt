@@ -12,7 +12,7 @@ internal class FakeSettings : MirrorSettingsRepository {
 
     override fun setComboHoldKillAppEnabled(enabled: Boolean) = Unit
 
-    override fun setSelectL3BackEnabled(enabled: Boolean) = Unit
+    override fun setSelectL1BackEnabled(enabled: Boolean) = Unit
 
     override fun setVirtualMouseEnabled(enabled: Boolean) = Unit
 

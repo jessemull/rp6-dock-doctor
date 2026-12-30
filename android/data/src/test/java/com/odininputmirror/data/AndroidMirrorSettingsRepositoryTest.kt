@@ -71,15 +71,15 @@ class AndroidMirrorSettingsRepositoryTest {
         val prefs = MemorySharedPreferences()
         val repo = repo(prefs)
 
-        assertTrue(repo.getSettings().selectL3Back)
+        assertTrue(repo.getSettings().selectL1Back)
         assertTrue(repo.getSettings().comboHoldKillApp)
         assertFalse(repo.getSettings().homeAsBack)
         assertFalse(repo.getSettings().virtualMouse)
 
-        repo.setSelectL3BackEnabled(false)
+        repo.setSelectL1BackEnabled(false)
         repo.setComboHoldKillAppEnabled(false)
 
-        assertFalse(repo(prefs).getSettings().selectL3Back)
+        assertFalse(repo(prefs).getSettings().selectL1Back)
         assertFalse(repo(prefs).getSettings().comboHoldKillApp)
     }
 

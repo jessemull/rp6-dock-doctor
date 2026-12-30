@@ -44,7 +44,7 @@ struct binding {
 struct config {
     int home_as_back;
     int combo_hold_kill_app;
-    int select_l3_back;
+    int select_l1_back;
     int virtual_mouse;
     long long generation;
 

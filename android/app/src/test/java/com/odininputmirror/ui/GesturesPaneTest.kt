@@ -27,14 +27,14 @@ class GesturesPaneTest {
                     mirror =
                         MirrorUiState(
                             homeAsBack = false,
-                            selectL3Back = true,
+                            selectL1Back = true,
                             comboHoldKillApp = true,
                             virtualMouse = false,
                         ),
                     gestures =
                         GestureActions(
                             onHomeAsBack = { calls += "home $it" },
-                            onSelectL3Back = { calls += "back $it" },
+                            onSelectL1Back = { calls += "back $it" },
                             onComboKill = { calls += "exit $it" },
                             onVirtualMouse = { calls += "mouse $it" },
                         ),
@@ -42,7 +42,7 @@ class GesturesPaneTest {
             }
         }
 
-        listOf("Home As Back", "Select + L3 Back", "Select + R3 Exit", "Virtual Mouse").forEach {
+        listOf("Home As Back", "Select + L1 Back", "Select + R1 Exit", "Virtual Mouse").forEach {
             compose.onNodeWithText(it).performClick()
         }
         compose.waitForIdle()

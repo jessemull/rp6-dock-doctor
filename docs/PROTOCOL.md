@@ -24,7 +24,7 @@ advertised while the fifo command is a stub, and the app sends no rumble command
 
 | Option | Meaning |
 |---|---|
-| `--home-as-back`, `--combo-hold-kill-app`, `--select-l3-back`, `--virtual-mouse` | Starting values of the live options. Used until a config is adopted, and as the fallback when it is unusable. |
+| `--home-as-back`, `--combo-hold-kill-app`, `--select-l1-back`, `--virtual-mouse` | Starting values of the live options. Used until a config is adopted, and as the fallback when it is unusable. |
 | `--nintendo-layout` | The built-in pad is in a Nintendo-layout mode: swap A/B and X/Y on unmapped buttons. Fixed for the daemon's lifetime. |
 | `--hide-node PATH` (repeatable) | A node to unlink while running and recreate on exit. |
 | `--hidden-state-file PATH` | Where the daemon records what it hid (`input_mirror.hidden`), so a crash can be healed. |
@@ -93,7 +93,7 @@ write (`input_mirror.hidden.tmp.<pid>`) are removed by the next heal.
   "generation": 7,
   "home_as_back": true,
   "combo_hold_kill_app": false,
-  "select_l3_back": false,
+  "select_l1_back": false,
   "virtual_mouse": false,
   "mapping": {
     "bindings": [[0, 304, 0, 0, 305, 0], [1, 0, 1, 1, 3, 1]],

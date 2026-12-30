@@ -81,7 +81,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         remember(viewModel) {
             GestureActions(
                 onHomeAsBack = viewModel::toggleHomeAsBack,
-                onSelectL3Back = viewModel::toggleSelectL3Back,
+                onSelectL1Back = viewModel::toggleSelectL1Back,
                 onComboKill = viewModel::toggleComboHoldKillApp,
                 onVirtualMouse = viewModel::toggleVirtualMouse,
             )

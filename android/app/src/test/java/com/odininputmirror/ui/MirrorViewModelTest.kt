@@ -58,7 +58,7 @@ class MirrorViewModelTest {
 
     private fun viewModel(
         setHomeAsBack: (Boolean) -> Unit = {},
-        setSelectL3Back: (Boolean) -> Unit = {},
+        setSelectL1Back: (Boolean) -> Unit = {},
         setDockController: (DockController) -> Unit = {},
         setSetupCompleted: (Boolean) -> Unit = {},
         resetProduct: () -> PrivilegedResult<Unit> = { PrivilegedResult.Ok(Unit) },
@@ -68,7 +68,7 @@ class MirrorViewModelTest {
                 privilegedStatus = { service },
                 setHomeAsBack = setHomeAsBack,
                 setComboHoldKillApp = {},
-                setSelectL3Back = setSelectL3Back,
+                setSelectL1Back = setSelectL1Back,
                 setVirtualMouse = {},
                 setDockController = setDockController,
                 setManualInternalController = { _, _ -> },
@@ -116,25 +116,25 @@ class MirrorViewModelTest {
     }
 
     @Test
-    fun theSelectL3SwitchShowsAtOnceAndIsStored() {
+    fun theSelectL1SwitchShowsAtOnceAndIsStored() {
         val written = mutableListOf<Boolean>()
-        val vm = viewModel(setSelectL3Back = { written += it })
+        val vm = viewModel(setSelectL1Back = { written += it })
 
-        vm.toggleSelectL3Back(false)
-        assertFalse(vm.state.value.selectL3Back)
+        vm.toggleSelectL1Back(false)
+        assertFalse(vm.state.value.selectL1Back)
         scheduler.runCurrent()
 
         assertEquals(listOf(false), written)
     }
 
     @Test
-    fun applyStatusShowsTheStoredSelectL3Switch() {
+    fun applyStatusShowsTheStoredSelectL1Switch() {
         val vm = viewModel()
 
-        vm.applyStatus(status().copy(selectL3Back = false), emptyList())
-        assertFalse(vm.state.value.selectL3Back)
-        vm.applyStatus(status().copy(selectL3Back = true), emptyList())
-        assertTrue(vm.state.value.selectL3Back)
+        vm.applyStatus(status().copy(selectL1Back = false), emptyList())
+        assertFalse(vm.state.value.selectL1Back)
+        vm.applyStatus(status().copy(selectL1Back = true), emptyList())
+        assertTrue(vm.state.value.selectL1Back)
     }
 
     @Test

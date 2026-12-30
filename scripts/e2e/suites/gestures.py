@@ -43,7 +43,7 @@ def disconnect(first, pad):
 def session(**gestures):
     """Setup's first page is in front: Back shows there and a stray press changes nothing."""
     first, pad = pads.Pad("E2E First"), pads.Pad("E2E Gesture Pad")
-    values = dict(home_as_back=False, select_l3_back=False, combo_hold_kill_app=False, virtual_mouse=False)
+    values = dict(home_as_back=False, select_l1_back=False, combo_hold_kill_app=False, virtual_mouse=False)
     values.update(gestures)
     # Player 1 is the pad that connects second, out of the firmware's reach.
     state.launch([pad], setup_completed=False, **values)
@@ -75,13 +75,13 @@ def home_suite(report):
 
 def back_suite(report):
     for on in (True, False):
-        first, pad = session(select_l3_back=on)
-        connect(report, f"Select + L3 {'on' if on else 'off'}", first, pad)
-        chord(pad, "select", "l3", 0.4)
+        first, pad = session(select_l1_back=on)
+        connect(report, f"Select + L1 {'on' if on else 'off'}", first, pad)
+        chord(pad, "select", "l1", 0.4)
         time.sleep(1.5)
-        report.check("Select + L3: a short hold does nothing", not ui.has("Leave Setup?"), str(ui.texts()[-8:]))
-        chord(pad, "select", "l3", 1.6)
-        report.check(f"Select + L3 {'goes back' if on else 'off: nothing happens'}",
+        report.check("Select + L1: a short hold does nothing", not ui.has("Leave Setup?"), str(ui.texts()[-8:]))
+        chord(pad, "select", "l1", 1.6)
+        report.check(f"Select + L1 {'goes back' if on else 'off: nothing happens'}",
                      ui.wait_for("Leave Setup?", 6) == on, str(ui.texts()[-8:]))
         disconnect(first, pad)
 
@@ -100,32 +100,32 @@ def launch_app(package):
 def exit_suite(report):
     target = emulator()
     if not target or device.pid(target):
-        report.skip("Select + R3 Exit", "needs PPSSPP installed and not running")
+        report.skip("Select + R1 Exit", "needs PPSSPP installed and not running")
         return
     try:
         first, pad = session(combo_hold_kill_app=True)
-        connect(report, "Select + R3", first, pad)
-        chord(pad, "select", "r3", 4)
+        connect(report, "Select + R1", first, pad)
+        chord(pad, "select", "r1", 4)
         time.sleep(3)
-        report.check("Select + R3: never closes this app", device.pid(device.PKG) and
+        report.check("Select + R1: never closes this app", device.pid(device.PKG) and
                      device.front() == device.PKG, device.front())
         if not launch_app(target):
-            report.check("Select + R3: PPSSPP started", False, device.front())
+            report.check("Select + R1: PPSSPP started", False, device.front())
             return
-        chord(pad, "select", "r3", 1.5)
+        chord(pad, "select", "r1", 1.5)
         time.sleep(3)
-        report.check("Select + R3: a short hold closes nothing", bool(device.pid(target)))
-        chord(pad, "select", "r3", 4)
+        report.check("Select + R1: a short hold closes nothing", bool(device.pid(target)))
+        chord(pad, "select", "r1", 4)
         time.sleep(4)
-        report.check("Select + R3: a 3 second hold closes the app", not device.pid(target))
+        report.check("Select + R1: a 3 second hold closes the app", not device.pid(target))
         disconnect(first, pad)
 
         first, pad = session(combo_hold_kill_app=False)
-        connect(report, "Select + R3 off", first, pad)
+        connect(report, "Select + R1 off", first, pad)
         launch_app(target)
-        chord(pad, "select", "r3", 4)
+        chord(pad, "select", "r1", 4)
         time.sleep(4)
-        report.check("Select + R3 off: nothing closes", bool(device.pid(target)))
+        report.check("Select + R1 off: nothing closes", bool(device.pid(target)))
         disconnect(first, pad)
     finally:
         device.sh(f"am force-stop {target}")

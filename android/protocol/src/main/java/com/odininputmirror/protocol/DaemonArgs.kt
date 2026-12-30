@@ -6,7 +6,7 @@ import java.util.Locale
 object DaemonFlag {
     const val HOME_AS_BACK = "--home-as-back"
     const val COMBO_HOLD_KILL_APP = "--combo-hold-kill-app"
-    const val SELECT_L3_BACK = "--select-l3-back"
+    const val SELECT_L1_BACK = "--select-l1-back"
     const val VIRTUAL_MOUSE = "--virtual-mouse"
     const val NINTENDO_LAYOUT = "--nintendo-layout"
     const val HIDE_NODE = "--hide-node"
@@ -34,7 +34,7 @@ object DaemonFlag {
         setOf(
             HOME_AS_BACK,
             COMBO_HOLD_KILL_APP,
-            SELECT_L3_BACK,
+            SELECT_L1_BACK,
             VIRTUAL_MOUSE,
             NINTENDO_LAYOUT,
             HIDE_NODE,
@@ -113,7 +113,7 @@ data class DaemonLaunch(
     val homeAsBack: Boolean = false,
     val comboHoldKillApp: Boolean = false,
     val virtualMouse: Boolean = false,
-    val selectL3Back: Boolean = false,
+    val selectL1Back: Boolean = false,
     val nintendoLayout: Boolean = false,
     val hideNodes: List<String> = emptyList(),
     val extraSources: List<ExtraSource> = emptyList(),
@@ -128,7 +128,7 @@ data class DaemonLaunch(
             add(target)
             if (homeAsBack) add(DaemonFlag.HOME_AS_BACK)
             if (comboHoldKillApp) add(DaemonFlag.COMBO_HOLD_KILL_APP)
-            if (selectL3Back) add(DaemonFlag.SELECT_L3_BACK)
+            if (selectL1Back) add(DaemonFlag.SELECT_L1_BACK)
             if (virtualMouse) add(DaemonFlag.VIRTUAL_MOUSE)
             if (nintendoLayout) add(DaemonFlag.NINTENDO_LAYOUT)
             addSourceIdentity(

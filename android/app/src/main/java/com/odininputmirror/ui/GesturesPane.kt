@@ -7,7 +7,7 @@ import com.odininputmirror.R
 /** What each gesture toggle does, in the order the rows are shown. */
 internal class GestureActions(
     val onHomeAsBack: (Boolean) -> Unit,
-    val onSelectL3Back: (Boolean) -> Unit,
+    val onSelectL1Back: (Boolean) -> Unit,
     val onComboKill: (Boolean) -> Unit,
     val onVirtualMouse: (Boolean) -> Unit,
 )
@@ -42,16 +42,16 @@ internal fun GestureSettings(
         )
         SettingsGroupDivider()
         SettingRow(
-            title = stringResource(R.string.gestures_select_l3_back),
-            description = stringResource(R.string.gestures_hold_select_and_l3),
-            checked = mirror.selectL3Back,
+            title = stringResource(R.string.gestures_select_l1_back),
+            description = stringResource(R.string.gestures_hold_select_and_l1),
+            checked = mirror.selectL1Back,
             enabled = !mirror.busy,
-            onCheckedChange = gestures.onSelectL3Back,
+            onCheckedChange = gestures.onSelectL1Back,
         )
         SettingsGroupDivider()
         SettingRow(
-            title = stringResource(R.string.gestures_select_r3_exit),
-            description = stringResource(R.string.gestures_hold_select_and_r3_for),
+            title = stringResource(R.string.gestures_select_r1_exit),
+            description = stringResource(R.string.gestures_hold_select_and_r1_for),
             checked = mirror.comboHoldKillApp,
             enabled = !mirror.busy,
             onCheckedChange = gestures.onComboKill,
