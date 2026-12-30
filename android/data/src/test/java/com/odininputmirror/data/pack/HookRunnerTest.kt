@@ -229,6 +229,7 @@ class HookRunnerTest {
 
     @Test
     fun turningOnWhileDockedAppliesExtrasButClosesNothing() {
+        shell.readResult = { "v=0" }
         val device = noticePack().copy(systemExtras = listOf(TAKEOVER))
 
         runner.runDockStart(
@@ -247,6 +248,7 @@ class HookRunnerTest {
 
     @Test
     fun turningOffWhileDockedRestoresExtrasButClosesNothing() {
+        shell.readResult = { "v=0" }
         val device = noticePack().copy(systemExtras = listOf(TAKEOVER))
         runner.runDockStart(device, emptyList(), emptySet(), setOf("takeover"), true, realDock = false)
         shell.executed.clear()

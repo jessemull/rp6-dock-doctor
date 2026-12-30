@@ -67,8 +67,8 @@ internal class SystemExtrasRestoreStore(
     fun <T> exclusive(block: () -> T): T = synchronized(deviceLock, block)
 
     /**
-     * Record the values [extra]'s dock actions will overwrite. Returns false when the baseline
-     * could not be saved; the caller must then skip the dock write, since nothing could undo it.
+     * Record the values [extra]'s dock actions will overwrite. Returns false when one could not be
+     * read, after a second try, or the baseline could not be saved; the caller must then skip the dock write, since nothing could undo it.
      */
     fun captureUndockBaseline(
         shell: PrivilegedHookShell,
@@ -80,7 +80,17 @@ internal class SystemExtrasRestoreStore(
             // Capture every key dockActions will write so undock restore can put the user's values back.
             // Also include undockActions keys for older packs that only listed restore keys there.
             val actions = (extra.dockActions + extra.undockActions).distinctBy { actionKey(it) }
-            val captured = actions.mapNotNull { action -> readBaseline(shell, extra, action, device) }
+            val captured =
+                actions.mapNotNull { action ->
+                    when (val read = readBaseline(shell, extra, action, device)) {
+                        is BaselineRead.Saved -> read.value
+                        BaselineRead.NotWritten -> null
+                        BaselineRead.Failed -> {
+                            AppLog.w(TAG, "Could not read ${actionKey(action)}; ${extra.id} dock write skipped")
+                            return false
+                        }
+                    }
+                }
             if (captured.isEmpty()) return true
             baselines[extra.id] = captured
             if (persistLocked()) return true
@@ -178,40 +188,49 @@ internal class SystemExtrasRestoreStore(
     private fun actionKey(action: HookAction): String =
         "${action.type}:${action.namespace.orEmpty()}:${action.key.orEmpty()}"
 
+    /** What a dock action's own key held before it. */
+    private sealed interface BaselineRead {
+        data class Saved(
+            val value: RestoredValue,
+        ) : BaselineRead
+
+        /** The action writes nothing this device permits. */
+        data object NotWritten : BaselineRead
+
+        data object Failed : BaselineRead
+    }
+
     private fun readBaseline(
         shell: PrivilegedHookShell,
         extra: SystemExtraPack,
         action: HookAction,
         device: DevicePack,
-    ): RestoredValue? {
+    ): BaselineRead {
         when (action.type) {
             "setprop" -> {
-                val key = action.key ?: return null
-                if (key !in device.permittedSetprops) return null
-                return when (val read = shell.readSetprop(key)) {
-                    is SetpropRead.Value -> RestoredValue.Setprop(key, read.value)
+                val key = action.key ?: return BaselineRead.NotWritten
+                if (key !in device.permittedSetprops) return BaselineRead.NotWritten
+                val read = shell.readSetprop(key).takeIf { it != SetpropRead.Failed } ?: shell.readSetprop(key)
+                return when (read) {
+                    is SetpropRead.Value -> BaselineRead.Saved(RestoredValue.Setprop(key, read.value))
                     // An unset property is put back as empty, which reads back as unset.
-                    SetpropRead.Unset -> RestoredValue.Setprop(key, "")
-                    // The real value is unknown, but the dock write must still be undone: prefer
-                    // the pack's undock value, else clear.
-                    SetpropRead.Failed -> {
-                        val fallback = undockValue(extra, action) ?: ""
-                        AppLog.w(TAG, "Baseline setprop read failed for $key; restore sentinel '$fallback'")
-                        RestoredValue.Setprop(key, fallback)
-                    }
+                    SetpropRead.Unset -> BaselineRead.Saved(RestoredValue.Setprop(key, ""))
+                    SetpropRead.Failed -> BaselineRead.Failed
                 }
             }
             "settings" -> {
-                val ns = action.namespace ?: return null
-                val key = action.key ?: return null
+                val ns = action.namespace ?: return BaselineRead.NotWritten
+                val key = action.key ?: return BaselineRead.NotWritten
                 val permit = SettingsPermit(ns, key)
-                if (permit !in device.permittedSettings) return null
-                return when (val read = shell.readSettings(permit)) {
-                    is SettingsRead.Value -> RestoredValue.Settings(permit, read.value)
-                    SettingsRead.Unset, SettingsRead.Failed -> settingsSentinel(extra, action, permit, read)
+                if (permit !in device.permittedSettings) return BaselineRead.NotWritten
+                val read = shell.readSettings(permit).takeIf { it != SettingsRead.Failed } ?: shell.readSettings(permit)
+                return when (read) {
+                    is SettingsRead.Value -> BaselineRead.Saved(RestoredValue.Settings(permit, read.value))
+                    SettingsRead.Unset -> BaselineRead.Saved(settingsSentinel(extra, action, permit))
+                    SettingsRead.Failed -> BaselineRead.Failed
                 }
             }
-            else -> return null
+            else -> return BaselineRead.NotWritten
         }
     }
 
@@ -219,15 +238,13 @@ internal class SystemExtrasRestoreStore(
         extra: SystemExtraPack,
         action: HookAction,
         permit: SettingsPermit,
-        read: SettingsRead,
     ): RestoredValue {
         val fallback = undockValue(extra, action)
-        val why = if (read is SettingsRead.Failed) "failed" else "unset"
         return if (fallback != null) {
-            AppLog.w(TAG, "Baseline settings $why for ${permit.namespace}/${permit.key}; restore pack default")
+            AppLog.w(TAG, "Baseline settings unset for ${permit.namespace}/${permit.key}; restore pack default")
             RestoredValue.Settings(permit, fallback)
         } else {
-            AppLog.w(TAG, "Baseline settings $why for ${permit.namespace}/${permit.key}; restore by delete")
+            AppLog.w(TAG, "Baseline settings unset for ${permit.namespace}/${permit.key}; restore by delete")
             RestoredValue.DeleteSetting(permit)
         }
     }

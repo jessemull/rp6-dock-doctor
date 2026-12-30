@@ -167,7 +167,7 @@ class SystemExtrasRestoreStoreTest {
     }
 
     @Test
-    fun failedSettingsReadStillUndoesTheDockWrite() {
+    fun aSettingThatCannotBeReadStopsTheDockWrite() {
         val permit = SettingsPermit("system", "user_rotation")
         val device =
             device(
@@ -187,11 +187,12 @@ class SystemExtrasRestoreStoreTest {
                     ),
             )
         shell.readFails = true
-        store.captureUndockBaseline(privileged, device.systemExtras.first(), device)
-        assertTrue("tv_landscape" in store.trackedExtraIds())
+        assertFalse(store.captureUndockBaseline(privileged, device.systemExtras.first(), device))
+        assertTrue(store.trackedExtraIds().isEmpty())
+
         shell.readFails = false
-        store.restoreAll(privileged)
-        assertTrue(shell.execCommands.any { it.contains("settings delete") && it.contains("user_rotation") })
+        assertTrue(store.captureUndockBaseline(privileged, device.systemExtras.first(), device))
+        assertTrue("tv_landscape" in store.trackedExtraIds())
     }
 
     @Test
@@ -298,16 +299,11 @@ class SystemExtrasRestoreStoreTest {
     }
 
     @Test
-    fun failedPropReadRestoresThePackOffValue() {
+    fun aPropThatCannotBeReadStopsTheDockWrite() {
         val pack = shippedRp6()
         val extra = pack.systemExtras.first { it.id == "gamepad_takeover" }
         shell.readFails = true
-        store.captureUndockBaseline(privileged, extra, pack)
-        assertTrue("gamepad_takeover" in store.trackedExtraIds())
-
-        shell.readFails = false
-        store.restoreAll(privileged)
-        assertTrue(shell.execCommands.contains("setprop 'persist.sys.retroid.gamepad_takeover' '0'"))
+        assertFalse(store.captureUndockBaseline(privileged, extra, pack))
         assertTrue(store.trackedExtraIds().isEmpty())
     }
 
