@@ -46,7 +46,7 @@ running Shizuku.
   other readers should work. This was not tried, because a stuck grab takes the pad away until the
   process exits.
 - **Write settings.** It could make `settings put` changes for system, secure and global, which is
-  enough for the settings-based extras (rotation, screen timeout). Each extra in the device pack
+  enough for the settings-based extras (rotation). Each extra in the device pack
   still has to be checked one by one.
 - **Restart emulators.** `am force-stop` and `am start`, used by the Auto-Close hooks, are
   allowed for shell.
