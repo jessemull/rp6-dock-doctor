@@ -61,6 +61,7 @@ import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.stickDirections
 import com.odininputmirror.ui.RowAction
 import com.odininputmirror.ui.SetupPadChoice
+import com.odininputmirror.ui.TestIds
 import com.odininputmirror.ui.theme.dockColors
 
 /** Everything the setup screen can ask for. */
@@ -539,13 +540,14 @@ private fun LandscapeWhileShown() {
 internal fun Header(
     title: String,
     subtitle: String?,
+    modifier: Modifier = Modifier,
     titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
     /** The controller is still being read: a spinner stands in for the subtitle. */
     reading: Boolean = false,
     titleContent: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             if (titleContent != null) {
                 titleContent()
@@ -605,12 +607,14 @@ private fun BrowseActions(
             onTest,
             enabled = enabled && live,
             leading = { Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp), tint = it) },
+            modifier = Modifier.testTag(TestIds.SETUP_TEST),
         )
         RowAction(
             stringResource(R.string.controller_setup_map_all),
             onMapAll,
             enabled = enabled && live,
             leading = { Icon(Icons.Filled.PanToolAlt, null, Modifier.size(18.dp), tint = it) },
+            modifier = Modifier.testTag(TestIds.SETUP_MAP_ALL),
         )
     }
 }
@@ -640,6 +644,7 @@ private fun BrowseFooter(
         RowAction(
             stringResource(R.string.controller_setup_close),
             onClose,
+            Modifier.testTag(TestIds.SETUP_CLOSE),
             enabled = enabled,
         )
     }

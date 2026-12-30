@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -42,6 +43,7 @@ internal fun ExtrasPane(
                 checked = dockPad.systemExtrasEnabled,
                 enabled = dockPad.masterEnabled && !busy,
                 onCheckedChange = onSystemExtrasMaster,
+                modifier = Modifier.testTag(TestIds.USE_EXTRAS),
             )
             dockPad.systemExtras.filterNot { it.advanced }.forEach { extra ->
                 SettingsGroupDivider()
@@ -53,6 +55,7 @@ internal fun ExtrasPane(
                     checked = extra.id in dockPad.enabledSystemExtraIds,
                     enabled = dockPad.masterEnabled && !busy,
                     onCheckedChange = { onToggleSystemExtra(extra.id, it) },
+                    modifier = Modifier.testTag(TestIds.extra(extra.id)),
                 )
             }
         }

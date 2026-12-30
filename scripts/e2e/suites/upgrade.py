@@ -9,6 +9,7 @@ Both are uninstalled afterwards. The release app must not be installed beforehan
 import time
 
 import device
+import ids
 import pads
 import state
 import tv
@@ -74,7 +75,7 @@ def update(report, release):
     report.check("Back starts on and Exit stays off", "--select-l1-back" in command
                  and "--combo-hold-kill-app" not in command, command)
     state.open_app()
-    report.check("Setup does not come back after the update", not ui.has("Get Started"), str(ui.texts()[:8]))
+    report.check("Setup does not come back after the update", not ui.has_id(ids.WIZARD_NEXT), str(ui.texts()[:8]))
     alive(report, "after the update")
 
 

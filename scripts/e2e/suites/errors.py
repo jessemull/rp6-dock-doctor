@@ -3,6 +3,7 @@
 import time
 
 import device
+import ids
 import pads
 import state
 import tv
@@ -76,7 +77,7 @@ def failed_start(report):
         dummy.on(3)
         pad.on(15)
         state.open_app()
-        shown = ui.wait_for("could not start", 20) or ui.has("Couldn't start") or ui.has("Couldn’t start")
+        shown = ui.wait_for_id(ids.detail("forwarding", "dock_detail_start_failed"), 20)
         report.check("failed start: the Dock tab says so", shown, str(ui.texts()[:16]))
         seen = notices()
         report.check("failed start: the notification says so",
@@ -126,7 +127,7 @@ def bad_baselines(report):
 def newer_settings(report):
     pad, dummy = pads.Pad("E2E Err One"), pads.Pad("E2E First")
     state.launch([pad], schema_version=99)
-    report.check("newer settings: a dialog explains", ui.wait_for("Settings From a Newer Version", 10),
+    report.check("newer settings: a dialog explains", ui.wait_for_id(ids.DIALOG_SETTINGS_TOO_NEW, 10),
                  str(ui.texts()[:8]))
     tv.dock()
     dummy.on(3)
@@ -134,12 +135,12 @@ def newer_settings(report):
     report.check("newer settings: no forwarding", not device.daemons(), str(device.daemons()))
     report.check("newer settings: not overwritten", state.saved("schema_version") == "99",
                  str(state.saved("schema_version")))
-    buttons = [node for node in ui.nodes() if node.text.startswith("Reset")]
-    report.check("newer settings: a reset is offered", bool(buttons), str(ui.texts()))
-    if buttons:
-        ui.tap_at(*buttons[-1].centre, wait=6)
+    offered = ui.has_id(ids.DIALOG_CONFIRM)
+    report.check("newer settings: a reset is offered", offered, str(ui.texts()))
+    if offered:
+        ui.tap_id(ids.DIALOG_CONFIRM, wait=6)
         report.check("newer settings: reset leaves a usable app",
-                     not ui.has("Settings From a Newer Version") and state.saved("schema_version") != "99",
+                     not ui.has_id(ids.DIALOG_SETTINGS_TOO_NEW) and state.saved("schema_version") != "99",
                      str(ui.texts()[:8]))
     stop()
 
@@ -159,7 +160,7 @@ def unsaveable_settings(report):
     state.launch()
     device.run_as("chmod 500 shared_prefs")
     try:
-        ui.tap("Enable RP6 Dock Doctor", wait=0.5)
+        ui.tap_id(ids.MASTER, wait=0.5)
         # Read at once: the message leaves the screen after a few seconds.
         message = [text for text in ui.texts() if "ould not" in text]
         alive(report, "settings that cannot be saved")
@@ -193,7 +194,7 @@ def _refused(report):
     playing(report, "both permissions refused", pad)
     state.open_app()
     decline()
-    ui.tap("Settings", wait=2, index=0)
+    ui.tap_id(ids.rail("Settings"), wait=2)
     alive(report, "both permissions refused, Settings")
     stop()
 
@@ -207,15 +208,16 @@ def starting_up(report):
     pad.on(0)
     seen = []
     for _ in range(12):
-        line = ui.texts()[:12]
-        if line and line not in seen:
-            seen.append(line)
-        if ui.has("Playing With Your Controller"):
+        headline = ui.state(ids.HEADLINE)
+        if headline and headline not in seen:
+            seen.append(headline)
+        if headline == "dock_overall_playing":
             break
-    report.check("while starting: no problem is shown", not any("Problem" in t for s in seen for t in s), str(seen))
-    report.check("while starting: ends up playing", ui.wait_for("Playing With Your Controller", 20), str(seen[-1:]))
-    for screen in seen:
-        print(f"   seen: {screen}", flush=True)
+    problems = [name for name in seen if "problem" in name or "not_found" in name]
+    report.check("while starting: no problem is shown", not problems, str(seen))
+    report.check("while starting: ends up playing",
+                 ui.wait_for_id(ids.headline("dock_overall_playing"), 20), str(seen))
+    print(f"   seen: {seen}", flush=True)
     stop()
 
 

@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -190,6 +191,7 @@ internal fun SetupWizardScreen(
     Column(
         modifier =
             Modifier
+                .testTag(TestIds.wizardStep(step))
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -255,7 +257,7 @@ internal fun SetupWizardScreen(
                 leaveLabel,
                 ButtonKind.Plain,
                 onClick = requestLeave,
-                modifier = buttonsUp.focusRequester(leaveFocus),
+                modifier = buttonsUp.focusRequester(leaveFocus).testTag(TestIds.WIZARD_LEAVE),
             )
             Spacer(Modifier.weight(1f))
             if (step > 0) {
@@ -263,7 +265,7 @@ internal fun SetupWizardScreen(
                     stringResource(R.string.help_back),
                     ButtonKind.Plain,
                     onClick = { savedStep = step - 1 },
-                    modifier = buttonsUp,
+                    modifier = buttonsUp.testTag(TestIds.WIZARD_BACK),
                 )
             }
             when (step) {
@@ -272,7 +274,7 @@ internal fun SetupWizardScreen(
                         stringResource(R.string.settings_done),
                         ButtonKind.Primary,
                         onClick = onFinished,
-                        modifier = primary,
+                        modifier = primary.testTag(TestIds.WIZARD_DONE),
                     )
                 // Nothing works without the privileged service, so setup does not go on past it.
                 0 ->
@@ -283,7 +285,7 @@ internal fun SetupWizardScreen(
                             ),
                             ButtonKind.Primary,
                             onClick = { savedStep = step + 1 },
-                            modifier = primary,
+                            modifier = primary.testTag(TestIds.WIZARD_NEXT),
                         )
                     }
                 else ->
@@ -293,7 +295,7 @@ internal fun SetupWizardScreen(
                         ),
                         ButtonKind.Primary,
                         onClick = { savedStep = step + 1 },
-                        modifier = buttonsUp.then(primary),
+                        modifier = buttonsUp.then(primary).testTag(TestIds.WIZARD_NEXT),
                     )
             }
         }
@@ -325,6 +327,8 @@ private fun WizardLeaveConfirmDialog(
         Column(
             modifier =
                 Modifier
+                    .exposeTestIds()
+                    .testTag(TestIds.DIALOG_LEAVE_SETUP)
                     .padFaceKeys()
                     .fillMaxWidth()
                     .clip(shape)
@@ -356,11 +360,13 @@ private fun WizardLeaveConfirmDialog(
                     stringResource(R.string.setup_wizard_stay),
                     ButtonKind.Plain,
                     onClick = onStay,
+                    modifier = Modifier.testTag(TestIds.DIALOG_CANCEL),
                 )
                 SettingsButton(
                     stringResource(R.string.setup_wizard_leave),
                     ButtonKind.Primary,
                     onClick = onLeave,
+                    modifier = Modifier.testTag(TestIds.DIALOG_CONFIRM),
                 )
             }
         }

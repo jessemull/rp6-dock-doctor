@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -141,6 +142,7 @@ fun ControllersScreen(
                 ) {
                     RowAction(
                         label = stringResource(R.string.controllers_bluetooth),
+                        modifier = Modifier.testTag(TestIds.BLUETOOTH),
                         onClick = {
                             runCatching {
                                 context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
@@ -168,6 +170,7 @@ fun ControllersScreen(
                             label = stringResource(R.string.controllers_map_buttons_action),
                             enabled = mapPlayer != null && !state.busy,
                             onClick = { mapPlayer?.let(onMapButtons) },
+                            modifier = Modifier.testTag(TestIds.MAP_BUTTONS),
                         )
                     }
                 }
@@ -262,6 +265,8 @@ private fun MapButtonsPrompt(
         Column(
             modifier =
                 Modifier
+                    .exposeTestIds()
+                    .testTag(TestIds.DIALOG_MAP_BUTTONS)
                     .padFaceKeys()
                     .fillMaxWidth()
                     .clip(shape)
@@ -292,11 +297,13 @@ private fun MapButtonsPrompt(
                     stringResource(R.string.setup_wizard_not_now),
                     ButtonKind.Plain,
                     onClick = onNotNow,
+                    modifier = Modifier.testTag(TestIds.DIALOG_CANCEL),
                 )
                 SettingsButton(
                     stringResource(R.string.setup_wizard_map),
                     ButtonKind.Primary,
                     onClick = onMap,
+                    modifier = Modifier.testTag(TestIds.DIALOG_CONFIRM),
                 )
             }
         }

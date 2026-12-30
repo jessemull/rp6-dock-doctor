@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +53,7 @@ internal fun HelpBackArrow(
     Box(
         modifier =
             Modifier
+                .testTag(TestIds.BACK_ARROW)
                 .size(30.dp)
                 .anchoredBy(anchor)
                 .clip(shape)
@@ -75,6 +77,7 @@ internal fun HelpBackArrow(
 @Composable
 internal fun HelpTopicRow(
     label: String,
+    modifier: Modifier = Modifier,
     anchor: FocusAnchor? = null,
     onFocused: (() -> Unit)? = null,
     onClick: () -> Unit,
@@ -84,7 +87,7 @@ internal fun HelpTopicRow(
     val shape = RoundedCornerShape(6.dp)
     Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .then(if (anchor != null) Modifier.anchoredBy(anchor) else Modifier)

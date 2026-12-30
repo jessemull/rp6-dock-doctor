@@ -65,6 +65,8 @@ That script prints PASS or FAIL per check. It does not dock the device, bounce B
 
 Optional: pass `-PforceDock=true` on the Gradle command line to build a debug APK that always reports docked (for handheld-only development). See the [README](README.md) contributor section.
 
+The device tests find a control by its fixed ID, not its words. A control one of them uses gets an ID in `ui/TestIds.kt` and the same one in `scripts/e2e/ids.py`.
+
 ## Questions and reviews
 
 Open a [GitHub issue](https://github.com/jessemull/rp6-dock-doctor/issues) for bugs. For how the app behaves on a particular handheld or firmware build, use the [device report](https://github.com/jessemull/rp6-dock-doctor/issues/new?template=device_report.yml) template; confirmed builds go in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Security issues belong in [SECURITY.md](SECURITY.md), not a public issue.
