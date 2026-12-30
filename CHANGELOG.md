@@ -88,6 +88,8 @@ First release of the RP6 Dock Doctor fork.
 - Bluetooth addresses and serial numbers in logs and reports are hashed with a key unique to each install, so a shared report cannot be matched against guessed addresses. An address that stands for a controller with no ID of its own is masked in the app log too.
 - A button, D-pad or trigger mapped to a stick now works together with that stick. Before, any movement of the stick replaced it.
 - A button shared by two controls stays pressed until you let go of both.
+- On a controller that reports each trigger as both an axis and a button, a remapped trigger no longer also presses its original L2 or R2.
+- A button no longer stays held when the handheld stalls long enough to lose its release.
 - The Dock tab lists every connected controller with its player number, and stays green when only Controller 2, 3 or 4 is on. It showed "None" before.
 - Automatic Forwarding, Use Built-In Controller While Docked and the stored TV/handheld override are replaced by the one Dock setting. Settings migrate once (schema 3): a stored override decides the choice, otherwise Automatic Forwarding does, and the old keys and rumble settings are deleted. A stale override can no longer keep forwarding on after Automatic Forwarding is turned off.
 - The Bluetooth reconnect bounce runs only while playing with your controller, never with the Retroid's buttons.
