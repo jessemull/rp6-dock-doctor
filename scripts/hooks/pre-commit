@@ -1,10 +1,10 @@
 #!/bin/sh
 set -eu
-# 0. Kotlin / Gradle style on files changed since origin/main (Spotless ratchet).
-# 1. Refuse two kinds of commit that compile fine and are wrong on the device:
-#   1. one that leaves FORCE_DOCK_MODE_FOR_DEV on — every debug build then reports "docked" with
-#      nothing attached, and nothing short of using the app reveals it;
-#   2. one that changes the daemon's sources without the rebuilt binary alongside it.
+# Three checks:
+#   1. Kotlin / Gradle style on files changed since origin/main (Spotless ratchet).
+#   2. FORCE_DOCK_MODE_FOR_DEV is not left on: every debug build would report "docked" with nothing
+#      attached, and nothing short of using the app reveals it.
+#   3. A change to the daemon's sources carries the rebuilt binary.
 #
 # The daemon ships as a committed ELF asset, so a source-only commit leaves the repo describing one
 # daemon and shipping another — and nothing downstream would notice, because Gradle never compiles

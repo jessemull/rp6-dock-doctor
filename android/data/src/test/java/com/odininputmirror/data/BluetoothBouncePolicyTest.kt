@@ -86,9 +86,9 @@ class BluetoothBouncePolicyTest {
 
     @Test
     fun macFromStableIdReadsUniqAndRawMacs() {
-        assertEquals("E4:17:D8:12:34:56", BondedGamepadReconnecter.macFromStableId("uniq/e4:17:d8:12:34:56"))
-        assertEquals("E4:17:D8:12:34:56", BondedGamepadReconnecter.macFromStableId("E4-17-D8-12-34-56"))
-        assertNull(BondedGamepadReconnecter.macFromStableId("uniq/e4aa8fa3ba"))
+        assertEquals("AA:BB:CC:12:34:56", BondedGamepadReconnecter.macFromStableId("uniq/aa:bb:cc:12:34:56"))
+        assertEquals("AA:BB:CC:12:34:56", BondedGamepadReconnecter.macFromStableId("AA-BB-CC-12-34-56"))
+        assertNull(BondedGamepadReconnecter.macFromStableId("uniq/aabbccdd01"))
         assertNull(BondedGamepadReconnecter.macFromStableId(null))
         assertNull(BondedGamepadReconnecter.macFromStableId("  "))
     }

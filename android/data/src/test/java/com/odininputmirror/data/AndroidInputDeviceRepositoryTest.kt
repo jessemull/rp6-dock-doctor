@@ -1052,7 +1052,7 @@ class AndroidInputDeviceRepositoryTest {
             N: Name="8BitDo 8BitDo Ultimate 2C Wireless Controller"
             P: Phys=usb-xhci-hcd.2.auto-1.2.1/input0
             S: Sysfs=/devices/platform/soc/a600000.ssusb/xhci-hcd.2.auto/usb1/1-1/1-1.2/1-1.2.1/1-1.2.1:1.0/0003:2DC8:301C.002B/input/input240
-            U: Uniq=E4AA8FA3BA
+            U: Uniq=AABBCCDD01
             H: Handlers=event9 cpufreq
             """.trimIndent(),
             """
@@ -1069,7 +1069,7 @@ class AndroidInputDeviceRepositoryTest {
     fun parseProcInputBlockReadsUniqPhysAndInputNumber() {
         val (real, twin) = dongleBlocks.map { repository.parseProcInputBlock(it)!! }
 
-        assertEquals("E4AA8FA3BA", real.uniq)
+        assertEquals("AABBCCDD01", real.uniq)
         assertEquals("usb-xhci-hcd.2.auto-1.2.1/input0", real.phys)
         assertEquals(240, real.inputNumber)
         assertEquals("", twin.uniq)
@@ -1081,7 +1081,7 @@ class AndroidInputDeviceRepositoryTest {
     fun stableIdOfATwinIsTheRealPadsSerial() {
         val entries = dongleBlocks.map { repository.parseProcInputBlock(it)!! }
 
-        assertEquals("uniq/e4aa8fa3ba", repository.resolveStableId(entries[1], entries))
+        assertEquals("uniq/aabbccdd01", repository.resolveStableId(entries[1], entries))
     }
 
     @Test
@@ -1137,7 +1137,7 @@ class AndroidInputDeviceRepositoryTest {
             listOf(
                 stableEntry("Xbox Wireless Controller", ODIN_VENDOR, 0x0112, input = 7, event = "event7"),
                 stableEntry("GameSir-Tegenaria Lite", ODIN_VENDOR, 0x0111, input = 287, event = "event9"),
-                stableEntry("8BitDo Ultimate 2C", 0x2dc8, 0x301c, input = 292, uniq = "e4aa8fa3ba", event = "event13"),
+                stableEntry("8BitDo Ultimate 2C", 0x2dc8, 0x301c, input = 292, uniq = "aabbccdd01", event = "event13"),
             )
         val candidate = ControllerCandidate("8BitDo Ultimate 2C", 0x2dc8, 0x301c, 2, guidOf(0x2dc8, 0x301c))
 
@@ -1153,9 +1153,9 @@ class AndroidInputDeviceRepositoryTest {
     private val rp6SameModeEntries =
         listOf(
             stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7, event = "event7"),
-            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "e4:17:d8:c5:09:7d", event = "event9"),
+            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "aa:bb:cc:22:00:01", event = "event9"),
             stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10, event = "event10"),
-            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 16, uniq = "e4:17:d8:8f:09:7d", event = "event12"),
+            stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 16, uniq = "aa:bb:cc:11:00:01", event = "event12"),
         )
 
     @Test
@@ -1182,9 +1182,9 @@ class AndroidInputDeviceRepositoryTest {
         val twinned = devices.single { it.path == "/dev/input/event10" }
         val untwinned = devices.single { it.path == "/dev/input/event12" }
         assertEquals("/dev/input/event10", twinned.hideNodePath)
-        assertEquals("uniq/e4:17:d8:c5:09:7d", twinned.stableId)
+        assertEquals("uniq/aa:bb:cc:22:00:01", twinned.stableId)
         assertEquals("/dev/input/event12", untwinned.hideNodePath)
-        assertEquals("uniq/e4:17:d8:8f:09:7d", untwinned.stableId)
+        assertEquals("uniq/aa:bb:cc:11:00:01", untwinned.stableId)
     }
 
     private fun stableEntry(
@@ -1316,7 +1316,7 @@ class AndroidInputDeviceRepositoryTest {
                     0x2dc8,
                     0x2865,
                     input = 9,
-                    uniq = "e4:17:d8:a1:b2:c3",
+                    uniq = "aa:bb:cc:a1:b2:c3",
                     event = "event9",
                 ),
                 stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10, event = "event10"),
@@ -1325,7 +1325,7 @@ class AndroidInputDeviceRepositoryTest {
                     0x2dc8,
                     0x2865,
                     input = 11,
-                    uniq = "e4:17:d8:d4:e5:f6",
+                    uniq = "aa:bb:cc:d4:e5:f6",
                     event = "event11",
                 ),
                 stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 12, event = "event12"),
@@ -1351,11 +1351,11 @@ class AndroidInputDeviceRepositoryTest {
                 .filter { !it.isInternal }
 
         assertEquals(listOf("/dev/input/event10", "/dev/input/event12"), devices.map { it.path })
-        assertEquals(listOf("uniq/e4:17:d8:a1:b2:c3", "uniq/e4:17:d8:d4:e5:f6"), devices.map { it.stableId })
+        assertEquals(listOf("uniq/aa:bb:cc:a1:b2:c3", "uniq/aa:bb:cc:d4:e5:f6"), devices.map { it.stableId })
         assertEquals(
             listOf(
-                MappingKey("2dc8:2865/uniq/e4:17:d8:a1:b2:c3"),
-                MappingKey("2dc8:2865/uniq/e4:17:d8:d4:e5:f6"),
+                MappingKey("2dc8:2865/uniq/aa:bb:cc:a1:b2:c3"),
+                MappingKey("2dc8:2865/uniq/aa:bb:cc:d4:e5:f6"),
             ),
             devices.map { it.mappingKey },
         )
@@ -1363,7 +1363,7 @@ class AndroidInputDeviceRepositoryTest {
 
     @Test
     fun mixedTwinnedAndUntwinnedSameNamePadsDoNotShareOneMac() {
-        // Seen on this RP6: one 8BitDo stayed on its real node and the other was republished.
+        // One 8BitDo stays on its real node and the other is republished.
         // The surviving real pad must keep its own MAC, and the other pad must not inherit it.
         val entries =
             listOf(
@@ -1374,7 +1374,7 @@ class AndroidInputDeviceRepositoryTest {
                     0x2dc8,
                     0x2865,
                     input = 9,
-                    uniq = "e4:17:d8:a1:b2:c3",
+                    uniq = "aa:bb:cc:a1:b2:c3",
                     event = "event9",
                 ),
                 stableEntry(
@@ -1382,7 +1382,7 @@ class AndroidInputDeviceRepositoryTest {
                     0x2dc8,
                     0x2865,
                     input = 10,
-                    uniq = "e4:17:d8:d4:e5:f6",
+                    uniq = "aa:bb:cc:d4:e5:f6",
                     event = "event10",
                 ),
                 stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 11, event = "event11"),
@@ -1397,8 +1397,8 @@ class AndroidInputDeviceRepositoryTest {
 
         assertEquals(2, devices.size)
         assertEquals(2, devices.map { it.stableId }.toSet().size)
-        assertTrue(devices.any { it.stableId == "uniq/e4:17:d8:a1:b2:c3" })
-        assertTrue(devices.any { it.stableId == "uniq/e4:17:d8:d4:e5:f6" })
+        assertTrue(devices.any { it.stableId == "uniq/aa:bb:cc:a1:b2:c3" })
+        assertTrue(devices.any { it.stableId == "uniq/aa:bb:cc:d4:e5:f6" })
     }
 
     @Test
@@ -1414,7 +1414,7 @@ class AndroidInputDeviceRepositoryTest {
                     0x2dc8,
                     0x2865,
                     input = 37,
-                    uniq = "e4:17:d8:8f:09:7d",
+                    uniq = "aa:bb:cc:11:00:01",
                     event = "event9",
                 ).copy(bus = BUS_BLUETOOTH),
                 stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 38, event = "event10"),
@@ -1423,7 +1423,7 @@ class AndroidInputDeviceRepositoryTest {
                     0x2dc8,
                     0x2865,
                     input = 39,
-                    uniq = "e4:17:d8:c5:09:7d",
+                    uniq = "aa:bb:cc:22:00:01",
                     event = "event11",
                 ).copy(bus = BUS_BLUETOOTH),
             )
@@ -1436,15 +1436,15 @@ class AndroidInputDeviceRepositoryTest {
                     repo
                         .resolveControllerDevices(order, entries, repo.computeMirroredNames(entries))
                         .associate { it.path to it.stableId }
-                assertEquals("uniq/e4:17:d8:c5:09:7d", ids["/dev/input/event11"])
-                assertEquals("uniq/e4:17:d8:8f:09:7d", ids[if (exists) "/dev/input/event9" else "/dev/input/event10"])
+                assertEquals("uniq/aa:bb:cc:22:00:01", ids["/dev/input/event11"])
+                assertEquals("uniq/aa:bb:cc:11:00:01", ids[if (exists) "/dev/input/event9" else "/dev/input/event10"])
             }
         }
     }
 
     @Test
     fun aFrameworkPadKeepsItsOwnNodeWhenTheOtherSameNamePadIsListedFirstInProc() {
-        // RP6 right now: both real 8BitDos are in /proc, Android lists the twin and the second pad.
+        // Both real 8BitDos are in /proc; Android lists the twin and the second pad.
         // Matching the second pad by name alone hands it the first pad's node.
         val entries =
             listOf(
@@ -1454,7 +1454,7 @@ class AndroidInputDeviceRepositoryTest {
                     0x2dc8,
                     0x2865,
                     input = 107,
-                    uniq = "e4:17:d8:8f:09:7d",
+                    uniq = "aa:bb:cc:11:00:01",
                     event = "event9",
                 ).copy(bus = BUS_BLUETOOTH),
                 stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 108, event = "event10"),
@@ -1463,7 +1463,7 @@ class AndroidInputDeviceRepositoryTest {
                     0x2dc8,
                     0x2865,
                     input = 109,
-                    uniq = "e4:17:d8:c5:09:7d",
+                    uniq = "aa:bb:cc:22:00:01",
                     event = "event11",
                 ).copy(bus = BUS_BLUETOOTH),
             )
@@ -1485,18 +1485,18 @@ class AndroidInputDeviceRepositoryTest {
                         0x2865,
                         2,
                         guidOf(0x2dc8, 0x2865),
-                        uniqueId = "e4:17:d8:c5:09:7d",
+                        uniqueId = "aa:bb:cc:22:00:01",
                         path = "/dev/input/event11",
                     ),
                 ),
                 entries,
                 repo.computeMirroredNames(entries),
             )
-        assertEquals("uniq/e4:17:d8:c5:09:7d", devices.single { it.path == "/dev/input/event11" }.stableId)
-        assertEquals("uniq/e4:17:d8:8f:09:7d", devices.single { it.path == "/dev/input/event10" }.stableId)
+        assertEquals("uniq/aa:bb:cc:22:00:01", devices.single { it.path == "/dev/input/event11" }.stableId)
+        assertEquals("uniq/aa:bb:cc:11:00:01", devices.single { it.path == "/dev/input/event10" }.stableId)
         assertEquals(
-            "e4:17:d8:c5:09:7d",
-            repo.realEntryFor(MappingKey("2dc8:2865/uniq/e4:17:d8:c5:09:7d"), entries)?.uniq,
+            "aa:bb:cc:22:00:01",
+            repo.realEntryFor(MappingKey("2dc8:2865/uniq/aa:bb:cc:22:00:01"), entries)?.uniq,
         )
     }
 
@@ -1513,7 +1513,7 @@ class AndroidInputDeviceRepositoryTest {
                     0x2dc8,
                     0x2865,
                     input = 9,
-                    uniq = "e4:17:d8:a1:b2:c3",
+                    uniq = "aa:bb:cc:a1:b2:c3",
                     event = "event9",
                 ),
                 stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10, event = "event10"),
@@ -1527,7 +1527,7 @@ class AndroidInputDeviceRepositoryTest {
         val devices = repo.resolveControllerDevices(candidates, entries, repo.computeMirroredNames(entries))
 
         assertEquals(
-            listOf("uniq/e4:17:d8:a1:b2:c3"),
+            listOf("uniq/aa:bb:cc:a1:b2:c3"),
             devices.filter { it.path == "/dev/input/event9" }.map { it.stableId },
         )
         assertEquals(2, devices.map { it.stableId }.toSet().size)
@@ -1544,9 +1544,9 @@ class AndroidInputDeviceRepositoryTest {
         val entries =
             listOf(
                 stableEntry("Retroid Pocket Controller", 0x2022, 0x3001, input = 7),
-                stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "e4:17:d8:a1:b2:c3"),
+                stableEntry("8BitDo N30 Pro 2", 0x2dc8, 0x2865, input = 9, uniq = "aa:bb:cc:a1:b2:c3"),
                 stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 10),
-                stableEntry("8BitDo N30 Pro 2", 0x045e, 0x02e0, input = 11, uniq = "e4:17:d8:d4:e5:f6"),
+                stableEntry("8BitDo N30 Pro 2", 0x045e, 0x02e0, input = 11, uniq = "aa:bb:cc:d4:e5:f6"),
                 stableEntry("8BitDo N30 Pro 2", 0x2022, 0x3001, input = 12),
             )
         val repo = AndroidInputDeviceRepository(pathExists = { true })
@@ -1740,7 +1740,7 @@ class AndroidInputDeviceRepositoryTest {
             I: Bus=0005 Vendor=2dc8 Product=301b Version=0001
             N: Name="Pad"
             S: Sysfs=/devices/virtual/misc/uhid/input/input69
-            U: Uniq=e4:17:d8:c5:09:7d
+            U: Uniq=aa:bb:cc:22:00:01
             H: Handlers=event9
 
             I: Bus=0003 Vendor=2022 Product=3001 Version=0000
@@ -1752,7 +1752,7 @@ class AndroidInputDeviceRepositoryTest {
         val repo = AndroidInputDeviceRepository(shell = RecordingShell(readResult = { proc }))
 
         assertEquals(
-            mapOf("/dev/input/event9" to "e4:17:d8:c5:09:7d", "/dev/input/event10" to ""),
+            mapOf("/dev/input/event9" to "aa:bb:cc:22:00:01", "/dev/input/event10" to ""),
             repo.nodeUniqs(),
         )
     }

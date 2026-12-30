@@ -55,7 +55,7 @@ class ControllersViewModelTest {
     fun unpairingTheOnlyPadClearsItsSlot() {
         ShadowBluetoothAdapter.reset()
         val viewModel = viewModel()
-        viewModel.assign(0, AwayPad("uniq/e4:17:d8:a1:b2:c3", "Pad"))
+        viewModel.assign(0, AwayPad("uniq/aa:bb:cc:a1:b2:c3", "Pad"))
         idle()
 
         context.sendBroadcast(bondChange(BluetoothDevice.BOND_BONDED, BluetoothDevice.BOND_NONE))
@@ -75,14 +75,14 @@ class ControllersViewModelTest {
         ShadowBluetoothAdapter.reset()
         val adapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
         shadowOf(adapter).setEnabled(true)
-        shadowOf(adapter).setBondedDevices(setOf(adapter.getRemoteDevice("E4:17:D8:D4:E5:F6")))
+        shadowOf(adapter).setBondedDevices(setOf(adapter.getRemoteDevice("AA:BB:CC:D4:E5:F6")))
         shadowOf(context).grantPermissions(android.Manifest.permission.BLUETOOTH_CONNECT)
         val viewModel = viewModel()
 
-        viewModel.assign(0, AwayPad("uniq/e4:17:d8:a1:b2:c3", "USB Pad"))
+        viewModel.assign(0, AwayPad("uniq/aa:bb:cc:a1:b2:c3", "USB Pad"))
         idle()
 
-        assertEquals("uniq/e4:17:d8:a1:b2:c3", slots[0])
+        assertEquals("uniq/aa:bb:cc:a1:b2:c3", slots[0])
     }
 
     @Test
@@ -111,13 +111,13 @@ class ControllersViewModelTest {
     @Test
     fun aPairingThatFailsKeepsTheSlot() {
         val viewModel = viewModel()
-        viewModel.assign(0, AwayPad("uniq/e4:17:d8:a1:b2:c3", "Pad"))
+        viewModel.assign(0, AwayPad("uniq/aa:bb:cc:a1:b2:c3", "Pad"))
         idle()
 
         context.sendBroadcast(bondChange(BluetoothDevice.BOND_BONDING, BluetoothDevice.BOND_NONE))
         idle()
 
-        assertEquals("uniq/e4:17:d8:a1:b2:c3", slots[0])
+        assertEquals("uniq/aa:bb:cc:a1:b2:c3", slots[0])
     }
 
     @Test
@@ -148,7 +148,7 @@ class ControllersViewModelTest {
             BluetoothDevice.EXTRA_DEVICE,
             android.bluetooth.BluetoothAdapter
                 .getDefaultAdapter()
-                .getRemoteDevice("E4:17:D8:A1:B2:C3"),
+                .getRemoteDevice("AA:BB:CC:A1:B2:C3"),
         ).putExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, previous)
         .putExtra(BluetoothDevice.EXTRA_BOND_STATE, state)
 }

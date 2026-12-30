@@ -213,8 +213,7 @@ int capture_feed(struct capture *c,
     }
 
     // Stick: the first axis is remembered in silence and the second, different one completes the
-    // pair. That is what lets the prompt be "roll the stick around" instead of asking for one
-    // direction at a time.
+    // pair. The app does not request stick captures today.
     if (c->first_axis < 0) {
         c->first_axis = (int)event->code;
         c->first_axis_sign = sign;

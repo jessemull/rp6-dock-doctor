@@ -14,7 +14,7 @@ Every line should say PASS. These checks do not dock, touch Bluetooth, or need a
 
 ### End to end
 
-These runs are optional and take hours. Run them when you want to; no release depends on them.
+These runs are optional and take several hours.
 
 `scripts/e2e/` runs the app through dock and controller scenarios with a simulated TV and virtual
 controllers. It needs the debug build installed, the handheld undocked and on its charger, every

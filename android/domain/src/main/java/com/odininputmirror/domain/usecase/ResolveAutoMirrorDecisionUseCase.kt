@@ -70,7 +70,7 @@ class ResolveAutoMirrorDecisionUseCase {
                 previousExtras = runtime.startedExtraPads,
             )
 
-        // Hiding the external's framework-visible Odin node is the mirror's default behaviour.
+        // Hiding the external's framework-visible node is the mirror's default behaviour.
         val request =
             MirrorStartRequest(
                 source = external.path,

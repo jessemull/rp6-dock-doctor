@@ -7,13 +7,14 @@ Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL
 - Auto swap when an external display connects / disconnects
 - Quick switch between the built-in and external controller while docked (notification, Quick Settings tile, and Dock tab)
 - Players 1–4 (P1 forwarded to the built-in pad; P2–P4 as stable virtual pads)
-- Rumble is not forwarded to external controllers yet. The built-in pad has no force-feedback node; game rumble still uses Android’s vibrator path. See the [roadmap](docs/ROADMAP.md).
 - Auto-Close: close the apps you add when you dock or undock, and open again only the one that was on screen, plus optional Retroid system extras
 - Device data packs (permit lists and system extras live in JSON packs)
 
 ## What this is not
 
 It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after undock, reboot with the dock attached (firmware issue).
+
+Rumble is not forwarded to external controllers yet; see the [roadmap](docs/ROADMAP.md).
 
 ## How this differs from upstream
 
@@ -78,7 +79,7 @@ Through Retroid’s `PServerBinder` the app can:
 - Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
 - Read `/proc/bus/input/devices` and `dumpsys input`, to tell which node is which controller
 - Run `getprop ro.build.display.id` and `getenforce` for the diagnostics report
-- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches (`get` / `delete` capture and restore values on undock). Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)
+- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches. Before changing a value, the app reads it, then puts it back (or deletes it, if it was unset) on undock. Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)
 - Bounce the Bluetooth adapter as described above
 
 The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.
@@ -110,7 +111,7 @@ adb shell am start -n com.jessemull.rp6dockdoctor.debug/com.odininputmirror.Main
 ./scripts/check-input-mirror-sync.sh
 ```
 
-Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](docs/TECHNICAL.md). App ↔ daemon protocol: [docs/PROTOCOL.md](docs/PROTOCOL.md). Compatibility: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Releasing: [docs/RELEASING.md](docs/RELEASING.md). Research on a Shizuku / adb-shell mode: [docs/SHIZUKU.md](docs/SHIZUKU.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+Pack authoring: [docs/PACKS.md](docs/PACKS.md). Internals: [docs/TECHNICAL.md](docs/TECHNICAL.md). App ↔ daemon protocol: [docs/PROTOCOL.md](docs/PROTOCOL.md). Compatibility: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Releasing: [docs/RELEASING.md](docs/RELEASING.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 Release: push a `v*` tag. GitHub Actions assumes the AWS OIDC role in repository variable `AWS_ROLE_ARN`, reads the keystore from Secrets Manager (see [docs/RELEASING.md](docs/RELEASING.md)), then checks the signer against `ANDROID_CERT_SHA256` (colon-separated or bare hex). Published cert SHA-256: `A7:AC:98:C9:3F:DF:3E:96:70:33:97:51:98:9E:4D:50:66:9F:86:D9:A9:3D:C4:D6:53:B6:0A:B8:04:94:54:14`. Pull requests run [.github/workflows/ci.yml](.github/workflows/ci.yml).
 

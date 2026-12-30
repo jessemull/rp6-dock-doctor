@@ -39,7 +39,7 @@ data class MirrorSettings(
     // Friendly names parallel to [controllerSlotIds] so an assigned pad still shows its label while
     // away (offline). Blank when the slot is empty or the name was never recorded.
     val controllerSlotNames: List<String> = ControllerSlots.empty(),
-    // Derived: the P1 id, controllerSlotIds[0]. No longer stored on its own.
+    // Derived: the P1 id, controllerSlotIds[0].
     val favoriteExternalId: String? = null,
     // Display name for P1 while that pad is away (Controllers / home waiting copy).
     // Kept in sync with controllerSlotNames[0] when slots are written.
@@ -47,7 +47,7 @@ data class MirrorSettings(
     // How long to wait after the last display event before acting (see InputMirrorSupervisorService).
     val connectDebounceMs: Long = 300L,
     val disconnectDebounceMs: Long = 750L,
-    // Derived: slots 2–4 that are assigned, in order. No longer stored on its own.
+    // Derived: slots 2–4 that are assigned, in order.
     val padPriorityIds: List<String> = emptyList(),
     // Packages DockPadHookOrchestrator allows HookRunner to force-stop or launch.
     val hookPackageNames: List<String> = emptyList(),

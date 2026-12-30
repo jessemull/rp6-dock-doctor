@@ -37,12 +37,12 @@ interface MirrorShell {
      */
     fun exec(command: String): Boolean
 
-    /** Run [command] as root and return its full stdout (multi-line safe on both backends). */
+    /** Run [command] as root and return its full stdout, multi-line included. */
     fun read(command: String): String
 
     /**
      * Run [command] as root and return only what the backend's reply carries (PServer: first line
-     * of stdout). Prefer this for single-token results such as CLEAR/BUSY/KEEP when file staging
+     * of stdout). Prefer this for single-token results such as CLEAR/BUSY when file staging
      * for [read] is unavailable.
      */
     fun readFirstLine(command: String): String = read(command).lineSequence().firstOrNull().orEmpty()

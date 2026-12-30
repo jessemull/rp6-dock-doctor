@@ -386,7 +386,7 @@ internal data class ControllerSlotLabels(
 /**
  * Names with a short tag for pads that share a name, keyed by stable id: the end of the Bluetooth
  * address (`Pad (B2:C3)`) or of a USB serial, else `Pad (#n)`. When the short ends match, more of
- * the address is shown (`Pad (8F:09:7D)`). [pads] is stable id to name, in list order. A pad whose
+ * the address is shown (`Pad (11:00:01)`). [pads] is stable id to name, in list order. A pad whose
  * name is unique gets no entry.
  */
 internal fun distinctPadLabels(pads: List<Pair<String, String>>): Map<String, String> {

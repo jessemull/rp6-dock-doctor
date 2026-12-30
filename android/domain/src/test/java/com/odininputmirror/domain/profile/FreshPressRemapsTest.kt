@@ -36,7 +36,7 @@ class FreshPressRemapsTest {
                 RoleTarget(GamepadRole.B) to CaptureResult.Button(0x133),
                 RoleTarget(GamepadRole.X) to CaptureResult.Button(0x130),
             )
-        // The same three-way fix, as an earlier version saved it: the wrong way round.
+        // The same three-way fix saved the wrong way round.
         val old =
             Remaps()
                 .with(GamepadRole.A, RoleTarget(GamepadRole.B))

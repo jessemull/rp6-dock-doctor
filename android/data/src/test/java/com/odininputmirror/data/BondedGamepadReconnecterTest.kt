@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.os.Looper
 import android.provider.Settings
 import com.odininputmirror.data.fixtures.RecordingShell
 import com.odininputmirror.domain.usecase.UndoSystemChanges
@@ -39,8 +40,8 @@ class BondedGamepadReconnecterTest {
 
     @Test
     fun rememberKeepsOnlyAddressesAndAnEmptyListClearsIt() {
-        reconnecter.remember(listOf("uniq/e4:17:d8:12:34:56", "2dc8:301b/name/pad", ""))
-        assertEquals(setOf("E4:17:D8:12:34:56"), prefs.getStringSet("allowlist_macs", null))
+        reconnecter.remember(listOf("uniq/aa:bb:cc:12:34:56", "2dc8:301b/name/pad", ""))
+        assertEquals(setOf("AA:BB:CC:12:34:56"), prefs.getStringSet("allowlist_macs", null))
 
         reconnecter.remember(emptyList())
         assertEquals(emptySet<String>(), prefs.getStringSet("allowlist_macs", null))
@@ -331,11 +332,12 @@ class BondedGamepadReconnecterTest {
             Proxy.newProxyInstance(
                 BluetoothProfile::class.java.classLoader,
                 arrayOf(BluetoothProfile::class.java),
-            ) { _, method, args ->
-                if (method.name == "getConnectionState") {
-                    link.states[(args[0] as BluetoothDevice).address] ?: link.state
-                } else {
-                    null
+            ) { self, method, args ->
+                when (method.name) {
+                    "getConnectionState" -> link.states[(args[0] as BluetoothDevice).address] ?: link.state
+                    // Closing a profile proxy compares it with the one that is bound.
+                    "equals" -> args[0] === self
+                    else -> null
                 }
             } as BluetoothProfile
         shadowOf(adapter).setProfileProxy(PROFILE_HID_HOST, proxy)
@@ -374,10 +376,87 @@ class BondedGamepadReconnecterTest {
         assertTrue(shell.executed.isEmpty())
     }
 
+    @Test
+    fun turnOffEnablesBluetoothAndSaysSo() {
+        prefs.edit().putBoolean("pending_enable", true).commit()
+        shadowOf(adapter).setEnabled(false)
+        shell.onExec = { shadowOf(adapter).setEnabled(true) }
+
+        assertEquals(UndoSystemChanges.BluetoothOutcome.Enabled, reconnecter.completePendingEnable())
+
+        assertEquals(listOf("cmd bluetooth_manager enable"), shell.executed)
+        assertTrue(!prefs.contains("pending_enable"))
+    }
+
+    @Test
+    fun turnOffSaysWhenBluetoothStaysOff() {
+        prefs.edit().putBoolean("pending_enable", true).commit()
+        shadowOf(adapter).setEnabled(false)
+        shell.deliver = false
+        // The wait is measured on the system clock, which a test has to move itself.
+        shell.onExec = { ShadowSystemClock.advanceBy(Duration.ofMinutes(1)) }
+
+        assertEquals(UndoSystemChanges.BluetoothOutcome.StillOff, reconnecter.completePendingEnable())
+
+        assertTrue(prefs.getBoolean("pending_enable", false))
+    }
+
+    @Test
+    fun theEnableIsNotRepeatedStraightAway() {
+        prefs.edit().putBoolean("pending_enable", true).commit()
+        shadowOf(adapter).setEnabled(false)
+        shell.deliver = false
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
+
+        reconnecter.finishPendingEnable()
+        reconnecter.finishPendingEnable()
+
+        assertEquals(1, shell.executed.size)
+    }
+
+    @Test
+    fun pairedPadsAreReadOnlyWhenAndroidCanSayWhichThereAre() {
+        assertEquals(null, reconnecter.bondedMacs())
+        shadowOf(adapter).setBondedDevices(setOf(adapter.getRemoteDevice(PAD_MAC)))
+        assertEquals(setOf(PAD_MAC), reconnecter.bondedMacs())
+
+        shadowOf(adapter).setEnabled(false)
+        assertEquals(null, reconnecter.bondedMacs())
+        shadowOf(adapter).setEnabled(true)
+        shadowOf(context).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT)
+        assertEquals(null, reconnecter.bondedMacs())
+    }
+
+    @Test
+    fun forgettingThePadsKeepsTheBounceCount() {
+        prefs.edit().putInt("bounces_this_boot", 2).commit()
+        reconnecter.remember(listOf(PAD))
+
+        reconnecter.forgetPads()
+
+        assertTrue(!prefs.contains("allowlist_macs"))
+        assertEquals(2, prefs.getInt("bounces_this_boot", 0))
+    }
+
+    @Test
+    fun closingReleasesTheHidProfileOnce() {
+        hidLink()
+        reconnecter.remember(listOf(PAD))
+        reconnecter.reconnectIfNeeded()
+        shadowOf(Looper.getMainLooper()).idle()
+        val profiles = shadowOf(adapter)
+        assertTrue(profiles.hasActiveProfileProxy(PROFILE_HID_HOST))
+
+        reconnecter.close()
+        reconnecter.close()
+
+        assertTrue(!profiles.hasActiveProfileProxy(PROFILE_HID_HOST))
+    }
+
     private companion object {
-        const val PAD_MAC = "E4:17:D8:12:34:56"
-        const val PAD = "uniq/e4:17:d8:12:34:56"
-        const val OTHER_MAC = "E4:17:D8:65:43:21"
+        const val PAD_MAC = "AA:BB:CC:12:34:56"
+        const val PAD = "uniq/aa:bb:cc:12:34:56"
+        const val OTHER_MAC = "AA:BB:CC:65:43:21"
         const val PROFILE_HID_HOST = 4
     }
 }

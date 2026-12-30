@@ -2,8 +2,6 @@ package com.odininputmirror
 
 import android.content.Context
 import com.odininputmirror.data.pack.DockPadHookOrchestrator.PackProblem
-import com.odininputmirror.data.pack.PackFault
-import com.odininputmirror.data.pack.PackIssue
 import com.odininputmirror.domain.model.BaselineProblem
 import com.odininputmirror.domain.model.RestoreDetail
 import com.odininputmirror.domain.model.RestoreStep
@@ -59,33 +57,9 @@ internal fun PackProblem.notice(context: Context): Pair<String, String> =
         PackProblem.RestoreFailed ->
             context.getString(R.string.pack_problem_extras_title) to
                 context.getString(R.string.pack_problem_restore_failed)
+        // Each issue is already in the app log and the hook log, which a device report includes.
         is PackProblem.PacksNotLoaded ->
-            context.getString(R.string.pack_problem_not_loaded_title) to
-                problems.joinToString("\n") { it.text(context) }
-    }
-
-internal fun PackIssue.text(context: Context): String =
-    when (this) {
-        is PackIssue.ActionsRejected ->
-            context.getString(R.string.pack_issue_actions_rejected, path, fault.text(context))
-        is PackIssue.Rejected -> context.getString(R.string.pack_issue_rejected, path, fault.text(context))
-        is PackIssue.ModelNamedTwice ->
-            context.getString(R.string.pack_issue_model_named_twice, model, ids.joinToString())
-        is PackIssue.NoDevicePack -> context.getString(R.string.pack_issue_no_device_pack, model)
-    }
-
-private fun PackFault.text(context: Context): String =
-    when (this) {
-        is PackFault.NoVersion -> context.getString(R.string.pack_fault_no_version, readsVersion)
-        is PackFault.WrongVersion -> context.getString(R.string.pack_fault_wrong_version, version, readsVersion)
-        PackFault.NoModels -> context.getString(R.string.pack_fault_no_models)
-        is PackFault.ExtraNeedsUnlistedProp -> context.getString(R.string.pack_fault_unlisted_prop, extraId)
-        PackFault.BlankPermit -> context.getString(R.string.pack_fault_blank_permit)
-        PackFault.NoHookType -> context.getString(R.string.pack_fault_no_hook_type)
-        PackFault.BlankInList -> context.getString(R.string.pack_fault_blank_in_list)
-        is PackFault.HookMissing -> context.getString(R.string.pack_fault_hook_missing, type, field)
-        // The JSON parser's own words.
-        is PackFault.Unreadable -> message.toString()
+            context.getString(R.string.app_name) to context.getString(R.string.pack_problem_not_loaded)
     }
 
 // The keys a pack's notices may use, and the app's words for each.

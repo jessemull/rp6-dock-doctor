@@ -65,8 +65,8 @@ enum class SlotIcon(
  *
  * The lesson this type exists to encode: the kernel silently drops an event whose code the target
  * does not declare, and Android maps the codes it does receive through the device's key layout file
- * — by code number, not by the name the kernel headers give the code. Every wrong guess this feature
- * has shipped came from reasoning about either of those instead of reading them. `keys` and `axes`
+ * — by code number, not by the name the kernel headers give the code. So both are read
+ * from the device, never inferred. `keys` and `axes`
  * come from the device's capability bitmasks; the label maps come from its resolved `.kl`.
  */
 data class TargetTraits(

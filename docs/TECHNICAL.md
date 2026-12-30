@@ -1,6 +1,6 @@
 # Technical notes
 
-Design detail, hard-won platform behaviour and build instructions. The [README](../README.md) covers
+Design detail, platform behaviour and build instructions. The [README](../README.md) covers
 what the app does; this covers how, and why it is built the way it is.
 
 ## Architecture
@@ -25,8 +25,7 @@ it. Turn Off, Reset and the daemon lock they share with the supervisor tick are 
 
 Each rail pane has its own file (`DockPane.kt`, `SettingsPane.kt`, …); Help is split into the
 navigation in `HelpPane.kt`, shared parts in `HelpParts.kt`, and one file per topic group.
-`MirrorViewModel.kt`, `ControllersViewModel.kt`, `SettingsViewModel.kt`, `ControllerSlotCard.kt` and
-`SetupWizardScreen.kt` are still large. Slot labels and Controllers
+Slot labels and Controllers
 name backfill live in pure helpers so they can be tested on the JVM.
 
 Colours come from `MaterialTheme.colorScheme`, plus `MaterialTheme.dockColors` for the status and
@@ -36,10 +35,9 @@ goes through `LocalGamepadBridge`. View models are built with `viewModelFactory`
 dispatchers as constructor parameters so tests can swap them.
 
 On-screen and notification text lives in `app/src/main/res/values/strings.xml`, including the
-failure wording in `UserMessages.kt`. Some text is still English outside resources: diagnostics
-reports and logs; the notices Press to Map shows when it refuses a press (`MappingWizard`), from
-`:domain`, which has no Android resources; and the text in the pack JSON, which shows only where the
-app has no words of its own for it. Settings rows
+failure wording in `UserMessages.kt`. Diagnostics reports, logs, the button names (`roleLabel`) and the
+notices Press to Map shows when it refuses a press (`MappingWizard`) stay in English; the last two are in
+`:domain`, which has no Android resources. Settings rows
 announce as switches with their on/off state; icons that sit beside their own text label have no
 content description, so a screen reader does not say the label twice.
 
@@ -207,18 +205,7 @@ counters (`known_bt_pads`), and the `seen_pads`, `pad_layouts` and `learned_hand
 
 ## Latency
 
-**The mirror adds roughly 0.04 ms to a button press** (p95 ≈ 0.11 ms), measured on an Odin 2 Portal
-over 300 presses. An earlier run recorded 0.09 ms; re-measuring the older daemon alongside the current
-one gave the same ~0.04 ms, so that spread is the device's own state on the day rather than anything
-in the code. Only compare a mirrored figure against the control run from the same session.
-
-The figure is the difference against a control run of the same round trip with no daemon in between,
-so it excludes the measurement harness's own overhead. For scale, that is a fraction of a percent of a
-single 60Hz frame, against the 10–25 ms a Bluetooth pad already spends on radio. Forwarding costs one
-read and one write per event, with the daemon at `nice -20`.
-
-The measurement harness was part of an earlier device test suite and was not carried into
-`scripts/e2e/`, so treat the numbers as historical. Re-measure on device if you need a fresh figure.
+Forwarding costs one read and one write per event, with the daemon at `nice -20`.
 
 ## Known limitations
 
