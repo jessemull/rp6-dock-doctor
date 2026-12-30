@@ -68,6 +68,22 @@ def snapshot():
     }, indent=1))
 
 
+def reset():
+    """What every suite starts from, whatever ran before it: undocked, the permissions granted, the
+    app's default settings, and the handheld's settings as they were before the run."""
+    saved_state = json.loads(PENDING.read_text())
+    pads.all_off()
+    tv.wake(1)
+    tv.undock(3)
+    for name in PERMISSIONS:
+        device.sh(f"pm grant {device.PKG} {name}")
+    write_prefs()
+    for namespace, key, value in saved_state["settings"]:
+        # The runner holds the screen on for the whole run.
+        if key != "stay_on_while_plugged_in":
+            device.put_setting(namespace, key, value)
+
+
 def restore():
     """Puts the handheld back as [snapshot] found it. Safe to repeat."""
     if not PENDING.exists():
