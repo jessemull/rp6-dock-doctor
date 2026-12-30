@@ -174,7 +174,7 @@ class DockStatusTest {
     private val second = ControllerDevice("8BitDo Pro 2", "/dev/input/event10", "pad", 3, stableId = "uniq/two")
 
     @Test
-    fun onlyControllerTwoConnectedIsGreenAndListedAsPlayerTwo() {
+    fun onlyControllerTwoConnectedIsTealAndListedAsPlayerTwo() {
         val slots = listOf("uniq/one", "uniq/two", "", "")
         val players = dockPlayers(slots, listOf(builtIn, second), playerOne = null)
         assertEquals(listOf(DockPlayer(2, "8BitDo Pro 2")), players)

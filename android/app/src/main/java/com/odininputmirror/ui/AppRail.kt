@@ -134,7 +134,6 @@ internal fun LeftRail(
                 }
             }
         }
-        // Pinned under the tabs: it leaves the app and opens no pane.
         RailItem(
             label = stringResource(R.string.app_rail_exit),
             icon = Icons.AutoMirrored.Outlined.Logout,
@@ -145,7 +144,6 @@ internal fun LeftRail(
     }
 }
 
-/** The app's name, centred, with its second word in the launcher icon's teal. */
 @Composable
 private fun RailTitle() {
     val name = stringResource(R.string.app_rail_title)

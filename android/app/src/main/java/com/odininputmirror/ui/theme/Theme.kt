@@ -35,7 +35,6 @@ private object Palette {
     val danger = Color(0xFFFF6B73)
     val dangerSoft = Color(0xFF3A1518)
     val statusGood = Color(0xFF2EF2C5)
-    val statusGoodSoft = Color(0xFF0A2420)
     val statusBusy = accent
     val statusBusySoft = accentSoft
     val statusWait = Color(0xFFE2B340)
@@ -49,11 +48,10 @@ private object Palette {
     val focusBg = Color(0xFF18191A)
     val scrim = Color(0xCC020304)
     val custom = Color(0xFF2EF2C5)
-    val customSoft = Color(0xFF0A2420)
 }
 
 /**
- * Roles Material 3 has no slot for. Status colours are muted stoplights for Dock status: pair them
+ * Roles Material 3 has no slot for. Status colours are stoplights for Dock status: pair them
  * with text, never colour alone.
  */
 @Immutable
@@ -65,7 +63,6 @@ data class DockColors(
     // Neutral emphasis for pressed, selected and lit states. Blue is kept for focus, toggles and filled buttons.
     val highlight: Color,
     val statusGood: Color,
-    val statusGoodSoft: Color,
     val statusBusy: Color,
     val statusBusySoft: Color,
     val statusWait: Color,
@@ -77,7 +74,6 @@ data class DockColors(
     // Destructive button labels; kept apart from statusBad so status dots keep their muted red.
     val dangerLabel: Color,
     val custom: Color,
-    val customSoft: Color,
 )
 
 private val DarkDockColors =
@@ -88,7 +84,6 @@ private val DarkDockColors =
         focusBg = Palette.focusBg,
         highlight = Palette.textPrimary,
         statusGood = Palette.statusGood,
-        statusGoodSoft = Palette.statusGoodSoft,
         statusBusy = Palette.statusBusy,
         statusBusySoft = Palette.statusBusySoft,
         statusWait = Palette.statusWait,
@@ -99,7 +94,6 @@ private val DarkDockColors =
         statusOffSoft = Palette.statusOffSoft,
         dangerLabel = Palette.dangerLabel,
         custom = Palette.custom,
-        customSoft = Palette.customSoft,
     )
 
 /**
