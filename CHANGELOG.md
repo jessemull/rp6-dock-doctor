@@ -91,6 +91,13 @@ First release of the RP6 Dock Doctor fork.
 - The Dock tab lists every connected controller with its player number, and stays green when only Controller 2, 3 or 4 is on. It showed "None" before.
 - Automatic Forwarding, Use Built-In Controller While Docked and the stored TV/handheld override are replaced by the one Dock setting. Settings migrate once (schema 3): a stored override decides the choice, otherwise Automatic Forwarding does, and the old keys and rumble settings are deleted. A stale override can no longer keep forwarding on after Automatic Forwarding is turned off.
 - The Bluetooth reconnect bounce runs only while playing with your controller, never with the Retroid's buttons.
+- A controller that drops restarts Bluetooth once, after 12 seconds, instead of again and again, and never while another controller is being played. Bluetooth is turned back on even if the first try does not take, and the Controllers tab says when a restart failed.
+- The Unsupported Device notice has Share Report and Save Report, and a failed reset from the "settings too new" notice shows its error there.
+- The Extras tab shows why an extra could not be applied or restored. An extra whose current value cannot be read is skipped, since it could not be put back.
+- Extras apply again after the app is turned off and on quickly while docked.
+- Changing the clock no longer makes forwarding look stopped or running when it is not.
+- Press to Map keeps what you mapped when forwarding stops partway, and opening another controller while one loads switches to it.
+- A screen reader names the player on the Map and move buttons, and announces Dock status changes, errors and reset progress.
 - The Built-In Controller select in Settings works without turning anything else off first.
 - Dock extras and Auto-Close follow the real dock and undock instead of the controller mode. A pad dropping, switching to the built-in controller, or turning the app on or off while docked no longer closes emulators or posts a dock notice, and docking with no controller connected applies dock extras.
 - Uninstalling (or Clear storage) while docked no longer leaves dock extras such as Run Fan Faster applied. While any extra is applied, a small keeper (`input_mirror --keeper`, no devices held) watches for the app's data to disappear and writes the saved values back. You no longer need to turn the app off before uninstalling.
