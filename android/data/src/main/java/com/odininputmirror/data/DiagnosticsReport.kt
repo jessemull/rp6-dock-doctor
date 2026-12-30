@@ -11,7 +11,6 @@ import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.protocol.Heartbeat
 import java.io.File
-import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -208,7 +207,6 @@ internal class DiagnosticsReport(
     }
 
     companion object {
-        private val MAC = Regex("(?i)\\b([0-9a-f]{2}:){5}[0-9a-f]{2}\\b")
         private val PROC_UNIQ = Regex("(?m)^U: Uniq=(.*)$")
         private val HOOK_APP = Regex("\\b(forceStop|launch) [A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
         private const val APP_MASK = "(app)"
@@ -242,7 +240,7 @@ internal class DiagnosticsReport(
          * stop at whitespace, would leave its tail.
          */
         internal fun maskAddresses(text: String): String {
-            fun token(raw: String): String = "#${shortHash(raw.trim().lowercase())}"
+            fun token(raw: String): String = "#${LogSalt.shortHash(raw)}"
             val spaced =
                 PROC_UNIQ
                     .findAll(text)
@@ -259,13 +257,8 @@ internal class DiagnosticsReport(
                 STABLE_UNIQ.replace(out) { match ->
                     "uniq/${token(match.groupValues[1])}"
                 }
-            out = MAC.replace(out) { match -> token(match.value) }
+            out = LogSalt.ADDRESS.replace(out) { match -> token(match.value) }
             return out
-        }
-
-        private fun shortHash(value: String): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest((LogSalt.value + value).toByteArray())
-            return digest.take(4).joinToString("") { "%02x".format(it) }
         }
 
         private val PROBE_KEYS =

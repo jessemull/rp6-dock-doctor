@@ -1,7 +1,6 @@
 package com.odininputmirror
 
 import com.odininputmirror.data.LogSalt
-import java.security.MessageDigest
 
 // The same token the diagnostics report puts in place of an address or serial, so one controller
 // reads the same in both and two controllers never share a token.
@@ -12,16 +11,7 @@ private val UNIQ_ID =
     )
 
 // A pad with no unique string is named by its `phys`, which over Bluetooth is an address.
-private val BARE_ADDRESS = Regex("(?i)\\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\\b")
-
 internal fun maskUniqIds(text: String): String {
-    val named = UNIQ_ID.replace(text) { match -> "uniq/#${shortHash(match.groupValues[1])}" }
-    return BARE_ADDRESS.replace(named) { match -> "#${shortHash(match.value)}" }
+    val named = UNIQ_ID.replace(text) { match -> "uniq/#${LogSalt.shortHash(match.groupValues[1])}" }
+    return LogSalt.ADDRESS.replace(named) { match -> "#${LogSalt.shortHash(match.value)}" }
 }
-
-private fun shortHash(value: String): String =
-    MessageDigest
-        .getInstance("SHA-256")
-        .digest((LogSalt.value + value.trim().lowercase()).toByteArray())
-        .take(4)
-        .joinToString("") { "%02x".format(it) }

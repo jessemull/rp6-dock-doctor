@@ -23,7 +23,7 @@ class MainApplication : Application() {
         // First, so everything after it is on record.
         AppLog.init(File(filesDir, "logs"))
         LogSalt.init(this)
-        AppLog.i(
+        AppLog.later(
             TAG,
             "App started: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}",
         )

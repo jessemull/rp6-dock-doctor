@@ -182,8 +182,7 @@ internal fun CalloutPad(
     stickMenu: OpenStickMenu? = null,
 ) {
     val drawing = rememberPadDrawing(layout, art.faceSides)
-    // Empty tiles still take the loaded pad's places, so the drawing stays put until the labels arrive.
-    // Invisible stand-ins so a loading pad keeps the same tile geometry as the loaded one.
+    // Invisible stand-ins for a pad with no tiles yet, so the drawing stays put until the labels arrive.
     val geometry =
         tiles.ifEmpty {
             (LEFT_TILES + RIGHT_TILES).distinct().map { CalloutTile(icon = it, badge = "", text = "") }
