@@ -39,8 +39,8 @@ class BondedGamepadReconnecterTest {
 
     @Test
     fun rememberKeepsOnlyAddressesAndAnEmptyListClearsIt() {
-        reconnecter.remember(listOf("uniq/e4:17:d8:12:34:56", "2dc8:301b/name/pad", ""))
-        assertEquals(setOf("E4:17:D8:12:34:56"), prefs.getStringSet("allowlist_macs", null))
+        reconnecter.remember(listOf("uniq/aa:bb:cc:12:34:56", "2dc8:301b/name/pad", ""))
+        assertEquals(setOf("AA:BB:CC:12:34:56"), prefs.getStringSet("allowlist_macs", null))
 
         reconnecter.remember(emptyList())
         assertEquals(emptySet<String>(), prefs.getStringSet("allowlist_macs", null))
@@ -327,9 +327,9 @@ class BondedGamepadReconnecterTest {
     }
 
     private companion object {
-        const val PAD_MAC = "E4:17:D8:12:34:56"
-        const val PAD = "uniq/e4:17:d8:12:34:56"
-        const val OTHER_MAC = "E4:17:D8:65:43:21"
+        const val PAD_MAC = "AA:BB:CC:12:34:56"
+        const val PAD = "uniq/aa:bb:cc:12:34:56"
+        const val OTHER_MAC = "AA:BB:CC:65:43:21"
         const val PROFILE_HID_HOST = 4
     }
 }

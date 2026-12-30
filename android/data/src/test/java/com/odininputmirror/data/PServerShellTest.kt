@@ -72,7 +72,7 @@ class PServerShellTest {
         shell.read("b")
         shell.read("c")
 
-        // The core fix: no shared file, so concurrent callers can't clobber one another.
+        // No shared file, so concurrent callers can't clobber one another.
         assertEquals(3, fake.writtenPaths.size)
         assertEquals(3, fake.writtenPaths.toSet().size)
     }
@@ -86,8 +86,8 @@ class PServerShellTest {
 
     @Test
     fun failedReadDoesNotLeakAPriorCallsOutput() {
-        // The exact regression: with the old shared staging file a failed transact left the previous
-        // call's content in place and read() returned it as if fresh. Unique files make it "" instead.
+        // With a shared staging file, a failed transact would leave the previous call's content to be
+        // read as if fresh. Unique files make it "" instead.
         val fake = FakeTransactor { "FIRST" }
         val shell = testShell(fake)
 

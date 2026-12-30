@@ -74,9 +74,9 @@ class SlotAssignerTest {
     @Test
     fun excludesPlayerOnesOwnRawNodeByStableId() {
         val local = local()
-        val p1 = external("/dev/input/event9", 2, stableId = "uniq/e4:17:d8:a1:b2:c3")
-        val p1Raw = external("/dev/input/event12", 6, stableId = "uniq/e4:17:d8:a1:b2:c3")
-        val p2 = external("/dev/input/event10", 3, stableId = "uniq/e4:17:d8:d4:e5:f6")
+        val p1 = external("/dev/input/event9", 2, stableId = "uniq/aa:bb:cc:a1:b2:c3")
+        val p1Raw = external("/dev/input/event12", 6, stableId = "uniq/aa:bb:cc:a1:b2:c3")
+        val p2 = external("/dev/input/event10", 3, stableId = "uniq/aa:bb:cc:d4:e5:f6")
         val assignment =
             SlotAssigner.assign(
                 listOf(local, p1, p1Raw, p2),

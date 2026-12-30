@@ -25,7 +25,7 @@ class ProblemTextTest {
         assertEquals("Dock Extras", RestoreStep.DockExtras.label(context))
         assertEquals("Could not restore: a, b.", RestoreDetail.ExtrasRemaining(listOf("a", "b")).text(context))
         assertEquals(
-            "Saved system-extra baselines could not be read; kept as x.corrupt-1. " +
+            "Your settings from before docking could not be read; kept as x.corrupt-1. " +
                 "Values changed while docked may need restoring by hand.",
             BaselineProblem.Unreadable("x.corrupt-1").text(context),
         )
@@ -55,7 +55,7 @@ class ProblemTextTest {
     }
 
     @Test
-    fun packRejectionsReadAsBefore() {
+    fun packRejectionsReadAsOnePlainSentence() {
         val problem =
             PackProblem.PacksNotLoaded(
                 listOf(
@@ -65,9 +65,8 @@ class ProblemTextTest {
             )
 
         assertEquals(
-            "packs/devices/a.json rejected: version 2 (this build reads version 1)\n" +
-                "no device pack names model \"Pixel\"; device hooks and extras are off",
-            problem.notice(context).second,
+            context.getString(R.string.app_name) to "Some device settings could not be loaded.",
+            problem.notice(context),
         )
     }
 }

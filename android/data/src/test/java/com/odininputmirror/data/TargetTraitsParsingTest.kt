@@ -5,9 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The two readers behind the dynamic slot list, fed the EXACT strings measured on the Odin 2 — this
- * feature has been bitten too often by plausible codes the device never declared for the fixtures to
- * be anything but real.
+ * The two readers behind the dynamic slot list, fed the EXACT strings measured on the Odin 2: the
+ * fixtures must be real, because a plausible code the device never declares is dropped silently.
  */
 class TargetTraitsParsingTest {
     @Test

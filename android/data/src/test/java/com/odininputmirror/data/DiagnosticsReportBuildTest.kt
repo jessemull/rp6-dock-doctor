@@ -65,7 +65,7 @@ class DiagnosticsReportBuildTest {
     fun theBuiltReportCarriesNoAddressAndNoChosenApp() {
         val context = RuntimeEnvironment.getApplication()
         val files = InputMirrorFiles(temp.newFolder("files")) { ByteArrayInputStream(byteArrayOf()) }
-        val shell = RecordingShell(readResult = { "U: Uniq=e4:17:d8:12:34:56" })
+        val shell = RecordingShell(readResult = { "U: Uniq=aa:bb:cc:12:34:56" })
         val settings = AndroidMirrorSettingsRepository(context)
         settings.setHookPackageNames(listOf("com.retroarch"))
         HookEventLog.clear()

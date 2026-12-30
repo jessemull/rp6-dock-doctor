@@ -1219,7 +1219,7 @@ class SupervisorTest {
                 path = "/dev/input/event9",
                 guid = "2dc8:6003",
                 controllerNumber = 2,
-                stableId = "uniq/e4:17:d8:00:00:01",
+                stableId = "uniq/aa:bb:cc:00:00:01",
             )
         val SECOND =
             ControllerDevice(
@@ -1227,7 +1227,7 @@ class SupervisorTest {
                 path = "/dev/input/event11",
                 guid = "045e:0b13",
                 controllerNumber = 3,
-                stableId = "uniq/e4:17:d8:00:00:02",
+                stableId = "uniq/aa:bb:cc:00:00:02",
             )
     }
 }
