@@ -92,6 +92,7 @@ static void fresh_state(struct mirror_state *s) {
     if (target_read_fd >= 0) close(target_read_fd);
     target_read_fd = fds[0];
     s->target_fd = fds[1];
+    s->source_fd = -1;  // no controller, so nothing waiting to be read
 }
 
 static int read_target(struct input_event *out, int max) {
@@ -1509,6 +1510,7 @@ static char *read_golden(const char *name) {
     static char buffer[8192];
     size_t got = fread(buffer, 1, sizeof(buffer) - 1, f);
     fclose(f);
+    CHECK(got < sizeof(buffer) - 1);  // a full buffer means the rest was not read
     buffer[got] = '\0';
     return buffer;
 }
@@ -3359,6 +3361,7 @@ static void mapping_case_feed(struct mapping_case *c, const struct input_event *
 static void golden_mapping_cases_hold(void) {
     char *lines[400];
     int count = golden_lines(read_golden("mapping-cases.txt"), lines, 400);
+    CHECK(count < 400);  // as many lines as there is room for means some were skipped
     static struct mapping_case c;
     int cases = 0;
     for (int i = 0; i < count; i++) {
@@ -3519,14 +3522,15 @@ static void a_shortcut_survives_a_drop_only_while_it_is_held(void) {
 
     // Still held after the drop: the hold goes on.
     long long armed = s.combo_pressed_at_ms;
-    CHECK(source_state_resync(&s.source_now, s.source_fd, s.source_axes, handle_source_event, &s) == 0);
+    CHECK(source_state_resync(&s.source_now, s.source_fd, "source", s.source_axes, handle_source_event, &s) == 0);
     CHECK(s.select_pressed && s.tr_pressed && s.combo_pressed_at_ms == armed);
 
     pad_reports(&pad, EV_KEY, BTN_SELECT, 0);
     pad_reports(&pad, EV_KEY, BTN_TR, 0);
-    CHECK(source_state_resync(&s.source_now, s.source_fd, s.source_axes, handle_source_event, &s) == 0);
+    CHECK(source_state_resync(&s.source_now, s.source_fd, "source", s.source_axes, handle_source_event, &s) == 0);
     CHECK(!s.select_pressed && !s.tr_pressed);
     CHECK(!s.key_down[BTN_SELECT] && !s.key_down[BTN_TR]);
+    CHECK(s.combo_pressed_at_ms == 0);
     close(s.source_fd);
     destroy_test_uinput(&pad);
 }
@@ -3596,6 +3600,7 @@ static void a_shortcut_let_go_during_a_stall_does_not_fire(void) {
     press(&e.source, BTN_TL, 1);
     CHECK(target_saw(&e, BTN_SELECT, 1, TEST_WAIT_MS));
     CHECK(target_saw(&e, BTN_TL, 1, TEST_WAIT_MS));
+    usleep(50 * 1000);  // let the daemon finish that pass, well short of the hold
 
     CHECK(kill(e.child, SIGSTOP) == 0);
     int status = 0;
@@ -3612,6 +3617,156 @@ static void a_shortcut_let_go_during_a_stall_does_not_fire(void) {
     destroy_test_uinput(&e.source);
     CHECK(e2e_wait(&e) == 0);
     e2e_close(&e);
+}
+
+static void a_release_beyond_the_first_batch_stops_the_shortcut(void) {
+    struct e2e e;
+    e2e_open(&e);
+    const char *more[] = {"--select-l1-back", NULL};
+    e2e_start(&e, e.source.path, more);
+    wait_for_path(e.heartbeat);
+    CHECK(gone_within(e.twin.path, TEST_WAIT_MS));
+    press(&e.source, BTN_SELECT, 1);
+    press(&e.source, BTN_TL, 1);
+    CHECK(target_saw(&e, BTN_SELECT, 1, TEST_WAIT_MS));
+    CHECK(target_saw(&e, BTN_TL, 1, TEST_WAIT_MS));
+    usleep(50 * 1000);
+
+    CHECK(kill(e.child, SIGSTOP) == 0);
+    int status = 0;
+    CHECK(waitpid(e.child, &status, WUNTRACED) == e.child && WIFSTOPPED(status));
+    // More than one read's worth ahead of the release, but not so much that the kernel drops any.
+    for (int i = 0; i < 10; i++) {
+        press(&e.source, BTN_SOUTH, 1);
+        press(&e.source, BTN_SOUTH, 0);
+    }
+    press(&e.source, BTN_TL, 0);
+    press(&e.source, BTN_SELECT, 0);
+    usleep(1200 * 1000);
+    CHECK(kill(e.child, SIGCONT) == 0);
+    // Past the other presses to the last release.
+    int released = 0;
+    for (int i = 0; i < 40 && !released; i++) {
+        released = target_saw(&e, BTN_SELECT, 0, TEST_WAIT_MS);
+    }
+    CHECK(released);
+    usleep(100 * 1000);
+    CHECK(access(e.commands, F_OK) != 0);
+
+    destroy_test_uinput(&e.source);
+    CHECK(e2e_wait(&e) == 0);
+    e2e_close(&e);
+}
+
+static void a_hold_fires_while_the_source_keeps_streaming(void) {
+    struct e2e e;
+    e2e_open(&e);
+    const char *more[] = {"--select-l1-back", NULL};
+    e2e_start(&e, e.source.path, more);
+    wait_for_path(e.heartbeat);
+    CHECK(gone_within(e.twin.path, TEST_WAIT_MS));
+    press(&e.source, BTN_SELECT, 1);
+    press(&e.source, BTN_TL, 1);
+    // Something is nearly always waiting, so only the check after a batch can fire the hold.
+    for (int i = 0; i < 3000 && access(e.commands, F_OK) != 0; i++) {
+        press(&e.source, BTN_SOUTH, i & 1);
+        usleep(1000);
+    }
+    CHECK(access(e.commands, F_OK) == 0);
+
+    destroy_test_uinput(&e.source);
+    CHECK(e2e_wait(&e) == 0);
+    e2e_close(&e);
+}
+
+struct fed_keys {
+    int count;
+    int code[4];
+    int value[4];
+};
+
+static int record_key(void *ctx, const struct input_event *event) {
+    struct fed_keys *fed = ctx;
+    if (event->type == EV_KEY && fed->count < 4) {
+        fed->code[fed->count] = event->code;
+        fed->value[fed->count++] = event->value;
+    }
+    return 0;
+}
+
+static int refuse_event(void *ctx, const struct input_event *event) {
+    (void)ctx;
+    (void)event;
+    return -1;
+}
+
+static void a_resync_releases_before_it_presses(void) {
+    struct test_uinput pad;
+    CHECK(create_test_stick_pad(&pad) == 0);
+    int fd = open(pad.path, O_RDONLY | O_CLOEXEC);
+    CHECK(fd >= 0);
+    struct axis_range axes[ABS_CNT];
+    query_axis_ranges(fd, axes);
+    struct source_state state;
+    source_state_init(&state, fd, axes);
+    // The pressed button has the lower code, so code order alone would press it first.
+    state.key_down[BTN_EAST] = 1;
+    pad_reports(&pad, EV_KEY, BTN_SOUTH, 1);
+    struct fed_keys fed = {0};
+    CHECK(source_state_resync(&state, fd, "source", axes, record_key, &fed) == 0);
+    CHECK(fed.count == 2);
+    CHECK(fed.code[0] == BTN_EAST && fed.value[0] == 0);
+    CHECK(fed.code[1] == BTN_SOUTH && fed.value[1] == 1);
+    CHECK(source_state_resync(&state, fd, "source", axes, refuse_event, NULL) == -1);
+    close(fd);
+    destroy_test_uinput(&pad);
+}
+
+static void a_drop_during_press_to_map_reports_only_what_changed(void) {
+    struct test_uinput pad;
+    CHECK(create_test_stick_pad(&pad) == 0);
+    struct mirror_state s;
+    monitored_state(&s);
+    s.source_fd = open(pad.path, O_RDONLY | O_CLOEXEC);
+    CHECK(s.source_fd >= 0);
+    query_axis_ranges(s.source_fd, s.source_axes);
+    source_state_init(&s.source_now, s.source_fd, s.source_axes);
+    pad_reports(&pad, EV_KEY, BTN_SOUTH, 1);
+    struct input_event held = {.type = EV_KEY, .code = BTN_SOUTH, .value = 1};
+    CHECK(handle_source_event(&s, &held) == 0);
+
+    capture_begin(&s.capture, CAPTURE_PRESS, now_ms());
+    pad_reports(&pad, EV_KEY, BTN_EAST, 1);
+    CHECK(source_state_resync(&s.source_now, s.source_fd, "source", s.source_axes, handle_source_event, &s) == 0);
+    char log[512];
+    read_monitor(log, sizeof(log));
+    CHECK(strstr(log, "305") != NULL);  // pressed during the gap
+    CHECK(strstr(log, "304") == NULL);  // held throughout, so not pressed again
+    close(s.source_fd);
+    unlink(monitor_path);
+    destroy_test_uinput(&pad);
+}
+
+static void a_drop_in_mouse_mode_lets_go_of_the_click(void) {
+    struct test_uinput pad;
+    CHECK(create_test_stick_pad(&pad) == 0);
+    struct mirror_state s;
+    fresh_state(&s);
+    s.mouse.mode = 1;
+    s.source_fd = open(pad.path, O_RDONLY | O_CLOEXEC);
+    CHECK(s.source_fd >= 0);
+    query_axis_ranges(s.source_fd, s.source_axes);
+    source_state_init(&s.source_now, s.source_fd, s.source_axes);
+    pad_reports(&pad, EV_KEY, BTN_SOUTH, 1);
+    struct input_event down = {.type = EV_KEY, .code = BTN_SOUTH, .value = 1};
+    CHECK(handle_source_event(&s, &down) == 0);
+    CHECK(s.mouse.left_click_down);
+
+    pad_reports(&pad, EV_KEY, BTN_SOUTH, 0);
+    CHECK(source_state_resync(&s.source_now, s.source_fd, "source", s.source_axes, handle_source_event, &s) == 0);
+    CHECK(!s.mouse.left_click_down);
+    close(s.source_fd);
+    destroy_test_uinput(&pad);
 }
 
 int main(void) {
@@ -3750,6 +3905,11 @@ int main(void) {
         {"a dock pad catches up after dropped events", a_dock_pad_catches_up_after_dropped_events},
         {"a shortcut survives a drop only while it is held", a_shortcut_survives_a_drop_only_while_it_is_held},
         {"a shortcut let go during a stall does not fire", a_shortcut_let_go_during_a_stall_does_not_fire},
+        {"a release beyond the first batch stops the shortcut", a_release_beyond_the_first_batch_stops_the_shortcut},
+        {"a hold fires while the source keeps streaming", a_hold_fires_while_the_source_keeps_streaming},
+        {"a resync releases before it presses", a_resync_releases_before_it_presses},
+        {"a drop during press to map reports only what changed", a_drop_during_press_to_map_reports_only_what_changed},
+        {"a drop in mouse mode lets go of the click", a_drop_in_mouse_mode_lets_go_of_the_click},
         {"a drop does not replay queued axis events", a_drop_does_not_replay_queued_axis_events},
         {"a pad that cannot be read after a drop is released", a_pad_that_cannot_be_read_after_a_drop_is_released},
         {"the daemon lets go of a button released while it was stalled",

@@ -459,20 +459,24 @@ static int forward_source_batch(struct multi_pad_state *state, struct extra_pad_
     struct input_event events[32];
     ssize_t bytes_read = read(slot->source_fd, events, sizeof(events));
     if (bytes_read == 0) {
+        fprintf(stderr, "extra slot %d: source closed; releasing slot\n", slot->slot);
         return -1;
     }
     if (bytes_read < 0) {
         if (errno == EINTR) {
             return 0;
         }
+        fprintf(stderr, "extra slot %d: read error (%s); releasing slot\n", slot->slot, strerror(errno));
         return -1;
     }
     size_t count = (size_t)bytes_read / sizeof(struct input_event);
     struct slot_feed feed = {.slot = slot, .table = table_for(state, slot->slot), .now = now_ms()};
     for (size_t i = 0; i < count; i++) {
         if (source_events_dropped(&events[i])) {
-            return source_state_resync(&slot->source_now, slot->source_fd, slot->source_axes, forward_slot_event,
-                                       &feed);
+            char name[32];
+            snprintf(name, sizeof(name), "extra slot %d", slot->slot);
+            return source_state_resync(&slot->source_now, slot->source_fd, name, slot->source_axes,
+                                       forward_slot_event, &feed);
         }
         if (forward_slot_event(&feed, &events[i]) != 0) {
             return -1;

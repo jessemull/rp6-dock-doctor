@@ -35,9 +35,9 @@ int source_events_dropped(const struct input_event *event);
  * queued is discarded here: all of it is older than the state that is read.
  *
  * A controller that cannot be read is taken as untouched, so nothing stays held. Returns 0, or -1 as
- * soon as `feed` does.
+ * soon as `feed` does. `name` says which controller this is in the log.
  */
-int source_state_resync(struct source_state *state, int fd, const struct axis_range *axes, source_event_fn feed,
-                        void *ctx);
+int source_state_resync(struct source_state *state, int fd, const char *name, const struct axis_range *axes,
+                        source_event_fn feed, void *ctx);
 
 #endif  // SOURCE_STATE_H

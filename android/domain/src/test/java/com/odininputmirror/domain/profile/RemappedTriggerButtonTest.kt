@@ -92,6 +92,24 @@ class RemappedTriggerButtonTest {
         )
     }
 
+    /** Only one trigger moved: the other's own axis must not overwrite what now drives it. */
+    @Test
+    fun movingOneButtonNamedTriggerOntoTheOtherKeepsBoth() {
+        val hid = Layout(pad.keys, DOCK_PAD_TRAITS.axes)
+        val named =
+            identitySources(slots(DOCK_PAD_TRAITS), hid, layout(DOCK_PAD_TRAITS)) +
+                mapOf(
+                    GamepadRole.LEFTTRIGGER to ControlRef.button(TL2),
+                    GamepadRole.RIGHTTRIGGER to ControlRef.button(TR2),
+                )
+        val moved = Remaps().with(GamepadRole.LEFTTRIGGER, RoleTarget(GamepadRole.RIGHTTRIGGER))
+        val sim = play(moved, read = hid, sources = named)
+
+        sim.apply(PadEvent(EV_ABS, BRAKE, 255))
+        sim.apply(PadEvent(EV_ABS, GAS, 255))
+        assertTrue(sim.apply(PadEvent(EV_ABS, GAS, 0)).none { it == PadEvent(EV_ABS, GAS, 0) })
+    }
+
     @Test
     fun aPadWithOnlyTheButtonKeepsIt() {
         val digital = Layout(pad.keys, setOf(0x00, 0x01, 0x02, 0x05, 0x10, 0x11))

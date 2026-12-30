@@ -746,9 +746,18 @@ static void apply_extra_tables(struct multi_pad_state *extras, const struct conf
 
 // Flip mouse mode if L3+R3 has been held past the threshold. Checked every loop because the hold
 // may complete on a poll timeout with no new event.
+// Whether the controller has events still to be read, a release perhaps among them: a hold that looks
+// complete waits for them. Asked only after the hold's time was read, so a release made before then
+// cannot be missed, however long the daemon was stalled in between.
+static int input_waiting(const struct mirror_state *s) {
+    struct pollfd source = {.fd = s->source_fd, .events = POLLIN};
+    return poll(&source, 1, 0) > 0 && (source.revents & POLLIN) != 0;
+}
+
 static void maybe_toggle_mouse_mode(struct mirror_state *s) {
     if (!s->virtual_mouse || !s->thumbl_pressed || !s->thumbr_pressed || s->mouse_combo_triggered ||
-        s->mouse_combo_pressed_at_ms == 0 || now_ms() - s->mouse_combo_pressed_at_ms < MOUSE_TOGGLE_HOLD_MS) {
+        s->mouse_combo_pressed_at_ms == 0 || now_ms() - s->mouse_combo_pressed_at_ms < MOUSE_TOGGLE_HOLD_MS ||
+        input_waiting(s)) {
         return;
     }
     s->mouse_combo_triggered = 1;
@@ -763,7 +772,8 @@ static void maybe_toggle_mouse_mode(struct mirror_state *s) {
 // once per hold: a zero timestamp means none was armed.
 static void maybe_fire_back_combo(struct mirror_state *s) {
     if (s->select_l1_back && s->select_pressed && s->tl_pressed && !s->back_combo_triggered &&
-        s->back_combo_pressed_at_ms != 0 && now_ms() - s->back_combo_pressed_at_ms >= BACK_COMBO_HOLD_MS) {
+        s->back_combo_pressed_at_ms != 0 && now_ms() - s->back_combo_pressed_at_ms >= BACK_COMBO_HOLD_MS &&
+        !input_waiting(s)) {
         run_command("input keyevent 4");
         s->back_combo_triggered = 1;
     }
@@ -774,7 +784,8 @@ static void maybe_fire_back_combo(struct mirror_state *s) {
 // hold was ever armed (see apply_config and reset_combos), and never counts as an old one.
 static void maybe_fire_kill_combo(struct mirror_state *s) {
     if (s->combo_hold_kill_app && s->select_pressed && s->tr_pressed && !s->combo_triggered &&
-        s->combo_pressed_at_ms != 0 && now_ms() - s->combo_pressed_at_ms >= combo_hold_kill_app_ms) {
+        s->combo_pressed_at_ms != 0 && now_ms() - s->combo_pressed_at_ms >= combo_hold_kill_app_ms &&
+        !input_waiting(s)) {
         force_stop_foreground_app();
         s->combo_triggered = 1;
     }
@@ -1498,12 +1509,8 @@ int main(int argc, char **argv) {
             break;
         }
 
-        // A hold may complete with or without a new event, so check them on every loop. With events
-        // waiting, only once they are handled: after a stall the release may be among them.
-        int source_waiting = (fds[0].revents & POLLIN) != 0;
-        if (!source_waiting) {
-            check_holds(&s);
-        }
+        // A hold may complete with or without a new event, so check them on every loop.
+        check_holds(&s);
 
         // Settings first: applying them before this batch of events means the events are handled
         // under the config the user has already asked for, never under the one they just replaced.
@@ -1585,16 +1592,16 @@ int main(int argc, char **argv) {
             break;
         }
 
-        if (!source_waiting) {
+        if ((fds[0].revents & POLLIN) == 0) {
             continue;
         }
 
-        // Drain every event the source has queued in one read(). The mode is decided once per
-        // batch (check_holds); a batch spans microseconds, far below the 1000ms
-        // toggle hold, so processing it under a single mode matches the old event-at-a-time loop.
+        // Take up to a batch of what the source has queued in one read(). The holds are checked, and
+        // so the mode changes, only between batches.
         struct input_event events[EVENT_BATCH_SIZE];
         ssize_t bytes_read = read(s.source_fd, events, sizeof(events));
         if (bytes_read == 0) {
+            fprintf(stderr, "source %s closed; shutting down\n", source_path);
             break;
         }
         if (bytes_read < 0) {
@@ -1614,7 +1621,7 @@ int main(int argc, char **argv) {
         for (size_t i = 0; i < event_count && !fatal_write_error; i++) {
             if (source_events_dropped(&events[i])) {
                 // The rest of this batch is older than what the resync reads.
-                fatal_write_error = source_state_resync(&s.source_now, s.source_fd, s.source_axes,
+                fatal_write_error = source_state_resync(&s.source_now, s.source_fd, source_path, s.source_axes,
                                                         handle_source_event, &s) != 0;
                 break;
             }

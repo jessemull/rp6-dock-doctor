@@ -12,7 +12,11 @@
 
 static int read_axis(int fd, int code, int fallback) {
     struct input_absinfo info;
-    return ioctl(fd, EVIOCGABS(code), &info) == 0 ? info.value : fallback;
+    if (ioctl(fd, EVIOCGABS(code), &info) == 0) {
+        return info.value;
+    }
+    fprintf(stderr, "source: could not read axis %d (%s); taking it as at rest\n", code, strerror(errno));
+    return fallback;
 }
 
 void source_state_init(struct source_state *state, int fd, const struct axis_range *axes) {
@@ -71,16 +75,16 @@ static int feed_keys(const struct source_state *state, const unsigned long *held
     return 0;
 }
 
-int source_state_resync(struct source_state *state, int fd, const struct axis_range *axes, source_event_fn feed,
-                        void *ctx) {
+int source_state_resync(struct source_state *state, int fd, const char *name, const struct axis_range *axes,
+                        source_event_fn feed, void *ctx) {
     drain_queue(fd);
     unsigned long held[(KEY_CNT + BITS_PER_LONG_WORD - 1) / BITS_PER_LONG_WORD];
     memset(held, 0, sizeof(held));
     int readable = ioctl(fd, EVIOCGKEY(sizeof(held)), held) >= 0;
     if (readable) {
-        fprintf(stderr, "source: the kernel dropped events; caught up from its state\n");
+        fprintf(stderr, "%s: the kernel dropped events; caught up from its state\n", name);
     } else {
-        fprintf(stderr, "source: the kernel dropped events and its state is unreadable (%s); releasing\n",
+        fprintf(stderr, "%s: the kernel dropped events and its state is unreadable (%s); releasing\n", name,
                 strerror(errno));
         memset(held, 0, sizeof(held));
     }
