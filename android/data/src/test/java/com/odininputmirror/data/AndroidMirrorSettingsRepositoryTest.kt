@@ -93,13 +93,14 @@ class AndroidMirrorSettingsRepositoryTest {
 
     @Test
     fun theDockDelaysAreSavedWithinTheirLimits() {
-        val repo = repo(MemorySharedPreferences())
+        val prefs = MemorySharedPreferences()
+        val repo = repo(prefs)
 
         repo.setConnectDebounceMs(60_000L)
         repo.setDisconnectDebounceMs(-1L)
 
-        assertEquals(5_000L, repo.getSettings().connectDebounceMs)
-        assertEquals(0L, repo.getSettings().disconnectDebounceMs)
+        assertEquals(5_000L, prefs.getLong("connect_debounce_ms", -2L))
+        assertEquals(0L, prefs.getLong("disconnect_debounce_ms", -2L))
     }
 
     @Test

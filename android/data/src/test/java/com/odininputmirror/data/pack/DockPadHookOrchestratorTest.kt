@@ -52,6 +52,21 @@ class DockPadHookOrchestratorTest {
         assertTrue(store.trackedExtraIds().isEmpty())
     }
 
+    // Both copies of the old value have to be safe on disk before the dock changes anything.
+    @Test
+    fun theSavedValuesAreFlushedBeforeTheDockWritesAnything() {
+        val writesAtEachFlush = mutableListOf<Int>()
+        store =
+            SystemExtrasRestoreStore(temp.newFile("flushed.json"), temp.newFile("flushed.restore")) {
+                writesAtEachFlush += shell.commands.count { it.startsWith("setprop") }
+            }
+
+        orchestrator("Retroid Pocket 6").onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+
+        assertEquals(listOf(0, 0), writesAtEachFlush.take(2))
+        assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])
+    }
+
     @Test
     fun aFailedRestoreOnUndockIsReportedOnce() {
         val orchestrator = orchestrator("Retroid Pocket 6")

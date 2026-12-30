@@ -340,10 +340,9 @@ class SystemExtrasRestoreStoreTest {
         assertTrue("gamepad_takeover" in store.trackedExtraIds())
     }
 
-    // A rename is only safe from a power cut once its folder is flushed too, and both copies of the
-    // old value have to be there before the dock changes anything.
+    // A rename is only safe from a power cut once its folder is flushed too.
     @Test
-    fun theFolderIsFlushedAfterEachSaveAndBeforeTheDockWrite() {
+    fun theFolderIsFlushedAfterEachSave() {
         val permit = SettingsPermit("system", "user_rotation")
         shell.settingsValues[permit] = "3"
         val planFile = File(temp.root, "input_mirror.restore")
@@ -351,7 +350,6 @@ class SystemExtrasRestoreStoreTest {
         store =
             SystemExtrasRestoreStore(baselineFile, planFile) { folder ->
                 assertEquals(temp.root, folder)
-                assertTrue(shell.execCommands.isEmpty())
                 flushed +=
                     folder
                         .list()

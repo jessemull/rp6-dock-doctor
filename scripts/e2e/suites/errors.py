@@ -200,7 +200,7 @@ def _refused(report):
 def starting_up(report):
     """What the Dock tab says while forwarding is on its way."""
     pad, dummy = pads.Pad("E2E Err One"), pads.Pad("E2E First")
-    state.launch([pad], **quiet(connect_debounce_ms=12000))
+    state.launch([pad], **quiet(connect_debounce_ms=5000))
     tv.dock()
     dummy.on(3)
     pad.on(0)

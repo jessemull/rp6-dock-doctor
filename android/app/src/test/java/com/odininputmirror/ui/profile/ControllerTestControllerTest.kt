@@ -156,7 +156,7 @@ class ControllerTestControllerTest {
             controller.open("Pad")
             controller.close()
             awaitUntil("close never dropped the monitor") { "endMonitor" in process.calls }
-            Thread.sleep(SETTLE_MS)
+            scheduler.advanceUntilIdle()
             assertTrue(!controller.state.value.open)
         }
 
@@ -369,6 +369,21 @@ class ControllerTestControllerTest {
             process.push(CaptureResult.Raw(EV_KEY, 0x13a, 1), CaptureResult.Raw(EV_KEY, 0x13b, 1))
             awaitUntil("the hold never started") { controller.state.value.exitHold > 0f }
             process.push(CaptureResult.Raw(EV_KEY, 0x13b, 0))
+            awaitUntil("letting go never cleared the hold") { controller.state.value.exitHold == 0f }
+            scheduler.advanceTimeBy(2_000)
+            scheduler.runCurrent()
+            assertFalse(controller.state.value.exitRequested)
+        }
+
+    // Select remapped, so the hold rests on what was received as Select and Start.
+    @Test
+    fun lettingGoOfAReceivedButtonDoesNotStopTesting() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(CaptureResult.Forwarded(EV_KEY, 0x13a, 1), CaptureResult.Forwarded(EV_KEY, 0x13b, 1))
+            awaitUntil("the hold never started") { controller.state.value.exitHold > 0f }
+            process.push(CaptureResult.Forwarded(EV_KEY, 0x13a, 0))
             awaitUntil("letting go never cleared the hold") { controller.state.value.exitHold == 0f }
             scheduler.advanceTimeBy(2_000)
             scheduler.runCurrent()
@@ -606,7 +621,6 @@ class ControllerTestControllerTest {
     }
 
     private companion object {
-        const val SETTLE_MS = 100L
         const val EV_KEY = 1
         const val EV_ABS = 3
         val n30 =
