@@ -77,9 +77,9 @@ expect "accepts an uppercase digest from apksigner" 0 "Signer matches $DIGEST"
 # two-scheme case once the script is fixed.
 certs "Signer #1 certificate SHA-256 digest: $DIGEST" "Signer #2 certificate SHA-256 digest: $OTHER"
 run "$APK" "$DIGEST"
-expect "rejects a second signer" 1 ""
+expect "rejects a second signer" 1 "does not match the expected certificate"
 run "$APK" "$OTHER"
-expect "rejects a second signer whichever is expected" 1 ""
+expect "rejects a second signer whichever is expected" 1 "does not match the expected certificate"
 echo "skip one certificate over two schemes is one signer (known bug)"
 
 certs "Signer #1 certificate DN: CN=Test" "Signer #1 certificate SHA-1 digest: 0000"

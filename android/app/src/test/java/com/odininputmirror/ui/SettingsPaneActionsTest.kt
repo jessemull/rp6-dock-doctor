@@ -14,6 +14,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -33,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -219,6 +221,9 @@ class SettingsPaneActionsTest {
         compose.onNodeWithText(text(R.string.settings_licenses)).performScrollTo().performClick()
 
         compose.onNodeWithText(text(R.string.settings_status_notification)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(text(R.string.help_back)).assertExists()
+        val firstParagraph = readLicenses(RuntimeEnvironment.getApplication()).substringBefore("\n\n")
+        compose.onNodeWithText(firstParagraph).assertExists()
     }
 
     @Test

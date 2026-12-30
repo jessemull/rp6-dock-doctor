@@ -18,9 +18,11 @@ import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.forgetPublishedState
 import com.odininputmirror.ui.profile.RETROID_POCKET_6
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import kotlinx.coroutines.Dispatchers
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -57,6 +59,9 @@ class ControllersScreenActionsTest {
     fun publishTheConnectedPad() {
         MirrorStateStore.publish(devices = listOf(pad), status = graph.getMirrorStatus(running = false))
     }
+
+    @After
+    fun forgetThePad() = forgetPublishedState()
 
     private fun show(): ControllersViewModel {
         val viewModel = ControllersViewModel(context, graph, Dispatchers.Unconfined)

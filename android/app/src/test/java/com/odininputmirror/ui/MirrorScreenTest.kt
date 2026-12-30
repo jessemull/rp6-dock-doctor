@@ -3,12 +3,17 @@ package com.odininputmirror.ui
 import android.app.Application
 import android.content.Context
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -21,7 +26,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
-import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.InputMirrorGraph
@@ -33,6 +37,7 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
+import com.odininputmirror.forgetPublishedState
 import com.odininputmirror.ui.profile.PRESET_FIELD_TAG
 import com.odininputmirror.ui.profile.RESET_CONFIRM_TAG
 import com.odininputmirror.ui.profile.RESET_FOOTER_TAG
@@ -40,7 +45,6 @@ import com.odininputmirror.ui.profile.RETROID_POCKET_6
 import com.odininputmirror.ui.profile.presetTag
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -87,13 +91,7 @@ class MirrorScreenTest {
     private lateinit var viewModel: MirrorViewModel
 
     @Before
-    fun forgetTheLastPublishedReading() {
-        // Process-wide, so another test's reading would otherwise fill this screen.
-        val field = MirrorStateStore::class.java.getDeclaredField("_snapshot")
-        field.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        (field.get(MirrorStateStore) as MutableStateFlow<Any?>).value = null
-    }
+    fun forgetTheLastPublishedReading() = forgetPublishedState()
 
     @After
     fun clear() = store.clear()
@@ -374,12 +372,23 @@ class MirrorScreenTest {
     @Test
     fun theWindowGainingFocusIsHandledAndFaceKeysAreReloadable() {
         start()
+        tab(RailTab.Gestures)
+        // Compose takes a cleared focus straight back, so it goes to a view outside the screen.
+        compose.runOnUiThread {
+            val elsewhere = View(compose.activity).apply { isFocusableInTouchMode = true }
+            compose.activity.addContentView(elsewhere, ViewGroup.LayoutParams(1, 1))
+            assertTrue(elsewhere.requestFocus())
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(isFocused()).assertCountEquals(0)
 
         assertNotNull(bridge.reloadFaceKeys)
-        compose.runOnUiThread { bridge.onWindowFocused?.invoke() }
+        val onWindowFocused = bridge.onWindowFocused
+        assertNotNull(onWindowFocused)
+        compose.runOnUiThread { onWindowFocused!!.invoke() }
         compose.waitForIdle()
 
-        compose.onNodeWithText(text(R.string.dock_dock_options)).assertExists()
+        compose.onNode(isSelectable() and hasText(text(RailTab.Gestures.label))).assertIsFocused()
     }
 
     @Test

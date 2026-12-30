@@ -41,11 +41,13 @@ class HelpTopicsTest {
         compose.waitForIdle()
     }
 
-    private fun assertShown(value: String) =
-        assertTrue(
-            "Not shown: $value",
-            compose.onAllNodesWithText(value, substring = true).fetchSemanticsNodes().isNotEmpty(),
-        )
+    private fun assertShown(
+        value: String,
+        substring: Boolean = true,
+    ) = assertTrue(
+        "Not shown: $value",
+        compose.onAllNodesWithText(value, substring = substring).fetchSemanticsNodes().isNotEmpty(),
+    )
 
     // A blank line in the copy is a paragraph break, and a progress state loses its ellipsis.
     private fun topicShows(
@@ -55,7 +57,11 @@ class HelpTopicsTest {
         show()
         open(label)
         compose.onNodeWithContentDescription(text(R.string.help_back)).assertExists()
-        ids.forEach { id -> text(id).split("\n\n").forEach { assertShown(it.removeSuffix("…")) } }
+        ids.forEach { id ->
+            // A label this short is found inside other copy, so only its own text counts.
+            val substring = id !in SHORT_LABELS
+            text(id).split("\n\n").forEach { assertShown(it.removeSuffix("…"), substring) }
+        }
     }
 
     @Test
@@ -328,5 +334,9 @@ class HelpTopicsTest {
         compose.waitForIdle()
 
         compose.onNodeWithText(text(R.string.help_what_this_app_is)).assertExists()
+    }
+
+    private companion object {
+        val SHORT_LABELS = setOf(R.string.dock_on, R.string.dock_off, R.string.dock_docked)
     }
 }

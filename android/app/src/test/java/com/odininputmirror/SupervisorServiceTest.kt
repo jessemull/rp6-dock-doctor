@@ -12,7 +12,8 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
 import com.odininputmirror.domain.model.DockController
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -42,20 +43,29 @@ class SupervisorServiceTest {
     private val pserver = FakePServer()
     private var created = false
     private var destroyed = false
+    private val originalLookup = pserverField("lookup").get(sharedPServer())
 
     @Before
     fun publishTheService() {
         forgetPublishedState()
-        pointPServerAt { pserver }
+        val lookup: () -> IBinder? = { pserver }
+        pointPServerAt(lookup)
     }
 
     @After
     fun stop() {
         pserver.release.countDown()
-        if (created) destroy()
-        // No binder is the answer every other test in this process expects.
-        pointPServerAt { null }
-        forgetPublishedState()
+        try {
+            if (created) {
+                destroy()
+                // A tick on the background thread outlives destroy(), and would write over the reset.
+                val job = serviceJob()
+                await { job.isCompleted }
+            }
+        } finally {
+            pointPServerAt(originalLookup)
+            forgetPublishedState()
+        }
     }
 
     @Test
@@ -268,24 +278,23 @@ class SupervisorServiceTest {
 
     private fun Notification.body() = extras.getCharSequence(Notification.EXTRA_TEXT)
 
-    // One per process: it looks the service up through a function and caches what it last found.
-    private fun pointPServerAt(lookup: () -> IBinder?) {
-        val type = Class.forName("com.odininputmirror.data.PServerExec")
-        val companion = type.getDeclaredField("Companion").get(null)
-        val shared = companion.javaClass.getMethod("getShared").invoke(companion)
-        mapOf("lookup" to lookup, "cachedBinder" to null, "respondsToTransactions" to null, "accessDenied" to false)
-            .forEach { (name, value) ->
-                type.getDeclaredField(name).apply { isAccessible = true }.set(shared, value)
-            }
+    private fun serviceJob(): Job {
+        val field = InputMirrorSupervisorService::class.java.getDeclaredField("scope").apply { isAccessible = true }
+        return checkNotNull((field.get(controller.get()) as CoroutineScope).coroutineContext[Job])
     }
 
-    // Process-wide, so another test's reading would otherwise answer for this one.
-    private fun forgetPublishedState() {
-        val field = MirrorStateStore::class.java.getDeclaredField("_snapshot")
-        field.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        (field.get(MirrorStateStore) as MutableStateFlow<Any?>).value = null
-        MirrorStateStore.publishProblem(null)
+    // One per process: it looks the service up through a function and caches what it last found.
+    private fun sharedPServer(): Any {
+        val companion = Class.forName(PSERVER).getDeclaredField("Companion").get(null)
+        return companion.javaClass.getMethod("getShared").invoke(companion)!!
+    }
+
+    private fun pserverField(name: String) = Class.forName(PSERVER).getDeclaredField(name).apply { isAccessible = true }
+
+    private fun pointPServerAt(lookup: Any?) {
+        val shared = sharedPServer()
+        mapOf("lookup" to lookup, "cachedBinder" to null, "respondsToTransactions" to null, "accessDenied" to false)
+            .forEach { (name, value) -> pserverField(name).set(shared, value) }
     }
 
     // Not a Binder subclass: Binder.transact would swallow a refusal instead of throwing it to the caller.
@@ -320,6 +329,7 @@ class SupervisorServiceTest {
     }
 
     private companion object {
+        const val PSERVER = "com.odininputmirror.data.PServerExec"
         const val ONGOING = 1001
         const val STALL = 1004
         const val SERVICE_SILENT = 1005

@@ -14,7 +14,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.SlotIcon
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -134,17 +133,25 @@ class PadArtworkDrawingTest {
     fun aLeaderLineEndsOnTheSideFacingItsLabel() {
         drawings.forEach { drawing ->
             val middle = drawing.anchor(SlotIcon.A)!!
+            val edge = drawing.lineEnd(SlotIcon.A, Side.RIGHT)!!
 
             assertTrue(drawing.lineEnd(SlotIcon.A, Side.LEFT)!!.x < middle.x)
             assertTrue(drawing.lineEnd(SlotIcon.A, Side.RIGHT)!!.x > middle.x)
             assertTrue(drawing.lineEnd(SlotIcon.A, Side.TOP)!!.y < middle.y)
-            // A label on the far side would run the line through the other face buttons.
-            assertNotNull(drawing.lineEnd(SlotIcon.A, Side.RIGHT, Offset(drawing.width, middle.y)))
+            // A clear run keeps the side. One that would cross B comes in at the lower shoulder.
+            assertEquals(edge, drawing.lineEnd(SlotIcon.A, Side.RIGHT, Offset(drawing.width, middle.y)))
+            val reach = edge.x - middle.x
+            val pastB = drawing.anchor(SlotIcon.B)!! + Offset(6f, -3.3f) * reach
+            val shoulder = drawing.lineEnd(SlotIcon.A, Side.RIGHT, pastB)!!
+            val rise = middle.y - drawing.lineEnd(SlotIcon.A, Side.TOP)!!.y
+            assertEquals(middle.x + reach * COS_45, shoulder.x, 0.5f)
+            assertEquals(middle.y + rise * COS_45, shoulder.y, 0.5f)
         }
     }
 
     private companion object {
         const val WIDTH = 600
+        const val COS_45 = 0.7071f
         val ACCENT = Color(0xFFFF00FF)
     }
 }

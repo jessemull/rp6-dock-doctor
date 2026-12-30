@@ -73,8 +73,6 @@ run 9.9.9
 expect "a missing section fails" 1 "" "has no '## [9.9.9]' section"
 run 9.9.9-rc1
 expect "a missing rc section names the release" 1 "" "has no '## [9.9.9]' section"
-run 0x2.0
-expect "dots in the version are literal" 1 "" "has no"
 run 0.1.5
 expect "a section of blank lines is empty" 1 "" "section for 0.1.5 is empty"
 run 0.1.4
@@ -91,6 +89,11 @@ expect "two arguments are bad usage" 2 "" "usage:"
 printf '## [1.0.0] - 2026-12-01\n\n- Last section.\n' > "$WORK/CHANGELOG.md"
 run 1.0.0
 expect "the last section runs to the end of the file" 0 "- Last section."
+
+# Unescaped, the dots of 0.2.0 would match the x's of this heading.
+printf '## [0x2x0] - 2026-12-01\n\n- Not this one.\n' > "$WORK/CHANGELOG.md"
+run 0.2.0
+expect "dots in the version are literal" 1 "" "has no '## [0.2.0]' section"
 
 rm "$WORK/CHANGELOG.md"
 run 1.0.0
