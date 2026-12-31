@@ -215,7 +215,7 @@ private fun RailItem(
             fontSize = 14.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
-            modifier = Modifier.padding(start = 8.dp, top = 11.dp, bottom = 11.dp),
+            modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 10.dp),
         )
     }
 }
