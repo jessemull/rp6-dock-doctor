@@ -10,3 +10,4 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 - **Per-game button mappings.** Give one game its own button layout without changing it in other apps.
 - **Button shortcuts on every controller.** Let Controllers 2–4 use the gestures too, not only Controller 1.
 - **Light mode.** Follow Android's light and dark setting. The app is dark only.
+- **Joystick lights off when docked.** A switch that turns off the Retroid's joystick LEDs when you dock and puts them back when you undock.
