@@ -73,7 +73,7 @@ def main(arguments):
             try:
                 module = importlib.import_module(f"suites.{name}")
                 signal.alarm(getattr(module, "SECONDS", SUITE_SECONDS))
-                tv.wake(1)
+                state.reset()
                 module.run(report)
             except device.Lost:
                 raise

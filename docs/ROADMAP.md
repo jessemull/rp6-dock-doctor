@@ -10,7 +10,3 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 - **Per-game button mappings.** Give one game its own button layout without changing it in other apps.
 - **Button shortcuts on every controller.** Let Controllers 2–4 use the gestures too, not only Controller 1.
 - **New app icon.** Redraw the Android icon to match the app's current look.
-
-### Fixes
-
-- **Built-in controller check.** If Android does not list the Retroid's own controller, stop with an error instead of treating an external one as built-in.

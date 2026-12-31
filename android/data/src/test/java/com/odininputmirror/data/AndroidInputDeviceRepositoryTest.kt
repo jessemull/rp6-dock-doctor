@@ -555,8 +555,8 @@ class AndroidInputDeviceRepositoryTest {
     // -- resolveInternalController -------------------------------------------
 
     @Test
-    fun internalDefaultsToFirstDetectedControllerOnUnknownDeviceWithNoManualPick() {
-        // Non-Odin handheld: the first detected controller is assumed to be the built-in one.
+    fun noControllerIsTakenForTheBuiltInOneWhenNoneIsRecognisedOrPicked() {
+        // Guessing the first one could forward an external controller into another.
         val devices =
             listOf(
                 device(name = "Anbernic Gamepad", guid = "guid-builtin"),
@@ -565,12 +565,11 @@ class AndroidInputDeviceRepositoryTest {
 
         val result = repository.resolveInternalController(devices, manualGuid = null)
 
-        assertTrue(result.first { it.guid == "guid-builtin" }.isInternal)
-        assertFalse(result.first { it.guid == "guid-external" }.isInternal)
+        assertTrue(result.none { it.isInternal })
     }
 
     @Test
-    fun manualPickOverridesTheDefaultFirstControllerOnUnknownDevice() {
+    fun manualPickMakesAControllerTheBuiltInOneOnUnknownDevice() {
         val devices =
             listOf(
                 device(name = "Anbernic Gamepad", guid = "guid-builtin"),
@@ -584,12 +583,12 @@ class AndroidInputDeviceRepositoryTest {
     }
 
     @Test
-    fun manualPickFallsBackToFirstWhenChosenControllerIsDisconnected() {
+    fun noControllerStandsInForAPickThatIsDisconnected() {
         val devices = listOf(device(name = "Anbernic Gamepad", guid = "guid-builtin"))
 
         val result = repository.resolveInternalController(devices, manualGuid = "guid-gone")
 
-        assertTrue(result.single().isInternal)
+        assertFalse(result.single().isInternal)
     }
 
     @Test

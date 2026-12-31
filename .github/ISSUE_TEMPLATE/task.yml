@@ -1,0 +1,29 @@
+name: Task or feature request
+description: A change to the app, its tests or its tooling that is not a bug.
+title: "[Task]: "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is missing or hard today, and who it affects.
+    validations:
+      required: true
+
+  - type: textarea
+    id: work
+    attributes:
+      label: Work
+      description: What you propose to change. One task per issue.
+    validations:
+      required: true
+
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How someone can tell it is finished.
+    validations:
+      required: true

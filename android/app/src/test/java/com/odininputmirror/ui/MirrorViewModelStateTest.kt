@@ -88,6 +88,18 @@ class MirrorViewModelStateTest {
         assertEquals("", external?.path)
     }
 
+    @Test
+    fun noBuiltInPadIsShownWhenNoneIsListedEvenWithASavedTarget() {
+        val pad = device("Couch Pad", "/dev/input/event5", "builtin", number = 1, stableId = "uniq/p1")
+        val (local, external) =
+            displayed(
+                status().copy(target = "/dev/input/event5", targetGuid = "builtin"),
+                listOf(pad),
+            )
+        assertNull(local)
+        assertNull(external)
+    }
+
     private fun device(
         name: String,
         path: String,
@@ -133,7 +145,6 @@ class MirrorViewModelStateTest {
         status,
         available,
         ControllerPlaceholders(
-            savedBuiltIn = "Saved built-in controller",
             playerOne = "Controller 1",
             waitingExternal = "Waiting for external controller",
         ),
