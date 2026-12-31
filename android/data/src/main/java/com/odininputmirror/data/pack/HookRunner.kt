@@ -157,56 +157,78 @@ internal class HookRunner(
             return
         }
         when (action.type) {
-            "notify" -> {
-                val title = action.titleKey ?: action.title ?: return
-                callbacks.postNotification(action)
-                HookEventLog.record("notify: ${action.textKey ?: title}")
-            }
+            "notify" -> notify(action)
             "mirror.stop" -> {
                 callbacks.requestMirrorStop()
                 HookEventLog.record("mirror.stop")
             }
-            "forceStop" -> {
-                val pkg = resolvePackage(action.packageName, app) ?: return
-                if (!isPackageAllowed(pkg, app)) return
-                if (privileged.forceStop(pkg)) {
-                    HookEventLog.record("forceStop $pkg")
-                } else {
-                    HookEventLog.record("FAIL forceStop $pkg")
-                }
-            }
-            "launch" -> {
-                val pkg = resolvePackage(action.packageName, app) ?: return
-                if (!isPackageAllowed(pkg, app)) return
-                if (privileged.launch(pkg)) {
-                    HookEventLog.record("launch $pkg")
-                } else {
-                    HookEventLog.record("FAIL launch $pkg")
-                }
-            }
-            "setprop" -> {
-                val key = action.key ?: return
-                val value = action.value ?: return
-                when {
-                    key !in device.permittedSetprops -> HookEventLog.record("SKIP setprop not permitted: $key")
-                    privileged.setprop(key, value, device.permittedSetprops) -> HookEventLog.record("setprop $key")
-                    else -> HookEventLog.record("FAIL setprop $key not delivered")
-                }
-            }
-            "settings" -> {
-                val ns = action.namespace ?: return
-                val key = action.key ?: return
-                val value = action.value ?: return
-                val permit = SettingsPermit(ns, key)
-                when {
-                    permit !in device.permittedSettings ->
-                        HookEventLog.record("SKIP settings not permitted: $ns/$key")
-                    privileged.settingsPut(permit, value, device.permittedSettings) ->
-                        HookEventLog.record("settings $ns/$key")
-                    else -> HookEventLog.record("FAIL settings $ns/$key not delivered")
-                }
-            }
+            "forceStop" -> forceStop(action, app)
+            "launch" -> launch(action, app)
+            "setprop" -> setprop(action, device)
+            "settings" -> putSetting(action, device)
             else -> HookEventLog.record("SKIP unimplemented ${action.type}")
+        }
+    }
+
+    private fun notify(action: HookAction) {
+        val title = action.titleKey ?: action.title ?: return
+        callbacks.postNotification(action)
+        HookEventLog.record("notify: ${action.textKey ?: title}")
+    }
+
+    private fun forceStop(
+        action: HookAction,
+        app: String?,
+    ) {
+        val pkg = resolvePackage(action.packageName, app) ?: return
+        if (!isPackageAllowed(pkg, app)) return
+        if (privileged.forceStop(pkg)) {
+            HookEventLog.record("forceStop $pkg")
+        } else {
+            HookEventLog.record("FAIL forceStop $pkg")
+        }
+    }
+
+    private fun launch(
+        action: HookAction,
+        app: String?,
+    ) {
+        val pkg = resolvePackage(action.packageName, app) ?: return
+        if (!isPackageAllowed(pkg, app)) return
+        if (privileged.launch(pkg)) {
+            HookEventLog.record("launch $pkg")
+        } else {
+            HookEventLog.record("FAIL launch $pkg")
+        }
+    }
+
+    private fun setprop(
+        action: HookAction,
+        device: DevicePack,
+    ) {
+        val key = action.key ?: return
+        val value = action.value ?: return
+        when {
+            key !in device.permittedSetprops -> HookEventLog.record("SKIP setprop not permitted: $key")
+            privileged.setprop(key, value, device.permittedSetprops) -> HookEventLog.record("setprop $key")
+            else -> HookEventLog.record("FAIL setprop $key not delivered")
+        }
+    }
+
+    private fun putSetting(
+        action: HookAction,
+        device: DevicePack,
+    ) {
+        val ns = action.namespace ?: return
+        val key = action.key ?: return
+        val value = action.value ?: return
+        val permit = SettingsPermit(ns, key)
+        when {
+            permit !in device.permittedSettings ->
+                HookEventLog.record("SKIP settings not permitted: $ns/$key")
+            privileged.settingsPut(permit, value, device.permittedSettings) ->
+                HookEventLog.record("settings $ns/$key")
+            else -> HookEventLog.record("FAIL settings $ns/$key not delivered")
         }
     }
 

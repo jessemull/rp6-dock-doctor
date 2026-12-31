@@ -354,6 +354,105 @@ class HookRunnerTest {
         assertTrue(shell.executed.none { it.contains("setprop") })
     }
 
+    @Test
+    fun aNoticeWithoutATitleIsNotPosted() {
+        dockWith(HookAction("notify", text = "words"))
+        assertTrue(notified.isEmpty())
+        assertTrue(HookEventLog.snapshot().isEmpty())
+    }
+
+    @Test
+    fun aNoticeIsLoggedByItsTextKeyOrElseItsTitle() {
+        dockWith(
+            HookAction("notify", title = "docked", titleKey = "docked_title", textKey = "docked_text"),
+            HookAction("notify", title = "docked", titleKey = "docked_title"),
+            HookAction("notify", title = "docked"),
+        )
+        assertEquals(3, notified.size)
+        assertEquals(listOf("notify: docked_text", "notify: docked_title", "notify: docked"), logged())
+    }
+
+    @Test
+    fun anActionMissingWhatItNeedsDoesNothing() {
+        dockWith(
+            HookAction("forceStop"),
+            HookAction("launch"),
+            // A device hook runs for no app, so there is no package for this to stand for.
+            HookAction("forceStop", packageName = "@self"),
+            HookAction("setprop", value = "1"),
+            HookAction("setprop", key = "allowed.key"),
+            HookAction("settings", key = "user_rotation", value = "1"),
+            HookAction("settings", namespace = "system", value = "1"),
+            HookAction("settings", namespace = "system", key = "user_rotation"),
+        )
+        assertTrue(shell.executed.isEmpty())
+        assertTrue(HookEventLog.snapshot().isEmpty())
+    }
+
+    @Test
+    fun launchRunsOnlyForAnEnabledPackageAndSaysWhenItFails() {
+        val hooks =
+            arrayOf(HookAction("launch", packageName = "com.other"), HookAction("launch", packageName = RETROARCH))
+        dockWith(*hooks)
+        assertEquals(1, shell.executed.size)
+        assertTrue(shell.executed.single().contains("com.retroarch/.Main"))
+        assertEquals(listOf("launch com.retroarch"), logged())
+
+        HookEventLog.clear()
+        shell.deliver = false
+        dockWith(*hooks)
+        assertEquals(listOf("FAIL launch com.retroarch"), logged())
+    }
+
+    @Test
+    fun aSettingsWriteIsSkippedWhenNotPermittedAndReportedWhenNotDelivered() {
+        dockWith(HookAction("settings", namespace = "global", key = "user_rotation", value = "1"))
+        assertTrue(shell.executed.isEmpty())
+        assertEquals(listOf("SKIP settings not permitted: global/user_rotation"), logged())
+
+        HookEventLog.clear()
+        shell.deliver = false
+        dockWith(HookAction("settings", namespace = "system", key = "user_rotation", value = "1"))
+        assertEquals(listOf("FAIL settings system/user_rotation not delivered"), logged())
+    }
+
+    @Test
+    fun aCatalogTypeThisVersionDoesNotRunIsSkipped() {
+        runner =
+            HookRunner(
+                HookActionCatalog(1, setOf("reboot")),
+                PrivilegedHookShell(shell) { "$it/.Main" },
+                SystemExtrasRestoreStore(
+                    kotlin.io.path
+                        .createTempFile()
+                        .toFile(),
+                ),
+                object : HookRunner.Callbacks {
+                    override fun postNotification(notice: HookAction) = Unit
+
+                    override fun requestMirrorStop() = Unit
+                },
+            )
+        dockWith(HookAction("reboot"))
+        assertTrue(shell.executed.isEmpty())
+        assertEquals(listOf("SKIP unimplemented reboot"), logged())
+    }
+
+    private fun dockWith(vararg hooks: HookAction) {
+        val device =
+            devicePack(permitted = setOf("allowed.key"), dockHooks = hooks.toList()).copy(
+                permittedSettings =
+                    setOf(
+                        com.odininputmirror.domain.pack
+                            .SettingsPermit("system", "user_rotation"),
+                    ),
+            )
+        runner.runDockStart(device, emptyList(), setOf(RETROARCH), emptySet(), false, realDock = true)
+    }
+
+    // Without the time each line starts with.
+    private fun logged() = HookEventLog.snapshot().map { it.split(' ', limit = 3)[2] }
+
     private fun noticePack() =
         devicePack(
             permitted = setOf("allowed.key"),
