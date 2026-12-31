@@ -1,24 +1,144 @@
 # RP6 Dock Doctor
 
-**Dock your Retroid Pocket 6, pick up Bluetooth pads, and play — including local multiplayer — without remapping every emulator.**
+**Dock your Retroid Pocket 6, pick up a Bluetooth or USB controller, and play on the TV. Up to four players, with no emulator remapping for Player 1 and no Magisk.**
 
-Fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL-2.0), extended for RP6 with:
+RP6 Dock Doctor is a free, open-source Android app that makes your controller act as the Retroid's built-in one while docked. It is a fork of [Docking Enhancer](https://github.com/Ezequiel-CE/Docking-Enhancer) (GPL-2.0), built for the Retroid Pocket 6.
 
-- Auto swap when an external display connects / disconnects
-- Quick switch between the built-in and external controller while docked (notification, Quick Settings tile, and Dock tab)
-- Players 1–4 (P1 forwarded to the built-in pad; P2–P4 as stable virtual pads)
-- Auto-Close: close the apps you add when you dock or undock, and open again only the one that was on screen, plus optional Retroid system extras
-- Device data packs (permit lists and system extras live in JSON packs)
+**Status:** release candidate. The first stable version is v0.2.0. [Download](../../releases) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
 
-## What this is not
+## Features
 
-It does **not** fix the RP6 USB-C DisplayPort hotplug bug. If HDMI fails after undock, reboot with the dock attached (firmware issue).
+**Playing on the TV**
 
-Rumble is not forwarded to external controllers yet; see the [roadmap](docs/ROADMAP.md).
+- **Automatic swap.** Your controller takes over when you connect a TV, and the Retroid's own controls come back when you disconnect it.
+- **No remapping for Player 1.** Games and emulators see the Retroid's built-in controller, so the controls you already set up keep working.
+- **Up to four players.** Players 2–4 appear as Dock Pad 2, 3 and 4, which you set up once in each emulator.
+- **Bluetooth and USB controllers.** Use either kind, or both together.
+- **Join while playing.** Controllers 2–4 can turn on mid-game without interrupting the others.
+- **Play without Controller 1.** Players 2–4 work when Controller 1 is off or the Retroid is Player 1.
+- **No double input.** Your controller is hidden from other apps while it is in use, so a game does not see it twice.
+
+**Choosing controllers**
+
+- **A controller for each player.** Assign Controllers 1–4, or leave them empty to use whatever is connected.
+- **Matching controllers told apart.** Two with the same name each get a short tag, and pressing a button lights up that controller's row.
+- **Play with the Retroid's own buttons.** One setting keeps the built-in controls in use whenever you dock.
+- **Switch for one dock.** Change controllers from the notification or a Quick Settings tile, and the switch ends when you undock.
+
+**Button mapping**
+
+- **Automatic button profiles.** Known controllers are mapped from the SDL_GameControllerDB database.
+- **Change any button.** Each controller keeps its own fixes, whichever player it is.
+- **Press to Map.** Set up a controller by pressing each button as the app asks for it.
+- **Live button test.** Press buttons and watch them light up on a drawing of the controller.
+- **Home and Back on any button.** Map them on Controllers 1–4.
+
+**Shortcuts on Controller 1**
+
+- **Home as Back.** A quick press of Home goes back.
+- **Select + L1.** Hold for one second to go back.
+- **Select + R1.** Hold for one second to go to the home screen.
+- **Virtual mouse.** Hold L3 + R3 to move a pointer with the left stick, scroll with the right stick and click with A.
+
+**When you dock and undock**
+
+- **Auto-Close.** Closes the apps you choose so they pick up the right controllers, then reopens the one that was on screen.
+- **Lock to Landscape.** Stops the screen from rotating while docked.
+- **Gamepad takeover.** Turns on Retroid's own gamepad takeover setting while docked.
+- **Everything put back.** Settings changed for the dock return to their earlier values when you undock.
+- **Adjustable delays.** Set how long to wait after the TV connects or disconnects.
+
+**Reliability**
+
+- **Bluetooth Reconnect.** Can restart Bluetooth to bring back a controller that dropped while docked. You can turn it off.
+- **Recovery.** Changes left behind by a crash, an app update or an uninstall are undone.
+- **One switch to undo it all.** Turning the app off reverses every system change without closing an app.
+- **Reset Everything.** Undoes every change, then erases the app's settings.
+
+**Setup and help**
+
+- **Guided setup.** Checks the device first, then walks through options, shortcuts and controllers.
+- **Works by controller.** Use the app from the couch without the touchscreen.
+- **Built-in manual.** Setup steps, common tasks and fixes are in the Help tab.
+- **Clear status.** The Dock tab says what is connected, what is missing and what to do next.
+- **Problem reports.** Share or save a report with Bluetooth addresses and your Auto-Close apps hidden.
+
+**Trust**
+
+- **No Magisk or `su`.** It uses a service in Retroid's stock firmware, and [what runs as root](#what-runs-as-root-pserver) is listed below.
+- **No internet permission.** The app does not ask Android for internet access.
+- **Signed releases.** GitHub Actions builds each release from its tag and signs it, with a provenance attestation.
+
+## Requirements
+
+- Retroid Pocket 6 (Android 13) with stock `PServerBinder` (no Magisk or `su` needed; the firmware service runs commands as root). Checked firmware builds are in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
+- External display (USB-C hub / dock + HDMI)
+- One or more Bluetooth or USB controllers
+
+## Install
+
+1. Download the APK from [Releases](../../releases).
+2. Install and open it. Allow the Bluetooth (Nearby devices) prompt, which lets the app reconnect a dropped controller.
+3. Run **Setup** from Dock (or complete the first-launch wizard): assign Controller 1–4. Assigned Controllers 2–4 are the only extras used. If Controller 1 is empty, the first connected pad that is not reserved for Controllers 2–4 becomes Player 1. Clearing every slot returns to using any connected pad.
+4. Dock + HDMI; assigned pads take their slots. Optionally add apps to close on dock and undock on the Auto-Close tab; the one on screen is reopened.
+
+## Coming next
+
+These are planned and **not in the app yet**. The [roadmap](docs/ROADMAP.md) has the details and the order.
+
+- **Smoother controller swaps.** Reorder controllers without briefly disconnecting them.
+- **Light mode.** Follow Android's light and dark setting.
+- **Dock settings.** Set the stick lights, fan, performance, bypass charging, refresh rate, trigger mode, vibration, Do Not Disturb and built-in screen for docked play.
+- **More devices.** Support the Retroid Pocket 5 and Retroid Pocket Nova.
+- **Rumble.** Feel game vibration on Controllers 1–4, with a strength setting and a test.
+- **Update check.** See when a new version is out.
+- **Backup and restore.** Save your settings and button mappings to a file.
+- **Controller battery and notices.** See battery levels, and know when a controller connects, disconnects or runs low.
+- **Controller names.** Give each controller your own name.
+- **Safer Bluetooth Reconnect.** Leave Bluetooth alone while headphones or speakers are connected.
+- **Custom shortcuts.** Choose the buttons on every controller, with new screenshot, recent apps, volume and media actions.
+- **Extra buttons.** Give paddles and spare buttons something to do.
+- **Stick and button tuning.** Dead zones, stick curves, rapid fire and D-pad as stick.
+- **Quick menu.** Change settings over a running game.
+- **Per-game mappings.** Give one game its own button layout, after v0.2.0.
+
+Later, if people ask: SDL3 controller support, PlayStation touchpad as a mouse, gyro, TV resolution, macros, pressing L + R to become Player 1, pairing in the app, and translations.
+
+## Questions and known limits
+
+- **Do I need to root my Retroid?** No. It works on the stock firmware, through a service Retroid ships that runs commands as root.
+- **Does it work on the Retroid Pocket 5 or Pocket Nova?** Neither has been tested. Both are on the roadmap.
+- **Do I have to set up my emulators?** Not for Player 1, if they already use the Retroid's controls. For multiplayer, set Players 2–4 to Dock Pad 2–4 once in each emulator.
+- **Does my controller rumble?** Not yet. Game rumble stays on the Retroid.
+- **What if the TV stays black after I dock again?** Restart the Retroid with the dock attached. This is a USB-C display bug in the firmware, and the app does not fix it.
+- **Will Auto-Close lose my progress?** It can. It force-stops the apps you chose, so save your game before you dock or undock.
+- **How do I undo everything?** Turn the app off on the Dock tab. If the app won't open, follow [docs/RECOVERY.md](docs/RECOVERY.md).
+
+## Bluetooth reconnect (important)
+
+While docked and playing with your controller (not the Retroid's buttons), if a Controllers-assigned pad that was connected earlier in this dock session drops and stays gone for 12 seconds, and **no** controller or other input device is still connected over Bluetooth, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). Only Bluetooth connections count: a wired or other non-Bluetooth controller that is still connected does not prevent a bounce. Each drop causes at most one bounce: a pad you switch off is not tried again until it has connected again. A pad that never connected this session does not cause one. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most three bounces per boot, at least 45 seconds apart. The app keeps checking until the adapter is back on, including after a restart if it was stopped in between. To disable this, turn off Bluetooth Reconnect under Settings > Advanced. Turning off the master switch or playing with the Retroid's buttons stops it too.
+
+## What runs as root (PServer)
+
+Through Retroid’s `PServerBinder` the app can:
+
+- Start and stop the native controller-forwarding daemon (`input_mirror`)
+- Run `input_mirror --keeper` while dock extras are applied, so an uninstall or Clear storage still puts those values back
+- Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
+- Read `/proc/bus/input/devices` and `dumpsys input`, to tell which node is which controller
+- Run `getprop ro.build.display.id` and `getenforce` for the diagnostics report
+- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches. Before changing a value, the app reads it, then puts it back (or deletes it, if it was unset) on undock. Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)
+- Bounce the Bluetooth adapter as described above
+
+The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.
+
+The daemon runs as root and hides or restores the `/dev/input` nodes it forwards. It writes controller events into the built-in pad’s node, and creates virtual `uinput` devices: Dock Pad 2–4, a mouse, and a touchscreen named "Wireless Controller Touchpad" that serves the mouse. It also runs a few fixed commands of its own, not from pack JSON: `input keyevent 4` (Home as Back and the Select+L1 hold), `input keyevent 3` (the Select+R1 hold, which goes to the home screen), and `cmd statusbar expand-notifications` / `collapse` (virtual-mouse shade).
+
+Nothing else is sent as free-form shell from pack JSON.
 
 ## How this differs from upstream
 
-This list compares this repository's `main` with upstream `main` at `17af306` (Docking Enhancer v0.1.4).
+This list compares this repository's `main` with upstream `main` at `17af306` (Docking Enhancer v0.1.4). Upstream has since released v0.2.0 and v0.2.1, which add rumble, SDL3 controller support, a quick menu and extra-button mapping; those are not compared here.
 
 **Features**
 
@@ -59,41 +179,6 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 - Releases are built and signed in GitHub Actions from a tag. The keystore is read through an AWS OIDC role.
 - The signer is checked against the published certificate SHA-256 below, and the build gets a provenance attestation.
 - Version codes come from the tag and only increase. See [docs/RELEASING.md](docs/RELEASING.md).
-
-## Requirements
-
-- Retroid Pocket 6 (Android 13) with stock `PServerBinder` (no Magisk or `su` needed; the firmware service runs commands as root). Checked firmware builds are in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
-- External display (USB-C hub / dock + HDMI)
-- Bluetooth or USB gamepads
-
-## Bluetooth reconnect (important)
-
-While docked and playing with your controller (not the Retroid's buttons), if a Controllers-assigned pad that was connected earlier in this dock session drops and stays gone for 12 seconds, and **no** controller or other input device is still connected over Bluetooth, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). Only Bluetooth connections count: a wired or other non-Bluetooth controller that is still connected does not prevent a bounce. Each drop causes at most one bounce: a pad you switch off is not tried again until it has connected again. A pad that never connected this session does not cause one. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most three bounces per boot, at least 45 seconds apart. The app keeps checking until the adapter is back on, including after a restart if it was stopped in between. To disable this, turn off Bluetooth Reconnect under Settings > Advanced. Turning off the master switch or playing with the Retroid's buttons stops it too.
-
-## What runs as root (PServer)
-
-Through Retroid’s `PServerBinder` the app can:
-
-- Start and stop the native controller-forwarding daemon (`input_mirror`)
-- Run `input_mirror --keeper` while dock extras are applied, so an uninstall or Clear storage still puts those values back
-- Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
-- Read `/proc/bus/input/devices` and `dumpsys input`, to tell which node is which controller
-- Run `getprop ro.build.display.id` and `getenforce` for the diagnostics report
-- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches. Before changing a value, the app reads it, then puts it back (or deletes it, if it was unset) on undock. Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)
-- Bounce the Bluetooth adapter as described above
-
-The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.
-
-The daemon runs as root and hides or restores the `/dev/input` nodes it forwards. It writes controller events into the built-in pad’s node, and creates virtual `uinput` devices: Dock Pad 2–4, a mouse, and a touchscreen named "Wireless Controller Touchpad" that serves the mouse. It also runs a few fixed commands of its own, not from pack JSON: `input keyevent 4` (Home as Back and the Select+L1 hold), `input keyevent 3` (the Select+R1 hold, which goes to the home screen), and `cmd statusbar expand-notifications` / `collapse` (virtual-mouse shade).
-
-Nothing else is sent as free-form shell from pack JSON.
-
-## Install
-
-1. Download the APK from [Releases](../../releases).
-2. Install and open it. Allow the Bluetooth (Nearby devices) prompt, which lets the app reconnect a dropped controller.
-3. Run **Setup** from Dock (or complete the first-launch wizard): assign Controller 1–4. Assigned Controllers 2–4 are the only extras used. If Controller 1 is empty, the first connected pad that is not reserved for Controllers 2–4 becomes Player 1. Clearing every slot returns to using any connected pad.
-4. Dock + HDMI; assigned pads take their slots. Optionally add apps to close on dock and undock on the Auto-Close tab; the one on screen is reopened.
 
 ## Development
 
