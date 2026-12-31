@@ -38,7 +38,7 @@ complexity:
     ignoreOverridden: true
   NestedBlockDepth:
     active: true
-    threshold: 5
+    threshold: 4
   ComplexCondition:
     active: true
     threshold: 7
