@@ -328,10 +328,7 @@ internal class ControllerSetupController(
                 val current = pad?.profile
                 // Both screens edit the same remaps whenever a profile already makes the pad playable.
                 // A pad with no usable profile still needs Press to Map to write one.
-                val asRemaps =
-                    current?.source == ProfileSource.Firmware ||
-                        current?.source == ProfileSource.User ||
-                        current?.source is ProfileSource.Database
+                val asRemaps = alreadyPlayable(current?.source)
                 val read = (System.nanoTime() - started) / NANOS_PER_MS
                 testStopping?.join()
                 val stopped = (System.nanoTime() - started) / NANOS_PER_MS - read
@@ -369,6 +366,9 @@ internal class ControllerSetupController(
                 if (same?.await() == false) readChanged(openTarget)
             }
     }
+
+    private fun alreadyPlayable(source: ProfileSource?): Boolean =
+        source == ProfileSource.Firmware || source == ProfileSource.User || source is ProfileSource.Database
 
     /** The pad is not the one that was read, and a profile saved from that would never apply. */
     private fun readChanged(openTarget: SetupTarget) {

@@ -256,9 +256,20 @@ class MappingWizardTest {
             state = if (first) state else wizard.skip(state)
             val outcome = wizard.accept(state, CaptureResult.AxisButton(0x10, -1))
             assertEquals(WizardVerdict.REFUSED, outcome.verdict)
+            assertEquals("Tilt the stick for this one, not the D-pad.", outcome.state.notice)
             assertEquals(state.index, outcome.state.index)
             assertFalse(GamepadRole.LEFTX in outcome.state.captured)
         }
+    }
+
+    @Test
+    fun anAcceptedPressIsRememberedForItsRoleAndItsStep() {
+        val press = CaptureResult.Button(0x130)
+
+        val state = wizard.accept(wizard.start(), press).state
+
+        assertEquals(mapOf(GamepadRole.A to press), state.pressed)
+        assertEquals(mapOf(0 to press), state.stepPresses)
     }
 
     @Test
@@ -281,5 +292,45 @@ class MappingWizardTest {
         assertEquals(start.index, outcome.state.index)
         assertEquals("That control isn't one this controller reports here.", outcome.state.notice)
         assertFalse(outcome.state.changed)
+    }
+
+    @Test
+    fun anAxisPressThatIsNothingAsThePadPlaysIsRefused() {
+        val start = wizard.start()
+        val outcome = wizard.accept(start, CaptureResult.AxisButton(0x02, 1), hasRole = false)
+        assertEquals(WizardVerdict.REFUSED, outcome.verdict)
+        assertEquals(start.index, outcome.state.index)
+    }
+
+    @Test
+    fun aLogLineThatIsNotAFinishedPressIsIgnored() {
+        val start = wizard.start()
+        val notPresses =
+            listOf(
+                CaptureResult.Forwarded(1, 0x130, 1),
+                CaptureResult.Raw(1, 0x130, 1),
+                CaptureResult.Rest(0, 0),
+                CaptureResult.Press(axis = false, 0x130, 0, down = true),
+                CaptureResult.Stick(0, 1, 1, 1),
+            )
+        for (state in listOf(start, start.copy(index = leftX))) {
+            for (result in notPresses) {
+                for (hasRole in listOf(true, false)) {
+                    val expected = WizardOutcome(state, WizardVerdict.IGNORED)
+                    assertEquals("$result", expected, wizard.accept(state, result, hasRole))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aHatOrAxisThePadDoesNotDeclareIsRefused() {
+        val outcome = wizard.accept(wizard.start(), CaptureResult.AxisButton(0x12, 1))
+        assertEquals(WizardVerdict.REFUSED, outcome.verdict)
+        assertNull(outcome.state.captured[GamepadRole.A])
+        // Past the hats, on a stick step: not a d-pad, and not an axis of this pad either.
+        val past = wizard.accept(wizard.start().copy(index = leftX), CaptureResult.AxisButton(0x18, 1))
+        assertEquals(WizardVerdict.REFUSED, past.verdict)
+        assertNull(past.state.captured[GamepadRole.LEFTX])
     }
 }

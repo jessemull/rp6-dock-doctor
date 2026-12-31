@@ -46,7 +46,7 @@ Split `files[]` into partitions of roughly 1,500–2,500 lines of required cover
 4. `android/domain/` and `android/protocol/` (main, test and the golden files)
 5. `android/app/src/main/` Kotlin outside `ui/`, the manifest, resources, `proguard-rules.pro` when present, and `android/app/src/test/` Kotlin
 6. `android/app/src/main/java/**/ui/`
-7. `android/app/src/main/assets/` (pack JSON, `input_mirror/README.txt`), Gradle files, `android/build-logic/`, `detekt.yml`, `lint.xml`, `libs.versions.toml`, the wrapper
+7. `android/app/src/main/assets/` (pack JSON, `input_mirror/README.txt`), Gradle files, `android/build-logic/`, `detekt.yml`, `detekt-logic.yml`, `lint.xml`, `libs.versions.toml`, the wrapper
 8. `scripts/` (the rest), `scripts/hooks/`, `.github/`, `infra/` when present
 9. `README.md`, `docs/`, `third-party/`, `LICENSE`, `.gitignore`, other root files
 10. `.agents/`, `.claude/`, `AGENTS.md`
