@@ -26,6 +26,7 @@ PICKER_DONE = "autoclose:picker_done"
 
 NOTIFICATIONS = "settings:notifications"
 CONNECT_DELAY = "settings:connect_delay"
+BLUETOOTH_RECONNECT = "settings:bluetooth_reconnect"
 DISCONNECT_DELAY = "settings:disconnect_delay"
 SHARE_REPORT = "settings:share_report"
 SAVE_REPORT = "settings:save_report"

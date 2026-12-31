@@ -42,6 +42,8 @@ internal class FakeSettings : MirrorSettingsRepository {
 
     override fun setConnectDebounceMs(ms: Long) = Unit
 
+    override fun setBluetoothReconnectEnabled(enabled: Boolean) = Unit
+
     override fun setDisconnectDebounceMs(ms: Long) = Unit
 
     override fun setHookPackageNames(packages: List<String>) = Unit

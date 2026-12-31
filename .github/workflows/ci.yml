@@ -43,7 +43,7 @@ jobs:
           if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
             BASE=$(git rev-list --max-parents=0 HEAD | tail -n 1)
           fi
-          node .cursor/review/scripts/check-commits.js --base "$BASE"
+          node .agents/review/scripts/check-commits.js --base "$BASE"
 
   script-tests:
     name: Script tests
@@ -61,7 +61,7 @@ jobs:
           node-version: "22"
 
       - name: Review script tests
-        run: node --test .cursor/review/scripts/*.test.js
+        run: node --test .agents/review/scripts/*.test.js
 
       - name: Hook and device-check tests
         run: |
@@ -138,7 +138,7 @@ jobs:
           persist-credentials: false
 
       - name: Native daemon tests
-        # Same image digest as the review native-test gate (.cursor/review/scripts/review-lib.js).
+        # Same image digest as the review native-test gate (.agents/review/scripts/review-lib.js).
         run: docker run --rm --privileged -v "$PWD":/src:ro -w /src gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779 sh android/app/src/test/native/run.sh
 
   native-fuzz:

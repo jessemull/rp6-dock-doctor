@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.lifecycle.ViewModelStore
+import com.odininputmirror.MainApplication
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
@@ -365,6 +366,17 @@ class SettingsViewModelTest {
         }
 
     @Test
+    fun theScreenShowsBluetoothReconnectAsSaved() =
+        runTest(dispatcher) {
+            val graph = (context.applicationContext as MainApplication).graph
+            graph.settingsRepository.setBluetoothReconnectEnabled(false)
+
+            val shown = SettingsDependencies.from(context, graph).loadDockPad()
+
+            assertFalse(shown.bluetoothReconnect)
+        }
+
+    @Test
     fun connectDebouncePersistUpdatesRepository() =
         runTest(dispatcher) {
             val (vm, wakes) = viewModel()
@@ -573,6 +585,10 @@ class SettingsViewModelTest {
 
         override fun setMasterEnabled(enabled: Boolean) {
             state = state.copy(masterEnabled = enabled)
+        }
+
+        override fun setBluetoothReconnectEnabled(enabled: Boolean) {
+            state = state.copy(bluetoothReconnect = enabled)
         }
 
         override fun setConnectDebounceMs(ms: Long) {

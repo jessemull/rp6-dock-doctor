@@ -49,7 +49,10 @@ internal class DiagnosticsReport(
                 section("Status") { status() }
                 section("Daemon state") { daemonState() }
                 section("Dock extras baselines") { extrasBaselines()?.trimEnd()?.ifBlank { null } ?: "(None saved)" }
-                section("Bluetooth bounce") { bounceCounters() }
+                section("Bluetooth bounce") {
+                    val reconnect = if (settings.getSettings().bluetoothReconnect) "on" else "off"
+                    "Bluetooth Reconnect: $reconnect\n${bounceCounters()}"
+                }
                 section("Hook events since the app started") {
                     HookEventLog.snapshot().joinToString("\n").ifBlank { "(None)" }
                 }

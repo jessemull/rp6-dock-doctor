@@ -93,6 +93,7 @@ class DiagnosticsReportBuildTest {
             ).build("app")
 
         assertTrue(report, report.contains("Heartbeat: 12s old"))
+        assertTrue(report, report.contains("Bluetooth Reconnect: on"))
     }
 
     @Test
@@ -102,6 +103,7 @@ class DiagnosticsReportBuildTest {
         val shell = RecordingShell(readResult = { "U: Uniq=aa:bb:cc:12:34:56" })
         val settings = AndroidMirrorSettingsRepository(context)
         settings.setHookPackageNames(listOf("com.retroarch"))
+        settings.setBluetoothReconnectEnabled(false)
         HookEventLog.clear()
         HookEventLog.record("forceStop com.retroarch")
         HookEventLog.record("launch org.removed.since")
@@ -128,6 +130,7 @@ class DiagnosticsReportBuildTest {
                 bounceCounters = { "none" },
             ).build("app")
 
+        assertTrue(report.contains("Bluetooth Reconnect: off"))
         assertTrue(report.contains("Uniq=#"))
         assertFalse(report.contains("12:34:56"))
         assertFalse(report.contains("com.retroarch"))

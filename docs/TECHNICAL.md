@@ -355,6 +355,7 @@ Lint, Detekt and Kover are set once in the convention plugins in `android/build-
   of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
   which drops every Bluetooth device briefly. It does so once per drop, after 12 seconds of
   continuous disconnection, and never while a controller or other input device is connected over Bluetooth.
+  With Bluetooth Reconnect off it never does; a bounce already interrupted is still finished.
 - Application id: `com.jessemull.rp6dockdoctor`, and `com.jessemull.rp6dockdoctor.debug` for debug
   builds (Kotlin package namespace remains `com.odininputmirror` from the upstream fork). The two
   install side by side. Paths such as the daemon binary and its files come from the running app's

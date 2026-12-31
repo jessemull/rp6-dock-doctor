@@ -66,6 +66,8 @@ interface MirrorSettingsRepository {
 
     fun setDisconnectDebounceMs(ms: Long)
 
+    fun setBluetoothReconnectEnabled(enabled: Boolean)
+
     fun setHookPackageNames(packages: List<String>)
 
     fun setAutoCloseAppNames(packages: List<String>)
