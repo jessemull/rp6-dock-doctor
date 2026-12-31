@@ -33,7 +33,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) also checks commit mes
 
 ```bash
 ./android/gradlew -p android spotlessCheck detekt koverVerify assembleRelease
-node --test .cursor/review/scripts/*.test.js
+node --test .agents/review/scripts/*.test.js
 for t in scripts/tests/*.test.sh; do bash "$t"; done
 ./scripts/validate-packs.sh
 ```
@@ -75,4 +75,6 @@ The device tests find a control by its fixed ID, not its words. A control one of
 
 Open a [GitHub issue](https://github.com/jessemull/rp6-dock-doctor/issues) for bugs, and for tasks or feature requests use the [task](https://github.com/jessemull/rp6-dock-doctor/issues/new?template=task.yml) template, one task per issue. For how the app behaves on a particular handheld or firmware build, use the [device report](https://github.com/jessemull/rp6-dock-doctor/issues/new?template=device_report.yml) template; confirmed builds go in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Security issues belong in [SECURITY.md](SECURITY.md), not a public issue.
 
-Maintainers use the review skills under `.cursor/skills/` and `.cursor/review/` for thorough audits; you do not need those to contribute a focused fix.
+Maintainers use the review skills under `.agents/skills/` and `.agents/review/` for thorough audits; you do not need those to contribute a focused fix.
+
+`.claude/skills/` holds a link to each skill, for tools that look there. Add one with a new skill. On Windows, clone with `git config --global core.symlinks true` so the links check out as links.

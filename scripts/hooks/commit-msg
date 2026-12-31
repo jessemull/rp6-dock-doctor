@@ -7,4 +7,4 @@ if ! command -v node >/dev/null 2>&1; then
     echo "commit-msg: node not found; the message was not checked (CI checks it)." >&2
     exit 0
 fi
-exec node .cursor/review/scripts/check-commits.js --message-file "$1"
+exec node .agents/review/scripts/check-commits.js --message-file "$1"

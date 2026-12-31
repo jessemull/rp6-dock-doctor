@@ -62,6 +62,7 @@ internal const val KEY_FAVORITE_EXTERNAL_NAME = "favorite_external_name"
 internal const val KEY_MASTER_ENABLED = "master_enabled"
 internal const val KEY_CONNECT_DEBOUNCE_MS = "connect_debounce_ms"
 internal const val KEY_DISCONNECT_DEBOUNCE_MS = "disconnect_debounce_ms"
+internal const val KEY_BLUETOOTH_RECONNECT = "bluetooth_reconnect"
 
 // Pre-Controllers P1 pick and soft priority list. Only read, by the schema 1 migration, which then
 // deletes them.
