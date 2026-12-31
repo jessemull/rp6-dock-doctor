@@ -287,36 +287,37 @@ class Supervisor(
                         (verdict == DaemonProtocolGuard.Verdict.Compatible && env.isRunningBinaryCurrent()),
                 builtInPlays = builtInPlays,
             ) ?: return standDown(seen, if (builtInPlays) StandDown.HandheldDocked else StandDown.Pending)
-        val launched = decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart
+        // Also true when the boot grace or a reset then holds the start.
+        val startsDaemon = decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart
         // A start held by the boot grace is logged as that, not as a start.
-        val booting = launched && SupervisorBootGrace.inGracePeriod(now)
+        val booting = startsDaemon && SupervisorBootGrace.inGracePeriod(now)
         logDecision(if (booting) "BootGrace" else decision.toString())
 
-        val (sleepMs, stoppedForLiveSettings) = act(now, decision, seen, settings, verdict)
+        val acted = act(now, decision, seen, settings, verdict)
         var runningNow = mirrorRunning
-        if (launched || stoppedForLiveSettings) {
+        if (startsDaemon || acted.stoppedForNextTick) {
             // The snapshot above predates this tick's action; publish the outcome now.
             runningNow = env.isMirrorRunning()
             publish(seen, runningNow)
         }
         // "On" waits for a later tick: a daemon that exits at once still reads as running in this one.
-        if (!launched || !runningNow) announce(runningNow)
+        if (!startsDaemon || !runningNow) announce(runningNow)
         // Up since before this tick, so it has had time to hide the pads it forwards.
-        reopenGate.forwardingSettled = mirrorRunning && runningNow && !launched && !stoppedForLiveSettings
-        return sleepMs
+        reopenGate.forwardingSettled = mirrorRunning && runningNow && !startsDaemon && !acted.stoppedForNextTick
+        return acted.sleepMs
     }
 
-    /** Does what [decision] says: how long to sleep, and whether the daemon was stopped for a fresh start. */
+    /** Does what [decision] says. */
     private fun act(
         now: Long,
         decision: AutoMirrorDecision,
         seen: Observation,
         settings: MirrorSettings,
         verdict: DaemonProtocolGuard.Verdict,
-    ): Pair<Long, Boolean> {
+    ): Acted {
         val runtime = seen.runtime
         val devices = seen.dockDevices
-        var stoppedForLiveSettings = false
+        var stoppedForNextTick = false
         val sleepMs =
             when (decision) {
                 AutoMirrorDecision.WaitingForRestartThrottle -> {
@@ -332,20 +333,20 @@ class Supervisor(
                     timing.intervalMs
                 }
                 AutoMirrorDecision.ApplyLiveSettings -> {
-                    stoppedForLiveSettings = applyLiveSettings(settings, devices, runtime)
-                    setState(if (stoppedForLiveSettings) SupervisorState.Restarting else forwardingState())
+                    stoppedForNextTick = applyLiveSettings(settings, devices, runtime)
+                    setState(if (stoppedForNextTick) SupervisorState.Restarting else forwardingState())
                     timing.intervalMs
                 }
                 is AutoMirrorDecision.AddExtraPads -> {
                     // The joining pad's table goes into the config first, so its Dock Pad starts mapped.
-                    stoppedForLiveSettings = !addJoinedPads(decision, settings, devices, runtime)
-                    setState(if (stoppedForLiveSettings) SupervisorState.Restarting else forwardingState())
+                    stoppedForNextTick = !addJoinedPads(decision, settings, devices, runtime)
+                    setState(if (stoppedForNextTick) SupervisorState.Restarting else forwardingState())
                     timing.intervalMs
                 }
                 is AutoMirrorDecision.Start -> launch(now, decision.request, devices, restart = false, verdict)
                 is AutoMirrorDecision.Restart -> launch(now, decision.request, devices, restart = true, verdict)
             }
-        return sleepMs to stoppedForLiveSettings
+        return Acted(sleepMs, stoppedForNextTick)
     }
 
     /** False when the daemon could not be told and was stopped, for a fresh start with every pad. */
@@ -355,8 +356,11 @@ class Supervisor(
         devices: List<ControllerDevice>,
         runtime: MirrorRuntimeState,
     ): Boolean {
+        var deliveryError: Throwable? = null
         val tablesSent =
-            runCatching { pushConfig(settings, devices, runtime.source, decision.all) }.getOrDefault(false)
+            runCatching { pushConfig(settings, devices, runtime.source, decision.all) }
+                .onFailure { deliveryError = it }
+                .getOrDefault(false)
         // Null after a reset: nothing to add to, and nothing to record as started.
         val added =
             when (tablesSent) {
@@ -365,7 +369,10 @@ class Supervisor(
                 null -> null
             }
         if (added == true) extraPadWatch.onRequested(decision.joined)
-        if (added == false) stopMirror("could not add a joining pad")
+        if (added == false) {
+            env.warn("Could not add a joining pad to the daemon; restarting it", deliveryError)
+            stopMirror("could not add a joining pad")
+        }
         return added != false
     }
 
@@ -604,6 +611,15 @@ class Supervisor(
     ) {
         val dockDevices: List<ControllerDevice> get() = if (docked) allDevices else emptyList()
     }
+
+    /**
+     * What carrying out a decision came to. [stoppedForNextTick] is true when the daemon was stopped and
+     * left for a later tick to start; a restart starts it again itself, so there it is false.
+     */
+    private class Acted(
+        val sleepMs: Long,
+        val stoppedForNextTick: Boolean,
+    )
 
     private enum class StandDown(
         val decision: String,

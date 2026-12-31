@@ -51,6 +51,67 @@ class SupervisorTest {
     }
 
     @Test
+    fun `a joining pad whose tables cannot be built stops the mirror and says why`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        val failure = IllegalStateException("no tables")
+        env.onBuildTables = { throw failure }
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.stops)
+        val (message, error) = env.warnings.zip(env.warningErrors).single()
+        assertTrue(message, "joining pad" in message)
+        assertEquals(failure, error)
+        assertFalse(env.published.last().mirrorRunning)
+    }
+
+    @Test
+    fun `what an action did is published in the same tick`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertTrue(env.published.last().mirrorRunning)
+
+        env.settings = env.settings.copy(configGeneration = 2)
+        env.appliedGeneration = 1
+        env.liveDelivered = false
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+
+        assertFalse(env.published.last().mirrorRunning)
+    }
+
+    @Test
+    fun `a restart is announced only once its daemon is still up at the next tick`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD.copy(path = "/dev/input/event10"))
+        val restart = AFTER_GRACE + SupervisorTiming().restartThrottleMs + 1
+
+        supervisor.tick(restart, uiVisible = false)
+        assertEquals(2, env.starts.size)
+        assertTrue(env.notices.isEmpty())
+
+        supervisor.tick(restart + CHECK, uiVisible = false)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+    }
+
+    @Test
+    fun `a restarted daemon that exits at once is announced as off in that tick`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD.copy(path = "/dev/input/event10"))
+        env.exitsAtOnce = true
+
+        supervisor.tick(AFTER_GRACE + SupervisorTiming().restartThrottleMs + CHECK, uiVisible = false)
+
+        assertEquals(2, env.starts.size)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On, MirrorStartAnnouncer.Notice.Off), env.notices)
+    }
+
+    @Test
     fun `boot grace defers the start`() {
         env.dockWithPad()
 
@@ -128,6 +189,25 @@ class SupervisorTest {
         supervisor.tick(AFTER_GRACE + 4, uiVisible = false)
         assertEquals(1, env.stops)
         assertEquals(SupervisorState.Active, supervisor.state)
+
+        supervisor.tick(AFTER_GRACE + 5, uiVisible = false)
+        assertEquals(1, env.warnings.count { "still not adopted" in it })
+    }
+
+    @Test
+    fun `a Turn Off during the tick keeps a daemon that never adopts the settings from being stopped again`() {
+        env.dockWithPad()
+        env.running = true
+        env.runtime = runtimeFor(env.settings)
+        env.settings = env.settings.copy(configGeneration = 2)
+        env.appliedGeneration = 1
+        repeat(3) { supervisor.tick(AFTER_GRACE + it, uiVisible = false) }
+        env.onListControllers = { env.turnOff() }
+
+        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+
+        assertEquals(0, env.stops)
+        assertTrue(env.warnings.isEmpty())
     }
 
     @Test
@@ -1040,6 +1120,8 @@ class SupervisorTest {
         val dockPads = mutableSetOf<Int>()
         var createsDockPads = true
         val warnings = mutableListOf<String>()
+        val warningErrors = mutableListOf<Throwable?>()
+        var exitsAtOnce = false
 
         fun dockWithPad() {
             docked = true
@@ -1120,7 +1202,7 @@ class SupervisorTest {
             order += "start"
             if (startFails) error("not delivered")
             starts += request
-            running = true
+            running = !exitsAtOnce
             dockPads.clear()
             if (createsDockPads) dockPads += request.extraPads.map { it.slot }
             runtime =
@@ -1252,6 +1334,7 @@ class SupervisorTest {
             error: Throwable?,
         ) {
             warnings += message
+            warningErrors += error
         }
     }
 
