@@ -123,7 +123,7 @@ const REQUIRED_GATES = [
 // Test sources and checker settings (Detekt, Lint and its baselines) never ship; build-logic sets
 // SDK levels, so it counts.
 const HARDWARE_PATTERNS = [
-  /^android\/(?!.*\/src\/(test|androidTest|testFixtures)\/)(?!detekt\.yml$)(?!(.*\/)?lint(-baseline)?\.xml$)/,
+  /^android\/(?!.*\/src\/(test|androidTest|testFixtures)\/)(?!detekt(-logic)?\.yml$)(?!(.*\/)?lint(-baseline)?\.xml$)/,
 ];
 
 const CRITERION_PATTERN =

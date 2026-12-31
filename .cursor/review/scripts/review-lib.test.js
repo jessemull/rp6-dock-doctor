@@ -182,6 +182,7 @@ describe('touchesHardware', () => {
     ['android/domain/src/test/java/X.kt', false],
     ['android/domain/src/testFixtures/kotlin/Fakes.kt', false],
     ['android/detekt.yml', false],
+    ['android/detekt-logic.yml', false],
     ['android/lint.xml', false],
     ['android/app/lint-baseline.xml', false],
     ['android/data/src/debug/AndroidManifest.xml', true],
