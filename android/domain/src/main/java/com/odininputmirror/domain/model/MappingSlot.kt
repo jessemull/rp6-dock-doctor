@@ -184,16 +184,32 @@ val DOCK_PAD_TRAITS =
  * - A control the target simply does not have produces no slot at all — a slot that can only ever
  *   feed dropped events is worse than its absence.
  */
-fun mappingSlots(traits: TargetTraits): List<MappingSlot> {
+fun mappingSlots(traits: TargetTraits): List<MappingSlot> =
+    with(SlotBuilder(traits)) {
+        addButtons()
+        addTriggers()
+        addDpad()
+        addSticks()
+        addOthers()
+        slots
+    }
+
+private class SlotBuilder(
+    private val traits: TargetTraits,
+) {
     val slots = mutableListOf<MappingSlot>()
 
-    fun key(code: Int) = code in traits.keys
+    // Trigger axes: what the layout calls a trigger, wherever it lives.
+    private val leftTrigger = axisLabelled(traits, setOf("LTRIGGER", "BRAKE"), ABS_BRAKE)
+    private val rightTrigger = axisLabelled(traits, setOf("RTRIGGER", "GAS"), ABS_GAS)
 
-    fun axis(code: Int) = code in traits.axes
+    private fun key(code: Int) = code in traits.keys
+
+    private fun axis(code: Int) = code in traits.axes
 
     // The code the layout file maps to this Android button, falling back to the Generic.kl
     // convention for a target whose layout we could not read.
-    fun labelled(
+    private fun labelled(
         label: String,
         fallback: Int,
     ): Int? {
@@ -204,99 +220,105 @@ fun mappingSlots(traits: TargetTraits): List<MappingSlot> {
         return code.takeIf(::key)
     }
 
-    // Face buttons, lettered by the layout file.
-    labelled("BUTTON_A", BTN_SOUTH)?.let {
-        slots += MappingSlot("A", FACE, ControlRef.button(it), SlotIcon.A)
-    }
-    labelled("BUTTON_B", BTN_EAST)?.let {
-        slots += MappingSlot("B", FACE, ControlRef.button(it), SlotIcon.B)
-    }
-    labelled("BUTTON_X", BTN_NORTH)?.let {
-        slots += MappingSlot("X", FACE, ControlRef.button(it), SlotIcon.X)
-    }
-    labelled("BUTTON_Y", BTN_WEST)?.let {
-        slots += MappingSlot("Y", FACE, ControlRef.button(it), SlotIcon.Y)
-    }
-
-    labelled("BUTTON_L1", BTN_TL)?.let {
-        slots += MappingSlot("Left bumper", SHOULDERS, ControlRef.button(it), SlotIcon.LEFT_BUMPER)
-    }
-    labelled("BUTTON_R1", BTN_TR)?.let {
-        slots += MappingSlot("Right bumper", SHOULDERS, ControlRef.button(it), SlotIcon.RIGHT_BUMPER)
-    }
-
-    // Trigger axes: what the layout calls a trigger, wherever it lives.
-    val leftTrigger = axisLabelled(traits, setOf("LTRIGGER", "BRAKE"), ABS_BRAKE)
-    val rightTrigger = axisLabelled(traits, setOf("RTRIGGER", "GAS"), ABS_GAS)
-    when {
-        leftTrigger != null ->
-            slots += MappingSlot("Left trigger", SHOULDERS, ControlRef.half(leftTrigger, 1), SlotIcon.LEFT_TRIGGER)
-        key(BTN_TL2) ->
-            slots += MappingSlot("Left trigger", SHOULDERS, ControlRef.button(BTN_TL2), SlotIcon.LEFT_TRIGGER)
-    }
-    when {
-        rightTrigger != null ->
-            slots += MappingSlot("Right trigger", SHOULDERS, ControlRef.half(rightTrigger, 1), SlotIcon.RIGHT_TRIGGER)
-        key(BTN_TR2) ->
-            slots += MappingSlot("Right trigger", SHOULDERS, ControlRef.button(BTN_TR2), SlotIcon.RIGHT_TRIGGER)
-    }
-
-    // D-pad: the hat when there is one, the key codes otherwise. evdev counts hat Y downward, so up
-    // is the negative half.
-    if (axis(ABS_HAT0X) && axis(ABS_HAT0Y)) {
-        slots += MappingSlot("D-pad up", DPAD, ControlRef.half(ABS_HAT0Y, -1), SlotIcon.DPAD_UP)
-        slots += MappingSlot("D-pad down", DPAD, ControlRef.half(ABS_HAT0Y, 1), SlotIcon.DPAD_DOWN)
-        slots += MappingSlot("D-pad left", DPAD, ControlRef.half(ABS_HAT0X, -1), SlotIcon.DPAD_LEFT)
-        slots += MappingSlot("D-pad right", DPAD, ControlRef.half(ABS_HAT0X, 1), SlotIcon.DPAD_RIGHT)
-    } else if (key(BTN_DPAD_UP) || key(BTN_DPAD_DOWN) || key(BTN_DPAD_LEFT) || key(BTN_DPAD_RIGHT)) {
-        if (key(BTN_DPAD_UP)) {
-            slots += MappingSlot("D-pad up", DPAD, ControlRef.button(BTN_DPAD_UP), SlotIcon.DPAD_UP)
+    fun addButtons() {
+        // Face buttons, lettered by the layout file.
+        labelled("BUTTON_A", BTN_SOUTH)?.let {
+            slots += MappingSlot("A", FACE, ControlRef.button(it), SlotIcon.A)
         }
-        if (key(BTN_DPAD_DOWN)) {
-            slots += MappingSlot("D-pad down", DPAD, ControlRef.button(BTN_DPAD_DOWN), SlotIcon.DPAD_DOWN)
+        labelled("BUTTON_B", BTN_EAST)?.let {
+            slots += MappingSlot("B", FACE, ControlRef.button(it), SlotIcon.B)
         }
-        if (key(BTN_DPAD_LEFT)) {
-            slots += MappingSlot("D-pad left", DPAD, ControlRef.button(BTN_DPAD_LEFT), SlotIcon.DPAD_LEFT)
+        labelled("BUTTON_X", BTN_NORTH)?.let {
+            slots += MappingSlot("X", FACE, ControlRef.button(it), SlotIcon.X)
         }
-        if (key(BTN_DPAD_RIGHT)) {
-            slots += MappingSlot("D-pad right", DPAD, ControlRef.button(BTN_DPAD_RIGHT), SlotIcon.DPAD_RIGHT)
+        labelled("BUTTON_Y", BTN_WEST)?.let {
+            slots += MappingSlot("Y", FACE, ControlRef.button(it), SlotIcon.Y)
+        }
+
+        labelled("BUTTON_L1", BTN_TL)?.let {
+            slots += MappingSlot("Left bumper", SHOULDERS, ControlRef.button(it), SlotIcon.LEFT_BUMPER)
+        }
+        labelled("BUTTON_R1", BTN_TR)?.let {
+            slots += MappingSlot("Right bumper", SHOULDERS, ControlRef.button(it), SlotIcon.RIGHT_BUMPER)
         }
     }
 
-    // Sticks. Up is the axis's NEGATIVE half: evdev counts Y downward.
-    if (axis(ABS_X) && axis(ABS_Y)) {
-        slots += MappingSlot("Left stick up", LEFT_STICK, ControlRef.half(ABS_Y, -1), SlotIcon.LEFT_STICK_UP)
-        slots += MappingSlot("Left stick down", LEFT_STICK, ControlRef.half(ABS_Y, 1), SlotIcon.LEFT_STICK_DOWN)
-        slots += MappingSlot("Left stick left", LEFT_STICK, ControlRef.half(ABS_X, -1), SlotIcon.LEFT_STICK_LEFT)
-        slots += MappingSlot("Left stick right", LEFT_STICK, ControlRef.half(ABS_X, 1), SlotIcon.LEFT_STICK_RIGHT)
-    }
-    val taken = setOfNotNull(leftTrigger, rightTrigger)
-    val rightPair =
-        listOf(ABS_Z to ABS_RZ, ABS_RX to ABS_RY).firstOrNull { (x, y) ->
-            axis(x) && axis(y) && x !in taken && y !in taken
+    fun addTriggers() {
+        when {
+            leftTrigger != null ->
+                slots += MappingSlot("Left trigger", SHOULDERS, ControlRef.half(leftTrigger, 1), SlotIcon.LEFT_TRIGGER)
+            key(BTN_TL2) ->
+                slots += MappingSlot("Left trigger", SHOULDERS, ControlRef.button(BTN_TL2), SlotIcon.LEFT_TRIGGER)
         }
-    if (rightPair != null) {
-        val (rx, ry) = rightPair
-        slots += MappingSlot("Right stick up", RIGHT_STICK, ControlRef.half(ry, -1), SlotIcon.RIGHT_STICK_UP)
-        slots += MappingSlot("Right stick down", RIGHT_STICK, ControlRef.half(ry, 1), SlotIcon.RIGHT_STICK_DOWN)
-        slots += MappingSlot("Right stick left", RIGHT_STICK, ControlRef.half(rx, -1), SlotIcon.RIGHT_STICK_LEFT)
-        slots += MappingSlot("Right stick right", RIGHT_STICK, ControlRef.half(rx, 1), SlotIcon.RIGHT_STICK_RIGHT)
+        when {
+            rightTrigger != null ->
+                slots +=
+                    MappingSlot("Right trigger", SHOULDERS, ControlRef.half(rightTrigger, 1), SlotIcon.RIGHT_TRIGGER)
+            key(BTN_TR2) ->
+                slots += MappingSlot("Right trigger", SHOULDERS, ControlRef.button(BTN_TR2), SlotIcon.RIGHT_TRIGGER)
+        }
     }
 
-    labelled("BUTTON_SELECT", BTN_SELECT)?.let {
-        slots += MappingSlot("View", OTHER, ControlRef.button(it), SlotIcon.VIEW)
-    }
-    labelled("BUTTON_START", BTN_START)?.let {
-        slots += MappingSlot("Menu", OTHER, ControlRef.button(it), SlotIcon.MENU)
-    }
-    labelled("BUTTON_THUMBL", BTN_THUMBL)?.let {
-        slots += MappingSlot("Left stick click", OTHER, ControlRef.button(it), SlotIcon.LEFT_STICK_CLICK)
-    }
-    labelled("BUTTON_THUMBR", BTN_THUMBR)?.let {
-        slots += MappingSlot("Right stick click", OTHER, ControlRef.button(it), SlotIcon.RIGHT_STICK_CLICK)
+    fun addDpad() {
+        // D-pad: the hat when there is one, the key codes otherwise. evdev counts hat Y downward, so up
+        // is the negative half.
+        if (axis(ABS_HAT0X) && axis(ABS_HAT0Y)) {
+            slots += MappingSlot("D-pad up", DPAD, ControlRef.half(ABS_HAT0Y, -1), SlotIcon.DPAD_UP)
+            slots += MappingSlot("D-pad down", DPAD, ControlRef.half(ABS_HAT0Y, 1), SlotIcon.DPAD_DOWN)
+            slots += MappingSlot("D-pad left", DPAD, ControlRef.half(ABS_HAT0X, -1), SlotIcon.DPAD_LEFT)
+            slots += MappingSlot("D-pad right", DPAD, ControlRef.half(ABS_HAT0X, 1), SlotIcon.DPAD_RIGHT)
+        } else if (key(BTN_DPAD_UP) || key(BTN_DPAD_DOWN) || key(BTN_DPAD_LEFT) || key(BTN_DPAD_RIGHT)) {
+            if (key(BTN_DPAD_UP)) {
+                slots += MappingSlot("D-pad up", DPAD, ControlRef.button(BTN_DPAD_UP), SlotIcon.DPAD_UP)
+            }
+            if (key(BTN_DPAD_DOWN)) {
+                slots += MappingSlot("D-pad down", DPAD, ControlRef.button(BTN_DPAD_DOWN), SlotIcon.DPAD_DOWN)
+            }
+            if (key(BTN_DPAD_LEFT)) {
+                slots += MappingSlot("D-pad left", DPAD, ControlRef.button(BTN_DPAD_LEFT), SlotIcon.DPAD_LEFT)
+            }
+            if (key(BTN_DPAD_RIGHT)) {
+                slots += MappingSlot("D-pad right", DPAD, ControlRef.button(BTN_DPAD_RIGHT), SlotIcon.DPAD_RIGHT)
+            }
+        }
     }
 
-    return slots
+    fun addSticks() {
+        // Sticks. Up is the axis's NEGATIVE half: evdev counts Y downward.
+        if (axis(ABS_X) && axis(ABS_Y)) {
+            slots += MappingSlot("Left stick up", LEFT_STICK, ControlRef.half(ABS_Y, -1), SlotIcon.LEFT_STICK_UP)
+            slots += MappingSlot("Left stick down", LEFT_STICK, ControlRef.half(ABS_Y, 1), SlotIcon.LEFT_STICK_DOWN)
+            slots += MappingSlot("Left stick left", LEFT_STICK, ControlRef.half(ABS_X, -1), SlotIcon.LEFT_STICK_LEFT)
+            slots += MappingSlot("Left stick right", LEFT_STICK, ControlRef.half(ABS_X, 1), SlotIcon.LEFT_STICK_RIGHT)
+        }
+        val taken = setOfNotNull(leftTrigger, rightTrigger)
+        val rightPair =
+            listOf(ABS_Z to ABS_RZ, ABS_RX to ABS_RY).firstOrNull { (x, y) ->
+                axis(x) && axis(y) && x !in taken && y !in taken
+            }
+        if (rightPair != null) {
+            val (rx, ry) = rightPair
+            slots += MappingSlot("Right stick up", RIGHT_STICK, ControlRef.half(ry, -1), SlotIcon.RIGHT_STICK_UP)
+            slots += MappingSlot("Right stick down", RIGHT_STICK, ControlRef.half(ry, 1), SlotIcon.RIGHT_STICK_DOWN)
+            slots += MappingSlot("Right stick left", RIGHT_STICK, ControlRef.half(rx, -1), SlotIcon.RIGHT_STICK_LEFT)
+            slots += MappingSlot("Right stick right", RIGHT_STICK, ControlRef.half(rx, 1), SlotIcon.RIGHT_STICK_RIGHT)
+        }
+    }
+
+    fun addOthers() {
+        labelled("BUTTON_SELECT", BTN_SELECT)?.let {
+            slots += MappingSlot("View", OTHER, ControlRef.button(it), SlotIcon.VIEW)
+        }
+        labelled("BUTTON_START", BTN_START)?.let {
+            slots += MappingSlot("Menu", OTHER, ControlRef.button(it), SlotIcon.MENU)
+        }
+        labelled("BUTTON_THUMBL", BTN_THUMBL)?.let {
+            slots += MappingSlot("Left stick click", OTHER, ControlRef.button(it), SlotIcon.LEFT_STICK_CLICK)
+        }
+        labelled("BUTTON_THUMBR", BTN_THUMBR)?.let {
+            slots += MappingSlot("Right stick click", OTHER, ControlRef.button(it), SlotIcon.RIGHT_STICK_CLICK)
+        }
+    }
 }
 
 private fun axisLabelled(
