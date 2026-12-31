@@ -17,8 +17,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
 
 /** What a control does on the setup screen, by the controller's own meaning. */
 enum class NavKey { UP, DOWN, LEFT, RIGHT, ACTIVATE, BACK, RESET }
@@ -105,8 +105,13 @@ class RawNavigator(
 
     private var monitor: Monitor? = null
 
+    // The loop polls on its own thread and only notices a stop between reads. Under this lock a press
+    // is either sent before the stop, which releases it, or dropped.
+    private val lock = Any()
+    private var navigating = false
+
     // Keys sent down and not yet up, so stopping can release them.
-    private val held: MutableSet<NavKey> = ConcurrentHashMap.newKeySet()
+    private val held = mutableSetOf<NavKey>()
 
     /** Navigate Player [player]'s screen from its raw stream, read by [meaning]. */
     fun start(
@@ -134,10 +139,11 @@ class RawNavigator(
         val leaving = job ?: stopped
         stopped = leaving
         job = null
-        gate.live = false
-        held.toList().forEach { key ->
-            held -= key
-            _presses.tryEmit(NavPress(key, down = false))
+        synchronized(lock) {
+            navigating = false
+            gate.live = false
+            held.forEach { _presses.tryEmit(NavPress(it, down = false)) }
+            held.clear()
         }
         val left = monitor
         if (!endMonitor || left == null) return
@@ -149,6 +155,14 @@ class RawNavigator(
                 leaving?.join()
             }
     }
+
+    /** Lets presses through, unless [watching] was stopped while it got ready. */
+    private fun open(watching: Job): Boolean =
+        synchronized(lock) {
+            navigating = watching.isActive
+            gate.live = navigating
+            navigating
+        }
 
     private suspend fun watch(
         monitor: Monitor,
@@ -171,7 +185,7 @@ class RawNavigator(
         var offset = earlier.offset
         val stick = StickNavigation(own)
         earlier.results.forEach(stick::note)
-        gate.live = true
+        if (!open(currentCoroutineContext().job)) return
         try {
             while (currentCoroutineContext().isActive) {
                 if (nowMs() - keptAlive >= KEEP_ALIVE_MS && canMonitor()) {
@@ -180,12 +194,7 @@ class RawNavigator(
                 }
                 val log = process.readCaptures(offset)
                 offset = log.offset
-                log.results.forEach { result ->
-                    stick.note(result)
-                    if (result !is CaptureResult.Raw) return@forEach
-                    feed(result, simulator, roles)
-                    stick.changes(result).forEach { emit(it) }
-                }
+                log.results.forEach { navigate(it, stick, simulator, roles) }
                 delay(POLL_INTERVAL_MS)
             }
         } finally {
@@ -199,6 +208,18 @@ class RawNavigator(
         val started = process.beginMonitor(monitor.player)
         if (monitor.ended) process.endMonitor(monitor.player)
         return started
+    }
+
+    private fun navigate(
+        result: CaptureResult,
+        stick: StickNavigation,
+        simulator: BindingSimulator,
+        roles: TargetRoles,
+    ) {
+        stick.note(result)
+        if (result !is CaptureResult.Raw) return
+        feed(result, simulator, roles)
+        stick.changes(result).forEach { emit(it) }
     }
 
     private fun feed(
@@ -216,10 +237,13 @@ class RawNavigator(
             }
     }
 
-    private fun emit(press: NavPress) {
-        if (press.down) held += press.key else held -= press.key
-        _presses.tryEmit(press)
-    }
+    private fun emit(press: NavPress) =
+        synchronized(lock) {
+            if (navigating) {
+                if (press.down) held += press.key else held -= press.key
+                _presses.tryEmit(press)
+            }
+        }
 
     private companion object {
         const val POLL_INTERVAL_MS = 30L

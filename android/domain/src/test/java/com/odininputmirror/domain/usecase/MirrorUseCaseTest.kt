@@ -1352,6 +1352,93 @@ class MirrorUseCaseTest {
         assertEquals("WaitingForRestartThrottle", AutoMirrorDecision.WaitingForRestartThrottle.toString())
     }
 
+    @Test
+    fun aRunningMirrorIsRestartedWhenEitherEndIsNoLongerTheSameNode() {
+        val devices = listOf(externalController(), localController())
+        val changed =
+            listOf(
+                runningRuntime().copy(sourceGuid = "other"),
+                runningRuntime().copy(targetGuid = "other"),
+                runningRuntime().copy(source = "/dev/input/event30"),
+                runningRuntime().copy(target = "/dev/input/event30"),
+            )
+        for (runtime in changed) {
+            val decision =
+                ResolveAutoMirrorDecisionUseCase()(devices, restartableSettings(), runtime, mirrorRunning = true)
+            assertTrue("$runtime gave $decision", decision is AutoMirrorDecision.Restart)
+        }
+        val same = ResolveAutoMirrorDecisionUseCase()(devices, restartableSettings(), runningRuntime(), true)
+        assertEquals(AutoMirrorDecision.Running, same)
+    }
+
+    @Test
+    fun anOlderDaemonIsRestartedEvenWhenAPadHasJoined() {
+        val devices =
+            listOf(
+                externalController(stableId = "uniq/p1"),
+                externalController("/dev/input/event10", "p2", 3, stableId = "uniq/p2"),
+                localController(),
+            )
+        val settings = restartableSettings().copy(controllerSlotIds = listOf("uniq/p1", "uniq/p2", "", ""))
+
+        fun decide(current: Boolean) =
+            ResolveAutoMirrorDecisionUseCase()(
+                devices,
+                settings,
+                runningRuntime(),
+                mirrorRunning = true,
+                runningBinaryCurrent = current,
+            )
+
+        assertTrue(decide(current = true) is AutoMirrorDecision.AddExtraPads)
+        assertTrue(decide(current = false) is AutoMirrorDecision.Restart)
+    }
+
+    @Test
+    fun aPadThatJoinedADaemonThatDiedIsStartedNotAdded() {
+        val decision =
+            ResolveAutoMirrorDecisionUseCase()(
+                twoPads(),
+                restartableSettings().copy(controllerSlotIds = listOf("uniq/p1", "uniq/p2", "", "")),
+                runningRuntime(),
+                mirrorRunning = false,
+            )
+
+        assertEquals(
+            listOf(2),
+            (decision as AutoMirrorDecision.Start).request.extraPads.map { it.slot },
+        )
+    }
+
+    @Test
+    fun aConnectedPadMovedToAnotherSlotRestartsTheMirrorThoughPlayerOneIsTheSame() {
+        val runtime =
+            runningRuntime().copy(
+                startedExtraPads =
+                    listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10", sourceStableId = "uniq/p2")),
+            )
+
+        val decision =
+            ResolveAutoMirrorDecisionUseCase()(
+                twoPads(),
+                restartableSettings().copy(controllerSlotIds = listOf("uniq/p1", "", "uniq/p2", "")),
+                runtime,
+                mirrorRunning = true,
+            )
+
+        assertEquals(
+            listOf(3),
+            (decision as AutoMirrorDecision.Restart).request.extraPads.map { it.slot },
+        )
+    }
+
+    private fun twoPads() =
+        listOf(
+            externalController(stableId = "uniq/p1"),
+            externalController("/dev/input/event10", "p2", 3, stableId = "uniq/p2"),
+            localController(),
+        )
+
     private fun restartableSettings() = MirrorSettings(selectL1Back = false, homeAsBack = true, selectR1Home = true)
 
     private fun runningRuntime() =

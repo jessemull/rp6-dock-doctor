@@ -171,44 +171,14 @@ class MappingWizard(
         if (!hasRole && (result is CaptureResult.Button || result is CaptureResult.AxisButton)) {
             return WizardOutcome(state.copy(notice = NOT_REPORTED), WizardVerdict.REFUSED)
         }
-        // A stick step is a tilt: a click there is the stick's own button, which has a step of its own.
-        if (step.role.isStick && result is CaptureResult.Button) {
-            return WizardOutcome(
-                state.copy(notice = "Tilt the stick for this one, without clicking it."),
-                WizardVerdict.REFUSED,
-            )
-        }
-        // A d-pad on a stick step would drive the stick one way only and take the d-pad away.
-        if (step.role.isStick && result is CaptureResult.AxisButton && result.code in ABS_HAT0X..ABS_HAT3Y) {
-            return WizardOutcome(
-                state.copy(notice = "Tilt the stick for this one, not the D-pad."),
-                WizardVerdict.REFUSED,
-            )
-        }
-        // A trigger rests at one end of its travel, so it cannot drive a stick both ways.
-        if (step.role.isStick && result is CaptureResult.AxisButton && isTriggerAxis(result.code, state)) {
-            return WizardOutcome(
-                state.copy(notice = "Tilt the stick for this one, not a trigger."),
-                WizardVerdict.REFUSED,
-            )
+        if (step.role.isStick) {
+            stickRefusal(state, result)?.let {
+                return WizardOutcome(state.copy(notice = it), WizardVerdict.REFUSED)
+            }
         }
         // The other end of an axis set this session only has to agree with it; it sets nothing new.
         if (step.direction < 0 && step.role in state.fresh) return confirmOtherEnd(state, step, result)
-        val source =
-            toSource(step, result)
-                ?: return if (result is CaptureResult.Forwarded ||
-                    result is CaptureResult.Raw ||
-                    result is CaptureResult.Rest ||
-                    result is CaptureResult.Press ||
-                    result is CaptureResult.Stick
-                ) {
-                    WizardOutcome(state, WizardVerdict.IGNORED)
-                } else {
-                    WizardOutcome(
-                        state.copy(notice = NOT_REPORTED),
-                        WizardVerdict.REFUSED,
-                    )
-                }
+        val source = toSource(step, result) ?: return withoutSource(state, result)
         // The same control may fill more than one role: B and Y can both act as A, as on the
         // browse screen. The earlier role keeps its assignment.
         val captured = state.captured + (step.role to source)
@@ -223,6 +193,41 @@ class MappingWizard(
             )
         return WizardOutcome(advance(filled), WizardVerdict.ACCEPTED)
     }
+
+    /** Why [result] cannot be one end of a stick; null when it can. */
+    private fun stickRefusal(
+        state: WizardState,
+        result: CaptureResult,
+    ): String? =
+        when {
+            // A stick step is a tilt: a click there is the stick's own button, which has a step of its own.
+            result is CaptureResult.Button -> "Tilt the stick for this one, without clicking it."
+            result !is CaptureResult.AxisButton -> null
+            // A d-pad on a stick step would drive the stick one way only and take the d-pad away.
+            result.code in ABS_HAT0X..ABS_HAT3Y -> "Tilt the stick for this one, not the D-pad."
+            // A trigger rests at one end of its travel, so it cannot drive a stick both ways.
+            isTriggerAxis(result.code, state) -> "Tilt the stick for this one, not a trigger."
+            else -> null
+        }
+
+    /** A press on a control the layout does not name is refused; a result that never answers a step is ignored. */
+    private fun withoutSource(
+        state: WizardState,
+        result: CaptureResult,
+    ): WizardOutcome =
+        if (result is CaptureResult.Forwarded ||
+            result is CaptureResult.Raw ||
+            result is CaptureResult.Rest ||
+            result is CaptureResult.Press ||
+            result is CaptureResult.Stick
+        ) {
+            WizardOutcome(state, WizardVerdict.IGNORED)
+        } else {
+            WizardOutcome(
+                state.copy(notice = NOT_REPORTED),
+                WizardVerdict.REFUSED,
+            )
+        }
 
     // The codes that only triggers use, and whatever this profile already reads a trigger from.
     private fun isTriggerAxis(
@@ -337,24 +342,15 @@ class MappingWizard(
     private fun toSource(
         step: WizardStep,
         result: CaptureResult,
-    ): SdlSource? {
-        val role = step.role
-        // The other end of a stick set alone (its first end skipped): pushing it is a push to the negative end.
-        val sign = if (step.direction < 0) -1 else 1
-        return when (result) {
+    ): SdlSource? =
+        when (result) {
             is CaptureResult.Button ->
                 SdlJoystickIndex.buttonIndexOf(result.code, read.keys)?.let { SdlSource.Button(it) }
             is CaptureResult.AxisButton ->
                 when {
                     result.code in ABS_HAT0X..ABS_HAT3Y && result.code in read.axes -> hat(result.code, result.sign)
                     else ->
-                        SdlJoystickIndex.axisIndexOf(result.code, read.axes)?.let { index ->
-                            if (role.isStick) {
-                                SdlSource.Axis(index, inverted = result.sign * sign < 0)
-                            } else {
-                                SdlSource.Axis(index, half = result.sign)
-                            }
-                        }
+                        SdlJoystickIndex.axisIndexOf(result.code, read.axes)?.let { axisSource(step, it, result.sign) }
                 }
             is CaptureResult.Stick,
             is CaptureResult.Forwarded,
@@ -363,6 +359,16 @@ class MappingWizard(
             is CaptureResult.Press,
             -> null
         }
+
+    private fun axisSource(
+        step: WizardStep,
+        index: Int,
+        pushed: Int,
+    ): SdlSource {
+        if (!step.role.isStick) return SdlSource.Axis(index, half = pushed)
+        // The other end of a stick set alone (its first end skipped): pushing it is a push to the negative end.
+        val sign = if (step.direction < 0) -1 else 1
+        return SdlSource.Axis(index, inverted = pushed * sign < 0)
     }
 
     // SDL hat masks: 1 up, 2 right, 4 down, 8 left; evdev counts hat Y downward.

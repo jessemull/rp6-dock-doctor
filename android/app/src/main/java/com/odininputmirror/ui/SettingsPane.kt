@@ -63,7 +63,6 @@ internal fun SettingsPane(
     onSelectBuiltIn: (ControllerDevice?) -> Unit,
 ) {
     val state by settingsViewModel.state.collectAsStateWithLifecycle()
-    val dockPad = state.dockPad
     val context = LocalContext.current
     val notificationSettingsFailed = stringResource(R.string.settings_could_not_open_notification_settings)
 
@@ -127,56 +126,7 @@ internal fun SettingsPane(
             stringResource(R.string.settings_advanced_description),
             spaced = true,
         )
-        SettingsGroup {
-            SettingRow(
-                title = stringResource(R.string.settings_bluetooth_reconnect),
-                description = stringResource(R.string.settings_restart_bluetooth_to_bring_back),
-                checked = dockPad.bluetoothReconnect,
-                enabled = dockPad.masterEnabled && !mirror.busy,
-                onCheckedChange = settingsViewModel::setBluetoothReconnectEnabled,
-                modifier = Modifier.testTag(TestIds.BLUETOOTH_RECONNECT),
-            )
-            dockPad.systemExtras.filter { it.advanced }.forEach { extra ->
-                SettingsGroupDivider()
-                val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
-                SettingRow(
-                    title = title,
-                    // Extras apply only with their master switch on, which is on another tab.
-                    description =
-                        if (dockPad.systemExtrasEnabled) {
-                            description
-                        } else {
-                            stringResource(R.string.settings_advanced_needs_extras, description)
-                        },
-                    checked = extra.id in dockPad.enabledSystemExtraIds,
-                    enabled = dockPad.masterEnabled && !mirror.busy,
-                    onCheckedChange = { settingsViewModel.toggleSystemExtra(extra.id, it) },
-                    modifier = Modifier.testTag(TestIds.extra(extra.id)),
-                )
-            }
-            SettingsGroupDivider()
-            NumberValueRow(
-                title = stringResource(R.string.emulators_on_connect_ms),
-                description = stringResource(R.string.emulators_delay_after_the_display_connects),
-                value = dockPad.connectDebounceMs,
-                disabled = !dockPad.masterEnabled || mirror.busy,
-                onChange = settingsViewModel::setConnectDebounceMs,
-                modifier = Modifier.testTag(TestIds.CONNECT_DELAY),
-                saveFailures = state.saveFailures,
-                max = MirrorSettings.MAX_DEBOUNCE_MS,
-            )
-            SettingsGroupDivider()
-            NumberValueRow(
-                title = stringResource(R.string.emulators_on_disconnect_ms),
-                description = stringResource(R.string.emulators_delay_after_the_display_disconnects),
-                value = dockPad.disconnectDebounceMs,
-                disabled = !dockPad.masterEnabled || mirror.busy,
-                onChange = settingsViewModel::setDisconnectDebounceMs,
-                modifier = Modifier.testTag(TestIds.DISCONNECT_DELAY),
-                saveFailures = state.saveFailures,
-                max = MirrorSettings.MAX_DEBOUNCE_MS,
-            )
-        }
+        AdvancedSettings(state, busy = mirror.busy, settingsViewModel)
 
         SectionHeader(
             stringResource(R.string.settings_troubleshooting),
@@ -337,6 +287,66 @@ internal fun SettingsPane(
                 modifier = Modifier.testTag(TestIds.DIALOG_CONFIRM),
             )
         }
+    }
+}
+
+/** The Bluetooth restart, the extras kept off the Extras tab and the dock delays. */
+@Composable
+private fun AdvancedSettings(
+    state: SettingsUiState,
+    busy: Boolean,
+    settingsViewModel: SettingsViewModel,
+) {
+    val dockPad = state.dockPad
+    SettingsGroup {
+        SettingRow(
+            title = stringResource(R.string.settings_bluetooth_reconnect),
+            description = stringResource(R.string.settings_restart_bluetooth_to_bring_back),
+            checked = dockPad.bluetoothReconnect,
+            enabled = dockPad.masterEnabled && !busy,
+            onCheckedChange = settingsViewModel::setBluetoothReconnectEnabled,
+            modifier = Modifier.testTag(TestIds.BLUETOOTH_RECONNECT),
+        )
+        dockPad.systemExtras.filter { it.advanced }.forEach { extra ->
+            SettingsGroupDivider()
+            val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
+            SettingRow(
+                title = title,
+                // Extras apply only with their master switch on, which is on another tab.
+                description =
+                    if (dockPad.systemExtrasEnabled) {
+                        description
+                    } else {
+                        stringResource(R.string.settings_advanced_needs_extras, description)
+                    },
+                checked = extra.id in dockPad.enabledSystemExtraIds,
+                enabled = dockPad.masterEnabled && !busy,
+                onCheckedChange = { settingsViewModel.toggleSystemExtra(extra.id, it) },
+                modifier = Modifier.testTag(TestIds.extra(extra.id)),
+            )
+        }
+        SettingsGroupDivider()
+        NumberValueRow(
+            title = stringResource(R.string.emulators_on_connect_ms),
+            description = stringResource(R.string.emulators_delay_after_the_display_connects),
+            value = dockPad.connectDebounceMs,
+            disabled = !dockPad.masterEnabled || busy,
+            onChange = settingsViewModel::setConnectDebounceMs,
+            modifier = Modifier.testTag(TestIds.CONNECT_DELAY),
+            saveFailures = state.saveFailures,
+            max = MirrorSettings.MAX_DEBOUNCE_MS,
+        )
+        SettingsGroupDivider()
+        NumberValueRow(
+            title = stringResource(R.string.emulators_on_disconnect_ms),
+            description = stringResource(R.string.emulators_delay_after_the_display_disconnects),
+            value = dockPad.disconnectDebounceMs,
+            disabled = !dockPad.masterEnabled || busy,
+            onChange = settingsViewModel::setDisconnectDebounceMs,
+            modifier = Modifier.testTag(TestIds.DISCONNECT_DELAY),
+            saveFailures = state.saveFailures,
+            max = MirrorSettings.MAX_DEBOUNCE_MS,
+        )
     }
 }
 

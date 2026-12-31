@@ -72,4 +72,22 @@ class ProfileCodecEdgeCasesTest {
         val record = ProfileRecord(remaps = remaps)
         assertEquals(record, ProfileCodec.decode(ProfileCodec.encode(record)))
     }
+
+    @Test
+    fun aLineWithMissingExtraOrUnreadableFieldsIsSkipped() {
+        for (line in listOf(
+            "user\ta:b1\t130",
+            "user\ta:b1\t130\tzz",
+            "remap\tnot-a-role\ta\t0",
+            "half\tlefty\t1",
+            "user\ta:b1\t130\t0,1\textra",
+            "remap\tb\ta\t0\textra",
+            "half\tlefty\t1\ta\t0\textra",
+            "",
+        )) {
+            val record = ProfileCodec.decode("v1\n$line\nremap\ta\tb\t0")
+            assertEquals("line '$line'", emptyList<UserProfile>(), record.users)
+            assertEquals("line '$line'", Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.B))), record.remaps)
+        }
+    }
 }

@@ -1186,6 +1186,101 @@ class AndroidInputDeviceRepositoryTest {
         assertEquals("uniq/aa:bb:cc:11:00:01", untwinned.stableId)
     }
 
+    @Test
+    fun aPadWithNoIdsIsMatchedByItsNameOnly() {
+        val entries =
+            listOf(
+                procEntry("Other", BUS_BLUETOOTH, 0, 0, eventName = "event20"),
+                procEntry("Plain Pad", BUS_BLUETOOTH, 0, 0, eventName = "event21"),
+            )
+        val found =
+            repository.resolveControllerDevice(
+                ControllerCandidate("Plain Pad", 0, 0, 2, "g"),
+                entries,
+                emptySet(),
+            )
+        assertEquals("/dev/input/event21", found?.path)
+        val vendorOnly = ControllerCandidate("Missing", 0x2dc8, 0, 2, "g")
+        val vendorEntries = listOf(procEntry("Other", BUS_BLUETOOTH, 0x2dc8, 0, eventName = "event22"))
+        assertNull(repository.resolveControllerDevice(vendorOnly, vendorEntries, emptySet()))
+    }
+
+    @Test
+    fun anotherPadOfTheSameModelIsNotTakenForThisOne() {
+        val entries = listOf(stableEntry("Pad", 0x2dc8, 0x301b, input = 20, uniq = "aa:aa"))
+
+        fun resolve(uniq: String) =
+            repository.resolveControllerDevice(
+                ControllerCandidate("Pad", 0x2dc8, 0x301b, 2, "g", uniqueId = uniq),
+                entries,
+                emptySet(),
+            )
+        assertNull(resolve("bb:bb"))
+        assertEquals("/dev/input/event20", resolve("AA:AA")?.path)
+    }
+
+    @Test
+    fun theNodeWithThePadsOwnIdsIsPreferredToOneThatOnlySharesItsName() {
+        val entries =
+            listOf(
+                procEntry("Pad", BUS_BLUETOOTH, 0x2dc8, 0x9999, eventName = "event23"),
+                procEntry("Pad", BUS_BLUETOOTH, 0x045e, 0x301b, eventName = "event24"),
+                procEntry("Pad", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event25"),
+            )
+        val found =
+            repository.resolveControllerDevice(ControllerCandidate("Pad", 0x2dc8, 0x301b, 2, "g"), entries, emptySet())
+        assertEquals("/dev/input/event25", found?.path)
+    }
+
+    private fun resolvePath(
+        candidate: ControllerCandidate,
+        vararg entries: AndroidInputDeviceRepository.ProcInputEntry,
+    ) = repository.resolveControllerDevice(candidate, entries.toList(), emptySet())?.path
+
+    @Test
+    fun aPadIsMatchedByItsIdsWhenTheKernelNamesItDifferently() {
+        val entry = procEntry("Kernel Name", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event30")
+        assertEquals(entry.path, resolvePath(ControllerCandidate("Android Name", 0x2dc8, 0x301b, 2, "g"), entry))
+        val noVendor = procEntry("Kernel Name", BUS_BLUETOOTH, 0, 0x301b, eventName = "event31")
+        assertNull(resolvePath(ControllerCandidate("Android Name", 0, 0x301b, 2, "g"), noVendor))
+    }
+
+    @Test
+    fun aPadsNameIsMatchedWhateverItsCase() {
+        val entry = procEntry("PLAIN pad", BUS_BLUETOOTH, 0x2dc8, 0x9999, eventName = "event30")
+        assertEquals(entry.path, resolvePath(ControllerCandidate("Plain Pad", 0x2dc8, 0x301b, 2, "g"), entry))
+    }
+
+    @Test
+    fun amongNodesThatOnlyShareAPadsNameTheLikeliestIsChosen() {
+        val candidate = ControllerCandidate("Pad", 0x2dc8, 0x301b, 2, "g")
+        val otherBus = 0x06
+
+        fun entry(
+            bus: Int,
+            event: Int,
+            vendor: Int = 0x045e,
+            product: Int = 1,
+        ) = procEntry("Pad", bus, vendor, product, eventName = "event$event")
+        // Each wrong choice comes first, with the lower event number.
+        val bluetooth = entry(BUS_BLUETOOTH, 9)
+        assertEquals("Bluetooth first", bluetooth.path, resolvePath(candidate, entry(BUS_USB, 5), bluetooth))
+        val usb = entry(BUS_USB, 9)
+        assertEquals("then USB", usb.path, resolvePath(candidate, entry(otherBus, 5), usb))
+        val external = entry(otherBus, 9)
+        val builtIn = entry(BUS_USB, 5, ODIN_VENDOR, 0x0112)
+        assertEquals("the built-in pad last", external.path, resolvePath(candidate, builtIn, external))
+        val lower = entry(BUS_BLUETOOTH, 5)
+        assertEquals("then the lower number", lower.path, resolvePath(candidate, bluetooth, lower))
+    }
+
+    @Test
+    fun anExternalPadIsNeverGivenTheReservedBuiltInNodeSharingItsName() {
+        val onlyBuiltIn = rp5XboxEntries.take(2)
+        val external = rp5XboxCandidate(0x045e, 0x0b13, controllerNumber = 2)
+        assertNull(rp5Repository.resolveControllerDevice(external, onlyBuiltIn, emptySet()))
+    }
+
     private fun stableEntry(
         name: String,
         vendorId: Int,
