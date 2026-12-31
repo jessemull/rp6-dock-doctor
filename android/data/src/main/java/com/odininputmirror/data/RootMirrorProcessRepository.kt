@@ -434,7 +434,17 @@ private val PRESS_VERBS = setOf("down", "up")
 
 internal fun parseCaptureLine(line: String): CaptureResult? {
     val parts = line.trim().split(' ').filter { it.isNotBlank() }
-    return when {
+    return when (parts.firstOrNull()) {
+        "button", "axis_button", "stick" -> parseStepLine(parts)
+        in PRESS_VERBS -> parsePressLine(parts)
+        "out", "in", "rest" -> parseMonitorLine(parts)
+        else -> null
+    }
+}
+
+/** What a button or stick capture step found. */
+private fun parseStepLine(parts: List<String>): CaptureResult? =
+    when {
         parts.size == 2 && parts[0] == "button" ->
             parts[1].toIntOrNull()?.let { CaptureResult.Button(it) }
 
@@ -453,11 +463,12 @@ internal fun parseCaptureLine(line: String): CaptureResult? {
             }
         }
 
-        parts.size == 4 && parts[0] == "out" -> {
-            val values = parts.drop(1).map { it.toIntOrNull() }
-            if (values.any { it == null }) null else CaptureResult.Forwarded(values[0]!!, values[1]!!, values[2]!!)
-        }
+        else -> null
+    }
 
+/** One control going down or coming back up in a press step. */
+private fun parsePressLine(parts: List<String>): CaptureResult? =
+    when {
         parts.size == 3 && parts[0] in PRESS_VERBS && parts[1] == "button" ->
             parts[2].toIntOrNull()?.let { CaptureResult.Press(axis = false, it, 0, down = parts[0] == "down") }
 
@@ -473,6 +484,17 @@ internal fun parseCaptureLine(line: String): CaptureResult? {
             }
         }
 
+        else -> null
+    }
+
+/** An event or a resting axis, echoed while the monitor is on. */
+private fun parseMonitorLine(parts: List<String>): CaptureResult? =
+    when {
+        parts.size == 4 && parts[0] == "out" -> {
+            val values = parts.drop(1).map { it.toIntOrNull() }
+            if (values.any { it == null }) null else CaptureResult.Forwarded(values[0]!!, values[1]!!, values[2]!!)
+        }
+
         parts.size == 4 && parts[0] == "in" -> {
             val values = parts.drop(1).map { it.toIntOrNull() }
             if (values.any { it == null }) null else CaptureResult.Raw(values[0]!!, values[1]!!, values[2]!!)
@@ -486,7 +508,6 @@ internal fun parseCaptureLine(line: String): CaptureResult? {
 
         else -> null
     }
-}
 
 private fun daemonConfig(
     generation: Long,
