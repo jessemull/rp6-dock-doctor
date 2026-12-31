@@ -76,7 +76,7 @@ The change is wrong, unsafe, or can leave a user's handheld worse off. Examples:
 
 ### SHOULD — fix before or right after merge
 
-Real defect or risk with a bounded blast radius. Examples: missing tests for changed behavior, a race with a visible effect, stale or misleading docs and comments, an unbounded retry, an unpinned action, main-thread blocking, a full MAC address in a log.
+Real defect or risk with a bounded blast radius. Examples: missing tests for changed behavior, a race with a visible effect, stale or misleading docs and comments, an unbounded retry, an unpinned action, main-thread blocking, a wait the user can see that the code does not need, a privileged command repeated for the same answer, a full MAC address in a log.
 
 ### NICE — optional
 
@@ -135,7 +135,8 @@ Each of these produces a wrong review. None is allowed.
 10. Wrapping up because context is running out. Save the ledger and continue from it.
 11. Reporting progress or coverage that no tool result supports.
 12. Treating the Kotlin app and the C daemon as one program. They share no types; every contract between them is checked on both sides.
-13. Marking a `device` step passed without the owner's observation or a command result from the handheld.
+13. Passing slow code because it is correct or off the main thread. Count what it runs (PERF-01).
+14. Marking a `device` step passed without the owner's observation or a command result from the handheld.
 
 ---
 
@@ -166,6 +167,7 @@ Each file lists numbered criteria (`AREA-NN`), when the area applies, how to ver
 | AND    | [android.md](criteria/android.md)                       | Android components and platform              |
 | BT     | [bluetooth.md](criteria/bluetooth.md)                   | Bluetooth                                    |
 | CONC   | [concurrency.md](criteria/concurrency.md)               | Concurrency and timing                       |
+| PERF   | [performance.md](criteria/performance.md)               | Performance and responsiveness               |
 | ERR    | [errors.md](criteria/errors.md)                         | Errors and failure modes                     |
 | SEC    | [security.md](criteria/security.md)                     | Secrets, privacy, and trust boundaries       |
 | TEST   | [testing.md](criteria/testing.md)                       | Test quality                                 |
