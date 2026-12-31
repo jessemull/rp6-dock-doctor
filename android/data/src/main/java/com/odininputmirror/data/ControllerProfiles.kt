@@ -62,6 +62,37 @@ internal class ControllerProfiles(
     /** Drop what earlier pushes resolved, after the profiles they came from were deleted. */
     fun forgetResolved() = lastResolved.clear()
 
+    /**
+     * The profile a push for [key] would use, without counting as one: [lastProfile] stays what was
+     * really pushed. Null when the node cannot be read.
+     */
+    fun profileFor(
+        key: MappingKey,
+        sourcePath: String,
+        dockPad: Boolean,
+    ): ResolvedProfile? {
+        val read = devices.readNodeLayout(sourcePath) ?: return null
+        val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
+        val target = if (dockPad) Layout(DOCK_PAD_TRAITS.keys, DOCK_PAD_TRAITS.axes) else builtIn ?: return null
+        return resolve(key, read, target, twin = builtIn != null && read == builtIn)
+    }
+
+    private fun resolve(
+        key: MappingKey,
+        read: Layout,
+        target: Layout,
+        twin: Boolean,
+    ): ResolvedProfile =
+        resolveGamepadProfile(
+            read = read,
+            real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
+            target = target,
+            users = profiles.users(key),
+            database = { database(key) },
+            twin = twin,
+            twinPassesCodesThrough = devices.twinPassesCodesThrough(),
+        )
+
     /** Screen names of the face buttons, and the profile role each of those buttons fills. */
     fun faceLink(key: MappingKey): FaceLink {
         val mapping = database(key)?.second ?: return FaceLink.NONE
@@ -81,15 +112,7 @@ internal class ControllerProfiles(
         val targetLayout = Layout(target.keys, target.axes)
         val slots = mappingSlots(target)
 
-        val resolved =
-            resolveGamepadProfile(
-                read = read,
-                real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
-                target = targetLayout,
-                users = profiles.users(key),
-                database = { database(key) },
-                twinPassesCodesThrough = devices.twinPassesCodesThrough(),
-            )
+        val resolved = resolve(key, read, targetLayout, twin = read == targetLayout)
         return compile(key, resolved, read, targetLayout, slots, withRemaps)
     }
 
@@ -107,16 +130,7 @@ internal class ControllerProfiles(
         val targetLayout = Layout(DOCK_PAD_TRAITS.keys, DOCK_PAD_TRAITS.axes)
         val slots = mappingSlots(DOCK_PAD_TRAITS)
         val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
-        val resolved =
-            resolveGamepadProfile(
-                read = read,
-                real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
-                target = targetLayout,
-                users = profiles.users(key),
-                database = { database(key) },
-                twin = builtIn != null && read == builtIn,
-                twinPassesCodesThrough = devices.twinPassesCodesThrough(),
-            )
+        val resolved = resolve(key, read, targetLayout, twin = builtIn != null && read == builtIn)
         return compile(key, resolved, read, targetLayout, slots, withRemaps)
     }
 

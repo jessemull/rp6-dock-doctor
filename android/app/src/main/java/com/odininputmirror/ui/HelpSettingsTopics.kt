@@ -149,7 +149,7 @@ internal fun GesturesTopic() {
         stringResource(R.string.help_settings_hold_select_and_l1_for),
     )
     HelpSetting(
-        stringResource(R.string.gestures_select_r1_exit),
+        stringResource(R.string.gestures_select_r1_home),
         stringResource(R.string.help_settings_hold_select_and_r1_for),
     )
     HelpSetting(

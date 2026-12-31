@@ -116,7 +116,7 @@ class MirrorScreenTest {
             MirrorDependencies(
                 privilegedStatus = { service },
                 setHomeAsBack = { calls += "homeAsBack $it" },
-                setComboHoldKillApp = { calls += "exit $it" },
+                setSelectR1Home = { calls += "exit $it" },
                 setVirtualMouse = { calls += "mouse $it" },
                 setSelectL1Back = { calls += "back $it" },
                 setDockController = { calls += "dockController $it" },

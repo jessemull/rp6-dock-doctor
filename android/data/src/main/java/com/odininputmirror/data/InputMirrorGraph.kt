@@ -27,11 +27,11 @@ import com.odininputmirror.domain.usecase.DaemonLock
 import com.odininputmirror.domain.usecase.GetConnectedDevicesUseCase
 import com.odininputmirror.domain.usecase.GetMirrorStatusUseCase
 import com.odininputmirror.domain.usecase.ResetProductUseCase
-import com.odininputmirror.domain.usecase.SetComboHoldKillAppEnabledUseCase
 import com.odininputmirror.domain.usecase.SetDockControllerUseCase
 import com.odininputmirror.domain.usecase.SetHomeAsBackEnabledUseCase
 import com.odininputmirror.domain.usecase.SetManualInternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetSelectL1BackEnabledUseCase
+import com.odininputmirror.domain.usecase.SetSelectR1HomeEnabledUseCase
 import com.odininputmirror.domain.usecase.SetVirtualMouseEnabledUseCase
 import com.odininputmirror.domain.usecase.StartMirrorUseCase
 import com.odininputmirror.domain.usecase.StopMirrorUseCase
@@ -162,31 +162,56 @@ class InputMirrorGraph(
         player: Int,
         withRemaps: Boolean = false,
     ): ControllerMeaning? =
-        runCatching {
-            val read = inputDeviceRepository.readNodeLayout(sourcePath) ?: return@runCatching null
-            val target = if (player > 1) DOCK_PAD_TRAITS else inputDeviceRepository.targetTraits()
-            target?.let {
-                val mapping =
-                    if (player > 1) {
-                        controllerProfiles.dockPadBindingsFor(key, sourcePath, withRemaps)
-                    } else {
-                        controllerProfiles.bindingsFor(key, sourcePath, withRemaps)
-                    }
-                ControllerMeaning(
-                    mapping,
-                    read.axes,
-                    it.axes,
-                    mappingSlots(it),
-                    userProfile = controllerProfiles.playsUserProfile(key, sourcePath),
+        runCatching { inputDeviceRepository.inOneRead { readMeaning(key, sourcePath, player, withRemaps) } }
+            .getOrElse { failure ->
+                AppLog.w(
+                    "ControllerProfiles",
+                    "Could not read how ${DiagnosticsReport.maskAddresses(key.value)} plays",
+                    failure,
                 )
+                null
             }
-        }.getOrElse { failure ->
-            AppLog.w(
-                "ControllerProfiles",
-                "Could not read how ${DiagnosticsReport.maskAddresses(key.value)} plays",
-                failure,
+
+    private fun readMeaning(
+        key: MappingKey,
+        sourcePath: String,
+        player: Int,
+        withRemaps: Boolean,
+    ): ControllerMeaning? {
+        val read = inputDeviceRepository.readNodeLayout(sourcePath) ?: return null
+        val target = (if (player > 1) DOCK_PAD_TRAITS else inputDeviceRepository.targetTraits()) ?: return null
+        val mapping =
+            if (player > 1) {
+                controllerProfiles.dockPadBindingsFor(key, sourcePath, withRemaps)
+            } else {
+                controllerProfiles.bindingsFor(key, sourcePath, withRemaps)
+            }
+        return ControllerMeaning(
+            mapping,
+            read.axes,
+            target.axes,
+            mappingSlots(target),
+            userProfile = controllerProfiles.playsUserProfile(key, sourcePath),
+        )
+    }
+
+    /**
+     * What the setup screens need to know about Player [player]'s controller, read from [sourcePath].
+     * BLOCKS on one privileged read. Never throws.
+     */
+    fun readPad(
+        key: MappingKey,
+        sourcePath: String,
+        player: Int,
+    ): PadReading =
+        inputDeviceRepository.inOneRead {
+            PadReading(
+                faceLink = faceLink(key),
+                meaning = meaningFor(key, sourcePath, player),
+                layout = runCatching { inputDeviceRepository.readNodeLayout(sourcePath) }.getOrNull(),
+                profile =
+                    runCatching { controllerProfiles.profileFor(key, sourcePath, dockPad = player > 1) }.getOrNull(),
             )
-            null
         }
 
     /** The profile the last push used for [key], to prefill the wizard with; null before any push. */
@@ -245,7 +270,7 @@ class InputMirrorGraph(
     val getMirrorStatus =
         GetMirrorStatusUseCase(processRepository, settingsRepository, runtimeRepository, dockStateRepository)
     val setHomeAsBackEnabled = SetHomeAsBackEnabledUseCase(settingsRepository)
-    val setComboHoldKillAppEnabled = SetComboHoldKillAppEnabledUseCase(settingsRepository)
+    val setSelectR1HomeEnabled = SetSelectR1HomeEnabledUseCase(settingsRepository)
     val setSelectL1BackEnabled = SetSelectL1BackEnabledUseCase(settingsRepository)
     val setVirtualMouseEnabled = SetVirtualMouseEnabledUseCase(settingsRepository)
     val setDockController = SetDockControllerUseCase(settingsRepository)

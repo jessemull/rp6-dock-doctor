@@ -89,7 +89,7 @@ def gestures(report):
           ids.GESTURE_SELECT_R1, ids.GESTURE_VIRTUAL_MOUSE, ids.WIZARD_BACK, ids.WIZARD_NEXT)
     for label, id, key, on in (("Home As Back", ids.GESTURE_HOME_AS_BACK, "home_as_back", False),
                                ("Select + L1 Back", ids.GESTURE_SELECT_L1, "select_l1_back", True),
-                               ("Select + R1 Exit", ids.GESTURE_SELECT_R1, "combo_hold_kill_app", True),
+                               ("Select + R1 Home", ids.GESTURE_SELECT_R1, "select_r1_home", True),
                                ("Virtual Mouse", ids.GESTURE_VIRTUAL_MOUSE, "virtual_mouse", False)):
         value = state.saved(key)
         report.check(f"{label} is {'on' if on else 'off'} on a new install",

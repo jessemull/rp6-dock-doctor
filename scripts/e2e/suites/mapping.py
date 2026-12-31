@@ -189,13 +189,47 @@ def one_control(report, pad, mapping):
            {"a": "y", "b": "b", "x": "x"})
 
 
+def assign(control, role):
+    ui.tap_id(ids.callout(control), wait=2.5)
+    ui.tap_id(ids.change(role), wait=1.5)
+    ui.tap_id(ids.CHANGE_DONE, wait=3)
+
+
+def left_settings(pad, source):
+    """Whether one press leaves Android's Settings, opened from the home screen."""
+    device.sh("input keyevent HOME; sleep 1; am start -a android.settings.SETTINGS >/dev/null 2>&1")
+    time.sleep(3)
+    before = device.front()
+    perform(pad, source)
+    time.sleep(2)
+    return before == "com.android.settings" and device.front() != before
+
+
+def system_keys(report, pad, mapping, player=1):
+    """Select as Home and Start as Back: they work in other apps and never throw the user off the screen."""
+    who = f"Player {player}"
+    open_screen(player)
+    assign("VIEW", "SYSTEM_HOME")
+    assign("MENU", "SYSTEM_BACK")
+    for control in ("back", "start"):
+        perform(pad, mapping[control])
+        time.sleep(1.5)
+        report.check(f"{who}: {control} mapped to a system button stays on the mapping screen",
+                     device.front() == device.PKG and ui.has_id(ids.SETUP_CLOSE), device.front())
+        if not ui.has_id(ids.SETUP_CLOSE):
+            open_screen(player)
+    close()
+    report.check(f"{who}: Select mapped to Home goes home", left_settings(pad, mapping["back"]), device.front())
+    report.check(f"{who}: Start mapped to Back goes back", left_settings(pad, mapping["start"]), device.front())
+
+
 def session(player):
     """Docked and forwarding, with the pad under test as the given player."""
     # The keys a real Xbox pad sends, in the order its database entry counts them.
     pad, mapping = pads.Pad("E2E Map Pad"), sdl.entry(*pads.XBOX)
     other = pads.Pad("E2E First")
     state.launch([pad, other] if player == 1 else [other, pad],
-                 home_as_back=False, combo_hold_kill_app=False)
+                 home_as_back=False, select_r1_home=False)
     tv.dock()
     other.on()
     pad.on(12)
@@ -211,7 +245,7 @@ def end(pad, other):
 
 def run(report):
     pad, mapping, other = session(1)
-    for part in (presets, press_to_map, reset, one_control):
+    for part in (presets, press_to_map, reset, one_control, system_keys):
         try:
             part(report, pad, mapping)
         except (RuntimeError, StopIteration) as error:
@@ -225,4 +259,5 @@ def run(report):
     pick_preset(SWAP_FACES)
     close()
     verify(report, "a preset for Player 2", pad, mapping, "Dock Pad 2", {"a": "b", "b": "a"})
+    system_keys(report, pad, mapping, 2)
     end(pad, other)

@@ -42,13 +42,13 @@ class AndroidMirrorSettingsWritesTest {
     fun eachLiveOptionAsksTheDaemonToReadAgain() {
         val before = settings().configGeneration
 
-        repository.setComboHoldKillAppEnabled(true)
+        repository.setSelectR1HomeEnabled(true)
         repository.setSelectL1BackEnabled(true)
         repository.setVirtualMouseEnabled(true)
         repository.bumpConfigGeneration()
 
         assertEquals(before + 4, settings().configGeneration)
-        assertTrue(settings().comboHoldKillApp)
+        assertTrue(settings().selectR1Home)
     }
 
     @Test

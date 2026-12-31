@@ -248,7 +248,7 @@ Forwarding costs one read and one write per event, with the daemon at `nice -20`
 - The virtual mouse can't drag the notification shade open the way a finger swipe does, so **R1**
   toggles it via a system command. The app tracks that state itself, so closing the shade another way
   may cost one extra press to resync. The shade moves when R1 is released, and not if Select was held
-  at any point of the press, which makes it the Exit shortcut.
+  at any point of the press, which makes it the Home shortcut.
 - The mirror writes directly to the internal controller's evdev node, which depends on the device
   exposing it that way. (The virtual mouse is the exception — it creates its own `uinput` pointer.)
 - **Custom mappings do not move the combos or the mouse buttons.** Select+L1, Select+R1, L3+R3, and the
@@ -257,7 +257,10 @@ Forwarding costs one read and one write per event, with the daemon at `nice -20`
   when you remapped your face buttons would be a combo you could accidentally remap away, with no way
   left to get back. Remapping A does change what the game sees; it does not change which button
   left-clicks in mouse mode.
-- **With Select, L1 and R1 all held, neither Back nor Exit fires.** Each needs a fresh press afterwards.
+- **Select mapped to Home or Back acts on every press**, so the Select shortcuts stop being usable on
+  Controller 1. A mapped Home or Back is not sent while that controller's setup screen is open: Android
+  lets no app block Home, and it would close the screen.
+- **With Select, L1 and R1 all held, neither Back nor Home fires.** Each needs a fresh press afterwards.
 - **A config without a `bindings` key clears the mapping** rather than keeping the one in force. Every
   other field in a partial config falls back to the running value; this one does not, because
   "no bindings" has to be expressible — otherwise a cleared mapping could never be pushed to a live
@@ -381,11 +384,8 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   those values back through `execv` (no shell); see [PROTOCOL.md](PROTOCOL.md).
 - Bluetooth bounce: `cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable`.
 - Commands the **daemon** runs as root (fixed strings in `input_mirror.c`, never pack JSON):
-  `input keyevent 4` (Home as Back and Select+L1), `cmd statusbar expand-notifications` / `cmd statusbar collapse`
-  (virtual-mouse shade), and the Select+R1 hold (`dumpsys activity` / `dumpsys window`,
-  `cmd package resolve-activity`, `cmd activity stack remove`, `am force-stop` of the resumed app,
-  skipping the default home app, this app's packages, the upstream package, SystemUI, and
-  launchers).
+  `input keyevent 4` (Home as Back and Select+L1), `input keyevent 3` (Select+R1), and
+  `cmd statusbar expand-notifications` / `cmd statusbar collapse` (virtual-mouse shade).
 
 ## Testing
 

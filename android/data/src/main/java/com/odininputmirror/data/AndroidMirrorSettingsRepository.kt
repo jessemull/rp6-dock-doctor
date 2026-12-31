@@ -48,7 +48,7 @@ class AndroidMirrorSettingsRepository internal constructor(
         val playerOneId = ControllerSlots.playerOneId(controllerSlotIds)
         return MirrorSettings(
             homeAsBack = prefs.getBoolean(KEY_HOME_AS_BACK, false),
-            comboHoldKillApp = prefs.getBoolean(KEY_COMBO_HOLD_KILL_APP, true),
+            selectR1Home = prefs.getBoolean(KEY_SELECT_R1_HOME, prefs.getBoolean(KEY_SELECT_R1_CLOSE, true)),
             virtualMouse = prefs.getBoolean(KEY_VIRTUAL_MOUSE, false),
             selectL1Back = prefs.getBoolean(KEY_SELECT_L1_BACK, true),
             dockController = DockController.fromStorage(prefs.getString(KEY_DOCK_CONTROLLER, null)),
@@ -191,7 +191,7 @@ class AndroidMirrorSettingsRepository internal constructor(
 
     override fun setHomeAsBackEnabled(enabled: Boolean) = setLiveOption(KEY_HOME_AS_BACK, enabled)
 
-    override fun setComboHoldKillAppEnabled(enabled: Boolean) = setLiveOption(KEY_COMBO_HOLD_KILL_APP, enabled)
+    override fun setSelectR1HomeEnabled(enabled: Boolean) = setLiveOption(KEY_SELECT_R1_HOME, enabled)
 
     override fun setSelectL1BackEnabled(enabled: Boolean) = setLiveOption(KEY_SELECT_L1_BACK, enabled)
 

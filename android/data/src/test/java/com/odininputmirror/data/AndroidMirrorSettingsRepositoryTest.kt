@@ -96,20 +96,20 @@ class AndroidMirrorSettingsRepositoryTest {
     }
 
     @Test
-    fun aNewInstallHasBackAndExitOnAndTheirSwitchesPersist() {
+    fun aNewInstallHasBackAndHomeOnAndTheirSwitchesPersist() {
         val prefs = MemorySharedPreferences()
         val repo = repo(prefs)
 
         assertTrue(repo.getSettings().selectL1Back)
-        assertTrue(repo.getSettings().comboHoldKillApp)
+        assertTrue(repo.getSettings().selectR1Home)
         assertFalse(repo.getSettings().homeAsBack)
         assertFalse(repo.getSettings().virtualMouse)
 
         repo.setSelectL1BackEnabled(false)
-        repo.setComboHoldKillAppEnabled(false)
+        repo.setSelectR1HomeEnabled(false)
 
         assertFalse(repo(prefs).getSettings().selectL1Back)
-        assertFalse(repo(prefs).getSettings().comboHoldKillApp)
+        assertFalse(repo(prefs).getSettings().selectR1Home)
     }
 
     @Test
@@ -366,5 +366,15 @@ class AndroidMirrorSettingsRepositoryTest {
 
         assertEquals(MirrorSettings(masterEnabled = false), repo.getSettings())
         assertFalse(prefs.contains("profile_v1_045e:02e0"))
+    }
+
+    @Test
+    fun selectR1KeepsTheSwitchItHadWhenItClosedTheApp() {
+        val prefs = MemorySharedPreferences()
+        prefs.edit().putBoolean("combo_hold_kill_app", false).apply()
+        assertFalse(repo(prefs).getSettings().selectR1Home)
+
+        repo(prefs).setSelectR1HomeEnabled(true)
+        assertTrue(repo(prefs).getSettings().selectR1Home)
     }
 }

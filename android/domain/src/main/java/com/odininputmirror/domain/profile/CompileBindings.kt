@@ -190,7 +190,7 @@ private fun passThroughs(
     }
 
 /**
- * The sources an identity profile stands for: every slot's own target. Lets remaps work on a pad
+ * The sources an identity profile stands for: every slot's own target but Home and Back. Lets remaps work on a pad
  * that needs no translation, and compiles to nothing on its own.
  *
  * With [read] and [target], an axis source is the code on the node the daemon reads that it sends to
@@ -203,7 +203,7 @@ fun identitySources(
     target: Layout? = null,
 ): Map<GamepadRole, ControlRef> {
     val sources = mutableMapOf<GamepadRole, ControlRef>()
-    for (slot in slots) {
+    for (slot in slots.filterNot { it.role.isSystem }) {
         var ref = slot.target
         if (ref.kind != ControlKind.BUTTON && read != null && target != null) {
             val code = unboundSource(read.axes, target.axes, ref.code) ?: continue

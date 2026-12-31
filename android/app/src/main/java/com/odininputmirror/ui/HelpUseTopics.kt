@@ -38,8 +38,8 @@ internal fun TasksTopic() {
         stringResource(R.string.help_use_assign_controllers_2_3_and),
     )
     HelpSetting(
-        stringResource(R.string.help_use_leave_a_game),
-        stringResource(R.string.help_use_select_r1_exit_how),
+        stringResource(R.string.help_use_go_home),
+        stringResource(R.string.help_use_select_r1_home_how),
     )
     HelpSetting(
         stringResource(R.string.help_use_use_the_handheld_buttons_on),
@@ -96,7 +96,7 @@ internal fun ProblemsTopic() {
     )
     HelpSetting(
         stringResource(R.string.help_use_select_r1_does_nothing),
-        stringResource(R.string.help_use_select_r1_exit_hold),
+        stringResource(R.string.help_use_select_r1_home_hold),
     )
     HelpSetting(
         stringResource(R.string.help_use_reset_left_the_wizard_closed),

@@ -75,7 +75,7 @@ static void key(struct mirror_state *s, unsigned short code, int value) {
     ev.code = code;
     ev.value = value;
     update_combo_tracking(s, &ev);
-    handle_kill_combo_event(s, &ev);
+    handle_home_combo_event(s, &ev);
 }
 
 // A fresh state whose target writes land in a pipe the test can read back.
@@ -109,23 +109,23 @@ static int last_written(const struct input_event *out, int n, unsigned short cod
     return value;
 }
 
-static void kill_combo_fires_once_held_long_enough(void) {
+static void home_combo_fires_once_held_long_enough(void) {
     struct mirror_state s;
     fresh_state(&s);
-    s.combo_hold_kill_app = 1;
+    s.select_r1_home = 1;
     commands_run = 0;
 
     key(&s, BTN_SELECT, 1);
     key(&s, BTN_TR, 1);
-    maybe_fire_kill_combo(&s);
+    maybe_fire_home_combo(&s);
     CHECK(commands_run == 0);  // just pressed
 
     // Held past the threshold. The main loop checks this on every pass, events or not.
-    s.combo_pressed_at_ms -= combo_hold_kill_app_ms + 1;
-    maybe_fire_kill_combo(&s);
+    s.home_combo_pressed_at_ms -= HOME_COMBO_HOLD_MS + 1;
+    maybe_fire_home_combo(&s);
     CHECK(commands_run == 1);
-    CHECK(strstr(last_command, "am force-stop") != NULL);
-    maybe_fire_kill_combo(&s);
+    CHECK(strcmp(last_command, "input keyevent 3") == 0);
+    maybe_fire_home_combo(&s);
     CHECK(commands_run == 1);  // once per hold
 }
 
@@ -187,20 +187,20 @@ static void holding_all_three_shortcut_keys_does_nothing(void) {
         struct mirror_state s;
         fresh_state(&s);
         s.select_l1_back = 1;
-        s.combo_hold_kill_app = 1;
+        s.select_r1_home = 1;
         commands_run = 0;
 
         for (int k = 0; k < 3; k++) key(&s, orders[i][k], 1);
         CHECK(s.back_combo_pressed_at_ms == 0);
-        CHECK(s.combo_pressed_at_ms == 0);
-        maybe_fire_kill_combo(&s);
+        CHECK(s.home_combo_pressed_at_ms == 0);
+        maybe_fire_home_combo(&s);
         maybe_fire_back_combo(&s);
         CHECK(commands_run == 0);
 
         // Letting one go arms nothing: the holds need a fresh press.
         key(&s, orders[i][2], 0);
         CHECK(s.back_combo_pressed_at_ms == 0);
-        CHECK(s.combo_pressed_at_ms == 0);
+        CHECK(s.home_combo_pressed_at_ms == 0);
     }
 }
 
@@ -238,7 +238,7 @@ static void a_pending_hold_wakes_the_loop_quickly(void) {
         struct mirror_state s;
         fresh_state(&s);
         s.select_l1_back = 1;
-        s.combo_hold_kill_app = 1;
+        s.select_r1_home = 1;
         CHECK(compute_loop_timeout(&s) == 1000);
         key(&s, BTN_SELECT, 1);
         key(&s, buttons[i], 1);
@@ -251,10 +251,10 @@ static void a_pending_hold_wakes_the_loop_quickly(void) {
 static void hold_times_are_as_documented(void) {
     CHECK(BACK_COMBO_HOLD_MS == 1000);
     CHECK(MOUSE_TOGGLE_HOLD_MS == 1000);
-    CHECK(combo_hold_kill_app_ms == 3000);
+    CHECK(HOME_COMBO_HOLD_MS == 1000);
 }
 
-static void kill_combo_never_fires_without_an_armed_hold(void) {
+static void home_combo_never_fires_without_an_armed_hold(void) {
     struct mirror_state s;
     fresh_state(&s);
     commands_run = 0;
@@ -262,16 +262,72 @@ static void kill_combo_never_fires_without_an_armed_hold(void) {
     // Both held while the combo is OFF: tracked, but no timer armed.
     key(&s, BTN_SELECT, 1);
     key(&s, BTN_TR, 1);
-    struct config next = {.combo_hold_kill_app = 1, .generation = 1};
+    struct config next = {.select_r1_home = 1, .generation = 1};
     apply_config(&s, &next);
-    maybe_fire_kill_combo(&s);
+    maybe_fire_home_combo(&s);
     CHECK(commands_run == 0);
+}
+
+static void home_combo_released_early_does_nothing(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    s.select_r1_home = 1;
+    commands_run = 0;
+    key(&s, BTN_SELECT, 1);
+    key(&s, BTN_TR, 1);
+    s.home_combo_pressed_at_ms -= HOME_COMBO_HOLD_MS / 2;
+    maybe_fire_home_combo(&s);
+    key(&s, BTN_TR, 0);
+    s.home_combo_pressed_at_ms -= HOME_COMBO_HOLD_MS;
+    maybe_fire_home_combo(&s);
+    CHECK(commands_run == 0);
+}
+
+// Select mapped to Home and Start to Back, as the app writes them for the built-in pad.
+static void mapped_home_and_back_are_held_back_only_while_monitoring(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    const struct binding rows[] = {{BIND_KEY, BTN_SELECT, 0, BIND_KEY, KEY_HOME, 0},
+                                   {BIND_KEY, BTN_START, 0, BIND_KEY, KEY_BACK, 0}};
+    mapping_load(&s.mapping, rows, 2);
+    const unsigned short from[] = {BTN_SELECT, BTN_START};
+    const unsigned short to[] = {KEY_HOME, KEY_BACK};
+    struct input_event out[8];
+    for (int i = 0; i < 2; i++) {
+        struct input_event down = {.type = EV_KEY, .code = from[i], .value = 1};
+        struct input_event up = {.type = EV_KEY, .code = from[i], .value = 0};
+
+        CHECK(forward_event(&s, &down) == 0);
+        CHECK(last_written(out, read_target(out, 8), to[i]) == 1);
+        // Monitoring starts while it is held: the release still reaches the target.
+        monitor_begin(&s.capture, now_ms());
+        CHECK(forward_event(&s, &up) == 0);
+        CHECK(last_written(out, read_target(out, 8), to[i]) == 0);
+        CHECK(!s.key_down[to[i]]);
+
+        // A press made while monitoring never reaches it.
+        CHECK(forward_event(&s, &down) == 0);
+        CHECK(read_target(out, 8) == 0 && !s.key_down[to[i]]);
+        monitor_end(&s.capture);
+        CHECK(forward_event(&s, &up) == 0);
+        CHECK(last_written(out, read_target(out, 8), to[i]) != 1);
+        CHECK(forward_event(&s, &down) == 0);
+        CHECK(last_written(out, read_target(out, 8), to[i]) == 1);
+        CHECK(forward_event(&s, &up) == 0);
+        read_target(out, 8);
+    }
+
+    // A controller's own Home, mapped to nothing, is not held back.
+    monitor_begin(&s.capture, now_ms());
+    struct input_event own = {.type = EV_KEY, .code = BTN_MODE, .value = 1};
+    CHECK(forward_event(&s, &own) == 0);
+    CHECK(last_written(out, read_target(out, 8), BTN_MODE) == 1);
 }
 
 static void a_capture_does_not_leave_combo_keys_held(void) {
     struct mirror_state s;
     fresh_state(&s);
-    s.combo_hold_kill_app = 1;
+    s.select_r1_home = 1;
     commands_run = 0;
 
     key(&s, BTN_SELECT, 1);
@@ -279,8 +335,8 @@ static void a_capture_does_not_leave_combo_keys_held(void) {
     reset_combos(&s);
     // Later, R1 alone, held well past the threshold.
     key(&s, BTN_TR, 1);
-    s.combo_pressed_at_ms = now_ms() - combo_hold_kill_app_ms - 1;
-    maybe_fire_kill_combo(&s);
+    s.home_combo_pressed_at_ms = now_ms() - HOME_COMBO_HOLD_MS - 1;
+    maybe_fire_home_combo(&s);
     CHECK(commands_run == 0);
 }
 
@@ -856,7 +912,7 @@ static void config_parses_a_valid_document(void) {
     int fd = mkstemp(path);
     CHECK(fd >= 0);
     const char *json =
-        "{\"generation\":7,\"home_as_back\":true,\"combo_hold_kill_app\":false,"
+        "{\"generation\":7,\"home_as_back\":true,\"select_r1_home\":false,"
         "\"virtual_mouse\":1,\"bindings\":[[0,304,0,0,305,0],[1,0,1,1,1,-1]]}";
     CHECK(write(fd, json, strlen(json)) == (ssize_t)strlen(json));
     close(fd);
@@ -865,7 +921,7 @@ static void config_parses_a_valid_document(void) {
     CHECK(parse_config(path, &current, &out) == 0);
     CHECK(out.generation == 7);
     CHECK(out.home_as_back == 1);
-    CHECK(out.combo_hold_kill_app == 0);
+    CHECK(out.select_r1_home == 0);
     CHECK(out.virtual_mouse == 1);
     CHECK(out.binding_count == 2);
     CHECK(out.bindings[0].source_code == 304 && out.bindings[0].target_code == 305);
@@ -1535,7 +1591,7 @@ static void golden_launch_args_parse(void) {
     CHECK(!args.heal);
     CHECK(strcmp(args.source_path, "/dev/input/event9") == 0);
     CHECK(strcmp(args.target_path, "/dev/input/event2") == 0);
-    CHECK(args.home_as_back && args.combo_hold_kill_app && args.select_l1_back && args.virtual_mouse &&
+    CHECK(args.home_as_back && args.select_r1_home && args.select_l1_back && args.virtual_mouse &&
           args.nintendo_layout);
     CHECK(args.hide_count == 1 && strcmp(args.hide_paths[0], "/dev/input/event11") == 0);
     CHECK(args.extra_source_count == 1);
@@ -1580,7 +1636,7 @@ static void pads_only_refuses_player_one_options(void) {
     CHECK(parse_args(4, mouse, &args) != 0);
     char *home[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--home-as-back"};
     CHECK(parse_args(4, home, &args) != 0);
-    char *combo[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--combo-hold-kill-app"};
+    char *combo[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--select-r1-home"};
     CHECK(parse_args(4, combo, &args) != 0);
     char *back[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--select-l1-back"};
     CHECK(parse_args(4, back, &args) != 0);
@@ -1817,7 +1873,7 @@ static void golden_config_parses(void) {
     struct config out = {0};
     CHECK(parse_config(path, &current, &out) == 0);
     CHECK(out.generation == 7);
-    CHECK(out.home_as_back == 1 && out.combo_hold_kill_app == 0 && out.virtual_mouse == 1);
+    CHECK(out.home_as_back == 1 && out.select_r1_home == 0 && out.virtual_mouse == 1);
     CHECK(out.select_l1_back == 1);
     CHECK(out.binding_count == 2);
     CHECK(out.bindings[0].source_kind == BIND_KEY && out.bindings[0].source_code == 304);
@@ -2233,6 +2289,37 @@ static void a_dock_pad_capture_swallows_and_records_the_press(void) {
     unlink(log_path);
 }
 
+static void a_dock_pad_sends_mapped_home_and_back_except_while_monitoring(void) {
+    int declares_back = 0;
+    for (size_t i = 0; i < sizeof(GAMEPAD_KEYS) / sizeof(GAMEPAD_KEYS[0]); i++) {
+        declares_back |= GAMEPAD_KEYS[i] == KEY_BACK;
+    }
+    CHECK(declares_back);
+
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, "/tmp/dock_pad_system_keys");
+    const struct binding rows[] = {{BIND_KEY, BTN_SELECT, 0, BIND_KEY, BTN_MODE, 0},
+                                   {BIND_KEY, BTN_START, 0, BIND_KEY, KEY_BACK, 0}};
+    multi_pad_set_mapping(&rig.state, 2, rows, 2);
+    const unsigned short from[] = {BTN_SELECT, BTN_START};
+    const unsigned short to[] = {BTN_MODE, KEY_BACK};
+    struct input_event out[8];
+    for (int i = 0; i < 2; i++) {
+        dock_pad_feed(&rig, EV_KEY, from[i], 1);
+        CHECK(last_written(out, dock_pad_drain(&rig, out, 8), to[i]) == 1);
+        multi_pad_monitor(&rig.state, 2, 1, now_ms());
+        dock_pad_feed(&rig, EV_KEY, from[i], 0);
+        CHECK(last_written(out, dock_pad_drain(&rig, out, 8), to[i]) == 0);
+        dock_pad_feed(&rig, EV_KEY, from[i], 1);
+        CHECK(dock_pad_drain(&rig, out, 8) == 0);
+        dock_pad_feed(&rig, EV_KEY, from[i], 0);
+        dock_pad_drain(&rig, out, 8);
+        multi_pad_monitor(&rig.state, 2, 0, now_ms());
+    }
+    unlink("/tmp/dock_pad_system_keys");
+    dock_pad_rig_close(&rig);
+}
+
 static void pads_only_runs_and_stops_cleanly_without_player_one(void) {
     char dir[] = "/tmp/pads_only_XXXXXX";
     CHECK(mkdtemp(dir) != NULL);
@@ -2333,55 +2420,6 @@ static void an_unrestored_node_survives_the_next_session(void) {
     CHECK(access(path, F_OK) != 0);
     carried_count = 0;
     rmdir(dir);
-}
-
-// Runs the real Select+R1 command against stand-ins for dumpsys, cmd and am.
-static int kill_command_stops(const char *resumed_package) {
-    char dir[] = "/tmp/kill_cmd_XXXXXX";
-    CHECK(mkdtemp(dir) != NULL);
-    char path[128], script[1024], log[128];
-    snprintf(log, sizeof(log), "%s/log", dir);
-    static const char *const names[] = {"dumpsys", "cmd", "am"};
-    for (int i = 0; i < 3; i++) {
-        snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
-        if (i == 0) {
-            snprintf(script, sizeof(script),
-                     "#!/bin/sh\necho '  ResumedActivity: ActivityRecord{1a u0 %s/.Main t12}'\n",
-                     resumed_package);
-        } else if (i == 1) {
-            snprintf(script, sizeof(script),
-                     "#!/bin/sh\nif [ \"$1\" = package ]; then echo 'priority=0'; "
-                     "echo 'org.es_de.frontend/.MainActivity'; fi\n");
-        } else {
-            snprintf(script, sizeof(script), "#!/bin/sh\necho \"$*\" >> %s\n", log);
-        }
-        write_file_text(path, script);
-        CHECK(chmod(path, 0755) == 0);
-    }
-    commands_run = 0;
-    force_stop_foreground_app();
-    CHECK(commands_run == 1);
-    char old_path[1024];
-    snprintf(old_path, sizeof(old_path), "%s", getenv("PATH"));
-    char new_path[1200];
-    snprintf(new_path, sizeof(new_path), "%s:%s", dir, old_path);
-    setenv("PATH", new_path, 1);
-    CHECK(system(last_command) != -1);
-    setenv("PATH", old_path, 1);
-    int stopped = access(log, F_OK) == 0;
-    unlink(log);
-    for (int i = 0; i < 3; i++) {
-        snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
-        unlink(path);
-    }
-    rmdir(dir);
-    return stopped;
-}
-
-static void the_kill_combo_spares_the_default_home_app(void) {
-    CHECK(!kill_command_stops("org.es_de.frontend"));
-    CHECK(!kill_command_stops("com.android.launcher3"));
-    CHECK(kill_command_stops("com.example.game"));
 }
 
 static void a_failing_target_write_backs_off_before_giving_up(void) {
@@ -3085,7 +3123,6 @@ static void e2e_start(struct e2e *e, const char *source, const char *const *more
         keep_running = 1;
         owner_gone = 0;
         capture_idle_timeout_ms = 1500;
-        combo_hold_kill_app_ms = 200;
         snprintf(e2e_command_log, sizeof(e2e_command_log), "%s", e->commands);
         run_command = log_command;
         _exit(input_mirror_main(argc, (char **)argv));
@@ -3187,7 +3224,7 @@ static int gone_within(const char *path, int ms) {
 static void the_daemon_runs_a_session_from_grab_to_exit(void) {
     struct e2e e;
     e2e_open(&e);
-    const char *more[] = {"--combo-hold-kill-app", "--select-l1-back", "--virtual-mouse", NULL};
+    const char *more[] = {"--select-r1-home", "--select-l1-back", "--virtual-mouse", NULL};
     e2e_start(&e, e.source.path, more);
     wait_for_path(e.heartbeat);
     CHECK(gone_within(e.twin.path, TEST_WAIT_MS));
@@ -3213,7 +3250,7 @@ static void the_daemon_runs_a_session_from_grab_to_exit(void) {
     press(&e.source, BTN_SOUTH, 0);
     CHECK(target_saw(&e, BTN_SOUTH, 0, TEST_WAIT_MS));
 
-    // A Select held into a step is forgotten: R1 afterwards is not the force-stop combo.
+    // A Select held into a step is forgotten: R1 afterwards is not the Home shortcut.
     press(&e.source, BTN_SELECT, 1);
     CHECK(target_saw(&e, BTN_SELECT, 1, TEST_WAIT_MS));
     send_line(&e, "capture press\n");
@@ -3222,7 +3259,7 @@ static void the_daemon_runs_a_session_from_grab_to_exit(void) {
     usleep(100 * 1000);
     press(&e.source, BTN_TR, 1);
     CHECK(target_saw(&e, BTN_TR, 1, TEST_WAIT_MS));
-    usleep(500 * 1000);
+    usleep((useconds_t)(HOME_COMBO_HOLD_MS + 300) * 1000);
     CHECK(access(e.commands, F_OK) != 0);
     press(&e.source, BTN_TR, 0);
     CHECK(target_saw(&e, BTN_TR, 0, TEST_WAIT_MS));
@@ -3236,6 +3273,13 @@ static void the_daemon_runs_a_session_from_grab_to_exit(void) {
     CHECK(file_gets(e.commands, "input keyevent 4"));
     press(&e.source, BTN_TL, 0);
     CHECK(target_saw(&e, BTN_TL, 0, TEST_WAIT_MS));
+
+    // Then R1 with Select still held goes Home.
+    press(&e.source, BTN_TR, 1);
+    CHECK(target_saw(&e, BTN_TR, 1, TEST_WAIT_MS));
+    CHECK(file_gets(e.commands, "input keyevent 3"));
+    press(&e.source, BTN_TR, 0);
+    CHECK(target_saw(&e, BTN_TR, 0, TEST_WAIT_MS));
     press(&e.source, BTN_SELECT, 0);
     CHECK(target_saw(&e, BTN_SELECT, 0, TEST_WAIT_MS));
 
@@ -3567,7 +3611,7 @@ static void a_shortcut_survives_a_drop_only_while_it_is_held(void) {
     CHECK(create_test_stick_pad(&pad) == 0);
     struct mirror_state s;
     fresh_state(&s);
-    s.combo_hold_kill_app = 1;
+    s.select_r1_home = 1;
     s.source_fd = open(pad.path, O_RDONLY | O_CLOEXEC);
     CHECK(s.source_fd >= 0);
     query_axis_ranges(s.source_fd, s.source_axes);
@@ -3579,19 +3623,19 @@ static void a_shortcut_survives_a_drop_only_while_it_is_held(void) {
         struct input_event down = {.type = EV_KEY, .code = combo[i], .value = 1};
         CHECK(handle_source_event(&s, &down) == 0);
     }
-    CHECK(s.combo_pressed_at_ms != 0);
+    CHECK(s.home_combo_pressed_at_ms != 0);
 
     // Still held after the drop: the hold goes on.
-    long long armed = s.combo_pressed_at_ms;
+    long long armed = s.home_combo_pressed_at_ms;
     CHECK(source_state_resync(&s.source_now, s.source_fd, "source", s.source_axes, handle_source_event, &s) == 0);
-    CHECK(s.select_pressed && s.tr_pressed && s.combo_pressed_at_ms == armed);
+    CHECK(s.select_pressed && s.tr_pressed && s.home_combo_pressed_at_ms == armed);
 
     pad_reports(&pad, EV_KEY, BTN_SELECT, 0);
     pad_reports(&pad, EV_KEY, BTN_TR, 0);
     CHECK(source_state_resync(&s.source_now, s.source_fd, "source", s.source_axes, handle_source_event, &s) == 0);
     CHECK(!s.select_pressed && !s.tr_pressed);
     CHECK(!s.key_down[BTN_SELECT] && !s.key_down[BTN_TR]);
-    CHECK(s.combo_pressed_at_ms == 0);
+    CHECK(s.home_combo_pressed_at_ms == 0);
     close(s.source_fd);
     destroy_test_uinput(&pad);
 }
@@ -3836,11 +3880,14 @@ int main(void) {
         const char *name;
         void (*run)(void);
     } tests[] = {
-        {"kill combo fires once held long enough", kill_combo_fires_once_held_long_enough},
+        {"home combo fires once held long enough", home_combo_fires_once_held_long_enough},
 
         {"back combo sends back once per hold", back_combo_sends_back_once_per_hold},
         {"back combo stays quiet when off or released early", back_combo_stays_quiet_when_off_or_released_early},
-        {"kill combo never fires without an armed hold", kill_combo_never_fires_without_an_armed_hold},
+        {"home combo never fires without an armed hold", home_combo_never_fires_without_an_armed_hold},
+        {"home combo released early does nothing", home_combo_released_early_does_nothing},
+        {"a Dock Pad sends mapped Home and Back except while monitoring", a_dock_pad_sends_mapped_home_and_back_except_while_monitoring},
+        {"mapped Home and Back are held back only while monitoring", mapped_home_and_back_are_held_back_only_while_monitoring},
         {"holding all three shortcut keys does nothing", holding_all_three_shortcut_keys_does_nothing},
         {"changing a setting or capturing drops a hold", changing_a_setting_or_capturing_drops_a_hold},
         {"a pending hold wakes the loop quickly", a_pending_hold_wakes_the_loop_quickly},
@@ -3920,7 +3967,6 @@ int main(void) {
         {"the keeper replays nothing while the app is alive", the_keeper_replays_nothing_while_the_app_is_alive},
         {"multi_pad shutdown keeps unrestored nodes collectable", multi_pad_shutdown_keeps_unrestored_nodes_collectable},
         {"an unrestored node survives the next session", an_unrestored_node_survives_the_next_session},
-        {"the kill combo spares the default home app", the_kill_combo_spares_the_default_home_app},
         {"a failing target write backs off", a_failing_target_write_backs_off_before_giving_up},
         {"releasing holds covers unbound controls", releasing_holds_covers_controls_no_binding_names},
         {"a capture forgets a swallowed Home press", a_capture_forgets_a_swallowed_home_press},

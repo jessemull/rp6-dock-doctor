@@ -9,6 +9,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.repository.InputDeviceRepository
@@ -54,6 +55,8 @@ class SetupSessionTest {
         wizard: MappingWizardController? = null,
         test: ControllerTestController? = null,
         io: CoroutineDispatcher = now,
+        drawing: PadLayoutController = PadLayoutController(layouts, scope, now),
+        reads: SetupReads = SetupReads({ null }, graph::readPad),
     ): ControllerSetupController {
         val process = graph.processRepository
         val undocked =
@@ -97,9 +100,10 @@ class SetupSessionTest {
                     ioDispatcher = now,
                     mainDispatcher = now,
                 ),
-            padLayout = PadLayoutController(layouts, scope, now),
+            padLayout = drawing,
             navigation =
                 SetupNavigation(RawNavigator(process, RawNavGate.shared, scope, now), { true }, {}) { null },
+            reads = reads,
         )
     }
 
@@ -118,7 +122,7 @@ class SetupSessionTest {
     private fun forwardedPad(): ControllerDevice {
         File(context.filesDir, "input_mirror.heartbeat").writeText("1\n")
         graph.runtimeRepository.saveStarted(
-            MirrorStartRequest("/dev/input/event9", "/dev/input/event2", homeAsBack = false, comboHoldKillApp = false),
+            MirrorStartRequest("/dev/input/event9", "/dev/input/event2", homeAsBack = false, selectR1Home = false),
             startedAt = 0L,
         )
         return ControllerDevice("Pad", "/dev/input/event9", "guid", 1, mappingKey = MappingKey("045e:02e0"))
@@ -354,17 +358,105 @@ class SetupSessionTest {
     @Test
     fun theChosenDrawingIsRememberedPerController() {
         val first = PadLayoutController(layouts, scope, now)
-        kotlinx.coroutines.runBlocking { first.open("045e:02e0") }
+        first.open("045e:02e0")
         first.set(PadLayout.SYMMETRIC)
         first.close()
         // Closed: there is no controller to remember a choice for.
         first.set(PadLayout.OFFSET)
 
         val again = PadLayoutController(layouts, scope, now)
-        kotlinx.coroutines.runBlocking { again.open("045e:02e0") }
+        again.open("045e:02e0")
         assertEquals(PadLayout.SYMMETRIC, again.layout.value)
-        kotlinx.coroutines.runBlocking { again.open("054c:0ce6") }
+        again.open("054c:0ce6")
         assertEquals(PadLayout.OFFSET, again.layout.value)
+    }
+
+    @Test
+    fun theScreenOpensOnTheControllersOwnDrawingBeforeItIsRead() {
+        val pad = forwardedPad()
+        layouts.setSymmetric(checkNotNull(pad.mappingKey).model().value, true)
+        state.value = MirrorUiState(externalDevice = pad, devices = listOf(pad))
+        val drawing = PadLayoutController(layouts, scope, now)
+        val session = session(scope = CoroutineScope(StandardTestDispatcher()), drawing = drawing)
+
+        session.open(1)
+
+        assertTrue(state.value.setupShown)
+        assertEquals(PadLayout.SYMMETRIC, drawing.layout.value)
+    }
+
+    private fun wizard() =
+        MappingWizardController(
+            profiles = graph.profileRepository,
+            devices = graph.inputDeviceRepository,
+            process = graph.processRepository,
+            settings = graph.settingsRepository,
+            runtime = graph.runtimeRepository,
+            scope = scope,
+            ioDispatcher = now,
+            mainDispatcher = now,
+        )
+
+    @Test
+    fun pressToMapUsesWhatTheScreenAlreadyRead() {
+        state.value = MirrorUiState(externalDevice = forwardedPad())
+        var read = 0
+        val reads =
+            SetupReads({ null }) { _, _, _ ->
+                read++
+                padReading()
+            }
+        val wizard = wizard()
+        val session = session(wizard = wizard, reads = reads)
+        session.open(1)
+        assertEquals(1, read)
+
+        session.mapControls()
+
+        assertTrue(wizard.state.value.open)
+        assertFalse(wizard.state.value.loading)
+        assertEquals(1, read)
+        session.cancelMapping()
+        assertEquals(1, read)
+    }
+
+    @Test
+    fun pressToMapNeverShowsAWaitOnceTheControllerIsRead() {
+        state.value = MirrorUiState(externalDevice = forwardedPad())
+        val queued = StandardTestDispatcher()
+        val wizard = wizard()
+        val session =
+            session(
+                scope = CoroutineScope(queued),
+                wizard = wizard,
+                reads = SetupReads({ null }) { _, _, _ -> padReading() },
+            )
+        session.open(1)
+        queued.scheduler.advanceUntilIdle()
+
+        session.mapControls()
+
+        assertFalse(wizard.state.value.loading)
+    }
+
+    @Test
+    fun aControllerThatChangedModeUnderTheScreenIsReadAgain() {
+        state.value = MirrorUiState(externalDevice = forwardedPad())
+        var read = 0
+        val reads =
+            SetupReads({ Layout(setOf(0x131), emptySet()) }) { _, _, _ ->
+                read++
+                padReading()
+            }
+        val wizard = wizard()
+        val session = session(wizard = wizard, reads = reads)
+        session.open(1)
+
+        session.mapControls()
+
+        assertEquals(2, read)
+        assertFalse(wizard.state.value.open)
+        assertTrue(state.value.setupShown)
     }
 
     @Test

@@ -163,6 +163,8 @@ class MappingWizardController(
         sourcePath: String? = null,
         /** Screen names of the face buttons. Empty leaves profile roles as the screen names. */
         faceLink: FaceLink = FaceLink.NONE,
+        /** What the pad declares, when it has already been read; null reads it. */
+        layout: Layout? = null,
         /** What a button code is on the controller as it plays now, for the L1 and R1 holds. */
         roleOf: (Int) -> GamepadRole? = { null },
         /** What an axis half is on the controller as it plays now, for saving remaps. */
@@ -184,19 +186,21 @@ class MappingWizardController(
         listened = false
         val asked = opened
         scope.launch {
-            val (traits, layout) =
+            val (traits, declared) =
                 withContext(ioDispatcher) {
                     val source = sourcePath ?: if (player > 1) null else runtime.getRuntime().source
                     val target = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
                     target to
-                        source?.let {
-                            runCatching { devices.readNodeLayout(it) }
-                                .onFailure { error -> AppLog.w(TAG, "Could not read the pad's layout", error) }
-                                .getOrNull()
-                        }
+                        (
+                            layout ?: source?.let {
+                                runCatching { devices.readNodeLayout(it) }
+                                    .onFailure { error -> AppLog.w(TAG, "Could not read the pad's layout", error) }
+                                    .getOrNull()
+                            }
+                        )
                 }
             if (asked != opened) return@launch
-            if (traits == null || layout == null) {
+            if (traits == null || declared == null) {
                 _state.value =
                     WizardUiState(
                         open = true,
@@ -212,13 +216,13 @@ class MappingWizardController(
                     WizardUiState(open = true, controllerName = controllerName, blocker = MappingBlocker.NotMappable)
                 return@launch
             }
-            val built = MappingWizard(steps, layout, startFrom?.let(faceLink::screenMapping))
+            val built = MappingWizard(steps, declared, startFrom?.let(faceLink::screenMapping))
             wizard = built
-            read = layout
+            read = declared
             AppLog.i(
                 TAG,
                 "Press to Map open player $player asRemaps=$asRemaps source=${sourcePath ?: "mirror"} " +
-                    "steps=${steps.size} layoutKeys=${layout.keys.size}",
+                    "steps=${steps.size} layoutKeys=${declared.keys.size}",
             )
             _state.value =
                 WizardUiState(

@@ -58,6 +58,8 @@ enum class SlotIcon(
     RIGHT_STICK_CLICK(GamepadRole.RIGHTSTICK),
     VIEW(GamepadRole.BACK),
     MENU(GamepadRole.START),
+    SYSTEM_HOME(GamepadRole.SYSTEM_HOME),
+    SYSTEM_BACK(GamepadRole.SYSTEM_BACK),
 }
 
 /**
@@ -108,6 +110,8 @@ private const val ABS_BRAKE = 0x0a
 private const val ABS_HAT0X = 0x10
 private const val ABS_HAT0Y = 0x11
 private const val BTN_MODE = 0x13c
+private const val KEY_HOME = 0x66
+private const val KEY_BACK = 0x9e
 
 /**
  * What a Dock Pad (Players 2–4) declares in `multi_pad.c`, labelled the way Android's Generic.kl
@@ -135,6 +139,7 @@ val DOCK_PAD_TRAITS =
                 BTN_DPAD_DOWN,
                 BTN_DPAD_LEFT,
                 BTN_DPAD_RIGHT,
+                KEY_BACK,
             ),
         axes = setOf(ABS_X, ABS_Y, ABS_Z, ABS_RZ, ABS_GAS, ABS_BRAKE, ABS_HAT0X, ABS_HAT0Y),
         keyLabels =
@@ -152,6 +157,7 @@ val DOCK_PAD_TRAITS =
                 BTN_MODE to "BUTTON_MODE",
                 BTN_THUMBL to "BUTTON_THUMBL",
                 BTN_THUMBR to "BUTTON_THUMBR",
+                KEY_BACK to "BACK",
             ),
         axisLabels =
             mapOf(
@@ -181,6 +187,8 @@ val DOCK_PAD_TRAITS =
  *   staying analog; a target without trigger axes gets the `BTN_TL2`/`BTN_TR2` keys.
  * - **The right stick** is whichever declared pair is not spoken for by the triggers: `Z`/`RZ` on
  *   HID-style pads (this one), `RX`/`RY` on xpad-style pads where `Z`/`RZ` are the triggers.
+ * - **Home** is `KEY_HOME` on the built-in pad, which this firmware goes home on although its layout file
+ *   calls the code `MOVE_HOME`, and `BTN_MODE` on a target without it.
  * - A control the target simply does not have produces no slot at all — a slot that can only ever
  *   feed dropped events is worse than its absence.
  */
@@ -296,6 +304,13 @@ fun mappingSlots(traits: TargetTraits): List<MappingSlot> {
         slots += MappingSlot("Right stick click", OTHER, ControlRef.button(it), SlotIcon.RIGHT_STICK_CLICK)
     }
 
+    listOf(KEY_HOME, BTN_MODE).firstOrNull(::key)?.let {
+        slots += MappingSlot("Home", SYSTEM, ControlRef.button(it), SlotIcon.SYSTEM_HOME)
+    }
+    if (key(KEY_BACK)) {
+        slots += MappingSlot("Back", SYSTEM, ControlRef.button(KEY_BACK), SlotIcon.SYSTEM_BACK)
+    }
+
     return slots
 }
 
@@ -317,3 +332,4 @@ private const val DPAD = "D-pad"
 private const val LEFT_STICK = "Left stick"
 private const val RIGHT_STICK = "Right stick"
 private const val OTHER = "Other"
+private const val SYSTEM = "System"

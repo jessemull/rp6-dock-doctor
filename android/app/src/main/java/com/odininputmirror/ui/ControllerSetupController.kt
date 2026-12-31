@@ -4,6 +4,7 @@ import android.content.Context
 import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.PadReading
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.ProfileSource
@@ -43,6 +44,7 @@ internal class ControllerSetupController(
     private val controllerTest: ControllerTestController,
     private val padLayout: PadLayoutController,
     private val navigation: SetupNavigation,
+    private val reads: SetupReads,
 ) {
     var target: SetupTarget? = null
         private set
@@ -53,6 +55,7 @@ internal class ControllerSetupController(
     private var dropped = false
     private var switching: Job? = null
     private var opening: Job? = null
+    private var mapping: Job? = null
 
     // The last read that was cancelled by a switch, which may still be on its way out.
     private var left: Job? = null
@@ -96,13 +99,17 @@ internal class ControllerSetupController(
         replacing = false
         if (opening?.isActive == true) return
         openingPlayer = player
+        reads.forget()
         openedDocked = state.value.docked
+        val pads = graph.setupPadsNow(state.value.devices, state.value.externalDevice)
+        // Before the screen is up, so it never opens on another controller's drawing and then swaps.
+        pads.firstOrNull { it.player == player }?.model?.let(padLayout::open)
         state.update {
             it.copy(
                 setupShown = true,
                 setupChosenPlayer = player,
                 setupName = if (player <= 1) it.externalDevice?.name.orEmpty() else "",
-                setupPads = graph.setupPadsNow(it.devices, it.externalDevice),
+                setupPads = pads,
             )
         }
         opening =
@@ -157,13 +164,18 @@ internal class ControllerSetupController(
                     )
                 }
                 padLayout.open(foundTarget.key.model().value)
-                state.update { it.copy(setupFaceLink = withContext(io) { graph.faceLink(foundTarget.key) }) }
+                val (path, pad) =
+                    withContext(io) {
+                        val path = mappingSourceFor(foundTarget, graph) ?: foundTarget.nodePath
+                        path to reads.of(foundTarget.key, path, player)
+                    }
+                state.update { it.copy(setupFaceLink = pad.faceLink) }
                 controllerTest.open(
                     foundTarget.name,
                     player = player,
                     probe = !foundTarget.undocked,
                     key = foundTarget.key,
-                    sourcePath = foundTarget.source ?: foundTarget.nodePath,
+                    sourcePath = path,
                     axesRestAtZero = foundTarget.undocked,
                     // Docked with no Dock Pad for this player: the daemon would ignore a monitor for it.
                     unforwarded = player > 1 && !foundTarget.undocked && foundTarget.source == null,
@@ -207,7 +219,10 @@ internal class ControllerSetupController(
         if (devices.isEmpty()) return
         val connected = devices.any { it.mappingKey == open.key }
         state.update { it.copy(setupDisconnected = !connected) }
-        if (!connected) dropped = true
+        if (!connected) {
+            dropped = true
+            reads.forget()
+        }
         // Press to Map holds what was pressed, so it is left open. Docked, wait for the mirror.
         val ready = connected && dropped && !mappingWizard.state.value.open && (open.undocked || running)
         val stillPlayerOne = open.player > 1 || state.value.externalDevice?.mappingKey == open.key
@@ -218,6 +233,8 @@ internal class ControllerSetupController(
 
     fun close() {
         target = null
+        mapping?.cancel()
+        reads.forget()
         opening?.cancel()
         opening = null
         switching?.cancel()
@@ -252,61 +269,65 @@ internal class ControllerSetupController(
     fun mapControls() {
         val openTarget = target ?: return
         val key = openTarget.key
-        if (mappingWizard.state.value.open) return
-        mappingWizard.opening(openTarget.name)
-        scope.launch {
-            val started = System.nanoTime()
-            val source = mappingSourceFor(openTarget, graph)
-            val (current, meaning) =
-                withContext(io) {
-                    // Only the supervisor's pushes record what is in force; right after the app starts
-                    // there may not have been one yet. Resolve now rather than guess, because guessing
-                    // "a profile applies" on a pad the console translates would save one that never does.
-                    val resolved =
-                        if (openTarget.player > 1) {
-                            source?.let { graph.dockPadBindingsFor(key, it) }
-                            graph.currentProfile(key)
-                        } else {
-                            graph.currentProfile(key)
-                                ?: source?.let {
-                                    graph.bindingsFor(key, it)
-                                    graph.currentProfile(key)
-                                }
-                        }
-                    resolved to source?.let { graph.meaningFor(key, it, openTarget.player) }
-                }
-            // Both screens edit the same remaps whenever a profile already makes the pad playable.
-            // A pad with no usable profile still needs Press to Map to write one.
-            val asRemaps =
-                current?.source == ProfileSource.Firmware ||
-                    current?.source == ProfileSource.User ||
-                    current?.source is ProfileSource.Database
-            val read = (System.nanoTime() - started) / NANOS_PER_MS
-            controllerTest.pause()
-            val stopped = (System.nanoTime() - started) / NANOS_PER_MS - read
-            AppLog.i(
-                TAG,
-                "Press to Map for player ${openTarget.player}: source=${source ?: "none"} " +
-                    "profile=${current?.source} asRemaps=$asRemaps meaning=${meaning != null} " +
-                    "read ${read}ms, stopping the test ${stopped}ms",
-            )
-            // Closed while it was reading: nothing to open.
-            if (!mappingWizard.state.value.loading) return@launch
-            mappingWizard.open(
-                openTarget.name,
-                key,
-                // Prefill is display only: the walk still starts at the first control this session.
-                startFrom = current?.mapping,
-                asRemaps = asRemaps,
-                player = openTarget.player,
-                sourcePath = source,
-                faceLink = state.value.setupFaceLink,
-                roleOf = { code -> screenButtonRole(code, meaning, state.value.setupFaceLink) },
-                roleOfAxis = { code, sign -> meaning?.roleOfAxis(code, sign) },
-                roleTargetOf = { code -> screenButtonTarget(code, meaning, state.value.setupFaceLink) },
-                roleTargetOfAxis = { code, sign -> meaning?.roleTargetOfAxis(code, sign) },
-            )
-        }
+        if (mappingWizard.state.value.open || mapping?.isActive == true) return
+        val source = mappingSourceFor(openTarget, graph)
+        val ready = source?.let { reads.ready(key, it, openTarget.player) }
+        // Already read, so mapping comes straight up and there is no wait to show.
+        if (ready == null) mappingWizard.opening(openTarget.name)
+        mapping =
+            scope.launch {
+                val started = System.nanoTime()
+                val pad = ready ?: source?.let { withContext(io) { reads.of(key, it, openTarget.player) } }
+                val meaning = pad?.meaning
+                // What the last push used, or right after the app starts, before there was one, what it would
+                // use. Player 1's pushes do not say how the same pad plays as a Dock Pad.
+                val current = graph.currentProfile(key).takeIf { openTarget.player <= 1 } ?: pad?.profile
+                // Both screens edit the same remaps whenever a profile already makes the pad playable.
+                // A pad with no usable profile still needs Press to Map to write one.
+                val asRemaps =
+                    current?.source == ProfileSource.Firmware ||
+                        current?.source == ProfileSource.User ||
+                        current?.source is ProfileSource.Database
+                val read = (System.nanoTime() - started) / NANOS_PER_MS
+                controllerTest.pause()
+                val stopped = (System.nanoTime() - started) / NANOS_PER_MS - read
+                AppLog.i(
+                    TAG,
+                    "Press to Map for player ${openTarget.player}: source=${source ?: "none"} " +
+                        "profile=${current?.source} asRemaps=$asRemaps meaning=${meaning != null} " +
+                        "read ${read}ms, stopping the test ${stopped}ms",
+                )
+                // Closed while it was reading: nothing to open.
+                if (target !== openTarget || (ready == null && !mappingWizard.state.value.loading)) return@launch
+                mappingWizard.open(
+                    openTarget.name,
+                    key,
+                    // Prefill is display only: the walk still starts at the first control this session.
+                    startFrom = current?.mapping,
+                    asRemaps = asRemaps,
+                    player = openTarget.player,
+                    sourcePath = source,
+                    faceLink = state.value.setupFaceLink,
+                    roleOf = { code -> screenButtonRole(code, meaning, state.value.setupFaceLink) },
+                    roleOfAxis = { code, sign -> meaning?.roleOfAxis(code, sign) },
+                    roleTargetOf = { code -> screenButtonTarget(code, meaning, state.value.setupFaceLink) },
+                    roleTargetOfAxis = { code, sign -> meaning?.roleTargetOfAxis(code, sign) },
+                    layout = pad?.layout,
+                )
+                if (ready != null) checkStillSame(openTarget, source, ready)
+            }
+    }
+
+    /** Reads the pad again if it changed since [reading]: a profile saved from that would never apply. */
+    private suspend fun checkStillSame(
+        openTarget: SetupTarget,
+        source: String,
+        reading: PadReading,
+    ) {
+        if (!withContext(io) { reads.outOfDate(source, reading) } || target !== openTarget) return
+        AppLog.i(TAG, "Player ${openTarget.player}'s controller changed since it was read; reading it again")
+        target = null
+        open(openTarget.player)
     }
 
     /** Light presses as the console receives them (true), with nothing on screen moving, or stop. */
@@ -319,6 +340,7 @@ internal class ControllerSetupController(
         val changed = mappingWizard.state.value.wizard.changed
         val refused = mappingWizard.state.value.saveRefused
         mappingWizard.close()
+        reads.forget()
         remapEditor.reload()
         navigation.refresh()
         controllerTest.resume()
@@ -359,6 +381,7 @@ internal class ControllerSetupController(
                     graph.settingsRepository.bumpConfigGeneration()
                     cleared && emptied
                 }
+            reads.forget()
             remapEditor.reload()
             navigation.refresh()
             controllerTest.say(

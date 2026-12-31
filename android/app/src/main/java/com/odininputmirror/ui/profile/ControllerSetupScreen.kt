@@ -259,23 +259,17 @@ fun ControllerSetupScreen(
                 val blocker = test.blocker
                 if (test.slots.isEmpty() && blocker != null) {
                     Text(blocker.label(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
-                } else if (test.slots.isEmpty()) {
-                    // Same wait as Press to Map: the tiles, lines, and drawing are all there, dimmed.
-                    CalloutPad(
-                        tiles = loadingTiles(shown),
-                        art = PadArt(dim = true, faceSides = faceSides),
-                        modifier = Modifier.fillMaxSize(),
-                        layout = layout,
-                        focusable = false,
-                    )
                 } else {
+                    // Same wait as Press to Map: the tiles, lines, and drawing are all there, dimmed. One
+                    // pad for both, as a second one would start over and flash when the controls arrive.
+                    val reading = test.slots.isEmpty()
                     CalloutPad(
                         tiles = setupTiles(test.copy(slots = screenSlots), wizard, mode, shown),
                         art = setupArt(test, wizard, mode, faceSides),
                         modifier = Modifier.fillMaxSize(),
                         layout = layout,
-                        focusable = browsing || (mode == SetupMode.MAPPING && navigable),
-                        anchor = if (browsing) focus else null,
+                        focusable = !reading && (browsing || (mode == SetupMode.MAPPING && navigable)),
+                        anchor = if (browsing && !reading) focus else null,
                         anchorIcon = selected,
                         below = if (mode == SetupMode.MAPPING) doneButton else layoutField,
                         onFocus = { selected = it },
@@ -422,6 +416,7 @@ private fun setupTiles(
     mode: SetupMode,
     remaps: Remaps,
 ): List<CalloutTile> {
+    if (test.slots.isEmpty()) return loadingTiles(remaps)
     val litTiles = test.lit.map(::tileFor).toSet()
     val step = wizard.current
     val listening = wizard.listening
@@ -468,8 +463,9 @@ private fun setupTiles(
                 icon = slot.icon,
                 badge = badgeFor(slot.icon),
                 text = shownText,
-                // Green marks a remap while browsing. Test lights the button that was pressed. Press to Map uses green for this walk.
-                remapped = remapped && mode == SetupMode.BROWSE,
+                // Green marks a remap, under an open menu or list too. Test lights the button that was
+                // pressed, and Press to Map uses green for this walk.
+                remapped = remapped && mode != SetupMode.TEST && mode != SetupMode.MAPPING,
                 look = look,
                 stick = wholeStick,
                 set = mapping && setNow,
@@ -503,7 +499,9 @@ private fun setupArt(
     mode: SetupMode,
     faceSides: Map<GamepadRole, FaceSide>,
 ): PadArt =
-    if (mode == SetupMode.MAPPING) {
+    if (test.slots.isEmpty()) {
+        PadArt(dim = true, faceSides = faceSides)
+    } else if (mode == SetupMode.MAPPING) {
         PadArt(
             target = wizard.current?.takeIf { wizard.listening }?.icon,
             dim = true,
@@ -562,7 +560,7 @@ internal fun Header(
                 )
             }
             if (reading) {
-                Reading(Modifier.padding(top = 2.dp))
+                Reading()
             } else if (subtitle != null) {
                 Text(subtitle, color = MaterialTheme.dockColors.textMuted, fontSize = 13.sp, maxLines = 2)
             }

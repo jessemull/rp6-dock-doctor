@@ -40,6 +40,7 @@ import com.odininputmirror.ui.profile.ControllerSetupActions
 import com.odininputmirror.ui.profile.ControllerSetupScreen
 import com.odininputmirror.ui.profile.MappingActions
 import com.odininputmirror.ui.profile.PadLayout
+import com.odininputmirror.ui.profile.PreloadPadDrawings
 import com.odininputmirror.ui.profile.RemapUiState
 import com.odininputmirror.ui.profile.SessionActions
 import com.odininputmirror.ui.profile.TestUiState
@@ -80,12 +81,13 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory)
     FaceKeyReloads(viewModel)
+    PreloadPadDrawings()
     val gestures =
         remember(viewModel) {
             GestureActions(
                 onHomeAsBack = viewModel::toggleHomeAsBack,
                 onSelectL1Back = viewModel::toggleSelectL1Back,
-                onComboKill = viewModel::toggleComboHoldKillApp,
+                onSelectR1Home = viewModel::toggleSelectR1Home,
                 onVirtualMouse = viewModel::toggleVirtualMouse,
             )
         }

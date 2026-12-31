@@ -84,7 +84,7 @@ Through Retroid’s `PServerBinder` the app can:
 
 The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.
 
-The daemon runs as root and hides or restores the `/dev/input` nodes it forwards. It writes controller events into the built-in pad’s node, and creates virtual `uinput` devices: Dock Pad 2–4, a mouse, and a touchscreen named "Wireless Controller Touchpad" that serves the mouse. It also runs a few fixed commands of its own, not from pack JSON: `input keyevent 4` (Home as Back and the Select+L1 hold), `cmd statusbar expand-notifications` / `collapse` (virtual-mouse shade), and the commands behind the Select+R1 hold, which closes the foreground app: `dumpsys activity` / `dumpsys window` to see which app it is, `cmd package resolve-activity` to look up the default home app, `cmd activity stack remove` to drop the app from recents, and `am force-stop`. Your default home app, this app, SystemUI, and launchers are skipped.
+The daemon runs as root and hides or restores the `/dev/input` nodes it forwards. It writes controller events into the built-in pad’s node, and creates virtual `uinput` devices: Dock Pad 2–4, a mouse, and a touchscreen named "Wireless Controller Touchpad" that serves the mouse. It also runs a few fixed commands of its own, not from pack JSON: `input keyevent 4` (Home as Back and the Select+L1 hold), `input keyevent 3` (the Select+R1 hold, which goes to the home screen), and `cmd statusbar expand-notifications` / `collapse` (virtual-mouse shade).
 
 Nothing else is sent as free-form shell from pack JSON.
 

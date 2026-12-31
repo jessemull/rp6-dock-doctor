@@ -585,7 +585,7 @@ class SettingsViewModelTest {
 
         override fun setHomeAsBackEnabled(enabled: Boolean) = Unit
 
-        override fun setComboHoldKillAppEnabled(enabled: Boolean) = Unit
+        override fun setSelectR1HomeEnabled(enabled: Boolean) = Unit
 
         override fun setSelectL1BackEnabled(enabled: Boolean) = Unit
 

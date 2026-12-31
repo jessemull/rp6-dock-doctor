@@ -80,6 +80,13 @@ void monitor_end(struct capture *c);
 void monitor_note(const struct capture *c, const struct input_event *event);
 
 /**
+ * True for a press of Home or Back made while monitoring. The setup screen is open then, and Android
+ * lets no app block Home, so a button mapped to one would throw the user out of it. The caller asks only
+ * for mapped events, and reports the press without sending it. A release is always sent.
+ */
+int monitor_withholds(const struct capture *c, const struct input_event *event);
+
+/**
  * Append one event as read from the controller, before any mapping, as `in <type> <code> <value>`;
  * SYN is skipped. No-op when off. The setup screen navigates from these, so a remap it is editing can
  * never take away the controls that would undo it.

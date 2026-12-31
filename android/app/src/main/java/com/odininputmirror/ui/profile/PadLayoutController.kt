@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Which way the setup screen draws the open controller, remembered per controller. */
 class PadLayoutController(
@@ -22,10 +21,9 @@ class PadLayoutController(
     private var key: String? = null
 
     /** Show the layout last chosen for the controller with mapping [key]. */
-    suspend fun open(key: String) {
+    fun open(key: String) {
         this.key = key
-        val symmetric = withContext(ioDispatcher) { layouts.isSymmetric(key) }
-        _layout.value = if (symmetric) PadLayout.SYMMETRIC else PadLayout.OFFSET
+        _layout.value = if (layouts.isSymmetric(key)) PadLayout.SYMMETRIC else PadLayout.OFFSET
     }
 
     fun set(layout: PadLayout) {

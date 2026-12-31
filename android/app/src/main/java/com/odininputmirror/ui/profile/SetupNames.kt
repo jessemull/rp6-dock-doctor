@@ -26,6 +26,8 @@ internal fun badgeFor(icon: SlotIcon): String =
         SlotIcon.DPAD_RIGHT -> "→"
         SlotIcon.LEFT_STICK_CLICK -> "L3"
         SlotIcon.RIGHT_STICK_CLICK -> "R3"
+        SlotIcon.SYSTEM_HOME -> "HOME"
+        SlotIcon.SYSTEM_BACK -> "BACK"
         else -> icon.name.take(1)
     }
 
@@ -122,6 +124,8 @@ internal fun roleName(role: GamepadRole): String =
             GamepadRole.LEFTY -> R.string.controller_setup_name_left_stick_down
             GamepadRole.RIGHTX -> R.string.controller_setup_name_right_stick_right
             GamepadRole.RIGHTY -> R.string.controller_setup_name_right_stick_down
+            GamepadRole.SYSTEM_HOME -> R.string.controller_setup_name_home
+            GamepadRole.SYSTEM_BACK -> R.string.controller_setup_name_back
         },
     )
 

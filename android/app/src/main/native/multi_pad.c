@@ -22,6 +22,7 @@ static const int GAMEPAD_KEYS[] = {
     BTN_SELECT, BTN_START, BTN_MODE,
     BTN_THUMBL, BTN_THUMBR,
     BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT,
+    KEY_BACK,  // only ever sent by a button mapped to Back
 };
 
 static const int KERNEL_AXES[] = {
@@ -441,10 +442,15 @@ static int forward_slot_event(void *ctx, const struct input_event *event) {
         return 0;
     }
     struct input_event mapped[MAX_MAPPED_EVENTS];
+    int bound = 0;
     int produced = mapping_apply(in->table, slot->source_axes, slot->target_axes, event, mapped,
-                                 MAX_MAPPED_EVENTS, NULL);
+                                 MAX_MAPPED_EVENTS, &bound);
     for (int j = 0; j < produced; j++) {
         if (!mapping_hold_key(in->table, j, &mapped[j])) {
+            continue;
+        }
+        if (bound && monitor_withholds(&slot->capture, &mapped[j])) {
+            monitor_note(&slot->capture, &mapped[j]);
             continue;
         }
         if (write_to_dock_pad(slot, &mapped[j]) != 0) {
