@@ -344,7 +344,7 @@ internal fun Modifier.focusGap(
     visible: Boolean,
     ring: Dp,
     shape: Shape,
-): Modifier = if (visible) border(ring + 1.5.dp, MaterialTheme.dockColors.focusGap, shape) else this
+): Modifier = if (visible) border(ring + 1.25.dp, MaterialTheme.dockColors.focusGap, shape) else this
 
 // The inherited body line height is taller than a compact button's content area and pushes the label low.
 internal val CenteredLabel =
