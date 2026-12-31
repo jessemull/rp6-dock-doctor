@@ -6,6 +6,7 @@ import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
@@ -486,6 +487,21 @@ class ControllerTestControllerTest {
         }
 
     @Test
+    fun aDockPadIsReadWithTheRearButtons() =
+        runControllerTest {
+            val controller = controller(FakeProcess())
+            controller.open("Pad", player = 2, probe = true, unforwarded = true)
+            awaitUntil("slots never loaded") {
+                controller.state.value.slots
+                    .isNotEmpty()
+            }
+            assertTrue(
+                controller.state.value.slots
+                    .any { it.role == GamepadRole.M1 },
+            )
+        }
+
+    @Test
     fun theMonitorIsKeptAliveWhileTesting() =
         runControllerTest {
             val process = FakeProcess()
@@ -601,6 +617,8 @@ class ControllerTestControllerTest {
         override fun getConnectedControllers(): List<ControllerDevice> = emptyList()
 
         override fun targetTraits() = traits
+
+        override fun dockPadTraits() = DOCK_PAD_TRAITS.copy(rearKeys = true)
     }
 
     private class FakeProcess : MirrorProcessRepository {

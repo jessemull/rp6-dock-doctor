@@ -126,7 +126,7 @@ fun ControllerSetupScreen(
     onSelectPad: (Int) -> Unit = {},
     /** The controller has been turned off or has gone to sleep. */
     disconnected: Boolean = false,
-    /** The handheld has M1 and M2, which Controller 1 can press. */
+    /** The handheld has M1 and M2. */
     rearKeys: Boolean = false,
 ) {
     LandscapeWhileShown()
