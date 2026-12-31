@@ -239,4 +239,23 @@ class CompileBindingsTest {
     fun anIdentityProfileInTheTargetsOwnLayoutStillCompilesToNothing() {
         assertTrue(compileBindings(hatPad, slots, Remaps(), odinLayout, odinLayout).isEmpty)
     }
+
+    @Test
+    fun withOnlyOneLayoutKnownNoAxisIsTakenToMove() {
+        val sources = mapOf(GamepadRole.LEFTX to ControlRef.axis(0x00), GamepadRole.A to ControlRef.button(0x130))
+        assertTrue(compileBindings(sources, slots, Remaps(), read = odinLayout).isEmpty)
+        assertTrue(compileBindings(sources, slots, Remaps(), target = odinLayout).isEmpty)
+    }
+
+    @Test
+    fun aGuessedAxisTheDaemonWouldSendBackwardsOrElsewhereStaysBound() {
+        val guessed = setOf(GamepadRole.LEFTX)
+        val inverted = mapOf(GamepadRole.LEFTX to ControlRef.axis(0x00, -1))
+        val elsewhere = mapOf(GamepadRole.LEFTX to ControlRef.axis(0x01))
+        for (sources in listOf(inverted, elsewhere)) {
+            val compiled = compileBindings(sources, slots, Remaps(), odinLayout, odinLayout, guessed)
+            assertEquals(compileBindings(sources, slots, Remaps(), odinLayout, odinLayout), compiled)
+            assertTrue(compiled.bindings.size >= 2)
+        }
+    }
 }
