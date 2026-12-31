@@ -2,7 +2,6 @@ package com.odininputmirror.data
 
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerMapping
-import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MappingSlot
@@ -121,8 +120,9 @@ internal class ControllerProfiles(
         withRemaps: Boolean = true,
     ): ControllerMapping {
         val read = devices.readNodeLayout(sourcePath) ?: return ControllerMapping()
-        val targetLayout = Layout(DOCK_PAD_TRAITS.keys, DOCK_PAD_TRAITS.axes)
-        val slots = mappingSlots(DOCK_PAD_TRAITS)
+        val dockPad = devices.dockPadTraits()
+        val targetLayout = Layout(dockPad.keys, dockPad.axes)
+        val slots = mappingSlots(dockPad)
         val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
         val resolved = resolve(key, read, twin = builtIn != null && read == builtIn)
         return compile(key, resolved, read, targetLayout, slots, withRemaps)

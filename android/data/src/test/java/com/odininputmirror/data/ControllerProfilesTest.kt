@@ -4,6 +4,7 @@ import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.TargetTraits
@@ -63,6 +64,8 @@ class ControllerProfilesTest {
         override fun getConnectedControllers(): List<ControllerDevice> = emptyList()
 
         override fun targetTraits() = target
+
+        override fun dockPadTraits() = DOCK_PAD_TRAITS.copy(rearKeys = target?.rearKeys == true)
 
         override fun twinPassesCodesThrough() = asked(passesThrough)
 
@@ -259,6 +262,18 @@ class ControllerProfilesTest {
     }
 
     @Test
+    fun playersTwoToFourPressM1AndM2Too() {
+        for (player in 2..4) {
+            val paddles = meaning("a:b0,paddle1:b15,paddle2:b16", player = player)
+            assertEquals(listOf(BTN_Z), paddles.sent(0x2c0))
+            assertEquals(listOf(BTN_C), paddles.sent(0x2c1))
+
+            val remaps = Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.M1)))
+            assertEquals(listOf(BTN_Z), meaning("a:b0", remaps, player).sent(0x130))
+        }
+    }
+
+    @Test
     fun upperPaddlesOnBtnCAndBtnZCross() {
         val playing = meaning("paddle1:b2,paddle2:b5")
 
@@ -314,13 +329,6 @@ class ControllerProfilesTest {
         val playing = meaning("a:b0", Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.M1))))
 
         assertEquals(listOf(BTN_Z), playing.sent(0x130))
-    }
-
-    @Test
-    fun aRearButtonRemappedOnControllerOneLeavesADockPadAlone() {
-        val playing = meaning("a:b0", Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.M1))), player = 2)
-
-        assertEquals(listOf(0x130), playing.sent(0x130))
     }
 
     private companion object {

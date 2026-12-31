@@ -243,7 +243,7 @@ internal fun stickName(press: GamepadRole): String =
 @Composable
 internal fun loadingTiles(
     remaps: Remaps,
-    /** The controller being read is one that has M1 and M2. */
+    /** The handheld has M1 and M2. */
     rear: Boolean,
 ): List<CalloutTile> =
     (LEFT_TILES + RIGHT_TILES + BOTTOM_TILES.filter { rear }).distinct().map { icon ->

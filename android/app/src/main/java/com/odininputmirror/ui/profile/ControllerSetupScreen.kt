@@ -196,7 +196,7 @@ fun ControllerSetupScreen(
 
     val screenSlots = remember(test.slots, faceLink) { test.slots.map { it.namedOnScreen(faceLink) } }
     val screenRemap = remember(remap, faceLink) { remap.namedOnScreen(faceLink) }
-    val shown = faceLink.screenRemaps(remap.remaps).sentBy(test.hasRearSlots(rearKeys, chosenPlayer))
+    val shown = faceLink.screenRemaps(remap.remaps)
     val presetField = remember { FocusRequester() }
     val layoutField = remember { FocusRequester() }
     val doneButton = remember { FocusRequester() }
@@ -258,13 +258,13 @@ fun ControllerSetupScreen(
                 }
             }
             val tiles =
-                setupTiles(test.copy(slots = screenSlots), wizard, mode, shown, chosenPlayer.takeIf { rearKeys })
+                setupTiles(test.copy(slots = screenSlots), wizard, mode, shown, rearKeys)
             // The rear tiles, for what is under the drawing to send focus up to, while they are listed.
             val rearShown = rearFocus.takeIf { tiles.any { it.icon in BOTTOM_TILES } }
             Spacer(Modifier.height(8.dp))
             // Nudged up: centred between the header and the footer, the drawing reads as sitting low.
             Box(
-                Modifier.fillMaxWidth().weight(1f).offset(y = PAD_LIFT + rearDrop(rearKeys)),
+                Modifier.fillMaxWidth().weight(1f).offset(y = PAD_LIFT + rearLift(rearKeys)),
                 contentAlignment = Alignment.Center,
             ) {
                 val blocker = test.blocker
@@ -436,10 +436,10 @@ private fun setupTiles(
     wizard: WizardUiState,
     mode: SetupMode,
     remaps: Remaps,
-    /** The controller being set up on a handheld with M1 and M2, else null. */
-    rearPlayer: Int?,
+    /** The handheld has M1 and M2. */
+    rearKeys: Boolean,
 ): List<CalloutTile> {
-    if (test.slots.isEmpty()) return loadingTiles(remaps, rear = rearPlayer == 1)
+    if (test.slots.isEmpty()) return loadingTiles(remaps, rear = rearKeys)
     val litTiles = test.lit.map(::tileFor).toSet()
     val step = wizard.current
     val listening = wizard.listening

@@ -193,7 +193,7 @@ internal fun CalloutPad(
         tiles.ifEmpty {
             (LEFT_TILES + RIGHT_TILES).distinct().map { CalloutTile(icon = it, badge = "", text = "") }
         }
-    // In the columns, stand-ins hold M1 and M2's places for a controller that has neither.
+    // In the columns, stand-ins hold M1 and M2's places while there are no tiles for them.
     val columnRear = if (rear != null && rearInColumns(layout)) BOTTOM_TILES else emptyList()
     val byIcon = (columnRear.map { CalloutTile(icon = it, badge = "", text = "") } + geometry).associateBy { it.icon }
     val shown = tiles.associateBy { it.icon }
@@ -294,7 +294,7 @@ internal fun CalloutPad(
 
         // Each tile's step in from its column, in pixels, counted over the whole column so that a tile
         // left out does not move the others.
-        val ring = if (rear == null) emptyList() else with(density) { ringInsets(layout).map { it.roundToPx() } }
+        val insets = if (rear == null) emptyList() else with(density) { tileInsets(layout).map { it.roundToPx() } }
 
         // Across to the tile on the other side nearest in height, with tiles level with their parts.
         fun across(
@@ -315,7 +315,7 @@ internal fun CalloutPad(
         ) {
             TileColumn(
                 tiles = left.mapNotNull { shown[it.icon] },
-                places = placesOf(left, leftTops, ring, shown.keys),
+                places = placesOf(left, leftTops, insets, shown.keys),
                 alignEnd = true,
                 focusable = focusable,
                 requester = ::requester,
@@ -342,7 +342,7 @@ internal fun CalloutPad(
             Spacer(Modifier.width(COLUMN_GAP))
             TileColumn(
                 tiles = right.mapNotNull { shown[it.icon] },
-                places = placesOf(right, rightTops, ring, shown.keys),
+                places = placesOf(right, rightTops, insets, shown.keys),
                 alignEnd = false,
                 focusable = focusable,
                 requester = ::requester,
@@ -414,18 +414,18 @@ internal fun CalloutPad(
 }
 
 /**
- * Where [column]'s tiles that are [shown] go. [ring] is counted over the whole column, so that a tile
+ * Where [column]'s tiles that are [shown] go. [insets] is counted over the whole column, so that a tile
  * left out does not move the others.
  */
 private fun placesOf(
     column: List<CalloutTile>,
     tops: List<Int>,
-    ring: List<Int>,
+    insets: List<Int>,
     shown: Set<SlotIcon>,
 ): List<IntOffset> =
     column.indices
         .filter { column[it].icon in shown }
-        .map { IntOffset(ring.getOrElse(it) { 0 }, tops[it]) }
+        .map { IntOffset(insets.getOrElse(it) { 0 }, tops[it]) }
 
 /** The stick tile whose parts menu is open, and the menu drawn on that tile. */
 internal class OpenStickMenu(

@@ -146,6 +146,8 @@ val DOCK_PAD_TRAITS =
                 BTN_DPAD_RIGHT,
                 KEY_HOMEPAGE,
                 KEY_BACK,
+                BTN_C,
+                BTN_Z,
             ),
         axes = setOf(ABS_X, ABS_Y, ABS_Z, ABS_RZ, ABS_GAS, ABS_BRAKE, ABS_HAT0X, ABS_HAT0Y),
         keyLabels =

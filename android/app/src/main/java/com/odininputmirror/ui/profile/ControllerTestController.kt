@@ -3,7 +3,6 @@ package com.odininputmirror.ui.profile
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControlKind
-import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MappingSlot
@@ -118,7 +117,7 @@ class ControllerTestController(
         loader =
             scope.launch(ioDispatcher) {
                 val started = nowMs()
-                val traits = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
+                val traits = if (player > 1) devices.dockPadTraits() else devices.targetTraits()
                 val traitsAt = nowMs()
                 if (traits == null) {
                     withContext(mainDispatcher) {

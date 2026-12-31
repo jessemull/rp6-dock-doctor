@@ -136,6 +136,7 @@ class AndroidInputDeviceRepositoryReadsTest {
                     rearKeys = rear,
                 )
             assertEquals(rear, hidden.targetTraits()?.rearKeys)
+            assertEquals(rear, hidden.dockPadTraits().rearKeys)
         }
     }
 

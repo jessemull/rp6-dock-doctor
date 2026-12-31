@@ -63,7 +63,8 @@ shipped as an app asset:
 3. Unlinks the external controller's `/dev/input` node, which makes Android drop it from the device
    list. The node is recreated on exit. Extra players (P2–P4) each get a virtual Dock Pad uinput
    device fed from their own `--extra-source`, with their own hide nodes. Each Dock Pad has the
-   standard HID gamepad layout, plus Home (`KEY_HOMEPAGE`) and Back for buttons mapped to them, and
+   standard HID gamepad layout, plus Home (`KEY_HOMEPAGE`) and Back for buttons mapped to them,
+   `BTN_Z` and `BTN_C` for M1 and M2, and
    its own binding table (`bindings_2` to `bindings_4` in the config), built the same way as Player
    1's: the SDL_GameControllerDB profile, then the user's fixes, resolved against the Dock Pad's
    codes. A pad whose kernel driver uses the other layout (right stick on `ABS_RX`/`ABS_RY`, triggers
@@ -75,15 +76,13 @@ shipped as an app asset:
    already translated.
 4. Writes `pid` and `heartbeat` files the app polls to track liveness.
 
-On a handheld with rear buttons (`rearKeys` in `HANDHELD_PROFILES`), Controller 1 also has the controls
-M1 (`BTN_Z`) and M2 (`BTN_C`), the codes the built-in controller reports for them. The controller
-database's `paddle1` and `paddle2` are M1 and M2. The daemon forwards a key with no binding
-unchanged, so an external pad's own `BTN_C` or `BTN_Z` already presses M2 or M1. The app keeps that
-when the database says nothing about the button, and binds it to an axis the built-in pad does not
-have, which writes nothing, when the database calls it something the app has no control for (`guide`,
-`misc1`, `paddle3`, `paddle4` and the like). Dock Pads declare neither key, so Controllers 2–4 have no
-M1 or M2: a button remapped to one acts as itself there. A remap of a pad's own paddle belongs to the
-pad, so it applies on every controller number, including those with no M1 or M2 tile to show it.
+On a handheld with rear buttons (`rearKeys` in `HANDHELD_PROFILES`), every controller also has the
+controls M1 (`BTN_Z`) and M2 (`BTN_C`), the codes the built-in controller reports for them. Dock Pads
+declare both. The controller database's `paddle1` and `paddle2` are M1 and M2. The daemon forwards a
+key with no binding unchanged, so an external pad's own `BTN_C` or `BTN_Z` already presses M2 or M1.
+The app keeps that when the database says nothing about the button, and binds it to an axis the target
+does not have, which writes nothing, when the database calls it something the app has no control for
+(`guide`, `misc1`, `paddle3`, `paddle4` and the like).
 
 ## Running without root
 

@@ -38,17 +38,14 @@ internal class RearFocus(
 /** Whether M1 and M2 end the columns on [layout] instead of standing in a row under them. */
 internal fun rearInColumns(layout: PadLayout): Boolean = layout == PadLayout.SYMMETRIC
 
+/** Side by side only each column's first and last tiles step in, toward the triggers and M1 and M2. */
+private val SIDE_BY_SIDE_INSETS = listOf(48.dp, 0.dp, 0.dp, 0.dp, 0.dp, 0.dp, 0.dp, 0.dp, 48.dp)
+
 /**
- * How far in from its column each tile stands on a handheld with M1 and M2, top to bottom, so the tiles
- * ring the drawing. Offset, the row above and the row below close the ring.
+ * How far in from its column each tile stands, top to bottom. The columns are otherwise straight, so
+ * the D-pad and the face buttons each read as a group.
  */
-private val OFFSET_RING = listOf(56.dp, 24.dp, 0.dp, 0.dp, 0.dp, 24.dp, 56.dp)
-
-/** Side by side the columns are the whole ring. The last two tiles are narrower or wider than their
- * opposites, so their steps differ to keep the middles level with them. */
-private val SIDE_BY_SIDE_RING = listOf(56.dp, 34.dp, 10.dp, (-8).dp, (-14).dp, (-8).dp, 10.dp, 26.dp, 72.dp)
-
-internal fun ringInsets(layout: PadLayout): List<Dp> = if (rearInColumns(layout)) SIDE_BY_SIDE_RING else OFFSET_RING
+internal fun tileInsets(layout: PadLayout): List<Dp> = if (rearInColumns(layout)) SIDE_BY_SIDE_INSETS else emptyList()
 
 /** Down from a column goes to its hand's rear tile when that is one of [shown], else [otherwise]. */
 internal fun RearFocus?.downFrom(

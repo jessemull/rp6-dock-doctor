@@ -622,7 +622,7 @@ class ControllerSetupScreenTest {
         assertEquals(m2.top, boundsOf(SlotIcon.M1).top, 0.5f)
         assertTrue("the left hand's button stands left", m2.right < boundsOf(SlotIcon.M1).left)
         assertTrue("under both columns", m2.top >= boundsOf(SlotIcon.DPAD_DOWN).bottom)
-        assertTrue("the top tiles stand further in", boundsOf(SlotIcon.LEFT_TRIGGER).right > rightOfMiddle())
+        assertEquals("the column is straight", rightOfMiddle(), boundsOf(SlotIcon.LEFT_TRIGGER).right, 0.5f)
         assertNoTileIsCoveredOrOffScreen()
     }
 
@@ -722,13 +722,6 @@ class ControllerSetupScreenTest {
     }
 
     @Test
-    fun aControllerWithoutRearButtonsShowsAButtonMappedToOneAsItself() {
-        remap = SetupFixtures.remap(Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.M1))))
-        show(setupPlayer = 2, rearKeys = true)
-        tile(SlotIcon.A).assertTextContains("A Button")
-    }
-
-    @Test
     fun aPadsOwnPaddleIsNamedAsTheRearButtonItPresses() {
         val step = SetupFixtures.steps.indexOfFirst { it.role == GamepadRole.A }
         val walk = SetupFixtures.mapping(index = step + 1)
@@ -776,9 +769,11 @@ class ControllerSetupScreenTest {
     }
 
     @Test
-    fun anotherPlayerIsReadWithoutRearButtons() {
+    fun anotherPlayerHasTheRearButtonsToo() {
+        remap = SetupFixtures.remap(Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.M1))))
         show(SetupFixtures.test().copy(slots = emptyList()), setupPlayer = 2, rearKeys = true)
-        tile(SlotIcon.M1).assertDoesNotExist()
+        assertEquals(TileLook.DIM, look(SlotIcon.M1))
+        tile(SlotIcon.A).assertTextContains("Right Rear Paddle")
     }
 
     @Test

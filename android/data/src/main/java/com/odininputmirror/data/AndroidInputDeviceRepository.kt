@@ -2,6 +2,7 @@ package com.odininputmirror.data
 
 import android.view.InputDevice
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.FrameworkDevice
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.TargetTraits
@@ -66,6 +67,8 @@ internal class AndroidInputDeviceRepository(
      * What the internal pad can actually receive, straight from the running system: its capability
      * bitmasks out of /proc, and its Android key layout for what the codes mean.
      */
+    override fun dockPadTraits(): TargetTraits = DOCK_PAD_TRAITS.copy(rearKeys = rearKeys)
+
     override fun targetTraits(): TargetTraits? = builtIn ?: inOneRead(::readTargetTraits)?.also { builtIn = it }
 
     private fun readTargetTraits(): TargetTraits? {
