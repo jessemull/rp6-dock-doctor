@@ -25,17 +25,28 @@ python3 scripts/e2e/run.py all        # or: list, or the names of some suites
 python3 scripts/e2e/run.py restore    # after an interrupted run
 ```
 
+The device tests find a control by its fixed ID, not its words. A control one of them uses gets an ID in `ui/TestIds.kt` and the same one in `scripts/e2e/ids.py`.
+
 `all` leaves out two suites that run only when named: `soak` (an hour docked) and `upgrade` (from the
-last release candidate; its file says which two APKs it needs). A release APK has its own short
-check:
+last release candidate; its file says which two APKs it needs).
+
+A run backs up the app's data and the settings it changes first, and puts them back afterwards. It
+does not reboot the handheld. Screenshots of failures are written to `scripts/e2e/.out/`. A simulated
+display and `uinput` pads are not the real thing, so the manual checks below still apply.
+
+Every suite starts undocked, with the harness's test settings (a finished setup, not a new install's
+defaults), the app's permissions granted and the handheld's settings as they were before the run.
+
+### Release APK
+
+A release APK has its own short check, which builds the APK unless you give it one:
 
 ```bash
-python3 scripts/e2e/release_smoke.py path/to/release.apk
+python3 scripts/e2e/release_smoke.py
 ```
 
-It backs up the app's data and the settings it changes first, and puts them back afterwards. It does
-not reboot the handheld. Screenshots of failures are written to `scripts/e2e/.out/`. A simulated
-display and `uinput` pads are not the real thing, so the manual checks below still apply.
+Building needs `ANDROID_HOME`. Without `android/keystore.properties` the build is signed with the
+Android debug key, which proves the minified app but not the release signature.
 
 ## Manual
 
@@ -51,7 +62,7 @@ controller, so the script cannot do them.
 | M2d | Xbox-style pad as Player 2 | Assign a pad that uses the `xpad` driver (an Xbox controller over USB) to Controller 2. Dock and open Map, then an emulator's input settings for Player 2. | The right stick moves the right stick and both triggers travel fully, on the mapping screen and in the emulator. |
 | M3 | Force stop during restore | Undock, then at once Settings > Apps > RP6 Dock Doctor > Force stop. Reopen the app. | Built-in controls work and no input device stays hidden. |
 | M4 | Log growth | Stay docked and forwarding for about an hour. | `input_mirror.log` stays under about 1 MiB. |
-| M5 | Fan and takeover extras | Docked, turn on Use Extras on the Extras tab. Turn Retroid Gamepad Takeover (Settings > Advanced) on, then off. If the Extras tab lists Run Fan Faster, turn it on and listen for the fan. | Note whether the pad or fan behaves differently, and record it in [COMPATIBILITY.md](COMPATIBILITY.md#dock-extras-per-build). An extra with no effect is removed. On a build without `persist.vendor.fan.mode`, Run Fan Faster is not listed. |
+| M5 | Fan and takeover extras | Undocked, turn on Use Extras on the Extras tab and Retroid Gamepad Takeover (Settings > Advanced), and Run Fan Faster if the Extras tab lists it. Dock, use the pad and listen for the fan. Undock, turn both off, dock again and compare. Changes apply at the next dock. | Note whether the pad or fan behaves differently, and record it in [COMPATIBILITY.md](COMPATIBILITY.md#dock-extras-per-build). An extra with no effect is removed. On a build without `persist.vendor.fan.mode`, Run Fan Faster is not listed. |
 | M6 | Bluetooth re-enable | Docked with a pad that drops, let the app bounce Bluetooth, and force stop it mid-bounce. Reopen. | Bluetooth comes back on by itself. |
 | M7 | Reset while docked | Docked, Settings > Reset Everything. | Forwarding stays off until you turn it on. |
 | M8 | Upgrade over a running daemon | Docked and forwarding on an earlier build of this app whose daemon differs, install this build over it without undocking. | Within a few seconds the old daemon is replaced once and forwarding continues. No "daemon incompatible" notification. |
@@ -91,7 +102,7 @@ controller, so the script cannot do them.
 | M42 | Notices can be read and tapped | Trigger a pack problem or the stuck notice, expand it in the shade, then tap it. | The whole message is readable and the app opens. |
 | M43 | TalkBack on controller menus | With TalkBack on, open each select on Controllers, Built-In Controller and the mapping screen, with one assigned pad switched off. | A select is read as a drop-down list, the chosen option as selected, and each pad as Connected or Not connected. |
 | M44 | Press to Map three-way fix | On a controller the app already knows, use the browse screen to make three face buttons act as each other, then run Press to Map pressing for each prompt the button you want to be that control. Open Test and an emulator's input settings. | Each button gives what you pressed it for. A second run with the same presses changes nothing. |
-| M45 | Bluetooth restart beside a wired pad | Dock with a Bluetooth pad on Controller 1 and a wired pad on Controller 2, both connected, and Bluetooth audio playing. Switch the Bluetooth pad off and wait a minute. | Bluetooth restarts once and audio drops briefly, as the README says. |
+| M45 | Bluetooth restart beside a wired pad | Dock with a Bluetooth pad on Controller 1 and a wired pad on Controller 2, both connected, and Bluetooth audio playing. Switch the Bluetooth pad off and wait three minutes. | Bluetooth restarts once, after about 12 seconds, and audio drops briefly, as the README says. |
 | M46 | Problems on the tab and tile | Force a forwarding problem (for example pull the controller while it starts, or leave a stuck system call), with the Dock tab and Quick Settings open. | The tab headline reads as a problem and the tile is not lit, both with the notification's words. Both clear when the notification does. Note whether the tile cuts the text short. |
 | M47 | Per-dock switch across a restart | Dock, switch to the Retroid's buttons from the notification, then install an update over the app. Undock and dock again. Repeat, restarting the handheld instead of updating. | After the update the dock still plays with the Retroid's buttons, and the next dock follows the setting. After a restart it follows the setting. |
 | M48 | Failed restore on undock | Only where a settings write can be made to fail: dock with a system extra on, make the write fail, and undock. | One notification: Couldn't restore your settings, with how to try again. Turn Off on the Dock tab retries. A normal undock posts none. |

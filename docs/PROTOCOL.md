@@ -143,10 +143,11 @@ commands after it still run.
 A capture or monitor session with no command for 30 s ends on its own, so a crashed wizard or test
 view cannot leave the pad mute or keep growing the capture file.
 
-**Heartbeat.** Rewritten in place while the daemon runs so the file's **mtime** advances. The app
-judges liveness by non-empty file + mtime freshness (stale after 5 s), not by parsing line 1. Line 1
-is a `CLOCK_MONOTONIC` timestamp in milliseconds (`now_ms()` in `evdev.c`);
-the lines after it are `key value` pairs: `format 1`, `protocol 5`, `generation N` (the config the
+**Heartbeat.** Rewritten in place about once a second while the daemon runs. Line 1 is a
+`CLOCK_MONOTONIC` timestamp in milliseconds (`now_ms()` in `evdev.c`). The app judges liveness by it,
+against `SystemClock.uptimeMillis()`, the same clock: more than 5 s old, or ahead of it, is stale. The
+file's modification time is not used, since the wall clock can change under a running daemon. The
+lines after it are `key value` pairs: `format 1`, `protocol 5`, `generation N` (the config the
 daemon is actually running, used for the live-option ack), and `capabilities capture monitor raw-monitor pads-only add-extra slot-capture slot-mapping`.
 The whole file is at most 160 bytes. Unknown keys are ignored. The
 pid file holds the daemon's pid. The daemon deletes both on exit only if they are still its own. If the

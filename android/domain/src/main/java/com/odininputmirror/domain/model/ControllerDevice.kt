@@ -6,10 +6,10 @@ data class ControllerDevice(
     val guid: String,
     val controllerNumber: Int,
     val handlers: List<String> = emptyList(),
-    // Effective internal flag used to pick the mirror target (signature, manual, or default).
+    // Effective internal flag used to pick the mirror target (signature or manual pick).
     val isInternal: Boolean = false,
     // True only when matched by a recognised handheld signature (e.g. Odin). A manual pick still
-    // overrides it; default and manual picks set isInternal but not this.
+    // overrides it; a manual pick sets isInternal but not this.
     val isKnownInternal: Boolean = false,
     // True for a built-in pad in a Nintendo-layout mode (its handheld profile says which ids), so a
     // mirrored pad gets its face buttons swapped to match. Only ever set on a recognised internal pad.

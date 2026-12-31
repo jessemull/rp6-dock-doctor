@@ -4,6 +4,7 @@ What changed and why?
 
 ## Test plan
 
+- [ ] A new feature has a unit test, and a device check if it touches docking or controllers
 - [ ] `./scripts/check-input-mirror-sync.sh` (if native or assets changed)
 - [ ] `./android/gradlew -p android test`
 - [ ] `./android/gradlew -p android lint` (if UI or AndroidManifest changed)

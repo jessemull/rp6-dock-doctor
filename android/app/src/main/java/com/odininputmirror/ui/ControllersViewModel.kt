@@ -70,6 +70,8 @@ data class ControllersUiState(
     val pressedButton: PressedButton? = null,
     val busy: Boolean = false,
     val error: String? = null,
+    // The app restarted Bluetooth to bring a dropped pad back, and that did not finish.
+    val bluetoothRestartFailed: Boolean = false,
 )
 
 /** The framework device a gamepad button press came from. */
@@ -125,6 +127,11 @@ class ControllersViewModel(
             refresh()
             MirrorStateStore.snapshot.collect { refresh() }
         }
+        viewModelScope.launch {
+            MirrorStateStore.bluetoothRestartFailed.collect { failed ->
+                _state.update { it.copy(bluetoothRestartFailed = failed) }
+            }
+        }
     }
 
     private fun noteBondChange(intent: Intent) {
@@ -178,6 +185,17 @@ class ControllersViewModel(
             graph.settingsRepository.setControllerSlotIds(next.first, next.second)
             true
         }
+    }
+
+    /** Android's Bluetooth settings opened, so an earlier failure to open them no longer applies. */
+    fun bluetoothSettingsOpened() {
+        val failed = appContext.getString(R.string.controllers_could_not_open_bluetooth)
+        _state.update { if (it.error == failed) it.copy(error = null) else it }
+    }
+
+    /** Android's Bluetooth settings did not open. */
+    fun bluetoothSettingsFailed() {
+        _state.update { it.copy(error = appContext.getString(R.string.controllers_could_not_open_bluetooth)) }
     }
 
     /** True when this pad already has a profile or remap the user made. */
@@ -325,11 +343,14 @@ class ControllersViewModel(
                     }
                     // Only what was read here: presses and saves keep changing the rest meanwhile.
                     val listFailed = listingError
+                    // Without the built-in pad one of these may be the handheld's own, and no player
+                    // can be forwarded, so none is offered.
+                    val builtInListed = devices.any { it.isInternal }
                     val merge: (ControllersUiState) -> ControllersUiState = { current ->
                         current.copy(
                             rows = labeled.rows,
-                            connectedExternals = labeled.externals,
-                            awayPads = labeled.awayPads,
+                            connectedExternals = if (builtInListed) labeled.externals else emptyList(),
+                            awayPads = if (builtInListed) labeled.awayPads else emptyList(),
                             padLabels = labeled.padLabels,
                             error =
                                 listFailed ?: current.error.takeUnless {

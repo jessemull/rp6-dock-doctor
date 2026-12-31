@@ -11,7 +11,7 @@ import java.io.File
 internal class ExtrasKeeper(
     private val files: InputMirrorFiles,
     private val shell: MirrorShell,
-    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val uptimeNow: () -> Long = { android.os.SystemClock.uptimeMillis() },
     private val monoNow: () -> Long = { android.os.SystemClock.elapsedRealtime() },
 ) {
     private var lastLaunchAtMs: Long? = null
@@ -71,11 +71,7 @@ internal class ExtrasKeeper(
         return delivered
     }
 
-    private fun isAlive(): Boolean {
-        val heartbeat = files.keeperHeartbeatFile
-        if (!heartbeat.exists() || heartbeat.length() == 0L) return false
-        return nowMillis() - heartbeat.lastModified() in 0L..HEARTBEAT_STALE_MS
-    }
+    private fun isAlive(): Boolean = isBeating(files.keeperHeartbeatFile, uptimeNow)
 
     private companion object {
         const val TAG = "ExtrasKeeper"

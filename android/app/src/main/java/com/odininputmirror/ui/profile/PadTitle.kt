@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,7 +101,11 @@ private fun PadTitle(
                         width = if (focused) 2.dp else 0.dp,
                         color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
                         shape = shape,
-                    ).clickable(interactionSource = interaction, indication = null) { open = true }
+                    ).clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.DropdownList,
+                    ) { open = true }
                     .padding(end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

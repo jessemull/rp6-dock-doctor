@@ -8,27 +8,35 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.pack.DockPadHookOrchestrator.PackProblem
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.ExtraPadSlot
@@ -48,6 +56,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -75,6 +84,7 @@ class MirrorScreenTest {
     private val calls = mutableListOf<String>()
     private var service = PrivilegedServiceStatus.Available
     private var setupSaveFails = false
+    private var resetFails = false
 
     // The view model's background reads, held until a test lets them run.
     private val held = ArrayDeque<Runnable>()
@@ -116,6 +126,7 @@ class MirrorScreenTest {
                     calls += "setupCompleted $it"
                 },
                 resetProduct = {
+                    check(!resetFails) { "disk full" }
                     calls += "reset"
                     PrivilegedResult.Ok(Unit)
                 },
@@ -180,6 +191,48 @@ class MirrorScreenTest {
     }
 
     @Test
+    fun exitAtTheBottomOfTheRailClosesTheScreenAndChangesNothing() {
+        start()
+
+        tap(R.string.app_rail_exit)
+        drain()
+
+        assertTrue(compose.activity.isFinishing)
+        assertEquals(emptyList<String>(), calls)
+        assertTrue(graph.settingsRepository.getSettings().masterEnabled)
+        assertNull(shadowOf(context).nextStoppedService)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun theDPadWalksDownFromTheLastTabToExitAndPressesIt() {
+        start()
+        val help = compose.onNode(isSelectable() and hasText(text(RailTab.Help.label)))
+
+        help.requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithText(text(R.string.app_rail_exit)).assertIsFocused()
+        compose.onNodeWithText(text(R.string.app_rail_exit)).performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+
+        assertTrue(compose.activity.isFinishing)
+    }
+
+    @Test
+    fun theRailIsHeadedByTheAppsNameWithItsFirstWordColoured() {
+        start()
+
+        val title =
+            compose
+                .onNode(isHeading() and hasText(text(R.string.app_rail_title)))
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .single()
+
+        val coloured = title.spanStyles.single()
+        assertEquals("Dock", title.text.substring(coloured.start, coloured.end))
+    }
+
+    @Test
     fun nothingButTheUnsupportedNoticeShowsBeforeSettingsAreRead() {
         service = PrivilegedServiceStatus.AccessDenied
         show()
@@ -188,6 +241,7 @@ class MirrorScreenTest {
         runNext(1)
 
         compose.onNodeWithText(text(R.string.mirror_access_denied)).assertExists()
+        compose.onNodeWithText("Share Report").assertExists()
         compose.onNodeWithText(text(R.string.app_rail_dock)).assertDoesNotExist()
     }
 
@@ -200,6 +254,28 @@ class MirrorScreenTest {
         drain()
 
         assertEquals(listOf("reset"), calls)
+    }
+
+    @Test
+    fun aResetThatFailsIsSaidInItsDialog() {
+        resetFails = true
+        start()
+        publish { it.copy(settingsTooNew = true) }
+
+        tap(R.string.mirror_reset_settings)
+        drain()
+
+        compose.onNodeWithText(text(R.string.mirror_could_not_reset_the_settings)).assertExists()
+    }
+
+    @Test
+    fun anExtrasProblemReachesTheExtrasTab() {
+        start()
+        compose.runOnUiThread { MirrorStateStore.publishExtrasProblems(listOf(PackProblem.RestoreFailed)) }
+
+        tab(RailTab.Extras)
+
+        compose.onNodeWithText("System extras need attention", substring = true).assertExists()
     }
 
     @Test

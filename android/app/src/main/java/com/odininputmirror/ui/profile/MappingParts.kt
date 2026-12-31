@@ -43,6 +43,7 @@ import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.WizardStep
 import com.odininputmirror.ui.RowAction
+import com.odininputmirror.ui.TestIds
 import com.odininputmirror.ui.theme.dockColors
 
 /** What Press to Map can be asked to do from its buttons, its confirmation window, and Back. */
@@ -103,7 +104,10 @@ private fun StepHeader(
     lostPad: String?,
 ) {
     val navigating = wizard.paused && !wizard.confirming
+    val stepTag =
+        step?.let { Modifier.testTag(TestIds.mappingStep(it.role.name, it.direction)) } ?: Modifier
     Header(
+        modifier = stepTag,
         title =
             when {
                 step == null -> stringResource(R.string.controller_setup_pick_to_redo)
@@ -115,7 +119,8 @@ private fun StepHeader(
         trailing = trailing,
     )
     // One line, always there and the full width, so a notice replacing it never moves the drawing.
-    val notice = lostPad ?: wizard.wizard.notice
+    val interrupted = stringResource(R.string.controller_setup_interrupted).takeIf { wizard.interrupted }
+    val notice = lostPad ?: interrupted ?: wizard.wizard.notice
     val hint =
         stringResource(
             if (navigating) R.string.controller_setup_navigating_hint else R.string.controller_setup_mapping_hint,
@@ -175,14 +180,14 @@ private fun StepButtons(
     RowAction(
         stringResource(R.string.controller_setup_previous),
         mapping.onBack,
-        touchOnly,
+        touchOnly.testTag(TestIds.SETUP_PREVIOUS),
         enabled = enabled && wizard.wizard.index > 0,
         leading = { Caret(LEFT, it) },
     )
     RowAction(
         stringResource(R.string.controller_setup_next),
         mapping.onSkip,
-        if (navigating && step != null) Modifier.anchoredBy(focus) else touchOnly,
+        (if (navigating && step != null) Modifier.anchoredBy(focus) else touchOnly).testTag(TestIds.SETUP_NEXT),
         enabled = enabled && step != null,
         trailing = { Caret(RIGHT, it) },
     )
@@ -202,7 +207,7 @@ private fun DoneButton(
         stringResource(R.string.controller_setup_done),
         mapping.onDone,
         // Where Down from a column's bottom tile goes.
-        Modifier.focusRequester(requester) then
+        Modifier.testTag(TestIds.SETUP_DONE).focusRequester(requester) then
             when {
                 navigating && wizard.current == null -> Modifier.anchoredBy(focus)
                 navigating -> Modifier
@@ -252,6 +257,7 @@ internal fun ConfirmWindow(
     ) {
         Column(
             Modifier
+                .testTag(TestIds.DIALOG_SAVE_MAPPING)
                 .clip(RoundedCornerShape(10.dp))
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
@@ -274,19 +280,21 @@ internal fun ConfirmWindow(
                 RowAction(
                     stringResource(R.string.controller_setup_hint_cancel),
                     actions.mapping.onKeepGoing,
+                    Modifier.testTag(TestIds.DIALOG_CANCEL),
                     enabled = !wizard.saving,
                 )
                 Spacer(Modifier.width(24.dp))
                 RowAction(
                     stringResource(R.string.controller_setup_discard),
                     actions.onCancelMapping,
+                    Modifier.testTag(TestIds.DIALOG_DISCARD),
                     enabled = !wizard.saving,
                     danger = true,
                 )
                 RowAction(
                     stringResource(R.string.controller_setup_save),
                     actions.mapping.onSave,
-                    Modifier.anchoredBy(focus),
+                    Modifier.anchoredBy(focus).testTag(TestIds.DIALOG_CONFIRM),
                     loading = wizard.saving,
                     filled = true,
                 )
@@ -405,7 +413,7 @@ internal fun MappingFooter(
                 RowAction(
                     stringResource(R.string.controller_setup_close),
                     actions.onCancelMapping,
-                    Modifier.anchoredBy(focus),
+                    Modifier.anchoredBy(focus).testTag(TestIds.SETUP_CLOSE),
                 )
             else -> DoneButton(wizard, focus, actions.mapping, doneButton)
         }

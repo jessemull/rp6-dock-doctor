@@ -55,6 +55,7 @@ class RootMirrorProcessRepositoryTest {
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { mono },
+                uptimeNow = { now },
                 procRoot = procRoot,
                 sendCommand = { _, line ->
                     sent += line
@@ -76,6 +77,7 @@ class RootMirrorProcessRepositoryTest {
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { now },
+                uptimeNow = { now },
                 procRoot = procRoot,
             )
         assertFalse(broken.isRunningBinaryCurrent())
@@ -91,6 +93,23 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
+    fun aWallClockChangeDoesNotHideARunningDaemon() {
+        writeHeartbeat(ageMs = 1_000L)
+        listOf(0L, System.currentTimeMillis() + 86_400_000L).forEach { fileTime ->
+            files.heartbeatFile.setLastModified(fileTime)
+
+            assertTrue("file time $fileTime", repository.isRunning())
+        }
+    }
+
+    @Test
+    fun aHeartbeatFromBeforeARebootIsNotFresh() {
+        writeHeartbeat(ageMs = -60_000L)
+
+        assertFalse(repository.isRunning())
+    }
+
+    @Test
     fun isRunningFalseWhenHeartbeatIsStaleAndNoGraceApplies() {
         writeHeartbeat(ageMs = HEARTBEAT_STALE_MS + 1_000L)
 
@@ -98,11 +117,10 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
-    fun emptyHeartbeatFileIsNotFreshEvenWithRecentMtime() {
+    fun emptyHeartbeatFileIsNotFresh() {
         // The daemon writes content on every beat; an empty file means it never actually beat
-        // (e.g. a failed launch) and must not count as alive just because its mtime is recent.
+        // (e.g. a failed launch) and must not count as alive just because it was just written.
         files.heartbeatFile.writeText("")
-        files.heartbeatFile.setLastModified(now)
 
         assertFalse(repository.isRunning())
     }
@@ -441,6 +459,7 @@ class RootMirrorProcessRepositoryTest {
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { now },
+                uptimeNow = { now },
                 procRoot = procRoot,
                 sendCommand = { fifo, _ ->
                     poked = fifo
@@ -477,6 +496,7 @@ class RootMirrorProcessRepositoryTest {
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { now },
+                uptimeNow = { now },
                 procRoot = procRoot,
                 sendCommand = { _, _ -> true },
             )
@@ -504,7 +524,6 @@ class RootMirrorProcessRepositoryTest {
     @Test
     fun appliedConfigGenerationReadsTheDaemonsAcknowledgement() {
         files.heartbeatFile.writeText("$now\ngeneration 12\n")
-        files.heartbeatFile.setLastModified(now)
 
         assertEquals(12L, repository.appliedConfigGeneration())
     }
@@ -513,7 +532,6 @@ class RootMirrorProcessRepositoryTest {
     fun appliedConfigGenerationIsNullWhenTheDaemonNeverReportedOne() {
         // A daemon predating the ack: alive and beating, but with nothing to say about its config.
         files.heartbeatFile.writeText("$now\n")
-        files.heartbeatFile.setLastModified(now)
 
         assertNull(repository.appliedConfigGeneration())
     }
@@ -521,7 +539,6 @@ class RootMirrorProcessRepositoryTest {
     @Test
     fun aDaemonFromBeforeTheHandshakeIsIncompatible() {
         files.heartbeatFile.writeText("$now\ngeneration 12\n")
-        files.heartbeatFile.setLastModified(now)
 
         assertEquals(DaemonHandshake(compatible = false), repository.daemonHandshake())
     }
@@ -529,7 +546,6 @@ class RootMirrorProcessRepositoryTest {
     @Test
     fun theHandshakeReportsAMatchingProtocol() {
         files.heartbeatFile.writeText("$now\nformat 1\nprotocol 5\ngeneration 3\ncapabilities capture monitor rumble\n")
-        files.heartbeatFile.setLastModified(now)
 
         assertEquals(DaemonHandshake(compatible = true), repository.daemonHandshake())
     }
@@ -869,8 +885,7 @@ class RootMirrorProcessRepositoryTest {
     }
 
     private fun writeHeartbeat(ageMs: Long) {
-        files.heartbeatFile.writeText("$now\n")
-        files.heartbeatFile.setLastModified(now - ageMs)
+        files.heartbeatFile.writeText("${now - ageMs}\n")
     }
 
     private fun writeProcStat(
@@ -920,6 +935,7 @@ class RootMirrorProcessRepositoryTest {
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { mono },
+                uptimeNow = { now },
                 procRoot = procRoot,
                 sendCommand = { _, _ -> false },
             )

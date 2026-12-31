@@ -1,6 +1,8 @@
 package com.odininputmirror.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.odininputmirror.R
 
@@ -39,6 +41,7 @@ internal fun GestureSettings(
             checked = mirror.homeAsBack,
             enabled = !mirror.busy,
             onCheckedChange = gestures.onHomeAsBack,
+            modifier = Modifier.testTag(TestIds.GESTURE_HOME_AS_BACK),
         )
         SettingsGroupDivider()
         SettingRow(
@@ -47,6 +50,7 @@ internal fun GestureSettings(
             checked = mirror.selectL1Back,
             enabled = !mirror.busy,
             onCheckedChange = gestures.onSelectL1Back,
+            modifier = Modifier.testTag(TestIds.GESTURE_SELECT_L1),
         )
         SettingsGroupDivider()
         SettingRow(
@@ -55,6 +59,7 @@ internal fun GestureSettings(
             checked = mirror.comboHoldKillApp,
             enabled = !mirror.busy,
             onCheckedChange = gestures.onComboKill,
+            modifier = Modifier.testTag(TestIds.GESTURE_SELECT_R1),
         )
         SettingsGroupDivider()
         SettingRow(
@@ -63,6 +68,7 @@ internal fun GestureSettings(
             checked = mirror.virtualMouse,
             enabled = !mirror.busy,
             onCheckedChange = gestures.onVirtualMouse,
+            modifier = Modifier.testTag(TestIds.GESTURE_VIRTUAL_MOUSE),
         )
     }
 }

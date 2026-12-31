@@ -29,7 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,10 +106,10 @@ fun ControllersScreen(
             )
         }
 
-        if (state.error != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(state.error!!, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-        }
+        InlineError(state.error)
+        InlineError(
+            stringResource(R.string.controllers_bluetooth_restart_failed).takeIf { state.bluetoothRestartFailed },
+        )
         if (showHeader) {
             Spacer(Modifier.height(10.dp))
         }
@@ -138,15 +142,19 @@ fun ControllersScreen(
                 ) {
                     RowAction(
                         label = stringResource(R.string.controllers_bluetooth),
+                        modifier = Modifier.testTag(TestIds.BLUETOOTH),
                         onClick = {
                             runCatching {
                                 context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                            }.onSuccess {
+                                viewModel.bluetoothSettingsOpened()
                             }.onFailure {
                                 com.odininputmirror.data.AppLog.w(
                                     CONTROLLERS_SCREEN_TAG,
                                     "Could not open Bluetooth settings",
                                     it,
                                 )
+                                viewModel.bluetoothSettingsFailed()
                             }
                         },
                     )
@@ -162,6 +170,7 @@ fun ControllersScreen(
                             label = stringResource(R.string.controllers_map_buttons_action),
                             enabled = mapPlayer != null && !state.busy,
                             onClick = { mapPlayer?.let(onMapButtons) },
+                            modifier = Modifier.testTag(TestIds.MAP_BUTTONS),
                         )
                     }
                 }
@@ -235,6 +244,18 @@ fun ControllersScreen(
 }
 
 @Composable
+private fun InlineError(text: String?) {
+    if (text == null) return
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        color = MaterialTheme.colorScheme.error,
+        fontSize = 13.sp,
+    )
+}
+
+@Composable
 private fun MapButtonsPrompt(
     onMap: () -> Unit,
     onNotNow: () -> Unit,
@@ -244,6 +265,8 @@ private fun MapButtonsPrompt(
         Column(
             modifier =
                 Modifier
+                    .exposeTestIds()
+                    .testTag(TestIds.DIALOG_MAP_BUTTONS)
                     .padFaceKeys()
                     .fillMaxWidth()
                     .clip(shape)
@@ -274,11 +297,13 @@ private fun MapButtonsPrompt(
                     stringResource(R.string.setup_wizard_not_now),
                     ButtonKind.Plain,
                     onClick = onNotNow,
+                    modifier = Modifier.testTag(TestIds.DIALOG_CANCEL),
                 )
                 SettingsButton(
                     stringResource(R.string.setup_wizard_map),
                     ButtonKind.Primary,
                     onClick = onMap,
+                    modifier = Modifier.testTag(TestIds.DIALOG_CONFIRM),
                 )
             }
         }

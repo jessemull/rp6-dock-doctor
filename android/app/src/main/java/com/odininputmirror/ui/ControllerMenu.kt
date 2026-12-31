@@ -42,9 +42,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -112,6 +114,8 @@ internal fun ControllerMenu(
         Column(
             modifier =
                 Modifier
+                    .exposeTestIds()
+                    .testTag(TestIds.MENU)
                     .padFaceKeys()
                     .width(IntrinsicSize.Max)
                     .widthIn(min = width, max = maxWidth)
@@ -212,7 +216,7 @@ internal fun ControllerMenuLabel(
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
-                tint = MaterialTheme.dockColors.custom,
+                tint = MaterialTheme.dockColors.statusGood,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -254,7 +258,7 @@ internal fun SelectBox(
                     interactionSource = interaction,
                     role = Role.DropdownList,
                     onClick = onClick,
-                )
+                ).semantics { if (!enabled) disabled() }
                 // The arrow's glyph sits ~6dp inside its box, so 6dp here reads as the 12dp at the start.
                 .padding(start = if (prefix != null) 0.dp else 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

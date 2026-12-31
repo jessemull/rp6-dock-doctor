@@ -1,18 +1,27 @@
 #!/usr/bin/env python3
 """A short pass over a signed release APK: install, Setup, dock, play, extras, undock, uninstall.
 
-    python3 scripts/e2e/release_smoke.py path/to/release.apk
+    python3 scripts/e2e/release_smoke.py               builds the release APK, then tests it
+    python3 scripts/e2e/release_smoke.py release.apk   tests that APK
+
+Building needs ANDROID_HOME. Without android/keystore.properties the build is signed with the
+Android debug key, which proves the minified app but not the release signature.
 
 A release build's data cannot be read, so this goes by screen text, system settings and input
 events. The release app is uninstalled afterwards; it must not be installed beforehand. The debug
 build stays installed, switched off for the duration, and is put back at the end.
 """
 
+import os
+import pathlib
+import re
+import subprocess
 import sys
 import time
 import traceback
 
 import device
+import ids
 import pads
 import state
 import tv
@@ -23,10 +32,31 @@ REL = device.PKG.removesuffix(".debug")
 ACTIVITY = f"{REL}/com.odininputmirror.MainActivity"
 FRONT = (REL,)
 PROMPTS = ("com.android.permissioncontroller", "com.google.android.permissioncontroller")
+ANDROID = pathlib.Path(__file__).resolve().parents[2] / "android"
+BUILT = ANDROID / "app/build/outputs/apk/release"
 
 
-def tap(label, wait=2, index=-1, packages=FRONT):
-    ui.tap(label, wait=wait, index=index, packages=packages)
+def build():
+    """Builds the release APK and returns its path, signing it with the debug key if need be."""
+    signs = (ANDROID / "keystore.properties").exists()
+    # Looked for first, so a missing one does not waste the build.
+    tools = sorted(pathlib.Path(os.environ.get("ANDROID_HOME", ""), "build-tools").glob("*/apksigner"),
+                   key=lambda tool: [int(n) for n in re.findall(r"\d+", tool.parent.name)])
+    if not signs and ("ANDROID_HOME" not in os.environ or not tools):
+        raise SystemExit("Set ANDROID_HOME to an Android SDK with build-tools.")
+    subprocess.run(["./gradlew", ":app:assembleRelease"], cwd=ANDROID, check=True)
+    if signs:
+        return BUILT / "app-release.apk"
+    signed = BUILT / "app-release-debug-signed.apk"
+    print("No keystore.properties: signing with the Android debug key.", flush=True)
+    subprocess.run([str(tools[-1]), "sign", "--ks", str(pathlib.Path.home() / ".android/debug.keystore"),
+                    "--ks-pass", "pass:android", "--out", str(signed),
+                    str(BUILT / "app-release-unsigned.apk")], check=True)
+    return signed
+
+
+def tap(id, wait=2):
+    ui.tap_id(id, wait=wait, packages=FRONT)
 
 
 def installed():
@@ -37,8 +67,8 @@ def values():
     return {key: device.setting("system", key) for key in ("accelerometer_rotation", "user_rotation")}
 
 
-def shows(report, name, text, seconds=15):
-    report.check(name, ui.wait_for(text, seconds), str(ui.texts()[:14]))
+def shows(report, name, id, seconds=15):
+    report.check(name, ui.wait_for_id(id, seconds), str(ui.texts()[:14]))
 
 
 def run(report, apk):
@@ -50,29 +80,28 @@ def run(report, apk):
     device.sh(f"am start -n {ACTIVITY}")
     time.sleep(6)
     if device.front() in PROMPTS:
-        tap("ALLOW", packages=PROMPTS)
-    shows(report, "first start shows Setup", "This Device Is Ready")
-    tap("Get Started")
-    tap("Next")
-    tap("Next")
+        ui.tap("ALLOW", wait=2, packages=PROMPTS)
+    shows(report, "first start shows Setup", ids.WIZARD_DEVICE + "Available")
+    for _ in range(3):
+        tap(ids.WIZARD_NEXT)
     dummy.on(3)
     pad.on(5)
-    tap("Choose a controller…", index=0)
-    tap(pad.name, wait=3)
-    tap("Not Now")
-    tap("Done", wait=4)
-    shows(report, "Setup finishes on the Dock tab", "Ready to Dock")
+    tap(ids.slot(1, "select"))
+    ui.tap(pad.name, wait=3, packages=FRONT)
+    tap(ids.DIALOG_CANCEL)
+    tap(ids.WIZARD_DONE, wait=4)
+    shows(report, "Setup finishes on the Dock tab", ids.headline("dock_overall_ready"))
     tv.dock(10)
-    shows(report, "docking starts playing", "Playing With Your Controller", 30)
+    shows(report, "docking starts playing", ids.headline("dock_overall_playing"), 30)
     with pads.Listener() as listener:
         events = listener.during(lambda: pad.press("north"), 1)
     report.check("the controller plays as the built-in one",
                  any(n == device.BUILT_IN and c == pads.BUTTONS["north"] and v == 1 for n, k, c, v in events),
                  str(events[:6]))
     tv.undock(8)
-    tap("Extras", index=0)
-    tap("Lock to Landscape")
-    tap("Use Extras", wait=4)
+    tap(ids.rail("Extras"))
+    tap(ids.extra("tv_landscape"))
+    tap(ids.USE_EXTRAS, wait=4)
     before = values()
     tv.dock(10)
     report.check("docking applies the chosen extra", values()["accelerometer_rotation"] == "0", str(values()))
@@ -89,17 +118,18 @@ def run(report, apk):
 
 
 def main(arguments):
-    if len(arguments) != 1:
+    if len(arguments) > 1 or (arguments and arguments[0].startswith("-")):
         raise SystemExit(__doc__)
     if installed():
         raise SystemExit(f"{REL} is already installed; this would remove its data.")
+    apk = arguments[0] if arguments else build()
     state.snapshot()
     report = Report()
     report.suite = "release"
     try:
         device.put_setting("global", "stay_on_while_plugged_in", "7")
         tv.wake(1)
-        run(report, arguments[0])
+        run(report, apk)
     except Exception as error:
         report.check("release smoke ran to the end", False, repr(error))
         traceback.print_exc(limit=3)

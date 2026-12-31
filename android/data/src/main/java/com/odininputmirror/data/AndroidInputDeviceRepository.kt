@@ -239,7 +239,7 @@ internal class AndroidInputDeviceRepository(
     //  1. The user's manual pick wins, if its controller is connected — even over a recognised
     //     signature, so the auto-detection can always be overridden just in case.
     //  2. Otherwise the built-in pad of a listed (or inferred) handheld, see HandheldProfiles.kt.
-    //  3. Otherwise the first detected controller, assumed to be the always-attached built-in.
+    //  Otherwise none is: guessing could treat an external controller as the built-in one.
     internal fun resolveInternalController(
         devices: List<ControllerDevice>,
         manualGuid: String?,
@@ -255,14 +255,8 @@ internal class AndroidInputDeviceRepository(
             return devices.map { device -> device.copy(isInternal = device.path == manualMatch.path) }
         }
 
-        if (devices.any { it.isKnownInternal }) {
-            return devices
-        }
-
-        val first = devices.first()
-        return devices.map { device ->
-            if (device.path == first.path) device.copy(isInternal = true) else device
-        }
+        // Recognised built-in pads are already marked.
+        return devices
     }
 
     // A saved stable id names one pad. A guid-only pick, from before ids were stored, prefers the

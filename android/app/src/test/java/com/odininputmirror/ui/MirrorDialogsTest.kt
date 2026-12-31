@@ -62,4 +62,13 @@ class MirrorDialogsTest {
 
         assertEquals(0, resets)
     }
+
+    @Test
+    fun aFailedResetIsSaidInTheDialog() {
+        compose.setContent {
+            DockDoctorTheme { SettingsTooNewDialog(busy = false, error = "Could not reset.") {} }
+        }
+
+        compose.onNodeWithText("Could not reset.").assertExists()
+    }
 }

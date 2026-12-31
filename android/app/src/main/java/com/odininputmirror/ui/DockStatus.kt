@@ -20,7 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -304,7 +308,12 @@ internal fun DockStatusTable(status: DockStatus) {
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline, shape),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Column(
+            modifier =
+                Modifier
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(status.tone, 10.dp)
                 Spacer(Modifier.width(10.dp))
@@ -314,6 +323,7 @@ internal fun DockStatusTable(status: DockStatus) {
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     lineHeight = 18.sp,
+                    modifier = Modifier.testTag(stateTag("dock:headline", status.headline)),
                 )
             }
             Text(
@@ -321,7 +331,7 @@ internal fun DockStatusTable(status: DockStatus) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
-                modifier = Modifier.padding(start = 20.dp),
+                modifier = Modifier.padding(start = 20.dp).testTag(stateTag("dock:summary", status.summary)),
             )
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -378,7 +388,8 @@ private fun StatusDetail(
         row.players.map { stringResource(R.string.dock_detail_player_pad, it.player, it.name) }.ifEmpty {
             listOf(row.detailText ?: stringResource(row.detail))
         }
-    Column(modifier = modifier) {
+    val tag = stateTag(stateTag("dock:detail", row.title), row.detail)
+    Column(modifier = modifier.testTag(tag)) {
         lines.forEach { line ->
             Text(
                 line,
@@ -397,7 +408,8 @@ private fun StatusValue(
     row: DockStatusRow,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+    val tag = stateTag(stateTag("dock:value", row.title), row.label)
+    Row(modifier = modifier.testTag(tag), verticalAlignment = Alignment.CenterVertically) {
         StatusDot(row.tone, 8.dp)
         Spacer(Modifier.width(8.dp))
         Text(

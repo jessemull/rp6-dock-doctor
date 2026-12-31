@@ -586,7 +586,7 @@ private fun PadTileView(
                         when {
                             ringed -> colors.focus
                             lit -> MaterialTheme.colorScheme.primary
-                            tile.remapped || tile.set -> colors.custom
+                            tile.remapped || tile.set -> colors.statusGood
                             else -> MaterialTheme.colorScheme.outline
                         },
                     shape = shape,
@@ -612,7 +612,7 @@ private fun PadTileView(
                 color =
                     when {
                         lit -> colors.highlight
-                        tile.remapped -> colors.custom
+                        tile.remapped -> colors.statusGood
                         else -> MaterialTheme.colorScheme.onSurface
                     },
                 fontSize = 13.sp,

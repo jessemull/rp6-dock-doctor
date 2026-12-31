@@ -447,9 +447,8 @@ static int format_heartbeat(char *out, size_t size, long long timestamp_ms, long
                     HEARTBEAT_FORMAT, INPUT_MIRROR_PROTOCOL_VERSION, generation, INPUT_MIRROR_CAPABILITIES);
 }
 
-// Stamp the heartbeat by rewriting the held-open file in place. The watchdog on the app side only
-// checks that the file is non-empty and its mtime is recent, and a write updates mtime without an
-// open/close pair each second. A write failure drops the fd so the next beat reopens.
+// Stamp the heartbeat by rewriting the held-open file in place, which spares an open/close pair each
+// second. The app reads the timestamp on line 1. A write failure drops the fd so the next beat reopens.
 static void write_heartbeat(struct mirror_state *s) {
     // A long session with a pad that keeps dropping logs on every reconnect; bound it here, about
     // once a minute, rather than only at the next launch.

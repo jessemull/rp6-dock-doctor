@@ -290,6 +290,7 @@ internal fun RowAction(
                 interactionSource = interaction,
                 indication = null,
                 enabled = canClick,
+                role = Role.Button,
                 onClick = onClick,
             )
         }

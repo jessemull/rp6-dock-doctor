@@ -9,14 +9,4 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 - **M1 and M2 from an external controller.** Let buttons or a combination on your controller press the Retroid's two rear buttons.
 - **Per-game button mappings.** Give one game its own button layout without changing it in other apps.
 - **Button shortcuts on every controller.** Let Controllers 2–4 use the gestures too, not only Controller 1.
-- **New app icon.** Redraw the Android icon to match the app's current look.
-
-### Fixes
-
-- **Stuck buttons after a stall.** If the daemon stalls and Linux drops input events, a button can stay held until it is pressed again. Read the controller's state again when that happens.
-- **Remapped triggers.** On a controller that reports each trigger as both an axis and a button, a remapped trigger may also send its original L2 or R2.
-- **Extras after a quick Off and On.** Turning the app off and straight back on while docked can leave Extras unapplied until the next dock.
-- **Built-in controller check.** If Android does not list the Retroid's own controller, stop with an error instead of treating an external one as built-in.
-- **Settings that cannot be read.** When a setting cannot be read before docking, try again, then skip that extra instead of restoring a preset value later.
-- **Bluetooth settings message.** Show a message when Android's Bluetooth settings cannot be opened.
-- **Failed Bluetooth restarts.** Tell the user when a Bluetooth restart does not finish. Today it is only logged.
+- **Light mode.** Follow Android's light and dark setting. The app is dark only.

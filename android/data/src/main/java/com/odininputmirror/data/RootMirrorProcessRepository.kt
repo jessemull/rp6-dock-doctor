@@ -32,9 +32,10 @@ internal class RootMirrorProcessRepository(
     private val nodeUniqs: () -> Map<String, String>,
     private val shell: MirrorShell = UnavailableShell,
     private val nowMillis: () -> Long = System::currentTimeMillis,
-    // Grace uses the same monotonic clock [StartMirrorUseCase] stores in startedAt. Heartbeat
-    // freshness stays on [nowMillis] because file mtimes are wall clock.
+    // Grace uses the same monotonic clock [StartMirrorUseCase] stores in startedAt.
     private val monoNow: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+    // The clock the daemon stamps its heartbeat with, which stops in deep sleep.
+    private val uptimeNow: () -> Long = { android.os.SystemClock.uptimeMillis() },
     private val procRoot: File = File("/proc"),
     // Injected like the shell above: android.system.Os is a stub on the JVM, and this path deserves
     // to stay unit-testable.
@@ -412,17 +413,7 @@ internal class RootMirrorProcessRepository(
         return runCatching { Heartbeat.decode(files.heartbeatFile.readText()) }.getOrNull()
     }
 
-    private fun isHeartbeatFresh(): Boolean {
-        val heartbeatFile = files.heartbeatFile
-        // An empty file means the daemon touched nothing yet (or never started); treat it as not
-        // running rather than trusting a fresh mtime.
-        if (!heartbeatFile.exists() || heartbeatFile.length() == 0L) {
-            return false
-        }
-        val ageMs = nowMillis() - heartbeatFile.lastModified()
-        // A future mtime (clock skew / bad write) is not "fresh" — treat it as stale.
-        return ageMs in 0L..HEARTBEAT_STALE_MS
-    }
+    private fun isHeartbeatFresh(): Boolean = isBeating(files.heartbeatFile, uptimeNow)
 
     // Null when the process exits between the check and the read.
     private fun readProcessState(pid: Int): String? =

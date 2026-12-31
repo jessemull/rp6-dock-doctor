@@ -3,6 +3,7 @@
 import time
 
 import device
+import ids
 import pads
 import state
 import tv
@@ -57,11 +58,11 @@ def home(report, listener, pad, on):
         report.check("Home as Back off: Home is forwarded", forwarded, str(events))
         return
     report.check("Home as Back: Home is not forwarded", not forwarded, str(events))
-    report.check("Home as Back: a press goes back", ui.wait_for("Leave Setup?", 6), str(ui.texts()[-8:]))
+    report.check("Home as Back: a press goes back", ui.wait_for_id(ids.DIALOG_LEAVE_SETUP, 6), str(ui.texts()[-8:]))
     ui.key("BACK", wait=1.5)
     pad.press("mode", hold=1.5, wait=2.5)
     report.check("Home as Back: a long press does nothing",
-                 not ui.has("Leave Setup?") and device.front() == device.PKG, str(ui.texts()[-8:]))
+                 not ui.has_id(ids.DIALOG_LEAVE_SETUP) and device.front() == device.PKG, str(ui.texts()[-8:]))
 
 
 def home_suite(report):
@@ -79,10 +80,10 @@ def back_suite(report):
         connect(report, f"Select + L1 {'on' if on else 'off'}", first, pad)
         chord(pad, "select", "l1", 0.4)
         time.sleep(1.5)
-        report.check("Select + L1: a short hold does nothing", not ui.has("Leave Setup?"), str(ui.texts()[-8:]))
+        report.check("Select + L1: a short hold does nothing", not ui.has_id(ids.DIALOG_LEAVE_SETUP), str(ui.texts()[-8:]))
         chord(pad, "select", "l1", 1.6)
         report.check(f"Select + L1 {'goes back' if on else 'off: nothing happens'}",
-                     ui.wait_for("Leave Setup?", 6) == on, str(ui.texts()[-8:]))
+                     ui.wait_for_id(ids.DIALOG_LEAVE_SETUP, 6) == on, str(ui.texts()[-8:]))
         disconnect(first, pad)
 
 

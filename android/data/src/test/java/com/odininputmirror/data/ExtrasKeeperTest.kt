@@ -14,11 +14,11 @@ class ExtrasKeeperTest {
     val temp = TemporaryFolder()
 
     private val shell = RecordingShell()
-    private var wallMs = 1_000_000L
+    private var uptimeMs = 1_000_000L
     private var monoMs = 0L
 
     private fun keeper(files: InputMirrorFiles) =
-        ExtrasKeeper(files, shell, nowMillis = { wallMs }, monoNow = { monoMs })
+        ExtrasKeeper(files, shell, uptimeNow = { uptimeMs }, monoNow = { monoMs })
 
     private fun files() = InputMirrorFiles(temp.root) { ByteArrayInputStream(byteArrayOf(1, 2, 3)) }
 
@@ -54,7 +54,7 @@ class ExtrasKeeperTest {
                 }
             }
 
-        ExtrasKeeper(files, observing, nowMillis = { wallMs }, monoNow = { monoMs }).ensureRunning()
+        ExtrasKeeper(files, observing, uptimeNow = { uptimeMs }, monoNow = { monoMs }).ensureRunning()
 
         assertTrue(existedAtLaunch)
     }
@@ -62,8 +62,7 @@ class ExtrasKeeperTest {
     @Test
     fun aBeatingKeeperIsLeftAlone() {
         val files = files()
-        files.keeperHeartbeatFile.writeText("1\n")
-        files.keeperHeartbeatFile.setLastModified(wallMs - 1_000)
+        files.keeperHeartbeatFile.writeText("${uptimeMs - 1_000}\n")
         keeper(files).ensureRunning()
         assertTrue(shell.launchedDaemons.isEmpty())
     }

@@ -3,13 +3,13 @@
 import time
 
 import device
+import ids
 import state
 import tv
 import ui
 
 ORDER = 50
 
-USE = "Use Extras"
 LANDSCAPE = "Lock to Landscape"
 FAN = "Run Fan Faster"
 KEYS = {LANDSCAPE: "tv_landscape", FAN: "fan_performance"}
@@ -25,7 +25,7 @@ def values():
 
 def open_tab(**settings):
     state.launch(**settings)
-    ui.tap("Extras", wait=2, index=0)
+    ui.tap_id(ids.rail("Extras"), wait=2)
 
 
 def applied(extra, now, original):
@@ -51,18 +51,13 @@ def restored(report, label, original):
     report.check(label, not changed(now, original), f"{changed(now, original)}, before {original}")
 
 
-def reveal(label):
-    """Scrolls the pane until [label] shows; the last extra sits below the fold."""
-    for down in (True, False):
-        if ui.has(label):
-            return True
-        ui.scroll(down, times=2)
-    return ui.has(label)
+def control(extra):
+    return ids.extra(KEYS[extra])
 
 
-def switch(label, wait=4):
-    reveal(label)
-    ui.tap(label, wait=wait)
+def switch(id, wait=4):
+    ui.reveal(id)
+    ui.tap_id(id, wait=wait)
 
 
 def run(report):
@@ -74,14 +69,14 @@ def run(report):
     fan = bool(original["fan"])
     extras = [LANDSCAPE] + ([FAN] if fan else [])
     for extra in extras:
-        report.check(f"Extras tab offers {extra}", reveal(extra), str(ui.texts()[-12:]))
+        report.check(f"Extras tab offers {extra}", ui.reveal(control(extra)), str(ui.texts()[-12:]))
     if not fan:
-        report.check("fan option hidden without the fan property", not reveal(FAN))
-    report.check("advanced takeover extra is not offered", not ui.has("Retroid Gamepad Takeover"))
+        report.check("fan option hidden without the fan property", not ui.reveal(control(FAN)))
+    report.check("advanced takeover extra is not offered", not ui.has_id(ids.extra("gamepad_takeover")))
 
     # Choosing extras with Use Extras off applies nothing.
     for extra in extras:
-        switch(extra, 1.5)
+        switch(control(extra), 1.5)
     report.check("choices saved",
                  all(KEYS[extra] in (state.saved("enabled_system_extra_ids") or "") for extra in extras),
                  str(state.saved("enabled_system_extra_ids")))
@@ -89,12 +84,12 @@ def run(report):
     check(report, "Use Extras off: docking changes nothing", [], original)
 
     # Help says a change made now applies at the next dock.
-    switch(USE, 6)
+    switch(ids.USE_EXTRAS, 6)
     check(report, "Use Extras on while docked: waits for the next dock", [], original)
     tv.undock(8)
     tv.dock()
     check(report, "the next dock applies them", extras, original)
-    switch(USE, 6)
+    switch(ids.USE_EXTRAS, 6)
     check(report, "Use Extras off while docked: they stay until undock", extras, original)
     tv.undock(8)
     restored(report, "undocking puts everything back", original)

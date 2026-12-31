@@ -4,12 +4,13 @@ description: >-
   Exhaustive PR or branch review for RP6 Dock Doctor: gates, a ledger of every
   file, line, and criterion in .cursor/review/criteria/, parallel per-area
   passes, cross-cutting checks, a fresh-context verifier, and a checked report.
-  Use when the user asks to review a PR, a branch, or local changes.
+  Use when the user asks to review a PR, a branch, or local changes, or to
+  re-check the commits that fixed a review's findings.
 ---
 
 # PR Review
 
-The standard is `.cursor/review/REVIEW.md`; the criteria are `.cursor/review/criteria/*.md`; the record is the ledger (`.cursor/review/LEDGER.md`); the output is `.cursor/review/REPORT_TEMPLATE.md`. This skill is the procedure. Follow every phase in order. The review is finished only when `check-ledger` exits 0 and the report is written from the ledger.
+The standard is `.cursor/review/REVIEW.md`; the criteria are `.cursor/review/criteria/*.md`; the record is the ledger (`.cursor/review/LEDGER.md`); the output is `.cursor/review/REPORT_TEMPLATE.md`. This skill is the procedure. Follow phases 0 to 10 in order; Phase 11 runs later, and only on request. The review is finished only when `check-ledger` exits 0 and the report is written from the ledger.
 
 Thoroughness beats speed and brevity. A long, complete review is correct; a short one that skipped files or criteria is a failed review. Re-read the **Forbidden shortcuts** in `REVIEW.md` before starting. In particular: read whole files, not hunks; never pass a criterion without evidence; never stop after the first findings; never drop a concern because it is unproven (make it VERIFY) or pre-existing (mark it pre-existing).
 
@@ -164,9 +165,26 @@ Fix every problem it reports and run it again until it exits 0. Never edit the l
 
 ## Phase 10 — Report
 
-Write the report in chat following `REPORT_TEMPLATE.md`, from the ledger. Include every finding at every severity, the gates table, everything `not-inspected`, the coverage summary from `check-ledger`, and the ledger path. Do not soften MUST or SHOULD items, and do not add findings that are not in the ledger.
+Write the report in chat following `REPORT_TEMPLATE.md`, from the ledger. Its rules apply in full: list every finding at every severity, put each product choice to the owner instead of deciding it, keep the fix list to what you can change, and list every visible change the fixes would make (not those already in the change under review). Do not soften MUST or SHOULD items, and do not add findings that are not in the ledger. Gates, coverage, and evidence stay in the ledger.
+
+Then wait. Change nothing until the owner says to, and follow "After go" in the template when they do.
 
 Post to GitHub only when the user asks.
+
+## Phase 11 — Follow-up review of the fixes
+
+The fix commits have not been reviewed by anyone. This is one short pass over them, looking for regressions that fixing introduced.
+
+**Only when the developer asks.** Do not start it yourself. After the fixes are committed, say in one line that the new commits are unreviewed and can be checked, then stop.
+
+**Only once.** Fixes made from this pass are not reviewed again. Say so when you report it.
+
+1. Scope: the commits after the head sha recorded in the ledger. List them. Leave out commits that only merge the base branch, but say so if a merge needed conflicts resolved, and include those files.
+2. Run the gates that cover the files those commits touch.
+3. Read every changed line with its surrounding function. For each fix, check that it does what its item said, that callers and the other side of any contract still hold, and that its test would fail without it.
+4. Launch **one new subagent** with only the repo path and the commit range. Ask it for regressions and for changes that no report item asked for, and to edit nothing. Confirm each thing it finds before listing it.
+5. Write `.review/<name>/follow-up.md` with the range, the gate results, and the findings. No criteria ledger, and the original ledger is not edited.
+6. Report with the headings in `REPORT_TEMPLATE.md`, leaving out the file counts. A clean pass is a few lines: the range, what ran, and "No regressions found." Then wait, as in Phase 10.
 
 ## Companion skills
 

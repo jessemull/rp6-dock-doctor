@@ -3,6 +3,7 @@
 import time
 
 import device
+import ids
 import pads
 import state
 import tv
@@ -118,14 +119,14 @@ def many_controllers(report):
 def twins(report):
     one, two = pads.Pad("E2E Twin"), pads.Pad("E2E Twin")
     start([one], extra=[two])
-    ui.wait_for("Playing With Your Controller", 20)
-    report.check("two identical controllers: playing", ui.has("Playing With Your Controller"), str(ui.texts()[:8]))
+    report.check("two identical controllers: playing",
+                 ui.wait_for_id(ids.headline("dock_overall_playing"), 20), str(ui.texts()[:8]))
     with pads.Listener() as listener:
         events = listener.during(lambda: (one.press("north"), two.press("north")), 1)
     presses = [name for name, kind, code, value in events
                if name == device.BUILT_IN and code == pads.BUTTONS["north"] and value == 1]
     report.check("two identical controllers: one of them plays", len(presses) >= 1, str(presses))
-    ui.tap("Controllers", wait=3, index=0)
+    ui.tap_id(ids.rail("Controllers"), wait=3)
     alive(report, "two identical controllers, Controllers tab")
     stop()
 
@@ -154,12 +155,12 @@ def changes_while_docked(report):
         return any(name == device.BUILT_IN and code == pads.BUTTONS["mode"] for name, kind, code, value in events)
 
     state.open_app()
-    ui.tap("Gestures", wait=2, index=0)
-    ui.tap("Home As Back", wait=4)
+    ui.tap_id(ids.rail("Gestures"), wait=2)
+    ui.tap_id(ids.GESTURE_HOME_AS_BACK, wait=4)
     report.check("Home As Back switched on while docked applies at once", not home_reaches())
     state.open_app()
-    ui.tap("Gestures", wait=2, index=0)
-    ui.tap("Home As Back", wait=4)
+    ui.tap_id(ids.rail("Gestures"), wait=2)
+    ui.tap_id(ids.GESTURE_HOME_AS_BACK, wait=4)
     report.check("and off again", home_reaches())
     report.check("without restarting forwarding", device.daemons() == before, f"{before} then {device.daemons()}")
     stop()
@@ -170,17 +171,17 @@ def docking_during_screens(report):
     state.launch([pad], setup_completed=False, **quiet())
     dummy.on(3)
     pad.on(3)
-    ui.tap("Get Started", wait=2)
+    ui.tap_id(ids.WIZARD_NEXT, wait=2)
     tv.dock(10)
-    report.check("docking during Setup: Setup stays open", ui.has("1 of 3"), str(ui.texts()[:8]))
+    report.check("docking during Setup: Setup stays open", ui.has_id(ids.wizard_step(1)), str(ui.texts()[:8]))
     tv.undock(8)
-    report.check("undocking during Setup: Setup stays open", ui.has("1 of 3"), str(ui.texts()[:8]))
+    report.check("undocking during Setup: Setup stays open", ui.has_id(ids.wizard_step(1)), str(ui.texts()[:8]))
     stop()
 
     start([pad])
     time.sleep(5)
     mapping.open_screen(1)
-    opened = ui.has("Press to Map")
+    opened = ui.has_id(ids.SETUP_MAP_ALL)
     report.check("mapping screen opens while docked", opened, str(ui.texts()[-8:]))
     tv.undock(8)
     alive(report, "undocking on the mapping screen")
@@ -197,7 +198,7 @@ def missing_app(report):
     start([pad], auto_close_app_names=[ghost], hook_package_names=[ghost])
     playing(report, "Auto-Close lists an uninstalled app", pad)
     state.open_app()
-    ui.tap("Auto-Close", wait=2, index=0)
+    ui.tap_id(ids.rail("Emulators"), wait=2)
     alive(report, "Auto-Close tab with an uninstalled app")
     print(f"   Auto-Close tab shows: {ui.texts()[-8:]}", flush=True)
     stop()
@@ -210,8 +211,8 @@ def large_text(report):
     try:
         time.sleep(5)
         state.open_app()
-        for tab in ("Dock", "Gestures", "Controllers", "Extras", "Auto-Close", "Settings", "Help"):
-            ui.tap(tab, wait=2, index=0)
+        for tab in ("Dock", "Gestures", "Controllers", "Extras", "Emulators", "Settings", "Help"):
+            ui.tap_id(ids.rail(tab), wait=2)
             alive(report, f"largest text, {tab}")
             ui.screenshot(state.OUT / f"large-{tab}.png")
         playing(report, "a very long controller name", pad)
@@ -222,7 +223,7 @@ def large_text(report):
 
 def focus_on_connect(report):
     state.launch(**quiet())
-    ui.tap("Settings", wait=2, index=0)
+    ui.tap_id(ids.rail("Settings"), wait=2)
     for _ in range(3):
         ui.key("DPAD_DOWN")
     before = ui.ring()
@@ -239,14 +240,14 @@ def unknown_controller(report):
     time.sleep(8)
     mapping.open_screen(1)
     for turn in (1, 2):
-        if not ui.has("Press to Map"):
+        if not ui.has_id(ids.SETUP_MAP_ALL):
             report.check(f"unknown controller: Press to Map offered, time {turn}", False, str(ui.texts()[-8:]))
             break
-        ui.tap("Press to Map", wait=3)
-        report.check(f"unknown controller: Press to Map starts, time {turn}", not ui.has("Press to Map"),
+        ui.tap_id(ids.SETUP_MAP_ALL, wait=3)
+        report.check(f"unknown controller: Press to Map starts, time {turn}", not ui.has_id(ids.SETUP_MAP_ALL),
                      str(ui.texts()[-8:]))
         ui.key("BACK", wait=3)
-        if not ui.has("Press to Map"):
+        if not ui.has_id(ids.SETUP_MAP_ALL):
             mapping.open_screen(1)
     alive(report, "unknown controller")
     stop()
@@ -257,7 +258,7 @@ def stick_and_dpad(report):
     start([pad])
     time.sleep(8)
     mapping.open_screen(1)
-    mapping.pick_preset("D-Pad as Left Stick")
+    mapping.pick_preset(mapping.DPAD)
     mapping.close()
     time.sleep(5)
     with pads.Listener() as listener:

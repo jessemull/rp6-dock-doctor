@@ -35,8 +35,9 @@ goes through `LocalGamepadBridge`. View models are built with `viewModelFactory`
 dispatchers as constructor parameters so tests can swap them.
 
 On-screen and notification text lives in `app/src/main/res/values/strings.xml`, including the
-failure wording in `UserMessages.kt`. Diagnostics reports, logs and the button names
-(`roleLabel` in `:domain`, which has no Android resources) stay in English. Settings rows
+failure wording in `UserMessages.kt`. Diagnostics reports, logs, the button names (`roleLabel`) and the
+notices Press to Map shows when it refuses a press (`MappingWizard`) stay in English; the last two are in
+`:domain`, which has no Android resources. Settings rows
 announce as switches with their on/off state; icons that sit beside their own text label have no
 content description, so a screen reader does not say the label twice.
 
@@ -333,7 +334,8 @@ Lint, Detekt and Kover are set once in the convention plugins in `android/build-
   i.e. `0x0001 + slot`). The virtual mouse is product `0x0001`; its touch helper is `0x0002`.
 - On stock firmware, apps cannot call HID `connect()` (`BLUETOOTH_PRIVILEGED`), so docked reconnect
   of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
-  which drops every Bluetooth device briefly.
+  which drops every Bluetooth device briefly. It does so once per drop, after 12 seconds of
+  continuous disconnection, and never while a controller or other input device is connected over Bluetooth.
 - Application id: `com.jessemull.rp6dockdoctor`, and `com.jessemull.rp6dockdoctor.debug` for debug
   builds (Kotlin package namespace remains `com.odininputmirror` from the upstream fork). The two
   install side by side. Paths such as the daemon binary and its files come from the running app's
@@ -365,9 +367,9 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   `<queries>` entries, no `QUERY_ALL_PACKAGES`) with a valid package name. System apps, the home
   screen and this app's own packages are never candidates. A launch follows a close only for the
   chosen app that was on screen, and only on a real dock or undock.
-  Undock restores the captured value. An unset property is put back as `""`. A failed `setprop`
-  read is restored from the pack's undock value, or `""` without one. A setting that had no value,
-  or whose read failed, is written with the pack's undock value, and deleted when there is none.
+  Undock restores the captured value. An unset property is put back as `""`. An extra
+  whose current value cannot be read, after a second try, is not applied. A setting that had no value
+  is written with the pack's undock value, and deleted when there is none.
 - Hooks follow the dock session (docked and the master on, `DockSessionTracker`), not the pad
   mode, so a dropped pad or a controller switch never runs them. A real dock applies extras, runs
   the device dock hooks, and closes Auto-Close emulators; turning on while docked or a restarted

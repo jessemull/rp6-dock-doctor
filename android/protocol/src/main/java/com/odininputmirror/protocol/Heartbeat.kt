@@ -4,8 +4,8 @@ package com.odininputmirror.protocol
 const val HEARTBEAT_FORMAT = 1
 
 /**
- * What the daemon says in its heartbeat file. Liveness is the file's mtime, not its content; line 1
- * is a `CLOCK_MONOTONIC` timestamp, and every later line is `key value`.
+ * What the daemon says in its heartbeat file. Line 1 is a `CLOCK_MONOTONIC`
+ * timestamp, which is how the app tells the daemon is alive, and every later line is `key value`.
  */
 data class Heartbeat(
     /** Generation of the config the daemon is running; null before it reports one. */

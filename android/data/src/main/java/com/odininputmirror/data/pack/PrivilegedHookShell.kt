@@ -70,11 +70,15 @@ internal class PrivilegedHookShell(
      * Read a settings value. Distinguishes a failed privileged read from an unset key:
      * `settings get` prints the literal `null` when the key is unset; a failed PServer read is "".
      */
-    fun readSettings(permit: SettingsPermit): SettingsRead =
-        when (val raw = shell.read("settings get ${permit.namespace.shellQuote()} ${permit.key.shellQuote()}").trim()) {
-            "" -> SettingsRead.Failed
-            else -> if (raw.equals("null", ignoreCase = true)) SettingsRead.Unset else SettingsRead.Value(raw)
-        }
+    fun readSettings(permit: SettingsPermit): SettingsRead {
+        // The marker tells a setting stored empty from a read that failed, which prints nothing:
+        // a lost transaction, or `settings` itself failing.
+        val command = "settings get ${permit.namespace.shellQuote()} ${permit.key.shellQuote()}"
+        val raw = shell.read("v=\$($command) && echo \"v=\$v\"").trim()
+        if (!raw.startsWith(VALUE_MARKER)) return SettingsRead.Failed
+        val value = raw.removePrefix(VALUE_MARKER)
+        return if (value.equals("null", ignoreCase = true)) SettingsRead.Unset else SettingsRead.Value(value)
+    }
 
     /**
      * Read a system property. `getprop` prints "" both for an unset property and when the
@@ -83,13 +87,13 @@ internal class PrivilegedHookShell(
      */
     fun readSetprop(key: String): SetpropRead {
         val raw = shell.read("echo \"v=\$(getprop ${key.shellQuote()})\"").trim()
-        if (!raw.startsWith(SETPROP_MARKER)) return SetpropRead.Failed
-        val value = raw.removePrefix(SETPROP_MARKER)
+        if (!raw.startsWith(VALUE_MARKER)) return SetpropRead.Failed
+        val value = raw.removePrefix(VALUE_MARKER)
         return if (value.isEmpty()) SetpropRead.Unset else SetpropRead.Value(value)
     }
 
     private companion object {
-        const val SETPROP_MARKER = "v="
+        const val VALUE_MARKER = "v="
 
         // "ResumedActivity: ActivityRecord{e4ec43f u0 com.example.app/.MainActivity t597}"
         val RESUMED_PACKAGE = Regex("""\su\d+\s([A-Za-z][A-Za-z0-9_.]*)/""")

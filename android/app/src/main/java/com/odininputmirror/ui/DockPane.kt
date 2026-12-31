@@ -1,6 +1,8 @@
 package com.odininputmirror.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.DockController
@@ -33,6 +35,7 @@ internal fun DockPane(
                 checked = dockPad.masterEnabled,
                 enabled = !mirror.busy,
                 onCheckedChange = onMaster,
+                modifier = Modifier.testTag(TestIds.MASTER),
             )
             SettingsGroupDivider()
             SettingRow(
@@ -43,6 +46,7 @@ internal fun DockPane(
                 onCheckedChange = { useRetroid ->
                     onDockController(if (useRetroid) DockController.BuiltIn else DockController.External)
                 },
+                modifier = Modifier.testTag(TestIds.RETROID_CONTROLS),
             )
         }
         SectionHeader(
@@ -55,7 +59,11 @@ internal fun DockPane(
                 title = stringResource(R.string.dock_rp6_dock_doctor_setup),
                 description = stringResource(R.string.dock_re_open_the_guided_setup),
             ) {
-                RowAction(stringResource(R.string.dock_setup), onClick = onOpenSetup)
+                RowAction(
+                    stringResource(R.string.dock_setup),
+                    onClick = onOpenSetup,
+                    modifier = Modifier.testTag(TestIds.OPEN_SETUP),
+                )
             }
             if (onAddTile != null) {
                 SettingsGroupDivider()
@@ -63,7 +71,11 @@ internal fun DockPane(
                     title = stringResource(R.string.dock_quick_settings_tile),
                     description = stringResource(R.string.dock_quick_settings_tile_description),
                 ) {
-                    RowAction(stringResource(R.string.dock_add_tile), onClick = onAddTile)
+                    RowAction(
+                        stringResource(R.string.dock_add_tile),
+                        onClick = onAddTile,
+                        modifier = Modifier.testTag(TestIds.ADD_TILE),
+                    )
                 }
             }
         }

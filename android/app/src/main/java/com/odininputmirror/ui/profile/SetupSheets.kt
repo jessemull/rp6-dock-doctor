@@ -56,6 +56,7 @@ import com.odininputmirror.ui.ControllerMenuItem
 import com.odininputmirror.ui.ControllerMenuLabel
 import com.odininputmirror.ui.RowAction
 import com.odininputmirror.ui.SelectBox
+import com.odininputmirror.ui.TestIds
 import com.odininputmirror.ui.theme.dockColors
 
 private const val GRID_COLUMNS = 4
@@ -127,7 +128,11 @@ internal fun ChangeSheet(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                RowAction(stringResource(R.string.controller_setup_hint_cancel), onCancel)
+                RowAction(
+                    stringResource(R.string.controller_setup_hint_cancel),
+                    onCancel,
+                    Modifier.testTag(TestIds.CHANGE_CANCEL),
+                )
                 RowAction(stringResource(R.string.controller_setup_reset), { current = from })
                 RowAction(
                     stringResource(R.string.controller_setup_done),
@@ -184,7 +189,7 @@ private fun SheetCell(
                     color =
                         when {
                             focused -> MaterialTheme.dockColors.focus
-                            selected -> MaterialTheme.dockColors.custom
+                            selected -> MaterialTheme.dockColors.statusGood
                             else -> MaterialTheme.colorScheme.outline
                         },
                     shape = shape,
@@ -199,7 +204,7 @@ private fun SheetCell(
         Text(
             text,
             modifier = Modifier.weight(1f),
-            color = if (selected) MaterialTheme.dockColors.custom else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) MaterialTheme.dockColors.statusGood else MaterialTheme.colorScheme.onSurface,
             fontSize = 12.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Clip,
@@ -208,7 +213,7 @@ private fun SheetCell(
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
-                tint = MaterialTheme.dockColors.custom,
+                tint = MaterialTheme.dockColors.statusGood,
                 modifier = Modifier.size(14.dp),
             )
         }

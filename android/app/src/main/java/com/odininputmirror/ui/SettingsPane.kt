@@ -32,7 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -114,6 +118,7 @@ internal fun SettingsPane(
                 checked = notifAllowed,
                 enabled = notifications != null,
                 onCheckedChange = { requestNotifications() },
+                modifier = Modifier.testTag(TestIds.NOTIFICATIONS),
             )
         }
 
@@ -129,6 +134,7 @@ internal fun SettingsPane(
                 value = dockPad.connectDebounceMs,
                 disabled = !dockPad.masterEnabled || mirror.busy,
                 onChange = settingsViewModel::setConnectDebounceMs,
+                modifier = Modifier.testTag(TestIds.CONNECT_DELAY),
                 saveFailures = state.saveFailures,
                 max = MirrorSettings.MAX_DEBOUNCE_MS,
             )
@@ -139,6 +145,7 @@ internal fun SettingsPane(
                 value = dockPad.disconnectDebounceMs,
                 disabled = !dockPad.masterEnabled || mirror.busy,
                 onChange = settingsViewModel::setDisconnectDebounceMs,
+                modifier = Modifier.testTag(TestIds.DISCONNECT_DELAY),
                 saveFailures = state.saveFailures,
                 max = MirrorSettings.MAX_DEBOUNCE_MS,
             )
@@ -157,6 +164,7 @@ internal fun SettingsPane(
                     checked = extra.id in dockPad.enabledSystemExtraIds,
                     enabled = dockPad.masterEnabled && !mirror.busy,
                     onCheckedChange = { settingsViewModel.toggleSystemExtra(extra.id, it) },
+                    modifier = Modifier.testTag(TestIds.extra(extra.id)),
                 )
             }
         }
@@ -192,6 +200,7 @@ internal fun SettingsPane(
                     },
                     enabled = !state.working,
                     loading = state.working && helpAction == "share",
+                    modifier = Modifier.testTag(TestIds.SHARE_REPORT),
                 )
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -208,6 +217,7 @@ internal fun SettingsPane(
                         },
                         enabled = !state.working,
                         loading = state.working && helpAction == "save",
+                        modifier = Modifier.testTag(TestIds.SAVE_REPORT),
                     )
                 }
             }
@@ -222,6 +232,7 @@ internal fun SettingsPane(
                     danger = true,
                     enabled = !state.working,
                     loading = state.working && helpAction == "clear",
+                    modifier = Modifier.testTag(TestIds.CLEAR_LOGS),
                 )
             }
             SettingsGroupDivider()
@@ -235,6 +246,7 @@ internal fun SettingsPane(
                     danger = true,
                     enabled = !state.working,
                     loading = state.working && helpAction == "reset",
+                    modifier = Modifier.testTag(TestIds.RESET_APP),
                 )
             }
         }
@@ -248,6 +260,7 @@ internal fun SettingsPane(
             HelpTopicRow(
                 label = stringResource(R.string.settings_licenses),
                 anchor = if (returnToLicenses) licensesAnchor else null,
+                modifier = Modifier.testTag(TestIds.LICENSES),
                 onFocused = if (returnToLicenses) ({ returnToLicenses = false }) else null,
             ) {
                 returnToLicenses = true
@@ -261,11 +274,13 @@ internal fun SettingsPane(
             title = stringResource(R.string.settings_clear_logs_confirm_title),
             body = stringResource(R.string.settings_clear_logs_confirm_body),
             onDismiss = { confirmClear = false },
+            tag = TestIds.DIALOG_CLEAR_LOGS,
         ) {
             SettingsButton(
                 stringResource(R.string.settings_cancel),
                 ButtonKind.Plain,
                 onClick = { confirmClear = false },
+                modifier = Modifier.testTag(TestIds.DIALOG_CANCEL),
             )
             SettingsButton(
                 stringResource(R.string.settings_clear),
@@ -275,6 +290,7 @@ internal fun SettingsPane(
                     helpAction = "clear"
                     settingsViewModel.clearLogs()
                 },
+                modifier = Modifier.testTag(TestIds.DIALOG_CONFIRM),
             )
         }
     }
@@ -293,11 +309,13 @@ internal fun SettingsPane(
                     else -> stringResource(R.string.settings_this_restores_stock_then_restores)
                 },
             onDismiss = { if (!state.working) confirmReset = false },
+            tag = TestIds.DIALOG_RESET,
         ) {
             SettingsButton(
                 stringResource(R.string.settings_cancel),
                 ButtonKind.Plain,
                 onClick = { if (!state.working) confirmReset = false },
+                modifier = Modifier.testTag(TestIds.DIALOG_CANCEL),
             )
             SettingsButton(
                 stringResource(R.string.settings_reset),
@@ -307,6 +325,7 @@ internal fun SettingsPane(
                     tried = true
                     settingsViewModel.resetProduct { confirmReset = false }
                 },
+                modifier = Modifier.testTag(TestIds.DIALOG_CONFIRM),
             )
         }
     }
@@ -335,11 +354,13 @@ internal fun SettingsFeedback(
                     (if (step.ok) stepDone else stepFailed).format(step.name.label(context), step.detail.text(context))
                 } + "\n\n$runAgain",
             onDismiss = settingsViewModel::dismissUndoReport,
+            tag = TestIds.DIALOG_TURN_OFF_FAILED,
         ) {
             SettingsButton(
                 stringResource(R.string.settings_done),
                 ButtonKind.Plain,
                 onClick = settingsViewModel::dismissUndoReport,
+                modifier = Modifier.testTag(TestIds.DIALOG_CONFIRM),
             )
         }
     }
@@ -350,12 +371,15 @@ private fun SettingsDialog(
     title: String,
     body: String,
     onDismiss: () -> Unit,
+    tag: String,
     buttons: @Composable RowScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier =
                 Modifier
+                    .exposeTestIds()
+                    .testTag(tag)
                     .padFaceKeys()
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
@@ -372,6 +396,8 @@ private fun SettingsDialog(
             Spacer(Modifier.height(12.dp))
             Text(
                 body,
+                // Reset puts its progress and failure here.
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
@@ -386,7 +412,7 @@ private fun SettingsDialog(
     }
 }
 
-private fun shareSettingsReport(
+internal fun shareSettingsReport(
     context: Context,
     uri: Uri,
 ): Boolean {

@@ -37,7 +37,7 @@ internal class DiagnosticsReport(
     private val devices: InputDeviceRepository,
     private val extrasBaselines: () -> String?,
     private val bounceCounters: () -> String,
-    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val uptimeNow: () -> Long = { android.os.SystemClock.uptimeMillis() },
 ) {
     fun build(appSummary: String): String {
         val report =
@@ -171,7 +171,7 @@ internal class DiagnosticsReport(
             if (read?.isFailure == true) {
                 line("Heartbeat: unreadable")
             } else {
-                line(heartbeatSummary(text, if (text != null) nowMs() - heartbeat.lastModified() else null))
+                line(heartbeatSummary(text, text?.let(::heartbeatStamp)?.let { uptimeNow() - it }))
             }
             val hidden = files.hiddenStateFile
             val hiddenText =
@@ -223,7 +223,8 @@ internal class DiagnosticsReport(
         ): String {
             if (text == null || ageMs == null) return "Heartbeat: none"
             val beat = Heartbeat.decode(text)
-            return "Heartbeat: ${ageMs / 1000}s old, generation ${beat.generation ?: "?"}, " +
+            val age = if (ageMs < 0) "from before a restart" else "${ageMs / 1000}s old"
+            return "Heartbeat: $age, generation ${beat.generation ?: "?"}, " +
                 "protocol ${beat.protocol ?: "?"}, format ${beat.format ?: "?"}, " +
                 "capabilities ${beat.capabilities.sorted().joinToString(" ").ifBlank { "(none)" }}"
         }

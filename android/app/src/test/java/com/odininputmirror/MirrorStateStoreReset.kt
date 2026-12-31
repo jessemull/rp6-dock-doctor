@@ -9,4 +9,5 @@ internal fun forgetPublishedState() {
     @Suppress("UNCHECKED_CAST")
     (field.get(MirrorStateStore) as MutableStateFlow<Any?>).value = null
     MirrorStateStore.publishProblem(null)
+    MirrorStateStore.publishUndoReport(null)
 }

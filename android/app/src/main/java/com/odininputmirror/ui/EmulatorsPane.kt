@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -88,6 +89,7 @@ internal fun EmulatorsPane(
                     stringResource(R.string.emulators_add),
                     onClick = { picking = true },
                     enabled = enabled && available.isNotEmpty(),
+                    modifier = Modifier.testTag(TestIds.AUTO_CLOSE_ADD),
                 )
             }
             dockPad.autoCloseAppNames.sortedBy { (labels[it] ?: it).lowercase() }.forEach { pkg ->
@@ -143,6 +145,7 @@ private fun AppRow(
     Row(
         modifier =
             Modifier
+                .testTag(TestIds.autoCloseApp(packageName))
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .clip(shape)
@@ -185,6 +188,8 @@ private fun AppPicker(
         Column(
             modifier =
                 Modifier
+                    .exposeTestIds()
+                    .testTag(TestIds.DIALOG_ADD_APP)
                     .padFaceKeys()
                     .fillMaxWidth(PICKER_WIDTH_FRACTION)
                     .widthIn(max = 640.dp)
@@ -236,7 +241,10 @@ private fun AppPicker(
                         RowAction(
                             stringResource(if (isAdded) R.string.emulators_undo else R.string.emulators_add),
                             onClick = { if (isAdded) onUndo(app.packageName) else onAdd(app.packageName) },
-                            modifier = Modifier.semantics { contentDescription = spoken },
+                            modifier =
+                                Modifier
+                                    .testTag(TestIds.autoClosePick(app.packageName))
+                                    .semantics { contentDescription = spoken },
                             danger = isAdded,
                             compact = true,
                         )
@@ -252,6 +260,7 @@ private fun AppPicker(
                     stringResource(R.string.settings_done),
                     ButtonKind.Primary,
                     onClick = onClose,
+                    modifier = Modifier.testTag(TestIds.PICKER_DONE),
                 )
             }
         }
@@ -315,6 +324,8 @@ private fun TurnOffAppDialog(
         Column(
             modifier =
                 Modifier
+                    .exposeTestIds()
+                    .testTag(TestIds.DIALOG_TURN_OFF_APP)
                     .padFaceKeys()
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
@@ -344,11 +355,13 @@ private fun TurnOffAppDialog(
                     stringResource(R.string.emulators_keep_it_off),
                     ButtonKind.Plain,
                     onKeepOff,
+                    Modifier.testTag(TestIds.DIALOG_KEEP_OFF),
                 )
                 SettingsButton(
                     stringResource(R.string.emulators_remove),
                     ButtonKind.Danger,
                     onRemove,
+                    Modifier.testTag(TestIds.DIALOG_CONFIRM),
                 )
             }
         }

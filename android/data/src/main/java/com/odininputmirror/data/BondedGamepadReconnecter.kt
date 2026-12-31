@@ -24,8 +24,8 @@ import com.odininputmirror.domain.usecase.UndoSystemChanges
  * PServer as root also fails on stock Retroid firmware: the `pservice` SELinux domain cannot see
  * the `bluetooth_manager` binder (`BluetoothAdapter` is null under root `app_process`). What *does*
  * work as root is `cmd bluetooth_manager disable/enable`, which restarts the host stack so bonded
- * pads that are already on (or that wake afterward) can attach again. Only used when every
- * allowlisted pad is fully HID-disconnected — never when another allowlisted pad is still up.
+ * pads that are already on (or that wake afterward) can attach again. Only used once per drop, when
+ * every allowlisted pad is fully HID-disconnected and no other controller is connected over Bluetooth.
  */
 class BondedGamepadReconnecter(
     context: Context,
@@ -37,8 +37,27 @@ class BondedGamepadReconnecter(
     private var bouncesThisBoot = 0
     private val currentBoot by lazy { readBootCount() }
 
-    // Allowlisted MACs seen connected since the dock session began. Worker thread only.
+    // Allowlisted MACs seen connected since the dock session began, less those a bounce was already
+    // spent on: one that never comes back was switched off. Worker thread only.
     private val seenThisSession = mutableSetOf<String>()
+
+    // When each seen MAC was first read as disconnected, for as long as it stays so. Worker thread only.
+    private val droppedSinceMs = mutableMapOf<String, Long>()
+
+    // When the pads were last read. Worker thread only.
+    private var lastReadMs = 0L
+
+    /**
+     * The last bounce did not finish. Kept after undocking, when the user can read it, until a bounce
+     * or the pad itself succeeds or the next dock session begins.
+     */
+    @Volatile
+    var restartFailed = false
+        private set
+    private var sessionEnded = false
+
+    // The adapter was off when last checked with an enable pending. Worker thread only.
+    @Volatile private var foundOff = false
 
     // Also written by Turn Off on another thread; only throttles a retry.
     @Volatile
@@ -80,15 +99,23 @@ class BondedGamepadReconnecter(
     }
 
     /**
-     * If every allowlisted pad is fully HID-disconnected, bounce the Bluetooth adapter so the host
-     * retries those bonds. No-op when the allowlist is empty, when any allowlisted pad is already
-     * connected / connecting, or when we cannot read HID state.
+     * If a pad seen connected this dock session has dropped, bounce the Bluetooth adapter so the
+     * host retries its bond. Every drop must have lasted [BluetoothBouncePolicy.DROP_CONFIRM_MS],
+     * and each gets one bounce. No-op when the allowlist is empty, when any controller is connected
+     * or connecting over Bluetooth, or when HID state cannot be read.
+     *
+     * [inUseStableIds] are the pads being forwarded. One the app picked by itself is not on the
+     * allowlist, so it never causes a bounce, but a bounce would cut it off mid-game.
      */
-    fun reconnectIfNeeded(): Int {
+    fun reconnectIfNeeded(inUseStableIds: Collection<String> = emptyList()): Int {
         // Taken first: a close() that lands during this call keeps it from binding a new proxy.
         val session = synchronized(hidLock) { hidSession }
         val now = SystemClock.elapsedRealtime()
         restoreBounceCounters(now)
+        if (sessionEnded) {
+            sessionEnded = false
+            restartFailed = false
+        }
 
         if (!hasConnectPermission()) {
             if (!loggedConnectPermission) {
@@ -105,9 +132,14 @@ class BondedGamepadReconnecter(
 
         val adapter = adapterOrNull() ?: return 0
         if (!adapter.isEnabled) {
+            // The user turned it off; when it is back on, its pads get the full wait to reconnect.
+            droppedSinceMs.clear()
             return 0
         }
         ensureHidProxy(adapter, session)
+        // Not watched for a while, so a pad may have come back and gone again: its wait starts over.
+        if (now - lastReadMs > MAX_READ_GAP_MS) droppedSinceMs.clear()
+        lastReadMs = now
 
         val host = hidHost
         if (host == null) {
@@ -118,26 +150,51 @@ class BondedGamepadReconnecter(
         // Read every tick, ahead of the rate limit, so a pad that connects and drops between two
         // allowed attempts is still recorded as seen this session.
         var connectedOrConnecting = 0
-        var droppedSeen = 0
-        for (mac in allowlist) {
+        for (mac in allowlist + inUseStableIds.mapNotNull { macFromStableId(it) }) {
             val device =
                 runCatching { adapter.getRemoteDevice(mac) }
                     .onFailure { AppLog.w(TAG, "Could not resolve an allowlisted Bluetooth device", it) }
                     .getOrNull() ?: continue
-            if (!isBonded(device)) continue
+            if (!isBonded(device)) {
+                // Unpaired, perhaps to pair it again: a restart would interrupt that.
+                droppedSinceMs -= mac
+                continue
+            }
             val state =
                 runCatching { host.getConnectionState(device) }
                     .onFailure { AppLog.w(TAG, "Could not read HID connection state", it) }
-                    .getOrNull() ?: continue
+                    .getOrNull()
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     connectedOrConnecting++
-                    seenThisSession += mac
+                    droppedSinceMs -= mac
+                    if (mac in allowlist) {
+                        seenThisSession += mac
+                        restartFailed = false
+                    }
                 }
-                BluetoothProfile.STATE_CONNECTING -> connectedOrConnecting++
-                BluetoothProfile.STATE_DISCONNECTED -> if (mac in seenThisSession) droppedSeen++
+                BluetoothProfile.STATE_CONNECTING -> {
+                    connectedOrConnecting++
+                    droppedSinceMs -= mac
+                }
+                BluetoothProfile.STATE_DISCONNECTED ->
+                    if (mac in seenThisSession) droppedSinceMs.putIfAbsent(mac, now)
+                // Unreadable: the wait starts again once it reads as disconnected.
+                null -> droppedSinceMs -= mac
             }
         }
+        // A controller nothing has recorded yet, such as one just picked up, would be cut off too.
+        // Unreadable counts as connected: better no restart than cutting off a pad in play.
+        val anyConnected =
+            runCatching { host.connectedDevices.orEmpty().isNotEmpty() }
+                .onFailure { AppLog.w(TAG, "Could not list connected controllers", it) }
+                .getOrDefault(true)
+        if (anyConnected) connectedOrConnecting++
+        // A pad taken off its slot while down no longer counts.
+        droppedSinceMs.keys.retainAll(allowlist)
+        // Every drop gets its full wait: a pad that has been down longer must not cut short another's.
+        val allConfirmed = droppedSinceMs.values.all { BluetoothBouncePolicy.isDropped(now, it) }
+        val droppedSeen = if (allConfirmed) droppedSinceMs.size else 0
         if (!BluetoothBouncePolicy.shouldBounce(connectedOrConnecting, droppedSeen)) {
             return 0
         }
@@ -152,6 +209,9 @@ class BondedGamepadReconnecter(
             return 0
         }
 
+        // One bounce per drop: these count again once they are next seen connected.
+        seenThisSession -= droppedSinceMs.keys
+        droppedSinceMs.clear()
         lastAttemptElapsedMs = now
         bouncesThisBoot++
         persistBounceCounters()
@@ -171,15 +231,19 @@ class BondedGamepadReconnecter(
         val output = shell.read(BOUNCE_COMMAND)
         if (output.lineSequence().none { it.trim() == BOUNCE_DONE }) {
             AppLog.w(TAG, "Bluetooth bounce did not complete")
+            restartFailed = true
             return 0
         }
-        prefs.edit().remove(KEY_PENDING_ENABLE).apply()
+        restartFailed = false
+        // Accepted is not on yet: [finishPendingEnable] drops the flag once the adapter reports it.
         return droppedSeen
     }
 
     /** Forget which pads were connected; call when the dock session ends. */
     fun endDockSession() {
         seenThisSession.clear()
+        droppedSinceMs.clear()
+        sessionEnded = true
     }
 
     /**
@@ -188,19 +252,34 @@ class BondedGamepadReconnecter(
      * at most once per [PENDING_ENABLE_RETRY_MS].
      */
     fun finishPendingEnable() {
+        clearFailureOnceAPadIsBack()
         if (!prefs.getBoolean(KEY_PENDING_ENABLE, false)) return
         val adapter = adapterOrNull() ?: return
         if (adapter.isEnabled) {
             prefs.edit().remove(KEY_PENDING_ENABLE).commit()
+            // Only when it was off: a bounce refused with Bluetooth on is still a failed one.
+            if (foundOff) restartFailed = false
+            foundOff = false
             return
         }
+        foundOff = true
         val now = SystemClock.elapsedRealtime()
         if (lastPendingEnableMs != 0L && now - lastPendingEnableMs < PENDING_ENABLE_RETRY_MS) return
         lastPendingEnableMs = now
         AppLog.w(TAG, "Bluetooth still off after an interrupted bounce; enabling")
+        restartFailed = true
         if (!shell.exec("cmd bluetooth_manager enable")) {
             AppLog.w(TAG, "PServer Bluetooth enable failed to deliver")
         }
+    }
+
+    // Said until the pad is back, which may happen while nothing is looking to restart for it.
+    private fun clearFailureOnceAPadIsBack() {
+        if (!restartFailed || !hasConnectPermission()) return
+        val host = hidHost ?: return
+        val allowlist = loadAllowlist()
+        val back = runCatching { host.connectedDevices.orEmpty().any { normalizeMac(it.address) in allowlist } }
+        if (back.getOrDefault(false)) restartFailed = false
     }
 
     /**
@@ -208,7 +287,11 @@ class BondedGamepadReconnecter(
      * the adapter. BLOCKS for up to [PENDING_ENABLE_WAIT_MS].
      */
     fun completePendingEnable(): UndoSystemChanges.BluetoothOutcome {
-        if (!prefs.getBoolean(KEY_PENDING_ENABLE, false)) return UndoSystemChanges.BluetoothOutcome.NothingPending
+        if (!prefs.getBoolean(KEY_PENDING_ENABLE, false)) {
+            // Turned off: a failed restart is no longer worth saying.
+            restartFailed = false
+            return UndoSystemChanges.BluetoothOutcome.NothingPending
+        }
         val adapter = adapterOrNull() ?: return UndoSystemChanges.BluetoothOutcome.StillOff
         if (!adapter.isEnabled) {
             lastPendingEnableMs = SystemClock.elapsedRealtime()
@@ -220,6 +303,8 @@ class BondedGamepadReconnecter(
         }
         if (!adapter.isEnabled) return UndoSystemChanges.BluetoothOutcome.StillOff
         prefs.edit().remove(KEY_PENDING_ENABLE).commit()
+        restartFailed = false
+        foundOff = false
         return UndoSystemChanges.BluetoothOutcome.Enabled
     }
 
@@ -396,6 +481,9 @@ class BondedGamepadReconnecter(
         private const val PENDING_ENABLE_WAIT_MS = 10_000L
         private const val PENDING_ENABLE_POLL_MS = 250L
         private const val PROFILE_HID_HOST = 4
+
+        // Longer than any wait between two ticks that read the pads.
+        private const val MAX_READ_GAP_MS = 20_000L
         private const val BOUNCE_DONE = "bounce-done"
         private const val BOUNCE_COMMAND =
             "cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable && echo $BOUNCE_DONE"

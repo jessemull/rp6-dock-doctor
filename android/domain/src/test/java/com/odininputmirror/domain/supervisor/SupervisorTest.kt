@@ -387,6 +387,34 @@ class SupervisorTest {
     }
 
     @Test
+    fun `off and on again between two ticks applies the extras again`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.turnOff()
+        env.settings = env.settings.copy(masterEnabled = true)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.Resumed, DockSessionStart.TurnedOn), env.sessionStarts)
+        assertTrue(env.sessionEnds.isEmpty())
+    }
+
+    @Test
+    fun `off and on again between two ticks ends a per-dock switch`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.requestSessionChoice(DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        env.turnOff()
+        env.settings = env.settings.copy(masterEnabled = true)
+
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertNull(supervisor.sessionChoice)
+    }
+
+    @Test
     fun `a Turn Off during the tick keeps a joining pad from being added`() {
         env.dockWithPad()
         env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
@@ -509,6 +537,20 @@ class SupervisorTest {
         supervisor.tick(AFTER_GRACE, uiVisible = false)
 
         assertEquals(1, env.reconnects)
+    }
+
+    @Test
+    fun `pads being forwarded are named to the Bluetooth reconnect even without a slot`() {
+        env.dockWithPad()
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.settings = env.settings.copy(controllerSlotIds = listOf("", SECOND.stableId!!, "", ""))
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertEquals(PAD.path, env.starts.single().source)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(setOf(PAD.stableId, SECOND.stableId), env.inUse.toSet())
+        assertEquals(listOf(SECOND.stableId), env.remembered.last())
     }
 
     @Test
@@ -970,6 +1012,7 @@ class SupervisorTest {
         val decisions = mutableListOf<String>()
         val published = mutableListOf<Published>()
         var reconnects = 0
+        var inUse = emptyList<String>()
         var heals = 0
         val states = mutableListOf<SupervisorState>()
         var extrasDelivered = true
@@ -1096,8 +1139,9 @@ class SupervisorTest {
             pendingEnables++
         }
 
-        override fun reconnectBondedPads() {
+        override fun reconnectBondedPads(inUseStableIds: List<String>) {
             reconnects++
+            inUse = inUseStableIds
         }
 
         override fun endDockSession() {

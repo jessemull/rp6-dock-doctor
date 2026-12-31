@@ -116,8 +116,38 @@ class DockPadHookOrchestratorTest {
 
     @Test
     fun aMissingPackIsReported() {
-        orchestrator("Pixel")
+        val orchestrator = orchestrator("Pixel")
         assertEquals(listOf(DockPadHookOrchestrator.PackProblem.NoPackForModel.toString()), notices)
+        assertEquals(listOf(DockPadHookOrchestrator.PackProblem.NoPackForModel), orchestrator.currentProblems())
+    }
+
+    @Test
+    fun aFailedRestoreStaysAProblemUntilItWorks() {
+        val failed = listOf(DockPadHookOrchestrator.PackProblem.RestoreFailed)
+        val docked = orchestrator("Retroid Pocket 6")
+        docked.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        docked.reconcile(sessionActive = true, nowMs = 1_000)
+        assertTrue(docked.currentProblems().isEmpty())
+
+        shell.delivers = false
+        docked.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+        assertEquals(failed, docked.currentProblems())
+
+        // Docked again, the extras are meant to be applied, so nothing is wrong.
+        shell.delivers = true
+        docked.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        assertTrue(docked.currentProblems().isEmpty())
+        shell.delivers = false
+        docked.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+
+        // A new process finds the saved values, not the notification.
+        val restarted = orchestrator("Retroid Pocket 6")
+        restarted.reconcile(sessionActive = false, nowMs = 1_000)
+        assertEquals(failed, restarted.currentProblems())
+
+        shell.delivers = true
+        restarted.reconcile(sessionActive = false, nowMs = 100_000)
+        assertTrue(restarted.currentProblems().isEmpty())
     }
 
     @Test
@@ -290,8 +320,8 @@ class DockPadHookOrchestratorTest {
         }
 
         override fun read(command: String): String {
-            Regex("""settings get '([^']+)' '([^']+)'""").find(command)?.let {
-                return settings[SettingsPermit(it.groupValues[1], it.groupValues[2])] ?: "null"
+            Regex("""^v=\$\(settings get '([^']+)' '([^']+)'\) && echo "v=\${'$'}v"$""").find(command)?.let {
+                return "v=" + (settings[SettingsPermit(it.groupValues[1], it.groupValues[2])] ?: "null")
             }
             Regex("""echo "v=\$\(getprop '([^']+)'\)"""").find(command)?.let {
                 return "v=" + props[it.groupValues[1]].orEmpty()

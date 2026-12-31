@@ -39,8 +39,13 @@ class PackLoader internal constructor(
             .onFailure { report(PackIssue.ActionsRejected(ACTIONS_PATH, it.packFault()), it) }
             .getOrElse { HookActionCatalog(PACK_VERSION, emptySet()) }
 
+    // The packs ship in the APK, so they are read once.
+    private val devicePack by lazy { readDevicePack() }
+
     /** The device pack for this handheld's model, or null when no pack names it. */
-    fun loadDevicePack(): DevicePack? {
+    fun loadDevicePack(): DevicePack? = devicePack
+
+    private fun readDevicePack(): DevicePack? {
         val packs = loadAll(DEVICES_DIR, ::parseDevicePack)
         val matching = packs.filter { it.matches(model) }
         if (matching.size > 1) {
@@ -68,7 +73,7 @@ class PackLoader internal constructor(
 
     private val reported = LinkedHashSet<PackIssue>()
 
-    // Packs are re-read on every transition, so each problem is reported once.
+    // The action catalog is re-read, so each problem is reported once.
     private fun report(
         problem: PackIssue,
         cause: Throwable? = null,

@@ -40,6 +40,9 @@ class AndroidMirrorSettingsRepository internal constructor(
 
     override fun getSettings(): MirrorSettings {
         schemaVersion()
+        // Read ahead of what it counts: a change that lands meanwhile then differs from the number
+        // here, and is applied again rather than missed.
+        val configGeneration = prefs.getLong(KEY_CONFIG_GENERATION, 0L)
         val controllerSlotIds = ControllerSlots.decode(prefs.getString(KEY_CONTROLLER_SLOT_IDS, null))
         val slotsConfigured = ControllerSlots.isConfigured(controllerSlotIds)
         val playerOneId = ControllerSlots.playerOneId(controllerSlotIds)
@@ -58,7 +61,7 @@ class AndroidMirrorSettingsRepository internal constructor(
             controllerSlotNames = ControllerSlots.decode(prefs.getString(KEY_CONTROLLER_SLOT_NAMES, null)),
             favoriteExternalId = playerOneId,
             favoriteExternalName = prefs.getString(KEY_FAVORITE_EXTERNAL_NAME, null),
-            configGeneration = prefs.getLong(KEY_CONFIG_GENERATION, 0L),
+            configGeneration = configGeneration,
             masterEnabled = prefs.getBoolean(KEY_MASTER_ENABLED, true),
             connectDebounceMs = withinDelayLimits(prefs.getLong(KEY_CONNECT_DEBOUNCE_MS, 300L)),
             disconnectDebounceMs = withinDelayLimits(prefs.getLong(KEY_DISCONNECT_DEBOUNCE_MS, 750L)),

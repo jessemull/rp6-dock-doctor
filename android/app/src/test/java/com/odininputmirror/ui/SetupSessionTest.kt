@@ -23,9 +23,11 @@ import com.odininputmirror.ui.profile.RawNavigator
 import com.odininputmirror.ui.profile.RemapController
 import com.odininputmirror.ui.profile.SetupNavigation
 import com.odininputmirror.ui.profile.UndockedSetup
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,6 +53,7 @@ class SetupSessionTest {
         scope: CoroutineScope = this.scope,
         wizard: MappingWizardController? = null,
         test: ControllerTestController? = null,
+        io: CoroutineDispatcher = now,
     ): ControllerSetupController {
         val process = graph.processRepository
         val undocked =
@@ -62,7 +65,7 @@ class SetupSessionTest {
         return ControllerSetupController(
             appContext = context,
             graph = graph,
-            io = now,
+            io = io,
             scope = scope,
             state = state,
             undocked = undocked,
@@ -220,6 +223,58 @@ class SetupSessionTest {
         queued.scheduler.advanceUntilIdle()
 
         assertEquals(swapped, graph.profileRepository.remaps(checkNotNull(pad.mappingKey)))
+    }
+
+    @Test
+    fun choosingAnotherControllerWhileOneIsReadSwitchesToIt() {
+        state.value = MirrorUiState(externalDevice = forwardedPad())
+        val queued = StandardTestDispatcher()
+        val session = session(scope = CoroutineScope(queued))
+        // Player 2 has no pad here, so its setup would end in a refusal.
+        session.open(2)
+        session.open(1)
+        queued.scheduler.advanceUntilIdle()
+
+        assertEquals(1, session.target?.player)
+        assertEquals(1, state.value.setupPlayer)
+        assertNull(state.value.message)
+    }
+
+    @Test
+    fun thePickerShowsTheControllerAskedForWhileItIsRead() {
+        state.value = MirrorUiState(externalDevice = forwardedPad())
+        val queued = StandardTestDispatcher()
+        val session = session(scope = CoroutineScope(queued))
+
+        session.open(2)
+        assertEquals(2, state.value.setupChosenPlayer)
+        session.open(1)
+
+        assertEquals(1, state.value.setupChosenPlayer)
+    }
+
+    @Test
+    fun aSecondSwitchStillWaitsForTheReadBeingLeft() {
+        state.value = MirrorUiState(externalDevice = forwardedPad())
+        val queued = StandardTestDispatcher()
+        val slow = StandardTestDispatcher()
+        val session = session(scope = CoroutineScope(queued), io = slow)
+        session.open(2)
+        queued.scheduler.runCurrent()
+        session.open(3)
+        queued.scheduler.runCurrent()
+        session.open(1)
+        state.update { it.copy(setupName = "still waiting") }
+        queued.scheduler.runCurrent()
+
+        // The first read has not come back, so nothing may be opened yet.
+        assertEquals("still waiting", state.value.setupName)
+
+        repeat(10) {
+            slow.scheduler.advanceUntilIdle()
+            queued.scheduler.advanceUntilIdle()
+        }
+        assertEquals(1, session.target?.player)
     }
 
     @Test

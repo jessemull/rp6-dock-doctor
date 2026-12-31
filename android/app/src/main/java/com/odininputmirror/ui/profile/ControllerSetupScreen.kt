@@ -61,6 +61,7 @@ import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.stickDirections
 import com.odininputmirror.ui.RowAction
 import com.odininputmirror.ui.SetupPadChoice
+import com.odininputmirror.ui.TestIds
 import com.odininputmirror.ui.theme.dockColors
 
 /** Everything the setup screen can ask for. */
@@ -103,6 +104,7 @@ private val SetupMode.panel: SetupMode get() = if (this == SetupMode.PRESETS) Se
  * for every control. Test lights the button that was pressed; the tile says what that press does. A on a tile changes what it acts as, Y
  * resets it; Presets and Press to Map run on the same drawing, so the user never loses sight of the pad.
  */
+@Suppress("LongParameterList")
 @Composable
 fun ControllerSetupScreen(
     test: TestUiState,
@@ -118,6 +120,8 @@ fun ControllerSetupScreen(
     undocked: Boolean = false,
     pads: List<SetupPadChoice> = emptyList(),
     setupPlayer: Int = 1,
+    /** The controller picked, ahead of [setupPlayer] while it is being read. */
+    chosenPlayer: Int = setupPlayer,
     onSelectPad: (Int) -> Unit = {},
     /** The controller has been turned off or has gone to sleep. */
     disconnected: Boolean = false,
@@ -194,7 +198,7 @@ fun ControllerSetupScreen(
     val layoutField = remember { FocusRequester() }
     val doneButton = remember { FocusRequester() }
     // The name the picker gives the pad, which tells two of the same model apart.
-    val name = pads.shownName(setupPlayer, test.controllerName)
+    val name = pads.shownName(chosenPlayer, test.controllerName)
     // Test and Press to Map need the controls read, and forwarding; remaps and presets still save
     // without it.
     val live = canTest(test, disconnected)
@@ -236,7 +240,7 @@ fun ControllerSetupScreen(
                             lostPad ?: test.blocker?.label() ?: remap.blocker?.label() ?: test.message
                                 ?: stringResource(R.string.controller_setup_browse_hint),
                         reading = test.slots.isEmpty() && test.blocker == null,
-                        titleContent = padPicker(name, pads, setupPlayer, onSelectPad, enabled = !confirmingReset),
+                        titleContent = padPicker(name, pads, chosenPlayer, onSelectPad, enabled = !confirmingReset),
                     ) {
                         BrowseActions(
                             enabled = browsing,
@@ -536,13 +540,14 @@ private fun LandscapeWhileShown() {
 internal fun Header(
     title: String,
     subtitle: String?,
+    modifier: Modifier = Modifier,
     titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
     /** The controller is still being read: a spinner stands in for the subtitle. */
     reading: Boolean = false,
     titleContent: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             if (titleContent != null) {
                 titleContent()
@@ -602,12 +607,14 @@ private fun BrowseActions(
             onTest,
             enabled = enabled && live,
             leading = { Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp), tint = it) },
+            modifier = Modifier.testTag(TestIds.SETUP_TEST),
         )
         RowAction(
             stringResource(R.string.controller_setup_map_all),
             onMapAll,
             enabled = enabled && live,
             leading = { Icon(Icons.Filled.PanToolAlt, null, Modifier.size(18.dp), tint = it) },
+            modifier = Modifier.testTag(TestIds.SETUP_MAP_ALL),
         )
     }
 }
@@ -637,6 +644,7 @@ private fun BrowseFooter(
         RowAction(
             stringResource(R.string.controller_setup_close),
             onClose,
+            Modifier.testTag(TestIds.SETUP_CLOSE),
             enabled = enabled,
         )
     }

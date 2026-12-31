@@ -31,7 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +53,7 @@ internal fun HelpBackArrow(
     Box(
         modifier =
             Modifier
+                .testTag(TestIds.BACK_ARROW)
                 .size(30.dp)
                 .anchoredBy(anchor)
                 .clip(shape)
@@ -59,7 +62,7 @@ internal fun HelpBackArrow(
                     if (focused) 2.dp else 1.dp,
                     if (focused) MaterialTheme.dockColors.focus else MaterialTheme.colorScheme.outline,
                     shape,
-                ).clickable(interactionSource = interaction, indication = null, onClick = onClick),
+                ).clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -74,6 +77,7 @@ internal fun HelpBackArrow(
 @Composable
 internal fun HelpTopicRow(
     label: String,
+    modifier: Modifier = Modifier,
     anchor: FocusAnchor? = null,
     onFocused: (() -> Unit)? = null,
     onClick: () -> Unit,
@@ -83,7 +87,7 @@ internal fun HelpTopicRow(
     val shape = RoundedCornerShape(6.dp)
     Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .then(if (anchor != null) Modifier.anchoredBy(anchor) else Modifier)
@@ -95,7 +99,7 @@ internal fun HelpTopicRow(
                     shape = shape,
                     // Ahead of clickable: it reports the focus targets that follow it.
                 ).onFocusChanged { if (it.isFocused) onFocused?.invoke() }
-                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

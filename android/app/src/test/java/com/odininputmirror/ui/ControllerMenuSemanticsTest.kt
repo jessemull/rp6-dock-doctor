@@ -7,6 +7,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -61,6 +63,24 @@ class ControllerMenuSemanticsTest {
             }
         }
 
-        compose.onNodeWithText("Pad").assert(role(Role.DropdownList))
+        compose.onNodeWithText("Pad").assert(role(Role.DropdownList)).assertIsEnabled()
+    }
+
+    @Test
+    fun aSelectThatWillNotOpenSaysSo() {
+        compose.setContent {
+            DockDoctorTheme {
+                SelectBox(
+                    label = "Pad",
+                    muted = true,
+                    enabled = false,
+                    interaction = remember { MutableInteractionSource() },
+                    focusRequester = remember { FocusRequester() },
+                    onClick = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Pad").assertIsNotEnabled()
     }
 }

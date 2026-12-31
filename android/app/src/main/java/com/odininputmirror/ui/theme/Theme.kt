@@ -28,6 +28,7 @@ private object Palette {
     val border = Color(0xFF23252A)
     val borderStrong = Color(0xFF34343A)
     val textPrimary = Color(0xFFF7F8F8)
+    val titleLead = Color(0xFFBFC3CA)
     val textSecondary = Color(0xFF8A8F98)
     val textMuted = Color(0xFF62666D)
     val accent = Color(0xFF3D5670)
@@ -35,7 +36,6 @@ private object Palette {
     val danger = Color(0xFFFF6B73)
     val dangerSoft = Color(0xFF3A1518)
     val statusGood = Color(0xFF4CB782)
-    val statusGoodSoft = Color(0xFF0F2419)
     val statusBusy = accent
     val statusBusySoft = accentSoft
     val statusWait = Color(0xFFE2B340)
@@ -48,8 +48,6 @@ private object Palette {
     val focus = Color(0xFF6A829C)
     val focusBg = Color(0xFF18191A)
     val scrim = Color(0xCC020304)
-    val custom = Color(0xFF4ADE80)
-    val customSoft = Color(0xFF102418)
 }
 
 /**
@@ -59,13 +57,14 @@ private object Palette {
 @Immutable
 data class DockColors(
     val textMuted: Color,
+    // The first word of the rail's title, a step below the second.
+    val titleLead: Color,
     val borderStrong: Color,
     val focus: Color,
     val focusBg: Color,
     // Neutral emphasis for pressed, selected and lit states. Blue is kept for focus, toggles and filled buttons.
     val highlight: Color,
     val statusGood: Color,
-    val statusGoodSoft: Color,
     val statusBusy: Color,
     val statusBusySoft: Color,
     val statusWait: Color,
@@ -76,19 +75,17 @@ data class DockColors(
     val statusOffSoft: Color,
     // Destructive button labels; kept apart from statusBad so status dots keep their muted red.
     val dangerLabel: Color,
-    val custom: Color,
-    val customSoft: Color,
 )
 
 private val DarkDockColors =
     DockColors(
         textMuted = Palette.textMuted,
+        titleLead = Palette.titleLead,
         borderStrong = Palette.borderStrong,
         focus = Palette.focus,
         focusBg = Palette.focusBg,
         highlight = Palette.textPrimary,
         statusGood = Palette.statusGood,
-        statusGoodSoft = Palette.statusGoodSoft,
         statusBusy = Palette.statusBusy,
         statusBusySoft = Palette.statusBusySoft,
         statusWait = Palette.statusWait,
@@ -98,8 +95,6 @@ private val DarkDockColors =
         statusOff = Palette.statusOff,
         statusOffSoft = Palette.statusOffSoft,
         dangerLabel = Palette.dangerLabel,
-        custom = Palette.custom,
-        customSoft = Palette.customSoft,
     )
 
 /**

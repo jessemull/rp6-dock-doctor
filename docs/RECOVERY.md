@@ -83,10 +83,18 @@ When the app cannot be opened or PServer does not answer:
 - **Then reboot.** This ends the daemon and recreates every `/dev/input` node, so hidden
   controllers come back. Dock extras do not change. Do this after the properties item above: a
   reboot also ends the keeper it relies on.
-- **Rotation** is an ordinary system setting. With `adb`:
+- **Rotation** is two ordinary system settings, both changed by Lock to Landscape: whether the screen
+  rotates by itself, and the way it is turned when it does not. To let it rotate again, with `adb`:
 
   ```sh
   adb shell settings put system accelerometer_rotation 1
+  ```
+
+  If you keep auto-rotate off, set landscape instead, as Lock to Landscape does:
+
+  ```sh
+  adb shell settings put system accelerometer_rotation 0
+  adb shell settings put system user_rotation 1
   ```
 
   Or change it in Android's Display settings.

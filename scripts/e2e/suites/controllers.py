@@ -3,6 +3,7 @@
 import time
 
 import device
+import ids
 import pads
 import state
 import tv
@@ -10,7 +11,6 @@ import ui
 
 ORDER = 70
 
-EMPTY = ("Choose a controller…", "Connect a controller…")
 
 
 def seats():
@@ -20,41 +20,35 @@ def seats():
 
 def expect(report, label, *wanted):
     """[wanted] are the pads expected for Player 1 to 4, None for an empty seat."""
-    ids = [pad.id if pad else "" for pad in wanted]
-    ids += [""] * (4 - len(ids))
-    report.check(label, seats() == ids, f"saved {seats()}, wanted {ids}")
+    ids_wanted = [pad.id if pad else "" for pad in wanted]
+    ids_wanted += [""] * (4 - len(ids_wanted))
+    report.check(label, seats() == ids_wanted, f"saved {seats()}, wanted {ids_wanted}")
 
 
-def card(player):
-    """Scrolls to a player's card and returns the screen's elements."""
-    title = f"Controller {player}"
+def card(player, part="select"):
+    """Scrolls to a part of a player's card and returns the part's ID."""
+    wanted = ids.slot(player, part)
     ui.scroll(down=False, times=3)
     for _ in range(5):
-        found = ui.nodes()
-        node = next((node for node in found if node.text == title), None)
-        if node and node.bounds[3] - node.bounds[1] > 0 and node.centre[1] < 900:
-            return found, node
+        node = ui.find(wanted)
+        # The last card's button sits just below 900 with the list scrolled to its end.
+        if node and node.centre[1] < 1000:
+            return wanted
         ui.scroll()
-    raise RuntimeError(f"no {title} card: {ui.texts()}")
+    raise RuntimeError(f"no {wanted}: {ui.ids_shown()}")
 
 
-def on_card(player, labels):
-    found, title = card(player)
-    near = [node for node in found if node.text in labels
-            and abs(node.centre[1] - title.centre[1]) < 90 and node.centre[0] > title.centre[0]]
-    if not near:
-        raise RuntimeError(f"no {labels} on Controller {player}: {ui.texts()}")
-    return min(near, key=lambda node: abs(node.centre[1] - title.centre[1]))
-
-
-def choose(player, pad, shown):
-    """Opens a player's menu, whose button now reads [shown], and picks [pad] or None."""
-    ui.tap_at(*on_card(player, shown).centre)
-    ui.tap(pad.name if pad else "None", wait=2.5)
+def choose(player, pad):
+    """Opens a player's menu and picks [pad], or None."""
+    ui.tap_id(card(player))
+    if pad:
+        ui.tap(pad.name, wait=2.5)
+    else:
+        ui.tap_id(ids.MENU_NONE, wait=2.5)
 
 
 def move(player, direction):
-    ui.tap_at(*on_card(player, (f"Move {direction}",)).centre, wait=2.5)
+    ui.tap_id(card(player, direction), wait=2.5)
 
 
 def assign(report):
@@ -63,9 +57,9 @@ def assign(report):
     state.launch()
     for pad in everyone:
         pad.on(3)
-    ui.tap("Controllers", wait=3, index=0)
+    ui.tap_id(ids.rail("Controllers"), wait=3)
     for player, pad in enumerate(everyone, 1):
-        choose(player, pad, EMPTY)
+        choose(player, pad)
     expect(report, "a controller assigned to each of the four players", a, b, c, d)
 
     move(1, "down")
@@ -73,22 +67,23 @@ def assign(report):
     move(4, "up")
     expect(report, "Move up swaps Players 4 and 3", b, a, d, c)
 
-    choose(3, None, (d.name,))
+    choose(3, None)
     expect(report, "None clears a player", b, a, None, c)
-    ui.tap_at(*on_card(3, EMPTY).centre)
-    open_menu = ui.texts()[-6:]
-    report.check("a seated controller is not offered again", "None" in open_menu and d.name in open_menu
-                 and a.name not in open_menu and b.name not in open_menu, str(open_menu))
+    ui.tap_id(card(3))
+    offered = ui.words(ids.MENU)
+    report.check("a seated controller is not offered again", ui.has_id(ids.MENU_NONE) and d.name in offered
+                 and a.name not in offered and b.name not in offered, str(offered))
     ui.tap(d.name, wait=2.5)
     expect(report, "the freed controller can be seated again", b, a, d, c)
 
     a.off(6)
-    on_card(2, (a.name,))
-    report.check("an assigned controller that is off is still shown", True)
-    ui.tap_at(*on_card(2, (a.name,)).centre)
+    report.check("an assigned controller that is off is still shown", a.name in ui.words(card(2)),
+                 str(ui.words(ids.slot(2, "select"))))
+    ui.tap_id(card(2))
     report.check("its menu keeps it, marked as not connected",
-                 a.name in ui.texts() and "Not connected" in ui.texts(), str(ui.texts()))
-    ui.tap("None", wait=2.5)
+                 a.name in ui.words(ids.MENU_AWAY) and "Not connected" in ui.words(ids.MENU_AWAY),
+                 str(ui.words(ids.MENU)))
+    ui.tap_id(ids.MENU_NONE, wait=2.5)
     expect(report, "a controller that is off can be cleared", b, None, d, c)
     for pad in (b, c, d):
         pad.off(1)

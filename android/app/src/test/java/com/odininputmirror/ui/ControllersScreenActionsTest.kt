@@ -50,6 +50,10 @@ class ControllersScreenActionsTest {
     private val pad =
         ControllerDevice("Couch Pad", "/dev/input/event9", "guid", 2, stableId = "uniq/serial-1")
 
+    // The handheld always lists its own pad; without it no controller is offered.
+    private val builtIn =
+        ControllerDevice("Retroid Pocket Controller", "/dev/input/event7", "builtin", 1, isInternal = true)
+
     private fun text(
         id: Int,
         vararg args: Any,
@@ -57,11 +61,28 @@ class ControllersScreenActionsTest {
 
     @Before
     fun publishTheConnectedPad() {
-        MirrorStateStore.publish(devices = listOf(pad), status = graph.getMirrorStatus(running = false))
+        MirrorStateStore.publish(devices = listOf(builtIn, pad), status = graph.getMirrorStatus(running = false))
     }
 
     @After
     fun forgetThePad() = forgetPublishedState()
+
+    @Test
+    fun noPadIsOfferedWhileNoBuiltInOneIsListed() {
+        MirrorStateStore.publish(devices = listOf(pad), status = graph.getMirrorStatus(running = false))
+        val viewModel = show()
+
+        compose.waitForIdle()
+        assertEquals(emptyList<ControllerDevice>(), viewModel.state.value.connectedExternals)
+    }
+
+    @Test
+    fun aFailedBluetoothRestartIsSaidOnTheTab() {
+        MirrorStateStore.publishBluetoothRestartFailed(true)
+        show()
+
+        compose.onNodeWithText(text(R.string.controllers_bluetooth_restart_failed)).assertExists()
+    }
 
     private fun show(): ControllersViewModel {
         val viewModel = ControllersViewModel(context, graph, Dispatchers.Unconfined)
