@@ -100,7 +100,7 @@ Required gates, in order: `hooks`, `commits`, `build`, `test`, `lint`, `format`,
 | `exitCode`        | Integer exit code; required for `passed` and `failed`                                    |
 | `evidence`        | Key output lines; for `not-run` and `not-applicable`, why. At least 5 characters; a `not-applicable` reason needs at least 15      |
 
-`device` may be `not-applicable` only when no in-scope file ships in the APK (any path under `android/` except `src/test`, `src/androidTest`, `src/testFixtures`, `detekt.yml`, `lint.xml` and the lint baselines). The inventory prints which case applies. Whether a gate may be `not-applicable` comes from `REQUIRED_GATES`, not the ledger, so editing the ledger cannot make a gate optional.
+`device` may be `not-applicable` only when no in-scope file ships in the APK (any path under `android/` except `src/test`, `src/androidTest`, `src/testFixtures`, `detekt.yml`, `detekt-logic.yml`, `lint.xml` and the lint baselines). The inventory prints which case applies. Whether a gate may be `not-applicable` comes from `REQUIRED_GATES`, not the ledger, so editing the ledger cannot make a gate optional.
 
 ### `findings[]`
 

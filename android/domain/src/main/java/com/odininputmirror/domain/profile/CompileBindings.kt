@@ -38,16 +38,68 @@ fun compileBindings(
     target: Layout? = null,
     guessed: Set<GamepadRole> = emptySet(),
 ): ControllerMapping {
+    val placed = RolePlacement(sources, slots, remaps, read, target, guessed)
+    for ((role, source) in sources) placed.place(role, source)
+
+    fun route(code: Int): Int? =
+        if (read == null || target == null) code else unboundAxisRoute(read.axes, target.axes, code)
+
+    // A guessed source the daemon moves onto its own target anyway needs no binding.
+    fun routedAlready(binding: Binding): Boolean =
+        binding in placed.unprofiled &&
+            binding.source.kind != ControlKind.BUTTON &&
+            binding.source.direction == binding.target.direction &&
+            route(binding.source.code) == binding.target.code
+
+    fun drivesRemappedAxis(
+        binding: Binding,
+        driven: Set<Int>,
+    ): Boolean = binding.target.kind != ControlKind.BUTTON && binding.target.code in driven
+
+    val driven =
+        placed.remapped
+            .filter { it.target.kind != ControlKind.BUTTON }
+            .map { it.target.code }
+            .toSet()
+    val claimed =
+        placed.bindings
+            .filter { it.source.kind != ControlKind.BUTTON }
+            .filter {
+                drivesRemappedAxis(it, driven) ||
+                    (!routedAlready(it) && (it.source != it.target || route(it.source.code) != it.source.code))
+            }.map { it.source.code }
+            .toSet()
+    val needed =
+        placed.bindings.filter { (it.source != it.target && !routedAlready(it)) || it.source.code in claimed }
+    val compiled = needed + passThroughs(sources.values, claimed, slots, ::route) + placed.triggerTwins
+    return ControllerMapping(compiled + axesUnderTwins(placed.triggerTwins, compiled, slots, read, target))
+}
+
+/** Every source bound to what it acts as, before anything the daemon does by itself is left out. */
+private class RolePlacement(
+    private val sources: Map<GamepadRole, ControlRef>,
+    private val slots: List<MappingSlot>,
+    private val remaps: Remaps,
+    private val read: Layout?,
+    private val target: Layout?,
+    private val guessed: Set<GamepadRole>,
+) {
     val bindings = mutableListOf<Binding>()
+
+    /** Bound from a source that is only a guess. */
     val unprofiled = mutableSetOf<Binding>()
     val remapped = mutableSetOf<Binding>()
     val triggerTwins = mutableListOf<Binding>()
-    for ((role, source) in sources) {
+
+    fun place(
+        role: GamepadRole,
+        source: ControlRef,
+    ) {
         if (role.isStick && source.kind == ControlKind.AXIS && remaps.halves.keys.any { it.role == role }) {
             val halves = halfBindings(role, source, slots, remaps)
             bindings += halves
             remapped += halves
-            continue
+            return
         }
         val wanted = remaps.map[role] ?: RoleTarget(role)
         // A remap onto a role this target lacks lands nowhere; the role keeps its own place instead.
@@ -59,35 +111,6 @@ fun compileBindings(
         }
         if (role in guessed && role !in remaps.map) unprofiled += landed
     }
-
-    fun route(code: Int): Int? =
-        if (read == null || target == null) code else unboundAxisRoute(read.axes, target.axes, code)
-
-    // A guessed source the daemon moves onto its own target anyway needs no binding.
-    fun routedAlready(binding: Binding): Boolean =
-        binding in unprofiled &&
-            binding.source.kind != ControlKind.BUTTON &&
-            binding.source.direction == binding.target.direction &&
-            route(binding.source.code) == binding.target.code
-
-    fun drivesRemappedAxis(
-        binding: Binding,
-        driven: Set<Int>,
-    ): Boolean = binding.target.kind != ControlKind.BUTTON && binding.target.code in driven
-
-    val driven = remapped.filter { it.target.kind != ControlKind.BUTTON }.map { it.target.code }.toSet()
-    val claimed =
-        bindings
-            .filter { it.source.kind != ControlKind.BUTTON }
-            .filter {
-                drivesRemappedAxis(it, driven) ||
-                    (!routedAlready(it) && (it.source != it.target || route(it.source.code) != it.source.code))
-            }.map { it.source.code }
-            .toSet()
-    val needed =
-        bindings.filter { (it.source != it.target && !routedAlready(it)) || it.source.code in claimed }
-    val compiled = needed + passThroughs(sources.values, claimed, slots, ::route) + triggerTwins
-    return ControllerMapping(compiled + axesUnderTwins(triggerTwins, compiled, slots, read, target))
 }
 
 /**

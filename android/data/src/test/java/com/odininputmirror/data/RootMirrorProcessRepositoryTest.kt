@@ -545,7 +545,7 @@ class RootMirrorProcessRepositoryTest {
 
     @Test
     fun theHandshakeReportsAMatchingProtocol() {
-        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 6\ngeneration 3\ncapabilities capture monitor rumble\n")
+        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 6\ngeneration 3\ncapabilities capture monitor\n")
 
         assertEquals(DaemonHandshake(compatible = true), repository.daemonHandshake())
     }
@@ -923,6 +923,34 @@ class RootMirrorProcessRepositoryTest {
     fun anAxisRestLineIsReadAndAMalformedOneIsSkipped() {
         assertEquals(CaptureResult.Rest(3, 32_768), parseCaptureLine("rest 3 32768"))
         assertNull(parseCaptureLine("rest 3 centre"))
+    }
+
+    @Test
+    fun aCaptureLineThatIsNotWholeIsSkipped() {
+        val broken =
+            listOf(
+                "",
+                "button x",
+                "press 304",
+                "axis_button x 1",
+                "axis_button 4 x",
+                "axis_button 4",
+                "stick 0 1 x 1",
+                "press 0 1 1 1",
+                "out 1 305",
+                "down button x",
+                "sideways button 304",
+                "down wheel 304",
+                "down axis x 1",
+                "down axis 0 x",
+                "down wheel 0 1",
+                "sideways axis 0 1",
+                "in 1 x 1",
+                "rest x 0",
+                "rest 3",
+            )
+        for (line in broken) assertNull("line '$line'", parseCaptureLine(line))
+        assertEquals(CaptureResult.Press(axis = false, 304, 0, down = false), parseCaptureLine("  up  button 304 "))
     }
 
     @Test

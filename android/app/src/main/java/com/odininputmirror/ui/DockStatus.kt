@@ -113,9 +113,27 @@ internal fun dockStatus(
     mirror: MirrorUiState,
     masterEnabled: Boolean,
 ): DockStatus {
-    val playing = mirror.sessionChoice.takeIf { mirror.inDockSession } ?: mirror.dockController
+    val facts = DockFacts(mirror, masterEnabled)
+    val (headline, summary, tone) = overall(facts)
+    return DockStatus(
+        headline,
+        summary,
+        tone,
+        displayRow(mirror),
+        forwardingRow(facts),
+        controllerRow(facts),
+    )
+}
+
+/** What the rows and the headline are decided from. */
+private class DockFacts(
+    val mirror: MirrorUiState,
+    val masterEnabled: Boolean,
+) {
+    private val playing = mirror.sessionChoice.takeIf { mirror.inDockSession } ?: mirror.dockController
     val playingBuiltIn = playing == DockController.BuiltIn
     val externalName = mirror.externalDevice?.takeUnless { it.path.isBlank() }?.name
+
     // With the Retroid's controls playing, the Controller 1 pad is not a player.
     val players = mirror.dockPads.filterNot { playingBuiltIn && it.player == 1 }
     val externalPresent = externalName != null || players.isNotEmpty()
@@ -124,143 +142,113 @@ internal fun dockStatus(
     // A failed launch only matters while this dock still wants one.
     // The supervisor only launches when a pad for this dock is present, Player 1's or another.
     val startFailed = mirror.startFailed && mirror.docked && !playingBuiltIn && !mirror.enabled
+}
 
-    val display =
-        if (mirror.loading) {
-            DockStatusRow(
-                R.string.dock_display,
-                R.string.dock_scanning,
-                StatusTone.Busy,
-                R.string.dock_detail_checking_display,
-            )
-        } else if (mirror.docked) {
-            DockStatusRow(
-                R.string.dock_display,
-                R.string.dock_docked,
-                StatusTone.Good,
-                R.string.dock_detail_tv_connected,
-            )
-        } else {
-            DockStatusRow(R.string.dock_display, R.string.dock_undocked, StatusTone.Off, R.string.dock_detail_no_tv)
-        }
-    val forwarding =
+private fun displayRow(mirror: MirrorUiState): DockStatusRow =
+    if (mirror.loading) {
+        DockStatusRow(
+            R.string.dock_display,
+            R.string.dock_scanning,
+            StatusTone.Busy,
+            R.string.dock_detail_checking_display,
+        )
+    } else if (mirror.docked) {
+        DockStatusRow(
+            R.string.dock_display,
+            R.string.dock_docked,
+            StatusTone.Good,
+            R.string.dock_detail_tv_connected,
+        )
+    } else {
+        DockStatusRow(R.string.dock_display, R.string.dock_undocked, StatusTone.Off, R.string.dock_detail_no_tv)
+    }
+
+private fun forwardingRow(facts: DockFacts): DockStatusRow {
+    val mirror = facts.mirror
+    val (label, tone, detail) =
         when {
-            !masterEnabled ->
-                DockStatusRow(R.string.dock_forwarding, R.string.dock_off, StatusTone.Bad, R.string.dock_detail_app_off)
-            mirror.daemonIncompatible ->
-                DockStatusRow(
-                    R.string.dock_forwarding,
-                    R.string.dock_off,
-                    StatusTone.Bad,
-                    R.string.dock_detail_cant_start,
-                )
-            padsBesideBuiltIn ->
-                DockStatusRow(
-                    R.string.dock_forwarding,
-                    R.string.dock_on,
-                    StatusTone.Good,
-                    R.string.dock_detail_players_two_to_four,
-                )
-            mirror.enabled ->
-                DockStatusRow(R.string.dock_forwarding, R.string.dock_on, StatusTone.Good, R.string.dock_detail_in_use)
-            startFailed ->
-                DockStatusRow(
-                    R.string.dock_forwarding,
-                    R.string.dock_off,
-                    StatusTone.Bad,
-                    R.string.dock_detail_start_failed,
-                )
-            mirror.restartWaiting ->
-                DockStatusRow(
-                    R.string.dock_forwarding,
-                    R.string.dock_starting,
-                    StatusTone.Busy,
-                    R.string.dock_detail_starting,
-                )
-            playingBuiltIn ->
-                DockStatusRow(
-                    R.string.dock_forwarding,
-                    R.string.dock_off,
-                    StatusTone.Off,
-                    R.string.dock_detail_retroid_controls,
-                )
-            mirror.loading ->
-                DockStatusRow(
-                    R.string.dock_forwarding,
-                    R.string.dock_scanning,
-                    StatusTone.Busy,
-                    R.string.dock_detail_scanning,
-                )
-            else ->
-                DockStatusRow(
-                    R.string.dock_forwarding,
-                    R.string.dock_standby,
-                    StatusTone.Off,
-                    if (mirror.docked) {
-                        R.string.dock_detail_starts_when_ready
-                    } else {
-                        R.string.dock_detail_starts_when_docked
-                    },
-                )
+            !facts.masterEnabled -> Triple(R.string.dock_off, StatusTone.Bad, R.string.dock_detail_app_off)
+            mirror.daemonIncompatible -> Triple(R.string.dock_off, StatusTone.Bad, R.string.dock_detail_cant_start)
+            facts.padsBesideBuiltIn ->
+                Triple(R.string.dock_on, StatusTone.Good, R.string.dock_detail_players_two_to_four)
+            mirror.enabled -> Triple(R.string.dock_on, StatusTone.Good, R.string.dock_detail_in_use)
+            facts.startFailed -> Triple(R.string.dock_off, StatusTone.Bad, R.string.dock_detail_start_failed)
+            mirror.restartWaiting -> Triple(R.string.dock_starting, StatusTone.Busy, R.string.dock_detail_starting)
+            facts.playingBuiltIn ->
+                Triple(R.string.dock_off, StatusTone.Off, R.string.dock_detail_retroid_controls)
+            mirror.loading -> Triple(R.string.dock_scanning, StatusTone.Busy, R.string.dock_detail_scanning)
+            mirror.docked -> Triple(R.string.dock_standby, StatusTone.Off, R.string.dock_detail_starts_when_ready)
+            else -> Triple(R.string.dock_standby, StatusTone.Off, R.string.dock_detail_starts_when_docked)
         }
-    val controller = controllerRow(mirror, externalName, players)
+    return DockStatusRow(R.string.dock_forwarding, label, tone, detail)
+}
+
+private fun overall(facts: DockFacts): Triple<Int, Int, StatusTone> {
+    val mirror = facts.mirror
     // Ahead of everything else, loading included: ticks that fail publish no reading at all. The
     // two problems with their own words here keep them.
-    val problem = mirror.problem.takeUnless { startFailed || (masterEnabled && mirror.daemonIncompatible) }
-    val (headline, summary, tone) =
-        when {
-            problem != null -> Triple(R.string.dock_overall_problem, problem, StatusTone.Bad)
-            mirror.loading -> Triple(R.string.dock_overall_checking, R.string.dock_summary_checking, StatusTone.Busy)
-            !masterEnabled -> Triple(R.string.dock_overall_off, R.string.dock_summary_off, StatusTone.Off)
-            mirror.daemonIncompatible ->
-                Triple(R.string.dock_overall_problem, R.string.mirror_this_build_s_forwarding_daemon, StatusTone.Bad)
-            padsBesideBuiltIn ->
-                Triple(
-                    R.string.dock_overall_retroid_controls,
-                    R.string.dock_summary_retroid_controls_with_players,
-                    StatusTone.Good,
-                )
-            mirror.enabled && mirror.playersTwoToFourOnly ->
-                Triple(
-                    R.string.dock_overall_players_two_to_four,
-                    R.string.dock_summary_players_two_to_four,
-                    StatusTone.Good,
-                )
-            mirror.enabled ->
-                Triple(R.string.dock_overall_playing, R.string.dock_summary_playing, StatusTone.Good)
-            startFailed ->
-                Triple(R.string.dock_overall_problem, R.string.dock_summary_start_failed, StatusTone.Bad)
-            mirror.restartWaiting ->
-                Triple(R.string.dock_overall_starting, R.string.dock_summary_starting, StatusTone.Busy)
-            playingBuiltIn && mirror.docked ->
-                Triple(
-                    R.string.dock_overall_retroid_controls,
-                    // Only the setting is shown on this tab, so say when this dock alone was switched.
-                    if (mirror.dockController == DockController.BuiltIn) {
-                        R.string.dock_summary_retroid_controls
-                    } else {
-                        R.string.dock_summary_retroid_controls_this_dock
-                    },
-                    StatusTone.Good,
-                )
-            playingBuiltIn ->
-                Triple(R.string.dock_overall_ready, R.string.dock_summary_ready_retroid, StatusTone.Off)
-            mirror.localDevice == null ->
-                Triple(R.string.dock_overall_retroid_not_found, R.string.dock_summary_retroid_not_found, StatusTone.Bad)
-            !externalPresent ->
-                Triple(R.string.dock_overall_no_controller, R.string.dock_summary_no_controller, StatusTone.Wait)
-            !mirror.docked -> Triple(R.string.dock_overall_ready, R.string.dock_summary_ready, StatusTone.Off)
-            else -> Triple(R.string.dock_overall_starting, R.string.dock_summary_starting, StatusTone.Busy)
-        }
-    return DockStatus(headline, summary, tone, display, forwarding, controller)
+    val problem =
+        mirror.problem.takeUnless { facts.startFailed || (facts.masterEnabled && mirror.daemonIncompatible) }
+    return when {
+        problem != null -> Triple(R.string.dock_overall_problem, problem, StatusTone.Bad)
+        mirror.loading -> Triple(R.string.dock_overall_checking, R.string.dock_summary_checking, StatusTone.Busy)
+        !facts.masterEnabled -> Triple(R.string.dock_overall_off, R.string.dock_summary_off, StatusTone.Off)
+        mirror.daemonIncompatible ->
+            Triple(R.string.dock_overall_problem, R.string.mirror_this_build_s_forwarding_daemon, StatusTone.Bad)
+        facts.padsBesideBuiltIn ->
+            Triple(
+                R.string.dock_overall_retroid_controls,
+                R.string.dock_summary_retroid_controls_with_players,
+                StatusTone.Good,
+            )
+        mirror.enabled && mirror.playersTwoToFourOnly ->
+            Triple(
+                R.string.dock_overall_players_two_to_four,
+                R.string.dock_summary_players_two_to_four,
+                StatusTone.Good,
+            )
+        mirror.enabled ->
+            Triple(R.string.dock_overall_playing, R.string.dock_summary_playing, StatusTone.Good)
+        else -> overallNotForwarding(facts)
+    }
+}
+
+/** The headline when nothing is forwarded and nothing above it applies. */
+private fun overallNotForwarding(facts: DockFacts): Triple<Int, Int, StatusTone> {
+    val mirror = facts.mirror
+    return when {
+        facts.startFailed ->
+            Triple(R.string.dock_overall_problem, R.string.dock_summary_start_failed, StatusTone.Bad)
+        mirror.restartWaiting ->
+            Triple(R.string.dock_overall_starting, R.string.dock_summary_starting, StatusTone.Busy)
+        facts.playingBuiltIn && mirror.docked ->
+            Triple(
+                R.string.dock_overall_retroid_controls,
+                // Only the setting is shown on this tab, so say when this dock alone was switched.
+                if (mirror.dockController == DockController.BuiltIn) {
+                    R.string.dock_summary_retroid_controls
+                } else {
+                    R.string.dock_summary_retroid_controls_this_dock
+                },
+                StatusTone.Good,
+            )
+        facts.playingBuiltIn ->
+            Triple(R.string.dock_overall_ready, R.string.dock_summary_ready_retroid, StatusTone.Off)
+        mirror.localDevice == null ->
+            Triple(R.string.dock_overall_retroid_not_found, R.string.dock_summary_retroid_not_found, StatusTone.Bad)
+        !facts.externalPresent ->
+            Triple(R.string.dock_overall_no_controller, R.string.dock_summary_no_controller, StatusTone.Wait)
+        !mirror.docked -> Triple(R.string.dock_overall_ready, R.string.dock_summary_ready, StatusTone.Off)
+        else -> Triple(R.string.dock_overall_starting, R.string.dock_summary_starting, StatusTone.Busy)
+    }
 }
 
 // Which player a controller is does not change the row's colour: any connected player counts.
-private fun controllerRow(
-    mirror: MirrorUiState,
-    externalName: String?,
-    players: List<DockPlayer>,
-): DockStatusRow {
+private fun controllerRow(facts: DockFacts): DockStatusRow {
+    val mirror = facts.mirror
+    val externalName = facts.externalName
+    val players = facts.players
+
     fun row(
         @StringRes label: Int,
         tone: StatusTone,
@@ -273,7 +261,6 @@ private fun controllerRow(
         detailText: String? = null,
     ) = row(R.string.dock_controller_connected, StatusTone.Good, detail, detailText).copy(players = players)
 
-    val present = externalName != null || players.isNotEmpty()
     return when {
         mirror.enabled && mirror.playersTwoToFourOnly && players.isNotEmpty() ->
             connected(R.string.dock_detail_players_two_to_four)
@@ -283,7 +270,7 @@ private fun controllerRow(
         mirror.loading -> row(R.string.dock_scanning, StatusTone.Busy, R.string.dock_detail_scanning)
         mirror.localDevice == null ->
             row(R.string.dock_no_built_in_controller_detected, StatusTone.Bad, R.string.dock_detail_retroid_not_found)
-        !present ->
+        !facts.externalPresent ->
             row(R.string.dock_no_external_controller_detected, StatusTone.Wait, R.string.dock_detail_turn_on_controller)
         mirror.restartWaiting ->
             connected(R.string.dock_detail_your_controller, externalName)

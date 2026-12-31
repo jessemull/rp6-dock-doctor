@@ -200,32 +200,23 @@ class ControllerTestController(
         try {
             while (currentCoroutineContext().isActive && _state.value.open) {
                 val now = nowMs()
-                if (lastKeepAlive.let { it == null || now - it >= KEEP_ALIVE_MS }) {
-                    if (!process.beginMonitor(player)) {
-                        withContext(mainDispatcher) {
-                            _state.update {
-                                it.copy(
-                                    blocker = MappingBlocker.TestNeedsForwarding,
-                                    lit = emptySet(),
-                                    exitHold = 0f,
-                                )
-                            }
-                        }
-                        return
-                    }
-                    lastKeepAlive = now
+                val due = lastKeepAlive.let { it == null || now - it >= KEEP_ALIVE_MS }
+                if (due && !process.beginMonitor(player)) {
+                    showMonitorLost()
+                    return
                 }
+                if (due) lastKeepAlive = now
                 val log = process.readCaptures(offset)
                 offset = log.offset
                 if (log.results.isNotEmpty()) {
                     val lit = litAfter(log.results, tracker, held, exit, now, slots, faceLink, meaning)
                     withContext(mainDispatcher) { _state.update { it.copy(lit = lit) } }
                 }
-                val held = exit.downAt?.let { ((now - it).toFloat() / EXIT_HOLD_MS).coerceIn(0f, 1f) } ?: 0f
-                if (held != _state.value.exitHold) {
+                val exitHold = exit.downAt?.let { ((now - it).toFloat() / EXIT_HOLD_MS).coerceIn(0f, 1f) } ?: 0f
+                if (exitHold != _state.value.exitHold) {
                     withContext(
                         mainDispatcher,
-                    ) { _state.update { it.copy(exitHold = held, exitRequested = held >= 1f) } }
+                    ) { _state.update { it.copy(exitHold = exitHold, exitRequested = exitHold >= 1f) } }
                 }
                 delay(POLL_INTERVAL_MS)
             }
@@ -234,6 +225,17 @@ class ControllerTestController(
             process.clearCaptures()
         }
     }
+
+    private suspend fun showMonitorLost() =
+        withContext(mainDispatcher) {
+            _state.update {
+                it.copy(
+                    blocker = MappingBlocker.TestNeedsForwarding,
+                    lit = emptySet(),
+                    exitHold = 0f,
+                )
+            }
+        }
 
     fun say(message: String) = _state.update { it.copy(message = message) }
 
@@ -351,7 +353,7 @@ private class RawHold(
         widest[raw.code] = reach
         // Jitter scales with the axis: a wide one moves by more than a narrow one's whole step at rest.
         val move = if (reach > NARROW_REACH) WIDE_MOVE else AXIS_MOVE
-        if (raw.code !in HAT_CODES && !isTrigger(raw.code, meaning) && kotlin.math.abs(delta) < move) {
+        if (!oneWay && kotlin.math.abs(delta) < move) {
             axes.remove(raw.code)
             return
         }
@@ -467,21 +469,27 @@ private class ExitChord(
         meaning: ControllerMeaning?,
         now: Long,
     ) {
-        results.forEach { result ->
-            when {
-                result is CaptureResult.Forwarded && result.type == EV_KEY && result.code in codes ->
-                    if (result.value != 0) received += result.code else received -= result.code
-                result is CaptureResult.Raw && result.type == EV_KEY ->
-                    if (result.value == 0) {
-                        pressed.remove(result.code)
-                    } else {
-                        rawTarget(result.code, null, link, meaning)?.let { pressed[result.code] = it.role }
-                    }
-            }
-        }
+        results.forEach { note(it, link, meaning) }
         val both =
             (codes.isNotEmpty() && received.containsAll(codes)) || pressed.values.containsAll(EXIT_ROLES)
         downAt = if (both) downAt ?: now else null
+    }
+
+    private fun note(
+        result: CaptureResult,
+        link: FaceLink,
+        meaning: ControllerMeaning?,
+    ) {
+        when {
+            result is CaptureResult.Forwarded && result.type == EV_KEY && result.code in codes ->
+                if (result.value != 0) received += result.code else received -= result.code
+            result is CaptureResult.Raw && result.type == EV_KEY ->
+                if (result.value == 0) {
+                    pressed.remove(result.code)
+                } else {
+                    rawTarget(result.code, null, link, meaning)?.let { pressed[result.code] = it.role }
+                }
+        }
     }
 
     private companion object {
