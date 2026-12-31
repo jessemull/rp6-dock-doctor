@@ -52,10 +52,17 @@ describe('checkCommit', () => {
     'Co-authored-by: Grok Build <cursoragent@cursor.com>',
     'Co-Authored-By: Claude <noreply@anthropic.com>',
     'co-authored-by: GitHub Copilot <copilot@github.com>',
+    'Co-authored-by: devin-ai-integration[bot] <bot@users.noreply.github.com>',
   ])('rejects the AI trailer %s', (trailer) => {
     expect(checkCommit(commit('fix: thing', trailer))).toEqual([
       `AI attribution trailer: "${trailer}"`,
     ]);
+  });
+
+  it('allows a human co-author whose name is also a tool', () => {
+    expect(
+      checkCommit(commit('fix: thing', 'Co-authored-by: Devin Raider <d@example.com>')),
+    ).toEqual([]);
   });
 
   it('allows a human co-author', () => {

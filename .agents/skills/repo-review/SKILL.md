@@ -49,6 +49,7 @@ Split `files[]` into partitions of roughly 1,500–2,500 lines of required cover
 7. `android/app/src/main/assets/` (pack JSON, `input_mirror/README.txt`), Gradle files, `android/build-logic/`, `detekt.yml`, `lint.xml`, `libs.versions.toml`, the wrapper
 8. `scripts/` (the rest), `scripts/hooks/`, `.github/`, `infra/` when present
 9. `README.md`, `docs/`, `third-party/`, `LICENSE`, `.gitignore`, other root files
+10. `.agents/`, `.claude/`, `AGENTS.md`
 
 Run one subagent per partition in parallel. Each reads every line of its files, applies **every** criteria file, and returns per-file `linesRead` and evidence, per-criterion observations, and candidate findings in the JSON shape from `pr-review` Phase 5. A criterion is decided for the whole repo: a `pass` cites evidence from every partition where it applies, and any partition's finding makes the row a `finding`.
 

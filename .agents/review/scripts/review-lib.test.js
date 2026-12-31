@@ -71,20 +71,6 @@ describe('findExecutable', () => {
   });
 });
 
-describe('readWorktreeFileFrom', () => {
-  it('reads a link as its target path, the way git stores it', () => {
-    const repo = createTempRepo();
-    try {
-      repo.write('shared/skill/SKILL.md', 'text\n');
-      fs.symlinkSync('shared/skill', path.join(repo.dir, 'link'));
-
-      expect(readWorktreeFileFrom(repo.dir)('link').toString()).toBe('shared/skill');
-    } finally {
-      repo.remove();
-    }
-  });
-});
-
 describe('parseNameStatus', () => {
   it('parses NUL-separated modify, add, delete, rename, and copy entries', () => {
     const output = [
@@ -480,6 +466,20 @@ describe('readWorktreeFileFrom', () => {
       expect(read('src/a.ts').toString()).toBe('x\n');
       expect(read('src')).toBeNull();
       expect(read('src/missing.ts')).toBeNull();
+    } finally {
+      repo.remove();
+    }
+  });
+
+  it('reads a link as its target path, the way git stores it', () => {
+    const repo = createTempRepo();
+    try {
+      repo.write('shared/skill/SKILL.md', 'text\n');
+      fs.symlinkSync('shared/skill', path.join(repo.dir, 'link'));
+
+      expect(readWorktreeFileFrom(repo.dir)('link').toString()).toBe(
+        'shared/skill',
+      );
     } finally {
       repo.remove();
     }

@@ -11,7 +11,7 @@ description: >-
 
 Read `.agents/review/REVIEW.md` and, in full: `.agents/review/criteria/root.md`, `native.md`, `security.md`, `android.md`, `bluetooth.md`, `ci-cd.md`, `infrastructure.md`, `dependencies.md`.
 
-The criteria files are the checklist; this skill adds the searches. A search is a heuristic, so read every in-scope file as well. Inside a `pr-review` or `repo-review`, record results in the ledger's criterion rows; on its own, report findings in the `REPORT_TEMPLATE.md` finding format with `path:line`, severity, and confidence.
+The criteria files are the checklist; this skill adds the searches. A search is a heuristic, so read every in-scope file as well. Inside a `pr-review` or `repo-review`, record results in the ledger's criterion rows; on its own, list each finding with `path:line`, a severity as defined in `REVIEW.md`, and a confidence.
 
 New trust boundaries (network access, a new exported component, a new root capability, a new AWS resource) are for the owner to decide; report them, do not approve them.
 

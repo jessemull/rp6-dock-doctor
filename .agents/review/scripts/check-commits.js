@@ -25,8 +25,9 @@ const SUBJECT_PATTERN = new RegExp(
   `^(${TYPES.join('|')})(\\([a-z0-9][a-z0-9-]*\\))?!?: \\S`,
 );
 const MAX_SUBJECT = 100;
+// Whole words, and Devin only as the tool signs itself: these are also people's names.
 const AI_NAMES =
-  /(cursor|grok|claude|anthropic|copilot|openai|chatgpt|codex|gemini|devin|aider)/i;
+  /\b(cursor(agent)?|grok|claude|anthropic|copilot|openai|chatgpt|codex|gemini|devin[- ]ai|aider)\b/i;
 const ATTRIBUTION_PATTERNS = [
   { pattern: /^made-with:/im, label: 'Made-with trailer' },
   {

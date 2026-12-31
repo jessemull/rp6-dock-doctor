@@ -9,7 +9,7 @@
 For every changed or deleted name, search the whole repository and the docs, record the search, and read each hit:
 
 ```bash
-rg -n "<name>" --hidden -g '!**/build/**' -g '!.gradle/**' -g '!.agents/**'
+rg -n "<name>" --hidden -g '!**/build/**' -g '!.gradle/**'
 ```
 
 Contracts a reviewer must trace on both sides. The Kotlin side of the app ↔ daemon contract is `android/protocol`, pinned by the golden files in `android/protocol/src/test/resources/golden/` that the Kotlin and native tests both read:

@@ -56,8 +56,12 @@ Thumbs.db
 # Local agent / IDE tooling (not part of the product).
 # ==============================================================================
 # The shared skills and review standard are in .agents/, with links to the skills in .claude/skills/.
-.claude/*
-!.claude/skills/
+**/.claude/*
+!/.claude/skills/
+/.claude/skills/*/
+**/.agents/*
+!/.agents/skills/
+!/.agents/review/
 .cursor/
 .review/
 audit/
