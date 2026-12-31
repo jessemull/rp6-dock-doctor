@@ -13,6 +13,7 @@ import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -25,6 +26,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RawNavigatorTest {
@@ -101,6 +104,104 @@ class RawNavigatorTest {
                 presses,
             )
         }
+
+    @Test
+    fun aRestReportedWhileNavigatingCountsToo() =
+        runNavTest {
+            val process = FakeProcess()
+            val presses = mutableListOf<NavPress>()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            scope.launch { navigator.presses.collect { presses += it } }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+
+            process.push(CaptureResult.Rest(0x01, 128), CaptureResult.Raw(EV_ABS, 0x01, 255))
+
+            awaitUntil("the push never came through") { presses.isNotEmpty() }
+            assertEquals(listOf(NavPress(NavKey.DOWN, true)), presses)
+        }
+
+    @Test
+    fun aPressReadAsNavigationStopsIsDropped() =
+        runNavTest {
+            val process = FakeProcess()
+            val presses = mutableListOf<NavPress>()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            scope.launch { navigator.presses.collect { presses += it } }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+
+            process.push(CaptureResult.Raw(EV_ABS, 0x11, 1))
+            process.onRead = { navigator.stop(endMonitor = false) }
+            scheduler.advanceTimeBy(1_000)
+            scheduler.runCurrent()
+
+            assertEquals(emptyList<NavPress>(), presses)
+            assertFalse(gate.live)
+        }
+
+    @Test
+    fun closingWhileTheMonitorOpensStillEndsIt() =
+        runNavTest {
+            val process = FakeProcess()
+            val opened = mutableListOf<Boolean>()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            process.onBegin = { navigator.stop(endMonitor = true) }
+            process.onRead = { opened += gate.live }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+
+            awaitUntil("the monitor never ended") { "endMonitor" in process.calls }
+
+            assertEquals(listOf("beginMonitor", "endMonitor"), process.calls)
+            assertFalse(gate.live)
+            assertFalse(true in opened)
+        }
+
+    @Test
+    fun reopeningRightAfterClosingKeepsTheNewMonitor() =
+        runNavTest {
+            val process = FakeProcess()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+
+            navigator.stop(endMonitor = true)
+            navigator.start(2, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never restarted") { gate.live }
+
+            assertEquals(listOf("beginMonitor", "endMonitor", "beginMonitor"), process.calls)
+        }
+
+    // On real threads: the daemon is slow to open the monitor while the screen closes and opens again.
+    @Test
+    fun aMonitorStillOpeningIsEndedBeforeTheNextOneBegins() {
+        val process = FakeProcess()
+        val opening = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        process.onBegin = {
+            opening.countDown()
+            answer.await(5, TimeUnit.SECONDS)
+        }
+        val threads = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val navigator = RawNavigator(process, gate, threads, Dispatchers.IO) { 0L }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            assertTrue("the monitor never began", opening.await(5, TimeUnit.SECONDS))
+
+            navigator.stop(endMonitor = true)
+            navigator.start(2, canMonitor = { true }) { meaning() }
+            // Long enough for either to go ahead without waiting for the first.
+            Thread.sleep(100)
+            answer.countDown()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (!gate.live && System.nanoTime() < deadline) Thread.sleep(5)
+
+            assertTrue("the new monitor never opened", gate.live)
+            assertEquals(listOf("beginMonitor", "endMonitor", "beginMonitor"), process.calls.toList())
+        } finally {
+            threads.cancel()
+        }
+    }
 
     @Test
     fun theProfileStillApplies() {
@@ -283,6 +384,10 @@ class RawNavigatorTest {
         val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
         @Volatile var monitorAccepted = true
+
+        /** Run once, inside the next call: what another thread does while the daemon answers. */
+        var onBegin: (() -> Unit)? = null
+        var onRead: (() -> Unit)? = null
         private val log = java.util.Collections.synchronizedList(mutableListOf<CaptureResult>())
 
         fun push(vararg results: CaptureResult) {
@@ -291,6 +396,7 @@ class RawNavigatorTest {
 
         override fun beginMonitor(player: Int): Boolean {
             calls += "beginMonitor"
+            onBegin?.also { onBegin = null }?.invoke()
             return monitorAccepted
         }
 
@@ -299,10 +405,12 @@ class RawNavigatorTest {
             return true
         }
 
-        override fun readCaptures(offset: Long): CaptureRead =
-            synchronized(log) {
+        override fun readCaptures(offset: Long): CaptureRead {
+            onRead?.also { onRead = null }?.invoke()
+            return synchronized(log) {
                 CaptureRead(results = log.drop(offset.toInt()), offset = log.size.toLong())
             }
+        }
 
         override fun clearCaptures() = log.clear()
 

@@ -16,8 +16,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
 
 /** What a control does on the setup screen, by the controller's own meaning. */
 enum class NavKey { UP, DOWN, LEFT, RIGHT, ACTIVATE, BACK, RESET }
@@ -91,8 +91,13 @@ class RawNavigator(
     private var stopped: Job? = null
     private var monitoredPlayer: Int? = null
 
+    // The loop polls on its own thread and only notices a stop between reads. Under this lock a press
+    // is either sent before the stop, which releases it, or dropped.
+    private val lock = Any()
+    private var navigating = false
+
     // Keys sent down and not yet up, so stopping can release them.
-    private val held: MutableSet<NavKey> = ConcurrentHashMap.newKeySet()
+    private val held = mutableSetOf<NavKey>()
 
     /** Navigate Player [player]'s screen from its raw stream, read by [meaning]. */
     fun start(
@@ -104,7 +109,7 @@ class RawNavigator(
         val previous = stopped
         job =
             scope.launch(ioDispatcher) {
-                // Its last act closes the gate, which must not land after this one opens it.
+                // Closing the gate and ending the monitor must not land after this one opens them.
                 previous?.join()
                 watch(player, canMonitor, meaning)
             }
@@ -115,17 +120,31 @@ class RawNavigator(
         job?.cancel()
         stopped = job ?: stopped
         job = null
-        gate.live = false
-        held.toList().forEach { key ->
-            held -= key
-            _presses.tryEmit(NavPress(key, down = false))
+        synchronized(lock) {
+            navigating = false
+            gate.live = false
+            held.forEach { _presses.tryEmit(NavPress(it, down = false)) }
+            held.clear()
         }
-        val player = monitoredPlayer
-        if (endMonitor && player != null) {
-            monitoredPlayer = null
-            scope.launch(ioDispatcher) { process.endMonitor(player) }
+        val ending = stopped
+        if (endMonitor && ending != null) {
+            stopped =
+                scope.launch(ioDispatcher) {
+                    // The loop may still be opening the monitor this has to end.
+                    ending.join()
+                    monitoredPlayer?.let { process.endMonitor(it) }
+                    monitoredPlayer = null
+                }
         }
     }
+
+    /** Lets presses through, unless [watching] was stopped while it got ready. */
+    private fun open(watching: Job): Boolean =
+        synchronized(lock) {
+            navigating = watching.isActive
+            gate.live = navigating
+            navigating
+        }
 
     private suspend fun watch(
         player: Int,
@@ -144,7 +163,7 @@ class RawNavigator(
         var offset = earlier.offset
         val stick = StickNavigation(own)
         earlier.results.forEach(stick::note)
-        gate.live = true
+        if (!open(currentCoroutineContext().job)) return
         try {
             while (currentCoroutineContext().isActive) {
                 if (nowMs() - keptAlive >= KEEP_ALIVE_MS && canMonitor()) {
@@ -188,10 +207,13 @@ class RawNavigator(
             }
     }
 
-    private fun emit(press: NavPress) {
-        if (press.down) held += press.key else held -= press.key
-        _presses.tryEmit(press)
-    }
+    private fun emit(press: NavPress) =
+        synchronized(lock) {
+            if (navigating) {
+                if (press.down) held += press.key else held -= press.key
+                _presses.tryEmit(press)
+            }
+        }
 
     private companion object {
         const val POLL_INTERVAL_MS = 30L
