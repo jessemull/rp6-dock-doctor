@@ -13,7 +13,7 @@
 #include "config.h"
 #include "hide_nodes.h"
 #include "mapping.h"
-#include "source_state.h"
+#include "pad_source.h"
 
 #define MAX_EXTRA_PAD_SLOTS 3
 #define EXTRA_SLOT_MIN 2
@@ -21,17 +21,12 @@
 
 struct extra_pad_slot {
     int slot;           // 2, 3, or 4 — stable player number for vendor/product id and name
-    int source_fd;      // grabbed evdev source, or -1 when idle
+    struct pad_source pad;  // the controller that plays this slot; its fd is -1 when idle
     int uinput_fd;      // virtual gamepad sink, or -1
-    int active;         // 1 while source_fd is open and forwarding
-    struct hidden_node hidden[MAX_HIDE_NODES];
-    int hide_count;
-    struct axis_range source_axes[ABS_CNT];
+    int active;         // 1 while the pad is open and forwarding
     // The Dock Pad as Android reads it: the HID layout (right stick on Z/RZ, triggers on
     // BRAKE/GAS), so a kernel-layout source is routed into it the same way as into Player 1.
     struct axis_range target_axes[ABS_CNT];
-    int neutral[ABS_CNT];
-    struct source_state source_now;  // what the pad itself holds, for catching up after a drop
     unsigned char key_down[KEY_CNT];
     int abs_last[ABS_CNT];
     struct capture capture;

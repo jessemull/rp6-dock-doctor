@@ -47,8 +47,7 @@ static const int LOG_TRIM_EVERY_BEATS = 60;
 
 struct hide_persist_ctx {
     const char *path;
-    struct hidden_node *primary;
-    int primary_count;
+    const struct pad_source *primary;  // Player 1's, or NULL without one
     const struct multi_pad_state *extras;
 };
 
@@ -101,8 +100,9 @@ static int write_combined_hidden_state(const char *path, const struct hidden_nod
 // hide_node calls this before unlink, so a kill in that window still has a heal record.
 static int persist_hidden_progress(void *ctx) {
     struct hide_persist_ctx *progress = ctx;
-    return write_combined_hidden_state(progress->path, progress->primary, progress->primary_count,
-                                       progress->extras) == 0;
+    const struct pad_source *primary = progress->primary;
+    return write_combined_hidden_state(progress->path, primary == NULL ? NULL : primary->hidden,
+                                       primary == NULL ? 0 : primary->hide_count, progress->extras) == 0;
 }
 
 // The end of a session, after its own nodes were restored: retry what an earlier one left, then keep
@@ -338,7 +338,7 @@ static int open_heartbeat_file(const char *heartbeat_file_path, int create) {
 // for the shortcuts, the heartbeat, and virtual-mouse mode. Grouping it keeps the loop body a
 // readable dispatcher and lets each feature live in its own handler.
 struct mirror_state {
-    int source_fd;
+    struct pad_source pad;  // the controller that plays Player 1
     int target_fd;
     int control_fd; // command fifo the app pokes to ask for a config reload
 
@@ -393,9 +393,7 @@ struct mirror_state {
     // The mapping in force, copied out of the config so the hot path never walks the document.
     struct mapping_table mapping;
 
-    // Both controllers' absolute travel, read once at startup: a remapped axis is rescaled between
-    // them, and the pad is grabbed afterwards so this is the only chance to ask.
-    struct axis_range source_axes[ABS_CNT];
+    // The built-in pad's absolute travel, which a remapped axis is rescaled to.
     struct axis_range target_axes[ABS_CNT];
 
     // Everything the TARGET currently believes held/deflected, tracked as events are forwarded, so
@@ -403,13 +401,6 @@ struct mirror_state {
     // a mapping, what was forwarded is not necessarily the code that came in.
     unsigned char key_down[KEY_CNT];
     int abs_last[ABS_CNT];
-
-    // Each SOURCE axis's resting value, sampled before the grab. The capture step measures
-    // deflection from here; it is the source's own rest, never the target's.
-    int abs_neutral[ABS_CNT];
-
-    // What the controller itself holds, for catching up when the kernel drops events.
-    struct source_state source_now;
 };
 
 #define HEARTBEAT_MAX_BYTES 160
@@ -732,7 +723,7 @@ static void apply_extra_tables(struct multi_pad_state *extras, const struct conf
 // complete waits for them. Asked only after the hold's time was read, so a release made before then
 // cannot be missed, however long the daemon was stalled in between.
 static int input_waiting(const struct mirror_state *s) {
-    struct pollfd source = {.fd = s->source_fd, .events = POLLIN};
+    struct pollfd source = {.fd = s->pad.fd, .events = POLLIN};
     return poll(&source, 1, 0) > 0 && (source.revents & POLLIN) != 0;
 }
 
@@ -922,7 +913,7 @@ static int forward_event(struct mirror_state *s, const struct input_event *ev) {
     // one binding may name the same source.
     struct input_event mapped[MAX_MAPPED_EVENTS];
     int bound = 0;
-    int count = mapping_apply(&s->mapping, s->source_axes, s->target_axes, ev,
+    int count = mapping_apply(&s->mapping, s->pad.axes, s->target_axes, ev,
                               mapped, MAX_MAPPED_EVENTS, &bound);
 
     // The face-button swap corrects a pad whose layout we had to GUESS at. A binding is the user
@@ -963,7 +954,7 @@ static int forward_event(struct mirror_state *s, const struct input_event *ev) {
 // Returns 0, or -1 if the target write kept failing.
 static int handle_source_event(void *ctx, const struct input_event *event) {
     struct mirror_state *s = ctx;
-    source_state_note(&s->source_now, event);
+    source_state_note(&s->pad.now, event);
     monitor_source(&s->capture, event);
 
     // The pointer keeps its own view of the sticks current in every mode. Tracked only while
@@ -974,7 +965,7 @@ static int handle_source_event(void *ctx, const struct input_event *event) {
 
     // Capture first and alone: while the wizard has a step open the controller drives the
     // wizard and nothing else — not the combos, not the mouse, and above all not the target.
-    if (capture_feed(&s->capture, event, s->source_axes, s->abs_neutral, now_ms())) {
+    if (capture_feed(&s->capture, event, s->pad.axes, s->pad.neutral, now_ms())) {
         return 0;
     }
 
@@ -1008,9 +999,9 @@ static void close_failed_start(struct mirror_state *s) {
         close(s->target_fd);
         s->target_fd = -1;
     }
-    if (s->source_fd >= 0) {
-        close(s->source_fd);
-        s->source_fd = -1;
+    if (s->pad.fd >= 0) {
+        close(s->pad.fd);
+        s->pad.fd = -1;
     }
 }
 
@@ -1041,7 +1032,7 @@ static int run_keeper(const struct daemon_args *args) {
 
     struct mirror_state s;
     memset(&s, 0, sizeof(s));
-    s.source_fd = -1;
+    s.pad.fd = -1;
     s.target_fd = -1;
     s.control_fd = -1;
     s.heartbeat_fd = -1;
@@ -1118,7 +1109,7 @@ static int run_pads_only(const struct daemon_args *args) {
 
     struct mirror_state s;
     memset(&s, 0, sizeof(s));
-    s.source_fd = -1;
+    s.pad.fd = -1;
     s.target_fd = -1;
     s.control_fd = -1;
     s.heartbeat_fd = -1;
@@ -1153,7 +1144,6 @@ static int run_pads_only(const struct daemon_args *args) {
     struct hide_persist_ctx progress = {
         .path = args->hidden_state_path,
         .primary = NULL,
-        .primary_count = 0,
         .extras = &extras,
     };
     for (int i = 0; i < args->extra_source_count; i++) {
@@ -1305,17 +1295,19 @@ int main(int argc, char **argv) {
     s.capture.log_path = capture_file_path;
 
     // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
-    s.source_fd = open(source_path, O_RDONLY | O_CLOEXEC);
-    if (s.source_fd < 0) {
+    s.pad.fd = open(source_path, O_RDONLY | O_CLOEXEC);
+    if (s.pad.fd < 0) {
         fprintf(stderr, "Failed to open source %s: %s\n", source_path, strerror(errno));
         return EXIT_FAILURE;
     }
 
     // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
+    snprintf(s.pad.path, sizeof(s.pad.path), "%s", source_path);
+
     s.target_fd = open(target_path, O_RDWR | O_CLOEXEC);
     if (s.target_fd < 0) {
         fprintf(stderr, "Failed to open target %s: %s\n", target_path, strerror(errno));
-        close(s.source_fd);
+        close(s.pad.fd);
         return EXIT_FAILURE;
     }
 
@@ -1334,14 +1326,14 @@ int main(int argc, char **argv) {
     //
     // The travel is what lets a remapped axis be rescaled between controllers that disagree about
     // their ranges (a trigger reporting 0..255 into one expecting -32767..32767, say).
-    mouse_bind_source_axes(&s.mouse, s.source_fd);
-    query_axis_ranges(s.source_fd, s.source_axes);
-    source_state_init(&s.source_now, s.source_fd, s.source_axes);
+    mouse_bind_source_axes(&s.mouse, s.pad.fd);
+    query_axis_ranges(s.pad.fd, s.pad.axes);
+    source_state_init(&s.pad.now, s.pad.fd, s.pad.axes);
     query_axis_ranges(s.target_fd, s.target_axes);
     for (int code = 0; code < ABS_CNT; code++) {
         // The capture step measures deflection from the SOURCE's rest; the target side starts out
         // believing its own rest, which is what release_target_holds puts it back to.
-        s.abs_neutral[code] = s.source_axes[code].rest;
+        s.pad.neutral[code] = s.pad.axes[code].rest;
         s.abs_last[code] = s.target_axes[code].rest;
     }
 
@@ -1382,7 +1374,7 @@ int main(int argc, char **argv) {
     // a firmware twin shares the target's vendor and must still be grabbable.
     struct stat source_st;
     struct stat target_st;
-    if (fstat(s.source_fd, &source_st) != 0 || fstat(s.target_fd, &target_st) != 0) {
+    if (fstat(s.pad.fd, &source_st) != 0 || fstat(s.target_fd, &target_st) != 0) {
         fprintf(stderr, "Failed to stat source or target before grab: %s\n", strerror(errno));
         close_failed_start(&s);
         return EXIT_FAILURE;
@@ -1392,7 +1384,7 @@ int main(int argc, char **argv) {
         close_failed_start(&s);
         return EXIT_FAILURE;
     }
-    if (confirm_source_identity(s.source_fd, source_vendor, source_product, source_uniq) != 0) {
+    if (confirm_source_identity(s.pad.fd, source_vendor, source_product, source_uniq) != 0) {
         fprintf(stderr, "Refusing to grab %s: identity check failed\n", source_path);
         close_failed_start(&s);
         return EXIT_FAILURE;
@@ -1400,7 +1392,7 @@ int main(int argc, char **argv) {
     dev_t source_rdev = source_st.st_rdev;
     dev_t target_rdev = target_st.st_rdev;
 
-    if (ioctl(s.source_fd, EVIOCGRAB, 1) < 0) {
+    if (ioctl(s.pad.fd, EVIOCGRAB, 1) < 0) {
         fprintf(stderr, "Failed to grab source %s: %s\n", source_path, strerror(errno));
         close_failed_start(&s);
         return EXIT_FAILURE;
@@ -1418,8 +1410,7 @@ int main(int argc, char **argv) {
     // Hide requested duplicate nodes now that the mirror is committed (source grabbed). Done after
     // the grab so a failed start never disturbs the framework's device list. Record the hidden set
     // so a crash before clean exit can be healed.
-    struct hidden_node hidden[MAX_HIDE_NODES];
-    memset(hidden, 0, sizeof(hidden));
+    s.pad.hide_count = hide_count;
     // The grabbed source's device number: a node carrying it is our own source by construction, so it
     // may be hidden whatever its vendor (see hide_node). target_rdev is refused outright: it carries
     // the hide vendor by definition, and hiding it would take the built-in pad away.
@@ -1431,13 +1422,12 @@ int main(int argc, char **argv) {
     }
     struct hide_persist_ctx progress = {
         .path = hidden_state_path,
-        .primary = hidden,
-        .primary_count = hide_count,
+        .primary = &s.pad,
         .extras = &extras,
     };
-    for (int i = 0; i < hide_count; i++) {
+    for (int i = 0; i < s.pad.hide_count; i++) {
         // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
-        hide_node(hide_paths[i], &hidden[i], hide_vendor, source_rdev, target_rdev, persist_hidden_progress,
+        hide_node(hide_paths[i], &s.pad.hidden[i], hide_vendor, source_rdev, target_rdev, persist_hidden_progress,
                   &progress);
     }
     for (int i = 0; i < extra_source_count; i++) {
@@ -1451,7 +1441,7 @@ int main(int argc, char **argv) {
             fprintf(stderr, "extra slot %d on %s failed to start; continuing without it\n", arg->slot, arg->path);
         }
     }
-    write_combined_hidden_state(hidden_state_path, hidden, hide_count, &extras);
+    write_combined_hidden_state(hidden_state_path, s.pad.hidden, s.pad.hide_count, &extras);
 
     while (keep_running) {
         int timeout_ms = compute_loop_timeout(&s);
@@ -1481,7 +1471,7 @@ int main(int argc, char **argv) {
         // and the forwarding path, completely untouched.
         struct pollfd fds[2 + MAX_EXTRA_PAD_SLOTS];
         memset(fds, 0, sizeof(fds));
-        fds[0].fd = s.source_fd;
+        fds[0].fd = s.pad.fd;
         fds[0].events = POLLIN;
         int poll_count = 1;
         int control_index = -1;
@@ -1501,7 +1491,7 @@ int main(int argc, char **argv) {
             if (errno == EINTR) {
                 continue;
             }
-            fprintf(stderr, "Poll error from %s: %s\n", source_path, strerror(errno));
+            fprintf(stderr, "Poll error from %s: %s\n", s.pad.path, strerror(errno));
             break;
         }
 
@@ -1535,14 +1525,14 @@ int main(int argc, char **argv) {
                 reset_combos(&s);
             } else if (command == CONTROL_MONITOR_ON) {
                 monitor_begin(&s.capture, now_ms());
-                monitor_rest(&s.capture, s.source_axes, s.abs_neutral);
+                monitor_rest(&s.capture, s.pad.axes, s.pad.neutral);
             } else if (command == CONTROL_MONITOR_OFF) {
                 monitor_end(&s.capture);
             } else if (command == CONTROL_RUMBLE) {
                 apply_rumble_command(&s, commands[ci].payload);
             } else if (command == CONTROL_ADD_EXTRA) {
-                apply_add_extra(&extras, commands[ci].payload, source_path, target_path, hidden_state_path, hidden,
-                                hide_count, &progress);
+                apply_add_extra(&extras, commands[ci].payload, s.pad.path, target_path, hidden_state_path, s.pad.hidden,
+                                s.pad.hide_count, &progress);
             } else if (command == CONTROL_SLOT_CAPTURE || command == CONTROL_SLOT_MONITOR) {
                 apply_slot_session(&extras, command, commands[ci].payload);
             } else if (command == CONTROL_RELOAD) {
@@ -1577,13 +1567,13 @@ int main(int argc, char **argv) {
         // whatever node the controller comes back as.
         for (int ei = 0; ei < poll_count - extra_poll_base; ei++) {
             if (multi_pad_on_source_revents(&extras, extra_slot_map[ei], fds[extra_poll_base + ei].revents)) {
-                write_combined_hidden_state(hidden_state_path, hidden, hide_count, &extras);
+                write_combined_hidden_state(hidden_state_path, s.pad.hidden, s.pad.hide_count, &extras);
             }
         }
 
         if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) {
             fprintf(stderr, "source %s went away (revents 0x%x); shutting down\n",
-                    source_path, fds[0].revents);
+                    s.pad.path, fds[0].revents);
             release_target_holds(&s);
             break;
         }
@@ -1595,21 +1585,21 @@ int main(int argc, char **argv) {
         // Take up to a batch of what the source has queued in one read(). The holds are checked, and
         // so the mode changes, only between batches.
         struct input_event events[EVENT_BATCH_SIZE];
-        ssize_t bytes_read = read(s.source_fd, events, sizeof(events));
+        ssize_t bytes_read = read(s.pad.fd, events, sizeof(events));
         if (bytes_read == 0) {
-            fprintf(stderr, "source %s closed; shutting down\n", source_path);
+            fprintf(stderr, "source %s closed; shutting down\n", s.pad.path);
             break;
         }
         if (bytes_read < 0) {
             if (errno == EINTR) {
                 continue;
             }
-            fprintf(stderr, "Read error from %s: %s\n", source_path, strerror(errno));
+            fprintf(stderr, "Read error from %s: %s\n", s.pad.path, strerror(errno));
             break;
         }
         size_t event_count = (size_t)bytes_read / sizeof(struct input_event);
         if (event_count == 0) {
-            fprintf(stderr, "Short read from %s: %zd bytes\n", source_path, bytes_read);
+            fprintf(stderr, "Short read from %s: %zd bytes\n", s.pad.path, bytes_read);
             continue;
         }
 
@@ -1617,7 +1607,7 @@ int main(int argc, char **argv) {
         for (size_t i = 0; i < event_count && !fatal_write_error; i++) {
             if (source_events_dropped(&events[i])) {
                 // The rest of this batch is older than what the resync reads.
-                fatal_write_error = source_state_resync(&s.source_now, s.source_fd, source_path, s.source_axes,
+                fatal_write_error = source_state_resync(&s.pad.now, s.pad.fd, s.pad.path, s.pad.axes,
                                                         handle_source_event, &s) != 0;
                 break;
             }
@@ -1639,11 +1629,11 @@ int main(int argc, char **argv) {
     // shutdown is least likely to leave them orphaned. Then drop the state file only when the
     // primary set, any extra-slot leftovers and anything carried from before have all settled; what
     // failed to restore stays recorded so the next --heal can finish it.
-    restore_hidden_nodes(hidden, hide_count);
-    settle_hidden_state(hidden_state_path, hidden, hide_count, &extras);
+    restore_hidden_nodes(s.pad.hidden, s.pad.hide_count);
+    settle_hidden_state(hidden_state_path, s.pad.hidden, s.pad.hide_count, &extras);
 
-    if (ioctl(s.source_fd, EVIOCGRAB, 0) < 0) {
-        fprintf(stderr, "Failed to release source %s: %s\n", source_path, strerror(errno));
+    if (ioctl(s.pad.fd, EVIOCGRAB, 0) < 0) {
+        fprintf(stderr, "Failed to release source %s: %s\n", s.pad.path, strerror(errno));
     }
 
     // Shut mouse mode down the same way the user's own toggle does. Destroying the pointer device
@@ -1658,7 +1648,7 @@ int main(int argc, char **argv) {
         close(s.control_fd);
     }
     close(s.target_fd);
-    close(s.source_fd);
+    close(s.pad.fd);
     remove_own_files(&s, pid_file_path);
     if (s.heartbeat_fd >= 0) {
         close(s.heartbeat_fd);

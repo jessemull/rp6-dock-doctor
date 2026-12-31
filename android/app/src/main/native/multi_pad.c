@@ -188,12 +188,12 @@ static void release_slot_holds(struct extra_pad_slot *slot) {
 }
 
 static void teardown_slot(struct extra_pad_slot *slot) {
-    if (slot->source_fd >= 0) {
-        if (ioctl(slot->source_fd, EVIOCGRAB, 0) < 0) {
+    if (slot->pad.fd >= 0) {
+        if (ioctl(slot->pad.fd, EVIOCGRAB, 0) < 0) {
             fprintf(stderr, "extra slot %d: EVIOCGRAB release failed: %s\n", slot->slot, strerror(errno));
         }
-        close(slot->source_fd);
-        slot->source_fd = -1;
+        close(slot->pad.fd);
+        slot->pad.fd = -1;
     }
     if (slot->uinput_fd >= 0) {
         if (ioctl(slot->uinput_fd, UI_DEV_DESTROY) < 0) {
@@ -204,7 +204,7 @@ static void teardown_slot(struct extra_pad_slot *slot) {
     }
     // Restore what we can, but keep any still-active records so the combined hidden-state write
     // (and a later --heal) can finish the job. Clearing them here stranded pads after a failed link.
-    restore_hidden_nodes(slot->hidden, slot->hide_count);
+    restore_hidden_nodes(slot->pad.hidden, slot->pad.hide_count);
     slot->active = 0;
 }
 
@@ -213,7 +213,7 @@ void multi_pad_init(struct multi_pad_state *state, unsigned short hide_vendor, d
     state->hide_vendor = hide_vendor;
     state->target_rdev = target_rdev;
     for (int i = 0; i < MAX_EXTRA_PAD_SLOTS; i++) {
-        state->slots[i].source_fd = -1;
+        state->slots[i].pad.fd = -1;
         state->slots[i].uinput_fd = -1;
     }
 }
@@ -263,7 +263,7 @@ void multi_pad_monitor(struct multi_pad_state *state, int slot, int on, long lon
     }
     if (on) {
         monitor_begin(&entry->capture, now);
-        monitor_rest(&entry->capture, entry->source_axes, entry->neutral);
+        monitor_rest(&entry->capture, entry->pad.axes, entry->pad.neutral);
     } else {
         monitor_end(&entry->capture);
     }
@@ -285,7 +285,7 @@ void multi_pad_expire_sessions(struct multi_pad_state *state, long long now) {
 int multi_pad_slot_available(struct multi_pad_state *state, int slot) {
     struct extra_pad_slot *existing = slot_by_number(state, slot);
     if (existing != NULL) {
-        return !existing->active && count_active_hidden(existing->hidden, existing->hide_count) == 0;
+        return !existing->active && count_active_hidden(existing->pad.hidden, existing->pad.hide_count) == 0;
     }
     return state->configured_count < MAX_EXTRA_PAD_SLOTS;
 }
@@ -353,14 +353,15 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
     struct extra_pad_slot *entry = reuse != NULL ? reuse : &state->slots[state->configured_count++];
     memset(entry, 0, sizeof(*entry));
     entry->slot = slot;
-    entry->source_fd = source_fd;
+    entry->pad.fd = source_fd;
+    snprintf(entry->pad.path, sizeof(entry->pad.path), "%s", source_path);
     entry->uinput_fd = uinput_fd;
     entry->active = 1;
-    query_axis_ranges(source_fd, entry->source_axes);
-    source_state_init(&entry->source_now, source_fd, entry->source_axes);
+    query_axis_ranges(source_fd, entry->pad.axes);
+    source_state_init(&entry->pad.now, source_fd, entry->pad.axes);
     dock_pad_target_axes(entry->target_axes, abs_min, abs_max);
     for (int code = 0; code < ABS_CNT; code++) {
-        entry->neutral[code] = entry->source_axes[code].rest;
+        entry->pad.neutral[code] = entry->pad.axes[code].rest;
         entry->abs_last[code] = entry->target_axes[code].rest;
     }
     entry->capture.log_path = state->capture_log_path;
@@ -375,9 +376,9 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
     if (hide_count > MAX_HIDE_NODES) {
         hide_count = MAX_HIDE_NODES;
     }
-    entry->hide_count = hide_count;
+    entry->pad.hide_count = hide_count;
     for (int i = 0; i < hide_count; i++) {
-        hide_node(hide_paths[i], &entry->hidden[i], state->hide_vendor, source_rdev, state->target_rdev,
+        hide_node(hide_paths[i], &entry->pad.hidden[i], state->hide_vendor, source_rdev, state->target_rdev,
                   persist, persist_ctx);
     }
 
@@ -388,11 +389,11 @@ int multi_pad_poll_sources(const struct multi_pad_state *state, struct pollfd *f
                            int slot_index_out[MAX_EXTRA_PAD_SLOTS]) {
     int added = 0;
     for (int i = 0; i < state->configured_count; i++) {
-        if (!state->slots[i].active || state->slots[i].source_fd < 0) {
+        if (!state->slots[i].active || state->slots[i].pad.fd < 0) {
             continue;
         }
         slot_index_out[added] = i;
-        fds[base_index + added].fd = state->slots[i].source_fd;
+        fds[base_index + added].fd = state->slots[i].pad.fd;
         fds[base_index + added].events = POLLIN;
         fds[base_index + added].revents = 0;
         added++;
@@ -404,9 +405,9 @@ int multi_pad_collect_hidden(const struct multi_pad_state *state, struct hidden_
     int total = 0;
     for (int i = 0; i < state->configured_count && i < MAX_EXTRA_PAD_SLOTS && total < max; i++) {
         const struct extra_pad_slot *slot = &state->slots[i];
-        for (int j = 0; j < slot->hide_count && total < max; j++) {
-            if (slot->hidden[j].active) {
-                out[total++] = slot->hidden[j];
+        for (int j = 0; j < slot->pad.hide_count && total < max; j++) {
+            if (slot->pad.hidden[j].active) {
+                out[total++] = slot->pad.hidden[j];
             }
         }
     }
@@ -439,14 +440,14 @@ static int forward_slot_event(void *ctx, const struct input_event *event) {
     if (event->type != EV_KEY && event->type != EV_ABS && event->type != EV_SYN) {
         return 0;
     }
-    source_state_note(&slot->source_now, event);
+    source_state_note(&slot->pad.now, event);
     monitor_source(&slot->capture, event);
-    if (capture_feed(&slot->capture, event, slot->source_axes, slot->neutral, in->now)) {
+    if (capture_feed(&slot->capture, event, slot->pad.axes, slot->pad.neutral, in->now)) {
         return 0;
     }
     struct input_event mapped[MAX_MAPPED_EVENTS];
     int bound = 0;
-    int produced = mapping_apply(in->table, slot->source_axes, slot->target_axes, event, mapped,
+    int produced = mapping_apply(in->table, slot->pad.axes, slot->target_axes, event, mapped,
                                  MAX_MAPPED_EVENTS, &bound);
     for (int j = 0; j < produced; j++) {
         // Some pads report their logo button as KEY_HOMEPAGE. Unmapped, it must not send everyone Home.
@@ -471,7 +472,7 @@ static int forward_slot_event(void *ctx, const struct input_event *event) {
 
 static int forward_source_batch(struct multi_pad_state *state, struct extra_pad_slot *slot) {
     struct input_event events[32];
-    ssize_t bytes_read = read(slot->source_fd, events, sizeof(events));
+    ssize_t bytes_read = read(slot->pad.fd, events, sizeof(events));
     if (bytes_read == 0) {
         fprintf(stderr, "extra slot %d: source closed; releasing slot\n", slot->slot);
         return -1;
@@ -489,7 +490,7 @@ static int forward_source_batch(struct multi_pad_state *state, struct extra_pad_
         if (source_events_dropped(&events[i])) {
             char name[32];
             snprintf(name, sizeof(name), "extra slot %d", slot->slot);
-            return source_state_resync(&slot->source_now, slot->source_fd, name, slot->source_axes,
+            return source_state_resync(&slot->pad.now, slot->pad.fd, name, slot->pad.axes,
                                        forward_slot_event, &feed);
         }
         if (forward_slot_event(&feed, &events[i]) != 0) {
@@ -525,11 +526,11 @@ int multi_pad_on_source_revents(struct multi_pad_state *state, int slot_array_in
 
 void multi_pad_shutdown(struct multi_pad_state *state) {
     for (int i = 0; i < state->configured_count; i++) {
-        if (state->slots[i].active || state->slots[i].source_fd >= 0 || state->slots[i].uinput_fd >= 0) {
+        if (state->slots[i].active || state->slots[i].pad.fd >= 0 || state->slots[i].uinput_fd >= 0) {
             teardown_slot(&state->slots[i]);
         } else {
             // Released earlier; try once more for anything that did not come back then.
-            restore_hidden_nodes(state->slots[i].hidden, state->slots[i].hide_count);
+            restore_hidden_nodes(state->slots[i].pad.hidden, state->slots[i].pad.hide_count);
         }
     }
     // configured_count stays: multi_pad_collect_hidden still has to report what did not restore.

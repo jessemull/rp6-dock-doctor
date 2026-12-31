@@ -92,7 +92,7 @@ static void fresh_state(struct mirror_state *s) {
     if (target_read_fd >= 0) close(target_read_fd);
     target_read_fd = fds[0];
     s->target_fd = fds[1];
-    s->source_fd = -1;  // no controller, so nothing waiting to be read
+    s->pad.fd = -1;  // no controller, so nothing waiting to be read
 }
 
 static int read_target(struct input_event *out, int max) {
@@ -372,8 +372,8 @@ static void only_home_and_back_presses_are_withheld(void) {
 static void a_trigger_and_the_dpad_mapped_to_home_are_withheld(void) {
     struct mirror_state s;
     fresh_state(&s);
-    s.source_axes[ABS_Z] = (struct axis_range){1, 0, 255, 0};
-    s.source_axes[ABS_HAT0Y] = (struct axis_range){1, -1, 1, 0};
+    s.pad.axes[ABS_Z] = (struct axis_range){1, 0, 255, 0};
+    s.pad.axes[ABS_HAT0Y] = (struct axis_range){1, -1, 1, 0};
     const struct binding rows[] = {{BIND_HALF, ABS_Z, 1, BIND_KEY, KEY_HOME, 0},
                                    {BIND_HALF, ABS_HAT0Y, -1, BIND_KEY, KEY_HOME, 0}};
     mapping_load(&s.mapping, rows, 2);
@@ -454,7 +454,7 @@ static void mouse_entry_releases_axes_to_the_targets_rest(void) {
     s.target_axes[ABS_Z] = (struct axis_range){.present = 1, .minimum = 0, .maximum = 1023, .rest = 0};
     s.abs_last[ABS_Z] = 900;
     // A source axis the target lacks must not be "released" onto the target.
-    s.abs_neutral[ABS_RX] = 128;
+    s.pad.neutral[ABS_RX] = 128;
     s.abs_last[ABS_RX] = 200;
 
     release_target_holds(&s);
@@ -1397,21 +1397,21 @@ static void multi_pad_keeps_active_hidden_after_teardown_restore(void) {
     multi_pad_init(&state, 0x18d1, 0);
     state.configured_count = 1;
     state.slots[0].slot = 2;
-    state.slots[0].source_fd = -1;
+    state.slots[0].pad.fd = -1;
     state.slots[0].uinput_fd = -1;
     state.slots[0].active = 1;
-    state.slots[0].hide_count = 1;
-    snprintf(state.slots[0].hidden[0].path, sizeof(state.slots[0].hidden[0].path),
+    state.slots[0].pad.hide_count = 1;
+    snprintf(state.slots[0].pad.hidden[0].path, sizeof(state.slots[0].pad.hidden[0].path),
              "/dev/input/event3");
-    state.slots[0].hidden[0].rdev = makedev(13, 3);
-    state.slots[0].hidden[0].active = 1;
+    state.slots[0].pad.hidden[0].rdev = makedev(13, 3);
+    state.slots[0].pad.hidden[0].active = 1;
 
     restore_test_leave_active = 1;
     teardown_slot(&state.slots[0]);
     restore_test_leave_active = 0;
 
     CHECK(state.slots[0].active == 0);
-    CHECK(state.slots[0].hide_count == 1);
+    CHECK(state.slots[0].pad.hide_count == 1);
     struct hidden_node out[4];
     CHECK(multi_pad_collect_hidden(&state, out, 4) == 1);
     CHECK(out[0].active == 1);
@@ -1805,10 +1805,10 @@ static void a_dropped_slot_can_start_again_once_restored(void) {
     state.configured_count = 1;
     CHECK(!multi_pad_slot_available(&state, 2));
     state.slots[0].active = 0;
-    state.slots[0].hide_count = 1;
-    state.slots[0].hidden[0].active = 1;
+    state.slots[0].pad.hide_count = 1;
+    state.slots[0].pad.hidden[0].active = 1;
     CHECK(!multi_pad_slot_available(&state, 2));
-    state.slots[0].hidden[0].active = 0;
+    state.slots[0].pad.hidden[0].active = 0;
     CHECK(multi_pad_slot_available(&state, 2));
     state.slots[1].slot = 3;
     state.slots[2].slot = 4;
@@ -2265,19 +2265,19 @@ static void dock_pad_rig_open(struct dock_pad_rig *rig, const char *log_path) {
     struct extra_pad_slot *slot = &rig->state.slots[0];
     slot->slot = 2;
     slot->active = 1;
-    slot->source_fd = rig->source[0];
+    slot->pad.fd = rig->source[0];
     slot->uinput_fd = rig->sink[1];
     slot->capture.log_path = log_path;
     rig->state.configured_count = 1;
     static const unsigned short sticks[] = {ABS_X, ABS_Y, ABS_RX, ABS_RY};
     for (size_t i = 0; i < sizeof(sticks) / sizeof(sticks[0]); i++) {
-        slot->source_axes[sticks[i]] = (struct axis_range){1, -32768, 32767, 0};
+        slot->pad.axes[sticks[i]] = (struct axis_range){1, -32768, 32767, 0};
     }
-    slot->source_axes[ABS_Z] = (struct axis_range){1, 0, 255, 0};
-    slot->source_axes[ABS_RZ] = (struct axis_range){1, 0, 255, 0};
+    slot->pad.axes[ABS_Z] = (struct axis_range){1, 0, 255, 0};
+    slot->pad.axes[ABS_RZ] = (struct axis_range){1, 0, 255, 0};
     dock_pad_target_axes(slot->target_axes, -32768, 32767);
     for (int code = 0; code < ABS_CNT; code++) {
-        slot->neutral[code] = slot->source_axes[code].rest;
+        slot->pad.neutral[code] = slot->pad.axes[code].rest;
         slot->abs_last[code] = slot->target_axes[code].rest;
     }
 }
@@ -2529,10 +2529,10 @@ static void multi_pad_shutdown_keeps_unrestored_nodes_collectable(void) {
     state.configured_count = 2;
     for (int i = 0; i < 2; i++) {
         state.slots[i].slot = 2 + i;
-        state.slots[i].hide_count = 1;
-        snprintf(state.slots[i].hidden[0].path, sizeof(state.slots[i].hidden[0].path), "/dev/input/event%d", 3 + i);
-        state.slots[i].hidden[0].rdev = makedev(13, 3 + i);
-        state.slots[i].hidden[0].active = 1;
+        state.slots[i].pad.hide_count = 1;
+        snprintf(state.slots[i].pad.hidden[0].path, sizeof(state.slots[i].pad.hidden[0].path), "/dev/input/event%d", 3 + i);
+        state.slots[i].pad.hidden[0].rdev = makedev(13, 3 + i);
+        state.slots[i].pad.hidden[0].active = 1;
     }
     state.slots[0].active = 1;  // running at shutdown; slot 3 disconnected earlier
 
@@ -2765,7 +2765,7 @@ static void a_dock_pad_starts_hides_and_shuts_down(void) {
     CHECK(!multi_pad_slot_available(&state, 2));
 
     multi_pad_shutdown(&state);
-    CHECK(state.slots[0].source_fd == -1 && state.slots[0].uinput_fd == -1);
+    CHECK(state.slots[0].pad.fd == -1 && state.slots[0].uinput_fd == -1);
     CHECK(access(twin.path, F_OK) == 0);
     int probe = open(source.path, O_RDONLY | O_CLOEXEC);
     CHECK(probe >= 0 && ioctl(probe, EVIOCGRAB, 1) == 0);  // the grab was released
@@ -2779,7 +2779,7 @@ static void a_disconnected_dock_pad_source_frees_its_slot(void) {
     dock_pad_rig_open(&rig, NULL);
     CHECK(multi_pad_on_source_revents(&rig.state, 0, POLLHUP) == 1);
     CHECK(!rig.state.slots[0].active);
-    CHECK(rig.state.slots[0].source_fd == -1 && rig.state.slots[0].uinput_fd == -1);
+    CHECK(rig.state.slots[0].pad.fd == -1 && rig.state.slots[0].uinput_fd == -1);
     CHECK(multi_pad_slot_available(&rig.state, 2));
     close(rig.source[1]);
     close(rig.sink[0]);
@@ -3136,7 +3136,7 @@ static void a_stick_held_at_start_still_centres_when_a_remap_shares_it(void) {
 static void two_remaps_and_a_trigger_share_a_button(void) {
     struct mirror_state s;
     fresh_state(&s);
-    s.source_axes[ABS_Z] = (struct axis_range){1, 0, 255, 0};
+    s.pad.axes[ABS_Z] = (struct axis_range){1, 0, 255, 0};
     struct binding onto_a[] = {{BIND_KEY, BTN_NORTH, 0, BIND_KEY, BTN_SOUTH, 0},
                                {BIND_KEY, BTN_WEST, 0, BIND_KEY, BTN_SOUTH, 0},
                                {BIND_HALF, ABS_Z, 1, BIND_KEY, BTN_SOUTH, 0}};
@@ -3729,7 +3729,7 @@ static void pad_floods(const struct test_uinput *dev) {
 }
 
 static void slot_reads_everything(struct multi_pad_state *state) {
-    struct pollfd p = {.fd = state->slots[0].source_fd, .events = POLLIN};
+    struct pollfd p = {.fd = state->slots[0].pad.fd, .events = POLLIN};
     while (poll(&p, 1, 50) > 0) {
         CHECK(multi_pad_on_source_revents(state, 0, (unsigned short)p.revents) == 0);
     }
@@ -3774,10 +3774,10 @@ static void a_shortcut_survives_a_drop_only_while_it_is_held(void) {
     struct mirror_state s;
     fresh_state(&s);
     s.select_r1_home = 1;
-    s.source_fd = open(pad.path, O_RDONLY | O_CLOEXEC);
-    CHECK(s.source_fd >= 0);
-    query_axis_ranges(s.source_fd, s.source_axes);
-    source_state_init(&s.source_now, s.source_fd, s.source_axes);
+    s.pad.fd = open(pad.path, O_RDONLY | O_CLOEXEC);
+    CHECK(s.pad.fd >= 0);
+    query_axis_ranges(s.pad.fd, s.pad.axes);
+    source_state_init(&s.pad.now, s.pad.fd, s.pad.axes);
 
     static const unsigned short combo[] = {BTN_SELECT, BTN_TR};
     for (size_t i = 0; i < 2; i++) {
@@ -3789,16 +3789,16 @@ static void a_shortcut_survives_a_drop_only_while_it_is_held(void) {
 
     // Still held after the drop: the hold goes on.
     long long armed = s.home_combo_pressed_at_ms;
-    CHECK(source_state_resync(&s.source_now, s.source_fd, "source", s.source_axes, handle_source_event, &s) == 0);
+    CHECK(source_state_resync(&s.pad.now, s.pad.fd, "source", s.pad.axes, handle_source_event, &s) == 0);
     CHECK(s.select_pressed && s.tr_pressed && s.home_combo_pressed_at_ms == armed);
 
     pad_reports(&pad, EV_KEY, BTN_SELECT, 0);
     pad_reports(&pad, EV_KEY, BTN_TR, 0);
-    CHECK(source_state_resync(&s.source_now, s.source_fd, "source", s.source_axes, handle_source_event, &s) == 0);
+    CHECK(source_state_resync(&s.pad.now, s.pad.fd, "source", s.pad.axes, handle_source_event, &s) == 0);
     CHECK(!s.select_pressed && !s.tr_pressed);
     CHECK(!s.key_down[BTN_SELECT] && !s.key_down[BTN_TR]);
     CHECK(s.home_combo_pressed_at_ms == 0);
-    close(s.source_fd);
+    close(s.pad.fd);
     destroy_test_uinput(&pad);
 }
 
@@ -3812,8 +3812,8 @@ static void a_drop_does_not_replay_queued_axis_events(void) {
     struct extra_pad_slot *slot = &state.slots[0];
     // One read finds the drop and catches up; nothing older may be left behind it.
     CHECK(multi_pad_on_source_revents(&state, 0, POLLIN) == 0);
-    CHECK(slot->source_now.abs[ABS_Y] == 400 * 50);
-    struct pollfd p = {.fd = slot->source_fd, .events = POLLIN};
+    CHECK(slot->pad.now.abs[ABS_Y] == 400 * 50);
+    struct pollfd p = {.fd = slot->pad.fd, .events = POLLIN};
     CHECK(poll(&p, 1, 0) == 0);
     multi_pad_shutdown(&state);
     destroy_test_uinput(&pad);
@@ -3994,22 +3994,22 @@ static void a_drop_during_press_to_map_reports_only_what_changed(void) {
     CHECK(create_test_stick_pad(&pad) == 0);
     struct mirror_state s;
     monitored_state(&s);
-    s.source_fd = open(pad.path, O_RDONLY | O_CLOEXEC);
-    CHECK(s.source_fd >= 0);
-    query_axis_ranges(s.source_fd, s.source_axes);
-    source_state_init(&s.source_now, s.source_fd, s.source_axes);
+    s.pad.fd = open(pad.path, O_RDONLY | O_CLOEXEC);
+    CHECK(s.pad.fd >= 0);
+    query_axis_ranges(s.pad.fd, s.pad.axes);
+    source_state_init(&s.pad.now, s.pad.fd, s.pad.axes);
     pad_reports(&pad, EV_KEY, BTN_SOUTH, 1);
     struct input_event held = {.type = EV_KEY, .code = BTN_SOUTH, .value = 1};
     CHECK(handle_source_event(&s, &held) == 0);
 
     capture_begin(&s.capture, CAPTURE_PRESS, now_ms());
     pad_reports(&pad, EV_KEY, BTN_EAST, 1);
-    CHECK(source_state_resync(&s.source_now, s.source_fd, "source", s.source_axes, handle_source_event, &s) == 0);
+    CHECK(source_state_resync(&s.pad.now, s.pad.fd, "source", s.pad.axes, handle_source_event, &s) == 0);
     char log[512];
     read_monitor(log, sizeof(log));
     CHECK(strstr(log, "305") != NULL);  // pressed during the gap
     CHECK(strstr(log, "304") == NULL);  // held throughout, so not pressed again
-    close(s.source_fd);
+    close(s.pad.fd);
     unlink(monitor_path);
     destroy_test_uinput(&pad);
 }
@@ -4020,19 +4020,19 @@ static void a_drop_in_mouse_mode_lets_go_of_the_click(void) {
     struct mirror_state s;
     fresh_state(&s);
     s.mouse.mode = 1;
-    s.source_fd = open(pad.path, O_RDONLY | O_CLOEXEC);
-    CHECK(s.source_fd >= 0);
-    query_axis_ranges(s.source_fd, s.source_axes);
-    source_state_init(&s.source_now, s.source_fd, s.source_axes);
+    s.pad.fd = open(pad.path, O_RDONLY | O_CLOEXEC);
+    CHECK(s.pad.fd >= 0);
+    query_axis_ranges(s.pad.fd, s.pad.axes);
+    source_state_init(&s.pad.now, s.pad.fd, s.pad.axes);
     pad_reports(&pad, EV_KEY, BTN_SOUTH, 1);
     struct input_event down = {.type = EV_KEY, .code = BTN_SOUTH, .value = 1};
     CHECK(handle_source_event(&s, &down) == 0);
     CHECK(s.mouse.left_click_down);
 
     pad_reports(&pad, EV_KEY, BTN_SOUTH, 0);
-    CHECK(source_state_resync(&s.source_now, s.source_fd, "source", s.source_axes, handle_source_event, &s) == 0);
+    CHECK(source_state_resync(&s.pad.now, s.pad.fd, "source", s.pad.axes, handle_source_event, &s) == 0);
     CHECK(!s.mouse.left_click_down);
-    close(s.source_fd);
+    close(s.pad.fd);
     destroy_test_uinput(&pad);
 }
 
