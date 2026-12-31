@@ -203,20 +203,20 @@ internal fun SettingsTopic() {
         stringResource(R.string.help_settings_allows_the_status_notification_the),
     )
     HelpSetting(
-        stringResource(R.string.help_settings_on_connect),
-        stringResource(R.string.help_settings_milliseconds_to_wait_after_the),
-    )
-    HelpSetting(
-        stringResource(R.string.help_settings_on_disconnect),
-        stringResource(R.string.help_settings_disconnect_debounce),
-    )
-    HelpSetting(
         stringResource(R.string.settings_bluetooth_reconnect),
         stringResource(R.string.help_settings_restarts_bluetooth_when_a_controller),
     )
     HelpSetting(
         stringResource(R.string.extras_gamepad_takeover),
         stringResource(R.string.help_settings_lets_the_docked_tv_path),
+    )
+    HelpSetting(
+        stringResource(R.string.help_settings_on_connect),
+        stringResource(R.string.help_settings_milliseconds_to_wait_after_the),
+    )
+    HelpSetting(
+        stringResource(R.string.help_settings_on_disconnect),
+        stringResource(R.string.help_settings_disconnect_debounce),
     )
     HelpSetting(
         stringResource(R.string.settings_built_in_controller),
