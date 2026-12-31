@@ -8,6 +8,7 @@ import ids
 import pads
 import state
 import ui
+from suites.navigation import step
 
 ORDER = 80
 
@@ -41,14 +42,14 @@ def delay(report, title, id, key, value):
     report.check(f"{title}: saved", state.saved(key) == str(value), f"{key} is {state.saved(key)!r}")
 
 
-def focus(id, steps=14):
-    """Walks the D-pad down from the rail to a row, as a controller would."""
-    ui.key("DPAD_RIGHT")
+def focus(id, steps=30):
+    """Walks the D-pad from the tabs to a row, as a controller would."""
+    # Right enters level with the tab's name, so go to the top before walking down.
+    for name in ("RIGHT",) * 2 + ("UP",) * 12:
+        step(name)
     for _ in range(steps):
-        node = ui.find(id)
-        if node and node.focused:
+        if id in step("DOWN")[1]:
             return True
-        ui.key("DPAD_DOWN")
     return False
 
 
