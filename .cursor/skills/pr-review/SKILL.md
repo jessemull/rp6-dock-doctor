@@ -164,7 +164,9 @@ Fix every problem it reports and run it again until it exits 0. Never edit the l
 
 ## Phase 10 — Report
 
-Write the report in chat following `REPORT_TEMPLATE.md`, from the ledger. Include every finding at every severity, the gates table, everything `not-inspected`, the coverage summary from `check-ledger`, and the ledger path. Do not soften MUST or SHOULD items, and do not add findings that are not in the ledger.
+Write the report in chat following `REPORT_TEMPLATE.md`, from the ledger. Its rules apply in full: list every finding at every severity, put each product choice to the owner instead of deciding it, keep the fix list to what you can change, and list every visible change the fixes would make (not those already in the change under review). Do not soften MUST or SHOULD items, and do not add findings that are not in the ledger. Gates, coverage, and evidence stay in the ledger.
+
+Then wait. Change nothing until the owner says to, and follow "After go" in the template when they do.
 
 Post to GitHub only when the user asks.
 
