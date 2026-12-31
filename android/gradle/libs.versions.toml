@@ -20,13 +20,13 @@ roborazzi = "1.82.0"
 ktlint = "1.5.0"
 # Lowest versions without a known advisory, for libraries that only build and lint tooling pulls in.
 # android/build.gradle applies them. Drop one when the tool that pulls it asks for as much itself.
-floorBouncycastle = "1.86"
-floorCommonsLang = "3.18.0"
+floorBouncycastle = "1.87"
+floorCommonsLang = "3.22.0"
 floorFreemarker = "2.3.35"
-floorGuava = "33.7.2-jre"
+floorGuava = "33.8.0-jre"
 floorHttpclient = "4.5.14"
 floorJdom = "2.0.6.1"
-floorJose4j = "0.9.6"
+floorJose4j = "0.9.7"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
