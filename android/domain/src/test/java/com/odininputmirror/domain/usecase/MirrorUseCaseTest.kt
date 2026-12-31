@@ -1394,6 +1394,51 @@ class MirrorUseCaseTest {
         assertTrue(decide(current = false) is AutoMirrorDecision.Restart)
     }
 
+    @Test
+    fun aPadThatJoinedADaemonThatDiedIsStartedNotAdded() {
+        val decision =
+            ResolveAutoMirrorDecisionUseCase()(
+                twoPads(),
+                restartableSettings().copy(controllerSlotIds = listOf("uniq/p1", "uniq/p2", "", "")),
+                runningRuntime(),
+                mirrorRunning = false,
+            )
+
+        assertEquals(
+            listOf(2),
+            (decision as AutoMirrorDecision.Start).request.extraPads.map { it.slot },
+        )
+    }
+
+    @Test
+    fun aConnectedPadMovedToAnotherSlotRestartsTheMirrorThoughPlayerOneIsTheSame() {
+        val runtime =
+            runningRuntime().copy(
+                startedExtraPads =
+                    listOf(ExtraPadSlot(slot = 2, source = "/dev/input/event10", sourceStableId = "uniq/p2")),
+            )
+
+        val decision =
+            ResolveAutoMirrorDecisionUseCase()(
+                twoPads(),
+                restartableSettings().copy(controllerSlotIds = listOf("uniq/p1", "", "uniq/p2", "")),
+                runtime,
+                mirrorRunning = true,
+            )
+
+        assertEquals(
+            listOf(3),
+            (decision as AutoMirrorDecision.Restart).request.extraPads.map { it.slot },
+        )
+    }
+
+    private fun twoPads() =
+        listOf(
+            externalController(stableId = "uniq/p1"),
+            externalController("/dev/input/event10", "p2", 3, stableId = "uniq/p2"),
+            localController(),
+        )
+
     private fun restartableSettings() = MirrorSettings(selectL1Back = false, homeAsBack = true, comboHoldKillApp = true)
 
     private fun runningRuntime() =

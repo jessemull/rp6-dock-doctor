@@ -279,7 +279,7 @@ class ControllerSlotRowsTest {
     }
 
     @Test
-    fun aConnectedPadWithNoNameKeepsTheSavedOne() {
+    fun aConnectedPadWithNoNameIsNotSavedOverTheStoredOne() {
         val labeled =
             controllerSlotRows(listOf(macA, "", "", ""), savedNames, listOf(pad(macA, 2, name = "")), null)
         assertNull(labeled.namesToBackfill)
