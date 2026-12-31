@@ -111,7 +111,7 @@ class MappingSlotTest {
     fun eachStickDirectionTakesADistinctHalfOfItsAxis() {
         // The pair that has to be right for a stick to work at all: up and down are the two halves of
         // one axis, and giving them the same half leaves the stick able to move only one way.
-        val left = mappingSlots(odinFallbackTraits()).filter { it.group == "Left stick" }
+        val left = mappingSlots(odinFallbackTraits()).filter { it.role in setOf(GamepadRole.LEFTX, GamepadRole.LEFTY) }
 
         assertEquals(4, left.size)
         assertTrue(left.all { it.target.kind == ControlKind.HALF_AXIS })
@@ -143,7 +143,7 @@ class MappingSlotTest {
 
     @Test
     fun slotsComeInPadOrder() {
-        // Setup walks and lists the controls in this order.
+        // The remap list shows the controls in this order. Setup walks them in its own.
         val sticksAndRest =
             listOf(
                 "Left stick up",
@@ -192,6 +192,27 @@ class MappingSlotTest {
     fun halfAPairOfAxesMakesNoStickOrHat() {
         for (axis in listOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x11)) {
             assertEquals(emptyList<MappingSlot>(), mappingSlots(TargetTraits(keys = emptySet(), axes = setOf(axis))))
+        }
+    }
+
+    @Test
+    fun theRightStickIsOnZAndRzWhenBothPairsAreFree() {
+        val traits = TargetTraits(keys = emptySet(), axes = setOf(0x02, 0x03, 0x04, 0x05))
+        val byLabel = mappingSlots(traits).associateBy { it.label }
+
+        assertEquals(ControlRef.half(0x02, 1), byLabel.getValue("Right stick right").target)
+        assertEquals(ControlRef.half(0x05, -1), byLabel.getValue("Right stick up").target)
+    }
+
+    @Test
+    fun oneTriggerOnZOrRzIsEnoughToMoveTheRightStick() {
+        for (trigger in listOf(0x02 to "LTRIGGER", 0x05 to "RTRIGGER")) {
+            val traits =
+                TargetTraits(keys = emptySet(), axes = setOf(0x02, 0x03, 0x04, 0x05), axisLabels = mapOf(trigger))
+            val byLabel = mappingSlots(traits).associateBy { it.label }
+
+            assertEquals("$trigger", ControlRef.half(0x03, 1), byLabel.getValue("Right stick right").target)
+            assertEquals("$trigger", ControlRef.half(0x04, -1), byLabel.getValue("Right stick up").target)
         }
     }
 }
