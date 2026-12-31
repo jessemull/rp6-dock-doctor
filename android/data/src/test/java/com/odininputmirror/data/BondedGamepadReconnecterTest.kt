@@ -230,6 +230,33 @@ class BondedGamepadReconnecterTest {
     }
 
     @Test
+    fun turningRestartingOffDropsAFailureWithBluetoothOn() {
+        val link = hidLink()
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        reconnectAfterTheWait()
+        reconnecter.finishPendingEnable()
+        assertTrue(reconnecter.restartFailed)
+
+        reconnecter.dismissRestartFailure()
+
+        assertFalse(reconnecter.restartFailed)
+    }
+
+    @Test
+    fun turningRestartingOffStillSaysSoWhileBluetoothIsOff() {
+        prefs.edit().putBoolean("pending_enable", true).commit()
+        shadowOf(adapter).setEnabled(false)
+        reconnecter.finishPendingEnable()
+
+        reconnecter.dismissRestartFailure()
+
+        assertTrue(reconnecter.restartFailed)
+    }
+
+    @Test
     fun aPadUnpairedWhileDownCausesNoRestart() {
         val link = hidLink()
         reconnecter.remember(listOf(PAD))

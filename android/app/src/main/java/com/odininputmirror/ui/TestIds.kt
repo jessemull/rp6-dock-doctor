@@ -36,6 +36,7 @@ internal object TestIds {
 
     const val NOTIFICATIONS = "settings:notifications"
     const val CONNECT_DELAY = "settings:connect_delay"
+    const val BLUETOOTH_RECONNECT = "settings:bluetooth_reconnect"
     const val DISCONNECT_DELAY = "settings:disconnect_delay"
     const val SHARE_REPORT = "settings:share_report"
     const val SAVE_REPORT = "settings:save_report"

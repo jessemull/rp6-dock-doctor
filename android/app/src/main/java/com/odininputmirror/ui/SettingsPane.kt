@@ -149,6 +149,15 @@ internal fun SettingsPane(
                 saveFailures = state.saveFailures,
                 max = MirrorSettings.MAX_DEBOUNCE_MS,
             )
+            SettingsGroupDivider()
+            SettingRow(
+                title = stringResource(R.string.settings_bluetooth_reconnect),
+                description = stringResource(R.string.settings_restart_bluetooth_to_bring_back),
+                checked = dockPad.bluetoothReconnect,
+                enabled = dockPad.masterEnabled && !mirror.busy,
+                onCheckedChange = settingsViewModel::setBluetoothReconnectEnabled,
+                modifier = Modifier.testTag(TestIds.BLUETOOTH_RECONNECT),
+            )
             dockPad.systemExtras.filter { it.advanced }.forEach { extra ->
                 SettingsGroupDivider()
                 val (title, description) = extrasCopy(extra.id, extra.label, extra.description)

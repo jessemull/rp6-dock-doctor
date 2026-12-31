@@ -348,7 +348,11 @@ class InputMirrorSupervisorService : Service() {
             }
         }
 
-        override fun endDockSession() = graph.bondedGamepadReconnecter.endDockSession()
+        override fun endDockSession(restartingOff: Boolean) {
+            graph.bondedGamepadReconnecter.endDockSession()
+            if (restartingOff) graph.bondedGamepadReconnecter.dismissRestartFailure()
+            publishBluetoothRestart()
+        }
 
         override fun onDockSessionStarted(
             reason: DockSessionStart,

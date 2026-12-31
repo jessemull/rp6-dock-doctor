@@ -139,6 +139,8 @@
     <string name="emulators_delay_after_the_display_disconnects">Default is 750. Raise this if a loose cable makes the app undock by mistake.</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_advanced_description">Most people never need these.</string>
+    <string name="settings_bluetooth_reconnect">Bluetooth Reconnect</string>
+    <string name="settings_restart_bluetooth_to_bring_back">Restart Bluetooth to bring back a dropped controller.</string>
     <string name="settings_advanced_needs_extras">%1$s Needs Use Extras, on the Extras tab.</string>
     <string name="settings_resetting">Resetting… This can take a few seconds.</string>
     <string name="settings_built_in_controller">Built-In Controller</string>
@@ -199,7 +201,7 @@
     <string name="help_start_controllers_2_3_and_4">Controllers 2–4 show up in your emulator\'s controller settings as Dock Pad 2, 3, and 4. Set them once as players 2–4 in each emulator you use for multiplayer.\n\nThey appear while you\'re docked with those controllers connected, with or without Controller 1, including when Use Retroid\'s Controls When Docked is on and the Retroid is Player 1.</string>
     <string name="help_start_tv_controller_mode_chooses_the">To play with the Retroid\'s own buttons while docked, turn on Use Retroid\'s Controls When Docked on the Dock tab.\n\nTo switch for one dock only, use the notification, or the RP6 Dock Doctor button in Quick Settings, the panel you get when you swipe down from the top of the screen.\n\nTo add that button, tap Add next to Quick Settings Tile on the Dock tab, where your Android version offers it, or swipe down, tap the pencil icon, and drag RP6 Dock Doctor into your buttons. A switch for one dock ends when you undock.</string>
     <string name="help_start_map_each_emulator_once_to">In each emulator, set Player 1 to Retroid Pocket Controller if it isn\'t already. You don\'t need to change anything else.</string>
-    <string name="help_start_if_every_assigned_pad_disconnects">If your controllers disconnect while you\'re docked, Dock Doctor may restart Bluetooth to reconnect them. Headphones and other Bluetooth devices drop for a moment.\n\nIt only does this while you play with your controller, not with the Retroid\'s buttons.</string>
+    <string name="help_start_if_every_assigned_pad_disconnects">If your controllers disconnect while you\'re docked, Dock Doctor may restart Bluetooth to reconnect them. Headphones and other Bluetooth devices drop for a moment.\n\nIt only does this while you play with your controller, not with the Retroid\'s buttons. To stop it, turn off Bluetooth Reconnect in Settings.</string>
     <string name="help_start_while_forwarding_is_running_the">While forwarding is on, other apps can\'t see your external controller directly. It stays paired, but only Dock Doctor reads it.</string>
     <string name="help_settings_these_live_on_the_dock">The Dock tab shows whether everything is ready and controls what happens when you dock.</string>
     <string name="help_settings_opens_the_guided_setup_use">Runs setup again: allow notifications, choose what you play with when docked, choose your gestures, and choose a controller for each player.</string>
@@ -243,7 +245,8 @@
     <string name="help_settings_milliseconds_to_wait_after_the">How long to wait after the TV connects before switching to your controllers. Default is 300 ms. Raise it if your TV takes a while to show a picture.</string>
     <string name="help_settings_on_disconnect">Wait After Disconnecting</string>
     <string name="help_settings_disconnect_debounce">How long to wait after the TV disconnects before switching back to the handheld. Default is 750 ms. Raise it if a loose cable makes the app think you undocked.</string>
-    <string name="help_settings_these_live_on_the_settings">Settings holds notifications, an Advanced section (the two wait settings and Retroid Gamepad Takeover), and Troubleshooting (the built-in controller, reports, and Reset).</string>
+    <string name="help_settings_restarts_bluetooth_when_a_controller">Restarts Bluetooth to reconnect a controller that drops while docked, if no other Bluetooth controller is connected and you\'re playing with your controllers. On by default. Turn it off if the restart interrupts your headphones or speakers.</string>
+    <string name="help_settings_these_live_on_the_settings">Settings holds notifications, an Advanced section (the two wait settings, Bluetooth Reconnect, and Retroid Gamepad Takeover), and Troubleshooting (the built-in controller, reports, and Reset).</string>
     <string name="help_settings_opens_mapping_for_the_assigned">Map is on each connected controller, and Map Buttons under Bluetooth opens the same screen. Press buttons and watch them light up on the diagram.\n\nIf one is wrong, press A on it to change it, or choose Press to Map. A fix follows the controller into any slot. Known controllers are corrected automatically. On the mapping screen, the controller name at the top switches pads.</string>
     <string name="help_settings_chooses_which_controller_is_the">Only needed if the app picked the wrong device as the Retroid\'s own controller.</string>
     <string name="help_settings_allows_the_status_notification_the">The notification shows whether your controller is connected and lets you switch controllers. The app keeps working without it. You can also change this in Android\'s notification settings.</string>

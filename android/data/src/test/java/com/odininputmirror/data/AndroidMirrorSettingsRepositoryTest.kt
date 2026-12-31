@@ -131,6 +131,17 @@ class AndroidMirrorSettingsRepositoryTest {
     }
 
     @Test
+    fun bluetoothReconnectStartsOnAndOffIsSaved() {
+        val prefs = MemorySharedPreferences()
+
+        assertTrue(repo(prefs).getSettings().bluetoothReconnect)
+
+        repo(prefs).setBluetoothReconnectEnabled(false)
+
+        assertFalse(repo(prefs).getSettings().bluetoothReconnect)
+    }
+
+    @Test
     fun theDockDelaysAreSavedWithinTheirLimits() {
         val prefs = MemorySharedPreferences()
         val repo = repo(prefs)
