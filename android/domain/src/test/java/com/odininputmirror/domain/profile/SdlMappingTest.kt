@@ -47,6 +47,12 @@ class SdlMappingTest {
     }
 
     @Test
+    fun anInvertedTriggerReadsTheNegativeHalfOfItsAxis() {
+        val layout = Layout(keys = emptySet(), axes = setOf(0x00, 0x01, 0x02))
+        assertEquals(ControlRef.half(0x02, -1), parse("righttrigger:a2~").resolve(layout)[GamepadRole.RIGHTTRIGGER])
+    }
+
+    @Test
     fun indexOfIsInverseOfWalk() {
         val keys = setOf(0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13a, 0x13b, 0x13c, 0x13d, 0x13e, 0x9e)
         SdlJoystickIndex.buttonCodes(keys).forEachIndexed { index, code ->

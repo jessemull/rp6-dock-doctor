@@ -250,9 +250,73 @@ class DockStatusTest {
     }
 
     @Test
-    fun aFailedLaunchNoLongerMattersOnceForwardingRuns() {
-        val status = status(ready.copy(docked = true, enabled = true, startFailed = true))
-        assertEquals(R.string.dock_overall_playing, status.headline)
-        assertEquals(R.string.dock_on, status.forwarding.label)
+    fun aFailedLaunchDoesNotHideAnotherProblemOnceForwardingRuns() {
+        val problem = R.string.notification_forwarding_error_open_the_app
+        val failed = ready.copy(docked = true, startFailed = true, problem = problem)
+        assertEquals(R.string.dock_summary_start_failed, status(failed).summary)
+        assertEquals(problem, status(failed.copy(enabled = true)).summary)
+    }
+
+    @Test
+    fun aFailedLaunchIsNotAProblemWhileTheRetroidsControlsPlay() {
+        val builtInPlays = ready.copy(docked = true, startFailed = true, dockController = DockController.BuiltIn)
+        assertEquals(R.string.dock_overall_retroid_controls, status(builtInPlays).headline)
+    }
+
+    @Test
+    fun anIncompatibleDaemonKeepsItsOwnWordsUnlessTheAppIsOff() {
+        val problem = R.string.notification_forwarding_error_open_the_app
+        val incompatible = ready.copy(docked = true, daemonIncompatible = true, problem = problem)
+
+        val on = status(incompatible)
+        assertEquals(R.string.mirror_this_build_s_forwarding_daemon, on.summary)
+        assertEquals(R.string.dock_off, on.forwarding.label)
+        assertEquals(R.string.dock_detail_cant_start, on.forwarding.detail)
+        assertEquals(problem, status(incompatible, master = false).summary)
+    }
+
+    @Test
+    fun theForwardingRowSaysWhatIsForwardedOrWhyNothingIs() {
+        val docked = ready.copy(docked = true)
+        val builtInPlays = docked.copy(dockController = DockController.BuiltIn)
+
+        fun detail(
+            mirror: MirrorUiState,
+            master: Boolean = true,
+        ) = status(mirror, master).forwarding.detail
+        assertEquals(R.string.dock_detail_app_off, detail(docked, master = false))
+        assertEquals(R.string.dock_detail_in_use, detail(docked.copy(enabled = true)))
+        assertEquals(R.string.dock_detail_retroid_controls, detail(builtInPlays))
+        assertEquals(R.string.dock_detail_in_use, detail(builtInPlays.copy(enabled = true)))
+        assertEquals(
+            R.string.dock_detail_players_two_to_four,
+            detail(builtInPlays.copy(enabled = true, playersTwoToFourOnly = true)),
+        )
+    }
+
+    @Test
+    fun aRestartIsStartingEvenWhileThePadIsGone() {
+        val status = status(ready.copy(docked = true, externalDevice = null, restartWaiting = true))
+        assertEquals(R.string.dock_overall_starting, status.headline)
+    }
+
+    @Test
+    fun aPadWithNoNodeIsNotAController() {
+        assertEquals(
+            R.string.dock_overall_no_controller,
+            status(ready.copy(externalDevice = pad.copy(path = ""))).headline,
+        )
+    }
+
+    @Test
+    fun theControllerOnePadIsAPlayerWhilePadsPlay() {
+        val players = listOf(DockPlayer(1, "A"), DockPlayer(2, "B"))
+        assertEquals(players, status(ready.copy(dockPads = players)).controller.players)
+    }
+
+    @Test
+    fun aSwitchFromAnEarlierDockIsIgnored() {
+        val stale = ready.copy(docked = true, inDockSession = false, sessionChoice = DockController.BuiltIn)
+        assertEquals(R.string.dock_standby, status(stale).forwarding.label)
     }
 }

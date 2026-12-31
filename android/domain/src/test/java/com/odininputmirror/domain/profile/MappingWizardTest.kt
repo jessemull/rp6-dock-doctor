@@ -256,9 +256,20 @@ class MappingWizardTest {
             state = if (first) state else wizard.skip(state)
             val outcome = wizard.accept(state, CaptureResult.AxisButton(0x10, -1))
             assertEquals(WizardVerdict.REFUSED, outcome.verdict)
+            assertEquals("Tilt the stick for this one, not the D-pad.", outcome.state.notice)
             assertEquals(state.index, outcome.state.index)
             assertFalse(GamepadRole.LEFTX in outcome.state.captured)
         }
+    }
+
+    @Test
+    fun anAcceptedPressIsRememberedForItsRoleAndItsStep() {
+        val press = CaptureResult.Button(0x130)
+
+        val state = wizard.accept(wizard.start(), press).state
+
+        assertEquals(mapOf(GamepadRole.A to press), state.pressed)
+        assertEquals(mapOf(0 to press), state.stepPresses)
     }
 
     @Test

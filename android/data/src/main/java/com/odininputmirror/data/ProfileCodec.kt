@@ -30,9 +30,9 @@ internal data class ProfileRecord(
  * half	lefty	-1	a	0
  * ```
  *
- * Capability codes in hex. Anything unreadable decodes to an empty record rather than failing: a
- * corrupt entry costs the user their customisation, never the mirror. A record with another
- * version's header also reads as empty, and is marked so it is not written over.
+ * Capability codes in hex. A line that cannot be read is skipped and the rest is kept: a corrupt
+ * entry costs the user that customisation, never the mirror. A record without this version's header
+ * reads as empty, and one from a newer version is marked so it is not written over.
  */
 internal object ProfileCodec {
     private const val HEADER = "v1"
@@ -70,7 +70,7 @@ internal object ProfileCodec {
         return ProfileRecord(users, Remaps(remaps, halves))
     }
 
-    // These three are null for anything unreadable.
+    // A line that cannot be read decodes to null, and is skipped.
     private fun user(parts: List<String>): UserProfile? {
         if (parts.size != 4) return null
         val keys = codes(parts[2]) ?: return null

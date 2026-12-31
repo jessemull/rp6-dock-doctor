@@ -258,4 +258,37 @@ class CompileBindingsTest {
             assertTrue(compiled.bindings.size >= 2)
         }
     }
+
+    @Test
+    fun aStickDirectionOntoTheOtherStickKeepsThatSticksOwnAxisBound() {
+        val remaps = Remaps(halves = mapOf(RoleTarget(GamepadRole.LEFTX, 1) to RoleTarget(GamepadRole.RIGHTX, 1)))
+
+        val bindings = compileBindings(identitySources(slots), slots, remaps).bindings
+
+        assertTrue(Binding(ControlRef.half(0x00, 1), ControlRef.half(0x02, 1)) in bindings)
+        for (direction in listOf(-1, 1)) {
+            val own = ControlRef.half(0x02, direction)
+            assertTrue(Binding(own, own) in bindings)
+        }
+    }
+
+    @Test
+    fun aStickDirectionRemapDoesNotApplyToAStickReadFromAButton() {
+        val remaps = Remaps(halves = mapOf(RoleTarget(GamepadRole.LEFTX, 1) to RoleTarget(GamepadRole.A)))
+
+        val mapping = compileBindings(mapOf(GamepadRole.LEFTX to ControlRef.button(0x220)), slots, remaps)
+
+        assertEquals(listOf(Binding(ControlRef.button(0x220), ControlRef.half(0x00, 1))), mapping.bindings)
+    }
+
+    @Test
+    fun anAxisTheProfileNamesIsBoundEvenWhereTheDaemonWouldMoveItAnyway() {
+        val read = Layout(odin.keys, setOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x11))
+        val sources = mapOf(GamepadRole.RIGHTX to ControlRef.axis(0x03))
+
+        val named = compileBindings(sources, slots, Remaps(), read, odinLayout).bindings
+
+        assertTrue(Binding(ControlRef.half(0x03, 1), ControlRef.half(0x02, 1)) in named)
+        assertTrue(compileBindings(sources, slots, Remaps(), read, odinLayout, guessed = sources.keys).isEmpty)
+    }
 }

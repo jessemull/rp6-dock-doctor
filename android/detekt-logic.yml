@@ -35,4 +35,3 @@ complexity:
       # Lookup tables: one line per button, which Detekt counts as one decision each.
       - 'com.odininputmirror.domain.profile.roleLabel'
       - 'com.odininputmirror.ui.profile.buttonTarget'
-      - 'com.odininputmirror.ui.profile.roleName'
