@@ -55,11 +55,10 @@ Thumbs.db
 # ==============================================================================
 # Local agent / IDE tooling (not part of the product).
 # ==============================================================================
-.agents/
-.claude/
-.cursor/*
-!.cursor/skills/
-!.cursor/review/
+# The shared skills and review standard are in .agents/, with links to the skills in .claude/skills/.
+.claude/*
+!.claude/skills/
+.cursor/
 .review/
 audit/
 skills-lock.json
