@@ -15,7 +15,7 @@ lifecycle = "2.11.1"
 spotless = "8.12.0"
 detekt = "1.23.8"
 kover = "0.9.11"
-roborazzi = "1.82.0"
+roborazzi = "1.83.0"
 # Pinned so a Spotless upgrade does not change the style rules under existing files.
 ktlint = "1.5.0"
 # Lowest versions without a known advisory, for libraries that only build and lint tooling pulls in.
