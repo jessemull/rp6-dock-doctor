@@ -21,6 +21,7 @@ import time
 import traceback
 
 import device
+import ids
 import pads
 import state
 import tv
@@ -54,8 +55,8 @@ def build():
     return signed
 
 
-def tap(label, wait=2, index=-1, packages=FRONT):
-    ui.tap(label, wait=wait, index=index, packages=packages)
+def tap(id, wait=2):
+    ui.tap_id(id, wait=wait, packages=FRONT)
 
 
 def installed():
@@ -66,8 +67,8 @@ def values():
     return {key: device.setting("system", key) for key in ("accelerometer_rotation", "user_rotation")}
 
 
-def shows(report, name, text, seconds=15):
-    report.check(name, ui.wait_for(text, seconds), str(ui.texts()[:14]))
+def shows(report, name, id, seconds=15):
+    report.check(name, ui.wait_for_id(id, seconds), str(ui.texts()[:14]))
 
 
 def run(report, apk):
@@ -79,29 +80,28 @@ def run(report, apk):
     device.sh(f"am start -n {ACTIVITY}")
     time.sleep(6)
     if device.front() in PROMPTS:
-        tap("ALLOW", packages=PROMPTS)
-    shows(report, "first start shows Setup", "This Device Is Ready")
-    tap("Get Started")
-    tap("Next")
-    tap("Next")
+        ui.tap("ALLOW", wait=2, packages=PROMPTS)
+    shows(report, "first start shows Setup", ids.WIZARD_DEVICE + "Available")
+    for _ in range(3):
+        tap(ids.WIZARD_NEXT)
     dummy.on(3)
     pad.on(5)
-    tap("Choose a controller…", index=0)
-    tap(pad.name, wait=3)
-    tap("Not Now")
-    tap("Done", wait=4)
-    shows(report, "Setup finishes on the Dock tab", "Ready to Dock")
+    tap(ids.slot(1, "select"))
+    ui.tap(pad.name, wait=3, packages=FRONT)
+    tap(ids.DIALOG_CANCEL)
+    tap(ids.WIZARD_DONE, wait=4)
+    shows(report, "Setup finishes on the Dock tab", ids.headline("dock_overall_ready"))
     tv.dock(10)
-    shows(report, "docking starts playing", "Playing With Your Controller", 30)
+    shows(report, "docking starts playing", ids.headline("dock_overall_playing"), 30)
     with pads.Listener() as listener:
         events = listener.during(lambda: pad.press("north"), 1)
     report.check("the controller plays as the built-in one",
                  any(n == device.BUILT_IN and c == pads.BUTTONS["north"] and v == 1 for n, k, c, v in events),
                  str(events[:6]))
     tv.undock(8)
-    tap("Extras", index=0)
-    tap("Lock to Landscape")
-    tap("Use Extras", wait=4)
+    tap(ids.rail("Extras"))
+    tap(ids.extra("tv_landscape"))
+    tap(ids.USE_EXTRAS, wait=4)
     before = values()
     tv.dock(10)
     report.check("docking applies the chosen extra", values()["accelerometer_rotation"] == "0", str(values()))

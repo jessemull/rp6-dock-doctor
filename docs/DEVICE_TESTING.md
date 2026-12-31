@@ -25,6 +25,8 @@ python3 scripts/e2e/run.py all        # or: list, or the names of some suites
 python3 scripts/e2e/run.py restore    # after an interrupted run
 ```
 
+The device tests find a control by its fixed ID, not its words. A control one of them uses gets an ID in `ui/TestIds.kt` and the same one in `scripts/e2e/ids.py`.
+
 `all` leaves out two suites that run only when named: `soak` (an hour docked) and `upgrade` (from the
 last release candidate; its file says which two APKs it needs).
 

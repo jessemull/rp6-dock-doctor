@@ -56,6 +56,7 @@ import com.odininputmirror.ui.ControllerMenuItem
 import com.odininputmirror.ui.ControllerMenuLabel
 import com.odininputmirror.ui.RowAction
 import com.odininputmirror.ui.SelectBox
+import com.odininputmirror.ui.TestIds
 import com.odininputmirror.ui.theme.dockColors
 
 private const val GRID_COLUMNS = 4
@@ -127,7 +128,11 @@ internal fun ChangeSheet(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                RowAction(stringResource(R.string.controller_setup_hint_cancel), onCancel)
+                RowAction(
+                    stringResource(R.string.controller_setup_hint_cancel),
+                    onCancel,
+                    Modifier.testTag(TestIds.CHANGE_CANCEL),
+                )
                 RowAction(stringResource(R.string.controller_setup_reset), { current = from })
                 RowAction(
                     stringResource(R.string.controller_setup_done),

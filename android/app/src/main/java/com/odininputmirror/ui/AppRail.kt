@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -115,6 +116,7 @@ internal fun LeftRail(
                 Row(
                     modifier =
                         Modifier
+                            .testTag(TestIds.rail(tab.name))
                             .fillMaxWidth()
                             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
                             .border(

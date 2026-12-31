@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -151,6 +152,7 @@ internal fun ControllerSlotCard(
     BoxWithConstraints(
         modifier =
             Modifier
+                .testTag(TestIds.slot(row.index + 1))
                 .fillMaxWidth()
                 .clip(shape)
                 .background(if (rowChromeFocused) MaterialTheme.dockColors.focusBg else Color.Transparent)
@@ -196,7 +198,11 @@ internal fun ControllerSlotCard(
                     interaction = selectInteraction,
                     focusRequester = selectFocus,
                     presence = if (showPresence) (if (away) Presence.Away else Presence.Connected) else null,
-                    modifier = Modifier.fillMaxWidth().onSizeChanged { selectWidthPx = it.width },
+                    modifier =
+                        Modifier
+                            .testTag(TestIds.slot(row.index + 1, "select"))
+                            .fillMaxWidth()
+                            .onSizeChanged { selectWidthPx = it.width },
                     onClick = { if (!busy && canOpenSelect) menuOpen = true },
                 )
                 if (menuOpen && canOpenSelect && !busy) {
@@ -209,6 +215,7 @@ internal fun ControllerSlotCard(
                         onDismiss = close,
                     ) {
                         ControllerMenuItem(
+                            modifier = Modifier.testTag(TestIds.MENU_NONE),
                             enabled = !empty,
                             focusFirst = !empty && !away && choices.connected.none { it.isFavorite(row.stableId) },
                             selected = empty,
@@ -238,7 +245,12 @@ internal fun ControllerSlotCard(
                                 .background(MaterialTheme.colorScheme.outline),
                         )
                         if (away) {
-                            ControllerMenuItem(focusFirst = true, selected = true, onClick = close) {
+                            ControllerMenuItem(
+                                modifier = Modifier.testTag(TestIds.MENU_AWAY),
+                                focusFirst = true,
+                                selected = true,
+                                onClick = close,
+                            ) {
                                 ControllerMenuLabel(
                                     name = row.displayName,
                                     selected = true,
@@ -267,6 +279,7 @@ internal fun ControllerSlotCard(
                         // Paired but off: still pickable, and it connects in the slot when turned on.
                         choices.away.forEachIndexed { index, pad ->
                             ControllerMenuItem(
+                                modifier = Modifier.testTag(TestIds.MENU_AWAY),
                                 focusFirst = empty && index == 0 && choices.connected.isEmpty(),
                                 selected = false,
                                 onClick = {
@@ -387,9 +400,11 @@ private fun ReorderArrow(
         }
     val shape = RoundedCornerShape(6.dp)
     val label = stringResource(if (up) R.string.controllers_move_up else R.string.controllers_move_down, player)
+    val part = if (up) "up" else "down"
     Box(
         modifier =
             Modifier
+                .testTag(TestIds.slot(player, part))
                 .size(30.dp)
                 .focusRequester(focusRequester)
                 .clip(shape)
@@ -434,6 +449,7 @@ private fun MapButton(
     Box(
         modifier =
             Modifier
+                .testTag(TestIds.slot(player, "map"))
                 .height(30.dp)
                 .clip(shape)
                 .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant)

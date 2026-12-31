@@ -9,6 +9,7 @@ import random
 import time
 
 import device
+import ids
 import pads
 import state
 import tv
@@ -73,10 +74,10 @@ def system_values():
 
 def headline(run):
     if not run["master"]:
-        return "RP6 Dock Doctor Is Off"
+        return "dock_overall_off"
     if run["choice"] == "BuiltIn":
-        return "Using Retroid" if run["count"] < 2 else None
-    return "Waiting for Your Controller" if run["count"] == 0 else "Playing With Your Controller"
+        return "dock_overall_retroid_controls" if run["count"] < 2 else None
+    return "dock_overall_no_controller" if run["count"] == 0 else "dock_overall_playing"
 
 
 def players(run):
@@ -171,7 +172,8 @@ def one_run(report, number, run, target):
 
     expected = headline(run)
     if expected:
-        report.check(f"{label}: Dock tab says {expected!r}", ui.wait_for(expected, 15), str(ui.texts()[:8]))
+        report.check(f"{label}: Dock tab shows {expected}", ui.wait_for_id(ids.headline(expected), 15),
+                     str(ui.texts()[:8]))
     now = system_values()
     active = run["master"] and run["use_extras"]
     locked = now["accelerometer_rotation"] == "0" and now["user_rotation"] == "1"
