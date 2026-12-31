@@ -9,8 +9,6 @@ package com.odininputmirror.domain.model
  */
 data class MappingSlot(
     val label: String,
-    /** Which heading this sits under. Only for grouping the list. */
-    val group: String,
     val target: ControlRef,
     /** Which control this is on the pad, for the list to draw. */
     val icon: SlotIcon,
@@ -58,6 +56,8 @@ enum class SlotIcon(
     RIGHT_STICK_CLICK(GamepadRole.RIGHTSTICK),
     VIEW(GamepadRole.BACK),
     MENU(GamepadRole.START),
+    SYSTEM_HOME(GamepadRole.SYSTEM_HOME),
+    SYSTEM_BACK(GamepadRole.SYSTEM_BACK),
 }
 
 /**
@@ -108,6 +108,9 @@ private const val ABS_BRAKE = 0x0a
 private const val ABS_HAT0X = 0x10
 private const val ABS_HAT0Y = 0x11
 private const val BTN_MODE = 0x13c
+private const val KEY_HOME = 0x66
+private const val KEY_HOMEPAGE = 0xac
+private const val KEY_BACK = 0x9e
 
 /**
  * What a Dock Pad (Players 2–4) declares in `multi_pad.c`, labelled the way Android's Generic.kl
@@ -135,6 +138,8 @@ val DOCK_PAD_TRAITS =
                 BTN_DPAD_DOWN,
                 BTN_DPAD_LEFT,
                 BTN_DPAD_RIGHT,
+                KEY_HOMEPAGE,
+                KEY_BACK,
             ),
         axes = setOf(ABS_X, ABS_Y, ABS_Z, ABS_RZ, ABS_GAS, ABS_BRAKE, ABS_HAT0X, ABS_HAT0Y),
         keyLabels =
@@ -152,6 +157,8 @@ val DOCK_PAD_TRAITS =
                 BTN_MODE to "BUTTON_MODE",
                 BTN_THUMBL to "BUTTON_THUMBL",
                 BTN_THUMBR to "BUTTON_THUMBR",
+                KEY_HOMEPAGE to "HOME",
+                KEY_BACK to "BACK",
             ),
         axisLabels =
             mapOf(
@@ -181,19 +188,39 @@ val DOCK_PAD_TRAITS =
  *   staying analog; a target without trigger axes gets the `BTN_TL2`/`BTN_TR2` keys.
  * - **The right stick** is whichever declared pair is not spoken for by the triggers: `Z`/`RZ` on
  *   HID-style pads (this one), `RX`/`RY` on xpad-style pads where `Z`/`RZ` are the triggers.
+ * - **Home** is `KEY_HOME` on the built-in pad, which this firmware goes home on although its layout file
+ *   calls the code `MOVE_HOME`. A Dock Pad has no layout file of its own, so there it is `KEY_HOMEPAGE`,
+ *   which Android's generic one calls `HOME`. `BTN_MODE` stands in on a target with neither.
  * - A control the target simply does not have produces no slot at all — a slot that can only ever
  *   feed dropped events is worse than its absence.
  */
-fun mappingSlots(traits: TargetTraits): List<MappingSlot> {
+fun mappingSlots(traits: TargetTraits): List<MappingSlot> =
+    with(SlotBuilder(traits)) {
+        addButtons()
+        addTriggers()
+        addDpad()
+        addSticks()
+        addOthers()
+        addSystem()
+        slots
+    }
+
+private class SlotBuilder(
+    private val traits: TargetTraits,
+) {
     val slots = mutableListOf<MappingSlot>()
 
-    fun key(code: Int) = code in traits.keys
+    // Trigger axes: what the layout calls a trigger, wherever it lives.
+    private val leftTrigger = axisLabelled(traits, setOf("LTRIGGER", "BRAKE"), ABS_BRAKE)
+    private val rightTrigger = axisLabelled(traits, setOf("RTRIGGER", "GAS"), ABS_GAS)
 
-    fun axis(code: Int) = code in traits.axes
+    private fun key(code: Int) = code in traits.keys
+
+    private fun axis(code: Int) = code in traits.axes
 
     // The code the layout file maps to this Android button, falling back to the Generic.kl
     // convention for a target whose layout we could not read.
-    fun labelled(
+    private fun labelled(
         label: String,
         fallback: Int,
     ): Int? {
@@ -204,99 +231,115 @@ fun mappingSlots(traits: TargetTraits): List<MappingSlot> {
         return code.takeIf(::key)
     }
 
-    // Face buttons, lettered by the layout file.
-    labelled("BUTTON_A", BTN_SOUTH)?.let {
-        slots += MappingSlot("A", FACE, ControlRef.button(it), SlotIcon.A)
-    }
-    labelled("BUTTON_B", BTN_EAST)?.let {
-        slots += MappingSlot("B", FACE, ControlRef.button(it), SlotIcon.B)
-    }
-    labelled("BUTTON_X", BTN_NORTH)?.let {
-        slots += MappingSlot("X", FACE, ControlRef.button(it), SlotIcon.X)
-    }
-    labelled("BUTTON_Y", BTN_WEST)?.let {
-        slots += MappingSlot("Y", FACE, ControlRef.button(it), SlotIcon.Y)
-    }
-
-    labelled("BUTTON_L1", BTN_TL)?.let {
-        slots += MappingSlot("Left bumper", SHOULDERS, ControlRef.button(it), SlotIcon.LEFT_BUMPER)
-    }
-    labelled("BUTTON_R1", BTN_TR)?.let {
-        slots += MappingSlot("Right bumper", SHOULDERS, ControlRef.button(it), SlotIcon.RIGHT_BUMPER)
-    }
-
-    // Trigger axes: what the layout calls a trigger, wherever it lives.
-    val leftTrigger = axisLabelled(traits, setOf("LTRIGGER", "BRAKE"), ABS_BRAKE)
-    val rightTrigger = axisLabelled(traits, setOf("RTRIGGER", "GAS"), ABS_GAS)
-    when {
-        leftTrigger != null ->
-            slots += MappingSlot("Left trigger", SHOULDERS, ControlRef.half(leftTrigger, 1), SlotIcon.LEFT_TRIGGER)
-        key(BTN_TL2) ->
-            slots += MappingSlot("Left trigger", SHOULDERS, ControlRef.button(BTN_TL2), SlotIcon.LEFT_TRIGGER)
-    }
-    when {
-        rightTrigger != null ->
-            slots += MappingSlot("Right trigger", SHOULDERS, ControlRef.half(rightTrigger, 1), SlotIcon.RIGHT_TRIGGER)
-        key(BTN_TR2) ->
-            slots += MappingSlot("Right trigger", SHOULDERS, ControlRef.button(BTN_TR2), SlotIcon.RIGHT_TRIGGER)
-    }
-
-    // D-pad: the hat when there is one, the key codes otherwise. evdev counts hat Y downward, so up
-    // is the negative half.
-    if (axis(ABS_HAT0X) && axis(ABS_HAT0Y)) {
-        slots += MappingSlot("D-pad up", DPAD, ControlRef.half(ABS_HAT0Y, -1), SlotIcon.DPAD_UP)
-        slots += MappingSlot("D-pad down", DPAD, ControlRef.half(ABS_HAT0Y, 1), SlotIcon.DPAD_DOWN)
-        slots += MappingSlot("D-pad left", DPAD, ControlRef.half(ABS_HAT0X, -1), SlotIcon.DPAD_LEFT)
-        slots += MappingSlot("D-pad right", DPAD, ControlRef.half(ABS_HAT0X, 1), SlotIcon.DPAD_RIGHT)
-    } else if (key(BTN_DPAD_UP) || key(BTN_DPAD_DOWN) || key(BTN_DPAD_LEFT) || key(BTN_DPAD_RIGHT)) {
-        if (key(BTN_DPAD_UP)) {
-            slots += MappingSlot("D-pad up", DPAD, ControlRef.button(BTN_DPAD_UP), SlotIcon.DPAD_UP)
+    fun addButtons() {
+        // Face buttons, lettered by the layout file.
+        labelled("BUTTON_A", BTN_SOUTH)?.let {
+            slots += MappingSlot("A", ControlRef.button(it), SlotIcon.A)
         }
-        if (key(BTN_DPAD_DOWN)) {
-            slots += MappingSlot("D-pad down", DPAD, ControlRef.button(BTN_DPAD_DOWN), SlotIcon.DPAD_DOWN)
+        labelled("BUTTON_B", BTN_EAST)?.let {
+            slots += MappingSlot("B", ControlRef.button(it), SlotIcon.B)
         }
-        if (key(BTN_DPAD_LEFT)) {
-            slots += MappingSlot("D-pad left", DPAD, ControlRef.button(BTN_DPAD_LEFT), SlotIcon.DPAD_LEFT)
+        labelled("BUTTON_X", BTN_NORTH)?.let {
+            slots += MappingSlot("X", ControlRef.button(it), SlotIcon.X)
         }
-        if (key(BTN_DPAD_RIGHT)) {
-            slots += MappingSlot("D-pad right", DPAD, ControlRef.button(BTN_DPAD_RIGHT), SlotIcon.DPAD_RIGHT)
+        labelled("BUTTON_Y", BTN_WEST)?.let {
+            slots += MappingSlot("Y", ControlRef.button(it), SlotIcon.Y)
+        }
+
+        labelled("BUTTON_L1", BTN_TL)?.let {
+            slots += MappingSlot("Left bumper", ControlRef.button(it), SlotIcon.LEFT_BUMPER)
+        }
+        labelled("BUTTON_R1", BTN_TR)?.let {
+            slots += MappingSlot("Right bumper", ControlRef.button(it), SlotIcon.RIGHT_BUMPER)
         }
     }
 
-    // Sticks. Up is the axis's NEGATIVE half: evdev counts Y downward.
-    if (axis(ABS_X) && axis(ABS_Y)) {
-        slots += MappingSlot("Left stick up", LEFT_STICK, ControlRef.half(ABS_Y, -1), SlotIcon.LEFT_STICK_UP)
-        slots += MappingSlot("Left stick down", LEFT_STICK, ControlRef.half(ABS_Y, 1), SlotIcon.LEFT_STICK_DOWN)
-        slots += MappingSlot("Left stick left", LEFT_STICK, ControlRef.half(ABS_X, -1), SlotIcon.LEFT_STICK_LEFT)
-        slots += MappingSlot("Left stick right", LEFT_STICK, ControlRef.half(ABS_X, 1), SlotIcon.LEFT_STICK_RIGHT)
-    }
-    val taken = setOfNotNull(leftTrigger, rightTrigger)
-    val rightPair =
-        listOf(ABS_Z to ABS_RZ, ABS_RX to ABS_RY).firstOrNull { (x, y) ->
-            axis(x) && axis(y) && x !in taken && y !in taken
+    fun addTriggers() {
+        when {
+            leftTrigger != null ->
+                slots += MappingSlot("Left trigger", ControlRef.half(leftTrigger, 1), SlotIcon.LEFT_TRIGGER)
+            key(BTN_TL2) ->
+                slots += MappingSlot("Left trigger", ControlRef.button(BTN_TL2), SlotIcon.LEFT_TRIGGER)
         }
-    if (rightPair != null) {
-        val (rx, ry) = rightPair
-        slots += MappingSlot("Right stick up", RIGHT_STICK, ControlRef.half(ry, -1), SlotIcon.RIGHT_STICK_UP)
-        slots += MappingSlot("Right stick down", RIGHT_STICK, ControlRef.half(ry, 1), SlotIcon.RIGHT_STICK_DOWN)
-        slots += MappingSlot("Right stick left", RIGHT_STICK, ControlRef.half(rx, -1), SlotIcon.RIGHT_STICK_LEFT)
-        slots += MappingSlot("Right stick right", RIGHT_STICK, ControlRef.half(rx, 1), SlotIcon.RIGHT_STICK_RIGHT)
+        when {
+            rightTrigger != null ->
+                slots +=
+                    MappingSlot("Right trigger", ControlRef.half(rightTrigger, 1), SlotIcon.RIGHT_TRIGGER)
+            key(BTN_TR2) ->
+                slots += MappingSlot("Right trigger", ControlRef.button(BTN_TR2), SlotIcon.RIGHT_TRIGGER)
+        }
     }
 
-    labelled("BUTTON_SELECT", BTN_SELECT)?.let {
-        slots += MappingSlot("View", OTHER, ControlRef.button(it), SlotIcon.VIEW)
-    }
-    labelled("BUTTON_START", BTN_START)?.let {
-        slots += MappingSlot("Menu", OTHER, ControlRef.button(it), SlotIcon.MENU)
-    }
-    labelled("BUTTON_THUMBL", BTN_THUMBL)?.let {
-        slots += MappingSlot("Left stick click", OTHER, ControlRef.button(it), SlotIcon.LEFT_STICK_CLICK)
-    }
-    labelled("BUTTON_THUMBR", BTN_THUMBR)?.let {
-        slots += MappingSlot("Right stick click", OTHER, ControlRef.button(it), SlotIcon.RIGHT_STICK_CLICK)
+    fun addDpad() {
+        // D-pad: the hat when there is one, the key codes otherwise. evdev counts hat Y downward, so up
+        // is the negative half.
+        if (axis(ABS_HAT0X) && axis(ABS_HAT0Y)) {
+            slots += MappingSlot("D-pad up", ControlRef.half(ABS_HAT0Y, -1), SlotIcon.DPAD_UP)
+            slots += MappingSlot("D-pad down", ControlRef.half(ABS_HAT0Y, 1), SlotIcon.DPAD_DOWN)
+            slots += MappingSlot("D-pad left", ControlRef.half(ABS_HAT0X, -1), SlotIcon.DPAD_LEFT)
+            slots += MappingSlot("D-pad right", ControlRef.half(ABS_HAT0X, 1), SlotIcon.DPAD_RIGHT)
+        } else if (key(BTN_DPAD_UP) || key(BTN_DPAD_DOWN) || key(BTN_DPAD_LEFT) || key(BTN_DPAD_RIGHT)) {
+            if (key(BTN_DPAD_UP)) {
+                slots += MappingSlot("D-pad up", ControlRef.button(BTN_DPAD_UP), SlotIcon.DPAD_UP)
+            }
+            if (key(BTN_DPAD_DOWN)) {
+                slots += MappingSlot("D-pad down", ControlRef.button(BTN_DPAD_DOWN), SlotIcon.DPAD_DOWN)
+            }
+            if (key(BTN_DPAD_LEFT)) {
+                slots += MappingSlot("D-pad left", ControlRef.button(BTN_DPAD_LEFT), SlotIcon.DPAD_LEFT)
+            }
+            if (key(BTN_DPAD_RIGHT)) {
+                slots += MappingSlot("D-pad right", ControlRef.button(BTN_DPAD_RIGHT), SlotIcon.DPAD_RIGHT)
+            }
+        }
     }
 
-    return slots
+    fun addSticks() {
+        // Sticks. Up is the axis's NEGATIVE half: evdev counts Y downward.
+        if (axis(ABS_X) && axis(ABS_Y)) {
+            slots += MappingSlot("Left stick up", ControlRef.half(ABS_Y, -1), SlotIcon.LEFT_STICK_UP)
+            slots += MappingSlot("Left stick down", ControlRef.half(ABS_Y, 1), SlotIcon.LEFT_STICK_DOWN)
+            slots += MappingSlot("Left stick left", ControlRef.half(ABS_X, -1), SlotIcon.LEFT_STICK_LEFT)
+            slots += MappingSlot("Left stick right", ControlRef.half(ABS_X, 1), SlotIcon.LEFT_STICK_RIGHT)
+        }
+        val taken = setOfNotNull(leftTrigger, rightTrigger)
+        val rightPair =
+            listOf(ABS_Z to ABS_RZ, ABS_RX to ABS_RY).firstOrNull { (x, y) ->
+                axis(x) && axis(y) && x !in taken && y !in taken
+            }
+        if (rightPair != null) {
+            val (rx, ry) = rightPair
+            slots += MappingSlot("Right stick up", ControlRef.half(ry, -1), SlotIcon.RIGHT_STICK_UP)
+            slots += MappingSlot("Right stick down", ControlRef.half(ry, 1), SlotIcon.RIGHT_STICK_DOWN)
+            slots += MappingSlot("Right stick left", ControlRef.half(rx, -1), SlotIcon.RIGHT_STICK_LEFT)
+            slots += MappingSlot("Right stick right", ControlRef.half(rx, 1), SlotIcon.RIGHT_STICK_RIGHT)
+        }
+    }
+
+    fun addOthers() {
+        labelled("BUTTON_SELECT", BTN_SELECT)?.let {
+            slots += MappingSlot("View", ControlRef.button(it), SlotIcon.VIEW)
+        }
+        labelled("BUTTON_START", BTN_START)?.let {
+            slots += MappingSlot("Menu", ControlRef.button(it), SlotIcon.MENU)
+        }
+        labelled("BUTTON_THUMBL", BTN_THUMBL)?.let {
+            slots += MappingSlot("Left stick click", ControlRef.button(it), SlotIcon.LEFT_STICK_CLICK)
+        }
+        labelled("BUTTON_THUMBR", BTN_THUMBR)?.let {
+            slots += MappingSlot("Right stick click", ControlRef.button(it), SlotIcon.RIGHT_STICK_CLICK)
+        }
+    }
+
+    fun addSystem() {
+        // BTN_MODE is only a game button to Android, so it is the last resort.
+        listOf(KEY_HOME, KEY_HOMEPAGE, BTN_MODE).firstOrNull(::key)?.let {
+            slots += MappingSlot("Home", ControlRef.button(it), SlotIcon.SYSTEM_HOME)
+        }
+        if (key(KEY_BACK)) {
+            slots += MappingSlot("Back", ControlRef.button(KEY_BACK), SlotIcon.SYSTEM_BACK)
+        }
+    }
 }
 
 private fun axisLabelled(
@@ -310,10 +353,3 @@ private fun axisLabelled(
             ?.key ?: fallback
     return code.takeIf { it in traits.axes }
 }
-
-private const val FACE = "Face buttons"
-private const val SHOULDERS = "Shoulders and triggers"
-private const val DPAD = "D-pad"
-private const val LEFT_STICK = "Left stick"
-private const val RIGHT_STICK = "Right stick"
-private const val OTHER = "Other"

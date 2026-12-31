@@ -13,13 +13,13 @@ console-reports:
 comments:
   active: true
 
-# Size and complexity limits sit at the largest function or class in the tree when the build
-# started failing on them, so nothing grows past today's worst case. Lower a limit when the
-# function that sets it is split.
+# Size and complexity limits sit just above the largest function or class in the tree, so nothing
+# grows past today's worst case. Screens set the length and complexity ones; other code has lower
+# limits in detekt-logic.yml. Lower a limit when the function that sets it is split.
 complexity:
   LongMethod:
     active: true
-    threshold: 274
+    threshold: 255
   LongParameterList:
     active: true
     functionThreshold: 13
@@ -38,10 +38,10 @@ complexity:
     ignoreOverridden: true
   NestedBlockDepth:
     active: true
-    threshold: 5
+    threshold: 4
   ComplexCondition:
     active: true
-    threshold: 7
+    threshold: 6
   LargeClass:
     active: true
     # Test classes grow one case at a time and are not split by size.

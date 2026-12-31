@@ -12,19 +12,25 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.repository.MirrorProcessRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RawNavigatorTest {
@@ -103,6 +109,88 @@ class RawNavigatorTest {
         }
 
     @Test
+    fun aRestReportedWhileNavigatingCountsToo() =
+        runNavTest {
+            val process = FakeProcess()
+            val presses = mutableListOf<NavPress>()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            scope.launch { navigator.presses.collect { presses += it } }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+
+            process.push(CaptureResult.Rest(0x01, 128), CaptureResult.Raw(EV_ABS, 0x01, 255))
+
+            awaitUntil("the push never came through") { presses.isNotEmpty() }
+            assertEquals(listOf(NavPress(NavKey.DOWN, true)), presses)
+        }
+
+    @Test
+    fun aPressReadAsNavigationStopsIsDropped() =
+        runNavTest {
+            val process = FakeProcess()
+            val presses = mutableListOf<NavPress>()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            scope.launch { navigator.presses.collect { presses += it } }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+
+            process.push(CaptureResult.Raw(EV_ABS, 0x11, 1))
+            process.onRead = { navigator.stop(endMonitor = false) }
+            scheduler.advanceTimeBy(1_000)
+            scheduler.runCurrent()
+
+            assertEquals(emptyList<NavPress>(), presses)
+            assertFalse(gate.live)
+        }
+
+    @Test
+    fun reopeningRightAfterClosingKeepsTheNewMonitor() =
+        runNavTest {
+            val process = FakeProcess()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+
+            navigator.stop(endMonitor = true)
+            navigator.start(2, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never restarted") { gate.live }
+
+            assertEquals(listOf("beginMonitor", "endMonitor", "beginMonitor"), process.calls)
+        }
+
+    // On real threads: the daemon is slow to open the monitor while the screen closes and opens again.
+    @Test
+    fun aMonitorStillOpeningIsEndedBeforeTheNextOneBegins() {
+        val process = FakeProcess()
+        val opening = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        process.duringBegin = {
+            opening.countDown()
+            answer.await(5, TimeUnit.SECONDS)
+        }
+        val threads = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val navigator = RawNavigator(process, gate, threads, Dispatchers.IO) { 0L }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            assertTrue("the monitor never began", opening.await(5, TimeUnit.SECONDS))
+
+            navigator.stop(endMonitor = true)
+            navigator.start(2, canMonitor = { true }) { meaning() }
+            // Long enough for either to go ahead without waiting for the first.
+            Thread.sleep(100)
+            answer.countDown()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (!gate.live && System.nanoTime() < deadline) Thread.sleep(5)
+
+            assertTrue("the new monitor never opened", gate.live)
+            // Ended when the screen closed, and again once the slow one had opened.
+            assertEquals(listOf("beginMonitor", "endMonitor", "endMonitor", "beginMonitor"), process.calls.toList())
+        } finally {
+            threads.cancel()
+        }
+    }
+
+    @Test
     fun theProfileStillApplies() {
         // A pad whose A arrives on B's code: its own meaning still says A.
         runNavTest {
@@ -143,6 +231,39 @@ class RawNavigatorTest {
         }
 
     @Test
+    fun theMonitorIsKeptAliveWhileNavigating() =
+        runNavTest {
+            val process = FakeProcess()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+            assertEquals(1, process.calls.count { it == "beginMonitor" })
+
+            scheduler.advanceTimeBy(12_000)
+            scheduler.runCurrent()
+
+            assertEquals(3, process.calls.count { it == "beginMonitor" })
+            assertTrue(gate.live)
+        }
+
+    @Test
+    fun aMonitorThatIsRefusedOrHasNoMeaningNeverOpensTheGate() =
+        runNavTest {
+            val process = FakeProcess()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            navigator.start(1, canMonitor = { true }) { null }
+            scheduler.runCurrent()
+            assertTrue(process.calls.isEmpty())
+            assertFalse(gate.live)
+
+            process.monitorAccepted = false
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            scheduler.runCurrent()
+            assertEquals(listOf("beginMonitor"), process.calls)
+            assertFalse(gate.live)
+        }
+
+    @Test
     fun stoppingEndsTheMonitorOnlyWhenAsked() =
         runNavTest {
             val process = FakeProcess()
@@ -158,6 +279,61 @@ class RawNavigatorTest {
             awaitUntil("the monitor never restarted") { gate.live }
             navigator.stop(endMonitor = true)
             awaitUntil("the monitor never ended") { "endMonitor" in process.calls }
+        }
+
+    @Test
+    fun closingWhileTheControllerIsReadNeverStartsAMonitor() =
+        runNavTest {
+            val process = FakeProcess()
+            val read = CompletableDeferred<Unit>()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            // The real read blocks its thread, so cancelling does not interrupt it.
+            navigator.start(1, canMonitor = { true }) { withContext(NonCancellable) { read.await() }.let { meaning() } }
+            scheduler.runCurrent()
+
+            navigator.stop(endMonitor = true)
+            read.complete(Unit)
+            scheduler.advanceTimeBy(1_000)
+            scheduler.runCurrent()
+
+            assertFalse("beginMonitor" in process.calls)
+            assertFalse(gate.live)
+        }
+
+    @Test
+    fun closingWhileTheMonitorStartsLeavesItOff() =
+        runNavTest {
+            val process = FakeProcess()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            process.duringBegin = { navigator.stop(endMonitor = true) }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            scheduler.advanceTimeBy(1_000)
+            scheduler.runCurrent()
+
+            assertTrue("beginMonitor" in process.calls)
+            assertEquals("endMonitor", process.calls.last())
+            assertFalse(gate.live)
+        }
+
+    @Test
+    fun closingWhileTheControllerIsReadAgainEndsTheMonitorAlreadyOn() =
+        runNavTest {
+            val process = FakeProcess()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+            // As a reset does: stop without ending it, then read again.
+            navigator.stop(endMonitor = false)
+            val read = CompletableDeferred<Unit>()
+            navigator.start(1, canMonitor = { true }) { withContext(NonCancellable) { read.await() }.let { meaning() } }
+            scheduler.runCurrent()
+
+            navigator.stop(endMonitor = true)
+            scheduler.runCurrent()
+            assertEquals("endMonitor", process.calls.last())
+            read.complete(Unit)
+            scheduler.runCurrent()
+            assertEquals("endMonitor", process.calls.last())
         }
 
     @Test
@@ -248,15 +424,24 @@ class RawNavigatorTest {
 
     private class FakeProcess : MirrorProcessRepository {
         val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+
+        @Volatile var monitorAccepted = true
+
+        /** Run once, inside the next read: what another thread does meanwhile. */
+        var onRead: (() -> Unit)? = null
         private val log = java.util.Collections.synchronizedList(mutableListOf<CaptureResult>())
 
         fun push(vararg results: CaptureResult) {
             log.addAll(results)
         }
 
+        /** Runs while the daemon is being asked, which blocks: what the screen does meanwhile. */
+        var duringBegin: () -> Unit = {}
+
         override fun beginMonitor(player: Int): Boolean {
             calls += "beginMonitor"
-            return true
+            duringBegin()
+            return monitorAccepted
         }
 
         override fun endMonitor(player: Int): Boolean {
@@ -264,10 +449,12 @@ class RawNavigatorTest {
             return true
         }
 
-        override fun readCaptures(offset: Long): CaptureRead =
-            synchronized(log) {
+        override fun readCaptures(offset: Long): CaptureRead {
+            onRead?.also { onRead = null }?.invoke()
+            return synchronized(log) {
                 CaptureRead(results = log.drop(offset.toInt()), offset = log.size.toLong())
             }
+        }
 
         override fun clearCaptures() = log.clear()
 

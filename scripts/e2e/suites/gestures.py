@@ -11,7 +11,6 @@ import ui
 
 ORDER = 40
 
-EMULATORS = ("org.ppsspp.ppsspp", "org.ppsspp.ppssppgold")
 MOUSE = "RP6 Dock Doctor Mouse"
 BTN_LEFT, BTN_RIGHT, REL_X, REL_WHEEL = 272, 273, 0, 8
 
@@ -44,7 +43,7 @@ def disconnect(first, pad):
 def session(**gestures):
     """Setup's first page is in front: Back shows there and a stray press changes nothing."""
     first, pad = pads.Pad("E2E First"), pads.Pad("E2E Gesture Pad")
-    values = dict(home_as_back=False, select_l1_back=False, combo_hold_kill_app=False, virtual_mouse=False)
+    values = dict(home_as_back=False, select_l1_back=False, select_r1_home=False, virtual_mouse=False)
     values.update(gestures)
     # Player 1 is the pad that connects second, out of the firmware's reach.
     state.launch([pad], setup_completed=False, **values)
@@ -87,49 +86,21 @@ def back_suite(report):
         disconnect(first, pad)
 
 
-def emulator():
-    installed = device.sh("pm list packages")
-    return next((name for name in EMULATORS if f"package:{name}\n" in installed), None)
-
-
-def launch_app(package):
-    device.sh(f"monkey -p {package} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1")
-    time.sleep(6)
-    return device.front() == package and device.pid(package)
-
-
-def exit_suite(report):
-    target = emulator()
-    if not target or device.pid(target):
-        report.skip("Select + R1 Exit", "needs PPSSPP installed and not running")
-        return
-    try:
-        first, pad = session(combo_hold_kill_app=True)
-        connect(report, "Select + R1", first, pad)
-        chord(pad, "select", "r1", 4)
-        time.sleep(3)
-        report.check("Select + R1: never closes this app", device.pid(device.PKG) and
-                     device.front() == device.PKG, device.front())
-        if not launch_app(target):
-            report.check("Select + R1: PPSSPP started", False, device.front())
-            return
-        chord(pad, "select", "r1", 1.5)
-        time.sleep(3)
-        report.check("Select + R1: a short hold closes nothing", bool(device.pid(target)))
-        chord(pad, "select", "r1", 4)
-        time.sleep(4)
-        report.check("Select + R1: a 3 second hold closes the app", not device.pid(target))
+def home_combo_suite(report):
+    for on in (True, False):
+        first, pad = session(select_r1_home=on)
+        connect(report, f"Select + R1 {'on' if on else 'off'}", first, pad)
+        running = device.pid(device.PKG)
+        chord(pad, "select", "r1", 0.4)
+        time.sleep(1.5)
+        report.check("Select + R1: a short hold does nothing", device.front() == device.PKG, device.front())
+        chord(pad, "select", "r1", 1.6)
+        time.sleep(2)
+        front, home = device.front(), device.home()
+        report.check(f"Select + R1 {'goes to the home screen' if on else 'off: nothing happens'}",
+                     bool(home) and front == (home if on else device.PKG), f"{front}, home is {home}")
+        report.check("Select + R1: the app is still running", running and device.pid(device.PKG) == running)
         disconnect(first, pad)
-
-        first, pad = session(combo_hold_kill_app=False)
-        connect(report, "Select + R1 off", first, pad)
-        launch_app(target)
-        chord(pad, "select", "r1", 4)
-        time.sleep(4)
-        report.check("Select + R1 off: nothing closes", bool(device.pid(target)))
-        disconnect(first, pad)
-    finally:
-        device.sh(f"am force-stop {target}")
 
 
 def mouse_nodes():
@@ -185,4 +156,4 @@ def run(report):
     home_suite(report)
     back_suite(report)
     mouse_suite(report)
-    exit_suite(report)
+    home_combo_suite(report)

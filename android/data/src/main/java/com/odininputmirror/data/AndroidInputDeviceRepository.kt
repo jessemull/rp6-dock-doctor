@@ -38,6 +38,25 @@ internal class AndroidInputDeviceRepository(
     private fun handheldSnapshot(entries: List<ProcInputEntry>): HandheldSnapshot =
         HandheldSnapshot(entries, pathExists, hiddenNodesProvider(), learnedVendorProvider())
 
+    /** What [inOneRead] has read so far, each list only once something asks for it. */
+    private inner class HeldRead {
+        val proc by lazy(LazyThreadSafetyMode.NONE) { fetchProcEntries() }
+        val hub by lazy(LazyThreadSafetyMode.NONE) { fetchFrameworkDevices() }
+    }
+
+    // Per thread, so one caller's held read never answers another's later question.
+    private val held = ThreadLocal<HeldRead>()
+
+    override fun <T> inOneRead(block: () -> T): T {
+        if (held.get() != null) return block()
+        held.set(HeldRead())
+        return try {
+            block()
+        } finally {
+            held.remove()
+        }
+    }
+
     // Read once and kept until the controllers change ([forgetLayouts]), since every setup screen asks.
     @Volatile
     private var builtIn: TargetTraits? = null
@@ -46,7 +65,7 @@ internal class AndroidInputDeviceRepository(
      * What the internal pad can actually receive, straight from the running system: its capability
      * bitmasks out of /proc, and its Android key layout for what the codes mean.
      */
-    override fun targetTraits(): TargetTraits? = builtIn ?: readTargetTraits()?.also { builtIn = it }
+    override fun targetTraits(): TargetTraits? = builtIn ?: inOneRead(::readTargetTraits)?.also { builtIn = it }
 
     private fun readTargetTraits(): TargetTraits? {
         val procEntries = readProcEntries()
@@ -126,7 +145,9 @@ internal class AndroidInputDeviceRepository(
 
     override fun frameworkDevice(path: String): FrameworkDevice? = frameworkDevices().firstOrNull { it.path == path }
 
-    override fun frameworkDevices(): List<FrameworkDevice> = parseDumpsysInput(shell.read("dumpsys input"))
+    override fun frameworkDevices(): List<FrameworkDevice> = held.get()?.hub ?: fetchFrameworkDevices()
+
+    private fun fetchFrameworkDevices(): List<FrameworkDevice> = parseDumpsysInput(shell.read("dumpsys input"))
 
     // What the daemon actually reads: the twin when the firmware republished the pad, else the pad.
     override fun readNodeLayout(path: String): Layout? {
@@ -143,7 +164,9 @@ internal class AndroidInputDeviceRepository(
     /** Every node's own unique string, empty for a node that has none (a firmware twin). */
     fun nodeUniqs(): Map<String, String> = readProcEntries().associate { it.path to it.uniq }
 
-    private fun readProcEntries(): List<ProcInputEntry> {
+    private fun readProcEntries(): List<ProcInputEntry> = held.get()?.proc ?: fetchProcEntries()
+
+    private fun fetchProcEntries(): List<ProcInputEntry> {
         // Prefer PServer (same view the daemon uses). The staged read can come back empty, so fall
         // back to a direct app read; /proc/bus/input/devices is world-readable on RP6.
         val viaShell = shell.read("cat /proc/bus/input/devices")
@@ -162,7 +185,7 @@ internal class AndroidInputDeviceRepository(
 
         val mirroredNames = computeMirroredNames(procEntries)
 
-        val hub = parseDumpsysInput(shell.read("dumpsys input")).associateBy { it.descriptor }
+        val hub = frameworkDevices().associateBy { it.descriptor }
         val candidates =
             InputDevice
                 .getDeviceIds()
@@ -464,11 +487,8 @@ internal class AndroidInputDeviceRepository(
         mirroredNames: Set<String>,
         taken: Set<String> = emptySet(),
     ): ControllerDevice? {
-        val normalizedName = candidate.name.lowercase()
         val handheld = handheldSnapshot(entries)
         val firmwareVendors = handheld.firmwareVendors
-
-        fun ProcInputEntry.builtInProfile() = handheld.builtInProfile(vendorId, productId)
         // A reserved built-in id is never given to a twin by any listed handheld, so the candidate
         // carrying one is that built-in pad even if this /proc read raced its entry.
         val candidateHasDistinctInternalId =
@@ -481,28 +501,7 @@ internal class AndroidInputDeviceRepository(
                     return@filter false
                 }
 
-                val sameIds = entry.vendorId == candidate.vendorId && entry.productId == candidate.productId
-                // A reserved built-in ID identifies its node even when an external pad shares its name.
-                if (candidateHasDistinctInternalId || entry.builtInProfile()?.builtInIdIsReserved == true) {
-                    return@filter sameIds
-                }
-
-                val sameVendorProduct =
-                    sameIds &&
-                        candidate.vendorId != 0 &&
-                        candidate.productId != 0 &&
-                        candidate.vendorId !in firmwareVendors &&
-                        entry.vendorId !in firmwareVendors
-                val sameName = entry.name.lowercase() == normalizedName
-                // Android already named this device's node. Two pads of one model share a name.
-                if (candidate.path.isNotBlank()) {
-                    return@filter entry.path == candidate.path
-                }
-                // Two pads of one model share a name and ids. The MAC is what tells them apart.
-                val samePad =
-                    candidate.uniqueId.isBlank() ||
-                        entry.uniq.equals(candidate.uniqueId, ignoreCase = true)
-                samePad && (sameVendorProduct || sameName)
+                matches(entry, candidate, handheld, candidateHasDistinctInternalId)
             }
 
         return candidates
@@ -513,40 +512,81 @@ internal class AndroidInputDeviceRepository(
                         it.productId == candidate.productId
                 }.thenByDescending { it.bus == BUS_BLUETOOTH }
                     .thenByDescending { it.bus == BUS_USB && it.vendorId !in firmwareVendors }
-                    .thenBy { it.builtInProfile() != null }
+                    .thenBy { handheld.builtInProfile(it.vendorId, it.productId) != null }
                     .thenBy { it.eventNumber },
             ).firstOrNull()
-            ?.let { entry ->
-                val profile = entry.builtInProfile()
-                val isInternal =
-                    profile != null &&
-                        (profile.builtInIdIsReserved || entry.name.lowercase() !in mirroredNames)
-                ControllerDevice(
-                    name = entry.name,
-                    path = entry.path,
-                    guid = candidate.guid,
-                    controllerNumber = candidate.controllerNumber,
-                    handlers = entry.handlers,
-                    isInternal = isInternal,
-                    isKnownInternal = isInternal,
-                    nintendoLayout = isInternal && entry.productId in profile.nintendoLayoutProductIds,
-                    hideNodePath =
-                        if (isInternal) {
-                            null
-                        } else {
-                            resolveHideNodePath(
-                                entry,
-                                normalizedName,
-                                entries,
-                                handheld,
-                            )
-                        },
-                    // Only an external controller gets one: the internal pad IS the quirk vendor, so
-                    // it has no separate real entry to point at, and it is never the one remapped.
-                    mappingKey = if (isInternal) null else resolveMappingKey(entry, entries),
-                    stableId = if (isInternal) null else resolveStableId(entry, entries),
-                )
-            }
+            ?.let { toDevice(it, candidate, handheld, entries, mirroredNames) }
+    }
+
+    /** Whether [entry] could be the node of [candidate], the device as Android names it. */
+    private fun matches(
+        entry: ProcInputEntry,
+        candidate: ControllerCandidate,
+        handheld: HandheldSnapshot,
+        candidateHasDistinctInternalId: Boolean,
+    ): Boolean {
+        val firmwareVendors = handheld.firmwareVendors
+        val sameIds = entry.vendorId == candidate.vendorId && entry.productId == candidate.productId
+        // A reserved built-in ID identifies its node even when an external pad shares its name.
+        val builtIn = handheld.builtInProfile(entry.vendorId, entry.productId)
+        if (candidateHasDistinctInternalId || builtIn?.builtInIdIsReserved == true) {
+            return sameIds
+        }
+
+        val sameVendorProduct =
+            sameIds &&
+                candidate.vendorId != 0 &&
+                candidate.productId != 0 &&
+                candidate.vendorId !in firmwareVendors &&
+                entry.vendorId !in firmwareVendors
+        val sameName = entry.name.lowercase() == candidate.name.lowercase()
+        // Android already named this device's node. Two pads of one model share a name.
+        if (candidate.path.isNotBlank()) {
+            return entry.path == candidate.path
+        }
+        // Two pads of one model share a name and ids. The MAC is what tells them apart.
+        val samePad =
+            candidate.uniqueId.isBlank() ||
+                entry.uniq.equals(candidate.uniqueId, ignoreCase = true)
+        return samePad && (sameVendorProduct || sameName)
+    }
+
+    private fun toDevice(
+        entry: ProcInputEntry,
+        candidate: ControllerCandidate,
+        handheld: HandheldSnapshot,
+        entries: List<ProcInputEntry>,
+        mirroredNames: Set<String>,
+    ): ControllerDevice {
+        val profile = handheld.builtInProfile(entry.vendorId, entry.productId)
+        val isInternal =
+            profile != null &&
+                (profile.builtInIdIsReserved || entry.name.lowercase() !in mirroredNames)
+        return ControllerDevice(
+            name = entry.name,
+            path = entry.path,
+            guid = candidate.guid,
+            controllerNumber = candidate.controllerNumber,
+            handlers = entry.handlers,
+            isInternal = isInternal,
+            isKnownInternal = isInternal,
+            nintendoLayout = isInternal && entry.productId in profile.nintendoLayoutProductIds,
+            hideNodePath =
+                if (isInternal) {
+                    null
+                } else {
+                    resolveHideNodePath(
+                        entry,
+                        candidate.name.lowercase(),
+                        entries,
+                        handheld,
+                    )
+                },
+            // Only an external controller gets one: the internal pad IS the quirk vendor, so
+            // it has no separate real entry to point at, and it is never the one remapped.
+            mappingKey = if (isInternal) null else resolveMappingKey(entry, entries),
+            stableId = if (isInternal) null else resolveStableId(entry, entries),
+        )
     }
 
     // Hide the firmware's copy: either the resolved source itself or its separate twin.

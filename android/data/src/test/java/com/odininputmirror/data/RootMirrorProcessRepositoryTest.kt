@@ -177,7 +177,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 homeAsBack = false,
-                comboHoldKillApp = false,
+                selectR1Home = false,
                 hideNodes = listOf("/dev/input/event11"),
             ),
         )
@@ -208,7 +208,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 homeAsBack = false,
-                comboHoldKillApp = false,
+                selectR1Home = false,
                 extraPads =
                     listOf(
                         com.odininputmirror.domain.model.ExtraPadSlot(
@@ -232,7 +232,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "",
                 target = "/dev/input/event2",
                 homeAsBack = false,
-                comboHoldKillApp = false,
+                selectR1Home = false,
                 playerOne = false,
                 extraPads =
                     listOf(
@@ -259,7 +259,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 homeAsBack = true,
-                comboHoldKillApp = true,
+                selectR1Home = true,
                 virtualMouse = true,
                 selectL1Back = true,
             ),
@@ -279,7 +279,7 @@ class RootMirrorProcessRepositoryTest {
         val command = shell.launchedDaemons.single()
         assertTrue(command.contains("'/dev/input/event9' '/dev/input/event2'"))
         assertTrue(command.contains(" '--home-as-back'"))
-        assertTrue(command.contains(" '--combo-hold-kill-app'"))
+        assertTrue(command.contains(" '--select-r1-home'"))
         assertTrue(command.contains(" '--select-l1-back'"))
         assertTrue(command.contains(" '--virtual-mouse'"))
         assertTrue(command.contains("'--pid-file' '${files.pidFile.absolutePath}'"))
@@ -296,7 +296,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 homeAsBack = true,
-                comboHoldKillApp = false,
+                selectR1Home = false,
                 virtualMouse = true,
                 selectL1Back = true,
                 configGeneration = 3L,
@@ -307,7 +307,7 @@ class RootMirrorProcessRepositoryTest {
         assertTrue(config.contains("\"generation\": 3"))
         assertTrue(config.contains("\"select_l1_back\": true"))
         assertTrue(config.contains("\"home_as_back\": true"))
-        assertTrue(config.contains("\"combo_hold_kill_app\": false"))
+        assertTrue(config.contains("\"select_r1_home\": false"))
         assertTrue(config.contains("\"virtual_mouse\": true"))
     }
 
@@ -323,7 +323,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 homeAsBack = false,
-                comboHoldKillApp = false,
+                selectR1Home = false,
                 configGeneration = 7L,
             ),
         )
@@ -347,7 +347,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 homeAsBack = false,
-                comboHoldKillApp = false,
+                selectR1Home = false,
             ),
         )
 
@@ -373,7 +373,7 @@ class RootMirrorProcessRepositoryTest {
                     source = "/dev/input/event9",
                     target = "/dev/input/event2",
                     homeAsBack = false,
-                    comboHoldKillApp = false,
+                    selectR1Home = false,
                 ),
             )
         }
@@ -394,7 +394,7 @@ class RootMirrorProcessRepositoryTest {
                     source = "/dev/input/event9",
                     target = "/dev/input/event2",
                     homeAsBack = false,
-                    comboHoldKillApp = false,
+                    selectR1Home = false,
                 ),
             )
         }
@@ -415,7 +415,7 @@ class RootMirrorProcessRepositoryTest {
                     source = "/dev/input/event9",
                     target = "/dev/input/event2",
                     homeAsBack = false,
-                    comboHoldKillApp = false,
+                    selectR1Home = false,
                 ),
             )
         }
@@ -437,7 +437,7 @@ class RootMirrorProcessRepositoryTest {
                     source = "/dev/input/event9",
                     target = "/dev/input/event2",
                     homeAsBack = false,
-                    comboHoldKillApp = false,
+                    selectR1Home = false,
                 ),
             )
         }
@@ -513,7 +513,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 homeAsBack = false,
-                comboHoldKillApp = false,
+                selectR1Home = false,
                 selectL1Back = false,
             ),
         )
@@ -545,7 +545,7 @@ class RootMirrorProcessRepositoryTest {
 
     @Test
     fun theHandshakeReportsAMatchingProtocol() {
-        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 5\ngeneration 3\ncapabilities capture monitor rumble\n")
+        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 6\ngeneration 3\ncapabilities capture monitor\n")
 
         assertEquals(DaemonHandshake(compatible = true), repository.daemonHandshake())
     }
@@ -616,7 +616,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 homeAsBack = false,
-                comboHoldKillApp = false,
+                selectR1Home = false,
                 hideNodes = listOf("/dev/input/event10", "/dev/input/event11"),
             ),
         )
@@ -633,7 +633,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 homeAsBack = false,
-                comboHoldKillApp = false,
+                selectR1Home = false,
             ),
         )
 
@@ -648,7 +648,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 homeAsBack = false,
-                comboHoldKillApp = false,
+                selectR1Home = false,
                 nintendoLayout = true,
             ),
         )
@@ -666,7 +666,7 @@ class RootMirrorProcessRepositoryTest {
                     source = "/dev/input/event9",
                     target = "/dev/input/event2",
                     homeAsBack = false,
-                    comboHoldKillApp = false,
+                    selectR1Home = false,
                 ),
             )
         }
@@ -801,7 +801,7 @@ class RootMirrorProcessRepositoryTest {
             source = "/dev/input/event9",
             target = "/dev/input/event2",
             homeAsBack = false,
-            comboHoldKillApp = false,
+            selectR1Home = false,
             // Product then vendor, as Android writes a controller guid.
             sourceGuid = "000000000000301b0000000000002dc8",
             sourceStableId = "uniq/aa:bb:cc:dd:ee:ff",
@@ -871,7 +871,7 @@ class RootMirrorProcessRepositoryTest {
                 source = "/dev/input/event9",
                 target = "/dev/input/event2",
                 homeAsBack = false,
-                comboHoldKillApp = false,
+                selectR1Home = false,
                 extraMappings = second,
             ),
         )
@@ -923,6 +923,34 @@ class RootMirrorProcessRepositoryTest {
     fun anAxisRestLineIsReadAndAMalformedOneIsSkipped() {
         assertEquals(CaptureResult.Rest(3, 32_768), parseCaptureLine("rest 3 32768"))
         assertNull(parseCaptureLine("rest 3 centre"))
+    }
+
+    @Test
+    fun aCaptureLineThatIsNotWholeIsSkipped() {
+        val broken =
+            listOf(
+                "",
+                "button x",
+                "press 304",
+                "axis_button x 1",
+                "axis_button 4 x",
+                "axis_button 4",
+                "stick 0 1 x 1",
+                "press 0 1 1 1",
+                "out 1 305",
+                "down button x",
+                "sideways button 304",
+                "down wheel 304",
+                "down axis x 1",
+                "down axis 0 x",
+                "down wheel 0 1",
+                "sideways axis 0 1",
+                "in 1 x 1",
+                "rest x 0",
+                "rest 3",
+            )
+        for (line in broken) assertNull("line '$line'", parseCaptureLine(line))
+        assertEquals(CaptureResult.Press(axis = false, 304, 0, down = false), parseCaptureLine("  up  button 304 "))
     }
 
     @Test

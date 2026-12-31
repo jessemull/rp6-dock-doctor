@@ -67,19 +67,23 @@ data class SdlMapping(
                 when (source) {
                     is SdlSource.Button -> buttons.getOrNull(source.index)?.let { ControlRef.button(it) }
                     is SdlSource.Hat -> hatHalf(source)
-                    is SdlSource.Axis ->
-                        axes.getOrNull(source.index)?.let { code ->
-                            when {
-                                source.half != 0 -> ControlRef.half(code, source.half)
-                                role.isStick -> ControlRef.axis(code, if (source.inverted) -1 else 1)
-                                else -> ControlRef.half(code, if (source.inverted) -1 else 1)
-                            }
-                        }
+                    is SdlSource.Axis -> axes.getOrNull(source.index)?.let { axisRef(role, source, it) }
                 }
             if (ref != null) resolved[role] = ref
         }
         return resolved
     }
+
+    private fun axisRef(
+        role: GamepadRole,
+        source: SdlSource.Axis,
+        code: Int,
+    ): ControlRef =
+        when {
+            source.half != 0 -> ControlRef.half(code, source.half)
+            role.isStick -> ControlRef.axis(code, if (source.inverted) -1 else 1)
+            else -> ControlRef.half(code, if (source.inverted) -1 else 1)
+        }
 
     companion object {
         /** Parse the fields of a mapping (no GUID or name). Unknown or malformed fields are skipped. */

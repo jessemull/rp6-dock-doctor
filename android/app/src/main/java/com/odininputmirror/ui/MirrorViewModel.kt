@@ -56,7 +56,7 @@ data class MirrorUiState(
     // One thing an action wants to tell the user, shown once in a snackbar, then cleared.
     val message: String? = null,
     val homeAsBack: Boolean = false,
-    val comboHoldKillApp: Boolean = true,
+    val selectR1Home: Boolean = true,
     val dockController: DockController = DockController.External,
     val restartWaiting: Boolean = false,
     val docked: Boolean = false,
@@ -114,13 +114,15 @@ data class MirrorUiState(
 data class SetupPadChoice(
     val player: Int,
     val name: String,
+    /** The controller's model, which its drawing is remembered by. */
+    val model: String? = null,
 )
 
 /** The graph calls of [MirrorViewModel] that a test has to control or fail. */
 class MirrorDependencies(
     val privilegedStatus: () -> PrivilegedServiceStatus,
     val setHomeAsBack: (Boolean) -> Unit,
-    val setComboHoldKillApp: (Boolean) -> Unit,
+    val setSelectR1Home: (Boolean) -> Unit,
     val setVirtualMouse: (Boolean) -> Unit,
     val setSelectL1Back: (Boolean) -> Unit,
     val setDockController: (DockController) -> Unit,
@@ -133,7 +135,7 @@ class MirrorDependencies(
             MirrorDependencies(
                 privilegedStatus = { graph.privilegedStatus },
                 setHomeAsBack = { graph.setHomeAsBackEnabled(it) },
-                setComboHoldKillApp = { graph.setComboHoldKillAppEnabled(it) },
+                setSelectR1Home = { graph.setSelectR1HomeEnabled(it) },
                 setVirtualMouse = { graph.setVirtualMouseEnabled(it) },
                 setSelectL1Back = { graph.setSelectL1BackEnabled(it) },
                 setDockController = { graph.setDockController(it) },
@@ -162,9 +164,11 @@ class MirrorViewModel(
 
     private val presses = SetupPressSource(graph.processRepository)
 
+    private val setupReads = SetupReads(graph.inputDeviceRepository::readNodeLayout, graph::readPad)
+
     private val undocked =
         UndockedSetup(presses, graph.inputDeviceRepository) { key, node, player ->
-            graph.meaningFor(key, node, player, withRemaps = true)
+            graph.playing(key, player, setupReads.of(key, node, player))
         }
 
     val mappingWizard =
@@ -191,7 +195,7 @@ class MirrorViewModel(
             devices = graph.inputDeviceRepository,
             process = presses,
             scope = viewModelScope,
-            meaningFor = { key, sourcePath, player -> graph.meaningFor(key, sourcePath, player) },
+            meaningFor = { key, sourcePath, player -> setupReads.of(key, sourcePath, player).meaning },
         )
 
     val padLayout = PadLayoutController(graph.padLayouts, viewModelScope, io)
@@ -212,8 +216,9 @@ class MirrorViewModel(
         ) {
             controllerSetup.target?.takeIf { !it.undocked }?.let { target ->
                 NavSession(target.player) {
+                    controllerSetup.awaitTestStopped()
                     val source = if (target.player > 1) target.source else graph.runtimeRepository.getRuntime().source
-                    source?.let { graph.meaningFor(target.key, it, target.player) }
+                    source?.let { setupReads.of(target.key, it, target.player).meaning }
                 }
             }
         }
@@ -231,6 +236,7 @@ class MirrorViewModel(
             controllerTest = controllerTest,
             padLayout = padLayout,
             navigation = navigation,
+            reads = setupReads,
         )
 
     private val layouts = LayoutPrefetch(graph.inputDeviceRepository, viewModelScope, io)
@@ -242,6 +248,8 @@ class MirrorViewModel(
     fun mapControls() = controllerSetup.mapControls()
 
     fun setTesting(on: Boolean) = controllerSetup.setTesting(on)
+
+    fun setSetupShown(showing: Boolean) = controllerSetup.setShown(showing)
 
     fun mappingSaved() = controllerSetup.mappingSaved()
 
@@ -401,7 +409,7 @@ class MirrorViewModel(
                     if (it.setupShown) graph.setupPadsNow(available, externalDevice) else it.setupPads,
                 enabled = status.running,
                 homeAsBack = status.homeAsBack,
-                comboHoldKillApp = status.comboHoldKillApp,
+                selectR1Home = status.selectR1Home,
                 virtualMouse = status.virtualMouse,
                 selectL1Back = status.selectL1Back,
                 dockController = status.dockController,
@@ -480,12 +488,12 @@ class MirrorViewModel(
             deps.setSelectL1Back(nextValue)
         }
 
-    fun toggleComboHoldKillApp(nextValue: Boolean) =
+    fun toggleSelectR1Home(nextValue: Boolean) =
         toggle(
-            "Select+R1 closes app $nextValue",
-            { copy(comboHoldKillApp = nextValue) },
-            { copy(comboHoldKillApp = !nextValue) },
-        ) { deps.setComboHoldKillApp(nextValue) }
+            "Select+R1 home $nextValue",
+            { copy(selectR1Home = nextValue) },
+            { copy(selectR1Home = !nextValue) },
+        ) { deps.setSelectR1Home(nextValue) }
 
     // Show the switch at once, then store it. Writes queue, so the last tap is the one stored.
     private fun toggle(

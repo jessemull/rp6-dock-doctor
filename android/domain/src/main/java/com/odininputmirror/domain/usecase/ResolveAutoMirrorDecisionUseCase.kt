@@ -70,33 +70,8 @@ class ResolveAutoMirrorDecisionUseCase {
                 previousExtras = runtime.startedExtraPads,
             )
 
-        // Hiding the external's framework-visible node is the mirror's default behaviour.
-        val request =
-            MirrorStartRequest(
-                source = external.path,
-                target = local.path,
-                sourceGuid = external.guid,
-                targetGuid = local.guid,
-                sourceStableId = external.stableId,
-                homeAsBack = settings.homeAsBack,
-                comboHoldKillApp = settings.comboHoldKillApp,
-                virtualMouse = settings.virtualMouse,
-                selectL1Back = settings.selectL1Back,
-                nintendoLayout = local.nintendoLayout,
-                hideNodes = listOfNotNull(external.hideNodePath),
-                extraPads = assignment.extraPads,
-                configGeneration = settings.configGeneration,
-            )
-
-        val samePlayerOne =
-            runtime.sourceGuid == external.guid &&
-                runtime.targetGuid == local.guid &&
-                runtime.source == external.path &&
-                runtime.target == local.path &&
-                // Only a node that should be hidden and was not is a reason to restart. The reverse — a
-                // node hidden at start that is no longer asked for — is usually that very node, now out
-                // of /dev because we hid it.
-                request.hideNodes.all { it in runtime.startedHideNodes }
+        val request = startRequest(external, local, settings, assignment.extraPads)
+        val samePlayerOne = isSamePlayerOne(runtime, external, local, request)
         val joined = joinedExtraPads(request.extraPads, runtime.startedExtraPads, devices)
         if (mirrorRunning && samePlayerOne && runningBinaryCurrent && !joined.isNullOrEmpty()) {
             return AutoMirrorDecision.AddExtraPads(joined, request.extraPads)
@@ -106,16 +81,10 @@ class ResolveAutoMirrorDecisionUseCase {
         // whatever the update fixed in it would only arrive at the next dock. Restarting costs the
         // second of visible controller a restart always does, once per update.
         if (mirrorRunning && sameMirror && runningBinaryCurrent) {
-            // The daemon re-reads its options on demand now, so a changed toggle needs a push, not a
+            // The daemon re-reads its options on demand, so a changed toggle needs a push, not a
             // restart — which is what spares the user the second of visible controller that
             // releasing the exclusive grab costs.
-            return when (appliedGeneration) {
-                settings.configGeneration -> AutoMirrorDecision.Running
-                // Silence is not staleness: a daemon that has not reported yet is one we have
-                // nothing to correct. Pushing here would fire on every tick of the startup window.
-                null -> AutoMirrorDecision.Running
-                else -> AutoMirrorDecision.ApplyLiveSettings
-            }
+            return runningOrStale(appliedGeneration, settings)
         }
         if (!restartAllowed) {
             return AutoMirrorDecision.WaitingForRestartThrottle
@@ -129,11 +98,61 @@ class ResolveAutoMirrorDecisionUseCase {
     }
 }
 
+private fun startRequest(
+    external: ControllerDevice,
+    local: ControllerDevice,
+    settings: MirrorSettings,
+    extraPads: List<ExtraPadSlot>,
+): MirrorStartRequest =
+    MirrorStartRequest(
+        source = external.path,
+        target = local.path,
+        sourceGuid = external.guid,
+        targetGuid = local.guid,
+        sourceStableId = external.stableId,
+        homeAsBack = settings.homeAsBack,
+        selectR1Home = settings.selectR1Home,
+        virtualMouse = settings.virtualMouse,
+        selectL1Back = settings.selectL1Back,
+        nintendoLayout = local.nintendoLayout,
+        // Hiding the external's framework-visible node is the mirror's default behaviour.
+        hideNodes = listOfNotNull(external.hideNodePath),
+        extraPads = extraPads,
+        configGeneration = settings.configGeneration,
+    )
+
+private fun isSamePlayerOne(
+    runtime: MirrorRuntimeState,
+    external: ControllerDevice,
+    local: ControllerDevice,
+    request: MirrorStartRequest,
+): Boolean =
+    runtime.sourceGuid == external.guid &&
+        runtime.targetGuid == local.guid &&
+        runtime.source == external.path &&
+        runtime.target == local.path &&
+        // Only a node that should be hidden and was not is a reason to restart. The reverse — a
+        // node hidden at start that is no longer asked for — is usually that very node, now out
+        // of /dev because we hid it.
+        request.hideNodes.all { it in runtime.startedHideNodes }
+
+/** What the right mirror needs, by whether the daemon has adopted the current settings. */
+private fun runningOrStale(
+    appliedGeneration: Long?,
+    settings: MirrorSettings,
+): AutoMirrorDecision =
+    when (appliedGeneration) {
+        settings.configGeneration -> AutoMirrorDecision.Running
+        // Silence is not staleness: a daemon that has not reported yet is one we have
+        // nothing to correct. Pushing here would fire on every tick of the startup window.
+        null -> AutoMirrorDecision.Running
+        else -> AutoMirrorDecision.ApplyLiveSettings
+    }
+
 /**
  * Players 2–4 with no Player 1 forwarded: Controller 1 is absent, or the Retroid's controls play.
  * Null when there is nothing for them to do, which leaves the caller's usual wait or stop.
  */
-@Suppress("LongParameterList")
 private fun padsOnlyDecision(
     local: ControllerDevice,
     devices: List<ControllerDevice>,
@@ -151,7 +170,7 @@ private fun padsOnlyDecision(
             source = "",
             target = local.path,
             homeAsBack = false,
-            comboHoldKillApp = false,
+            selectR1Home = false,
             targetGuid = local.guid,
             extraPads = extras,
             configGeneration = settings.configGeneration,
@@ -162,11 +181,7 @@ private fun padsOnlyDecision(
     val joined = joinedExtraPads(extras, runtime.startedExtraPads, devices)
     return when {
         runningPadsOnly && joined != null && joined.isEmpty() ->
-            when (appliedGeneration) {
-                settings.configGeneration -> AutoMirrorDecision.Running
-                null -> AutoMirrorDecision.Running
-                else -> AutoMirrorDecision.ApplyLiveSettings
-            }
+            runningOrStale(appliedGeneration, settings)
         runningPadsOnly && joined != null -> AutoMirrorDecision.AddExtraPads(joined, extras)
         !restartAllowed -> AutoMirrorDecision.WaitingForRestartThrottle
         mirrorRunning -> AutoMirrorDecision.Restart(request)

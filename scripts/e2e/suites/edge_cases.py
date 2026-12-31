@@ -37,7 +37,7 @@ def idle(report, label):
 
 
 def quiet(**more):
-    return dict(home_as_back=False, combo_hold_kill_app=False, **more)
+    return dict(home_as_back=False, select_r1_home=False, **more)
 
 
 def start(seats, extra=(), **values):

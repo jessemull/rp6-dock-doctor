@@ -10,7 +10,7 @@ ADD_TILE = "dock:add_tile"
 
 GESTURE_HOME_AS_BACK = "gestures:home_as_back"
 GESTURE_SELECT_L1 = "gestures:select_l1_back"
-GESTURE_SELECT_R1 = "gestures:select_r1_exit"
+GESTURE_SELECT_R1 = "gestures:select_r1_home"
 GESTURE_VIRTUAL_MOUSE = "gestures:virtual_mouse"
 
 BLUETOOTH = "controllers:bluetooth"

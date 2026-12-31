@@ -1,5 +1,6 @@
 package com.odininputmirror.ui.profile
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,13 +36,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -60,6 +65,8 @@ import com.odininputmirror.ui.TestIds
 import com.odininputmirror.ui.theme.dockColors
 
 private const val GRID_COLUMNS = 4
+private val ROW_LABEL_WIDTH = 84.dp
+private val ROW_LABEL_SIZE = 12.5.sp
 
 internal const val DONE_CHOICE_TAG = "change:done"
 
@@ -71,17 +78,51 @@ internal fun presetTag(index: Int): String = "$PRESET_FIELD_TAG:$index"
 
 internal const val LAYOUT_FIELD_TAG = "layout:field"
 
-/** The change sheet's rows, one kind of control to each, in the order they are listed. */
+/** One row of the change sheet: a kind of control, by [label], and the choices of that kind. */
+private class ChoiceRow(
+    @param:StringRes val label: Int,
+    val choices: List<RoleTarget>,
+)
+
+/** The change sheet's rows, in the order they are listed. */
 private val CHOICE_ROWS =
     listOf(
-        listOf(GamepadRole.A, GamepadRole.B, GamepadRole.X, GamepadRole.Y).map(::RoleTarget),
-        listOf(GamepadRole.LEFTSHOULDER, GamepadRole.RIGHTSHOULDER, GamepadRole.LEFTTRIGGER, GamepadRole.RIGHTTRIGGER)
-            .map(::RoleTarget),
-        listOf(GamepadRole.DPUP, GamepadRole.DPDOWN, GamepadRole.DPLEFT, GamepadRole.DPRIGHT).map(::RoleTarget),
-        stickWays(GamepadRole.LEFTX, GamepadRole.LEFTY),
-        stickWays(GamepadRole.RIGHTX, GamepadRole.RIGHTY),
-        listOf(GamepadRole.BACK, GamepadRole.START, GamepadRole.LEFTSTICK, GamepadRole.RIGHTSTICK).map(::RoleTarget),
+        ChoiceRow(
+            R.string.controller_setup_row_face,
+            wholeRoles(GamepadRole.A, GamepadRole.B, GamepadRole.X, GamepadRole.Y),
+        ),
+        ChoiceRow(
+            R.string.controller_setup_row_shoulders,
+            wholeRoles(
+                GamepadRole.LEFTSHOULDER,
+                GamepadRole.RIGHTSHOULDER,
+                GamepadRole.LEFTTRIGGER,
+                GamepadRole.RIGHTTRIGGER,
+            ),
+        ),
+        ChoiceRow(
+            R.string.controller_setup_row_dpad,
+            wholeRoles(GamepadRole.DPUP, GamepadRole.DPDOWN, GamepadRole.DPLEFT, GamepadRole.DPRIGHT),
+        ),
+        ChoiceRow(
+            R.string.controller_setup_name_left_stick,
+            stickWays(GamepadRole.LEFTX, GamepadRole.LEFTY),
+        ),
+        ChoiceRow(
+            R.string.controller_setup_name_right_stick,
+            stickWays(GamepadRole.RIGHTX, GamepadRole.RIGHTY),
+        ),
+        ChoiceRow(
+            R.string.controller_setup_row_system,
+            wholeRoles(GamepadRole.BACK, GamepadRole.START, GamepadRole.SYSTEM_HOME, GamepadRole.SYSTEM_BACK),
+        ),
+        ChoiceRow(
+            R.string.controller_setup_row_other,
+            wholeRoles(GamepadRole.LEFTSTICK, GamepadRole.RIGHTSTICK),
+        ),
     )
+
+private fun wholeRoles(vararg roles: GamepadRole) = roles.map(::RoleTarget)
 
 // Up, down, left, right; negative is up on a vertical axis and left on a horizontal one.
 private fun stickWays(
@@ -90,10 +131,10 @@ private fun stickWays(
 ) = listOf(RoleTarget(y, -1), RoleTarget(y, 1), RoleTarget(x, -1), RoleTarget(x, 1))
 
 /**
- * What [from], a control or one direction of a stick, acts as: every choice at once, a row per kind of
- * control, each named as its tile on the drawing is with its mark at the end, and the chosen one green
- * and checked. A chooses, as often as wanted; Done saves the choice and Cancel or B leaves it as it
- * was. Reset chooses the control's own cell, so Done puts it back to acting as itself.
+ * What [from], a control or one direction of a stick, acts as: every choice at once, a labelled row per
+ * kind of control, each by its short name, and the chosen one green and checked. A chooses, as often as
+ * wanted; Done saves the choice and Cancel or B leaves it as it was. Reset chooses the control's own
+ * cell, so Done puts it back to acting as itself.
  */
 @Composable
 internal fun ChangeSheet(
@@ -141,20 +182,34 @@ internal fun ChangeSheet(
                 )
             }
             Spacer(Modifier.height(12.dp))
+            // As wide for its text at any system text size, so the longest label is never cut off.
+            val labelWidth = ROW_LABEL_WIDTH * (with(LocalDensity.current) { ROW_LABEL_SIZE.toDp() } / 12.5.dp)
             val anchored = remember(from) { if (current in remap.choices) current else remap.choices.firstOrNull() }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CHOICE_ROWS.forEach { row ->
-                    val line = row.filter { it in remap.choices }
+                    val line = row.choices.filter { it in remap.choices }
                     if (line.isEmpty()) return@forEach
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(row.label),
+                            modifier = Modifier.width(labelWidth),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = ROW_LABEL_SIZE,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                        )
                         line.forEach { choice ->
                             SheetCell(
-                                text = choiceName(choice),
-                                mark = SlotIcon.entries.firstOrNull { RoleTarget(it.role, it.roleDirection) == choice },
+                                choice = choice,
                                 selected = choice == current,
                                 onClick = { current = choice },
                                 modifier =
                                     (if (choice == anchored) Modifier.anchoredBy(focus) else Modifier)
+                                        // Rows end at different columns, so without this Right leaves the row.
+                                        .focusProperties { if (choice == line.last()) right = FocusRequester.Cancel }
                                         .testTag(choiceTag(choice))
                                         .weight(1f),
                             )
@@ -167,14 +222,36 @@ internal fun ChangeSheet(
     }
 }
 
+/**
+ * A choice as its cell shows it, beside a label that already says which part of the pad it is on: the
+ * mark to draw first, if any, and the text.
+ */
+@Composable
+internal fun shortName(choice: RoleTarget): Pair<SlotIcon?, String> {
+    val icon = SlotIcon.entries.first { RoleTarget(it.role, it.roleDirection) == choice }
+    return when (icon) {
+        SlotIcon.DPAD_UP, SlotIcon.LEFT_STICK_UP, SlotIcon.RIGHT_STICK_UP ->
+            SlotIcon.DPAD_UP to stringResource(R.string.controller_setup_stick_up)
+        SlotIcon.DPAD_DOWN, SlotIcon.LEFT_STICK_DOWN, SlotIcon.RIGHT_STICK_DOWN ->
+            SlotIcon.DPAD_DOWN to stringResource(R.string.controller_setup_stick_down)
+        SlotIcon.DPAD_LEFT, SlotIcon.LEFT_STICK_LEFT, SlotIcon.RIGHT_STICK_LEFT ->
+            SlotIcon.DPAD_LEFT to stringResource(R.string.controller_setup_stick_left)
+        SlotIcon.DPAD_RIGHT, SlotIcon.LEFT_STICK_RIGHT, SlotIcon.RIGHT_STICK_RIGHT ->
+            SlotIcon.DPAD_RIGHT to stringResource(R.string.controller_setup_stick_right)
+        SlotIcon.VIEW, SlotIcon.MENU, SlotIcon.SYSTEM_HOME, SlotIcon.SYSTEM_BACK -> null to roleName(icon.role)
+        else -> null to badgeFor(icon)
+    }
+}
+
 @Composable
 private fun SheetCell(
-    text: String,
-    mark: SlotIcon?,
+    choice: RoleTarget,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
+    val name = choiceName(choice)
+    val (mark, text) = shortName(choice)
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(6.dp)
@@ -194,6 +271,7 @@ private fun SheetCell(
                         },
                     shape = shape,
                 ).semantics {
+                    contentDescription = name
                     this.selected = selected
                     role = Role.RadioButton
                 }.clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -201,9 +279,11 @@ private fun SheetCell(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (mark != null) KeyMark(mark, badgeFor(mark), MaterialTheme.dockColors.textMuted)
         Text(
             text,
-            modifier = Modifier.weight(1f),
+            // The cell speaks its full name.
+            modifier = Modifier.weight(1f).clearAndSetSemantics {},
             color = if (selected) MaterialTheme.dockColors.statusGood else MaterialTheme.colorScheme.onSurface,
             fontSize = 12.5.sp,
             maxLines = 1,
@@ -217,7 +297,6 @@ private fun SheetCell(
                 modifier = Modifier.size(14.dp),
             )
         }
-        if (mark != null) KeyMark(mark, badgeFor(mark), MaterialTheme.dockColors.textMuted)
     }
 }
 

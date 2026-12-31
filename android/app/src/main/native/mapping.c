@@ -72,6 +72,13 @@ int mapping_hold_key(struct mapping_table *table, int index, const struct input_
     return 1;
 }
 
+void mapping_press_withheld(struct mapping_table *table, int index, const struct input_event *out) {
+    int control = table->produced_by[index];
+    if (out->type == EV_KEY && out->value == 1 && control >= 0) {
+        table->held[control] = 0;
+    }
+}
+
 static int binding_matches(const struct binding *b, const struct input_event *in) {
     if (b->source_kind == BIND_KEY) {
         return in->type == EV_KEY && b->source_code == in->code;

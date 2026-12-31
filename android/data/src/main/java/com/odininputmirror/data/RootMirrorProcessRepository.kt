@@ -65,7 +65,7 @@ internal class RootMirrorProcessRepository(
             daemonConfig(
                 generation = request.configGeneration,
                 homeAsBack = request.homeAsBack,
-                comboHoldKillApp = request.comboHoldKillApp,
+                selectR1Home = request.selectR1Home,
                 virtualMouse = request.virtualMouse,
                 selectL1Back = request.selectL1Back,
                 mapping = request.mapping,
@@ -259,7 +259,7 @@ internal class RootMirrorProcessRepository(
             daemonConfig(
                 generation = settings.configGeneration,
                 homeAsBack = settings.homeAsBack,
-                comboHoldKillApp = settings.comboHoldKillApp,
+                selectR1Home = settings.selectR1Home,
                 virtualMouse = settings.virtualMouse,
                 selectL1Back = settings.selectL1Back,
                 mapping = mapping,
@@ -324,7 +324,7 @@ internal class RootMirrorProcessRepository(
             pidFile = files.pidFile.absolutePath,
             heartbeatFile = files.heartbeatFile.absolutePath,
             homeAsBack = request.homeAsBack,
-            comboHoldKillApp = request.comboHoldKillApp,
+            selectR1Home = request.selectR1Home,
             virtualMouse = request.virtualMouse,
             selectL1Back = request.selectL1Back,
             nintendoLayout = request.nintendoLayout,
@@ -410,6 +410,7 @@ internal class RootMirrorProcessRepository(
         if (!isHeartbeatFresh()) {
             return null
         }
+        // Missing or half written reads as no report yet; the next read tries again.
         return runCatching { Heartbeat.decode(files.heartbeatFile.readText()) }.getOrNull()
     }
 
@@ -428,13 +429,23 @@ internal class RootMirrorProcessRepository(
         }.getOrNull()
 }
 
-// One line of the daemon's capture log. Unknown verbs are ignored rather than treated as an error,
-// so an older app talking to a newer daemon skips what it doesn't understand instead of failing.
 private val PRESS_VERBS = setOf("down", "up")
 
+// One line of the daemon's capture log. Unknown verbs are ignored rather than treated as an error,
+// so an older app talking to a newer daemon skips what it doesn't understand instead of failing.
 internal fun parseCaptureLine(line: String): CaptureResult? {
     val parts = line.trim().split(' ').filter { it.isNotBlank() }
-    return when {
+    return when (parts.firstOrNull()) {
+        "button", "axis_button", "stick" -> parseStepLine(parts)
+        in PRESS_VERBS -> parsePressLine(parts)
+        "out", "in", "rest" -> parseMonitorLine(parts)
+        else -> null
+    }
+}
+
+/** What a button or stick capture step found. */
+private fun parseStepLine(parts: List<String>): CaptureResult? =
+    when {
         parts.size == 2 && parts[0] == "button" ->
             parts[1].toIntOrNull()?.let { CaptureResult.Button(it) }
 
@@ -453,15 +464,16 @@ internal fun parseCaptureLine(line: String): CaptureResult? {
             }
         }
 
-        parts.size == 4 && parts[0] == "out" -> {
-            val values = parts.drop(1).map { it.toIntOrNull() }
-            if (values.any { it == null }) null else CaptureResult.Forwarded(values[0]!!, values[1]!!, values[2]!!)
-        }
+        else -> null
+    }
 
-        parts.size == 3 && parts[0] in PRESS_VERBS && parts[1] == "button" ->
+/** One control going down or coming back up in a press step. */
+private fun parsePressLine(parts: List<String>): CaptureResult? =
+    when {
+        parts.size == 3 && parts[1] == "button" ->
             parts[2].toIntOrNull()?.let { CaptureResult.Press(axis = false, it, 0, down = parts[0] == "down") }
 
-        parts.size == 4 && parts[0] in PRESS_VERBS && parts[1] == "axis" -> {
+        parts.size == 4 && parts[1] == "axis" -> {
             val code = parts[2].toIntOrNull()
             val sign = parts[3].toIntOrNull()
             if (code != null &&
@@ -471,6 +483,17 @@ internal fun parseCaptureLine(line: String): CaptureResult? {
             } else {
                 null
             }
+        }
+
+        else -> null
+    }
+
+/** An event or a resting axis, echoed while the monitor is on. */
+private fun parseMonitorLine(parts: List<String>): CaptureResult? =
+    when {
+        parts.size == 4 && parts[0] == "out" -> {
+            val values = parts.drop(1).map { it.toIntOrNull() }
+            if (values.any { it == null }) null else CaptureResult.Forwarded(values[0]!!, values[1]!!, values[2]!!)
         }
 
         parts.size == 4 && parts[0] == "in" -> {
@@ -486,12 +509,11 @@ internal fun parseCaptureLine(line: String): CaptureResult? {
 
         else -> null
     }
-}
 
 private fun daemonConfig(
     generation: Long,
     homeAsBack: Boolean,
-    comboHoldKillApp: Boolean,
+    selectR1Home: Boolean,
     virtualMouse: Boolean,
     selectL1Back: Boolean,
     mapping: ControllerMapping,
@@ -499,7 +521,7 @@ private fun daemonConfig(
 ) = DaemonConfig(
     generation,
     homeAsBack,
-    comboHoldKillApp,
+    selectR1Home,
     virtualMouse,
     mapping.configBindingRows(),
     extraMappings.mapValues { (_, table) -> table.configBindingRows() },

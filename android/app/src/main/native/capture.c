@@ -91,6 +91,12 @@ void monitor_note(const struct capture *c, const struct input_event *event) {
     monitor_emit(c, "out", event);
 }
 
+int monitor_withholds(const struct capture *c, const struct input_event *event) {
+    return c->monitoring && event->type == EV_KEY && event->value != 0 &&
+           (event->code == KEY_HOME || event->code == KEY_HOMEPAGE || event->code == BTN_MODE ||
+            event->code == KEY_BACK);
+}
+
 void monitor_source(const struct capture *c, const struct input_event *event) {
     monitor_emit(c, "in", event);
 }

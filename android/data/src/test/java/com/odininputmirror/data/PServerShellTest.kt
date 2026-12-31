@@ -209,20 +209,22 @@ private class FakeTransactor(
             writtenPaths += path
             File(path).writeText(output(inner))
         }
-        Regex("rm -f '([^']+)'(/(\\S+)\\*\\S*)?").find(command)?.let { match ->
-            val target = match.groupValues[1]
-            val suffix = match.groupValues[2]
-            if (suffix.contains('*')) {
-                File(target).listFiles()?.forEach { file ->
-                    if (file.name.startsWith(match.groupValues[3]) && file.name.endsWith(".out")) {
-                        file.delete()
-                    }
-                }
-            } else {
-                File(target).delete()
-            }
-        }
+        Regex("rm -f '([^']+)'(/(\\S+)\\*\\S*)?").find(command)?.let(::remove)
         return Result.success(null)
+    }
+
+    private fun remove(match: MatchResult) {
+        val target = match.groupValues[1]
+        val suffix = match.groupValues[2]
+        if (suffix.contains('*')) {
+            File(target).listFiles()?.forEach { file ->
+                if (file.name.startsWith(match.groupValues[3]) && file.name.endsWith(".out")) {
+                    file.delete()
+                }
+            }
+        } else {
+            File(target).delete()
+        }
     }
 
     /** The command inside `timeout ... sh -c '<command>'`, unquoted. */

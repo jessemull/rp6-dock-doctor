@@ -111,7 +111,7 @@ class MappingSlotTest {
     fun eachStickDirectionTakesADistinctHalfOfItsAxis() {
         // The pair that has to be right for a stick to work at all: up and down are the two halves of
         // one axis, and giving them the same half leaves the stick able to move only one way.
-        val left = mappingSlots(odinFallbackTraits()).filter { it.group == "Left stick" }
+        val left = mappingSlots(odinFallbackTraits()).filter { it.role in setOf(GamepadRole.LEFTX, GamepadRole.LEFTY) }
 
         assertEquals(4, left.size)
         assertTrue(left.all { it.target.kind == ControlKind.HALF_AXIS })
@@ -139,5 +139,93 @@ class MappingSlotTest {
     fun rolesRoundTripThroughSdlNames() {
         GamepadRole.entries.forEach { assertEquals(it, GamepadRole.fromSdl(it.sdlName)) }
         assertEquals(null, GamepadRole.fromSdl("misc1"))
+    }
+
+    @Test
+    fun slotsComeInPadOrder() {
+        // The remap list shows the controls in this order. Setup walks them in its own.
+        val sticksAndRest =
+            listOf(
+                "Left stick up",
+                "Left stick down",
+                "Left stick left",
+                "Left stick right",
+                "Right stick up",
+                "Right stick down",
+                "Right stick left",
+                "Right stick right",
+                "View",
+                "Menu",
+                "Left stick click",
+                "Right stick click",
+            )
+        val dpad = listOf("D-pad up", "D-pad down", "D-pad left", "D-pad right")
+        val top = listOf("A", "B", "X", "Y", "Left bumper", "Right bumper", "Left trigger", "Right trigger")
+
+        assertEquals(top + dpad + sticksAndRest + "Home", mappingSlots(odinFallbackTraits()).map { it.label })
+        val dpadAndBack = setOf(0x220, 0x221, 0x222, 0x223, 0x9e)
+        val noHat =
+            odinFallbackTraits().let { it.copy(keys = it.keys + dpadAndBack, axes = it.axes - setOf(0x10, 0x11)) }
+        assertEquals(top + dpad + sticksAndRest + "Home" + "Back", mappingSlots(noHat).map { it.label })
+    }
+
+    @Test
+    fun triggersWithNoAxisFallBackToTheirButtons() {
+        val byLabel =
+            mappingSlots(TargetTraits(keys = setOf(0x138, 0x139), axes = emptySet())).associateBy { it.label }
+
+        assertEquals(ControlRef.button(0x138), byLabel.getValue("Left trigger").target)
+        assertEquals(ControlRef.button(0x139), byLabel.getValue("Right trigger").target)
+        assertEquals(2, byLabel.size)
+    }
+
+    @Test
+    fun eachDpadKeyGetsItsOwnSlotWithoutTheOthers() {
+        val keys = mapOf(0x220 to "D-pad up", 0x221 to "D-pad down", 0x222 to "D-pad left", 0x223 to "D-pad right")
+        for ((code, label) in keys) {
+            val slots = mappingSlots(TargetTraits(keys = setOf(code), axes = emptySet()))
+            assertEquals(listOf(label to ControlRef.button(code)), slots.map { it.label to it.target })
+        }
+    }
+
+    @Test
+    fun halfAPairOfAxesMakesNoStickOrHat() {
+        for (axis in listOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x11)) {
+            assertEquals(emptyList<MappingSlot>(), mappingSlots(TargetTraits(keys = emptySet(), axes = setOf(axis))))
+        }
+    }
+
+    @Test
+    fun theRightStickIsOnZAndRzWhenBothPairsAreFree() {
+        val traits = TargetTraits(keys = emptySet(), axes = setOf(0x02, 0x03, 0x04, 0x05))
+        val byLabel = mappingSlots(traits).associateBy { it.label }
+
+        assertEquals(ControlRef.half(0x02, 1), byLabel.getValue("Right stick right").target)
+        assertEquals(ControlRef.half(0x05, -1), byLabel.getValue("Right stick up").target)
+    }
+
+    @Test
+    fun oneTriggerOnZOrRzIsEnoughToMoveTheRightStick() {
+        for (trigger in listOf(0x02 to "LTRIGGER", 0x05 to "RTRIGGER")) {
+            val traits =
+                TargetTraits(keys = emptySet(), axes = setOf(0x02, 0x03, 0x04, 0x05), axisLabels = mapOf(trigger))
+            val byLabel = mappingSlots(traits).associateBy { it.label }
+
+            assertEquals("$trigger", ControlRef.half(0x03, 1), byLabel.getValue("Right stick right").target)
+            assertEquals("$trigger", ControlRef.half(0x04, -1), byLabel.getValue("Right stick up").target)
+        }
+    }
+
+    @Test
+    fun homeAndBackAreOfferedAsTheTargetDeclaresThem() {
+        fun codes(traits: TargetTraits) =
+            mappingSlots(traits).filter { it.role.isSystem }.associate { it.role to it.target.code }
+
+        val builtIn = TargetTraits(keys = setOf(0x130, 0x66, 0x9e, 0x13c), axes = emptySet())
+        assertEquals(mapOf(GamepadRole.SYSTEM_HOME to 0x66, GamepadRole.SYSTEM_BACK to 0x9e), codes(builtIn))
+        assertEquals(mapOf(GamepadRole.SYSTEM_HOME to 0xac, GamepadRole.SYSTEM_BACK to 0x9e), codes(DOCK_PAD_TRAITS))
+        assertEquals(emptyMap<GamepadRole, Int>(), codes(TargetTraits(keys = setOf(0x130), axes = emptySet())))
+        val gameOnly = TargetTraits(keys = setOf(0x130, 0x13c), axes = emptySet())
+        assertEquals(mapOf(GamepadRole.SYSTEM_HOME to 0x13c), codes(gameOnly))
     }
 }

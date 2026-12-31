@@ -27,8 +27,6 @@
 static volatile sig_atomic_t keep_running = 1;
 // Set when the heartbeat watchdog ended the run, as opposed to a signal: only then is the app gone.
 static volatile sig_atomic_t owner_gone = 0;
-// Not const so the host tests can complete a hold without waiting for it.
-static long long combo_hold_kill_app_ms = 3000;
 static const long long HEARTBEAT_INTERVAL_MS = 1000;
 // Consecutive beats the heartbeat path may stay missing before we conclude this daemon has no owner
 // left and shut down. The app deletes that path exactly when it wants us gone (it was uninstalled,
@@ -45,7 +43,7 @@ static const int LOG_TRIM_EVERY_BEATS = 60;
 
 // The app ↔ daemon contract this build speaks. PROTOCOL_VERSION in android/protocol must match;
 // the golden files both test suites read are what hold the two to it.
-#define INPUT_MIRROR_PROTOCOL_VERSION 5
+#define INPUT_MIRROR_PROTOCOL_VERSION 6
 
 struct hide_persist_ctx {
     const char *path;
@@ -133,6 +131,8 @@ static const long long MOUSE_TOGGLE_HOLD_MS = 1000;
 
 // Select+L1 held this long sends Back (opt-in via --select-l1-back), for pads with no Home button.
 static const long long BACK_COMBO_HOLD_MS = 1000;
+// How long Select+R1 is held before it goes to the home screen.
+static const long long HOME_COMBO_HOLD_MS = 1000;
 
 // Home-as-Back sends Back only for a press shorter than this. Holding Home is how many pads power
 // off (8BitDo ~3 s), and that hold ends in a release, either the user letting go or the one the
@@ -208,8 +208,8 @@ static void handle_signal(int signal_number) {
 /*
  * Run a shell command WITHOUT blocking the mirror loop. A plain system() here would stall input
  * forwarding for the whole duration of the command — `input keyevent` spins up an app_process (JVM)
- * and `dumpsys`/`am` can take hundreds of ms — dropping controller events and, if long enough,
- * starving the heartbeat into a false "dead" state. Forking lets the parent keep polling the source.
+ * and can take hundreds of ms — dropping controller events and, if long enough, starving the
+ * heartbeat into a false "dead" state. Forking lets the parent keep polling the source.
  */
 static void run_detached(const char *command) {
     pid_t pid = fork();
@@ -261,23 +261,6 @@ static int is_select_button(unsigned short code) {
 // Where the shell commands go. A pointer only so the host tests can record them instead of forking a
 // shell; the daemon itself never changes it.
 static void (*run_command)(const char *command) = run_detached;
-
-// The default home app is never stopped, whatever its package is called: front ends such as ES-DE
-// have no "launcher" in theirs.
-static void force_stop_foreground_app(void) {
-    // Each dumpsys is read once and reused: the activity dump alone can take a few hundred ms.
-    run_command(
-        "act=$(dumpsys activity activities 2>/dev/null); "
-        "pkg=$(printf '%s\\n' \"$act\" | sed -n 's/.*ResumedActivity: ActivityRecord{[^ ]* [^ ]* \\([^/ ]*\\)\\/.*/\\1/p' | head -n 1); "
-        "task=$(printf '%s\\n' \"$act\" | sed -n 's/.*ResumedActivity: ActivityRecord{.* t\\([0-9][0-9]*\\)}.*/\\1/p' | head -n 1); "
-        "if [ -z \"$pkg\" ] || [ -z \"$task\" ]; then win=$(dumpsys window 2>/dev/null); fi; "
-        "[ -z \"$pkg\" ] && pkg=$(printf '%s\\n' \"$win\" | sed -n 's/.*mFocusedApp=ActivityRecord{[^ ]* [^ ]* \\([^/ ]*\\)\\/.*/\\1/p' | head -n 1); "
-        "[ -z \"$task\" ] && task=$(printf '%s\\n' \"$win\" | sed -n 's/.*mFocusedApp=ActivityRecord{.* t\\([0-9][0-9]*\\)}.*/\\1/p' | head -n 1); "
-        "home=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -n 1); "
-        "home=${home%%/*}; "
-        "case \"$pkg\" in ''|\"$home\"|com.jessemull.rp6dockdoctor|com.jessemull.rp6dockdoctor.debug|com.odininputmirror|com.android.systemui|com.android.launcher*|*launcher*) ;; *) [ -n \"$task\" ] && cmd activity stack remove \"$task\" 2>/dev/null; am force-stop \"$pkg\" ;; esac"
-    );
-}
 
 static int write_pid_file(const char *pid_file_path) {
     if (pid_file_path == NULL) {
@@ -352,7 +335,7 @@ static int open_heartbeat_file(const char *heartbeat_file_path, int create) {
 }
 
 // All state carried across mirror-loop iterations: the fds, the option flags, and the runtime state
-// for the kill-app combo, the heartbeat, and virtual-mouse mode. Grouping it keeps the loop body a
+// for the shortcuts, the heartbeat, and virtual-mouse mode. Grouping it keeps the loop body a
 // readable dispatcher and lets each feature live in its own handler.
 struct mirror_state {
     int source_fd;
@@ -369,7 +352,7 @@ struct mirror_state {
     int heartbeat_missing_beats;  // consecutive beats the heartbeat PATH has been gone
     int beats_since_log_trim;
     int home_as_back;
-    int combo_hold_kill_app;
+    int select_r1_home;
     int select_l1_back;
     int virtual_mouse;
     int swap_nintendo_layout;
@@ -386,9 +369,9 @@ struct mirror_state {
     int tl_pressed;
     int tr_pressed;
 
-    // Select+R1 "close app" combo.
-    int combo_triggered;
-    long long combo_pressed_at_ms;
+    // Select+R1 Home combo.
+    int home_combo_triggered;
+    long long home_combo_pressed_at_ms;
 
     long long last_heartbeat_ms;
 
@@ -582,7 +565,7 @@ static void drive_pointer(struct mirror_state *s) {
 }
 
 // R1 in the mouse opens or closes the notification shade, because a mouse has no way to drag it
-// down. It acts on release, so that Select pressed after R1 can still claim the press for Exit. The
+// down. It acts on release, so that Select pressed after R1 can still claim the press for Home. The
 // commands are idempotent enough that a stale view of the shade just costs one extra press.
 static void handle_mouse_shade(struct mirror_state *s, const struct input_event *ev, int action) {
     if (action == MOUSE_ACTION_TOGGLE_SHADE) {
@@ -601,7 +584,7 @@ static int compute_loop_timeout(const struct mirror_state *s) {
     // Frame cadence only while the pointer has somewhere to go. A pointer at rest emits nothing.
     if (pointer_is_live(s) && mouse_wants_frames(&s->mouse, now_ms())) {
         timeout_ms = (int)MOUSE_FRAME_INTERVAL_MS;
-    } else if (s->combo_hold_kill_app && s->select_pressed && s->tr_pressed && !s->combo_triggered) {
+    } else if (s->select_r1_home && s->select_pressed && s->tr_pressed && !s->home_combo_triggered) {
         timeout_ms = 50;
     }
     if (s->virtual_mouse && s->thumbl_pressed && s->thumbr_pressed && !s->mouse_combo_triggered && timeout_ms > 50) {
@@ -631,12 +614,12 @@ static void apply_config(struct mirror_state *s, const struct config *next) {
         s->mouse_combo_triggered = 0;
         s->mouse_combo_pressed_at_ms = 0;
     }
-    if (s->combo_hold_kill_app != next->combo_hold_kill_app) {
+    if (s->select_r1_home != next->select_r1_home) {
         // Drop a hold in progress either way. Turning it off: re-enabling later must not inherit a
         // stale, already-expired timer. Turning it on: Select and R1 are tracked even while the
         // combo is off, so both may already read as held with no timer ever armed for them.
-        s->combo_triggered = 0;
-        s->combo_pressed_at_ms = 0;
+        s->home_combo_triggered = 0;
+        s->home_combo_pressed_at_ms = 0;
     }
     if (s->select_l1_back != next->select_l1_back) {
         // As for Select+R1: a hold in progress is dropped whichever way the setting went.
@@ -650,7 +633,7 @@ static void apply_config(struct mirror_state *s, const struct config *next) {
     }
 
     s->home_as_back = next->home_as_back;
-    s->combo_hold_kill_app = next->combo_hold_kill_app;
+    s->select_r1_home = next->select_r1_home;
     s->select_l1_back = next->select_l1_back;
     s->virtual_mouse = next->virtual_mouse;
     s->config_generation = next->generation;
@@ -778,21 +761,30 @@ static void maybe_fire_back_combo(struct mirror_state *s) {
     }
 }
 
-// Fire the kill-app combo once it has been held long enough. Checked on EVERY loop, events or not,
+// Go Home once Select+R1 has been held long enough. Checked on EVERY loop, events or not,
 // so a pad that keeps streaming events still reaches the hold threshold. A zero timestamp means no
 // hold was ever armed (see apply_config and reset_combos), and never counts as an old one.
-static void maybe_fire_kill_combo(struct mirror_state *s) {
-    if (s->combo_hold_kill_app && s->select_pressed && s->tr_pressed && !s->combo_triggered &&
-        s->combo_pressed_at_ms != 0 && now_ms() - s->combo_pressed_at_ms >= combo_hold_kill_app_ms &&
+//
+// While monitoring, Test or the setup screen is open and the user is trying buttons: going Home would
+// throw them out of it. Such a hold is spent, so it cannot fire once monitoring ends either.
+static void maybe_fire_home_combo(struct mirror_state *s) {
+    if (s->capture.monitoring) {
+        if (s->select_pressed && s->tr_pressed) {
+            s->home_combo_triggered = 1;
+        }
+        return;
+    }
+    if (s->select_r1_home && s->select_pressed && s->tr_pressed && !s->home_combo_triggered &&
+        s->home_combo_pressed_at_ms != 0 && now_ms() - s->home_combo_pressed_at_ms >= HOME_COMBO_HOLD_MS &&
         !input_waiting(s)) {
-        force_stop_foreground_app();
-        s->combo_triggered = 1;
+        run_command("input keyevent 3");
+        s->home_combo_triggered = 1;
     }
 }
 
 static void check_holds(struct mirror_state *s) {
     maybe_toggle_mouse_mode(s);
-    maybe_fire_kill_combo(s);
+    maybe_fire_home_combo(s);
     maybe_fire_back_combo(s);
 }
 
@@ -840,16 +832,16 @@ static void update_combo_tracking(struct mirror_state *s, const struct input_eve
         }
     }
 
-    // Select at any point of an R1 press makes it the close-app shortcut, not a shade request.
+    // Select at any point of an R1 press makes it the Home shortcut, not a shade request.
     if (s->select_pressed) {
         s->shade_pending = 0;
     }
 
-    // With Select, L1 and R1 all down the user's intent is unclear, and one of the two closes an
-    // app: drop both holds. Only a fresh press arms one again.
+    // With Select, L1 and R1 all down the user's intent is unclear: drop both holds. Only a fresh
+    // press arms one again.
     if (s->select_pressed && s->tl_pressed && s->tr_pressed) {
         s->back_combo_pressed_at_ms = 0;
-        s->combo_pressed_at_ms = 0;
+        s->home_combo_pressed_at_ms = 0;
     }
 }
 
@@ -866,8 +858,8 @@ static void reset_combos(struct mirror_state *s) {
     s->shade_pending = 0;
     s->back_combo_triggered = 0;
     s->back_combo_pressed_at_ms = 0;
-    s->combo_triggered = 0;
-    s->combo_pressed_at_ms = 0;
+    s->home_combo_triggered = 0;
+    s->home_combo_pressed_at_ms = 0;
     s->mouse_combo_triggered = 0;
     s->mouse_combo_pressed_at_ms = 0;
     s->home_swallowed = 0;
@@ -905,20 +897,20 @@ static int handle_home_as_back(struct mirror_state *s, const struct input_event 
     return 1;
 }
 
-// Advance the Select+R1 "close app" combo on a Select/R1 event.
-static void handle_kill_combo_event(struct mirror_state *s, const struct input_event *ev) {
-    if (!s->combo_hold_kill_app || ev->type != EV_KEY ||
+// Advance the Select+R1 Home combo on a Select/R1 event.
+static void handle_home_combo_event(struct mirror_state *s, const struct input_event *ev) {
+    if (!s->select_r1_home || ev->type != EV_KEY ||
         !(is_select_button(ev->code) || ev->code == BTN_TR)) {
         return;
     }
-    // Only arms the hold; maybe_fire_kill_combo decides when it has lasted long enough.
+    // Only arms the hold; maybe_fire_home_combo decides when it has lasted long enough.
     if (ev->value == 1 && s->select_pressed && s->tr_pressed && !s->tl_pressed) {
-        s->combo_pressed_at_ms = now_ms();
-        s->combo_triggered = 0;
+        s->home_combo_pressed_at_ms = now_ms();
+        s->home_combo_triggered = 0;
     }
     if (ev->value == 0 && !s->select_pressed && !s->tr_pressed) {
-        s->combo_triggered = 0;
-        s->combo_pressed_at_ms = 0;
+        s->home_combo_triggered = 0;
+        s->home_combo_pressed_at_ms = 0;
     }
 }
 
@@ -946,6 +938,11 @@ static int forward_event(struct mirror_state *s, const struct input_event *ev) {
         }
         // Another control may still be holding this button down.
         if (!mapping_hold_key(&s->mapping, i, out)) {
+            continue;
+        }
+        if (bound && monitor_withholds(&s->capture, out)) {
+            mapping_press_withheld(&s->mapping, i, out);
+            monitor_note(&s->capture, out);
             continue;
         }
         // Post-swap: this is what the TARGET believes.
@@ -990,7 +987,7 @@ static int handle_source_event(void *ctx, const struct input_event *event) {
         return 0;
     }
 
-    handle_kill_combo_event(s, event);
+    handle_home_combo_event(s, event);
 
     if (s->mouse.mode) {
         // The pointer reports back what it cannot do itself.
@@ -1278,7 +1275,7 @@ int main(int argc, char **argv) {
     const char *control_fifo_path = args.control_fifo_path;
     const char *capture_file_path = args.capture_file_path;
     const int home_as_back = args.home_as_back;
-    const int combo_hold_kill_app = args.combo_hold_kill_app;
+    const int select_r1_home = args.select_r1_home;
     const int select_l1_back = args.select_l1_back;
     const int virtual_mouse = args.virtual_mouse;
     const int nintendo_layout = args.nintendo_layout;
@@ -1300,7 +1297,7 @@ int main(int argc, char **argv) {
     s.heartbeat_fd = -1;
     s.heartbeat_file_path = heartbeat_file_path;
     s.home_as_back = home_as_back;
-    s.combo_hold_kill_app = combo_hold_kill_app;
+    s.select_r1_home = select_r1_home;
     s.select_l1_back = select_l1_back;
     s.virtual_mouse = virtual_mouse;
     s.swap_nintendo_layout = nintendo_layout;
@@ -1359,7 +1356,7 @@ int main(int argc, char **argv) {
         struct config from_flags;
         memset(&from_flags, 0, sizeof(from_flags));
         from_flags.home_as_back = s.home_as_back;
-        from_flags.combo_hold_kill_app = s.combo_hold_kill_app;
+        from_flags.select_r1_home = s.select_r1_home;
         from_flags.select_l1_back = s.select_l1_back;
         from_flags.virtual_mouse = s.virtual_mouse;
         initial = from_flags;
@@ -1552,7 +1549,7 @@ int main(int argc, char **argv) {
                 struct config running;
                 memset(&running, 0, sizeof(running));
                 running.home_as_back = s.home_as_back;
-                running.combo_hold_kill_app = s.combo_hold_kill_app;
+                running.select_r1_home = s.select_r1_home;
                 running.select_l1_back = s.select_l1_back;
                 running.virtual_mouse = s.virtual_mouse;
                 running.generation = s.config_generation;
