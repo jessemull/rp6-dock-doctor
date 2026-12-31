@@ -1,4 +1,8 @@
-"""Reading and tapping the screen. Text comes from the accessibility tree, never from pixels."""
+"""Reading and tapping the screen. Text comes from the accessibility tree, never from pixels.
+
+Controls are found by the fixed IDs in ids.py. Look one up by its words only when the wording is
+what is being tested, or the control is Android's own.
+"""
 
 import re
 import struct
@@ -19,11 +23,18 @@ class Node:
     enabled: bool
     checked: bool
     focused: bool
+    id: str
+    # The words of this element and of everything inside it.
+    words: list
 
     @property
     def centre(self):
         left, top, right, bottom = self.bounds
         return (left + right) // 2, (top + bottom) // 2
+
+
+def label(element):
+    return element.get("text") or element.get("content-desc") or ""
 
 
 def nodes():
@@ -38,9 +49,10 @@ def nodes():
     for element in (screen.iter("node") if screen is not None else ()):
         box = tuple(int(n) for n in re.findall(r"\d+", element.get("bounds", "")))
         found.append(Node(
-            element.get("text") or element.get("content-desc") or "", box,
+            label(element), box,
             element.get("enabled") == "true", element.get("checked") == "true",
-            element.get("focused") == "true",
+            element.get("focused") == "true", element.get("resource-id", ""),
+            [label(inside) for inside in element.iter("node") if label(inside)],
         ))
     return found
 
@@ -63,6 +75,42 @@ def wait_for(part, seconds=10):
         time.sleep(0.5)
 
 
+def find(id):
+    """The control with this ID, or None while it is not showing."""
+    matches = [node for node in nodes() if node.id == id and node.bounds[3] > node.bounds[1]]
+    return matches[-1] if matches else None
+
+
+def has_id(id):
+    return find(id) is not None
+
+
+def wait_for_id(id, seconds=10):
+    end = time.time() + seconds
+    while True:
+        if has_id(id):
+            return True
+        if time.time() > end:
+            return False
+        time.sleep(0.5)
+
+
+def words(id):
+    """The text shown inside the control with this ID."""
+    node = find(id)
+    return node.words if node else []
+
+
+def state(prefix):
+    """What follows [prefix] in the ID that starts with it, such as the Dock headline's string name."""
+    start = prefix + ":"
+    return next((node.id[len(start):] for node in nodes() if node.id.startswith(start)), None)
+
+
+def ids_shown():
+    return [node.id for node in nodes() if node.id]
+
+
 def require_front(packages=(device.PKG,)):
     current = device.front()
     if current not in packages:
@@ -81,6 +129,23 @@ def tap(label, wait=1.5, index=-1, packages=(device.PKG,)):
     if not matches:
         raise RuntimeError(f"no {label!r} on screen: {texts()[:14]}")
     tap_at(*matches[index].centre, wait=wait, packages=packages)
+
+
+def tap_id(id, wait=1.5, packages=(device.PKG,)):
+    node = find(id)
+    if not node:
+        raise RuntimeError(f"no {id} on screen: {ids_shown()[:14]} {texts()[:14]}")
+    tap_at(*node.centre, wait=wait, packages=packages)
+
+
+def reveal(id, x=1100):
+    """Scrolls down, then back up, until the control with this ID shows."""
+    for down in (True, False):
+        for _ in range(5):
+            if has_id(id):
+                return True
+            scroll(down, x=x)
+    return has_id(id)
 
 
 def scroll(down=True, times=1, x=1100):

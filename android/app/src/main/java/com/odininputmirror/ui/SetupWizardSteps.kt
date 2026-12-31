@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -110,7 +111,7 @@ internal fun OptionsStep(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 lineHeight = 16.sp,
-                modifier = Modifier.padding(end = 8.dp),
+                modifier = Modifier.padding(end = 8.dp).testTag(TestIds.WIZARD_NOTIFICATIONS_STATE + notifState),
             )
             RowAction(
                 stringResource(
@@ -121,7 +122,10 @@ internal fun OptionsStep(
                     },
                 ),
                 onClick = onNotifications,
-                modifier = Modifier.focusLink(notificationFocus, down = toggleFocus),
+                modifier =
+                    Modifier
+                        .focusLink(notificationFocus, down = toggleFocus)
+                        .testTag(TestIds.WIZARD_NOTIFICATIONS),
             )
         }
         SettingsGroupDivider()
@@ -134,11 +138,12 @@ internal fun OptionsStep(
                 onDockController(if (useRetroid) DockController.BuiltIn else DockController.External)
             },
             modifier =
-                Modifier.focusLink(
-                    toggleFocus,
-                    up = notificationFocus,
-                    down = if (canAskToAddTile) tileFocus else belowFocus,
-                ),
+                Modifier
+                    .focusLink(
+                        toggleFocus,
+                        up = notificationFocus,
+                        down = if (canAskToAddTile) tileFocus else belowFocus,
+                    ).testTag(TestIds.RETROID_CONTROLS),
         )
         if (canAskToAddTile) {
             SettingsGroupDivider()
@@ -152,7 +157,10 @@ internal fun OptionsStep(
                 RowAction(
                     stringResource(R.string.dock_add_tile),
                     onClick = { askToAddTile(context) { tileAnswer = it } },
-                    modifier = Modifier.focusLink(tileFocus, up = toggleFocus, down = belowFocus),
+                    modifier =
+                        Modifier
+                            .focusLink(tileFocus, up = toggleFocus, down = belowFocus)
+                            .testTag(TestIds.ADD_TILE),
                 )
             }
         }
@@ -195,7 +203,12 @@ private fun DeviceStatusRow(status: PrivilegedServiceStatus?) {
                     StatusTone.Bad,
                 )
         }
-    WizardListRow(leading = { StatusDot(tone, 10.dp) }, title = title, description = body)
+    WizardListRow(
+        leading = { StatusDot(tone, 10.dp) },
+        title = title,
+        description = body,
+        modifier = Modifier.testTag(TestIds.WIZARD_DEVICE + status),
+    )
 }
 
 /**
@@ -207,8 +220,9 @@ private fun WizardListRow(
     leading: @Composable () -> Unit,
     title: String,
     description: String,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.width(WizardMarker), contentAlignment = Alignment.Center) { leading() }
             Spacer(Modifier.width(WizardMarkerGap))

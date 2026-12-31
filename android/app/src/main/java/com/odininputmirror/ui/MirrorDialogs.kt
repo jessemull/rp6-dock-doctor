@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -54,6 +55,7 @@ internal fun UnsupportedDeviceDialog(
         Column(
             modifier =
                 Modifier
+                    .exposeTestIds()
                     .padFaceKeys()
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
@@ -146,6 +148,8 @@ internal fun SettingsTooNewDialog(
         Column(
             modifier =
                 Modifier
+                    .exposeTestIds()
+                    .testTag(TestIds.DIALOG_SETTINGS_TOO_NEW)
                     .padFaceKeys()
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
@@ -180,6 +184,7 @@ internal fun SettingsTooNewDialog(
             Box(
                 modifier =
                     Modifier
+                        .testTag(TestIds.DIALOG_CONFIRM)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.error)

@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -113,6 +114,8 @@ internal fun ControllerMenu(
         Column(
             modifier =
                 Modifier
+                    .exposeTestIds()
+                    .testTag(TestIds.MENU)
                     .padFaceKeys()
                     .width(IntrinsicSize.Max)
                     .widthIn(min = width, max = maxWidth)

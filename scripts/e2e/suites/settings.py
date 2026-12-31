@@ -4,6 +4,7 @@ import re
 import time
 
 import device
+import ids
 import pads
 import state
 import ui
@@ -20,37 +21,20 @@ class Remembered:
     id = f"045e:028e/bt/{ADDRESS}"
 
 
-def reveal(label):
-    for down in (True, False):
-        for _ in range(4):
-            if ui.has(label):
-                return True
-            ui.scroll(down)
-    return ui.has(label)
-
-
-def press(label, wait=2):
-    """Taps the button on the row titled [label]."""
-    reveal(label)
-    found = ui.nodes()
-    row = next(node for node in found if node.text == label)
-    right = [node for node in found if node.text and node.centre[0] > 1500
-             and abs(node.centre[1] - row.centre[1]) < 70]
-    if not right:
-        ui.scroll()
-        return press(label, wait)
-    ui.tap_at(*right[0].centre, wait=wait)
+def press(id, wait=2):
+    ui.reveal(id)
+    ui.tap_id(id, wait=wait)
 
 
 def files():
     return set(device.sh(f"ls {FOLDER} 2>/dev/null").split())
 
 
-def delay(report, title, key, value):
-    # The number field is missing from the accessibility tree, so it is tapped by position.
-    reveal(title)
-    row = next(node for node in ui.nodes() if node.text == title)
-    ui.tap_at(1744, row.centre[1] + 20, wait=2)
+def delay(report, title, id, key, value):
+    # The number field is missing from the accessibility tree, so it is tapped at its row's right end.
+    ui.reveal(id)
+    row = ui.find(id)
+    ui.tap_at(row.bounds[2] - 90, row.centre[1], wait=2)
     device.sh("input keyevent 123; " + "input keyevent 67; " * 6)
     device.sh(f"input text {value}; input keyevent ENTER")
     time.sleep(3)
@@ -64,7 +48,7 @@ def report_is_clean(report, label, text):
 
 
 def notifications(report):
-    ui.tap("Show Status Notification", wait=3)
+    press(ids.NOTIFICATIONS, wait=3)
     front = device.front()
     report.check("notification switch opens Android's settings", front == "com.android.settings", front)
     if front == "com.android.settings":
@@ -74,17 +58,17 @@ def notifications(report):
 
 def reports(report):
     before = files()
-    press("Save Report", wait=5)
+    press(ids.SAVE_REPORT, wait=5)
     new = sorted(files() - before)
     report.check("Save Report writes one file to Downloads", len(new) == 1, str(new))
     for name in new:
         report_is_clean(report, "saved report", device.sh(f"cat {FOLDER}/{name}"))
         device.sh(f"rm {FOLDER}/{name}")
-    press("Share Report", wait=5)
+    press(ids.SHARE_REPORT, wait=5)
     front = device.front()
     report.check("Share Report opens the share sheet", front and front != device.PKG, front)
     state.open_app()
-    ui.tap("Settings", wait=2, index=0)
+    ui.tap_id(ids.rail("Settings"), wait=2)
 
 
 def logs(report):
@@ -92,32 +76,32 @@ def logs(report):
         return len(device.app_log())
 
     before = size()
-    press("Clear Logs")
-    report.check("Clear Logs asks first", ui.has("Clear Logs?"), str(ui.texts()[-6:]))
-    ui.tap("Cancel", wait=2)
+    press(ids.CLEAR_LOGS)
+    report.check("Clear Logs asks first", ui.has_id(ids.DIALOG_CLEAR_LOGS), str(ui.texts()[-6:]))
+    ui.tap_id(ids.DIALOG_CANCEL, wait=2)
     report.check("Cancel keeps the log", size() >= before > 3, f"{before} then {size()}")
-    press("Clear Logs")
-    ui.tap("Clear", wait=3)
+    press(ids.CLEAR_LOGS)
+    ui.tap_id(ids.DIALOG_CONFIRM, wait=3)
     report.check("Clear empties the log", size() < 5 < before, f"{before} then {size()}")
 
 
 def licenses(report):
-    reveal("Licenses")
-    ui.tap("Licenses", wait=2.5)
-    report.check("Licenses opens", ui.has("Back") and not ui.has("Share Report"), str(ui.texts()[-6:]))
+    press(ids.LICENSES, wait=2.5)
+    report.check("Licenses opens", ui.has_id(ids.LICENSES_PAGE) and not ui.has_id(ids.SHARE_REPORT),
+                 str(ui.texts()[-6:]))
     ui.key("BACK", wait=2)
-    report.check("Back returns to Settings", reveal("Licenses") and not ui.has("Back"))
+    report.check("Back returns to Settings", ui.reveal(ids.LICENSES) and not ui.has_id(ids.LICENSES_PAGE))
 
 
 def run(report):
     had_folder = bool(device.sh(f"ls -d {FOLDER} 2>/dev/null").strip())
     state.launch([Remembered()])
-    ui.tap("Settings", wait=2, index=0)
+    ui.tap_id(ids.rail("Settings"), wait=2)
     notifications(report)
-    delay(report, "Wait After Connecting (ms)", "connect_debounce_ms", 1500)
-    delay(report, "Wait After Disconnecting (ms)", "disconnect_debounce_ms", 2000)
+    delay(report, "Wait After Connecting (ms)", ids.CONNECT_DELAY, "connect_debounce_ms", 1500)
+    delay(report, "Wait After Disconnecting (ms)", ids.DISCONNECT_DELAY, "disconnect_debounce_ms", 2000)
     state.open_app()
-    ui.tap("Settings", wait=2, index=0)
+    ui.tap_id(ids.rail("Settings"), wait=2)
     reports(report)
     logs(report)
     licenses(report)

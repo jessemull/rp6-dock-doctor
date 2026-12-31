@@ -71,6 +71,7 @@ internal fun NumberValueRow(
     value: Long,
     disabled: Boolean,
     onChange: (Long) -> Unit,
+    modifier: Modifier = Modifier,
     maxDigits: Int = 6,
     // Counts saves that failed, so the field goes back to the number that is stored.
     saveFailures: Int = 0,
@@ -148,7 +149,7 @@ internal fun NumberValueRow(
     val fieldFill = MaterialTheme.colorScheme.surfaceVariant.toArgb()
     Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .heightIn(min = if (grouped) 48.dp else 74.dp)
                 .clip(shape)

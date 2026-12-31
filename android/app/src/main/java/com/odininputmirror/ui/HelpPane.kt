@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.odininputmirror.R
@@ -112,6 +113,7 @@ private fun HelpContents(
                         label = stringResource(topic.label),
                         anchor = if (restore) restoreAnchor else null,
                         onFocused = if (restore) onRestored else null,
+                        modifier = Modifier.testTag(TestIds.helpTopic(topic.id)),
                     ) { onOpen(topic.id) }
                 }
             }
@@ -141,7 +143,7 @@ private fun HelpTopicPage(
             SectionHeader(stringResource(topic.label))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline))
-        PaneColumn(Modifier.weight(1f)) {
+        PaneColumn(Modifier.weight(1f).testTag(TestIds.helpPage(topic.id))) {
             when (topic.id) {
                 "about-app" -> AboutAppTopic()
                 "first-session" -> FirstSessionTopic()

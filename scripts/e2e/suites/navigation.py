@@ -1,22 +1,24 @@
 """The D-pad reaches every control on every tab, and Left goes back to the tabs."""
 
 import device
+import ids
 import state
 import ui
 
 ORDER = 91
 
-# Tab name to the controls its D-pad walk has to land on, by their text.
+# Tab to the controls its D-pad walk has to land on, by their IDs.
 TABS = {
-    "Dock": ["Enable RP6 Dock Doctor", "Use Retroid's Controls When Docked", "Setup", "Add"],
-    "Gestures": ["Home As Back", "Select + L1 Back", "Select + R1 Exit", "Virtual Mouse"],
-    "Controllers": ["Bluetooth", "Open button mapping"],
-    "Extras": ["Use Extras", "Lock to Landscape"],
-    "Auto-Close": ["Add"],
-    "Settings": ["Show Status Notification", "Wait After Connecting (ms)",
-                 "Wait After Disconnecting (ms)", "Retroid Gamepad Takeover", "Share", "Save",
-                 "Clear", "Reset", "Licenses"],
-    "Help": ["What Is Dock Doctor?", "Dock", "Settings", "Common Tasks", "Support"],
+    "Dock": [ids.MASTER, ids.RETROID_CONTROLS, ids.OPEN_SETUP, ids.ADD_TILE],
+    "Gestures": [ids.GESTURE_HOME_AS_BACK, ids.GESTURE_SELECT_L1, ids.GESTURE_SELECT_R1,
+                 ids.GESTURE_VIRTUAL_MOUSE],
+    # The Map Buttons row is off with no controller connected; each card's Map still takes focus.
+    "Controllers": [ids.BLUETOOTH, ids.slot(1, "map")],
+    "Extras": [ids.USE_EXTRAS, ids.extra("tv_landscape")],
+    "Emulators": [ids.AUTO_CLOSE_ADD],
+    "Settings": [ids.NOTIFICATIONS, ids.CONNECT_DELAY, ids.DISCONNECT_DELAY, ids.extra("gamepad_takeover"),
+                 ids.SHARE_REPORT, ids.SAVE_REPORT, ids.CLEAR_LOGS, ids.RESET_APP, ids.LICENSES],
+    "Help": [ids.help_topic(topic) for topic in ("about-app", "dock", "settings", "tasks", "support")],
 }
 # Text right of this is in the pane, not in the tab rail.
 PANE = 300
@@ -24,7 +26,7 @@ PANE = 300
 
 def under_ring(box, found):
     left, top, right, bottom = box
-    return {node.text for node in found if node.text
+    return {node.id for node in found if node.id
             and left - 4 <= node.centre[0] <= right + 4 and top - 4 <= node.centre[1] <= bottom + 4}
 
 
@@ -35,7 +37,7 @@ def step(name):
 
 
 def walk(report, tab, wanted):
-    ui.tap(tab, wait=2, index=0)
+    ui.tap_id(ids.rail(tab), wait=2)
     reached, unchanged, previous = set(), 0, None
     # The first press after a touch only shows the focus, still on the tab's name.
     for _ in range(3):
@@ -65,7 +67,7 @@ def walk(report, tab, wanted):
         previous = here
         if unchanged >= 2:
             break
-    missing = [name for name in wanted if not any(name in text for text in reached)]
+    missing = [id for id in wanted if id not in reached]
     report.check(f"{tab}: the D-pad reaches every control", not missing,
                  f"never landed on {missing}; reached {sorted(reached)[:30]}")
     for _ in range(6):
