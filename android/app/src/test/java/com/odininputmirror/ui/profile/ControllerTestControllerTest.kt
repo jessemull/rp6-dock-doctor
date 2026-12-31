@@ -486,6 +486,40 @@ class ControllerTestControllerTest {
         }
 
     @Test
+    fun theMonitorIsKeptAliveWhileTesting() =
+        runControllerTest {
+            val process = FakeProcess()
+            openTest(process)
+            assertEquals(1, process.calls.count { it == "beginMonitor" })
+            scheduler.advanceTimeBy(21_000)
+            scheduler.runCurrent()
+            assertEquals(3, process.calls.count { it == "beginMonitor" })
+        }
+
+    // An axis or an unknown button beside them is not part of the hold.
+    @Test
+    fun otherControlsNeitherStartNorEndTheExitHold() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(
+                CaptureResult.Raw(EV_ABS, 0x10, 1),
+                CaptureResult.Raw(EV_KEY, 0x2ff, 1),
+                CaptureResult.Raw(EV_KEY, 0x13a, 1),
+                CaptureResult.Forwarded(EV_ABS, 0x10, 1),
+                CaptureResult.Forwarded(EV_KEY, 0x130, 1),
+            )
+            scheduler.advanceTimeBy(2_000)
+            scheduler.runCurrent()
+            assertEquals(0f, controller.state.value.exitHold)
+
+            process.push(CaptureResult.Raw(EV_KEY, 0x13b, 1))
+            awaitUntil("the hold never started") { controller.state.value.exitHold > 0f }
+            process.push(CaptureResult.Raw(EV_KEY, 0x2ff, 0), CaptureResult.Raw(EV_ABS, 0x10, 0))
+            awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
+        }
+
+    @Test
     fun losingTheMonitorDarkensWhatWasLit() =
         runControllerTest {
             val process = FakeProcess()

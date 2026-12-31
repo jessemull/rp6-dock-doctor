@@ -200,21 +200,12 @@ class ControllerTestController(
         try {
             while (currentCoroutineContext().isActive && _state.value.open) {
                 val now = nowMs()
-                if (lastKeepAlive.let { it == null || now - it >= KEEP_ALIVE_MS }) {
-                    if (!process.beginMonitor(player)) {
-                        withContext(mainDispatcher) {
-                            _state.update {
-                                it.copy(
-                                    blocker = MappingBlocker.TestNeedsForwarding,
-                                    lit = emptySet(),
-                                    exitHold = 0f,
-                                )
-                            }
-                        }
-                        return
-                    }
-                    lastKeepAlive = now
+                val due = lastKeepAlive.let { it == null || now - it >= KEEP_ALIVE_MS }
+                if (due && !process.beginMonitor(player)) {
+                    showMonitorLost()
+                    return
                 }
+                if (due) lastKeepAlive = now
                 val log = process.readCaptures(offset)
                 offset = log.offset
                 if (log.results.isNotEmpty()) {
@@ -234,6 +225,17 @@ class ControllerTestController(
             process.clearCaptures()
         }
     }
+
+    private suspend fun showMonitorLost() =
+        withContext(mainDispatcher) {
+            _state.update {
+                it.copy(
+                    blocker = MappingBlocker.TestNeedsForwarding,
+                    lit = emptySet(),
+                    exitHold = 0f,
+                )
+            }
+        }
 
     fun say(message: String) = _state.update { it.copy(message = message) }
 
@@ -467,21 +469,27 @@ private class ExitChord(
         meaning: ControllerMeaning?,
         now: Long,
     ) {
-        results.forEach { result ->
-            when {
-                result is CaptureResult.Forwarded && result.type == EV_KEY && result.code in codes ->
-                    if (result.value != 0) received += result.code else received -= result.code
-                result is CaptureResult.Raw && result.type == EV_KEY ->
-                    if (result.value == 0) {
-                        pressed.remove(result.code)
-                    } else {
-                        rawTarget(result.code, null, link, meaning)?.let { pressed[result.code] = it.role }
-                    }
-            }
-        }
+        results.forEach { note(it, link, meaning) }
         val both =
             (codes.isNotEmpty() && received.containsAll(codes)) || pressed.values.containsAll(EXIT_ROLES)
         downAt = if (both) downAt ?: now else null
+    }
+
+    private fun note(
+        result: CaptureResult,
+        link: FaceLink,
+        meaning: ControllerMeaning?,
+    ) {
+        when {
+            result is CaptureResult.Forwarded && result.type == EV_KEY && result.code in codes ->
+                if (result.value != 0) received += result.code else received -= result.code
+            result is CaptureResult.Raw && result.type == EV_KEY ->
+                if (result.value == 0) {
+                    pressed.remove(result.code)
+                } else {
+                    rawTarget(result.code, null, link, meaning)?.let { pressed[result.code] = it.role }
+                }
+        }
     }
 
     private companion object {
