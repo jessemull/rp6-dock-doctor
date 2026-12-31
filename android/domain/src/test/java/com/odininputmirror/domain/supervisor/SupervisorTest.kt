@@ -3,13 +3,18 @@ package com.odininputmirror.domain.supervisor
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.DaemonSeats
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.model.reseated
+import com.odininputmirror.domain.model.seats
+import com.odininputmirror.domain.model.withSeats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -1045,6 +1050,72 @@ class SupervisorTest {
         assertNull(watchdog.check(nowMs = 601, tickStartedAtMs = 550))
     }
 
+    private fun swapSlots() {
+        env.settings = env.settings.copy(controllerSlotIds = listOf(SECOND.stableId!!, PAD.stableId!!, "", ""))
+    }
+
+    @Test
+    fun `controllers that trade players move without a restart`() {
+        dockTwoPads()
+        swapSlots()
+
+        for (tick in 1L..3L) supervisor.tick(AFTER_GRACE + tick, uiVisible = false)
+
+        val seats = env.arranged.single()
+        assertEquals(mapOf(1 to SECOND.path, 2 to PAD.path), seats.pads.associate { it.slot to it.source })
+        assertFalse(seats.playerOnePaused)
+        assertEquals(1, env.starts.size)
+        assertEquals(0, env.stops)
+        assertEquals(SupervisorState.Active, supervisor.state)
+        assertEquals(SECOND.path, env.runtime.source)
+        assertEquals(SECOND.stableId, env.runtime.sourceStableId)
+        assertEquals(
+            PAD.stableId,
+            env.runtime.startedExtraPads
+                .single()
+                .sourceStableId,
+        )
+    }
+
+    @Test
+    fun `a daemon that never moves its controllers is asked three times and then restarted`() {
+        dockTwoPads()
+        env.takesSeats = false
+        swapSlots()
+
+        for (tick in 1L..5L) supervisor.tick(AFTER_GRACE + 600_000L + tick, uiVisible = false)
+
+        assertEquals(3, env.arranged.size)
+        assertEquals(1, env.stops)
+        assertEquals(2, env.starts.size)
+        assertEquals(SECOND.path, env.starts.last().source)
+        assertEquals(1, env.warnings.count { "never moved" in it })
+    }
+
+    @Test
+    fun `a daemon that cannot be told to move its controllers is stopped`() {
+        dockTwoPads()
+        env.arrangeDelivered = false
+        swapSlots()
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.stops)
+        assertEquals(SupervisorState.Restarting, supervisor.state)
+    }
+
+    @Test
+    fun `a Turn Off while the tables of a move are built sends nothing`() {
+        dockTwoPads()
+        swapSlots()
+        env.onBuildTables = { env.turnOff() }
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertTrue(env.arranged.isEmpty())
+        assertEquals(0, env.stops)
+    }
+
     private fun dockTwoPads() {
         env.dockWithPad()
         env.devices = listOf(INTERNAL, PAD, SECOND)
@@ -1192,7 +1263,7 @@ class SupervisorTest {
             return devices + dockPads.map(::dockPad)
         }
 
-        override fun runtime() = runtime
+        override fun runtime() = runtime.reseated(daemon.takeIf { running })
 
         override fun isMirrorRunning() = running
 
@@ -1219,7 +1290,9 @@ class SupervisorTest {
             settings: MirrorSettings,
             mapping: ControllerMapping,
             extraMappings: Map<Int, ControllerMapping>,
+            moveTo: MirrorSeats?,
         ): Boolean {
+            if (moveTo != null) return arrange(moveTo)
             calls += "push:${extraMappings.keys.sorted()}"
             return liveDelivered
         }
@@ -1236,6 +1309,28 @@ class SupervisorTest {
             return true
         }
 
+        // What the daemon does with a request, and so what its heartbeat then says.
+        var takesSeats = true
+        var arrangeDelivered = true
+        var daemon: DaemonSeats? = null
+        val arranged = mutableListOf<MirrorSeats>()
+
+        private fun report(seats: MirrorSeats) {
+            daemon =
+                DaemonSeats(
+                    (1..4).map { slot -> seats.pads.firstOrNull { it.slot == slot }?.source },
+                    seats.playerOnePaused,
+                )
+        }
+
+        private fun arrange(seats: MirrorSeats): Boolean {
+            if (!arrangeDelivered) return false
+            arranged += seats
+            if (takesSeats) report(seats)
+            runtime = runtime.withSeats(seats)
+            return true
+        }
+
         override fun startMirror(request: MirrorStartRequest) {
             order += "start"
             if (startFails) error("not delivered")
@@ -1248,11 +1343,13 @@ class SupervisorTest {
                     source = request.source,
                     target = request.target,
                     sourceGuid = request.sourceGuid,
+                    sourceStableId = request.sourceStableId,
                     targetGuid = request.targetGuid,
                     expectedRunning = true,
                     startedHideNodes = request.hideNodes,
                     startedExtraPads = request.extraPads,
                 )
+            report(runtime.seats)
         }
 
         override fun stopMirror() {

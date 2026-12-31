@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.model.withSeats
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 
 class AndroidMirrorRuntimeRepository internal constructor(
@@ -19,6 +21,7 @@ class AndroidMirrorRuntimeRepository internal constructor(
             source = prefs.getString(KEY_SOURCE, null),
             target = prefs.getString(KEY_TARGET, null),
             sourceGuid = prefs.getString(KEY_SOURCE_GUID, null),
+            sourceStableId = prefs.getString(KEY_SOURCE_STABLE_ID, null),
             targetGuid = prefs.getString(KEY_TARGET_GUID, null),
             expectedRunning = prefs.getBoolean(KEY_EXPECTED_RUNNING, false),
             startedAt = prefs.getLong(KEY_STARTED_AT, 0L),
@@ -29,6 +32,7 @@ class AndroidMirrorRuntimeRepository internal constructor(
                     ?.filter { it.isNotBlank() }
                     .orEmpty(),
             startedExtraPads = decodeStartedExtraPads(prefs.getString(KEY_STARTED_EXTRA_PADS, null)),
+            pausedPlayerOne = decodeStartedExtraPads(prefs.getString(KEY_PAUSED_PLAYER_ONE, null)).firstOrNull(),
         )
 
     // Records which mirror was started. The live options are deliberately NOT written here: they are
@@ -43,6 +47,8 @@ class AndroidMirrorRuntimeRepository internal constructor(
             .putString(KEY_SOURCE, request.source.ifEmpty { null })
             .putString(KEY_TARGET, request.target)
             .putString(KEY_SOURCE_GUID, request.sourceGuid)
+            .putString(KEY_SOURCE_STABLE_ID, request.sourceStableId)
+            .remove(KEY_PAUSED_PLAYER_ONE)
             .putString(KEY_TARGET_GUID, request.targetGuid)
             .putString(KEY_STARTED_HIDE_NODES, request.hideNodes.joinToString("\n"))
             .putString(KEY_STARTED_EXTRA_PADS, encodeStartedExtraPads(request.extraPads))
@@ -53,6 +59,19 @@ class AndroidMirrorRuntimeRepository internal constructor(
 
     override fun saveStartedExtraPads(pads: List<ExtraPadSlot>) {
         prefs.edit().putString(KEY_STARTED_EXTRA_PADS, encodeStartedExtraPads(pads)).apply()
+    }
+
+    override fun saveSeats(seats: MirrorSeats) {
+        val state = getRuntime().withSeats(seats)
+        prefs
+            .edit()
+            .putString(KEY_SOURCE, state.source)
+            .putString(KEY_SOURCE_GUID, state.sourceGuid)
+            .putString(KEY_SOURCE_STABLE_ID, state.sourceStableId)
+            .putString(KEY_STARTED_HIDE_NODES, state.startedHideNodes.joinToString("\n"))
+            .putString(KEY_STARTED_EXTRA_PADS, encodeStartedExtraPads(state.startedExtraPads))
+            .putString(KEY_PAUSED_PLAYER_ONE, state.pausedPlayerOne?.let { encodeStartedExtraPads(listOf(it)) })
+            .apply()
     }
 
     override fun setExpectedRunning(expectedRunning: Boolean) {

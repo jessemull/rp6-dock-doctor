@@ -7,7 +7,9 @@ import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.DaemonSeats
 import com.odininputmirror.domain.model.ExtraPadSlot
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorProcessRepository
@@ -19,6 +21,7 @@ import com.odininputmirror.protocol.DaemonLaunch
 import com.odininputmirror.protocol.DaemonPadsOnly
 import com.odininputmirror.protocol.ExtraSource
 import com.odininputmirror.protocol.Heartbeat
+import com.odininputmirror.protocol.PlayerSeats
 import com.odininputmirror.protocol.SlotCaptureWant
 import java.io.File
 import java.text.SimpleDateFormat
@@ -255,6 +258,31 @@ internal class RootMirrorProcessRepository(
         mapping: ControllerMapping,
         extraMappings: Map<Int, ControllerMapping>,
     ): Boolean {
+        writeLiveConfig(settings, mapping, extraMappings)
+        return send(ControlCommand.Reload)
+    }
+
+    // The daemon re-reads the config as it moves the controllers, so there is no separate reload: one
+    // would run the new tables on the old seats.
+    override fun arrange(
+        seats: MirrorSeats,
+        settings: MirrorSettings,
+        mapping: ControllerMapping,
+        extraMappings: Map<Int, ControllerMapping>,
+    ): Boolean {
+        writeLiveConfig(settings, mapping, extraMappings)
+        val paths = List(PlayerSeats.PLAYERS) { index -> seats.pads.firstOrNull { it.slot == index + 1 }?.source }
+        return send(ControlCommand.Arrange(PlayerSeats(paths, seats.playerOnePaused)))
+    }
+
+    override fun daemonSeats(): DaemonSeats? =
+        freshHeartbeat()?.players?.let { DaemonSeats(it.paths, it.playerOnePaused) }
+
+    private fun writeLiveConfig(
+        settings: MirrorSettings,
+        mapping: ControllerMapping,
+        extraMappings: Map<Int, ControllerMapping>,
+    ) {
         files.writeConfig(
             daemonConfig(
                 generation = settings.configGeneration,
@@ -266,7 +294,6 @@ internal class RootMirrorProcessRepository(
                 extraMappings = extraMappings,
             ).encode(),
         )
-        return send(ControlCommand.Reload)
     }
 
     // The daemon stops forwarding while a capture step is open — pressing A to map it must not also

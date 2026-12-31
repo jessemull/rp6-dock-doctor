@@ -857,6 +857,8 @@ class MappingWizardControllerTest {
 
         override fun setExpectedRunning(expectedRunning: Boolean) = Unit
 
+        override fun saveSeats(seats: com.odininputmirror.domain.model.MirrorSeats) = Unit
+
         override fun saveStartedExtraPads(pads: List<com.odininputmirror.domain.model.ExtraPadSlot>) = Unit
 
         override fun clear() = Unit

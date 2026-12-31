@@ -2,7 +2,9 @@ package com.odininputmirror.domain.fixtures
 
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.model.withSeats
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
 
 /** In-memory [MirrorRuntimeRepository]; [state] is what a real store would have persisted. */
@@ -20,6 +22,7 @@ class FakeMirrorRuntimeRepository(
                 source = request.source.ifEmpty { null },
                 target = request.target,
                 sourceGuid = request.sourceGuid,
+                sourceStableId = request.sourceStableId,
                 targetGuid = request.targetGuid,
                 expectedRunning = true,
                 startedAt = startedAt,
@@ -30,6 +33,10 @@ class FakeMirrorRuntimeRepository(
 
     override fun saveStartedExtraPads(pads: List<ExtraPadSlot>) {
         state = state.copy(startedExtraPads = pads)
+    }
+
+    override fun saveSeats(seats: MirrorSeats) {
+        state = state.withSeats(seats)
     }
 
     override fun setExpectedRunning(expectedRunning: Boolean) {

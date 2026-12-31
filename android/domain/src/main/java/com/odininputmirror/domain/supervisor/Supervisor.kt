@@ -5,6 +5,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
@@ -63,6 +64,7 @@ class Supervisor(
     private val announcer = MirrorStartAnnouncer()
     private val launchWatch = LaunchWatch(confirmMs = timing.restartThrottleMs)
     private val liveSettingsWatch = LiveSettingsWatch()
+    private val arrangeWatch = ArrangeWatch()
     private val protocolGuard = DaemonProtocolGuard()
     private val resolveDecision = ResolveAutoMirrorDecisionUseCase()
     private var heldGeneration: Long? = null
@@ -250,18 +252,15 @@ class Supervisor(
         if (verdict == DaemonProtocolGuard.Verdict.Relaunch) {
             env.warn("The running daemon reports another protocol; relaunching the bundled one")
         }
-        val current = if (switched && seen.mirrorRunning) stopForSwitch(seen) else seen
+        var current = seen
+        if (switched && mirrorRunning) {
+            // The player changed what plays this dock: stop now, and let the start that follows count as
+            // a fresh one, so neither direction waits out the restart throttle.
+            stopMirror("controller switched")
+            startGate.reset()
+            current = Observation(docked, allDevices, env.isMirrorRunning(), env.runtime())
+        }
         return decide(now, current, settings, verdict, builtInPlays)
-    }
-
-    /**
-     * The player changed what plays this dock: stop now, and let the start that follows count as a
-     * fresh one, so neither direction waits out the restart throttle.
-     */
-    private fun stopForSwitch(seen: Observation): Observation {
-        stopMirror("controller switched")
-        startGate.reset()
-        return Observation(seen.docked, seen.allDevices, env.isMirrorRunning(), env.runtime())
     }
 
     private fun decide(
@@ -297,6 +296,7 @@ class Supervisor(
         val booting = startsDaemon && SupervisorBootGrace.inGracePeriod(now)
         logDecision(if (booting) "BootGrace" else decision.toString())
 
+        arrangeWatch.onDecision(decision)
         val acted = act(now, decision, seen, settings, verdict)
         var runningNow = mirrorRunning
         if (startsDaemon || acted.stoppedForNextTick) {
@@ -347,10 +347,40 @@ class Supervisor(
                     setState(if (stoppedForNextTick) SupervisorState.Restarting else forwardingState())
                     timing.intervalMs
                 }
+                is AutoMirrorDecision.Arrange -> {
+                    stoppedForNextTick = !arrange(decision.seats, settings, devices)
+                    setState(if (stoppedForNextTick) SupervisorState.Restarting else forwardingState())
+                    timing.intervalMs
+                }
                 is AutoMirrorDecision.Start -> launch(now, decision.request, devices, restart = false, verdict)
                 is AutoMirrorDecision.Restart -> launch(now, decision.request, devices, restart = true, verdict)
             }
         return Acted(sleepMs, stoppedForNextTick)
+    }
+
+    /** False when the daemon did not take the seats and was stopped, for a fresh start with them. */
+    private fun arrange(
+        seats: MirrorSeats,
+        settings: MirrorSettings,
+        devices: List<ControllerDevice>,
+    ): Boolean {
+        if (resetSinceTickStarted()) return true
+        if (!arrangeWatch.mayAsk(seats)) {
+            env.warn("The daemon never moved its controllers; restarting it")
+            stopMirror("controllers not moved")
+            return false
+        }
+        var deliveryError: Throwable? = null
+        val sent =
+            runCatching { pushConfig(settings, devices, seats.forwardedPlayerOne?.source, seats.extraPads, seats) }
+                .onFailure { deliveryError = it }
+                .getOrDefault(false)
+        if (sent == true) extraPadWatch.onRequested(seats.extraPads)
+        if (sent == false) {
+            env.warn("Could not move the daemon's controllers; restarting it", deliveryError)
+            stopMirror("could not move controllers")
+        }
+        return sent != false
     }
 
     /** False when the daemon could not be told and was stopped, for a fresh start with every pad. */
@@ -389,11 +419,12 @@ class Supervisor(
         devices: List<ControllerDevice>,
         source: String?,
         extras: List<ExtraPadSlot>,
+        moveTo: MirrorSeats? = null,
     ): Boolean? {
         // The tables are slow privileged reads, so they are built before the lock is taken.
         val mapping = env.mappingFor(devices, source?.ifEmpty { null })
         val extraMappings = env.extraMappingsFor(devices, extras)
-        return unlessReset { env.applyLiveSettings(settings, mapping, extraMappings) }
+        return unlessReset { env.applyLiveSettings(settings, mapping, extraMappings, moveTo) }
     }
 
     /** Runs [block] under the daemon lock, or not at all (null) after a reset since the tick started. */

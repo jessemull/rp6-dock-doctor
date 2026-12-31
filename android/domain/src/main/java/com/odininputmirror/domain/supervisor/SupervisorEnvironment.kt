@@ -6,6 +6,7 @@ import com.odininputmirror.domain.model.DaemonHandshake
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.SupervisorView
@@ -23,6 +24,7 @@ interface SupervisorEnvironment {
 
     fun listControllers(): List<ControllerDevice>
 
+    /** What was last launched, its controllers in the seats the running daemon reports. */
     fun runtime(): MirrorRuntimeState
 
     fun isMirrorRunning(): Boolean
@@ -45,10 +47,15 @@ interface SupervisorEnvironment {
         extras: List<ExtraPadSlot>,
     ): Map<Int, ControllerMapping> = emptyMap()
 
+    /**
+     * Hand the running daemon its options and tables. With [moveTo] it also moves its controllers to
+     * those seats, in the same step, and they are recorded. False when it could not be told.
+     */
     fun applyLiveSettings(
         settings: MirrorSettings,
         mapping: ControllerMapping,
         extraMappings: Map<Int, ControllerMapping> = emptyMap(),
+        moveTo: MirrorSeats? = null,
     ): Boolean
 
     /**

@@ -20,11 +20,13 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.ExtraPadSlot
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.model.reseated
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.supervisor.DockSessionEnd
 import com.odininputmirror.domain.supervisor.DockSessionStart
@@ -272,7 +274,7 @@ class InputMirrorSupervisorService : Service() {
 
         override fun listControllers() = graph.inputDeviceRepository.getConnectedControllers()
 
-        override fun runtime() = graph.runtimeRepository.getRuntime()
+        override fun runtime() = graph.runtimeRepository.getRuntime().reseated(graph.processRepository.daemonSeats())
 
         override fun isMirrorRunning() = graph.processRepository.isRunning()
 
@@ -308,7 +310,13 @@ class InputMirrorSupervisorService : Service() {
             settings: MirrorSettings,
             mapping: ControllerMapping,
             extraMappings: Map<Int, ControllerMapping>,
-        ) = graph.processRepository.applyLiveSettings(settings, mapping, extraMappings)
+            moveTo: MirrorSeats?,
+        ): Boolean {
+            if (moveTo == null) return graph.processRepository.applyLiveSettings(settings, mapping, extraMappings)
+            if (!graph.processRepository.arrange(moveTo, settings, mapping, extraMappings)) return false
+            graph.runtimeRepository.saveSeats(moveTo)
+            return true
+        }
 
         override fun addExtraPads(
             joined: List<ExtraPadSlot>,

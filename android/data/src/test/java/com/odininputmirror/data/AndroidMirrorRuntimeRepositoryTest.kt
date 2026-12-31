@@ -3,7 +3,10 @@ package com.odininputmirror.data
 import com.odininputmirror.data.fixtures.MemorySharedPreferences
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.model.seats
+import com.odininputmirror.domain.model.withSeats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,6 +43,32 @@ class AndroidMirrorRuntimeRepositoryTest {
 
         repository.clear()
         assertEquals(MirrorRuntimeState(), repository.getRuntime())
+    }
+
+    @Test
+    fun controllersThatMovedAreReadBackInTheirNewSeats() {
+        repository.saveStarted(request.copy(sourceStableId = "uniq/1"), startedAt = 1)
+        val started = repository.getRuntime()
+        val swapped = MirrorSeats(started.seats.pads.map { it.copy(slot = 3 - it.slot) }, playerOnePaused = false)
+
+        repository.saveSeats(swapped)
+        assertEquals(started.withSeats(swapped), repository.getRuntime())
+        assertEquals("/dev/input/event5", repository.getRuntime().source)
+        assertEquals(
+            "uniq/1",
+            repository
+                .getRuntime()
+                .startedExtraPads
+                .single()
+                .sourceStableId,
+        )
+
+        repository.saveSeats(swapped.copy(playerOnePaused = true))
+        assertNull(repository.getRuntime().source)
+        assertEquals("/dev/input/event5", repository.getRuntime().pausedPlayerOne?.source)
+
+        repository.saveStarted(request, startedAt = 2)
+        assertNull(repository.getRuntime().pausedPlayerOne)
     }
 
     @Test

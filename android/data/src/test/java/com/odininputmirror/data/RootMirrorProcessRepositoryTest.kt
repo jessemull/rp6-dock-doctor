@@ -8,8 +8,10 @@ import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.DaemonSeats
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.protocol.ControlCommand
@@ -529,6 +531,15 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
+    fun daemonSeatsAreReadFromTheHeartbeat() {
+        files.heartbeatFile.writeText("$now\nplayers pause - /dev/input/event12 - -\n")
+        assertEquals(DaemonSeats(listOf(null, "/dev/input/event12", null, null), true), repository.daemonSeats())
+
+        files.heartbeatFile.writeText("$now\ngeneration 12\n")
+        assertNull(repository.daemonSeats())
+    }
+
+    @Test
     fun appliedConfigGenerationIsNullWhenTheDaemonNeverReportedOne() {
         // A daemon predating the ack: alive and beating, but with nothing to say about its config.
         files.heartbeatFile.writeText("$now\n")
@@ -545,7 +556,7 @@ class RootMirrorProcessRepositoryTest {
 
     @Test
     fun theHandshakeReportsAMatchingProtocol() {
-        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 6\ngeneration 3\ncapabilities capture monitor\n")
+        files.heartbeatFile.writeText("$now\nformat 1\nprotocol 7\ngeneration 3\ncapabilities capture monitor\n")
 
         assertEquals(DaemonHandshake(compatible = true), repository.daemonHandshake())
     }
@@ -831,6 +842,23 @@ class RootMirrorProcessRepositoryTest {
         // Cleared under the reader: start over rather than seek past the end.
         files.captureFile.writeText("button 306\n")
         assertEquals(listOf(CaptureResult.Button(306)), repository.readCaptures(second.offset).results)
+    }
+
+    @Test
+    fun movingControllersSendsTheSeatsOnceTheConfigIsWritten() {
+        val pads = listOf(2 to 9, 1 to 12).map { (slot, event) -> ExtraPadSlot(slot, "/dev/input/event$event") }
+
+        assertTrue(
+            repository.arrange(
+                MirrorSeats(pads, playerOnePaused = false),
+                MirrorSettings(configGeneration = 6),
+                ControllerMapping(),
+                emptyMap(),
+            ),
+        )
+
+        assertEquals(listOf("arrange forward /dev/input/event12 /dev/input/event9 - -\n"), sent)
+        assertTrue(files.configFile.readText().contains("\"generation\": 6"))
     }
 
     @Test

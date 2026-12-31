@@ -1058,6 +1058,7 @@ class MirrorUseCaseTest {
         val runtime =
             MirrorRuntimeState(
                 target = "/dev/input/event2",
+                targetGuid = "local-guid",
                 expectedRunning = true,
                 startedExtraPads = listOf(ExtraPadSlot(2, "/dev/input/event9", "g2", "uniq/bb")),
             )
@@ -1082,6 +1083,7 @@ class MirrorUseCaseTest {
         val runtime =
             MirrorRuntimeState(
                 target = "/dev/input/event2",
+                targetGuid = "local-guid",
                 expectedRunning = true,
                 startedExtraPads = listOf(ExtraPadSlot(2, "/dev/input/event9", "g2", "uniq/bb")),
             )
