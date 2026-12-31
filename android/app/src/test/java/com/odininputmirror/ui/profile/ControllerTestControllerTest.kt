@@ -496,7 +496,7 @@ class ControllerTestControllerTest {
             assertEquals(3, process.calls.count { it == "beginMonitor" })
         }
 
-    // An axis or an unknown button beside them is not part of the hold.
+    // Another button, one the layout does not know, or the D-pad.
     @Test
     fun otherControlsNeitherStartNorEndTheExitHold() =
         runControllerTest {
@@ -533,9 +533,14 @@ class ControllerTestControllerTest {
             awaitUntil("the monitor never started") { "beginMonitor" in process.calls }
             process.push(CaptureResult.Forwarded(EV_KEY, 0x130, 1))
             awaitUntil("A never lit") { controller.state.value.lit == setOf(SlotIcon.A) }
+            process.push(CaptureResult.Forwarded(EV_KEY, 0x13a, 1), CaptureResult.Forwarded(EV_KEY, 0x13b, 1))
+            awaitUntil("the exit hold never started") { controller.state.value.exitHold > 0f }
 
             process.monitorAccepted = false
             awaitUntil("the loss was never seen") { controller.state.value.blocker != null }
+
+            assertEquals(MappingBlocker.TestNeedsForwarding, controller.state.value.blocker)
+            assertEquals(0f, controller.state.value.exitHold)
 
             assertTrue(
                 controller.state.value.lit

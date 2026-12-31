@@ -212,11 +212,11 @@ class ControllerTestController(
                     val lit = litAfter(log.results, tracker, held, exit, now, slots, faceLink, meaning)
                     withContext(mainDispatcher) { _state.update { it.copy(lit = lit) } }
                 }
-                val held = exit.downAt?.let { ((now - it).toFloat() / EXIT_HOLD_MS).coerceIn(0f, 1f) } ?: 0f
-                if (held != _state.value.exitHold) {
+                val exitHold = exit.downAt?.let { ((now - it).toFloat() / EXIT_HOLD_MS).coerceIn(0f, 1f) } ?: 0f
+                if (exitHold != _state.value.exitHold) {
                     withContext(
                         mainDispatcher,
-                    ) { _state.update { it.copy(exitHold = held, exitRequested = held >= 1f) } }
+                    ) { _state.update { it.copy(exitHold = exitHold, exitRequested = exitHold >= 1f) } }
                 }
                 delay(POLL_INTERVAL_MS)
             }
@@ -353,7 +353,7 @@ private class RawHold(
         widest[raw.code] = reach
         // Jitter scales with the axis: a wide one moves by more than a narrow one's whole step at rest.
         val move = if (reach > NARROW_REACH) WIDE_MOVE else AXIS_MOVE
-        if (raw.code !in HAT_CODES && !isTrigger(raw.code, meaning) && kotlin.math.abs(delta) < move) {
+        if (!oneWay && kotlin.math.abs(delta) < move) {
             axes.remove(raw.code)
             return
         }
