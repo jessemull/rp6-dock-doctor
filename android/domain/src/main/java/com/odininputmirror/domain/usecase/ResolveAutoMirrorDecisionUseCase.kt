@@ -84,13 +84,7 @@ class ResolveAutoMirrorDecisionUseCase {
             // The daemon re-reads its options on demand now, so a changed toggle needs a push, not a
             // restart — which is what spares the user the second of visible controller that
             // releasing the exclusive grab costs.
-            return when (appliedGeneration) {
-                settings.configGeneration -> AutoMirrorDecision.Running
-                // Silence is not staleness: a daemon that has not reported yet is one we have
-                // nothing to correct. Pushing here would fire on every tick of the startup window.
-                null -> AutoMirrorDecision.Running
-                else -> AutoMirrorDecision.ApplyLiveSettings
-            }
+            return runningOrStale(appliedGeneration, settings)
         }
         if (!restartAllowed) {
             return AutoMirrorDecision.WaitingForRestartThrottle
@@ -142,6 +136,19 @@ private fun isSamePlayerOne(
         // of /dev because we hid it.
         request.hideNodes.all { it in runtime.startedHideNodes }
 
+/** What the right mirror needs, by whether the daemon has adopted the current settings. */
+private fun runningOrStale(
+    appliedGeneration: Long?,
+    settings: MirrorSettings,
+): AutoMirrorDecision =
+    when (appliedGeneration) {
+        settings.configGeneration -> AutoMirrorDecision.Running
+        // Silence is not staleness: a daemon that has not reported yet is one we have
+        // nothing to correct. Pushing here would fire on every tick of the startup window.
+        null -> AutoMirrorDecision.Running
+        else -> AutoMirrorDecision.ApplyLiveSettings
+    }
+
 /**
  * Players 2–4 with no Player 1 forwarded: Controller 1 is absent, or the Retroid's controls play.
  * Null when there is nothing for them to do, which leaves the caller's usual wait or stop.
@@ -175,11 +182,7 @@ private fun padsOnlyDecision(
     val joined = joinedExtraPads(extras, runtime.startedExtraPads, devices)
     return when {
         runningPadsOnly && joined != null && joined.isEmpty() ->
-            when (appliedGeneration) {
-                settings.configGeneration -> AutoMirrorDecision.Running
-                null -> AutoMirrorDecision.Running
-                else -> AutoMirrorDecision.ApplyLiveSettings
-            }
+            runningOrStale(appliedGeneration, settings)
         runningPadsOnly && joined != null -> AutoMirrorDecision.AddExtraPads(joined, extras)
         !restartAllowed -> AutoMirrorDecision.WaitingForRestartThrottle
         mirrorRunning -> AutoMirrorDecision.Restart(request)
