@@ -115,12 +115,14 @@ on its own.
 
 `bindings` is Player 1's table; `bindings_2` to `bindings_4` are the tables for Dock Pads 2–4, in the
 same row format, with the Dock Pad's own codes as targets. A Dock Pad has the standard HID gamepad
-layout: the right stick is `ABS_Z`/`ABS_RZ` and the triggers are `ABS_BRAKE`/`ABS_GAS` (0–1023), with
-no `ABS_RX`/`ABS_RY`. A pad whose kernel driver reports the right stick on `ABS_RX`/`ABS_RY` and the
-triggers on `ABS_Z`/`ABS_RZ` is routed to those codes when it has no table, and trigger travel is
-rescaled to the Dock Pad's range. A missing `bindings_N` clears that slot's table, and a new table
-releases anything the old one was holding on the Dock Pad. The app always writes all four keys. The
-file may be at most 16 KB; a larger one is ignored.
+layout plus `KEY_HOMEPAGE` and `KEY_BACK`, for buttons mapped to Home and Back (`KEY_HOME` and
+`KEY_BACK` on the built-in pad). An unmapped `KEY_HOMEPAGE` from the controller is dropped, so a logo
+button that sends it does not go home. The right stick is `ABS_Z`/`ABS_RZ` and the triggers are
+`ABS_BRAKE`/`ABS_GAS` (0–1023), with no `ABS_RX`/`ABS_RY`. A pad whose kernel driver reports the right
+stick on `ABS_RX`/`ABS_RY` and the triggers on `ABS_Z`/`ABS_RZ` is routed to those codes when it has
+no table, and trigger travel is rescaled to the Dock Pad's range. A missing `bindings_N` clears that
+slot's table, and a new table releases anything the old one was holding on the Dock Pad. The app
+always writes all four keys. The file may be at most 16 KB; a larger one is ignored.
 
 **Control fifo.** The app creates it with `Os.mkfifo` and writes one command per line, non-blocking:
 
@@ -165,8 +167,10 @@ nodes) — deleting the file is how the owner asks a live daemon to leave.
 - `rest CODE VALUE` — where an absolute axis of the controller rested when it was grabbed, one line per axis, written on every `monitor on` / `slot-monitor SLOT on`. An axis is only echoed when it changes, so the test view needs this to tell a movement from rest.
 - `in TYPE CODE VALUE` — an event as read from the controller, before mapping, while monitor mode is on. The setup screen navigates from these, so a remap being edited cannot break navigation.
 
-While monitor mode is on, a press the mapping turns into Home or Back is echoed as `out` but not sent to
-the target. Its release always is.
+While monitor mode is on, a press the mapping turns into Home (`KEY_HOME`, `KEY_HOMEPAGE` or `BTN_MODE`)
+or Back (`KEY_BACK`) is echoed as `out` but not sent to the target. Its release is not held back, though
+like any shared button it is sent only once no other control holds the same one. The Select + R1 hold
+does nothing either while Player 1 is monitored.
 
 Why the config is pushed over a fifo instead of restarting the daemon, and how the supervisor waits
 for the generation echo, is in [Changing a setting without restarting](TECHNICAL.md#changing-a-setting-without-restarting).

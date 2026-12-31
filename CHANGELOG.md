@@ -42,7 +42,6 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 - Select + Start no longer closes the app; Select + R1 goes to the home screen instead. Virtual Mouse moved from Select + R3 to L3 + R3, held for one second.
 - New application id, `com.jessemull.rp6dockdoctor`, so the app installs beside Docking Enhancer.
 - The app is restyled, with a tab rail, grouped settings and a Help manual, and works fully from a controller.
-- The close-app shortcut never closes your default home app, so a front end such as ES-DE set as home is left running.
 - The app no longer asks for notification permission at every start. Turn On in setup or Settings opens Android's notification settings instead.
 
 ### Fixed

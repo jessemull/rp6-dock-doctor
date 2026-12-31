@@ -96,8 +96,9 @@ def home_combo_suite(report):
         report.check("Select + R1: a short hold does nothing", device.front() == device.PKG, device.front())
         chord(pad, "select", "r1", 1.6)
         time.sleep(2)
+        front, home = device.front(), device.home()
         report.check(f"Select + R1 {'goes to the home screen' if on else 'off: nothing happens'}",
-                     (device.front() != device.PKG) == on, device.front())
+                     bool(home) and front == (home if on else device.PKG), f"{front}, home is {home}")
         report.check("Select + R1: the app is still running", running and device.pid(device.PKG) == running)
         disconnect(first, pad)
 

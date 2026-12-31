@@ -196,13 +196,14 @@ def assign(control, role):
 
 
 def left_settings(pad, source):
-    """Whether one press leaves Android's Settings, opened from the home screen."""
+    """Whether one press goes from Android's Settings to the home screen it was opened from."""
     device.sh("input keyevent HOME; sleep 1; am start -a android.settings.SETTINGS >/dev/null 2>&1")
     time.sleep(3)
     before = device.front()
     perform(pad, source)
     time.sleep(2)
-    return before == "com.android.settings" and device.front() != before
+    home = device.home()
+    return before == "com.android.settings" and bool(home) and device.front() == home
 
 
 def system_keys(report, pad, mapping, player=1):
