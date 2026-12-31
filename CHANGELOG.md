@@ -47,6 +47,7 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 
 ### Fixed
 
+- On the mapping screens, one D-pad press no longer sometimes moves two places.
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
 - A privileged read can no longer pick up another call's output.
 - Starting the forwarding daemon waits for this app's own daemon, not for any copy that happens to be running.

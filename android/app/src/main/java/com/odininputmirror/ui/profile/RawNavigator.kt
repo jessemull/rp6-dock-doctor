@@ -33,9 +33,9 @@ data class NavPress(
  * When the activity should drop what the docked controller sends Android: while the setup screen
  * navigates from the daemon's raw stream instead, and only as long as that stream keeps answering.
  *
- * A pad event Android delivers is always matched by a raw line a moment later. If none arrives for
- * [STALE_MS] after one was dropped, the stream has broken, and the remapped events navigate again
- * rather than leaving the screen with no way to move.
+ * A pad event Android delivers is matched by a raw line a moment before or after it. If none arrives
+ * for [STALE_MS] after one that was still waiting for its line, the stream has broken, and the remapped
+ * events navigate again rather than leaving the screen with no way to move.
  */
 class RawNavGate(
     private val nowMs: () -> Long = ::monotonicMs,
@@ -45,12 +45,17 @@ class RawNavGate(
         set(value) {
             field = value
             unmatchedSince = 0L
+            lastRawAt = null
         }
 
     @Volatile
     private var unmatchedSince = 0L
 
+    @Volatile
+    private var lastRawAt: Long? = null
+
     fun rawSeen() {
+        lastRawAt = nowMs()
         unmatchedSince = 0L
     }
 
@@ -58,12 +63,18 @@ class RawNavGate(
     fun shouldDrop(): Boolean {
         if (!live) return false
         val now = nowMs()
+        // Its line may already have been read. By time and not one for one, since a remap or a stick
+        // sends a different number of events on each side.
+        if (lastRawAt?.let { now - it < MATCH_MS } == true) return true
         val since = unmatchedSince.takeIf { it != 0L } ?: now.also { unmatchedSince = it }
         return now - since < STALE_MS
     }
 
     companion object {
         private const val STALE_MS = 1_500L
+
+        /** How long after its raw line Android may still deliver the same press. */
+        private const val MATCH_MS = 500L
 
         /** The one the activity consults; the setup screen's navigator drives it. */
         val shared = RawNavGate()

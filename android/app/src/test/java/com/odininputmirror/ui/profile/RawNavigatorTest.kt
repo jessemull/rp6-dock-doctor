@@ -337,6 +337,46 @@ class RawNavigatorTest {
         }
 
     @Test
+    fun aPressReadBeforeAndroidDeliversItLeavesNothingWaiting() {
+        gate.live = true
+        scheduler.advanceTimeBy(1_000)
+        gate.rawSeen()
+        scheduler.advanceTimeBy(20)
+        assertTrue(gate.shouldDrop())
+
+        // After a pause Android delivers the next press first; its raw line follows.
+        scheduler.advanceTimeBy(2_000)
+        assertTrue(gate.shouldDrop())
+        gate.rawSeen()
+        scheduler.advanceTimeBy(2_000)
+        assertTrue(gate.shouldDrop())
+    }
+
+    @Test
+    fun aPressAndroidDeliversFirstIsMatchedByItsRawLine() {
+        gate.live = true
+        repeat(3) {
+            scheduler.advanceTimeBy(2_000)
+            assertTrue(gate.shouldDrop())
+            scheduler.advanceTimeBy(30)
+            gate.rawSeen()
+        }
+    }
+
+    @Test
+    fun aStreamThatBreaksRightAfterALineStillLetsThePadThrough() {
+        gate.live = true
+        scheduler.advanceTimeBy(1_000)
+        gate.rawSeen()
+        scheduler.advanceTimeBy(100)
+        assertTrue(gate.shouldDrop())
+        scheduler.advanceTimeBy(500)
+        assertTrue(gate.shouldDrop())
+        scheduler.advanceTimeBy(1_600)
+        assertFalse(gate.shouldDrop())
+    }
+
+    @Test
     fun theGateDropsPadEventsOnlyWhileRawLinesKeepAnswering() {
         assertFalse(gate.shouldDrop())
         gate.live = true

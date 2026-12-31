@@ -6,7 +6,6 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 
 Fixes that come before the planned features below, in this order.
 
-- **One D-pad press, one move.** On the mapping screens, one press can sometimes move two places. ([#56](https://github.com/jessemull/rp6-dock-doctor/issues/56))
 - **Clearer Built-In Controller menu.** Show controllers that are in use, and that they cannot be chosen, instead of leaving them out. ([#55](https://github.com/jessemull/rp6-dock-doctor/issues/55))
 - **Change the delay settings with a controller.** Set the connect and disconnect delays without touching the screen. ([#54](https://github.com/jessemull/rp6-dock-doctor/issues/54))
 - **Swap controllers without disconnecting them.** Reordering controllers, or turning Use Retroid's Controls When Docked on or off, briefly drops Controllers 2–4. This must be fixed before the next release. ([#53](https://github.com/jessemull/rp6-dock-doctor/issues/53))
