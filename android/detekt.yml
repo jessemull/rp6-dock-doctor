@@ -41,7 +41,7 @@ complexity:
     threshold: 5
   ComplexCondition:
     active: true
-    threshold: 7
+    threshold: 6
   LargeClass:
     active: true
     # Test classes grow one case at a time and are not split by size.
