@@ -153,17 +153,24 @@ class RawNavigator(
                 }
                 val log = process.readCaptures(offset)
                 offset = log.offset
-                log.results.forEach { result ->
-                    stick.note(result)
-                    if (result !is CaptureResult.Raw) return@forEach
-                    feed(result, simulator, roles)
-                    stick.changes(result).forEach { emit(it) }
-                }
+                log.results.forEach { navigate(it, stick, simulator, roles) }
                 delay(POLL_INTERVAL_MS)
             }
         } finally {
             gate.live = false
         }
+    }
+
+    private fun navigate(
+        result: CaptureResult,
+        stick: StickNavigation,
+        simulator: BindingSimulator,
+        roles: TargetRoles,
+    ) {
+        stick.note(result)
+        if (result !is CaptureResult.Raw) return
+        feed(result, simulator, roles)
+        stick.changes(result).forEach { emit(it) }
     }
 
     private fun feed(

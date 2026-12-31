@@ -143,6 +143,39 @@ class RawNavigatorTest {
         }
 
     @Test
+    fun theMonitorIsKeptAliveWhileNavigating() =
+        runNavTest {
+            val process = FakeProcess()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+            assertEquals(1, process.calls.count { it == "beginMonitor" })
+
+            scheduler.advanceTimeBy(12_000)
+            scheduler.runCurrent()
+
+            assertEquals(3, process.calls.count { it == "beginMonitor" })
+            assertTrue(gate.live)
+        }
+
+    @Test
+    fun aMonitorThatIsRefusedOrHasNoMeaningNeverOpensTheGate() =
+        runNavTest {
+            val process = FakeProcess()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            navigator.start(1, canMonitor = { true }) { null }
+            scheduler.runCurrent()
+            assertTrue(process.calls.isEmpty())
+            assertFalse(gate.live)
+
+            process.monitorAccepted = false
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            scheduler.runCurrent()
+            assertEquals(listOf("beginMonitor"), process.calls)
+            assertFalse(gate.live)
+        }
+
+    @Test
     fun stoppingEndsTheMonitorOnlyWhenAsked() =
         runNavTest {
             val process = FakeProcess()
@@ -248,6 +281,8 @@ class RawNavigatorTest {
 
     private class FakeProcess : MirrorProcessRepository {
         val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+
+        @Volatile var monitorAccepted = true
         private val log = java.util.Collections.synchronizedList(mutableListOf<CaptureResult>())
 
         fun push(vararg results: CaptureResult) {
@@ -256,7 +291,7 @@ class RawNavigatorTest {
 
         override fun beginMonitor(player: Int): Boolean {
             calls += "beginMonitor"
-            return true
+            return monitorAccepted
         }
 
         override fun endMonitor(player: Int): Boolean {
