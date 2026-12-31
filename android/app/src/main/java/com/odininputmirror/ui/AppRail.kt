@@ -147,11 +147,11 @@ internal fun LeftRail(
 @Composable
 private fun RailTitle() {
     val name = stringResource(R.string.app_rail_title)
-    val green = MaterialTheme.dockColors.statusGood
+    val lead = MaterialTheme.dockColors.titleLead
     Text(
         buildAnnotatedString {
             append(name)
-            addStyle(SpanStyle(color = green), 0, name.indexOf(' '))
+            addStyle(SpanStyle(color = lead), 0, name.indexOf(' '))
         },
         color = MaterialTheme.colorScheme.onSurface,
         fontSize = 17.sp,

@@ -28,6 +28,7 @@ private object Palette {
     val border = Color(0xFF23252A)
     val borderStrong = Color(0xFF34343A)
     val textPrimary = Color(0xFFF7F8F8)
+    val titleLead = Color(0xFFBFC3CA)
     val textSecondary = Color(0xFF8A8F98)
     val textMuted = Color(0xFF62666D)
     val accent = Color(0xFF3D5670)
@@ -56,6 +57,8 @@ private object Palette {
 @Immutable
 data class DockColors(
     val textMuted: Color,
+    // The first word of the rail's title, a step below the second.
+    val titleLead: Color,
     val borderStrong: Color,
     val focus: Color,
     val focusBg: Color,
@@ -77,6 +80,7 @@ data class DockColors(
 private val DarkDockColors =
     DockColors(
         textMuted = Palette.textMuted,
+        titleLead = Palette.titleLead,
         borderStrong = Palette.borderStrong,
         focus = Palette.focus,
         focusBg = Palette.focusBg,
