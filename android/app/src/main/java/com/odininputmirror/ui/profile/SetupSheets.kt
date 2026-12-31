@@ -189,7 +189,7 @@ private fun SheetCell(
                     color =
                         when {
                             focused -> MaterialTheme.dockColors.focus
-                            selected -> MaterialTheme.dockColors.custom
+                            selected -> MaterialTheme.dockColors.statusGood
                             else -> MaterialTheme.colorScheme.outline
                         },
                     shape = shape,
@@ -204,7 +204,7 @@ private fun SheetCell(
         Text(
             text,
             modifier = Modifier.weight(1f),
-            color = if (selected) MaterialTheme.dockColors.custom else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) MaterialTheme.dockColors.statusGood else MaterialTheme.colorScheme.onSurface,
             fontSize = 12.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Clip,
@@ -213,7 +213,7 @@ private fun SheetCell(
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
-                tint = MaterialTheme.dockColors.custom,
+                tint = MaterialTheme.dockColors.statusGood,
                 modifier = Modifier.size(14.dp),
             )
         }

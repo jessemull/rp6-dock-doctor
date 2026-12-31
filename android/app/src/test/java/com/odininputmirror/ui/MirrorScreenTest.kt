@@ -8,19 +8,25 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -50,6 +56,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -181,6 +188,48 @@ class MirrorScreenTest {
     private fun publish(change: (MirrorStatus) -> MirrorStatus) {
         compose.runOnUiThread { viewModel.applyStatus(change(graph.getMirrorStatus(running = false)), emptyList()) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun exitAtTheBottomOfTheRailClosesTheScreenAndChangesNothing() {
+        start()
+
+        tap(R.string.app_rail_exit)
+        drain()
+
+        assertTrue(compose.activity.isFinishing)
+        assertEquals(emptyList<String>(), calls)
+        assertTrue(graph.settingsRepository.getSettings().masterEnabled)
+        assertNull(shadowOf(context).nextStoppedService)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun theDPadWalksDownFromTheLastTabToExitAndPressesIt() {
+        start()
+        val help = compose.onNode(isSelectable() and hasText(text(RailTab.Help.label)))
+
+        help.requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithText(text(R.string.app_rail_exit)).assertIsFocused()
+        compose.onNodeWithText(text(R.string.app_rail_exit)).performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+
+        assertTrue(compose.activity.isFinishing)
+    }
+
+    @Test
+    fun theRailIsHeadedByTheAppsNameWithItsFirstWordColoured() {
+        start()
+
+        val title =
+            compose
+                .onNode(isHeading() and hasText(text(R.string.app_rail_title)))
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .single()
+
+        val coloured = title.spanStyles.single()
+        assertEquals("Dock", title.text.substring(coloured.start, coloured.end))
     }
 
     @Test

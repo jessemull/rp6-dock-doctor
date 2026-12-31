@@ -216,7 +216,7 @@ internal fun ControllerMenuLabel(
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
-                tint = MaterialTheme.dockColors.custom,
+                tint = MaterialTheme.dockColors.statusGood,
                 modifier = Modifier.size(16.dp),
             )
         }

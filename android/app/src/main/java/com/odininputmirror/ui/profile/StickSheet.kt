@@ -63,7 +63,8 @@ internal fun StickMenu(
                     Text(
                         choiceName(acts),
                         modifier = Modifier.weight(1f),
-                        color = if (changed) MaterialTheme.dockColors.custom else MaterialTheme.dockColors.textMuted,
+                        color =
+                            if (changed) MaterialTheme.dockColors.statusGood else MaterialTheme.dockColors.textMuted,
                         fontSize = 12.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -72,7 +73,7 @@ internal fun StickMenu(
                         Icon(
                             imageVector = Icons.Filled.Check,
                             contentDescription = null,
-                            tint = MaterialTheme.dockColors.custom,
+                            tint = MaterialTheme.dockColors.statusGood,
                             modifier = Modifier.size(16.dp),
                         )
                     }

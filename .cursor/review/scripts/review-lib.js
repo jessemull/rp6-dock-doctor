@@ -101,7 +101,9 @@ const REQUIRED_GATES = [
   },
   {
     name: 'secrets',
-    command: `docker run --rm -v "$PWD":/repo:ro -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' ${GITLEAKS_IMAGE} git /repo --redact --no-banner`,
+    // A worktree keeps its history outside the checkout, so that folder is mounted too. A scan of
+    // no commits exits 0, so it is failed here.
+    command: `out=$(docker run --rm -v "$PWD":/repo:ro -v "$(git rev-parse --path-format=absolute --git-common-dir)":"$(git rev-parse --path-format=absolute --git-common-dir)":ro -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' ${GITLEAKS_IMAGE} git /repo --redact --no-banner 2>&1); status=$?; printf '%s\\n' "$out"; test $status -eq 0 && ! printf '%s' "$out" | grep -Eq '(^|[^0-9])0 commits scanned'`,
   },
   {
     // Prints a count per severity (nothing when there are none) and fails while a high or critical alert is open.
