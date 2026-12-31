@@ -52,6 +52,7 @@ data class DockPadSettingsUiState(
     val systemExtras: List<SystemExtraPack> = emptyList(),
     val connectDebounceMs: Long = 300L,
     val disconnectDebounceMs: Long = 750L,
+    val bluetoothReconnect: Boolean = true,
     val hookPackageNames: Set<String> = emptySet(),
     val autoCloseAppNames: List<String> = emptyList(),
     val installedApps: List<AutoCloseApp> = emptyList(),
@@ -124,6 +125,7 @@ class SettingsDependencies(
                 systemExtras = graph.systemExtraSupport.supported(devicePack?.systemExtras.orEmpty()),
                 connectDebounceMs = settings.connectDebounceMs,
                 disconnectDebounceMs = settings.disconnectDebounceMs,
+                bluetoothReconnect = settings.bluetoothReconnect,
                 hookPackageNames = settings.hookPackageNames.toSet(),
                 autoCloseAppNames = settings.autoCloseAppNames,
                 installedApps = installed,
@@ -238,6 +240,10 @@ class SettingsViewModel(
 
     fun setConnectDebounceMs(ms: Long) {
         persist { settingsRepo.setConnectDebounceMs(ms) }
+    }
+
+    fun setBluetoothReconnectEnabled(enabled: Boolean) {
+        persist { settingsRepo.setBluetoothReconnectEnabled(enabled) }
     }
 
     fun setDisconnectDebounceMs(ms: Long) {
@@ -367,7 +373,7 @@ class SettingsViewModel(
                 )
             }
             val name = reportFileName()
-            val text = buildReport()
+            val text = deps.buildReport()
             val resolver = appContext.contentResolver
             val values =
                 ContentValues().apply {
@@ -498,14 +504,12 @@ class SettingsViewModel(
         }
     }
 
-    private fun buildReport(): String = deps.buildReport()
-
     private fun writeReportToCache(): File {
         val dir = cacheDir()
         // One report at a time: the previous ones were already shared or abandoned.
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, reportFileName())
-        file.writeText(buildReport())
+        file.writeText(deps.buildReport())
         return file
     }
 

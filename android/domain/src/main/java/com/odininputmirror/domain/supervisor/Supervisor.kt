@@ -161,6 +161,7 @@ class Supervisor(
         // A switch to the Retroid's buttons not yet taken below already stops the bounces.
         if (docked &&
             settings.masterEnabled &&
+            settings.bluetoothReconnect &&
             (sessionChoice ?: settings.dockController) == DockController.External &&
             requestedChoice.get() != DockController.BuiltIn
         ) {
@@ -171,8 +172,8 @@ class Supervisor(
                     if (!resetSinceTickStarted()) env.reconnectBondedPads(forwardedPadIds(allDevices, runtime))
                 }
             }.onFailure { env.warn("Bluetooth reconnect failed", it) }
-        } else if (!docked || !settings.masterEnabled) {
-            // Turning the app off ends the dock session too: the pads seen in it are forgotten.
+        } else if (!docked || !settings.masterEnabled || !settings.bluetoothReconnect) {
+            // Turning the app or the reconnect off forgets the pads seen, as undocking does.
             env.endDockSession()
         }
         val mirrorRunning = env.isMirrorRunning()

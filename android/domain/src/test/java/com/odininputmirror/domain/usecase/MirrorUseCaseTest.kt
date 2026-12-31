@@ -1536,6 +1536,10 @@ internal class FakeMirrorSettingsRepository(
         check(!masterUnsaveable) { "not saved" }
     }
 
+    override fun setBluetoothReconnectEnabled(enabled: Boolean) {
+        state = state.copy(bluetoothReconnect = enabled)
+    }
+
     override fun setConnectDebounceMs(ms: Long) {
         state = state.copy(connectDebounceMs = ms)
     }

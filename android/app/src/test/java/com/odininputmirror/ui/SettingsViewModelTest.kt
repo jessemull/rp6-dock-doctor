@@ -575,6 +575,10 @@ class SettingsViewModelTest {
             state = state.copy(masterEnabled = enabled)
         }
 
+        override fun setBluetoothReconnectEnabled(enabled: Boolean) {
+            state = state.copy(bluetoothReconnect = enabled)
+        }
+
         override fun setConnectDebounceMs(ms: Long) {
             state = state.copy(connectDebounceMs = ms)
         }

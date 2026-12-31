@@ -577,6 +577,29 @@ class SupervisorTest {
     }
 
     @Test
+    fun `with Bluetooth Reconnect off it never restarts Bluetooth and forgets the pads seen`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(bluetoothReconnect = false)
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(0, env.reconnects)
+        assertEquals(1, env.dockSessionsEnded)
+    }
+
+    @Test
+    fun `turning Bluetooth Reconnect back on restarts for later drops`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(bluetoothReconnect = false)
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.settings = env.settings.copy(bluetoothReconnect = true)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.reconnects)
+    }
+
+    @Test
     fun `docked with no pad waits and tells the user once`() {
         env.docked = true
         env.devices = listOf(INTERNAL)
