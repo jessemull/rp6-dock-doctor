@@ -343,11 +343,14 @@ class ControllersViewModel(
                     }
                     // Only what was read here: presses and saves keep changing the rest meanwhile.
                     val listFailed = listingError
+                    // Without the built-in pad one of these may be the handheld's own, and no player
+                    // can be forwarded, so none is offered.
+                    val builtInListed = devices.any { it.isInternal }
                     val merge: (ControllersUiState) -> ControllersUiState = { current ->
                         current.copy(
                             rows = labeled.rows,
-                            connectedExternals = labeled.externals,
-                            awayPads = labeled.awayPads,
+                            connectedExternals = if (builtInListed) labeled.externals else emptyList(),
+                            awayPads = if (builtInListed) labeled.awayPads else emptyList(),
                             padLabels = labeled.padLabels,
                             error =
                                 listFailed ?: current.error.takeUnless {

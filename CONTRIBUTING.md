@@ -51,6 +51,10 @@ When you change native sources, rebuild and stage the asset in the **same commit
 
 Pack authoring: [docs/PACKS.md](docs/PACKS.md). Release process: [docs/RELEASING.md](docs/RELEASING.md).
 
+## Tests with new features
+
+A new feature comes with a unit test. If it touches docking or controllers, it also comes with a device check.
+
 ## Device testing
 
 Many behaviours only show up on a Retroid Pocket 6 with stock `PServerBinder`. Debug builds use the application id `com.jessemull.rp6dockdoctor.debug` and the name "RP6 Dock Doctor Debug", so they install beside a release. Each copy runs its own supervisor and daemon, and nothing stops two daemons from grabbing the same pad and hiding the same `/dev/input` nodes. Before docking, uninstall one copy or turn off its master switch.
@@ -69,6 +73,6 @@ The device tests find a control by its fixed ID, not its words. A control one of
 
 ## Questions and reviews
 
-Open a [GitHub issue](https://github.com/jessemull/rp6-dock-doctor/issues) for bugs. For how the app behaves on a particular handheld or firmware build, use the [device report](https://github.com/jessemull/rp6-dock-doctor/issues/new?template=device_report.yml) template; confirmed builds go in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Security issues belong in [SECURITY.md](SECURITY.md), not a public issue.
+Open a [GitHub issue](https://github.com/jessemull/rp6-dock-doctor/issues) for bugs, and for tasks or feature requests use the [task](https://github.com/jessemull/rp6-dock-doctor/issues/new?template=task.yml) template, one task per issue. For how the app behaves on a particular handheld or firmware build, use the [device report](https://github.com/jessemull/rp6-dock-doctor/issues/new?template=device_report.yml) template; confirmed builds go in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Security issues belong in [SECURITY.md](SECURITY.md), not a public issue.
 
 Maintainers use the review skills under `.cursor/skills/` and `.cursor/review/` for thorough audits; you do not need those to contribute a focused fix.

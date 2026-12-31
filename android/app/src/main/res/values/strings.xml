@@ -83,7 +83,7 @@
     <string name="dock_summary_ready">Plug in your TV. Your controller takes over when you dock.</string>
     <string name="dock_summary_ready_retroid">Plug in your TV. You\'ll play with the Retroid\'s own controls.</string>
     <string name="dock_overall_retroid_not_found">Problem: Retroid\'s Controls Not Found</string>
-    <string name="dock_summary_retroid_not_found">Press a button on the Retroid to wake them, or restart it.</string>
+    <string name="dock_summary_retroid_not_found">Press a button on the Retroid to wake them, restart it, or choose it under Built-In Controller in Settings.</string>
     <string name="dock_overall_no_controller">Waiting for Your Controller</string>
     <string name="dock_summary_no_controller">Turn on your controller, or choose one on the Controllers tab.</string>
     <string name="mirror_turn_this_controller_on">Turn this controller on to set it up.</string>
