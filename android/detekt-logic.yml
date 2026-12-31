@@ -1,0 +1,38 @@
+# Lower size limits for code that is not a screen, run by the detektLogic task as part of detekt.
+# Detekt takes one limit per rule, so composables are skipped here and capped by detekt.yml, which
+# also caps the functions exempted below. A finding is reported when a value reaches its limit.
+#
+# Detekt's defaults are 60 lines, complexity 15, and 6 parameters (7 for a constructor). Lower a limit
+# when the function that sets it is split.
+config:
+  validation: true
+
+complexity:
+  LongMethod:
+    active: true
+    threshold: 135
+    ignoreAnnotated: ['Composable']
+    ignoreFunction:
+      # Each depends on the order or timing of its steps, and has a history of regressions or paths no
+      # test reaches. Add those tests before splitting one.
+      - 'com.odininputmirror.data.BondedGamepadReconnecter.reconnectIfNeeded'
+      - 'com.odininputmirror.domain.supervisor.Supervisor.runTick'
+      - 'com.odininputmirror.ui.ControllerSetupController.open'
+  LongParameterList:
+    active: true
+    functionThreshold: 12
+    constructorThreshold: 13
+    ignoreAnnotated: ['Composable']
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 42
+    ignoreAnnotated: ['Composable']
+    ignoreFunction:
+      # As above.
+      - 'com.odininputmirror.data.BondedGamepadReconnecter.reconnectIfNeeded'
+      - 'com.odininputmirror.domain.supervisor.Supervisor.runTick'
+      - 'com.odininputmirror.ui.ControllerSetupController.open'
+      # Lookup tables: one line per button, which Detekt counts as one decision each.
+      - 'com.odininputmirror.domain.profile.roleLabel'
+      - 'com.odininputmirror.ui.profile.buttonTarget'
+      - 'com.odininputmirror.ui.profile.roleName'
