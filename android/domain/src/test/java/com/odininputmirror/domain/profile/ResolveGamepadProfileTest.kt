@@ -63,6 +63,15 @@ class ResolveGamepadProfileTest {
     }
 
     @Test
+    fun aTwinWithoutARearButtonKeepsTheRestOfTheEntry() {
+        // b2 over the real pad is 0x132, which the twin does not declare.
+        val paddled = { "8BitDo" to SdlMapping.parseFields(listOf("a:b1", "paddle1:b2")) }
+        val resolved =
+            resolveGamepadProfile(target, real, emptyList(), paddled, twin = true, twinPassesCodesThrough = true)
+        assertEquals(ProfileSource.Database("8BitDo"), resolved.source)
+    }
+
+    @Test
     fun aDatabaseEntryThatResolvesToNothingIsNotApplied() {
         val outOfRange = { "8BitDo" to SdlMapping.parseFields(listOf("a:b40")) }
 

@@ -3,7 +3,6 @@ package com.odininputmirror.ui.profile
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.model.CaptureKind
 import com.odininputmirror.domain.model.CaptureResult
-import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.mappingSlots
@@ -203,7 +202,7 @@ class MappingWizardController(
                 val (traits, declared) =
                     withContext(ioDispatcher) {
                         val source = sourcePath ?: if (player > 1) null else runtime.getRuntime().source
-                        val target = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
+                        val target = if (player > 1) devices.dockPadTraits() else devices.targetTraits()
                         target to
                             (
                                 known.layout ?: source?.let {

@@ -1,6 +1,7 @@
 package com.odininputmirror.domain.repository
 
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.FrameworkDevice
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.TargetTraits
@@ -17,6 +18,9 @@ interface InputDeviceRepository {
      * not be read.
      */
     fun targetTraits(): TargetTraits? = null
+
+    /** What the Dock Pads of Players 2–4 declare, with M1 and M2 where this handheld has them. */
+    fun dockPadTraits(): TargetTraits = DOCK_PAD_TRAITS
 
     /**
      * The capability bitmasks of the REAL external controller behind this mapping key. Same shape as

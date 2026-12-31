@@ -58,6 +58,13 @@ class ProfileCodecEdgeCasesTest {
     }
 
     @Test
+    fun aRemapOntoARearButtonRoundTrips() {
+        val record = ProfileRecord(remaps = Remaps(map = mapOf(GamepadRole.A to RoleTarget(GamepadRole.M1))))
+
+        assertEquals(record, ProfileCodec.decode(ProfileCodec.encode(record)))
+    }
+
+    @Test
     fun everyRemapTargetKindRoundTrips() {
         var remaps = Remaps.swapFaceButtons()
         Remaps.dpadAsLeftStick().map.forEach { (role, target) -> remaps = remaps.with(role, target) }

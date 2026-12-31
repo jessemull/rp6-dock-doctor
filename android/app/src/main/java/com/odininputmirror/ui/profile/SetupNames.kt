@@ -20,6 +20,8 @@ internal fun badgeFor(icon: SlotIcon): String =
         SlotIcon.RIGHT_BUMPER -> "R1"
         SlotIcon.VIEW -> "SEL"
         SlotIcon.MENU -> "START"
+        SlotIcon.M1 -> "M1"
+        SlotIcon.M2 -> "M2"
         SlotIcon.DPAD_UP -> "↑"
         SlotIcon.DPAD_DOWN -> "↓"
         SlotIcon.DPAD_LEFT -> "←"
@@ -108,6 +110,8 @@ internal fun roleName(role: GamepadRole): String =
             GamepadRole.Y -> R.string.controller_setup_name_y
             GamepadRole.BACK -> R.string.controller_setup_name_select
             GamepadRole.START -> R.string.controller_setup_name_start
+            GamepadRole.M1 -> R.string.controller_setup_name_m1
+            GamepadRole.M2 -> R.string.controller_setup_name_m2
             GamepadRole.LEFTSTICK -> R.string.controller_setup_name_left_stick_press
             GamepadRole.RIGHTSTICK -> R.string.controller_setup_name_right_stick_press
             GamepadRole.LEFTSHOULDER -> R.string.controller_setup_name_left_bumper
@@ -143,12 +147,16 @@ private fun pressedTarget(
     meaning: ControllerMeaning?,
 ): RoleTarget? =
     when (result) {
-        is CaptureResult.Button -> standardTarget(result.code, null)
+        is CaptureResult.Button -> standardTarget(result.code, null) ?: meaning?.rearTargetOfButton(result.code)
         is CaptureResult.AxisButton ->
             standardTarget(result.code, result.sign) ?: meaning?.roleTargetOfAxis(result.code, result.sign)
         is CaptureResult.Press ->
             standardTarget(result.code, result.sign.takeIf { result.axis })
-                ?: result.takeIf { it.axis }?.let { meaning?.roleTargetOfAxis(it.code, it.sign) }
+                ?: if (result.axis) {
+                    meaning?.roleTargetOfAxis(result.code, result.sign)
+                } else {
+                    meaning?.rearTargetOfButton(result.code)
+                }
         else -> null
     }
 
@@ -233,8 +241,12 @@ internal fun stickName(press: GamepadRole): String =
 
 /** The usual controls, dimmed, while the pad is still being read. */
 @Composable
-internal fun loadingTiles(remaps: Remaps): List<CalloutTile> =
-    (LEFT_TILES + RIGHT_TILES).distinct().map { icon ->
+internal fun loadingTiles(
+    remaps: Remaps,
+    /** The handheld has M1 and M2. */
+    rear: Boolean,
+): List<CalloutTile> =
+    (LEFT_TILES + RIGHT_TILES + BOTTOM_TILES.filter { rear }).distinct().map { icon ->
         val role = icon.role
         val ways = stickDirections(role)
         val wholeStick = ways.isNotEmpty()

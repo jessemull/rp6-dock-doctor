@@ -10,7 +10,6 @@ Steps 1–8 come before the stable v0.2.0 release, in this order. Per-game mappi
 - **One D-pad press, one move.** On the mapping screens, one press can sometimes move two places. ([#56](https://github.com/jessemull/rp6-dock-doctor/issues/56))
 - **Clearer Built-In Controller menu.** Show controllers that are in use, and that they cannot be chosen, instead of leaving them out. ([#55](https://github.com/jessemull/rp6-dock-doctor/issues/55))
 - **Change the delay settings with a controller.** Set the connect and disconnect delays without touching the screen. ([#54](https://github.com/jessemull/rp6-dock-doctor/issues/54))
-- **M1 and M2 from an external controller.** Let buttons on your controller press the Retroid's two rear buttons. ([#59](https://github.com/jessemull/rp6-dock-doctor/pull/59))
 - **Light mode.** Follow Android's light and dark setting. ([#52](https://github.com/jessemull/rp6-dock-doctor/pull/52))
 
 ## 2. Dock settings

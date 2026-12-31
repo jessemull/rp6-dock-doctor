@@ -159,6 +159,10 @@ private const val DIM_ALPHA = 0.35f
  * tile to its part. The D-pad walks a column up and down and crosses between them; A on a tile opens it
  * and Y resets it.
  *
+ * With [rear], M1 and M2 stand under the columns or end them ([rearInColumns]), and room is kept for
+ * them whether or not [tiles] lists them, so the drawing is the same size and place for every
+ * controller.
+ *
  * The drawing shows the controls the console receives on a pad of the chosen [layout], whatever the
  * controller in hand looks like; [tiles] lists the ones that can be set.
  */
@@ -173,7 +177,9 @@ internal fun CalloutPad(
     /** Takes focus when the screen asks for it: on the tile for [anchorIcon], or the first tile. */
     anchor: FocusAnchor? = null,
     anchorIcon: SlotIcon? = null,
-    /** Where down goes from the bottom tile of either column. */
+    /** The rear tiles' focus on a handheld that has M1 and M2, else null. */
+    rear: RearFocus? = null,
+    /** Where down goes from the bottom tile of either column, or from the rear tiles. */
     below: FocusRequester = FocusRequester.Cancel,
     onTile: TileActions = TileActions(),
     /** The stick tile whose parts menu is open, and the menu drawn on it. */
@@ -187,7 +193,9 @@ internal fun CalloutPad(
         tiles.ifEmpty {
             (LEFT_TILES + RIGHT_TILES).distinct().map { CalloutTile(icon = it, badge = "", text = "") }
         }
-    val byIcon = geometry.associateBy { it.icon }
+    // In the columns, stand-ins hold M1 and M2's places while there are no tiles for them.
+    val columnRear = if (rear != null && rearInColumns(layout)) BOTTOM_TILES else emptyList()
+    val byIcon = (columnRear.map { CalloutTile(icon = it, badge = "", text = "") } + geometry).associateBy { it.icon }
     val shown = tiles.associateBy { it.icon }
     var focusedIcon by remember(player) { mutableStateOf<SlotIcon?>(null) }
     val actions =
@@ -211,18 +219,22 @@ internal fun CalloutPad(
         .filter { it !in topIcons }
         .mapNotNull { byIcon[it] }
         .sortedWith(
-            compareBy<CalloutTile> { drawing.lineEnd(it.icon, side)?.y ?: 0f }
+            compareBy<CalloutTile> { it.icon in BOTTOM_TILES }
+                .thenBy { drawing.lineEnd(it.icon, side)?.y ?: 0f }
                 .thenBy { (drawing.lineEnd(it.icon, side)?.x ?: 0f) * if (side == Side.LEFT) 1f else -1f },
         )
-    val left = column(LEFT_TILES, Side.LEFT)
-    val right = column(RIGHT_TILES, Side.RIGHT)
+    val left = column(LEFT_TILES + columnRear.filter { it == SlotIcon.M2 }, Side.LEFT)
+    val right = column(RIGHT_TILES + columnRear.filter { it == SlotIcon.M1 }, Side.RIGHT)
     val sides =
-        left.associate { it.icon to Side.LEFT } +
+        BOTTOM_TILES.associateWith { Side.BOTTOM } +
+            left.associate { it.icon to Side.LEFT } +
             right.associate { it.icon to Side.RIGHT } +
             top.associate { it.icon to Side.TOP }
     val requesters = remember { mutableMapOf<SlotIcon, FocusRequester>() }
 
-    fun requester(icon: SlotIcon) = requesters.getOrPut(icon) { FocusRequester() }
+    fun requester(icon: SlotIcon) = rear?.of(icon) ?: requesters.getOrPut(icon) { FocusRequester() }
+    val rearRow = rear != null && columnRear.isEmpty()
+    val bottom = BOTTOM_TILES.filter { rearRow && it in shown }
     val anchored = anchorIcon?.takeIf { it in byIcon } ?: (left.firstOrNull() ?: right.firstOrNull())?.icon
 
     // Window positions, so lines join tiles and parts that live in different layouts.
@@ -237,8 +249,14 @@ internal fun CalloutPad(
     val density = LocalDensity.current
 
     BoxWithConstraints(modifier.onGloballyPositioned { origin = it.positionInWindow() }) {
+        // Room under the drawing for the rear row, and as much above, so the drawing stays centred.
+        val rearRoom = if (rearRow) TILE_HEIGHT + TILE_GAP else 0.dp
         val artWidth =
-            minOf(maxWidth - TILE_COLUMN_WIDTH * 2 - COLUMN_GAP * 2, maxHeight * drawing.aspect, MAX_ART_WIDTH)
+            minOf(
+                maxWidth - TILE_COLUMN_WIDTH * 2 - COLUMN_GAP * 2,
+                (maxHeight - rearRoom * 2) * drawing.aspect,
+                MAX_ART_WIDTH,
+            )
         val artHeight = artWidth / drawing.aspect
         // The height, in pixels from the top, that each tile would like its middle at: level with its part.
         val artTop = with(density) { ((maxHeight - artHeight) / 2).toPx() }
@@ -266,10 +284,17 @@ internal fun CalloutPad(
         val rightLevel = rightSettled.map { it + level - rightSettled.first() }
         val placed = leftLevel + rightLevel
         val highest = (placed + listOfNotNull(artTop.toInt(), rowTop.takeIf { top.isNotEmpty() })).min()
-        val lowest = maxOf(artBottom.toInt(), (placed.maxOrNull() ?: 0) + tileHeight)
+        // One tile gap under both columns, as the top row stands one above them.
+        val columnsFoot = maxOf(artBottom.toInt(), (placed.maxOrNull() ?: 0) + tileHeight)
+        val rearTop = columnsFoot + gap
+        val lowest = if (rearRow) rearTop + tileHeight else columnsFoot
         val shift = maxOf((constraints.maxHeight - (lowest - highest)) / 2, 0) - highest
         val leftTops = leftLevel.map { it + shift }
         val rightTops = rightLevel.map { it + shift }
+
+        // Each tile's step in from its column, in pixels, counted over the whole column so that a tile
+        // left out does not move the others.
+        val insets = if (rear == null) emptyList() else with(density) { tileInsets(layout).map { it.roundToPx() } }
 
         // Across to the tile on the other side nearest in height, with tiles level with their parts.
         fun across(
@@ -290,12 +315,12 @@ internal fun CalloutPad(
         ) {
             TileColumn(
                 tiles = left.mapNotNull { shown[it.icon] },
-                tops = left.indices.mapNotNull { index -> leftTops[index].takeIf { left[index].icon in shown } },
+                places = placesOf(left, leftTops, insets, shown.keys),
                 alignEnd = true,
                 focusable = focusable,
                 requester = ::requester,
                 above = requesterOf(topLeft) ?: FocusRequester.Default,
-                below = below,
+                below = rear.downFrom(SlotIcon.M2, bottom, below),
                 across = across(leftTops, right, rightTops),
                 tileAnchor = TileAnchor(anchor, anchored),
                 actions = actions,
@@ -317,12 +342,12 @@ internal fun CalloutPad(
             Spacer(Modifier.width(COLUMN_GAP))
             TileColumn(
                 tiles = right.mapNotNull { shown[it.icon] },
-                tops = right.indices.mapNotNull { index -> rightTops[index].takeIf { right[index].icon in shown } },
+                places = placesOf(right, rightTops, insets, shown.keys),
                 alignEnd = false,
                 focusable = focusable,
                 requester = ::requester,
                 above = requesterOf(topRight) ?: requesterOf(topLeft) ?: FocusRequester.Default,
-                below = below,
+                below = rear.downFrom(SlotIcon.M1, bottom, below),
                 across = across(rightTops, left, leftTops),
                 tileAnchor = TileAnchor(anchor, anchored),
                 actions = actions,
@@ -366,31 +391,41 @@ internal fun CalloutPad(
                 }
             }
         }
+        RearRow(
+            tiles = bottom.map(shown::getValue),
+            y = minOf(rearTop + shift, constraints.maxHeight - tileHeight),
+            focusable = focusable,
+            requester = ::requester,
+            up = { requesterOf(mapOf(SlotIcon.M2 to left, SlotIcon.M1 to right)[it]?.lastOrNull()) },
+            below = below,
+            tileAnchor = TileAnchor(anchor, anchored),
+            actions = actions,
+            onBox = { icon, box -> tileBoxes[icon] = box },
+        )
         // Over the drawing, so each line reaches its part rather than stopping at the body's edge.
         Canvas(Modifier.matchParentSize()) {
             if (artScale == 0f) return@Canvas
-            val stub = 12.dp.toPx()
-            val artAt = artOrigin - origin
-            tiles.forEach { tile ->
-                val side = sides[tile.icon] ?: return@forEach
-                val box = tileBoxes[tile.icon]?.translate(-origin) ?: return@forEach
-                // Each line leaves its tile's inner end and bends after a short level stub.
-                val fromRight = side == Side.LEFT || (side == Side.TOP && tile == topLeft)
-                val start = Offset(if (fromRight) box.right else box.left, box.center.y)
-                val elbow = start + Offset(if (fromRight) stub else -stub, 0f)
-                val part = drawing.lineEnd(tile.icon, side, (elbow - artAt) / artScale) ?: return@forEach
-                val to = artAt + part * artScale
-                val strong = tile.look == TileLook.LIT || tile.look == TileLook.TARGET
-                val fade = if (tile.look == TileLook.DIM && tile.icon != focusedIcon) DIM_ALPHA else 1f
-                val colour = (if (strong) lineLit else line).copy(alpha = fade)
-                val width = if (strong) 1.5.dp.toPx() else 1.dp.toPx()
-                drawLine(colour, start, elbow, strokeWidth = width)
-                drawLine(colour, elbow, to, strokeWidth = width)
-                drawCircle(colour, radius = 2.dp.toPx(), center = to)
+            val art = ArtPlace(drawing, artOrigin - origin, artScale)
+            drawLeaders(tiles, sides, art, topLeft, LineColours(line, lineLit), focusedIcon) {
+                tileBoxes[it]?.translate(-origin)
             }
         }
     }
 }
+
+/**
+ * Where [column]'s tiles that are [shown] go. [insets] is counted over the whole column, so that a tile
+ * left out does not move the others.
+ */
+private fun placesOf(
+    column: List<CalloutTile>,
+    tops: List<Int>,
+    insets: List<Int>,
+    shown: Set<SlotIcon>,
+): List<IntOffset> =
+    column.indices
+        .filter { column[it].icon in shown }
+        .map { IntOffset(insets.getOrElse(it) { 0 }, tops[it]) }
 
 /** The stick tile whose parts menu is open, and the menu drawn on that tile. */
 internal class OpenStickMenu(
@@ -406,13 +441,13 @@ internal class TileActions(
 )
 
 /** Focus the screen asked for, and the tile that should take it. */
-private class TileAnchor(
+internal class TileAnchor(
     val anchor: FocusAnchor?,
     val icon: SlotIcon?,
 )
 
 /** Where the D-pad goes from a tile. */
-private class Moves(
+internal class Moves(
     val up: FocusRequester,
     val down: FocusRequester,
     val left: FocusRequester,
@@ -422,8 +457,8 @@ private class Moves(
 @Composable
 private fun TileColumn(
     tiles: List<CalloutTile>,
-    /** Each tile's top, in pixels from the column's top. */
-    tops: List<Int>,
+    /** Each tile's step in toward the drawing and its top, in pixels from the column's top. */
+    places: List<IntOffset>,
     alignEnd: Boolean,
     focusable: Boolean,
     requester: (SlotIcon) -> FocusRequester,
@@ -465,14 +500,15 @@ private fun TileColumn(
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         layout(constraints.maxWidth, constraints.maxHeight) {
             placeables.forEachIndexed { i, p ->
-                p.place(if (alignEnd) constraints.maxWidth - p.width else 0, tops.getOrElse(i) { 0 })
+                val at = places.getOrElse(i) { IntOffset.Zero }
+                p.place(if (alignEnd) constraints.maxWidth - p.width + at.x else -at.x, at.y)
             }
         }
     }
 }
 
 @Composable
-private fun CalloutTileView(
+internal fun CalloutTileView(
     tile: CalloutTile,
     // A column's width keeps tiles in their column; the top row has room for whole labels.
     maxWidth: Dp = TILE_COLUMN_WIDTH,

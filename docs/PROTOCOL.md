@@ -116,7 +116,7 @@ on its own.
 `bindings` is Player 1's table; `bindings_2` to `bindings_4` are the tables for Dock Pads 2–4, in the
 same row format, with the Dock Pad's own codes as targets. A Dock Pad has the standard HID gamepad
 layout plus `KEY_HOMEPAGE` and `KEY_BACK`, for buttons mapped to Home and Back (`KEY_HOME` and
-`KEY_BACK` on the built-in pad). An unmapped `KEY_HOMEPAGE` from the controller is dropped, so a logo
+`KEY_BACK` on the built-in pad), and `BTN_Z` and `BTN_C`, for buttons mapped to M1 and M2. An unmapped `KEY_HOMEPAGE` from the controller is dropped, so a logo
 button that sends it does not go home. The right stick is `ABS_Z`/`ABS_RZ` and the triggers are
 `ABS_BRAKE`/`ABS_GAS` (0–1023), with no `ABS_RX`/`ABS_RY`. A pad whose kernel driver reports the right
 stick on `ABS_RX`/`ABS_RY` and the triggers on `ABS_Z`/`ABS_RZ` is routed to those codes when it has
