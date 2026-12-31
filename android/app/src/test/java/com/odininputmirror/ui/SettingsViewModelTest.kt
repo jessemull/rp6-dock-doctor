@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.lifecycle.ViewModelStore
+import com.odininputmirror.MainApplication
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
@@ -362,6 +363,17 @@ class SettingsViewModelTest {
             val (third, _) = viewModel()
             advanceUntilIdle()
             assertNull(third.state.value.undoReport)
+        }
+
+    @Test
+    fun theScreenShowsBluetoothReconnectAsSaved() =
+        runTest(dispatcher) {
+            val graph = (context.applicationContext as MainApplication).graph
+            graph.settingsRepository.setBluetoothReconnectEnabled(false)
+
+            val shown = SettingsDependencies.from(context, graph).loadDockPad()
+
+            assertFalse(shown.bluetoothReconnect)
         }
 
     @Test

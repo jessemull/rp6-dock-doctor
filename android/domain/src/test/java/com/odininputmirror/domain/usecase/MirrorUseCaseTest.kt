@@ -1569,7 +1569,7 @@ internal class FakeMirrorSettingsRepository(
     }
 
     override fun resetToDefaults() {
-        state = MirrorSettings()
+        state = MirrorSettings(masterEnabled = false)
         if (unsaveableOnceReset) masterUnsaveable = true
     }
 }

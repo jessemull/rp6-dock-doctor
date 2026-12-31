@@ -169,12 +169,15 @@ class Supervisor(
             // by a bounce decided from the settings read before it.
             runCatching {
                 env.withDaemonLock {
-                    if (!resetSinceTickStarted()) env.reconnectBondedPads(forwardedPadIds(allDevices, runtime))
+                    // Read again: the switch may have been turned off since this tick read the settings.
+                    if (!resetSinceTickStarted() && env.settings().bluetoothReconnect) {
+                        env.reconnectBondedPads(forwardedPadIds(allDevices, runtime))
+                    }
                 }
             }.onFailure { env.warn("Bluetooth reconnect failed", it) }
         } else if (!docked || !settings.masterEnabled || !settings.bluetoothReconnect) {
             // Turning the app or the reconnect off forgets the pads seen, as undocking does.
-            env.endDockSession()
+            env.endDockSession(restartingOff = !settings.bluetoothReconnect)
         }
         val mirrorRunning = env.isMirrorRunning()
         startGate.observe(now, mirrorRunning)
