@@ -523,27 +523,12 @@ internal fun controllerSlotRows(
 ): ControllerSlotLabels {
     val externals = externalsOf(devices)
     var namesToBackfill: List<String>? = null
-    val away =
-        if (bondedMacs == null) {
-            emptyList()
-        } else {
-            seenPads
-                .filter { (mac, _) -> mac in bondedMacs }
-                .map { (mac, name) -> AwayPad("uniq/${mac.lowercase()}", name) }
-                .filter { pad ->
-                    externals.none { it.isFavorite(pad.stableId) } && slots.none { sameStableId(it, pad.stableId) }
-                }.sortedWith(compareBy({ it.name.lowercase() }, { it.stableId }))
-        }
+    val away = awayPadsOf(externals, slots, bondedMacs, seenPads)
     val padLabels =
         distinctPadLabels(
             externals.map { it.stableId!! to it.name } +
                 away.map { it.stableId to it.name } +
-                slots.mapIndexedNotNull { index, id ->
-                    if (id.isBlank() || externals.any { it.isFavorite(id) }) return@mapIndexedNotNull null
-                    val mac = bluetoothMacOf(id) ?: return@mapIndexedNotNull null
-                    if (bondedMacs != null && mac !in bondedMacs) return@mapIndexedNotNull null
-                    id to names.getOrElse(index) { "" }
-                },
+                absentSlotNames(slots, names, externals, bondedMacs),
         )
     val rows =
         slots.mapIndexed { index, id ->
@@ -574,3 +559,35 @@ internal fun controllerSlotRows(
         }
     return ControllerSlotLabels(rows, externals, namesToBackfill, padLabels, away)
 }
+
+/** Pads seen before that are still paired, off now and in no slot. */
+private fun awayPadsOf(
+    externals: List<ControllerDevice>,
+    slots: List<String>,
+    bondedMacs: Set<String>?,
+    seenPads: Map<String, String>,
+): List<AwayPad> =
+    if (bondedMacs == null) {
+        emptyList()
+    } else {
+        seenPads
+            .filter { (mac, _) -> mac in bondedMacs }
+            .map { (mac, name) -> AwayPad("uniq/${mac.lowercase()}", name) }
+            .filter { pad ->
+                externals.none { it.isFavorite(pad.stableId) } && slots.none { sameStableId(it, pad.stableId) }
+            }.sortedWith(compareBy({ it.name.lowercase() }, { it.stableId }))
+    }
+
+/** The saved names of slots whose pad is off but still counts toward a shared name. */
+private fun absentSlotNames(
+    slots: List<String>,
+    names: List<String>,
+    externals: List<ControllerDevice>,
+    bondedMacs: Set<String>?,
+): List<Pair<String, String>> =
+    slots.mapIndexedNotNull { index, id ->
+        if (id.isBlank() || externals.any { it.isFavorite(id) }) return@mapIndexedNotNull null
+        val mac = bluetoothMacOf(id) ?: return@mapIndexedNotNull null
+        if (bondedMacs != null && mac !in bondedMacs) return@mapIndexedNotNull null
+        id to names.getOrElse(index) { "" }
+    }

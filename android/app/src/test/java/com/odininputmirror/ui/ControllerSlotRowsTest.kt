@@ -267,6 +267,33 @@ class ControllerSlotRowsTest {
         assertTrue(labeled.padLabels.isEmpty())
     }
 
+    @Test
+    fun anAwayPadWithNoSavedNameFallsBackToTheFavoriteThenItsId() {
+        val rows =
+            controllerSlotRows(listOf(macA, macB, "", ""), listOf("", "", "", ""), emptyList(), "Couch Pad").rows
+        assertEquals(listOf("Couch Pad", macB, "", ""), rows.map { it.displayName })
+        for (favorite in listOf(null, " ")) {
+            val named = controllerSlotRows(listOf(macA, "", "", ""), listOf("", "", "", ""), emptyList(), favorite)
+            assertEquals(macA, named.rows[0].displayName)
+        }
+    }
+
+    @Test
+    fun aConnectedPadWithNoNameKeepsTheSavedOne() {
+        val labeled =
+            controllerSlotRows(listOf(macA, "", "", ""), savedNames, listOf(pad(macA, 2, name = "")), null)
+        assertNull(labeled.namesToBackfill)
+        assertTrue(labeled.rows[0].connected)
+    }
+
+    @Test
+    fun onlyTheEndsOfTheListCannotMoveFurther() {
+        val rows = controllerSlotRows(listOf("", "", "", ""), listOf("", "", "", ""), emptyList(), null).rows
+        assertEquals(listOf(false, true, true, true), rows.map { it.canMoveUp })
+        assertEquals(listOf(true, true, true, false), rows.map { it.canMoveDown })
+        assertTrue(rows.all { it.connected && it.displayName.isEmpty() })
+    }
+
     private val internal =
         ControllerDevice(
             name = "Retroid Pocket Controller",
