@@ -145,6 +145,7 @@
     <string name="settings_resetting">Resetting… This can take a few seconds.</string>
     <string name="settings_built_in_controller">Built-In Controller</string>
     <string name="settings_choose_this_handheld_s_default">Pick the Retroid\'s own controller if the app detected the wrong one.</string>
+    <string name="settings_built_in_in_use">In use</string>
     <string name="settings_no_controllers_detected">No controllers detected</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_about">About</string>

@@ -37,6 +37,7 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 
 ### Changed
 
+- Built-In Controller in Settings lists the controllers that are being used, marked "In use", instead of leaving them out.
 - The list of buttons on the mapping screen has a label on each row and shorter names.
 - New app icon: a controller with a heartbeat line through it, on a blue background.
 - The tab rail shows the app's name at the top and has an Exit button at the bottom, which closes the app and leaves forwarding running.
