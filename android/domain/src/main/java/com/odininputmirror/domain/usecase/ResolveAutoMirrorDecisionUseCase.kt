@@ -70,33 +70,8 @@ class ResolveAutoMirrorDecisionUseCase {
                 previousExtras = runtime.startedExtraPads,
             )
 
-        // Hiding the external's framework-visible node is the mirror's default behaviour.
-        val request =
-            MirrorStartRequest(
-                source = external.path,
-                target = local.path,
-                sourceGuid = external.guid,
-                targetGuid = local.guid,
-                sourceStableId = external.stableId,
-                homeAsBack = settings.homeAsBack,
-                comboHoldKillApp = settings.comboHoldKillApp,
-                virtualMouse = settings.virtualMouse,
-                selectL1Back = settings.selectL1Back,
-                nintendoLayout = local.nintendoLayout,
-                hideNodes = listOfNotNull(external.hideNodePath),
-                extraPads = assignment.extraPads,
-                configGeneration = settings.configGeneration,
-            )
-
-        val samePlayerOne =
-            runtime.sourceGuid == external.guid &&
-                runtime.targetGuid == local.guid &&
-                runtime.source == external.path &&
-                runtime.target == local.path &&
-                // Only a node that should be hidden and was not is a reason to restart. The reverse — a
-                // node hidden at start that is no longer asked for — is usually that very node, now out
-                // of /dev because we hid it.
-                request.hideNodes.all { it in runtime.startedHideNodes }
+        val request = startRequest(external, local, settings, assignment.extraPads)
+        val samePlayerOne = isSamePlayerOne(runtime, external, local, request)
         val joined = joinedExtraPads(request.extraPads, runtime.startedExtraPads, devices)
         if (mirrorRunning && samePlayerOne && runningBinaryCurrent && !joined.isNullOrEmpty()) {
             return AutoMirrorDecision.AddExtraPads(joined, request.extraPads)
@@ -128,6 +103,44 @@ class ResolveAutoMirrorDecisionUseCase {
         }
     }
 }
+
+private fun startRequest(
+    external: ControllerDevice,
+    local: ControllerDevice,
+    settings: MirrorSettings,
+    extraPads: List<ExtraPadSlot>,
+): MirrorStartRequest =
+    MirrorStartRequest(
+        source = external.path,
+        target = local.path,
+        sourceGuid = external.guid,
+        targetGuid = local.guid,
+        sourceStableId = external.stableId,
+        homeAsBack = settings.homeAsBack,
+        comboHoldKillApp = settings.comboHoldKillApp,
+        virtualMouse = settings.virtualMouse,
+        selectL1Back = settings.selectL1Back,
+        nintendoLayout = local.nintendoLayout,
+        // Hiding the external's framework-visible node is the mirror's default behaviour.
+        hideNodes = listOfNotNull(external.hideNodePath),
+        extraPads = extraPads,
+        configGeneration = settings.configGeneration,
+    )
+
+private fun isSamePlayerOne(
+    runtime: MirrorRuntimeState,
+    external: ControllerDevice,
+    local: ControllerDevice,
+    request: MirrorStartRequest,
+): Boolean =
+    runtime.sourceGuid == external.guid &&
+        runtime.targetGuid == local.guid &&
+        runtime.source == external.path &&
+        runtime.target == local.path &&
+        // Only a node that should be hidden and was not is a reason to restart. The reverse — a
+        // node hidden at start that is no longer asked for — is usually that very node, now out
+        // of /dev because we hid it.
+        request.hideNodes.all { it in runtime.startedHideNodes }
 
 /**
  * Players 2–4 with no Player 1 forwarded: Controller 1 is absent, or the Retroid's controls play.

@@ -1352,6 +1352,48 @@ class MirrorUseCaseTest {
         assertEquals("WaitingForRestartThrottle", AutoMirrorDecision.WaitingForRestartThrottle.toString())
     }
 
+    @Test
+    fun aRunningMirrorIsRestartedWhenEitherEndIsNoLongerTheSameNode() {
+        val devices = listOf(externalController(), localController())
+        val changed =
+            listOf(
+                runningRuntime().copy(sourceGuid = "other"),
+                runningRuntime().copy(targetGuid = "other"),
+                runningRuntime().copy(source = "/dev/input/event30"),
+                runningRuntime().copy(target = "/dev/input/event30"),
+            )
+        for (runtime in changed) {
+            val decision =
+                ResolveAutoMirrorDecisionUseCase()(devices, restartableSettings(), runtime, mirrorRunning = true)
+            assertTrue("$runtime gave $decision", decision is AutoMirrorDecision.Restart)
+        }
+        val same = ResolveAutoMirrorDecisionUseCase()(devices, restartableSettings(), runningRuntime(), true)
+        assertEquals(AutoMirrorDecision.Running, same)
+    }
+
+    @Test
+    fun anOlderDaemonIsRestartedEvenWhenAPadHasJoined() {
+        val devices =
+            listOf(
+                externalController(stableId = "uniq/p1"),
+                externalController("/dev/input/event10", "p2", 3, stableId = "uniq/p2"),
+                localController(),
+            )
+        val settings = restartableSettings().copy(controllerSlotIds = listOf("uniq/p1", "uniq/p2", "", ""))
+
+        fun decide(current: Boolean) =
+            ResolveAutoMirrorDecisionUseCase()(
+                devices,
+                settings,
+                runningRuntime(),
+                mirrorRunning = true,
+                runningBinaryCurrent = current,
+            )
+
+        assertTrue(decide(current = true) is AutoMirrorDecision.AddExtraPads)
+        assertTrue(decide(current = false) is AutoMirrorDecision.Restart)
+    }
+
     private fun restartableSettings() = MirrorSettings(selectL1Back = false, homeAsBack = true, comboHoldKillApp = true)
 
     private fun runningRuntime() =
