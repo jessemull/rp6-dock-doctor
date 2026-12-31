@@ -81,7 +81,7 @@ class ResolveAutoMirrorDecisionUseCase {
         // whatever the update fixed in it would only arrive at the next dock. Restarting costs the
         // second of visible controller a restart always does, once per update.
         if (mirrorRunning && sameMirror && runningBinaryCurrent) {
-            // The daemon re-reads its options on demand now, so a changed toggle needs a push, not a
+            // The daemon re-reads its options on demand, so a changed toggle needs a push, not a
             // restart — which is what spares the user the second of visible controller that
             // releasing the exclusive grab costs.
             return when (appliedGeneration) {
@@ -146,7 +146,6 @@ private fun isSamePlayerOne(
  * Players 2–4 with no Player 1 forwarded: Controller 1 is absent, or the Retroid's controls play.
  * Null when there is nothing for them to do, which leaves the caller's usual wait or stop.
  */
-@Suppress("LongParameterList")
 private fun padsOnlyDecision(
     local: ControllerDevice,
     devices: List<ControllerDevice>,

@@ -121,7 +121,7 @@ internal fun dockStatus(
         tone,
         displayRow(mirror),
         forwardingRow(facts),
-        controllerRow(mirror, facts.externalName, facts.players),
+        controllerRow(facts),
     )
 }
 
@@ -244,11 +244,11 @@ private fun overallNotForwarding(facts: DockFacts): Triple<Int, Int, StatusTone>
 }
 
 // Which player a controller is does not change the row's colour: any connected player counts.
-private fun controllerRow(
-    mirror: MirrorUiState,
-    externalName: String?,
-    players: List<DockPlayer>,
-): DockStatusRow {
+private fun controllerRow(facts: DockFacts): DockStatusRow {
+    val mirror = facts.mirror
+    val externalName = facts.externalName
+    val players = facts.players
+
     fun row(
         @StringRes label: Int,
         tone: StatusTone,
@@ -261,7 +261,6 @@ private fun controllerRow(
         detailText: String? = null,
     ) = row(R.string.dock_controller_connected, StatusTone.Good, detail, detailText).copy(players = players)
 
-    val present = externalName != null || players.isNotEmpty()
     return when {
         mirror.enabled && mirror.playersTwoToFourOnly && players.isNotEmpty() ->
             connected(R.string.dock_detail_players_two_to_four)
@@ -271,7 +270,7 @@ private fun controllerRow(
         mirror.loading -> row(R.string.dock_scanning, StatusTone.Busy, R.string.dock_detail_scanning)
         mirror.localDevice == null ->
             row(R.string.dock_no_built_in_controller_detected, StatusTone.Bad, R.string.dock_detail_retroid_not_found)
-        !present ->
+        !facts.externalPresent ->
             row(R.string.dock_no_external_controller_detected, StatusTone.Wait, R.string.dock_detail_turn_on_controller)
         mirror.restartWaiting ->
             connected(R.string.dock_detail_your_controller, externalName)

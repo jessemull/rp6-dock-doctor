@@ -204,7 +204,7 @@ class MappingWizard(
             else -> null
         }
 
-    /** A press on a control the layout does not name is refused; anything else is not a press at all. */
+    /** A press on a control the layout does not name is refused; a result that never answers a step is ignored. */
     private fun withoutSource(
         state: WizardState,
         result: CaptureResult,

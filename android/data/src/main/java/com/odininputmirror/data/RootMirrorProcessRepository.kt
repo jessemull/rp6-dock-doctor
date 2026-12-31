@@ -410,6 +410,7 @@ internal class RootMirrorProcessRepository(
         if (!isHeartbeatFresh()) {
             return null
         }
+        // Missing or half written reads as no report yet; the next read tries again.
         return runCatching { Heartbeat.decode(files.heartbeatFile.readText()) }.getOrNull()
     }
 
@@ -428,10 +429,10 @@ internal class RootMirrorProcessRepository(
         }.getOrNull()
 }
 
-// One line of the daemon's capture log. Unknown verbs are ignored rather than treated as an error,
-// so an older app talking to a newer daemon skips what it doesn't understand instead of failing.
 private val PRESS_VERBS = setOf("down", "up")
 
+// One line of the daemon's capture log. Unknown verbs are ignored rather than treated as an error,
+// so an older app talking to a newer daemon skips what it doesn't understand instead of failing.
 internal fun parseCaptureLine(line: String): CaptureResult? {
     val parts = line.trim().split(' ').filter { it.isNotBlank() }
     return when (parts.firstOrNull()) {
@@ -469,10 +470,10 @@ private fun parseStepLine(parts: List<String>): CaptureResult? =
 /** One control going down or coming back up in a press step. */
 private fun parsePressLine(parts: List<String>): CaptureResult? =
     when {
-        parts.size == 3 && parts[0] in PRESS_VERBS && parts[1] == "button" ->
+        parts.size == 3 && parts[1] == "button" ->
             parts[2].toIntOrNull()?.let { CaptureResult.Press(axis = false, it, 0, down = parts[0] == "down") }
 
-        parts.size == 4 && parts[0] in PRESS_VERBS && parts[1] == "axis" -> {
+        parts.size == 4 && parts[1] == "axis" -> {
             val code = parts[2].toIntOrNull()
             val sign = parts[3].toIntOrNull()
             if (code != null &&

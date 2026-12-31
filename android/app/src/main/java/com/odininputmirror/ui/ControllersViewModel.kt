@@ -148,6 +148,7 @@ class ControllersViewModel(
     }
 
     override fun onCleared() {
+        // It throws only when the receiver is not registered, which leaves nothing to undo.
         runCatching { appContext.unregisterReceiver(bondChanges) }
     }
 
@@ -484,8 +485,8 @@ private fun externalsOf(devices: List<ControllerDevice>) =
 /**
  * Slots that remember a Bluetooth pad Android no longer has paired: the user forgot it. Never a
  * pad that is connected, nor an address in neither [everBonded] nor [unpaired]: a USB pad can report
- * its Bluetooth address without ever having been paired. When [bondedMacs] is null (the list is empty or could not be read), only
- * the pads Android reported as unpaired, in [unpaired], count.
+ * its Bluetooth address without ever having been paired. When [bondedMacs] is null (the list is empty
+ * or could not be read), only the pads Android reported as unpaired, in [unpaired], count.
  */
 internal fun forgottenSlots(
     slots: List<String>,
