@@ -28,6 +28,7 @@ class FakeMirrorRuntimeRepository(
                 startedAt = startedAt,
                 startedHideNodes = request.hideNodes,
                 startedExtraPads = request.extraPads,
+                pausedPlayerOne = request.pausedPlayerOne,
             )
     }
 

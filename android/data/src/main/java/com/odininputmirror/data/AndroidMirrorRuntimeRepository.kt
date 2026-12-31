@@ -48,7 +48,7 @@ class AndroidMirrorRuntimeRepository internal constructor(
             .putString(KEY_TARGET, request.target)
             .putString(KEY_SOURCE_GUID, request.sourceGuid)
             .putString(KEY_SOURCE_STABLE_ID, request.sourceStableId)
-            .remove(KEY_PAUSED_PLAYER_ONE)
+            .putString(KEY_PAUSED_PLAYER_ONE, request.pausedPlayerOne?.let { encodeStartedExtraPads(listOf(it)) })
             .putString(KEY_TARGET_GUID, request.targetGuid)
             .putString(KEY_STARTED_HIDE_NODES, request.hideNodes.joinToString("\n"))
             .putString(KEY_STARTED_EXTRA_PADS, encodeStartedExtraPads(request.extraPads))

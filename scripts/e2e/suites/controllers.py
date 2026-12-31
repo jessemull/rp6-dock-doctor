@@ -109,9 +109,40 @@ def four_players(report):
             others = reached & set(outputs) - {output}
             report.check(f"four players: Player {player} plays as {output}",
                          output in reached and not others, str(sorted(reached)))
+    without_a_drop(report)
     for pad in everyone + [first]:
         pad.off(1)
     tv.undock()
+
+
+def dock_pads():
+    """{name: event node} for the Dock Pads."""
+    return {name: path for path, name in device.input_nodes().items() if name.startswith("Dock Pad")}
+
+
+def without_a_drop(report):
+    """A new order, and the Retroid's controls and back, leave the daemon and its Dock Pads alone."""
+    daemon, before = device.daemons(), dock_pads()
+
+    def same(label):
+        time.sleep(8)
+        report.check(f"{label} keeps the daemon", device.daemons() == daemon, f"{daemon} {device.daemons()}")
+        report.check(f"{label} keeps every Dock Pad", len(before) == 3 and dock_pads() == before,
+                     f"{before} {dock_pads()}")
+
+    ui.tap_id(ids.rail("Controllers"), wait=3)
+    order = seats()
+    move(2, "down")
+    report.check("Players 2 and 3 swapped", seats() == [order[0], order[2], order[1], order[3]], str(seats()))
+    same("swapping Players 2 and 3")
+    move(1, "down")
+    report.check("Players 1 and 2 swapped", seats() == [order[2], order[0], order[1], order[3]], str(seats()))
+    same("swapping Players 1 and 2")
+    ui.tap_id(ids.rail("Dock"), wait=3)
+    ui.tap_id(ids.RETROID_CONTROLS, wait=3)
+    same("the Retroid's controls on")
+    ui.tap_id(ids.RETROID_CONTROLS, wait=3)
+    same("the Retroid's controls off")
 
 
 def run(report):

@@ -2,12 +2,6 @@
 
 Planned work for RP6 Dock Doctor. Nothing here has a release date.
 
-## Next
-
-Fixes that come before the planned features below, in this order.
-
-- **Swap controllers without disconnecting them.** Reordering controllers, or turning Use Retroid's Controls When Docked on or off, briefly drops Controllers 2–4. This must be fixed before the next release. ([#53](https://github.com/jessemull/rp6-dock-doctor/issues/53))
-
 ## Planned
 
 - **Rumble on external controllers.** Game rumble currently stays on the Retroid. Controllers 2–4 come first; Controller 1 needs research.

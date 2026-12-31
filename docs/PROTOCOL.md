@@ -52,7 +52,7 @@ is not connected. `TARGET` is the built-in pad, opened only to read its vendor f
 closed again. It takes the extra-player options plus `--hidden-state-file`, `--config-file`,
 `--control-fifo`, `--capture-file`, `--pid-file` and `--heartbeat-file`, and refuses the Player 1
 options (`--hide-node`, `--primary-paused`, the live options and `--nintendo-layout`). The app starts the full
-mode again when Controller 1 arrives.
+mode again when Controller 1 arrives, or at the switch back if the Retroid's controls are playing.
 
 `input_mirror --heal --hidden-state-file PATH` is a separate mode: it recreates whatever a dead
 daemon left hidden and exits.

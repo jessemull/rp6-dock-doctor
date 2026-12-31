@@ -618,7 +618,7 @@ class SupervisorTest {
     }
 
     @Test
-    fun `switching to the Retroid's buttons and back swaps the mirror at once and keeps Player 2`() {
+    fun `switching to the Retroid's buttons and back pauses Controller 1 and never restarts`() {
         env.dockWithPad()
         env.devices = listOf(INTERNAL, PAD, SECOND)
         env.settings = env.settings.copy(controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""))
@@ -629,9 +629,73 @@ class SupervisorTest {
         env.settings = env.settings.copy(dockController = DockController.External)
         supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
 
-        assertEquals(listOf(true, false, true), env.starts.map { it.playerOne })
-        assertTrue(env.starts.all { start -> start.extraPads.map { it.slot } == listOf(2) })
-        assertEquals(2, env.stops)
+        assertEquals(1, env.starts.size)
+        assertEquals(0, env.stops)
+        assertEquals(listOf(true, false), env.arranged.map { it.playerOnePaused })
+        assertTrue(env.arranged.all { it.playerOne?.source == PAD.path && it.extraPads.single().source == SECOND.path })
+        assertEquals(PAD.path, env.runtime.source)
+    }
+
+    @Test
+    fun `a dock played with the Retroid's buttons holds Controller 1 for the switch back`() {
+        env.dockWithPad()
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.settings =
+            env.settings.copy(
+                controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""),
+                dockController = DockController.BuiltIn,
+            )
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertEquals(
+            PAD.path,
+            env.starts
+                .single()
+                .pausedPlayerOne
+                ?.source,
+        )
+
+        env.settings = env.settings.copy(dockController = DockController.External)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.starts.size)
+        assertEquals(PAD.path, env.runtime.source)
+        assertEquals(0, env.stops)
+    }
+
+    @Test
+    fun `a Controller 1 that joined while the Retroid's buttons play restarts only at the switch, unthrottled`() {
+        env.docked = true
+        env.devices = listOf(INTERNAL, SECOND)
+        env.settings =
+            env.settings.copy(
+                controllerSlotIds = listOf(PAD.stableId!!, SECOND.stableId!!, "", ""),
+                dockController = DockController.BuiltIn,
+            )
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertEquals(0, env.stops)
+
+        env.settings = env.settings.copy(dockController = DockController.External)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(1, env.stops)
+        assertEquals(PAD.path, env.starts.last().source)
+    }
+
+    @Test
+    fun `with no other player, switching to the Retroid's buttons stops the mirror`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        env.settings = env.settings.copy(dockController = DockController.BuiltIn)
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertEquals(1, env.stops)
+
+        env.settings = env.settings.copy(dockController = DockController.External)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+        assertEquals(2, env.starts.size)
+        assertTrue(env.arranged.isEmpty())
     }
 
     @Test
@@ -1340,7 +1404,7 @@ class SupervisorTest {
             if (createsDockPads) dockPads += request.extraPads.map { it.slot }
             runtime =
                 MirrorRuntimeState(
-                    source = request.source,
+                    source = request.source.ifEmpty { null },
                     target = request.target,
                     sourceGuid = request.sourceGuid,
                     sourceStableId = request.sourceStableId,
@@ -1348,6 +1412,7 @@ class SupervisorTest {
                     expectedRunning = true,
                     startedHideNodes = request.hideNodes,
                     startedExtraPads = request.extraPads,
+                    pausedPlayerOne = request.pausedPlayerOne,
                 )
             report(runtime.seats)
         }

@@ -252,15 +252,9 @@ class Supervisor(
         if (verdict == DaemonProtocolGuard.Verdict.Relaunch) {
             env.warn("The running daemon reports another protocol; relaunching the bundled one")
         }
-        var current = seen
-        if (switched && mirrorRunning) {
-            // The player changed what plays this dock: stop now, and let the start that follows count as
-            // a fresh one, so neither direction waits out the restart throttle.
-            stopMirror("controller switched")
-            startGate.reset()
-            current = Observation(docked, allDevices, env.isMirrorRunning(), env.runtime())
-        }
-        return decide(now, current, settings, verdict, builtInPlays)
+        // The player changed what plays this dock: a restart that takes must not wait out the throttle.
+        if (switched && mirrorRunning) startGate.reset()
+        return decide(now, seen, settings, verdict, builtInPlays)
     }
 
     private fun decide(

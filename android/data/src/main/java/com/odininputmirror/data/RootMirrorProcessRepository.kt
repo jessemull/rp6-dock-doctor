@@ -79,7 +79,7 @@ internal class RootMirrorProcessRepository(
 
         val extraSources = toExtraSources(request.extraPads)
         val argv =
-            if (!request.playerOne) {
+            if (!request.playerOne && request.pausedPlayerOne == null) {
                 DaemonPadsOnly(
                     target = request.target,
                     hiddenStateFile = files.hiddenStateFile.absolutePath,
@@ -107,7 +107,11 @@ internal class RootMirrorProcessRepository(
         val launch = "{ $invocation >>${files.daemonLogFile.absolutePath.shellQuote()} 2>&1; }"
         files.prepareDaemonLog(
             "=== ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(nowMillis()))} " +
-                (if (request.playerOne) "start ${request.source} -> ${request.target}" else "start Players 2-4 only") +
+                when {
+                    request.playerOne -> "start ${request.source} -> ${request.target}"
+                    request.pausedPlayerOne == null -> "start Players 2-4 only"
+                    else -> "start Players 2-4 with ${request.pausedPlayerOne?.source} paused"
+                } +
                 (if (request.hideNodes.isEmpty()) "" else " hide=${request.hideNodes.joinToString(",")}") +
                 (if (request.nintendoLayout) " nintendo-layout" else "") +
                 " ===",
@@ -340,9 +344,17 @@ internal class RootMirrorProcessRepository(
     private fun launchArgs(
         request: MirrorStartRequest,
         extraSources: List<ExtraSource>,
-    ): List<String> =
-        DaemonLaunch(
-            source = request.source,
+    ): List<String> {
+        val playerOne =
+            request.pausedPlayerOne ?: ExtraPadSlot(
+                slot = 1,
+                source = request.source,
+                sourceGuid = request.sourceGuid,
+                sourceStableId = request.sourceStableId,
+                hideNodes = request.hideNodes,
+            )
+        return DaemonLaunch(
+            source = playerOne.source,
             target = request.target,
             hiddenStateFile = files.hiddenStateFile.absolutePath,
             configFile = files.configFile.absolutePath,
@@ -355,12 +367,14 @@ internal class RootMirrorProcessRepository(
             virtualMouse = request.virtualMouse,
             selectL1Back = request.selectL1Back,
             nintendoLayout = request.nintendoLayout,
-            hideNodes = request.hideNodes,
+            hideNodes = playerOne.hideNodes,
             extraSources = extraSources,
-            sourceVendor = vendorProduct(request.sourceGuid)?.first,
-            sourceProduct = vendorProduct(request.sourceGuid)?.second,
-            sourceUniq = checkableUniq(request.source, request.sourceStableId, readNodeUniqs()),
+            sourceVendor = vendorProduct(playerOne.sourceGuid)?.first,
+            sourceProduct = vendorProduct(playerOne.sourceGuid)?.second,
+            sourceUniq = checkableUniq(playerOne.source, playerOne.sourceStableId, readNodeUniqs()),
+            primaryPaused = request.pausedPlayerOne != null,
         ).argv()
+    }
 
     private fun toExtraSources(pads: List<ExtraPadSlot>): List<ExtraSource> {
         if (pads.isEmpty()) return emptyList()

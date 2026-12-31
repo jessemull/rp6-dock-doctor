@@ -93,6 +93,37 @@ class RearrangeDecisionTest {
     }
 
     @Test
+    fun `the Retroid's controls pause Controller 1, also while players trade`() {
+        val seats = arranged(decide(listOf(b, a), running(a, b), builtInPlays = true))
+        assertTrue(seats.playerOnePaused)
+        assertEquals(mapOf(1 to b.path, 2 to a.path), seats.bySlot())
+
+        val paused = running(a, b).withSeats(seats)
+        assertEquals(AutoMirrorDecision.Running, decide(listOf(b, a), paused, builtInPlays = true))
+        assertEquals(b.path, arranged(decide(listOf(b, a), paused)).forwardedPlayerOne?.source)
+    }
+
+    @Test
+    fun `a start with the Retroid's controls keeps the options for the switch back`() {
+        val start =
+            ResolveAutoMirrorDecisionUseCase()(
+                devices = listOf(builtIn.copy(nintendoLayout = true), a, b),
+                settings =
+                    MirrorSettings(
+                        controllerSlotIds = listOf(a.stableId!!, b.stableId!!, "", ""),
+                        virtualMouse = true,
+                    ),
+                mirrorRunning = false,
+                builtInPlays = true,
+            )
+        val request = (start as AutoMirrorDecision.Start).request
+        assertEquals("", request.source)
+        assertEquals(emptyList<String>(), request.hideNodes)
+        assertEquals(listOf(a.path), request.pausedPlayerOne?.hideNodes)
+        assertTrue(request.virtualMouse && request.nintendoLayout && !request.playerOne)
+    }
+
+    @Test
     fun `filling or leaving a seat restarts`() {
         assertTrue(decide(listOf(a, null, b), running(a, b)) is AutoMirrorDecision.Restart)
         assertTrue(decide(listOf(b, null), running(a, b)) is AutoMirrorDecision.Restart)

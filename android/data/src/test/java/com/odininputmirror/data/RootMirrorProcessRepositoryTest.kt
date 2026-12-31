@@ -807,6 +807,27 @@ class RootMirrorProcessRepositoryTest {
         assertFalse(shell.launchedDaemons.single().contains("-uniq'"))
     }
 
+    @Test
+    fun aPausedControllerOneIsLaunchedWithItsOwnIdentityAndNodes() {
+        val pads = identifiedPads()
+        val held =
+            ExtraPadSlot(
+                slot = 1,
+                source = "/dev/input/event9",
+                sourceGuid = pads.sourceGuid,
+                hideNodes = listOf("/dev/input/event10"),
+            )
+
+        repository.start(pads.copy(source = "", sourceGuid = null, playerOne = false, pausedPlayerOne = held))
+
+        val command = shell.launchedDaemons.single()
+        assertTrue(command, command.contains("'/dev/input/event9' '/dev/input/event2'"))
+        assertTrue(command, command.contains("'--primary-paused'"))
+        assertTrue(command, command.contains("'--source-vendor' '2dc8'"))
+        assertTrue(command, command.contains("'--hide-node' '/dev/input/event10'"))
+        assertFalse(command, command.contains("--no-primary"))
+    }
+
     private fun identifiedPads() =
         MirrorStartRequest(
             source = "/dev/input/event9",

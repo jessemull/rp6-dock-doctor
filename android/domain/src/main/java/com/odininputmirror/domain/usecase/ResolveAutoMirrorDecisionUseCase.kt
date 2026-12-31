@@ -51,12 +51,7 @@ class ResolveAutoMirrorDecisionUseCase {
         val seats = rearranged(runtime.seats, external, extras, playerOnePaused)
         if (current && seats != null && runtime.writesTo(local)) return AutoMirrorDecision.Arrange(seats)
 
-        val request =
-            if (playerOnePaused || external == null) {
-                padsOnlyRequest(local, settings, extras)
-            } else {
-                startRequest(external, local, settings, extras)
-            }
+        val request = requestFor(external, local, settings, extras, builtInPlays)
         val samePlayerOne = current && isSamePlayerOne(runtime, local, request)
         val joined = joinedExtraPads(extras, runtime.startedExtraPads, devices)
         return when {
@@ -99,29 +94,6 @@ private fun launchDecision(
 
 private fun MirrorRuntimeState.writesTo(local: ControllerDevice) = target == local.path && targetGuid == local.guid
 
-private fun startRequest(
-    external: ControllerDevice,
-    local: ControllerDevice,
-    settings: MirrorSettings,
-    extraPads: List<ExtraPadSlot>,
-): MirrorStartRequest =
-    MirrorStartRequest(
-        source = external.path,
-        target = local.path,
-        sourceGuid = external.guid,
-        targetGuid = local.guid,
-        sourceStableId = external.stableId,
-        homeAsBack = settings.homeAsBack,
-        selectR1Home = settings.selectR1Home,
-        virtualMouse = settings.virtualMouse,
-        selectL1Back = settings.selectL1Back,
-        nintendoLayout = local.nintendoLayout,
-        // Hiding the external's framework-visible node is the mirror's default behaviour.
-        hideNodes = listOfNotNull(external.hideNodePath),
-        extraPads = extraPads,
-        configGeneration = settings.configGeneration,
-    )
-
 private fun isSamePlayerOne(
     runtime: MirrorRuntimeState,
     local: ControllerDevice,
@@ -147,22 +119,6 @@ private fun runningOrStale(
         null -> AutoMirrorDecision.Running
         else -> AutoMirrorDecision.ApplyLiveSettings
     }
-
-/** Players 2–4 with no Player 1 forwarded: Controller 1 is absent, or the Retroid's controls play. */
-private fun padsOnlyRequest(
-    local: ControllerDevice,
-    settings: MirrorSettings,
-    extras: List<ExtraPadSlot>,
-) = MirrorStartRequest(
-    source = "",
-    target = local.path,
-    homeAsBack = false,
-    selectR1Home = false,
-    targetGuid = local.guid,
-    extraPads = extras,
-    configGeneration = settings.configGeneration,
-    playerOne = false,
-)
 
 /**
  * Pads that joined since launch and can be added to the running daemon: an empty list when nothing

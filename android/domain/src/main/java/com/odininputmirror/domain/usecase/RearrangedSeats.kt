@@ -37,7 +37,7 @@ internal fun rearranged(
     return seats.takeIf { changed && moved.distinctBy { it.source }.size == moved.size }
 }
 
-private fun ControllerDevice.toSeat() =
+internal fun ControllerDevice.toSeat() =
     ExtraPadSlot(
         slot = 1,
         source = path,

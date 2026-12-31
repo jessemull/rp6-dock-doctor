@@ -38,6 +38,7 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 ### Changed
 
 - Putting connected controllers in a different player order moves them without disconnecting anyone. Games keep every controller, and only a move into or out of an empty player restarts forwarding.
+- Switching Use Retroid's Controls When Docked, also from the notification or the tile, no longer disconnects Controllers 2–4 while Controller 1 is on.
 - Built-In Controller in Settings lists the controllers that are being used, marked "In use", instead of leaving them out.
 - The list of buttons on the mapping screen has a label on each row and shorter names.
 - New app icon: a controller with a heartbeat line through it, on a blue background.

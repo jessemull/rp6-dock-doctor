@@ -75,6 +75,13 @@ shipped as an app asset:
    already translated.
 4. Writes `pid` and `heartbeat` files the app polls to track liveness.
 
+What belongs to a physical controller (its open device, stick ranges and hidden nodes) is kept in one
+struct, [`pad_source.h`](../android/app/src/main/native/pad_source.h), apart from what belongs to a
+player (the output pad, mapping and held buttons). The `arrange` command exchanges those structs
+between players, so a new player order destroys no Dock Pad and Android sees no disconnect. It
+releases whatever is held on the players it moves first. `arrange` can also pause Player 1: the daemon keeps Controller 1 open but
+gives it back to Android, which is how the Retroid's own controls take over while Players 2–4 play on.
+
 ## Running without root
 
 The stock firmware ships a privileged `PServerBinder` service. The app obtains it by reflection and
@@ -172,7 +179,12 @@ The switch on screen keeps the value the user chose throughout; the app does not
 the fifo cannot be written at all, the supervisor stops the daemon straight away and the next tick
 starts a fresh one. A newer change starts the count over.
 
-The one thing that still restarts the daemon is changing **which devices** are mirrored.
+A new player order, and switching Use Retroid's Controls When Docked while Controllers 2–4 play, go
+through the `arrange` command in the same way. The heartbeat's `players` line confirms them: after 3
+commands without the wanted answer the daemon is restarted once.
+
+What still restarts the daemon is changing **which devices** are mirrored: another controller for a
+player, or a move into or out of an empty one. A pad that joins as Player 2–4 does not.
 
 ## App ↔ daemon protocol
 
@@ -227,9 +239,11 @@ few of them:
 - Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots. Match order
   depends on which pick it is:
   - **Controller slots** (`controllerSlotIds`) are the assignment source of truth. An assigned
-    Controller 1 matches stableId only. While that pad is absent, or while the Retroid's controls
-    play the dock, Players 2–4 run on their own (`--no-primary`), and the daemon restarts with Player 1
-    when it takes over again.
+    Controller 1 matches stableId only. While that pad is absent, Players 2–4 run on their own
+    (`--no-primary`), and the daemon restarts with Player 1 when it arrives. While the Retroid's
+    controls play the dock, the daemon holds a connected Controller 1 paused (`--primary-paused`), so
+    switching back needs no restart. One that connects during that time is not attached until the
+    switch back, which then restarts the daemon once.
   - An empty Controller 1 with any other slot set auto-picks the first eligible pad that is not
     reserved for Controllers 2–4.
   - With any slot set, Controllers 2–4 use only the pads assigned to those slots. A pad that turns

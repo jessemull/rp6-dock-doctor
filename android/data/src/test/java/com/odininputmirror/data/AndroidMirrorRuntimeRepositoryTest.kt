@@ -69,6 +69,9 @@ class AndroidMirrorRuntimeRepositoryTest {
 
         repository.saveStarted(request, startedAt = 2)
         assertNull(repository.getRuntime().pausedPlayerOne)
+        val held = extra.copy(slot = 1)
+        repository.saveStarted(request.copy(source = "", playerOne = false, pausedPlayerOne = held), startedAt = 3)
+        assertEquals(held, repository.getRuntime().pausedPlayerOne)
     }
 
     @Test
