@@ -287,12 +287,35 @@ class Supervisor(
                         (verdict == DaemonProtocolGuard.Verdict.Compatible && env.isRunningBinaryCurrent()),
                 builtInPlays = builtInPlays,
             ) ?: return standDown(seen, if (builtInPlays) StandDown.HandheldDocked else StandDown.Pending)
+        val launched = decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart
         // A start held by the boot grace is logged as that, not as a start.
-        val booting =
-            (decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart) &&
-                SupervisorBootGrace.inGracePeriod(now)
+        val booting = launched && SupervisorBootGrace.inGracePeriod(now)
         logDecision(if (booting) "BootGrace" else decision.toString())
 
+        val (sleepMs, stoppedForLiveSettings) = act(now, decision, seen, settings, verdict)
+        var runningNow = mirrorRunning
+        if (launched || stoppedForLiveSettings) {
+            // The snapshot above predates this tick's action; publish the outcome now.
+            runningNow = env.isMirrorRunning()
+            publish(seen, runningNow)
+        }
+        // "On" waits for a later tick: a daemon that exits at once still reads as running in this one.
+        if (!launched || !runningNow) announce(runningNow)
+        // Up since before this tick, so it has had time to hide the pads it forwards.
+        reopenGate.forwardingSettled = mirrorRunning && runningNow && !launched && !stoppedForLiveSettings
+        return sleepMs
+    }
+
+    /** Does what [decision] says: how long to sleep, and whether the daemon was stopped for a fresh start. */
+    private fun act(
+        now: Long,
+        decision: AutoMirrorDecision,
+        seen: Observation,
+        settings: MirrorSettings,
+        verdict: DaemonProtocolGuard.Verdict,
+    ): Pair<Long, Boolean> {
+        val runtime = seen.runtime
+        val devices = seen.dockDevices
         var stoppedForLiveSettings = false
         val sleepMs =
             when (decision) {
@@ -322,18 +345,7 @@ class Supervisor(
                 is AutoMirrorDecision.Start -> launch(now, decision.request, devices, restart = false, verdict)
                 is AutoMirrorDecision.Restart -> launch(now, decision.request, devices, restart = true, verdict)
             }
-        var runningNow = mirrorRunning
-        val launched = decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart
-        if (launched || stoppedForLiveSettings) {
-            // The snapshot above predates this tick's action; publish the outcome now.
-            runningNow = env.isMirrorRunning()
-            publish(seen, runningNow)
-        }
-        // "On" waits for a later tick: a daemon that exits at once still reads as running in this one.
-        if (!launched || !runningNow) announce(runningNow)
-        // Up since before this tick, so it has had time to hide the pads it forwards.
-        reopenGate.forwardingSettled = mirrorRunning && runningNow && !launched && !stoppedForLiveSettings
-        return sleepMs
+        return sleepMs to stoppedForLiveSettings
     }
 
     /** False when the daemon could not be told and was stopped, for a fresh start with every pad. */
@@ -382,19 +394,9 @@ class Supervisor(
         settings: MirrorSettings,
         devices: List<ControllerDevice>,
         runtime: MirrorRuntimeState,
-    ): Boolean =
-        if (resetSinceTickStarted()) {
-            false
-        } else {
-            actOnLiveSettings(settings, devices, runtime)
-        }
-
-    private fun actOnLiveSettings(
-        settings: MirrorSettings,
-        devices: List<ControllerDevice>,
-        runtime: MirrorRuntimeState,
-    ): Boolean =
-        when (liveSettingsWatch.next(settings.configGeneration)) {
+    ): Boolean {
+        if (resetSinceTickStarted()) return false
+        return when (liveSettingsWatch.next(settings.configGeneration)) {
             LiveSettingsWatch.Action.Push -> {
                 var deliveryError: Throwable? = null
                 val delivered =
@@ -424,6 +426,7 @@ class Supervisor(
                 false
             }
         }
+    }
 
     private fun launch(
         now: Long,

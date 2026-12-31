@@ -296,6 +296,25 @@ class SupervisorTest {
     }
 
     @Test
+    fun `a pad that moves to another node waits out the restart throttle`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD.copy(path = "/dev/input/event10"))
+
+        val sleep = supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(SupervisorState.Restarting, supervisor.state)
+        assertEquals(SupervisorTiming().intervalMs, sleep)
+        assertEquals(1, env.starts.size)
+        assertEquals(0, env.stops)
+
+        supervisor.tick(AFTER_GRACE + SupervisorTiming().restartThrottleMs + 1, uiVisible = false)
+
+        assertEquals(listOf("start", "stop", "start"), env.order)
+        assertEquals(SupervisorState.Active, supervisor.state)
+    }
+
+    @Test
     fun `a start is announced once the daemon is still up at the next tick`() {
         env.dockWithPad()
         supervisor.tick(AFTER_GRACE, uiVisible = false)
