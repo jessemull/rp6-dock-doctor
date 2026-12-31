@@ -378,7 +378,7 @@ class HookRunnerTest {
             HookAction("forceStop"),
             HookAction("launch"),
             // A device hook runs for no app, so there is no package for this to stand for.
-            HookAction("forceStop", packageName = "@self"),
+            HookAction("forceStop", packageName = "@package"),
             HookAction("setprop", value = "1"),
             HookAction("setprop", key = "allowed.key"),
             HookAction("settings", key = "user_rotation", value = "1"),
@@ -396,12 +396,12 @@ class HookRunnerTest {
         dockWith(*hooks)
         assertEquals(1, shell.executed.size)
         assertTrue(shell.executed.single().contains("com.retroarch/.Main"))
-        assertEquals(listOf("launch com.retroarch"), logged())
+        assertEquals(listOf("SKIP launch not permitted: com.other", "launch com.retroarch"), logged())
 
         HookEventLog.clear()
         shell.deliver = false
         dockWith(*hooks)
-        assertEquals(listOf("FAIL launch com.retroarch"), logged())
+        assertEquals(listOf("SKIP launch not permitted: com.other", "FAIL launch com.retroarch"), logged())
     }
 
     @Test
@@ -414,6 +414,39 @@ class HookRunnerTest {
         shell.deliver = false
         dockWith(HookAction("settings", namespace = "system", key = "user_rotation", value = "1"))
         assertEquals(listOf("FAIL settings system/user_rotation not delivered"), logged())
+    }
+
+    @Test
+    fun everyActionThatRanOrWasNotPermittedIsLogged() {
+        dockWith(
+            HookAction("mirror.stop"),
+            HookAction("forceStop", packageName = RETROARCH),
+            HookAction("forceStop", packageName = "com.other"),
+            HookAction("setprop", key = "allowed.key", value = "1"),
+            HookAction("setprop", key = "secret", value = "1"),
+            HookAction("settings", namespace = "system", key = "user_rotation", value = "1"),
+        )
+        assertEquals(
+            listOf(
+                "mirror.stop",
+                "forceStop com.retroarch",
+                "SKIP forceStop not permitted: com.other",
+                "setprop allowed.key",
+                "SKIP setprop not permitted: secret",
+                "settings system/user_rotation",
+            ),
+            logged(),
+        )
+    }
+
+    @Test
+    fun anActionThatThrowsIsLoggedAndTheRestStillRun() {
+        shell.onExec = { if ("force-stop" in it) error("no shell") }
+        dockWith(
+            HookAction("forceStop", packageName = RETROARCH),
+            HookAction("setprop", key = "allowed.key", value = "1"),
+        )
+        assertEquals(listOf("FAIL forceStop: no shell", "setprop allowed.key"), logged())
     }
 
     @Test

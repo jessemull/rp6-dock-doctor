@@ -181,11 +181,10 @@ internal class HookRunner(
         app: String?,
     ) {
         val pkg = resolvePackage(action.packageName, app) ?: return
-        if (!isPackageAllowed(pkg, app)) return
-        if (privileged.forceStop(pkg)) {
-            HookEventLog.record("forceStop $pkg")
-        } else {
-            HookEventLog.record("FAIL forceStop $pkg")
+        when {
+            !isPackageAllowed(pkg, app) -> HookEventLog.record("SKIP forceStop not permitted: $pkg")
+            privileged.forceStop(pkg) -> HookEventLog.record("forceStop $pkg")
+            else -> HookEventLog.record("FAIL forceStop $pkg")
         }
     }
 
@@ -194,11 +193,10 @@ internal class HookRunner(
         app: String?,
     ) {
         val pkg = resolvePackage(action.packageName, app) ?: return
-        if (!isPackageAllowed(pkg, app)) return
-        if (privileged.launch(pkg)) {
-            HookEventLog.record("launch $pkg")
-        } else {
-            HookEventLog.record("FAIL launch $pkg")
+        when {
+            !isPackageAllowed(pkg, app) -> HookEventLog.record("SKIP launch not permitted: $pkg")
+            privileged.launch(pkg) -> HookEventLog.record("launch $pkg")
+            else -> HookEventLog.record("FAIL launch $pkg")
         }
     }
 
@@ -237,7 +235,7 @@ internal class HookRunner(
         app: String?,
     ): String? {
         if (raw == null) return null
-        if (raw == "@package" || raw == "@self") return app
+        if (raw == "@package") return app
         return raw
     }
 
