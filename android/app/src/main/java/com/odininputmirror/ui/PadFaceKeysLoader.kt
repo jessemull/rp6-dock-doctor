@@ -2,6 +2,8 @@ package com.odininputmirror.ui
 
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -11,10 +13,12 @@ import kotlinx.coroutines.launch
 
 /** Reads how each connected controller's face buttons play into [PadFaceKeys], off the main thread. */
 class PadFaceKeysLoader(
-    private val graph: InputMirrorGraph,
+    graph: InputMirrorGraph,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
     private val devices: InputDeviceRepository = graph.inputDeviceRepository,
+    private val meaningOf: (MappingKey, path: String, withRemaps: Boolean) -> ControllerMeaning? =
+        { key, path, withRemaps -> graph.meaningFor(key, path, player = 1, withRemaps = withRemaps) },
 ) {
     // A read takes seconds and controllers change in bursts: only the latest request waits.
     private val requests = Channel<PadFaceKeys>(Channel.CONFLATED)
@@ -48,12 +52,12 @@ class PadFaceKeysLoader(
                         return@forEach
                     }
                     val meaning =
-                        graph.meaningFor(key, pad.path, player = 1, withRemaps = true) ?: run {
+                        meaningOf(key, pad.path, true) ?: run {
                             report += "${pad.name}: layout of ${pad.path} could not be read"
                             return@forEach
                         }
                     val keys = PadFaceKeys.differences(meaning::roleOfButton)
-                    val unmapped = graph.meaningFor(key, pad.path, player = 1, withRemaps = false) ?: meaning
+                    val unmapped = meaningOf(key, pad.path, false) ?: meaning
                     val ownKeys = PadFaceKeys.differences(unmapped::roleOfButton)
                     descriptors.forEach {
                         found[it] = keys

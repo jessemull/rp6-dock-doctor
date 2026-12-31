@@ -2,8 +2,10 @@ package com.odininputmirror.ui
 
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.FrameworkDevice
 import com.odininputmirror.domain.model.MappingKey
+import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +28,7 @@ class PadFaceKeysLoaderTest {
             var reads = 0
             private var held = false
 
-            private fun note(question: String) {
+            fun note(question: String) {
                 asked += if (held) question else "$question on its own"
             }
 
@@ -42,12 +44,12 @@ class PadFaceKeysLoaderTest {
 
             override fun getConnectedControllers(): List<ControllerDevice> {
                 note("controllers")
-                return listOf(ControllerDevice("Pad", "/dev/input/event9", "guid", 1, mappingKey = KEY))
+                return listOf(ControllerDevice("Pad", PATH, "guid", 1, mappingKey = KEY))
             }
 
             override fun frameworkDevices(): List<FrameworkDevice> {
                 note("Android's list")
-                return emptyList()
+                return listOf(FrameworkDevice(PATH, "Pad", 0x2dc8, 0x301b, keyLayoutFile = null, descriptor = "pad"))
             }
         }
 
@@ -56,14 +58,21 @@ class PadFaceKeysLoaderTest {
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val graph = InputMirrorGraph(RuntimeEnvironment.getApplication(), false)
 
-        PadFaceKeysLoader(graph, scope, Dispatchers.Unconfined, devices).load(PadFaceKeys())
+        PadFaceKeysLoader(graph, scope, Dispatchers.Unconfined, devices) { _, _, withRemaps ->
+            devices.note("layout, remaps $withRemaps")
+            meaning
+        }.load(PadFaceKeys())
         scope.cancel()
 
-        assertEquals(listOf("controllers", "Android's list"), asked)
+        assertEquals(listOf("controllers", "Android's list", "layout, remaps true", "layout, remaps false"), asked)
         assertEquals(1, devices.reads)
     }
 
+    private val meaning = ControllerMeaning(ControllerMapping(emptyList()), emptySet(), emptySet(), emptyList())
+
     private companion object {
+        const val PATH = "/dev/input/event9"
+
         val KEY = MappingKey.of(0x2dc8, 0x301b)
     }
 }
