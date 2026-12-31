@@ -9,6 +9,7 @@ Planned work for RP6 Dock Doctor. Nothing here has a release date.
 - **M1 and M2 from an external controller.** Let buttons or a combination on your controller press the Retroid's two rear buttons.
 - **Per-game button mappings.** Give one game its own button layout without changing it in other apps.
 - **Button shortcuts on every controller.** Let Controllers 2–4 use the gestures too, not only Controller 1.
+- **Light mode.** Follow Android's light and dark setting. The app is dark only.
 
 ### Fixes
 
