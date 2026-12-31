@@ -8,10 +8,10 @@ class SetHomeAsBackEnabledUseCase(
     operator fun invoke(enabled: Boolean) = mirrorSettingsRepository.setHomeAsBackEnabled(enabled)
 }
 
-class SetComboHoldKillAppEnabledUseCase(
+class SetSelectR1HomeEnabledUseCase(
     private val mirrorSettingsRepository: MirrorSettingsRepository,
 ) {
-    operator fun invoke(enabled: Boolean) = mirrorSettingsRepository.setComboHoldKillAppEnabled(enabled)
+    operator fun invoke(enabled: Boolean) = mirrorSettingsRepository.setSelectR1HomeEnabled(enabled)
 }
 
 class SetVirtualMouseEnabledUseCase(

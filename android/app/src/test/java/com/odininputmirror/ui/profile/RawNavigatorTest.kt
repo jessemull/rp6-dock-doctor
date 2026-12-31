@@ -12,14 +12,17 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.repository.MirrorProcessRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,6 +164,61 @@ class RawNavigatorTest {
         }
 
     @Test
+    fun closingWhileTheControllerIsReadNeverStartsAMonitor() =
+        runNavTest {
+            val process = FakeProcess()
+            val read = CompletableDeferred<Unit>()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            // The real read blocks its thread, so cancelling does not interrupt it.
+            navigator.start(1, canMonitor = { true }) { withContext(NonCancellable) { read.await() }.let { meaning() } }
+            scheduler.runCurrent()
+
+            navigator.stop(endMonitor = true)
+            read.complete(Unit)
+            scheduler.advanceTimeBy(1_000)
+            scheduler.runCurrent()
+
+            assertFalse("beginMonitor" in process.calls)
+            assertFalse(gate.live)
+        }
+
+    @Test
+    fun closingWhileTheMonitorStartsLeavesItOff() =
+        runNavTest {
+            val process = FakeProcess()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            process.duringBegin = { navigator.stop(endMonitor = true) }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            scheduler.advanceTimeBy(1_000)
+            scheduler.runCurrent()
+
+            assertTrue("beginMonitor" in process.calls)
+            assertEquals("endMonitor", process.calls.last())
+            assertFalse(gate.live)
+        }
+
+    @Test
+    fun closingWhileTheControllerIsReadAgainEndsTheMonitorAlreadyOn() =
+        runNavTest {
+            val process = FakeProcess()
+            val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
+            navigator.start(1, canMonitor = { true }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+            // As a reset does: stop without ending it, then read again.
+            navigator.stop(endMonitor = false)
+            val read = CompletableDeferred<Unit>()
+            navigator.start(1, canMonitor = { true }) { withContext(NonCancellable) { read.await() }.let { meaning() } }
+            scheduler.runCurrent()
+
+            navigator.stop(endMonitor = true)
+            scheduler.runCurrent()
+            assertEquals("endMonitor", process.calls.last())
+            read.complete(Unit)
+            scheduler.runCurrent()
+            assertEquals("endMonitor", process.calls.last())
+        }
+
+    @Test
     fun theGateDropsPadEventsOnlyWhileRawLinesKeepAnswering() {
         assertFalse(gate.shouldDrop())
         gate.live = true
@@ -254,8 +312,12 @@ class RawNavigatorTest {
             log.addAll(results)
         }
 
+        /** Runs while the daemon is being asked, which blocks: what the screen does meanwhile. */
+        var duringBegin: () -> Unit = {}
+
         override fun beginMonitor(player: Int): Boolean {
             calls += "beginMonitor"
+            duringBegin()
             return true
         }
 

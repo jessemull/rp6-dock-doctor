@@ -1,10 +1,10 @@
 package com.odininputmirror.ui.profile
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.InputModeManager
-import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -148,7 +148,7 @@ class SetupScreenshotTest {
             if (focus) {
                 screen
             } else {
-                { CompositionLocalProvider(LocalInputModeManager provides TouchOnly) { screen() } }
+                { Box(Modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()) { screen() } }
             }
         // Capture does nothing unless a Roborazzi task asked for it, so compose here as well.
         if (roborazziSystemPropertyTaskType().isEnabled()) {
@@ -160,12 +160,6 @@ class SetupScreenshotTest {
             }
         }
     }
-}
-
-private object TouchOnly : InputModeManager {
-    override val inputMode = InputMode.Touch
-
-    override fun requestInputMode(inputMode: InputMode) = false
 }
 
 /**

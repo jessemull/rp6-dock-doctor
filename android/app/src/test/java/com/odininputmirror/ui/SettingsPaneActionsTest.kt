@@ -7,6 +7,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -28,6 +32,7 @@ import com.odininputmirror.domain.pack.SystemExtraPack
 import com.odininputmirror.domain.usecase.UndoSystemChanges
 import com.odininputmirror.ui.profile.RETROID_POCKET_6
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,6 +57,7 @@ class SettingsPaneActionsTest {
     private var resetResult: PrivilegedResult<Unit> = PrivilegedResult.Ok(Unit)
     private var clears = 0
     private var turnOffReport = UndoSystemChanges.Report(emptyList())
+    private var appOn = true
     private lateinit var viewModel: SettingsViewModel
 
     private fun text(
@@ -76,6 +82,8 @@ class SettingsPaneActionsTest {
                         turnOff = { turnOffReport },
                         loadDockPad = {
                             DockPadSettingsUiState(
+                                masterEnabled = appOn,
+                                bluetoothReconnect = settings.getSettings().bluetoothReconnect,
                                 enabledSystemExtraIds = settings.getSettings().enabledSystemExtraIds.toSet(),
                                 systemExtras =
                                     listOf(
@@ -116,6 +124,29 @@ class SettingsPaneActionsTest {
 
     private fun dialogShows(body: String) =
         compose.onAllNodes(hasText(body, substring = true) and hasAnyAncestor(isDialog())).fetchSemanticsNodes()
+
+    private fun reconnectRow() = compose.onNodeWithTag(TestIds.BLUETOOTH_RECONNECT).performScrollTo()
+
+    @Test
+    fun theBluetoothReconnectSwitchSavesItsChoice() {
+        show()
+        await { viewModel.state.value.dockPad.masterEnabled }
+        reconnectRow().assertIsOn().performClick()
+
+        await { !viewModel.state.value.dockPad.bluetoothReconnect }
+
+        assertFalse(settings.getSettings().bluetoothReconnect)
+        reconnectRow().assertIsOff()
+    }
+
+    @Test
+    fun theBluetoothReconnectSwitchIsOffLimitsWhileTheAppIsOff() {
+        appOn = false
+        show()
+        await { !viewModel.state.value.dockPad.masterEnabled }
+
+        reconnectRow().assertIsNotEnabled()
+    }
 
     @Test
     fun resetAsksFirstAndCancellingDoesNothing() {

@@ -80,7 +80,8 @@ interface SupervisorEnvironment {
     /** [inUseStableIds] are the pads being forwarded, which a Bluetooth restart must not cut off. */
     fun reconnectBondedPads(inUseStableIds: List<String>)
 
-    fun endDockSession()
+    /** [restartingOff] when restarting Bluetooth is turned off: an earlier failure is no longer news. */
+    fun endDockSession(restartingOff: Boolean)
 
     /** Extras, Auto-Close and the dock notice; see [DockSessionStart] for what each start runs. */
     fun onDockSessionStarted(

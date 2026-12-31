@@ -75,7 +75,11 @@ class ThemeScreenshotTest {
     }
 
     @After
-    fun forgetThePads() = forgetPublishedState()
+    fun cleanUp() {
+        forgetPublishedState()
+        // The mode outlives the test, and the other screenshots start in touch mode.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+    }
 
     private fun show(content: @Composable () -> Unit) {
         compose.setContent {

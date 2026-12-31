@@ -85,13 +85,11 @@ internal fun MappingHeader(
     when {
         blocker != null -> Header(title = blocker.label(), subtitle = null)
         wizard.saved -> Header(title = stringResource(R.string.controller_setup_saving), subtitle = null)
-        wizard.loading ->
-            Header(
-                title = stringResource(R.string.controller_setup_map_all),
-                subtitle = null,
-                reading = true,
-                trailing = steps,
-            )
+        wizard.loading -> {
+            Header(title = stringResource(R.string.controller_setup_map_all), subtitle = null, trailing = steps)
+            // Where the steps have their hint, so the drawing below stays put when they arrive.
+            Reading(Modifier.padding(top = 2.dp))
+        }
         else -> StepHeader(wizard, wizard.current, steps, lostPad)
     }
 }

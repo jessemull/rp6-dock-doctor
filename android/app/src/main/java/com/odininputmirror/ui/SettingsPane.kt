@@ -128,6 +128,33 @@ internal fun SettingsPane(
             spaced = true,
         )
         SettingsGroup {
+            SettingRow(
+                title = stringResource(R.string.settings_bluetooth_reconnect),
+                description = stringResource(R.string.settings_restart_bluetooth_to_bring_back),
+                checked = dockPad.bluetoothReconnect,
+                enabled = dockPad.masterEnabled && !mirror.busy,
+                onCheckedChange = settingsViewModel::setBluetoothReconnectEnabled,
+                modifier = Modifier.testTag(TestIds.BLUETOOTH_RECONNECT),
+            )
+            dockPad.systemExtras.filter { it.advanced }.forEach { extra ->
+                SettingsGroupDivider()
+                val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
+                SettingRow(
+                    title = title,
+                    // Extras apply only with their master switch on, which is on another tab.
+                    description =
+                        if (dockPad.systemExtrasEnabled) {
+                            description
+                        } else {
+                            stringResource(R.string.settings_advanced_needs_extras, description)
+                        },
+                    checked = extra.id in dockPad.enabledSystemExtraIds,
+                    enabled = dockPad.masterEnabled && !mirror.busy,
+                    onCheckedChange = { settingsViewModel.toggleSystemExtra(extra.id, it) },
+                    modifier = Modifier.testTag(TestIds.extra(extra.id)),
+                )
+            }
+            SettingsGroupDivider()
             NumberValueRow(
                 title = stringResource(R.string.emulators_on_connect_ms),
                 description = stringResource(R.string.emulators_delay_after_the_display_connects),
@@ -149,24 +176,6 @@ internal fun SettingsPane(
                 saveFailures = state.saveFailures,
                 max = MirrorSettings.MAX_DEBOUNCE_MS,
             )
-            dockPad.systemExtras.filter { it.advanced }.forEach { extra ->
-                SettingsGroupDivider()
-                val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
-                SettingRow(
-                    title = title,
-                    // Extras apply only with their master switch on, which is on another tab.
-                    description =
-                        if (dockPad.systemExtrasEnabled) {
-                            description
-                        } else {
-                            stringResource(R.string.settings_advanced_needs_extras, description)
-                        },
-                    checked = extra.id in dockPad.enabledSystemExtraIds,
-                    enabled = dockPad.masterEnabled && !mirror.busy,
-                    onCheckedChange = { settingsViewModel.toggleSystemExtra(extra.id, it) },
-                    modifier = Modifier.testTag(TestIds.extra(extra.id)),
-                )
-            }
         }
 
         SectionHeader(

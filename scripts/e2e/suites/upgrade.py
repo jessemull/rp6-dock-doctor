@@ -72,8 +72,8 @@ def update(report, release):
                  and state.saved("dock_controller") == "External",
                  f"{state.saved('virtual_mouse')} {state.saved('dock_controller')}")
     command = device.privileged("for p in $(pidof input_mirror); do tr '\\0' ' ' < /proc/$p/cmdline; done")
-    report.check("Back starts on and Exit stays off", "--select-l1-back" in command
-                 and "--combo-hold-kill-app" not in command, command)
+    report.check("Back starts on and Select + R1 stays off", "--select-l1-back" in command
+                 and "--select-r1-home" not in command, command)
     state.open_app()
     report.check("Setup does not come back after the update", not ui.has_id(ids.WIZARD_NEXT), str(ui.texts()[:8]))
     alive(report, "after the update")

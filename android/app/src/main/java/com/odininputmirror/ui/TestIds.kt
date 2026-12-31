@@ -20,7 +20,7 @@ internal object TestIds {
 
     const val GESTURE_HOME_AS_BACK = "gestures:home_as_back"
     const val GESTURE_SELECT_L1 = "gestures:select_l1_back"
-    const val GESTURE_SELECT_R1 = "gestures:select_r1_exit"
+    const val GESTURE_SELECT_R1 = "gestures:select_r1_home"
     const val GESTURE_VIRTUAL_MOUSE = "gestures:virtual_mouse"
 
     const val BLUETOOTH = "controllers:bluetooth"
@@ -36,6 +36,7 @@ internal object TestIds {
 
     const val NOTIFICATIONS = "settings:notifications"
     const val CONNECT_DELAY = "settings:connect_delay"
+    const val BLUETOOTH_RECONNECT = "settings:bluetooth_reconnect"
     const val DISCONNECT_DELAY = "settings:disconnect_delay"
     const val SHARE_REPORT = "settings:share_report"
     const val SAVE_REPORT = "settings:save_report"

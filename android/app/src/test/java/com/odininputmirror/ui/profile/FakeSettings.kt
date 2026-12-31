@@ -10,7 +10,7 @@ internal class FakeSettings : MirrorSettingsRepository {
 
     override fun setHomeAsBackEnabled(enabled: Boolean) = Unit
 
-    override fun setComboHoldKillAppEnabled(enabled: Boolean) = Unit
+    override fun setSelectR1HomeEnabled(enabled: Boolean) = Unit
 
     override fun setSelectL1BackEnabled(enabled: Boolean) = Unit
 
@@ -41,6 +41,8 @@ internal class FakeSettings : MirrorSettingsRepository {
     override fun setMasterEnabled(enabled: Boolean) = Unit
 
     override fun setConnectDebounceMs(ms: Long) = Unit
+
+    override fun setBluetoothReconnectEnabled(enabled: Boolean) = Unit
 
     override fun setDisconnectDebounceMs(ms: Long) = Unit
 

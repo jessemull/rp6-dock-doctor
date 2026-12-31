@@ -66,15 +66,16 @@ shipped as an app asset:
 3. Unlinks the external controller's `/dev/input` node, which makes Android drop it from the device
    list. The node is recreated on exit. Extra players (P2–P4) each get a virtual Dock Pad uinput
    device fed from their own `--extra-source`, with their own hide nodes. Each Dock Pad has the
-   standard HID gamepad layout and its own binding table (`bindings_2` to `bindings_4` in the
-   config), built the same way as Player 1's: the SDL_GameControllerDB profile, then the user's
-   fixes, resolved against the Dock Pad's codes. A pad whose kernel driver uses the other layout
-   (right stick on `ABS_RX`/`ABS_RY`, triggers on `ABS_Z`/`ABS_RZ`) lands on the Dock Pad's right
-   stick and triggers, with trigger travel rescaled. Map works per slot through the
-   `slot-capture` and `slot-monitor` commands. A pad the firmware republished as a twin gets the
-   same profile as the pad itself on the RP6, whose twins carry the pad's own codes: the database
-   entry is counted over the real pad and applied to the twin, so a pad maps the same either way.
-   On handhelds not measured to do that, a twin is trusted as already translated.
+   standard HID gamepad layout, plus Home (`KEY_HOMEPAGE`) and Back for buttons mapped to them, and
+   its own binding table (`bindings_2` to `bindings_4` in the config), built the same way as Player
+   1's: the SDL_GameControllerDB profile, then the user's fixes, resolved against the Dock Pad's
+   codes. A pad whose kernel driver uses the other layout (right stick on `ABS_RX`/`ABS_RY`, triggers
+   on `ABS_Z`/`ABS_RZ`) lands on the Dock Pad's right stick and triggers, with trigger travel
+   rescaled. Map works per slot through the `slot-capture` and `slot-monitor` commands. A pad the
+   firmware republished as a twin gets the same profile as the pad itself on the RP6, whose twins
+   carry the pad's own codes: the database entry is counted over the real pad and applied to the twin,
+   so a pad maps the same either way. On handhelds not measured to do that, a twin is trusted as
+   already translated.
 4. Writes `pid` and `heartbeat` files the app polls to track liveness.
 
 ## Running without root
@@ -189,12 +190,12 @@ version: each is a small value that is rebuilt or rewritten in normal use.
 
 | File | Version | Newer than this build |
 |---|---|---|
-| Settings (`SharedPreferences`, `schema_version`) | 3. Ordered migrations run once, on first touch: v1 moves the old favourite and priority list into the four slots and deletes those keys; v2 moves the launch record out to its own file; v3 turns Automatic Forwarding and the stored TV/handheld override into the one When Docked choice (a stored override wins, otherwise Automatic Forwarding decides) and deletes those keys and the old rumble settings. | Read but never written. The supervisor stops forwarding, puts back hidden controllers and Bluetooth left off by an interrupted bounce, and starts nothing else (no daemon, no extras); the app shows a dialog whose only action is Reset. |
+| Settings (`SharedPreferences`, `schema_version`) | 3. Ordered migrations run once, on first touch: v1 moves the old favourite and priority list into the four slots and deletes those keys; v2 moves the launch record out to its own file; v3 turns Automatic Forwarding and the stored TV/handheld override into the one When Docked choice (a stored override wins, otherwise Automatic Forwarding decides) and deletes those keys and the old rumble settings. One setting is not migrated: Select + R1 Home (`select_r1_home`), while never set, follows the switch it had when it closed the app (`combo_hold_kill_app`). | Read but never written. The supervisor stops forwarding, puts back hidden controllers and Bluetooth left off by an interrupted bounce, and starts nothing else (no daemon, no extras); the app shows a dialog whose only action is Reset. |
 | Launch record (`input_mirror_runtime` prefs) | None of its own: written by start, stop, adding a Dock Pad and Reset, so checking whether the daemon runs writes no settings. | — |
 | Hidden-state file | Header line, version 1. | Kept as `.future-<time>`, not healed. |
 | Restore plan (`input_mirror.restore`) | Header line, format 1. Rewritten from the baselines whenever they change. | Not replayed. |
 | Extras baselines (`system_extras_baselines.json`) | `"version": 1`. | Kept untouched. Nothing is restored from it, no new baselines are saved over it, and dock writes that would need one are skipped. A notification says so. |
-| Controller profiles and remaps (`input_mirror` prefs, one record per controller) | Header line `v1`. | Kept as it is. It reads as empty, and changes are not saved over it. |
+| Controller profiles and remaps (`input_mirror` prefs, one record per controller) | Header line `v1`. | Kept as it is. It reads as empty, and changes are not saved over it. Buttons mapped to Home or Back did not raise the version: a build from before them skips those, and drops them at its next save. |
 | Packs | `"version": 1`. | Rejected and reported (see [PACKS.md](PACKS.md)). |
 
 The extras baselines and the restore plan are written to a temporary file, flushed, renamed into
@@ -209,6 +210,20 @@ counters (`known_bt_pads`), and the `seen_pads`, `pad_layouts` and `learned_hand
 ## Latency
 
 Forwarding costs one read and one write per event, with the daemon at `nice -20`.
+
+In the app, what the user waits for is privileged reads. Each is two PServer transactions, takes about
+0.1–0.2 s on the RP6, and waits its turn behind every other caller, so a screen is fast when it asks for
+few of them:
+
+- `InputDeviceRepository.inOneRead` answers every question asked inside it from one read of each device
+  list. It holds for the calling thread and ends with the block.
+- The built-in pad's layout is kept until the controllers change (`LayoutPrefetch`).
+- The mapping screen reads its controller once (`SetupReads`), and its drawing, Test, Press to Map and
+  navigation share that. The reading is dropped when the screen closes or switches controller, when the
+  controller disconnects, and when a profile is saved or reset.
+- A controller can come back in another mode with the same ids and event node, which none of those
+  notice. Press to Map therefore shows its steps at once but takes no press until one more read has
+  confirmed the controller. If it changed, the screen reads it again and asks the user to start over.
 
 ## Known limitations
 
@@ -251,7 +266,7 @@ Forwarding costs one read and one write per event, with the daemon at `nice -20`
 - The virtual mouse can't drag the notification shade open the way a finger swipe does, so **R1**
   toggles it via a system command. The app tracks that state itself, so closing the shade another way
   may cost one extra press to resync. The shade moves when R1 is released, and not if Select was held
-  at any point of the press, which makes it the Exit shortcut.
+  at any point of the press, which makes it the Home shortcut.
 - The mirror writes directly to the internal controller's evdev node, which depends on the device
   exposing it that way. (The virtual mouse is the exception — it creates its own `uinput` pointer.)
 - **Custom mappings do not move the combos or the mouse buttons.** Select+L1, Select+R1, L3+R3, and the
@@ -260,7 +275,11 @@ Forwarding costs one read and one write per event, with the daemon at `nice -20`
   when you remapped your face buttons would be a combo you could accidentally remap away, with no way
   left to get back. Remapping A does change what the game sees; it does not change which button
   left-clicks in mouse mode.
-- **With Select, L1 and R1 all held, neither Back nor Exit fires.** Each needs a fresh press afterwards.
+- **A button mapped to Home or Back acts on every press**, so a shortcut that uses it stops being usable
+  on Controller 1: Select for both Select shortcuts, R1 for Select + R1, and so on. A mapped Home or Back
+  is not sent while that controller's setup screen is open, and Select + R1 does nothing: Android lets no
+  app block Home, and it would close the screen.
+- **With Select, L1 and R1 all held, neither Back nor Home fires.** Each needs a fresh press afterwards.
 - **A config without a `bindings` key clears the mapping** rather than keeping the one in force. Every
   other field in a partial config falls back to the running value; this one does not, because
   "no bindings" has to be expressible — otherwise a cleared mapping could never be pushed to a live
@@ -339,6 +358,7 @@ Lint, Detekt and Kover are set once in the convention plugins in `android/build-
   of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
   which drops every Bluetooth device briefly. It does so once per drop, after 12 seconds of
   continuous disconnection, and never while a controller or other input device is connected over Bluetooth.
+  With Bluetooth Reconnect off it never does; a bounce already interrupted is still finished.
 - Application id: `com.jessemull.rp6dockdoctor`, and `com.jessemull.rp6dockdoctor.debug` for debug
   builds (Kotlin package namespace remains `com.odininputmirror` from the upstream fork). The two
   install side by side. Paths such as the daemon binary and its files come from the running app's
@@ -384,11 +404,8 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   those values back through `execv` (no shell); see [PROTOCOL.md](PROTOCOL.md).
 - Bluetooth bounce: `cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable`.
 - Commands the **daemon** runs as root (fixed strings in `input_mirror.c`, never pack JSON):
-  `input keyevent 4` (Home as Back and Select+L1), `cmd statusbar expand-notifications` / `cmd statusbar collapse`
-  (virtual-mouse shade), and the Select+R1 hold (`dumpsys activity` / `dumpsys window`,
-  `cmd package resolve-activity`, `cmd activity stack remove`, `am force-stop` of the resumed app,
-  skipping the default home app, this app's packages, the upstream package, SystemUI, and
-  launchers).
+  `input keyevent 4` (Home as Back and Select+L1), `input keyevent 3` (Select+R1), and
+  `cmd statusbar expand-notifications` / `cmd statusbar collapse` (virtual-mouse shade).
 
 ## Testing
 

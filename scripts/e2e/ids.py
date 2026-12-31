@@ -10,7 +10,7 @@ ADD_TILE = "dock:add_tile"
 
 GESTURE_HOME_AS_BACK = "gestures:home_as_back"
 GESTURE_SELECT_L1 = "gestures:select_l1_back"
-GESTURE_SELECT_R1 = "gestures:select_r1_exit"
+GESTURE_SELECT_R1 = "gestures:select_r1_home"
 GESTURE_VIRTUAL_MOUSE = "gestures:virtual_mouse"
 
 BLUETOOTH = "controllers:bluetooth"
@@ -26,6 +26,7 @@ PICKER_DONE = "autoclose:picker_done"
 
 NOTIFICATIONS = "settings:notifications"
 CONNECT_DELAY = "settings:connect_delay"
+BLUETOOTH_RECONNECT = "settings:bluetooth_reconnect"
 DISCONNECT_DELAY = "settings:disconnect_delay"
 SHARE_REPORT = "settings:share_report"
 SAVE_REPORT = "settings:save_report"

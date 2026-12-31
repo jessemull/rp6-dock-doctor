@@ -74,7 +74,7 @@ def check_pad(report, label, pad, mapping, output, listener):
 
 
 def run(report):
-    quiet = dict(home_as_back=False, combo_hold_kill_app=False)
+    quiet = dict(home_as_back=False, select_r1_home=False)
     for brand, identity in BRANDS:
         for player in (1, 2):
             pad, mapping = sdl.controller(f"E2E {brand}", identity)

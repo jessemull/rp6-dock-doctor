@@ -13,7 +13,9 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 ### Added
 
 - Light mode. The app follows Android's light and dark setting, and changes with it while open.
-- Button shortcuts on Controller 1: hold Select + L1 for one second to go back, and Select + R1 for three seconds to close the app. Both are on by default. Holding all three of Select, L1 and R1 neither goes back nor closes the app.
+- Any button on Controllers 1–4 can be mapped to the Retroid's Home or Back on the mapping screen. Nothing is mapped to them until you choose it.
+- Button shortcuts on Controller 1: hold Select + L1 for one second to go back, and Select + R1 for one second to go to the home screen. Both are on by default. Holding all three of Select, L1 and R1 does neither.
+- A Bluetooth Reconnect switch under Settings > Advanced. It is on by default; turn it off to stop the app restarting Bluetooth, which interrupts headphones and speakers, to reconnect a dropped controller. It only restarts while docked, with no Bluetooth controller connected and the external controllers in use.
 - Auto-Close can close any app you installed. Add App lists installed apps; system apps, the home screen and RP6 Dock Doctor itself are never listed, so they are never closed.
 - Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock tab says so; when it turns on, it joins as Player 1.
 - A controller turned on for Players 2–4 while you play joins without interrupting the others.
@@ -36,12 +38,12 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 
 ### Changed
 
+- The list of buttons on the mapping screen has a label on each row and shorter names.
 - New app icon: a controller with a heartbeat line through it, on a blue background.
 - The tab rail shows the app's name at the top and has an Exit button at the bottom, which closes the app and leaves forwarding running.
-- Closing the app moved from Select + Start to Select + R1, and Virtual Mouse moved from Select + R3 to L3 + R3, held for one second.
+- Select + Start no longer closes the app; Select + R1 goes to the home screen instead. Virtual Mouse moved from Select + R3 to L3 + R3, held for one second.
 - New application id, `com.jessemull.rp6dockdoctor`, so the app installs beside Docking Enhancer.
 - The app is restyled, with a tab rail, grouped settings and a Help manual, and works fully from a controller.
-- The close-app shortcut never closes your default home app, so a front end such as ES-DE set as home is left running.
 - The app no longer asks for notification permission at every start. Turn On in setup or Settings opens Android's notification settings instead.
 
 ### Fixed

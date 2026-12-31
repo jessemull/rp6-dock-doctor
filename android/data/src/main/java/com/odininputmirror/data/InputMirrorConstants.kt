@@ -46,7 +46,10 @@ internal const val PREFS = "input_mirror"
 // Which migrations the settings file has been through (see AndroidMirrorSettingsRepository).
 internal const val KEY_SCHEMA_VERSION = "schema_version"
 internal const val KEY_HOME_AS_BACK = "home_as_back"
-internal const val KEY_COMBO_HOLD_KILL_APP = "combo_hold_kill_app"
+internal const val KEY_SELECT_R1_HOME = "select_r1_home"
+
+// The same switch while Select + R1 closed the app. Read only when the one above was never set.
+internal const val KEY_SELECT_R1_CLOSE = "combo_hold_kill_app"
 internal const val KEY_VIRTUAL_MOUSE = "virtual_mouse"
 internal const val KEY_SELECT_L1_BACK = "select_l1_back"
 internal const val KEY_DOCK_CONTROLLER = "dock_controller"
@@ -62,6 +65,7 @@ internal const val KEY_FAVORITE_EXTERNAL_NAME = "favorite_external_name"
 internal const val KEY_MASTER_ENABLED = "master_enabled"
 internal const val KEY_CONNECT_DEBOUNCE_MS = "connect_debounce_ms"
 internal const val KEY_DISCONNECT_DEBOUNCE_MS = "disconnect_debounce_ms"
+internal const val KEY_BLUETOOTH_RECONNECT = "bluetooth_reconnect"
 
 // Pre-Controllers P1 pick and soft priority list. Only read, by the schema 1 migration, which then
 // deletes them.

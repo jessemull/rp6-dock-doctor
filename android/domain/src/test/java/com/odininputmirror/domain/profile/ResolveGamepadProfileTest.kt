@@ -20,9 +20,9 @@ class ResolveGamepadProfileTest {
             resolveGamepadProfile(
                 read = target,
                 real = real,
-                target = target,
                 users = listOf(UserProfile(userMapping, target)),
                 database = { error("database must not be consulted") },
+                twin = true,
             )
         assertSame(ProfileSource.Firmware, resolved.source)
         assertNull(resolved.mapping)
@@ -30,7 +30,8 @@ class ResolveGamepadProfileTest {
 
     @Test
     fun aTwinCarryingTheRealPadsCodesGetsItsDatabaseEntryCountedOverTheRealPad() {
-        val resolved = resolveGamepadProfile(target, real, target, emptyList(), database, twinPassesCodesThrough = true)
+        val resolved =
+            resolveGamepadProfile(target, real, emptyList(), database, twin = true, twinPassesCodesThrough = true)
         assertEquals(ProfileSource.Database("8BitDo"), resolved.source)
         assertEquals(dbMapping, resolved.mapping)
         assertEquals(real, resolved.layout)
@@ -42,9 +43,9 @@ class ResolveGamepadProfileTest {
             resolveGamepadProfile(
                 target,
                 real,
-                target,
                 listOf(UserProfile(userMapping, target)),
                 database,
+                twin = true,
                 twinPassesCodesThrough = true,
             )
         assertSame(ProfileSource.User, resolved.source)
@@ -55,7 +56,8 @@ class ResolveGamepadProfileTest {
     fun aDatabaseEntryNamingAControlTheTwinLacksIsNotApplied() {
         // b2 over the real pad is 0x132, which the twin does not declare.
         val needsC = { "8BitDo" to SdlMapping.parseFields(listOf("a:b1", "x:b2")) }
-        val resolved = resolveGamepadProfile(target, real, target, emptyList(), needsC, twinPassesCodesThrough = true)
+        val resolved =
+            resolveGamepadProfile(target, real, emptyList(), needsC, twin = true, twinPassesCodesThrough = true)
         assertSame(ProfileSource.UnrecognisedLayout, resolved.source)
         assertNull(resolved.mapping)
     }
@@ -64,29 +66,12 @@ class ResolveGamepadProfileTest {
     fun aDatabaseEntryThatResolvesToNothingIsNotApplied() {
         val outOfRange = { "8BitDo" to SdlMapping.parseFields(listOf("a:b40")) }
 
-        val twin = resolveGamepadProfile(target, real, target, emptyList(), outOfRange, twinPassesCodesThrough = true)
-        val own = resolveGamepadProfile(real, real, target, emptyList(), outOfRange)
+        val twin =
+            resolveGamepadProfile(target, real, emptyList(), outOfRange, twin = true, twinPassesCodesThrough = true)
+        val own = resolveGamepadProfile(real, real, emptyList(), outOfRange, twin = false)
 
         assertSame(ProfileSource.UnrecognisedLayout, twin.source)
         assertSame(ProfileSource.UnrecognisedLayout, own.source)
-    }
-
-    @Test
-    fun aDockPadFedATwinIsReadAsATwinThoughItIsNotTheDockPadsLayout() {
-        val dockPad = Layout(keys = setOf(0x130, 0x131), axes = setOf(0, 1))
-        val firmware = resolveGamepadProfile(target, real, dockPad, emptyList(), database, twin = true)
-        assertSame(ProfileSource.Firmware, firmware.source)
-        val passed =
-            resolveGamepadProfile(
-                target,
-                real,
-                dockPad,
-                emptyList(),
-                database,
-                twin = true,
-                twinPassesCodesThrough = true,
-            )
-        assertEquals(real, passed.layout)
     }
 
     @Test
@@ -95,9 +80,9 @@ class ResolveGamepadProfileTest {
             resolveGamepadProfile(
                 real,
                 real,
-                target,
                 listOf(UserProfile(userMapping, other), UserProfile(userMapping, real)),
                 database,
+                twin = false,
             )
         assertSame(ProfileSource.User, resolved.source)
         assertEquals(userMapping, resolved.mapping)
@@ -107,24 +92,25 @@ class ResolveGamepadProfileTest {
     @Test
     fun profileCapturedBeforeRepublishIsStale() {
         // Captured on the real pad; now the console republishes it as a third layout.
-        val stale = resolveGamepadProfile(other, real, target, listOf(UserProfile(userMapping, real)), database)
+        val stale = resolveGamepadProfile(other, real, listOf(UserProfile(userMapping, real)), database, twin = false)
         assertSame(ProfileSource.StaleUser, stale.source)
         assertNull(stale.mapping)
         // ... and as a template twin: the firmware translates, nothing is applied twice.
-        val firmware = resolveGamepadProfile(target, real, target, listOf(UserProfile(userMapping, real)), database)
+        val firmware =
+            resolveGamepadProfile(target, real, listOf(UserProfile(userMapping, real)), database, twin = true)
         assertSame(ProfileSource.Firmware, firmware.source)
     }
 
     @Test
     fun databaseWhenTheReadNodeIsTheRealLayout() {
-        val resolved = resolveGamepadProfile(real, real, target, emptyList(), database)
+        val resolved = resolveGamepadProfile(real, real, emptyList(), database, twin = false)
         assertEquals(ProfileSource.Database("8BitDo"), resolved.source)
         assertEquals(dbMapping, resolved.mapping)
     }
 
     @Test
     fun databaseHitOnAnotherLayoutIsNotApplied() {
-        val resolved = resolveGamepadProfile(other, real, target, emptyList(), database)
+        val resolved = resolveGamepadProfile(other, real, emptyList(), database, twin = false)
         assertSame(ProfileSource.UnrecognisedLayout, resolved.source)
         assertNull(resolved.mapping)
     }
@@ -133,19 +119,23 @@ class ResolveGamepadProfileTest {
     fun databaseHitWithUnreadableRealPadIsNotApplied() {
         assertSame(
             ProfileSource.UnrecognisedLayout,
-            resolveGamepadProfile(real, null, target, emptyList(), database).source,
+            resolveGamepadProfile(real, null, emptyList(), database, twin = false).source,
         )
     }
 
     @Test
     fun nothingKnown() {
-        assertSame(ProfileSource.Unknown, resolveGamepadProfile(real, real, target, emptyList(), noDatabase).source)
+        assertSame(
+            ProfileSource.Unknown,
+            resolveGamepadProfile(real, real, emptyList(), noDatabase, twin = false).source,
+        )
     }
 
     @Test
     fun aProfileForAnotherConnectionFallsBackToTheDatabase() {
         // Mapped over Bluetooth (layout `other`), now on USB where the database entry fits.
-        val resolved = resolveGamepadProfile(real, real, target, listOf(UserProfile(userMapping, other)), database)
+        val resolved =
+            resolveGamepadProfile(real, real, listOf(UserProfile(userMapping, other)), database, twin = false)
         assertEquals(ProfileSource.Database("8BitDo"), resolved.source)
         assertEquals(dbMapping, resolved.mapping)
     }

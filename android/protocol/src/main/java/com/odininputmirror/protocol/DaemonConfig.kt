@@ -22,7 +22,7 @@ data class BindingRow(
 data class DaemonConfig(
     val generation: Long,
     val homeAsBack: Boolean,
-    val comboHoldKillApp: Boolean,
+    val selectR1Home: Boolean,
     val virtualMouse: Boolean,
     val bindings: List<BindingRow> = emptyList(),
     /** Dock Pad 2–4 tables, by player number. A player left out gets an empty table. */
@@ -39,7 +39,7 @@ data class DaemonConfig(
         return "{\n" +
             "  \"generation\": $generation,\n" +
             "  \"home_as_back\": $homeAsBack,\n" +
-            "  \"combo_hold_kill_app\": $comboHoldKillApp,\n" +
+            "  \"select_r1_home\": $selectR1Home,\n" +
             "  \"select_l1_back\": $selectL1Back,\n" +
             "  \"virtual_mouse\": $virtualMouse,\n" +
             "  \"mapping\": {\n" +

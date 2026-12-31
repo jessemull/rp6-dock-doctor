@@ -176,11 +176,11 @@ internal fun CalloutPad(
     anchorIcon: SlotIcon? = null,
     /** Where down goes from the bottom tile of either column. */
     below: FocusRequester = FocusRequester.Cancel,
-    onFocus: (SlotIcon) -> Unit = {},
-    onOpen: (SlotIcon) -> Unit = {},
-    onReset: (SlotIcon) -> Unit = {},
+    onTile: TileActions = TileActions(),
     /** The stick tile whose parts menu is open, and the menu drawn on it. */
     stickMenu: OpenStickMenu? = null,
+    /** The controller drawn: another one starts with no control singled out. */
+    player: Int = 1,
 ) {
     val drawing = rememberPadDrawing(layout, art.faceSides)
     // Invisible stand-ins for a pad with no tiles yet, so the drawing stays put until the labels arrive.
@@ -190,12 +190,16 @@ internal fun CalloutPad(
         }
     val byIcon = geometry.associateBy { it.icon }
     val shown = tiles.associateBy { it.icon }
-    var focusedIcon by remember { mutableStateOf<SlotIcon?>(null) }
+    var focusedIcon by remember(player) { mutableStateOf<SlotIcon?>(null) }
     val actions =
-        TileActions({ icon ->
-            focusedIcon = icon
-            onFocus(icon)
-        }, onOpen, onReset)
+        TileActions(
+            onFocus = { icon ->
+                focusedIcon = icon
+                onTile.onFocus(icon)
+            },
+            onOpen = onTile.onOpen,
+            onReset = onTile.onReset,
+        )
     val topIcons = topTiles(layout)
     val top = topIcons.mapNotNull { byIcon[it] }
 
@@ -396,10 +400,10 @@ internal class OpenStickMenu(
 )
 
 /** What a tile reports: taking focus, A to open it, and Y to reset it. */
-private class TileActions(
-    val onFocus: (SlotIcon) -> Unit,
-    val onOpen: (SlotIcon) -> Unit,
-    val onReset: (SlotIcon) -> Unit,
+internal class TileActions(
+    val onFocus: (SlotIcon) -> Unit = {},
+    val onOpen: (SlotIcon) -> Unit = {},
+    val onReset: (SlotIcon) -> Unit = {},
 )
 
 /** Focus the screen asked for, and the tile that should take it. */

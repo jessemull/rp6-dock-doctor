@@ -14,7 +14,7 @@ class HeartbeatFreshnessTest {
     fun aBeatWrittenJustBeforeTheReadIsFresh() {
         val file = temp.newFile()
         var clock = 1_000L
-        file.writeText("${clock}\nprotocol 5\n")
+        file.writeText("${clock}\nprotocol 6\n")
 
         // The clock is asked only after the file is read, so no beat in it can be ahead.
         val fresh =
