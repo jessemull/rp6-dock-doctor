@@ -164,7 +164,7 @@ private fun RailTitle() {
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(top = 9.dp, bottom = 17.dp)
+                .padding(top = 9.dp, bottom = 9.dp)
                 .semantics { heading() },
     )
 }
@@ -184,13 +184,15 @@ private fun RailItem(
         modifier =
             modifier
                 .fillMaxWidth()
+                // Clear of the line down the rail's edge.
+                .padding(end = 1.dp)
                 .border(
                     width = if (focused) 1.dp else 0.dp,
-                    color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
+                    color = if (focused) MaterialTheme.dockColors.railFocus else Color.Transparent,
                 ).background(
                     when {
-                        focused -> MaterialTheme.dockColors.focusBg
-                        active -> MaterialTheme.colorScheme.surfaceVariant
+                        focused -> MaterialTheme.dockColors.railFocusBg
+                        active -> MaterialTheme.dockColors.railOpen
                         else -> Color.Transparent
                     },
                 ).clickable(interactionSource = interaction, indication = null, role = role, onClick = onClick),

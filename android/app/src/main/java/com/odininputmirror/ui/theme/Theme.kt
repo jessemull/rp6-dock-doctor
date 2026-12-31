@@ -49,29 +49,31 @@ private object DarkPalette {
     val scrim = Color(0xCC020304)
 }
 
-/** The same ladder in light: white cards on a pale grey canvas, dark ink, and the dark palette's accent. */
+/** The same ladder in light: white cards on a grey canvas, dark ink, and the dark palette's accent. */
 private object LightPalette {
-    val screen = Color(0xFFF7F8F8)
+    val screen = Color(0xFFE4E6EA)
     val surface = Color(0xFFFFFFFF)
     val surfaceRaised = Color(0xFFF0F1F3)
-    val border = Color(0xFFDFE2E6)
-    val borderStrong = Color(0xFFC9CDD3)
+    val border = Color(0xFFCACFD5)
+    val borderStrong = Color(0xFFB8BEC6)
     val textPrimary = Color(0xFF17181A)
-    val titleLead = Color(0xFF5A5F68)
     val textSecondary = Color(0xFF565B64)
-    val textMuted = Color(0xFF646972)
+    val textMuted = Color(0xFF5F646D)
     val accent = DarkPalette.accent
     val accentSoft = Color(0xFFE3EAF1)
-    val danger = Color(0xFFC42B37)
+    val danger = Color(0xFFBC2631)
     val dangerSoft = Color(0xFFFBE9EA)
-    val statusGood = Color(0xFF1D7A4C)
+    val statusGood = Color(0xFF1A7046)
     val statusBusy = accent
     val statusWait = Color(0xFF8A5A00)
     val statusBad = danger
     val dangerLabel = Color(0xFFB3303F)
     val statusOff = textMuted
-    val focus = Color(0xFF4F6B88)
-    val focusBg = Color(0xFFE9EDF2)
+    val focus = Color(0xFF1F5FBF)
+    val focusBg = Color(0xFFDCE8FA)
+    val railOpen = Color(0xFFD3D7DD)
+    val railFocus = Color(0xFF4F6B88)
+    val railFocusBg = Color(0xFFE9EDF2)
     val scrim = DarkPalette.scrim
     val onAccentMark = Color(0xFFC5CBD3)
     val disabledTrackOn = Color(0xFF7F90A2)
@@ -89,11 +91,15 @@ private val OnAccent = DarkPalette.textPrimary
 @Immutable
 data class DockColors(
     val textMuted: Color,
-    // The first word of the rail's title, a step below the second.
+    // The first word of the rail's title: a step below the second in dark, the accent in light.
     val titleLead: Color,
     val borderStrong: Color,
     val focus: Color,
     val focusBg: Color,
+    // The open tab in the rail, and the ring and fill of the one with focus.
+    val railOpen: Color,
+    val railFocus: Color,
+    val railFocusBg: Color,
     // Between the focus ring and a button's fill, where the ring alone is too close to the fill to see.
     val focusGap: Color,
     // Neutral emphasis for pressed, selected and lit states. Blue is kept for focus, toggles and filled buttons.
@@ -126,6 +132,9 @@ private val DarkDockColors =
         borderStrong = DarkPalette.borderStrong,
         focus = DarkPalette.focus,
         focusBg = DarkPalette.focusBg,
+        railOpen = DarkPalette.surfaceRaised,
+        railFocus = DarkPalette.focus,
+        railFocusBg = DarkPalette.focusBg,
         focusGap = Color.Transparent,
         highlight = DarkPalette.textPrimary,
         statusGood = DarkPalette.statusGood,
@@ -147,10 +156,13 @@ private val DarkDockColors =
 private val LightDockColors =
     DockColors(
         textMuted = LightPalette.textMuted,
-        titleLead = LightPalette.titleLead,
+        titleLead = LightPalette.accent,
         borderStrong = LightPalette.borderStrong,
         focus = LightPalette.focus,
         focusBg = LightPalette.focusBg,
+        railOpen = LightPalette.railOpen,
+        railFocus = LightPalette.railFocus,
+        railFocusBg = LightPalette.railFocusBg,
         focusGap = Color.White,
         highlight = LightPalette.textPrimary,
         statusGood = LightPalette.statusGood,

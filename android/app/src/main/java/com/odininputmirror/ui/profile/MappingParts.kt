@@ -78,7 +78,7 @@ internal fun MappingHeader(
 ) {
     val blocker = wizard.blocker
     val steps: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.asTitleLine(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StepButtons(wizard, wizard.current, focus, mapping, enabled = !wizard.loading)
         }
     }
@@ -128,6 +128,7 @@ private fun StepHeader(
         modifier = Modifier.padding(top = 2.dp),
         color = if (notice != null) MaterialTheme.colorScheme.error else MaterialTheme.dockColors.textMuted,
         fontSize = 13.sp,
+        lineHeight = SUBTITLE_LINE,
         maxLines = 1,
     )
 }
@@ -229,6 +230,7 @@ internal fun Reading(modifier: Modifier = Modifier) {
             stringResource(R.string.controller_setup_reading_the_controller),
             color = MaterialTheme.dockColors.textMuted,
             fontSize = 13.sp,
+            lineHeight = SUBTITLE_LINE,
         )
     }
 }

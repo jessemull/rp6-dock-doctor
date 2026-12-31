@@ -60,7 +60,7 @@ class ThemeTest {
     @Config(qualifiers = "notnight")
     fun aLightSettingGivesTheLightPalette() {
         read()
-        assertEquals(Color(0xFFF7F8F8), scheme.background)
+        assertEquals(Color(0xFFE4E6EA), scheme.background)
         assertEquals(Color.White, dock.focusGap)
     }
 
@@ -88,6 +88,8 @@ class ThemeTest {
             )
         val surfaces = listOf(scheme.background, scheme.surface, scheme.surfaceVariant, dock.focusBg)
         text.forEach { (name, colour) -> surfaces.forEach { assertContrast(4.5f, name, colour, it) } }
+        assertContrast(4.5f, "open tab", scheme.onSurface, dock.railOpen)
+        assertContrast(4.5f, "focused tab", scheme.onSurface, dock.railFocusBg)
         assertContrast(4.5f, "onPrimary", scheme.onPrimary, scheme.primary)
         assertContrast(4.5f, "onError", scheme.onError, scheme.error)
     }
@@ -95,6 +97,7 @@ class ThemeTest {
     @Test
     fun lightMarksStandOutFromWhatTheyAreDrawnOn() {
         read(dark = false)
+        assertContrast(3f, "focused tab ring", dock.railFocus, scheme.background)
         assertContrast(3f, "focus ring and gap", dock.focus, dock.focusGap)
         assertContrast(3f, "focus gap and button", dock.focusGap, scheme.primary)
         assertContrast(3f, "focus gap and Reset", dock.focusGap, scheme.error)
