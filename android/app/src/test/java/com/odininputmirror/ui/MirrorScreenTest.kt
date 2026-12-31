@@ -218,7 +218,7 @@ class MirrorScreenTest {
     }
 
     @Test
-    fun theRailIsHeadedByTheAppsNameWithItsSecondWordColoured() {
+    fun theRailIsHeadedByTheAppsNameWithItsFirstWordColoured() {
         start()
 
         val title =
@@ -229,7 +229,7 @@ class MirrorScreenTest {
                 .single()
 
         val coloured = title.spanStyles.single()
-        assertEquals("Doctor", title.text.substring(coloured.start, coloured.end))
+        assertEquals("Dock", title.text.substring(coloured.start, coloured.end))
     }
 
     @Test

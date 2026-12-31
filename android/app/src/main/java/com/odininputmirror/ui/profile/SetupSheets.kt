@@ -90,7 +90,7 @@ private fun stickWays(
 
 /**
  * What [from], a control or one direction of a stick, acts as: every choice at once, a row per kind of
- * control, each named as its tile on the drawing is with its mark at the end, and the chosen one teal
+ * control, each named as its tile on the drawing is with its mark at the end, and the chosen one green
  * and checked. A chooses, as often as wanted; Done saves the choice and Cancel or B leaves it as it
  * was. Reset chooses the control's own cell, so Done puts it back to acting as itself.
  */
@@ -184,7 +184,7 @@ private fun SheetCell(
                     color =
                         when {
                             focused -> MaterialTheme.dockColors.focus
-                            selected -> MaterialTheme.dockColors.custom
+                            selected -> MaterialTheme.dockColors.statusGood
                             else -> MaterialTheme.colorScheme.outline
                         },
                     shape = shape,
@@ -199,7 +199,7 @@ private fun SheetCell(
         Text(
             text,
             modifier = Modifier.weight(1f),
-            color = if (selected) MaterialTheme.dockColors.custom else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) MaterialTheme.dockColors.statusGood else MaterialTheme.colorScheme.onSurface,
             fontSize = 12.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Clip,
@@ -208,7 +208,7 @@ private fun SheetCell(
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
-                tint = MaterialTheme.dockColors.custom,
+                tint = MaterialTheme.dockColors.statusGood,
                 modifier = Modifier.size(14.dp),
             )
         }

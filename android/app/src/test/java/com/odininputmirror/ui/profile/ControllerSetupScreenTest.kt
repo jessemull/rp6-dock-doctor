@@ -610,7 +610,7 @@ class ControllerSetupScreenTest {
             )
         show()
         compose.onNodeWithText("1 of 24").assertExists()
-        // The saved mark stays. Teal is only for a control this walk has set.
+        // The saved mark stays. Green is only for a control this walk has set.
         tile(SlotIcon.A).assertTextContains("A")
         tile(SlotIcon.LEFT_BUMPER).assertTextContains("Left Bumper")
         assertEquals(TileLook.DIM, look(SlotIcon.LEFT_BUMPER))

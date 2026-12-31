@@ -84,7 +84,7 @@ internal data class CalloutTile(
     val look: TileLook = TileLook.IDLE,
     /** The tile stands for the whole stick, not only its press, and carries a stick's mark. */
     val stick: Boolean = false,
-    /** Press to Map: this control is set, so its border is teal. */
+    /** Press to Map: this control is set, so its border is green. */
     val set: Boolean = false,
     /** What a screen reader says: the control, and what it does when that is something else. */
     val spoken: String = text,
@@ -586,7 +586,7 @@ private fun PadTileView(
                         when {
                             ringed -> colors.focus
                             lit -> MaterialTheme.colorScheme.primary
-                            tile.remapped || tile.set -> colors.custom
+                            tile.remapped || tile.set -> colors.statusGood
                             else -> MaterialTheme.colorScheme.outline
                         },
                     shape = shape,
@@ -612,7 +612,7 @@ private fun PadTileView(
                 color =
                     when {
                         lit -> colors.highlight
-                        tile.remapped -> colors.custom
+                        tile.remapped -> colors.statusGood
                         else -> MaterialTheme.colorScheme.onSurface
                     },
                 fontSize = 13.sp,
@@ -621,7 +621,7 @@ private fun PadTileView(
                 overflow = TextOverflow.Clip,
             )
         }
-        // Both sides read the same way: the button, then the action it sends. A changed action is teal.
+        // Both sides read the same way: the button, then the action it sends. A changed action is green.
         key()
         MapArrow(markColour)
         text()

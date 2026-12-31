@@ -137,7 +137,7 @@ internal fun ControllerSlotCard(
         if (ok) onPendingFocusConsumed()
     }
 
-    // Empty = no assignment. Assigned + present = connected (teal). Assigned + missing =
+    // Empty = no assignment. Assigned + present = connected (green). Assigned + missing =
     // away (amber): the slot still remembers that pad until the user clears it.
     val away = !empty && !row.connected
     val showPresence = !empty

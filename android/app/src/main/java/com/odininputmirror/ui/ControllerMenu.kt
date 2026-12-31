@@ -213,7 +213,7 @@ internal fun ControllerMenuLabel(
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
-                tint = MaterialTheme.dockColors.custom,
+                tint = MaterialTheme.dockColors.statusGood,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -300,7 +300,7 @@ internal fun SelectBox(
     }
 }
 
-/** Teal = assigned and online. Amber = assigned but offline (slot still remembers it). */
+/** Green = assigned and online. Amber = assigned but offline (slot still remembers it). */
 @Composable
 internal fun PresenceIndicator(
     away: Boolean,

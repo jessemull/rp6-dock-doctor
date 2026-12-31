@@ -467,7 +467,7 @@ private fun setupTiles(
                 icon = slot.icon,
                 badge = badgeFor(slot.icon),
                 text = shownText,
-                // Teal marks a remap while browsing. Test lights the button that was pressed. Press to Map uses teal for this walk.
+                // Green marks a remap while browsing. Test lights the button that was pressed. Press to Map uses green for this walk.
                 remapped = remapped && mode == SetupMode.BROWSE,
                 look = look,
                 stick = wholeStick,
