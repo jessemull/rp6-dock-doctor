@@ -153,7 +153,6 @@ class MirrorViewModel(
 ) : ViewModel() {
     private val placeholders =
         ControllerPlaceholders(
-            savedBuiltIn = appContext.getString(R.string.mirror_saved_built_in_controller),
             playerOne = appContext.getString(R.string.help_settings_controller_1),
             waitingExternal = appContext.getString(R.string.mirror_waiting_for_external_controller),
         )
@@ -613,7 +612,6 @@ class MirrorViewModel(
 
 /** Names shown for a pad the screen knows about but cannot see right now. */
 internal data class ControllerPlaceholders(
-    val savedBuiltIn: String,
     val playerOne: String,
     val waitingExternal: String,
 )
@@ -623,8 +621,9 @@ internal data class ControllerPlaceholders(
  *
  * The live external pick is [selectPlayerOne]. When that returns nothing, a saved source is
  * matched on stable id, then guid. The event path is not an identity: the kernel reuses it, and a
- * pad that now owns the old number must not be labeled as the saved controller. The built-in target
- * may still match on path, because older saves have no guid.
+ * pad that now owns the old number must not be labeled as the saved controller. The built-in pad is
+ * only the one listed now: a saved target would hide that none is, and there is no Player 1
+ * without it.
  */
 internal fun displayedControllers(
     status: MirrorStatus,
@@ -633,26 +632,18 @@ internal fun displayedControllers(
 ): Pair<ControllerDevice?, ControllerDevice?> {
     val autoLocal = available.firstOrNull { it.isInternal }
     val autoExternal =
-        available.selectPlayerOne(
-            autoLocal,
-            status.controllerSlotIds,
-            status.manualExternalGuid,
-            status.manualExternalName,
-            status.favoriteExternalId,
-            status.manualExternalId,
-        )
+        autoLocal?.let {
+            available.selectPlayerOne(
+                it,
+                status.controllerSlotIds,
+                status.manualExternalGuid,
+                status.manualExternalName,
+                status.favoriteExternalId,
+                status.manualExternalId,
+            )
+        }
     val savedExternalIsLocal =
         autoLocal != null && savedIdentityMatches(status.source, status.sourceGuid, autoLocal)
-    val localDevice =
-        autoLocal
-            ?: deviceFromSavedIdentity(
-                status.target,
-                status.targetGuid,
-                available,
-                placeholders.savedBuiltIn,
-                stableId = null,
-                matchPath = true,
-            )
     val externalDevice =
         autoExternal
             ?: if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
@@ -676,10 +667,9 @@ internal fun displayedControllers(
                     available,
                     placeholders.waitingExternal,
                     stableId = status.manualExternalId,
-                    matchPath = false,
                 )
             }
-    return localDevice to externalDevice
+    return autoLocal to externalDevice
 }
 
 // The guid decides when one was saved: event numbers are reused, so a path alone does not name a pad.
@@ -695,7 +685,6 @@ private fun deviceFromSavedIdentity(
     devices: List<ControllerDevice>,
     fallbackName: String,
     stableId: String?,
-    matchPath: Boolean,
 ): ControllerDevice? {
     if (!stableId.isNullOrBlank()) {
         devices.find { it.isFavorite(stableId) }?.let { return it }
@@ -703,16 +692,10 @@ private fun deviceFromSavedIdentity(
     if (!guid.isNullOrBlank()) {
         devices.find { it.guid == guid }?.let { return it }
     }
-    // Event nodes are reused. Matching the saved path alone labels whichever pad now owns that
-    // number. The built-in lookup still may, because that path is how a saved target is found
-    // when the guid was never stored.
-    if (matchPath && !path.isNullOrBlank()) {
-        devices.find { it.path == path }?.let { return it }
-    }
     if (path.isNullOrEmpty() && guid.isNullOrEmpty() && stableId.isNullOrEmpty()) return null
     return ControllerDevice(
         name = fallbackName,
-        path = if (matchPath) path.orEmpty() else "",
+        path = "",
         guid = guid.orEmpty(),
         controllerNumber = 0,
         stableId = stableId,
