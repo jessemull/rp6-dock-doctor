@@ -20,7 +20,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 // Tall enough that no pane is cut off, so the goldens show every row.
-@Config(sdk = [35], qualifiers = "w640dp-h1000dp-port-mdpi")
+@Config(sdk = [35], qualifiers = "w640dp-h1000dp-port-night-mdpi")
 class PaneScreenshotTest {
     @Test
     fun dockPane() = capture("dock") { DockPanePreview() }

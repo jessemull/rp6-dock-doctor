@@ -211,7 +211,7 @@ internal fun SettingsTooNewDialog(
                     },
                     // Read aloud when it changes to "Resetting…".
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onError,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )

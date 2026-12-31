@@ -12,7 +12,7 @@ import com.odininputmirror.domain.profile.remapChoices
 import com.odininputmirror.domain.profile.wizardSteps
 
 /** The Retroid Pocket 6 in landscape: 1920 x 1080 pixels at 369 dpi, the setup screen's bars hidden. */
-internal const val RETROID_POCKET_6 = "w832dp-h468dp-land-369dpi"
+internal const val RETROID_POCKET_6 = "w832dp-h468dp-land-night-369dpi"
 
 /** A controller setup screen's inputs, as the view model would hand them over for a docked 8BitDo. */
 internal object SetupFixtures {

@@ -227,8 +227,8 @@ internal fun CalloutPad(
     var artOrigin by remember { mutableStateOf(Offset.Zero) }
     var artScale by remember { mutableStateOf(0f) }
 
-    val line = MaterialTheme.colorScheme.onSurfaceVariant
-    val lineLit = MaterialTheme.dockColors.focus
+    val line = MaterialTheme.dockColors.padLine
+    val lineLit = MaterialTheme.dockColors.padAccent
     val lookOf = tiles.associate { it.icon to it.look }
     val density = LocalDensity.current
 
@@ -602,7 +602,7 @@ private fun PadTileView(
         // Secondary grey, lifted only a little so the short mark stays readable.
         val markColour =
             lerp(MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.onSurface, 0.12f)
-        val keyColour = if (lit) colors.highlight else markColour
+        val keyColour = if (lit) MaterialTheme.colorScheme.onPrimary else markColour
         val key: @Composable () -> Unit = {
             TileKey(tile, keyColour)
         }
@@ -611,7 +611,7 @@ private fun PadTileView(
                 tile.text,
                 color =
                     when {
-                        lit -> colors.highlight
+                        lit -> MaterialTheme.colorScheme.onPrimary
                         tile.remapped -> colors.statusGood
                         else -> MaterialTheme.colorScheme.onSurface
                     },
@@ -623,7 +623,7 @@ private fun PadTileView(
         }
         // Both sides read the same way: the button, then the action it sends. A changed action is green.
         key()
-        MapArrow(markColour)
+        MapArrow(if (lit) colors.onAccentMark else markColour)
         text()
     }
 }

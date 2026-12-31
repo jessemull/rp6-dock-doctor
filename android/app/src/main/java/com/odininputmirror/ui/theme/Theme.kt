@@ -1,15 +1,18 @@
 package com.odininputmirror.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -21,7 +24,7 @@ import com.odininputmirror.R
  * Linear-style dark palette: a near-black canvas, a charcoal surface ladder with hairline borders,
  * four steps of gray ink and one slate-blue accent.
  */
-private object Palette {
+private object DarkPalette {
     val screen = Color(0xFF010102)
     val surface = Color(0xFF0F1011)
     val surfaceRaised = Color(0xFF141516)
@@ -50,6 +53,40 @@ private object Palette {
     val scrim = Color(0xCC020304)
 }
 
+/** The same ladder in light: white cards on a pale grey canvas, dark ink, and the dark palette's accent. */
+private object LightPalette {
+    val screen = Color(0xFFF7F8F8)
+    val surface = Color(0xFFFFFFFF)
+    val surfaceRaised = Color(0xFFF0F1F3)
+    val border = Color(0xFFDFE2E6)
+    val borderStrong = Color(0xFFC9CDD3)
+    val textPrimary = Color(0xFF17181A)
+    val titleLead = Color(0xFF5A5F68)
+    val textSecondary = Color(0xFF565B64)
+    val textMuted = Color(0xFF646972)
+    val accent = DarkPalette.accent
+    val accentSoft = Color(0xFFE3EAF1)
+    val danger = Color(0xFFC42B37)
+    val dangerSoft = Color(0xFFFBE9EA)
+    val statusGood = Color(0xFF1D7A4C)
+    val statusBusy = accent
+    val statusBusySoft = accentSoft
+    val statusWait = Color(0xFF8A5A00)
+    val statusWaitSoft = Color(0xFFFAF0DA)
+    val statusBad = danger
+    val statusBadSoft = dangerSoft
+    val dangerLabel = Color(0xFFB3303F)
+    val statusOff = textMuted
+    val statusOffSoft = surfaceRaised
+    val focus = Color(0xFF4F6B88)
+    val focusBg = Color(0xFFE9EDF2)
+    val scrim = DarkPalette.scrim
+}
+
+/** Text and marks on the accent, which is the same blue in both themes. */
+private val OnAccent = DarkPalette.textPrimary
+private val OnAccentMark = lerp(DarkPalette.textSecondary, OnAccent, 0.12f)
+
 /**
  * Roles Material 3 has no slot for. Status colours are muted stoplights for Dock status: pair them
  * with text, never colour alone.
@@ -75,26 +112,58 @@ data class DockColors(
     val statusOffSoft: Color,
     // Destructive button labels; kept apart from statusBad so status dots keep their muted red.
     val dangerLabel: Color,
+    // A lit tile's arrow, on the accent.
+    val onAccentMark: Color,
+    // The mapping screen's lines and lit parts. The pad stays dark in both themes, so these have to show
+    // on it as well as on the screen behind it.
+    val padLine: Color,
+    val padAccent: Color,
 )
 
 private val DarkDockColors =
     DockColors(
-        textMuted = Palette.textMuted,
-        titleLead = Palette.titleLead,
-        borderStrong = Palette.borderStrong,
-        focus = Palette.focus,
-        focusBg = Palette.focusBg,
-        highlight = Palette.textPrimary,
-        statusGood = Palette.statusGood,
-        statusBusy = Palette.statusBusy,
-        statusBusySoft = Palette.statusBusySoft,
-        statusWait = Palette.statusWait,
-        statusWaitSoft = Palette.statusWaitSoft,
-        statusBad = Palette.statusBad,
-        statusBadSoft = Palette.statusBadSoft,
-        statusOff = Palette.statusOff,
-        statusOffSoft = Palette.statusOffSoft,
-        dangerLabel = Palette.dangerLabel,
+        textMuted = DarkPalette.textMuted,
+        titleLead = DarkPalette.titleLead,
+        borderStrong = DarkPalette.borderStrong,
+        focus = DarkPalette.focus,
+        focusBg = DarkPalette.focusBg,
+        highlight = DarkPalette.textPrimary,
+        statusGood = DarkPalette.statusGood,
+        statusBusy = DarkPalette.statusBusy,
+        statusBusySoft = DarkPalette.statusBusySoft,
+        statusWait = DarkPalette.statusWait,
+        statusWaitSoft = DarkPalette.statusWaitSoft,
+        statusBad = DarkPalette.statusBad,
+        statusBadSoft = DarkPalette.statusBadSoft,
+        statusOff = DarkPalette.statusOff,
+        statusOffSoft = DarkPalette.statusOffSoft,
+        dangerLabel = DarkPalette.dangerLabel,
+        onAccentMark = OnAccentMark,
+        padLine = DarkPalette.textSecondary,
+        padAccent = DarkPalette.focus,
+    )
+
+private val LightDockColors =
+    DockColors(
+        textMuted = LightPalette.textMuted,
+        titleLead = LightPalette.titleLead,
+        borderStrong = LightPalette.borderStrong,
+        focus = LightPalette.focus,
+        focusBg = LightPalette.focusBg,
+        highlight = LightPalette.textPrimary,
+        statusGood = LightPalette.statusGood,
+        statusBusy = LightPalette.statusBusy,
+        statusBusySoft = LightPalette.statusBusySoft,
+        statusWait = LightPalette.statusWait,
+        statusWaitSoft = LightPalette.statusWaitSoft,
+        statusBad = LightPalette.statusBad,
+        statusBadSoft = LightPalette.statusBadSoft,
+        statusOff = LightPalette.statusOff,
+        statusOffSoft = LightPalette.statusOffSoft,
+        dangerLabel = LightPalette.dangerLabel,
+        onAccentMark = OnAccentMark,
+        padLine = Color(0xFF808080),
+        padAccent = Color(0xFF6A829C),
     )
 
 /**
@@ -104,22 +173,44 @@ private val DarkDockColors =
  */
 private val DarkColors: ColorScheme =
     darkColorScheme(
-        primary = Palette.accent,
-        onPrimary = Palette.textPrimary,
-        primaryContainer = Palette.accentSoft,
-        onPrimaryContainer = Palette.focus,
-        background = Palette.screen,
-        onBackground = Palette.textPrimary,
-        surface = Palette.surface,
-        onSurface = Palette.textPrimary,
-        surfaceVariant = Palette.surfaceRaised,
-        onSurfaceVariant = Palette.textSecondary,
-        outline = Palette.border,
-        outlineVariant = Palette.borderStrong,
-        error = Palette.danger,
-        errorContainer = Palette.dangerSoft,
-        onErrorContainer = Palette.danger,
-        scrim = Palette.scrim,
+        primary = DarkPalette.accent,
+        onPrimary = OnAccent,
+        primaryContainer = DarkPalette.accentSoft,
+        onPrimaryContainer = DarkPalette.focus,
+        background = DarkPalette.screen,
+        onBackground = DarkPalette.textPrimary,
+        surface = DarkPalette.surface,
+        onSurface = DarkPalette.textPrimary,
+        surfaceVariant = DarkPalette.surfaceRaised,
+        onSurfaceVariant = DarkPalette.textSecondary,
+        outline = DarkPalette.border,
+        outlineVariant = DarkPalette.borderStrong,
+        error = DarkPalette.danger,
+        onError = Color.White,
+        errorContainer = DarkPalette.dangerSoft,
+        onErrorContainer = DarkPalette.danger,
+        scrim = DarkPalette.scrim,
+    )
+
+private val LightColors: ColorScheme =
+    lightColorScheme(
+        primary = LightPalette.accent,
+        onPrimary = OnAccent,
+        primaryContainer = LightPalette.accentSoft,
+        onPrimaryContainer = LightPalette.focus,
+        background = LightPalette.screen,
+        onBackground = LightPalette.textPrimary,
+        surface = LightPalette.surface,
+        onSurface = LightPalette.textPrimary,
+        surfaceVariant = LightPalette.surfaceRaised,
+        onSurfaceVariant = LightPalette.textSecondary,
+        outline = LightPalette.border,
+        outlineVariant = LightPalette.borderStrong,
+        error = LightPalette.danger,
+        onError = Color.White,
+        errorContainer = LightPalette.dangerSoft,
+        onErrorContainer = LightPalette.danger,
+        scrim = LightPalette.scrim,
     )
 
 /** Inter, bundled at `res/font/inter_*.ttf`. See `third-party/inter/NOTICE.md`. */
@@ -161,11 +252,15 @@ val MaterialTheme.dockColors: DockColors
     @ReadOnlyComposable
     get() = LocalDockColors.current
 
+/** Follows Android's light and dark setting unless [dark] says otherwise. */
 @Composable
-fun DockDoctorTheme(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalDockColors provides DarkDockColors) {
+fun DockDoctorTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalDockColors provides if (dark) DarkDockColors else LightDockColors) {
         MaterialTheme(
-            colorScheme = DarkColors,
+            colorScheme = if (dark) DarkColors else LightColors,
             typography = DockTypography,
             content = content,
         )

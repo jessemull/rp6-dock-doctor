@@ -251,7 +251,7 @@ internal fun FixedToggle(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val track = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.dockColors.borderStrong
-    val thumb = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val thumb = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         modifier =
             Modifier
