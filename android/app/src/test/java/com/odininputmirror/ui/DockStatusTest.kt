@@ -248,4 +248,11 @@ class DockStatusTest {
 
         assertEquals(R.string.dock_no_external_controller_detected, status(mirror).controller.label)
     }
+
+    @Test
+    fun aFailedLaunchNoLongerMattersOnceForwardingRuns() {
+        val status = status(ready.copy(docked = true, enabled = true, startFailed = true))
+        assertEquals(R.string.dock_overall_playing, status.headline)
+        assertEquals(R.string.dock_on, status.forwarding.label)
+    }
 }
