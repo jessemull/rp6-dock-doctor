@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -40,15 +41,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -61,8 +65,9 @@ import com.odininputmirror.ui.theme.dockColors
 
 /**
  * ActionRow-aligned number field: title (+ unit in parens) left, naked EditText right.
- * Platform EditText for Retroid DummyIme. D-pad focuses the card; Select/Enter opens the field + IME.
- * EditText stays non-focusable for D-pad until activated so Left/Right never walk the caret.
+ * Platform EditText for Retroid DummyIme, opened by touch or a screen reader. D-pad focuses the card;
+ * Select/Enter there changes the number with Left and Right instead, since a controller cannot move
+ * around the on-screen keyboard. The EditText stays non-focusable for the D-pad.
  */
 @Composable
 internal fun NumberValueRow(
@@ -89,6 +94,7 @@ internal fun NumberValueRow(
     val committing = remember { mutableStateOf(false) }
     val rowInteraction = remember { MutableInteractionSource() }
     val rowFocused by rowInteraction.collectIsFocusedAsState()
+    val adjustment = remember { NumberAdjustment() }
 
     fun hideIme(edit: EditText) {
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -116,8 +122,23 @@ internal fun NumberValueRow(
         if (parsed != null && parsed != current) onChangeRef.value(parsed)
     }
 
+    fun adjust(change: Adjusted) {
+        when (change) {
+            is Adjusted.To -> localText = change.number.toString()
+            Adjusted.Save -> {
+                adjustment.end()
+                commitFrom(localText)
+            }
+            Adjusted.Cancel -> {
+                adjustment.end()
+                localText = valueRef.value.toString()
+            }
+        }
+    }
+    BackHandler(enabled = adjustment.active) { adjust(Adjusted.Cancel) }
+
     LaunchedEffect(value, saveFailures) {
-        if (!fieldFocused && localText.toLongOrNull() != value) {
+        if (!fieldFocused && !adjustment.active && localText.toLongOrNull() != value) {
             localText = value.toString()
             editRef.value?.let { edit ->
                 if (edit.text.toString() != localText) {
@@ -131,17 +152,15 @@ internal fun NumberValueRow(
     val gamepad = LocalGamepadBridge.current
     DisposableEffect(gamepad) {
         onDispose {
-            // Leaving the pane with the field still open keeps what was typed.
-            if (fieldFocused) commitFrom(localText)
+            // Leaving the pane while the number is being changed keeps the new one.
+            if (fieldFocused || adjustment.active) commitFrom(localText)
             gamepad.suppressFocusAnchor = false
         }
     }
 
     val grouped = LocalInSettingsGroup.current
-    val shape = RoundedCornerShape(6.dp)
-    val idleBackground = if (grouped) Color.Transparent else MaterialTheme.colorScheme.surface
-    val idleBorder = if (grouped) Color.Transparent else MaterialTheme.colorScheme.outline
-    val borderColor = if (fieldFocused) MaterialTheme.dockColors.focus else MaterialTheme.dockColors.borderStrong
+    val editing = fieldFocused || adjustment.active
+    val borderColor = if (editing) MaterialTheme.dockColors.focus else MaterialTheme.dockColors.borderStrong
     val padH = with(density) { 8.dp.roundToPx() }
     val radius = with(density) { 6.dp.toPx() }
     val fieldText = MaterialTheme.colorScheme.onSurface.toArgb()
@@ -151,14 +170,8 @@ internal fun NumberValueRow(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = if (grouped) 48.dp else 74.dp)
-                .clip(shape)
-                .background(if (rowFocused || fieldFocused) MaterialTheme.dockColors.focusBg else idleBackground)
-                .border(
-                    width = if (rowFocused || fieldFocused) 2.dp else 1.dp,
-                    color = if (rowFocused || fieldFocused) MaterialTheme.dockColors.focus else idleBorder,
-                    shape = shape,
-                ) // A screen reader does not see the platform field, so the row says the number and opens it.
+                .numberRowFrame(highlighted = rowFocused || editing, grouped = grouped)
+                // A screen reader does not see the platform field, so the row says the number and opens it.
                 .semantics(mergeDescendants = true) {
                     stateDescription = localText
                     if (!disabled) {
@@ -168,12 +181,15 @@ internal fun NumberValueRow(
                         }
                     }
                 } // Focusable while greyed, like other rows, so the D-pad can walk past it.
-                .focusable(interactionSource = rowInteraction)
+                .onFocusChanged { if (!it.isFocused && adjustment.active) adjust(Adjusted.Save) }
+                .onPreviewKeyEvent { event ->
+                    adjustment.onKey(event, localText.toLongOrNull() ?: value, max, ::adjust)
+                }.focusable(interactionSource = rowInteraction)
                 .onKeyEvent { event ->
                     if (disabled || event.type != KeyEventType.KeyUp) return@onKeyEvent false
                     when (event.key) {
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                            openEditor()
+                            adjustment.start()
                             true
                         }
                         else -> false
@@ -182,27 +198,12 @@ internal fun NumberValueRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(
-                title,
-                color = if (disabled) MaterialTheme.dockColors.textMuted else MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 18.sp,
-            )
-            Spacer(Modifier.height(RowTextGap))
-            Text(
-                description,
-                color =
-                    if (disabled) {
-                        MaterialTheme.dockColors.textMuted
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
-            )
-        }
+        NumberRowText(
+            title = title,
+            description = if (adjustment.active) stringResource(R.string.settings_number_adjust_hint) else description,
+            disabled = disabled,
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+        )
         AndroidView(
             factory = { ctx ->
                 EditText(ctx).apply {
@@ -320,4 +321,53 @@ internal fun NumberValueRow(
                     .focusProperties { canFocus = false },
         )
     }
+}
+
+@Composable
+private fun NumberRowText(
+    title: String,
+    description: String,
+    disabled: Boolean,
+    modifier: Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            title,
+            color = if (disabled) MaterialTheme.dockColors.textMuted else MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 18.sp,
+        )
+        Spacer(Modifier.height(RowTextGap))
+        Text(
+            description,
+            color =
+                if (disabled) {
+                    MaterialTheme.dockColors.textMuted
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+        )
+    }
+}
+
+/** The row's outline and fill, as every settings row has them. */
+@Composable
+private fun Modifier.numberRowFrame(
+    highlighted: Boolean,
+    grouped: Boolean,
+): Modifier {
+    val shape = RoundedCornerShape(6.dp)
+    val idleBackground = if (grouped) Color.Transparent else MaterialTheme.colorScheme.surface
+    val idleBorder = if (grouped) Color.Transparent else MaterialTheme.colorScheme.outline
+    return heightIn(min = if (grouped) 48.dp else 74.dp)
+        .clip(shape)
+        .background(if (highlighted) MaterialTheme.dockColors.focusBg else idleBackground)
+        .border(
+            width = if (highlighted) 2.dp else 1.dp,
+            color = if (highlighted) MaterialTheme.dockColors.focus else idleBorder,
+            shape = shape,
+        )
 }

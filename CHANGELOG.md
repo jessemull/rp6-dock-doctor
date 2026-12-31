@@ -48,6 +48,7 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 
 ### Fixed
 
+- The connect and disconnect delays in Settings can be changed with a controller: press A, use Left and Right, then A to save or B to cancel.
 - On the mapping screens, one D-pad press no longer sometimes moves two places.
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
 - A privileged read can no longer pick up another call's output.
