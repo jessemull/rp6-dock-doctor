@@ -49,7 +49,8 @@ class BondedGamepadReconnecter(
 
     /**
      * The last bounce did not finish. Kept after undocking, when the user can read it, until a bounce
-     * or the pad itself succeeds or the next dock session begins.
+     * or the pad itself succeeds, the next dock session begins, or restarting is turned off with
+     * Bluetooth on.
      */
     @Volatile
     var restartFailed = false
@@ -64,6 +65,7 @@ class BondedGamepadReconnecter(
     private var lastPendingEnableMs = 0L
     private var loggedConnectPermission = false
     private var loggedPserverUnavailable = false
+    private var loggedBackUnreadable = false
 
     @Volatile
     private var hidHost: BluetoothProfile? = null
@@ -246,6 +248,11 @@ class BondedGamepadReconnecter(
         sessionEnded = true
     }
 
+    /** Restarting was turned off: a failed one is only worth saying while Bluetooth is still off. */
+    fun dismissRestartFailure() {
+        if (!prefs.getBoolean(KEY_PENDING_ENABLE, false)) restartFailed = false
+    }
+
     /**
      * Turn Bluetooth back on if a bounce of ours was interrupted after disabling it. Safe to call
      * every tick: the flag clears once the adapter reports enabled, and the enable command is sent
@@ -278,7 +285,13 @@ class BondedGamepadReconnecter(
         if (!restartFailed || !hasConnectPermission()) return
         val host = hidHost ?: return
         val allowlist = loadAllowlist()
-        val back = runCatching { host.connectedDevices.orEmpty().any { normalizeMac(it.address) in allowlist } }
+        val back =
+            runCatching { host.connectedDevices.orEmpty().any { normalizeMac(it.address) in allowlist } }
+                .onFailure {
+                    // Asked every tick while the failure stands.
+                    if (!loggedBackUnreadable) AppLog.w(TAG, "Could not check whether the pad is back", it)
+                    loggedBackUnreadable = true
+                }
         if (back.getOrDefault(false)) restartFailed = false
     }
 
@@ -360,6 +373,7 @@ class BondedGamepadReconnecter(
 
     private fun readBootCount(): Int =
         runCatching { Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT) }
+            .onFailure { AppLog.w(TAG, "Could not read the boot count", it) }
             .getOrDefault(BluetoothBouncePolicy.UNKNOWN_BOOT)
 
     private fun ensureHidProxy(

@@ -65,6 +65,7 @@ class AndroidMirrorSettingsRepository internal constructor(
             masterEnabled = prefs.getBoolean(KEY_MASTER_ENABLED, true),
             connectDebounceMs = withinDelayLimits(prefs.getLong(KEY_CONNECT_DEBOUNCE_MS, 300L)),
             disconnectDebounceMs = withinDelayLimits(prefs.getLong(KEY_DISCONNECT_DEBOUNCE_MS, 750L)),
+            bluetoothReconnect = prefs.getBoolean(KEY_BLUETOOTH_RECONNECT, true),
             padPriorityIds = ControllerSlots.extraIds(controllerSlotIds).filter { it.isNotBlank() },
             hookPackageNames = prefs.lines(KEY_HOOK_PACKAGE_NAMES),
             // Before the list was its own setting, every app on Auto-Close was a turned-on one.
@@ -310,6 +311,8 @@ class AndroidMirrorSettingsRepository internal constructor(
 
     override fun setDisconnectDebounceMs(ms: Long) =
         write { putLong(KEY_DISCONNECT_DEBOUNCE_MS, withinDelayLimits(ms)) }
+
+    override fun setBluetoothReconnectEnabled(enabled: Boolean) = write { putBoolean(KEY_BLUETOOTH_RECONNECT, enabled) }
 
     override fun setHookPackageNames(packages: List<String>) =
         write { putString(KEY_HOOK_PACKAGE_NAMES, packages.joinToString("\n")) }

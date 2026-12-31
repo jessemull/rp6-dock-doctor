@@ -676,6 +676,42 @@ class SupervisorTest {
     }
 
     @Test
+    fun `with Bluetooth Reconnect off it never restarts Bluetooth and forgets the pads seen`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(bluetoothReconnect = false)
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(0, env.reconnects)
+        assertEquals(1, env.dockSessionsEnded)
+        assertEquals(1, env.dismissals)
+        // A restart already interrupted is still finished.
+        assertEquals(1, env.pendingEnables)
+    }
+
+    @Test
+    fun `turning Bluetooth Reconnect off during a tick stops that tick's restart`() {
+        env.dockWithPad()
+        env.onRemember = { env.settings = env.settings.copy(bluetoothReconnect = false) }
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(0, env.reconnects)
+    }
+
+    @Test
+    fun `turning Bluetooth Reconnect back on calls the reconnecter again`() {
+        env.dockWithPad()
+        env.settings = env.settings.copy(bluetoothReconnect = false)
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.settings = env.settings.copy(bluetoothReconnect = true)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(1, env.reconnects)
+    }
+
+    @Test
     fun `docked with no pad waits and tells the user once`() {
         env.docked = true
         env.devices = listOf(INTERNAL)
@@ -1101,6 +1137,8 @@ class SupervisorTest {
         var stops = 0
         var listings = 0
         var pendingEnables = 0
+        var dismissals = 0
+        var onRemember: () -> Unit = {}
         var dockSessionsEnded = 0
         val sessionStarts = mutableListOf<DockSessionStart>()
         val sessionEnds = mutableListOf<DockSessionEnd>()
@@ -1234,6 +1272,7 @@ class SupervisorTest {
 
         override fun rememberBondedPads(stableIds: List<String>) {
             remembered += stableIds
+            onRemember()
         }
 
         override fun finishPendingBluetoothEnable() {
@@ -1245,8 +1284,9 @@ class SupervisorTest {
             inUse = inUseStableIds
         }
 
-        override fun endDockSession() {
+        override fun endDockSession(restartingOff: Boolean) {
             dockSessionsEnded++
+            if (restartingOff) dismissals++
         }
 
         override fun onDockSessionStarted(

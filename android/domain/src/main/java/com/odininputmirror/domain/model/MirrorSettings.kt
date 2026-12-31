@@ -47,6 +47,8 @@ data class MirrorSettings(
     // How long to wait after the last display event before acting (see InputMirrorSupervisorService).
     val connectDebounceMs: Long = 300L,
     val disconnectDebounceMs: Long = 750L,
+    // Whether a pad that drops while docked may restart Bluetooth, which drops every device briefly.
+    val bluetoothReconnect: Boolean = true,
     // Derived: slots 2–4 that are assigned, in order.
     val padPriorityIds: List<String> = emptyList(),
     // Packages DockPadHookOrchestrator allows HookRunner to force-stop or launch.
