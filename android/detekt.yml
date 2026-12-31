@@ -19,7 +19,7 @@ comments:
 complexity:
   LongMethod:
     active: true
-    threshold: 257
+    threshold: 255
   LongParameterList:
     active: true
     functionThreshold: 13
