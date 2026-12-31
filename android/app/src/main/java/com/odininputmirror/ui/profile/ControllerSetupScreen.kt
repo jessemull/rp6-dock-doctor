@@ -699,5 +699,5 @@ internal fun FooterText(
 
 private val PAD_LIFT = (-8).dp
 
-// Press to Map's header, the tallest: a row of buttons with a line under it.
+// Room for a title and two lines under it, so a longer line never moves the drawing.
 private val HEADER_HEIGHT = 58.dp

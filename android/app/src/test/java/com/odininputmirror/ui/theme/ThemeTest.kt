@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.odininputmirror.R
 import com.odininputmirror.ui.NumberValueRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -62,6 +63,8 @@ class ThemeTest {
         read()
         assertEquals(Color(0xFFE4E6EA), scheme.background)
         assertEquals(Color.White, dock.focusGap)
+        // The window behind the app, at launch.
+        assertEquals(scheme.background.toArgb(), compose.activity.getColor(R.color.window_background))
     }
 
     @Test
@@ -103,6 +106,10 @@ class ThemeTest {
         assertContrast(3f, "focus gap and Reset", dock.focusGap, scheme.error)
         assertContrast(3f, "disabled toggle", dock.disabledThumbOn, dock.disabledTrackOn)
         assertContrast(3f, "lit arrow", dock.onAccentMark, scheme.primary)
+        for (behind in listOf(scheme.surface, scheme.surfaceVariant, dock.focusBg)) {
+            assertContrast(3f, "away dot", dock.statusWait, behind)
+        }
+        assertContrast(1.5f, "away and connected dots", dock.statusWait, dock.statusGood)
         // The face of the pad's buttons, which stays dark.
         for (behind in listOf(scheme.background, Color(0xFF333333))) {
             assertContrast(3f, "padLine", dock.padLine, behind)
@@ -125,6 +132,7 @@ class ThemeTest {
                 .findField()!!
         val before = scheme.onSurface.toArgb()
         assertEquals(before, field.currentTextColor)
+        val selection = field.highlightColor
         compose.runOnUiThread {
             field.isFocusable = true
             field.isFocusableInTouchMode = true
@@ -137,6 +145,7 @@ class ThemeTest {
 
         assertTrue(before != scheme.onSurface.toArgb())
         assertEquals(scheme.onSurface.toArgb(), field.currentTextColor)
+        assertTrue(selection != field.highlightColor)
         assertEquals("7", field.text.toString())
         assertTrue(field.isFocused)
     }

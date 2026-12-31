@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
@@ -40,7 +41,9 @@ import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.usecase.UndoSystemChanges
 import com.odininputmirror.forgetPublishedState
+import com.odininputmirror.ui.profile.Header
 import com.odininputmirror.ui.profile.RETROID_POCKET_6
+import com.odininputmirror.ui.profile.padPicker
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -200,5 +203,30 @@ class ThemeScreenshotTest {
         }
         focus(compose.onNodeWithText("Next"))
         capture("controls")
+    }
+
+    @Test
+    fun railWithAnotherTabFocused() {
+        show { LeftRail(RailTab.Dock, {}, emptyMap(), {}, Modifier.testTag("rail")) }
+        focus(compose.onNodeWithTag(TestIds.rail(RailTab.Controllers.name)))
+        capture("rail") { compose.onNodeWithTag("rail") }
+    }
+
+    /** The line under the title stands as close with the select as without it. */
+    @Test
+    fun mappingTitleWithAndWithoutTheSelect() {
+        val pads = listOf(SetupPadChoice(1, "8BitDo N30 Pro 2"), SetupPadChoice(2, "Xbox Wireless Controller"))
+        show {
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                Header(
+                    title = pads[0].name,
+                    subtitle = "With the select",
+                    titleContent = padPicker(pads[0].name, pads, 1, {}, enabled = true),
+                )
+                Header(title = pads[1].name, subtitle = "On its own")
+            }
+        }
+        focus(compose.onNodeWithText(pads[0].name))
+        capture("mapping_title")
     }
 }

@@ -149,25 +149,33 @@ class SetupScreenshotTest {
 
     @Test
     @Config(qualifiers = "+notnight")
-    fun modesInLight() {
-        fun mode(
-            name: String,
-            wizard: WizardUiState = WizardUiState(),
-            picking: GamepadRole? = null,
-            layout: PadLayout = PadLayout.OFFSET,
-        ) = capture("${name}_light", focus = picking != null) {
-            ControllerSetupScreen(
-                SetupFixtures.test(),
-                wizard,
-                SetupFixtures.remap(picking = picking),
-                SetupFixtures.actions,
-                layout = layout,
-            )
-        }
-        mode("setup_browse")
-        mode("setup_browse_symmetric", layout = PadLayout.SYMMETRIC)
-        mode("setup_change", picking = GamepadRole.A)
-        mode("setup_map_all", wizard = SetupFixtures.mapping())
+    fun browseInLight() = captureLight("setup_browse")
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun browseSymmetricInLight() = captureLight("setup_browse_symmetric", layout = PadLayout.SYMMETRIC)
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun changeInLight() = captureLight("setup_change", picking = GamepadRole.A)
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun mapAllInLight() = captureLight("setup_map_all", wizard = SetupFixtures.mapping())
+
+    private fun captureLight(
+        name: String,
+        wizard: WizardUiState = WizardUiState(),
+        picking: GamepadRole? = null,
+        layout: PadLayout = PadLayout.OFFSET,
+    ) = capture("${name}_light", focus = picking != null) {
+        ControllerSetupScreen(
+            SetupFixtures.test(),
+            wizard,
+            SetupFixtures.remap(picking = picking),
+            SetupFixtures.actions,
+            layout = layout,
+        )
     }
 
     /** Without [focus] nothing can take it. The screen asks for it over a few frames, and a capture may come first. */

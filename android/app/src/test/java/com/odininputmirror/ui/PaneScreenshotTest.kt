@@ -42,14 +42,27 @@ class PaneScreenshotTest {
 
     @Test
     @Config(qualifiers = "+notnight")
-    fun panesInLight() {
-        capture("dock_light") { DockPanePreview() }
-        capture("dock-players_light") { DockPanePlayersPreview() }
-        capture("gestures_light") { GesturesPanePreview() }
-        capture("extras_light") { ExtrasPanePreview() }
-        capture("emulators_light") { EmulatorsPanePreview() }
-        capture("help_light") { HelpPanePreview() }
-    }
+    fun dockPaneInLight() = capture("dock_light") { DockPanePreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun dockPaneWithFourPlayersInLight() = capture("dock-players_light") { DockPanePlayersPreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun gesturesPaneInLight() = capture("gestures_light") { GesturesPanePreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun extrasPaneInLight() = capture("extras_light") { ExtrasPanePreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun emulatorsPaneInLight() = capture("emulators_light") { EmulatorsPanePreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun helpPaneInLight() = capture("help_light") { HelpPanePreview() }
 
     @OptIn(ExperimentalTestApi::class)
     private fun capture(

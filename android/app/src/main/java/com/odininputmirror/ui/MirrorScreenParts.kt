@@ -274,6 +274,7 @@ internal fun RowAction(
     val borderColor =
         when {
             focused -> MaterialTheme.dockColors.focus
+            filled && canClick -> MaterialTheme.colorScheme.primary
             accented -> MaterialTheme.dockColors.highlight.copy(alpha = BUTTON_BORDER_ALPHA)
             else -> MaterialTheme.colorScheme.outline
         }

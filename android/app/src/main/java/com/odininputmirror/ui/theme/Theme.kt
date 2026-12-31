@@ -65,7 +65,7 @@ private object LightPalette {
     val dangerSoft = Color(0xFFFBE9EA)
     val statusGood = Color(0xFF1A7046)
     val statusBusy = accent
-    val statusWait = Color(0xFF8A5A00)
+    val statusWait = Color(0xFFB87400)
     val statusBad = danger
     val dangerLabel = Color(0xFFB3303F)
     val statusOff = textMuted
@@ -120,8 +120,10 @@ data class DockColors(
     // A toggle that is on but cannot be changed.
     val disabledTrackOn: Color,
     val disabledThumbOn: Color,
-    // A number box's text cursor and handles, and its number while it cannot be changed.
+    // A number box's text cursor and handles, what is behind selected digits, and its number while it
+    // cannot be changed.
     val fieldCursor: Color,
+    val fieldSelection: Color,
     val fieldTextDisabled: Color,
 )
 
@@ -148,8 +150,9 @@ private val DarkDockColors =
         padAccent = DarkPalette.focus,
         disabledTrackOn = DarkPalette.accent.copy(alpha = 0.4f),
         disabledThumbOn = OnAccent.copy(alpha = 0.5f),
-        // The accent of Android's own dark theme.
+        // The accent of Android's own dark theme, and its selection.
         fieldCursor = Color(0xFF80CBC4),
+        fieldSelection = Color(0xFF80CBC4).copy(alpha = 0.4f),
         fieldTextDisabled = DarkPalette.textPrimary,
     )
 
@@ -177,6 +180,8 @@ private val LightDockColors =
         disabledTrackOn = LightPalette.disabledTrackOn,
         disabledThumbOn = Color.White,
         fieldCursor = LightPalette.textPrimary,
+        // The selection of Android's own light theme.
+        fieldSelection = Color(0xFF008577).copy(alpha = 0.4f),
         fieldTextDisabled = LightPalette.textMuted,
     )
 

@@ -158,6 +158,7 @@ internal fun NumberValueRow(
             fill = MaterialTheme.colorScheme.surfaceVariant.toArgb(),
             border = borderColor.toArgb(),
             cursor = MaterialTheme.dockColors.fieldCursor.toArgb(),
+            selection = MaterialTheme.dockColors.fieldSelection.toArgb(),
         )
     val borderWidth = with(density) { 1.dp.roundToPx() }
     Row(
@@ -334,9 +335,10 @@ private data class FieldColours(
     val fill: Int,
     val border: Int,
     val cursor: Int,
+    val selection: Int,
 )
 
-/** The platform field takes its colours from the activity's theme, which does not change while it is open. */
+/** The platform field keeps the colours it was made with, so a change of theme has to be painted on. */
 private fun EditText.paint(
     colours: FieldColours,
     borderWidth: Int,
@@ -345,6 +347,7 @@ private fun EditText.paint(
     tag = colours
     setTextColor(colours.text)
     setHintTextColor(colours.hint)
+    highlightColor = colours.selection
     (background as? GradientDrawable)?.run {
         setColor(colours.fill)
         setStroke(borderWidth, colours.border)
