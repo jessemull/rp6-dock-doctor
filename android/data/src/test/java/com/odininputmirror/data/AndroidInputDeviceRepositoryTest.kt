@@ -1186,6 +1186,52 @@ class AndroidInputDeviceRepositoryTest {
         assertEquals("uniq/aa:bb:cc:11:00:01", untwinned.stableId)
     }
 
+    @Test
+    fun aPadWithNoIdsIsMatchedByItsNameOnly() {
+        val entries =
+            listOf(
+                procEntry("Other", BUS_BLUETOOTH, 0, 0, eventName = "event20"),
+                procEntry("Plain Pad", BUS_BLUETOOTH, 0, 0, eventName = "event21"),
+            )
+        val found =
+            repository.resolveControllerDevice(
+                ControllerCandidate("Plain Pad", 0, 0, 2, "g"),
+                entries,
+                emptySet(),
+            )
+        assertEquals("/dev/input/event21", found?.path)
+        val vendorOnly = ControllerCandidate("Missing", 0x2dc8, 0, 2, "g")
+        val vendorEntries = listOf(procEntry("Other", BUS_BLUETOOTH, 0x2dc8, 0, eventName = "event22"))
+        assertNull(repository.resolveControllerDevice(vendorOnly, vendorEntries, emptySet()))
+    }
+
+    @Test
+    fun anotherPadOfTheSameModelIsNotTakenForThisOne() {
+        val entries = listOf(stableEntry("Pad", 0x2dc8, 0x301b, input = 20, uniq = "aa:aa"))
+
+        fun resolve(uniq: String) =
+            repository.resolveControllerDevice(
+                ControllerCandidate("Pad", 0x2dc8, 0x301b, 2, "g", uniqueId = uniq),
+                entries,
+                emptySet(),
+            )
+        assertNull(resolve("bb:bb"))
+        assertEquals("/dev/input/event20", resolve("AA:AA")?.path)
+    }
+
+    @Test
+    fun theNodeWithThePadsOwnIdsIsPreferredToOneThatOnlySharesItsName() {
+        val entries =
+            listOf(
+                procEntry("Pad", BUS_BLUETOOTH, 0x2dc8, 0x9999, eventName = "event23"),
+                procEntry("Pad", BUS_BLUETOOTH, 0x045e, 0x301b, eventName = "event24"),
+                procEntry("Pad", BUS_BLUETOOTH, 0x2dc8, 0x301b, eventName = "event25"),
+            )
+        val found =
+            repository.resolveControllerDevice(ControllerCandidate("Pad", 0x2dc8, 0x301b, 2, "g"), entries, emptySet())
+        assertEquals("/dev/input/event25", found?.path)
+    }
+
     private fun stableEntry(
         name: String,
         vendorId: Int,
