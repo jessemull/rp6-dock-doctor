@@ -66,7 +66,8 @@ shipped as an app asset:
 3. Unlinks the external controller's `/dev/input` node, which makes Android drop it from the device
    list. The node is recreated on exit. Extra players (P2–P4) each get a virtual Dock Pad uinput
    device fed from their own `--extra-source`, with their own hide nodes. Each Dock Pad has the
-   standard HID gamepad layout, plus Home (`KEY_HOMEPAGE`) and Back for buttons mapped to them, and
+   standard HID gamepad layout, plus Home (`KEY_HOMEPAGE`) and Back for buttons mapped to them,
+   `BTN_Z` and `BTN_C` for M1 and M2, and
    its own binding table (`bindings_2` to `bindings_4` in the config), built the same way as Player
    1's: the SDL_GameControllerDB profile, then the user's fixes, resolved against the Dock Pad's
    codes. A pad whose kernel driver uses the other layout (right stick on `ABS_RX`/`ABS_RY`, triggers
@@ -77,6 +78,14 @@ shipped as an app asset:
    so a pad maps the same either way. On handhelds not measured to do that, a twin is trusted as
    already translated.
 4. Writes `pid` and `heartbeat` files the app polls to track liveness.
+
+On a handheld with rear buttons (`rearKeys` in `HANDHELD_PROFILES`), every controller also has the
+controls M1 (`BTN_Z`) and M2 (`BTN_C`), the codes the built-in controller reports for them. Dock Pads
+declare both. The controller database's `paddle1` and `paddle2` are M1 and M2. The daemon forwards a
+key with no binding unchanged, so an external pad's own `BTN_C` or `BTN_Z` already presses M2 or M1.
+The app keeps that when the database says nothing about the button, and binds it to an axis the target
+does not have, which writes nothing, when the database calls it something the app has no control for
+(`guide`, `misc1`, `paddle3`, `paddle4` and the like).
 
 ## Running without root
 
@@ -195,7 +204,7 @@ version: each is a small value that is rebuilt or rewritten in normal use.
 | Hidden-state file | Header line, version 1. | Kept as `.future-<time>`, not healed. |
 | Restore plan (`input_mirror.restore`) | Header line, format 1. Rewritten from the baselines whenever they change. | Not replayed. |
 | Extras baselines (`system_extras_baselines.json`) | `"version": 1`. | Kept untouched. Nothing is restored from it, no new baselines are saved over it, and dock writes that would need one are skipped. A notification says so. |
-| Controller profiles and remaps (`input_mirror` prefs, one record per controller) | Header line `v1`. | Kept as it is. It reads as empty, and changes are not saved over it. Buttons mapped to Home or Back did not raise the version: a build from before them skips those, and drops them at its next save. |
+| Controller profiles and remaps (`input_mirror` prefs, one record per controller) | Header line `v1`. | Kept as it is. It reads as empty, and changes are not saved over it. Buttons mapped to Home or Back did not raise the version: a build from before them skips those, and drops them at its next save. The same goes for buttons mapped to M1 or M2, and for a rear paddle's own remap. |
 | Packs | `"version": 1`. | Rejected and reported (see [PACKS.md](PACKS.md)). |
 
 The extras baselines and the restore plan are written to a temporary file, flushed, renamed into

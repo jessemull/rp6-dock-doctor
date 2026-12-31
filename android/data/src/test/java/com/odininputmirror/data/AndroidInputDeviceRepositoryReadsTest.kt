@@ -124,6 +124,23 @@ class AndroidInputDeviceRepositoryReadsTest {
     }
 
     @Test
+    fun theBuiltInPadsTraitsSayWhetherTheHandheldHasRearButtons() {
+        for (rear in listOf(true, false)) {
+            val hidden =
+                AndroidInputDeviceRepository(
+                    shell = shell,
+                    pathExists = { false },
+                    hiddenSourcePathProvider = { PATH },
+                    mirrorRunningProvider = { true },
+                    manualInternalIdProvider = { "uniq/aa:bb" },
+                    rearKeys = rear,
+                )
+            assertEquals(rear, hidden.targetTraits()?.rearKeys)
+            assertEquals(rear, hidden.dockPadTraits().rearKeys)
+        }
+    }
+
+    @Test
     fun aBuiltInPadWithNoCapabilitiesHasNoTraits() {
         proc = pad(keys = null, abs = null)
         val hidden =

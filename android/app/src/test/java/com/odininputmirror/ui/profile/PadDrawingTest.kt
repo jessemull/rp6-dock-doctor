@@ -6,6 +6,7 @@ import com.odininputmirror.R
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.profile.FaceSide
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,6 +38,29 @@ class PadDrawingTest {
                 assertNotNull("$icon has no part", at)
                 assertTrue("$icon lies outside", at!!.x in 0f..drawing.width && at.y in 0f..drawing.height)
             }
+        }
+    }
+
+    @Test
+    fun triggerAndBumperLinesEndInsideTheirSideOfTheShape() {
+        for (drawing in drawings) {
+            for ((icon, side) in listOf(SlotIcon.LEFT_TRIGGER to Side.LEFT, SlotIcon.RIGHT_TRIGGER to Side.RIGHT)) {
+                val middle = drawing.anchor(icon)!!
+                val end = drawing.lineEnd(icon, side)!!
+                assertTrue("$icon ends above its middle", end.y < middle.y)
+                assertTrue("$icon ends toward its own side", (end.x < middle.x) == (side == Side.LEFT))
+            }
+        }
+    }
+
+    @Test
+    fun rearLinesEndLevelOnTheLowerEdgeLeftHandLeft() {
+        for (drawing in drawings) {
+            val left = drawing.lineEnd(SlotIcon.M2, Side.BOTTOM)!!
+            val right = drawing.lineEnd(SlotIcon.M1, Side.BOTTOM)!!
+            assertEquals(left.y, right.y, 1f)
+            assertTrue(left.x < drawing.width / 2 && right.x > drawing.width / 2)
+            assertTrue("below the middle", left.y > drawing.height / 2 && left.y <= drawing.height)
         }
     }
 

@@ -2,6 +2,7 @@ package com.odininputmirror.ui.profile
 
 import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.TargetTraits
@@ -54,6 +55,13 @@ class RemapControllerTest {
     private fun openAndAwait() {
         controller.open("Pad", key)
         awaitUntil { controller.state.value.open }
+    }
+
+    @Test
+    fun aDockPadOffersTheRearButtons() {
+        controller.open("Pad", key, player = 2)
+        awaitUntil { controller.state.value.open }
+        assertTrue(RoleTarget(GamepadRole.M1) in controller.state.value.choices)
     }
 
     @Test
@@ -252,6 +260,8 @@ class RemapControllerTest {
         override fun getConnectedControllers(): List<ControllerDevice> = emptyList()
 
         override fun targetTraits() = traits
+
+        override fun dockPadTraits() = DOCK_PAD_TRAITS.copy(rearKeys = true)
     }
 
     private class FakeProfiles : ProfileRepository {

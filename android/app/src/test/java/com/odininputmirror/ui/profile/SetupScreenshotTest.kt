@@ -14,6 +14,7 @@ import com.github.takahirom.roborazzi.roborazziSystemPropertyTaskType
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
+import com.odininputmirror.domain.profile.remapChoices
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +50,38 @@ class SetupScreenshotTest {
                 layout = PadLayout.SYMMETRIC,
             )
         }
+
+    @Test
+    fun browseRear() = captureRear("setup_browse_rear", SetupFixtures.remap())
+
+    @Test
+    fun browseRearSymmetric() = captureRear("setup_browse_rear_symmetric", SetupFixtures.remap(), PadLayout.SYMMETRIC)
+
+    @Test
+    fun changeRear() =
+        captureRear(
+            "setup_change_rear",
+            SetupFixtures.remap(picking = GamepadRole.A).copy(choices = remapChoices(SetupFixtures.rearSlots)),
+        )
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun browseRearLargeText() = captureRear("setup_browse_rear_large_text", SetupFixtures.remap())
+
+    private fun captureRear(
+        name: String,
+        remap: RemapUiState,
+        layout: PadLayout = PadLayout.OFFSET,
+    ) = capture(name) {
+        ControllerSetupScreen(
+            SetupFixtures.rearTest(),
+            WizardUiState(),
+            remap,
+            SetupFixtures.actions,
+            layout = layout,
+            rearKeys = true,
+        )
+    }
 
     @Test
     fun change() =

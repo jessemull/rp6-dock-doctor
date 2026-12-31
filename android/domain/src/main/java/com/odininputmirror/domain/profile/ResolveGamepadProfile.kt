@@ -73,9 +73,11 @@ fun resolveGamepadProfile(
     // An entry whose every source falls outside the real layout would translate nothing.
     if (hit != null && real != null && hit.second.resolve(real).isNotEmpty()) {
         if (read == real) return ResolvedProfile(ProfileSource.Database(hit.first), hit.second, read)
+        // A twin without a rear button keeps the rest of the entry.
         if (twin &&
             hit.second
                 .resolve(real)
+                .filterKeys { !it.isRearKey }
                 .values
                 .all { it.isDeclaredBy(read) }
         ) {

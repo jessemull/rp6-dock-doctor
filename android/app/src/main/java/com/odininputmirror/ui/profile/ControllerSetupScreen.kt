@@ -126,6 +126,8 @@ fun ControllerSetupScreen(
     onSelectPad: (Int) -> Unit = {},
     /** The controller has been turned off or has gone to sleep. */
     disconnected: Boolean = false,
+    /** The handheld has M1 and M2. */
+    rearKeys: Boolean = false,
 ) {
     LandscapeWhileShown()
     var selected by remember { mutableStateOf<SlotIcon?>(null) }
@@ -198,6 +200,7 @@ fun ControllerSetupScreen(
     val presetField = remember { FocusRequester() }
     val layoutField = remember { FocusRequester() }
     val doneButton = remember { FocusRequester() }
+    val rearFocus = remember { RearFocus() }
     // The name the picker gives the pad, which tells two of the same model apart.
     val name = pads.shownName(chosenPlayer, test.controllerName)
     // Test and Press to Map need the controls read, and forwarding; remaps and presets still save
@@ -254,10 +257,14 @@ fun ControllerSetupScreen(
                         }
                 }
             }
+            val tiles =
+                setupTiles(test.copy(slots = screenSlots), wizard, mode, shown, rearKeys)
+            // The rear tiles, for what is under the drawing to send focus up to, while they are listed.
+            val rearShown = rearFocus.takeIf { tiles.any { it.icon in BOTTOM_TILES } }
             Spacer(Modifier.height(8.dp))
             // Nudged up: centred between the header and the footer, the drawing reads as sitting low.
             Box(
-                Modifier.fillMaxWidth().weight(1f).offset(y = PAD_LIFT),
+                Modifier.fillMaxWidth().weight(1f).offset(y = PAD_LIFT + rearLift(rearKeys)),
                 contentAlignment = Alignment.Center,
             ) {
                 val blocker = test.blocker
@@ -268,7 +275,8 @@ fun ControllerSetupScreen(
                     // pad for both, as a second one would start over and flash when the controls arrive.
                     val reading = test.slots.isEmpty()
                     CalloutPad(
-                        tiles = setupTiles(test.copy(slots = screenSlots), wizard, mode, shown),
+                        tiles = tiles,
+                        rear = rearFocus.takeIf { rearKeys },
                         art = setupArt(test, wizard, mode, faceSides),
                         modifier = Modifier.fillMaxSize(),
                         layout = layout,
@@ -322,7 +330,10 @@ fun ControllerSetupScreen(
             // At least a select's height whatever the mode, so the drawing above never shifts between them.
             Box(Modifier.fillMaxWidth().heightIn(min = 30.dp), contentAlignment = Alignment.CenterStart) {
                 when (mode) {
-                    SetupMode.MAPPING -> MappingFooter(wizard, focus, actions, doneButton)
+                    SetupMode.MAPPING ->
+                        Box(Modifier.upTo(rearShown?.m1)) {
+                            MappingFooter(wizard, focus, actions, doneButton)
+                        }
                     SetupMode.TEST ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TestHold(test.exitHold)
@@ -342,6 +353,8 @@ fun ControllerSetupScreen(
                             resettable = test.hasBeenRead,
                             onReset = { confirmingReset = true },
                             onClose = actions.onClose,
+                            upLeft = rearShown?.m2,
+                            upRight = rearShown?.m1,
                         ) {
                             LayoutSelect(layout, browsing, actions.session.onLayout, layoutField)
                             Spacer(Modifier.width(8.dp))
@@ -423,15 +436,17 @@ private fun setupTiles(
     wizard: WizardUiState,
     mode: SetupMode,
     remaps: Remaps,
+    /** The handheld has M1 and M2. */
+    rearKeys: Boolean,
 ): List<CalloutTile> {
-    if (test.slots.isEmpty()) return loadingTiles(remaps)
+    if (test.slots.isEmpty()) return loadingTiles(remaps, rear = rearKeys)
     val litTiles = test.lit.map(::tileFor).toSet()
     val step = wizard.current
     val listening = wizard.listening
     // A stick's tilt has no tile of its own; the drawing shows which way, and its click tile waits.
     val target = if (step != null && listening) tileFor(step.icon) else null
     return test.slots
-        .filter { it.icon in LEFT_TILES || it.icon in RIGHT_TILES }
+        .filter { it.icon in LEFT_TILES || it.icon in RIGHT_TILES || it.icon in BOTTOM_TILES }
         .distinctBy { it.icon }
         .map { slot ->
             val acts = remaps.targetOf(slot.role)
@@ -634,23 +649,26 @@ private fun BrowseFooter(
     resettable: Boolean,
     onReset: () -> Unit,
     onClose: () -> Unit,
+    /** Where up goes from the selects and from the buttons; null leaves it to the screen. */
+    upLeft: FocusRequester?,
+    upRight: FocusRequester?,
     selects: @Composable () -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        selects()
+        Row(Modifier.upTo(upLeft), verticalAlignment = Alignment.CenterVertically) { selects() }
         Spacer(Modifier.weight(1f))
         Spacer(Modifier.width(16.dp))
         RowAction(
             stringResource(R.string.controller_setup_reset),
             onReset,
-            Modifier.testTag(RESET_FOOTER_TAG),
+            Modifier.upTo(upRight).testTag(RESET_FOOTER_TAG),
             enabled = enabled && resettable,
         )
         Spacer(Modifier.width(8.dp))
         RowAction(
             stringResource(R.string.controller_setup_close),
             onClose,
-            Modifier.testTag(TestIds.SETUP_CLOSE),
+            Modifier.upTo(upRight).testTag(TestIds.SETUP_CLOSE),
             enabled = enabled,
         )
     }
