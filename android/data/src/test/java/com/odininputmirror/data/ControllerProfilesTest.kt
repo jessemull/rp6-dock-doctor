@@ -4,12 +4,16 @@ import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.model.Binding
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.profile.ControllerIdentity
+import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.profile.Layout
+import com.odininputmirror.domain.profile.PadEvent
 import com.odininputmirror.domain.profile.ProfileSource
 import com.odininputmirror.domain.profile.Remaps
+import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.UserProfile
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.ProfileRepository
@@ -223,5 +227,90 @@ class ControllerProfilesTest {
         assertNull(reader.playing(key, 1, reading))
         val log = AppLog.read()
         assertTrue(log, "could not read its layout" in log && "could not resolve its profile" in log)
+    }
+
+    // A pad whose buttons count from BTN_SOUTH, so b2 is BTN_C and b5 is BTN_Z, with two more past them.
+    private val rearPad = Layout((0x130..0x13e).toSet() + setOf(0x2c0, 0x2c1), setOf(0x00, 0x01, 0x10, 0x11))
+    private val rearTarget = target.copy(rearKeys = true)
+
+    private fun rearLine(fields: String) = "03000000c82d00000631000010010000,8BitDo Ultimate,$fields,platform:Linux,"
+
+    private fun meaning(
+        fields: String?,
+        remaps: Remaps = Remaps(),
+        player: Int = 1,
+    ): ControllerMeaning {
+        val devices = FakeDevices(rearTarget, read = rearPad, real = rearPad, identity = identity)
+        val store = FakeProfiles().apply { saveRemaps(key, remaps) }
+        val subject = profiles(devices, store, lines = listOfNotNull(fields?.let(::rearLine)))
+        return requireNotNull(PadReader(devices, subject).meaningFor(key, path, player, withRemaps = true))
+    }
+
+    /** The keys the handheld is sent when [code] goes down on the pad. */
+    private fun ControllerMeaning.sent(code: Int): List<Int> =
+        simulator().apply(PadEvent(1, code, 1)).filter { it.type == 1 }.map { it.code }
+
+    @Test
+    fun theUpperPaddlesPressM1AndM2BySide() {
+        val playing = meaning("a:b0,paddle1:b15,paddle2:b16")
+
+        assertEquals(listOf(BTN_Z), playing.sent(0x2c0))
+        assertEquals(listOf(BTN_C), playing.sent(0x2c1))
+    }
+
+    @Test
+    fun upperPaddlesOnBtnCAndBtnZCross() {
+        val playing = meaning("paddle1:b2,paddle2:b5")
+
+        assertEquals(listOf(BTN_Z), playing.sent(BTN_C))
+        assertEquals(listOf(BTN_C), playing.sent(BTN_Z))
+    }
+
+    @Test
+    fun aButtonTheProfileGivesAnotherControlDoesNotAlsoPressARearButton() {
+        val playing = meaning("x:b2,y:b5")
+
+        assertEquals(listOf(0x133), playing.sent(BTN_C))
+        assertEquals(listOf(0x134), playing.sent(BTN_Z))
+    }
+
+    @Test
+    fun aButtonTheProfileGivesAControlWithNoRoleSendsNothing() {
+        for (name in listOf("guide", "misc1", "paddle3", "paddle4")) {
+            val playing = meaning("a:b0,$name:b2")
+
+            assertEquals(name, emptyList<Int>(), playing.sent(BTN_C))
+            assertNull(name, playing.roleOfButton(BTN_C))
+            assertEquals(name, listOf(BTN_Z), playing.sent(BTN_Z))
+        }
+    }
+
+    @Test
+    fun aButtonTheProfileDoesNotNamePressesItsRearButtonAsBefore() {
+        for (fields in listOf("a:b0", null)) {
+            val playing = meaning(fields)
+
+            assertEquals(listOf(BTN_C), playing.sent(BTN_C))
+            assertEquals(listOf(BTN_Z), playing.sent(BTN_Z))
+        }
+    }
+
+    @Test
+    fun anyButtonCanBeRemappedToARearButton() {
+        val playing = meaning("a:b0", Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.M1))))
+
+        assertEquals(listOf(BTN_Z), playing.sent(0x130))
+    }
+
+    @Test
+    fun aRearButtonRemappedOnControllerOneLeavesADockPadAlone() {
+        val playing = meaning("a:b0", Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.M1))), player = 2)
+
+        assertEquals(listOf(0x130), playing.sent(0x130))
+    }
+
+    private companion object {
+        const val BTN_C = 0x132
+        const val BTN_Z = 0x135
     }
 }

@@ -38,11 +38,14 @@ sealed interface SdlSource {
 /**
  * A pad described in GameControllerDB terms: which of its controls plays each standard role.
  *
- * Holds only the roles this app has slots for; everything else a database line carries (`guide`,
- * `platform`, `crc`, `hint`, output modifiers) is dropped on parsing, because nothing could use it.
+ * Holds the roles this app has slots for, and the buttons the line gives to controls it has none for
+ * (`guide`, the lower paddles…). Everything else (`platform`, `crc`, `hint`, output modifiers) is
+ * dropped on parsing, because nothing could use it.
  */
 data class SdlMapping(
     val entries: Map<GamepadRole, SdlSource>,
+    /** `bN` indices named for a control with no role here: taken, though nothing acts as them. */
+    val otherButtons: Set<Int> = emptySet(),
 ) {
     /** The mapping fields alone, in role order: `a:b0,b:b1,…`. */
     fun format(): String =
@@ -81,18 +84,30 @@ data class SdlMapping(
         return resolved
     }
 
+    /** The codes of [otherButtons] on a node with [layout]. */
+    fun resolveOthers(layout: Layout): Set<ControlRef> {
+        val buttons = SdlJoystickIndex.buttonCodes(layout.keys)
+        return otherButtons.mapNotNull { index -> buttons.getOrNull(index)?.let(ControlRef::button) }.toSet()
+    }
+
     companion object {
         /** Parse the fields of a mapping (no GUID or name). Unknown or malformed fields are skipped. */
         fun parseFields(fields: List<String>): SdlMapping {
             val entries = mutableMapOf<GamepadRole, SdlSource>()
+            val others = mutableSetOf<Int>()
             for (field in fields) {
                 val at = field.indexOf(':')
                 if (at <= 0) continue
-                val role = GamepadRole.fromSdl(field.take(at).trim()) ?: continue
+                val name = field.take(at).trim()
                 val source = parseSource(field.substring(at + 1).trim()) ?: continue
-                entries[role] = source
+                val role = GamepadRole.fromSdl(name)
+                if (role != null) {
+                    entries[role] = source
+                } else if (name in OTHER_CONTROLS && source is SdlSource.Button) {
+                    others += source.index
+                }
             }
-            return SdlMapping(entries)
+            return SdlMapping(entries, others)
         }
 
         private fun parseSource(spec: String): SdlSource? {
@@ -163,6 +178,10 @@ data class SdlMapping(
                 else -> null
             }
         }
+
+        // SDL's controls that have no role here. Named one by one, so a `crc` value is never read as one.
+        private val OTHER_CONTROLS =
+            setOf("guide", "misc1", "misc2", "misc3", "misc4", "misc5", "misc6", "paddle3", "paddle4", "touchpad")
 
         private val HAT_MASKS = setOf(1, 2, 4, 8)
         private const val ABS_HAT0X = 0x10

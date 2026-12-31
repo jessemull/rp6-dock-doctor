@@ -60,13 +60,17 @@ import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
+import com.odininputmirror.domain.profile.remapChoices
 import com.odininputmirror.ui.GamepadBridge
 import com.odininputmirror.ui.LocalGamepadBridge
 import com.odininputmirror.ui.SetupPadChoice
+import com.odininputmirror.ui.TestIds
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -128,6 +132,7 @@ class ControllerSetupScreenTest {
         pads: List<SetupPadChoice> = emptyList(),
         setupPlayer: Int = 1,
         onSelectPad: (Int) -> Unit = {},
+        rearKeys: Boolean = false,
     ) {
         testState = test
         compose.setContent {
@@ -142,6 +147,7 @@ class ControllerSetupScreenTest {
                     setupPlayer = setupPlayer,
                     onSelectPad = onSelectPad,
                     disconnected = disconnected,
+                    rearKeys = rearKeys,
                 )
             }
         }
@@ -552,8 +558,11 @@ class ControllerSetupScreenTest {
     @Config(fontScale = 1.3f)
     fun theDrawingStaysInPlaceWithLargeText() = drawingStaysInPlace()
 
-    private fun drawingStaysInPlace() {
-        show()
+    @Test
+    fun theDrawingStaysInPlaceBetweenModesWithRearButtons() = drawingStaysInPlace(rear = true)
+
+    private fun drawingStaysInPlace(rear: Boolean = false) {
+        if (rear) show(SetupFixtures.rearTest(), rearKeys = true) else show()
 
         fun top() = tile(SlotIcon.A).fetchSemanticsNode().positionInRoot.y
         val browsing = top()
@@ -565,6 +574,100 @@ class ControllerSetupScreenTest {
         compose.onNodeWithText("Test").performClick()
         compose.waitForIdle()
         assertEquals(browsing, top(), 0.5f)
+    }
+
+    private fun boundsOf(icon: SlotIcon) = tile(icon).fetchSemanticsNode().boundsInRoot
+
+    private fun assertRearRowUnderTheColumnsMiddle() {
+        val m2 = boundsOf(SlotIcon.M2)
+        val m1 = boundsOf(SlotIcon.M1)
+        val root =
+            compose
+                .onAllNodes(isRoot())
+                .onLast()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        assertEquals(m2.top, m1.top, 0.5f)
+        assertTrue("the left hand's button stands left", m2.right < m1.left)
+        assertTrue("on screen", m1.bottom <= root.bottom)
+        for (column in listOf(LEFT_TILES, RIGHT_TILES)) {
+            for (icon in column) {
+                assertFalse("$icon is covered", boundsOf(icon).overlaps(m1) || boundsOf(icon).overlaps(m2))
+            }
+        }
+    }
+
+    @Test
+    fun theRearButtonsStandUnderTheDrawingLeftHandFirst() {
+        show(SetupFixtures.rearTest(), rearKeys = true)
+        tile(SlotIcon.M1).assertTextContains("M1")
+        assertRearRowUnderTheColumnsMiddle()
+    }
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun theRearButtonsFitAtTheLargestText() {
+        show(SetupFixtures.rearTest(), rearKeys = true)
+        assertRearRowUnderTheColumnsMiddle()
+    }
+
+    @Test
+    fun theDpadGoesDownThroughTheRearButtonsAndBackUp() {
+        show(SetupFixtures.rearTest(), rearKeys = true)
+        tile(SlotIcon.DPAD_DOWN).requestFocus()
+        // The left column ends at the stick or a d-pad tile, whichever stands lowest.
+        val lowest = LEFT_TILES.filter { it != SlotIcon.VIEW }.maxBy { boundsOf(it).top }
+        tile(lowest).requestFocus()
+        press(Key.DirectionDown)
+        tile(SlotIcon.M2).assertIsFocused()
+        press(Key.DirectionRight)
+        tile(SlotIcon.M1).assertIsFocused()
+        press(Key.DirectionLeft)
+        tile(SlotIcon.M2).assertIsFocused()
+        press(Key.DirectionUp)
+        tile(lowest).assertIsFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(LAYOUT_FIELD_TAG).assertIsFocused()
+        press(Key.DirectionUp)
+        tile(SlotIcon.M2).assertIsFocused()
+
+        compose.onNodeWithTag(TestIds.SETUP_CLOSE).requestFocus()
+        press(Key.DirectionUp)
+        tile(SlotIcon.M1).assertIsFocused()
+    }
+
+    @Test
+    fun aControllerWithoutRearButtonsKeepsTheDrawingWhereItIs() {
+        show(SetupFixtures.rearTest(), rearKeys = true)
+        val first = boundsOf(SlotIcon.A)
+        set { testState = SetupFixtures.test() }
+        tile(SlotIcon.M1).assertDoesNotExist()
+        assertEquals(first, boundsOf(SlotIcon.A))
+    }
+
+    @Test
+    fun theRearButtonsAreThereDimmedWhileTheControllerIsRead() {
+        show(SetupFixtures.test().copy(slots = emptyList()), rearKeys = true)
+        assertEquals(TileLook.DIM, look(SlotIcon.M1))
+        val loading = boundsOf(SlotIcon.M1)
+        set { testState = SetupFixtures.rearTest() }
+        assertEquals(loading.top, boundsOf(SlotIcon.M1).top, 0.5f)
+    }
+
+    @Test
+    fun anotherPlayerIsReadWithoutRearButtons() {
+        show(SetupFixtures.test().copy(slots = emptyList()), setupPlayer = 2, rearKeys = true)
+        tile(SlotIcon.M1).assertDoesNotExist()
+    }
+
+    @Test
+    fun theChangeSheetOffersTheRearButtons() {
+        remap = SetupFixtures.remap(picking = GamepadRole.A).copy(choices = remapChoices(SetupFixtures.rearSlots))
+        show(SetupFixtures.rearTest(), rearKeys = true)
+        compose.onNodeWithTag(choiceTag(RoleTarget(GamepadRole.M2))).performClick()
+        compose.onNodeWithTag(DONE_CHOICE_TAG).performClick()
+        assertEquals(listOf("pick:M2"), calls)
     }
 
     @Test

@@ -24,6 +24,8 @@ PAIRS = [("a", "b"), ("x", "y"), ("leftshoulder", "rightshoulder"), ("back", "st
          ("dpleft", "dpright"), ("leftx", "rightx"), ("lefty", "righty")]
 SWAP = {one: other for pair in PAIRS for one, other in (pair, pair[::-1])}
 STICKS = ("leftx", "lefty", "rightx", "righty")
+# The Retroid's rear buttons, and what the built-in controller shows for each.
+REAR = {"m1": 309, "m2": 306}
 # The preset menu's options, in order.
 STANDARD, SWAP_FACES, DPAD, CUSTOM = range(4)
 
@@ -149,6 +151,9 @@ def press_to_map(report, pad, mapping):
         answered.append(step)
         role, direction = step.split(":")
         control = role.lower()
+        if control in REAR:
+            ui.tap_id(ids.SETUP_NEXT, wait=1.5)
+            continue
         if control not in SWAP:
             report.check("every step is known to the test", False, step)
             break
@@ -193,6 +198,21 @@ def assign(control, role):
     ui.tap_id(ids.callout(control), wait=2.5)
     ui.tap_id(ids.change(role), wait=1.5)
     ui.tap_id(ids.CHANGE_DONE, wait=3)
+
+
+def rear_keys(report, pad, mapping):
+    """Select as M1 and Start as M2 press the Retroid's rear buttons."""
+    open_screen(1)
+    assign("VIEW", "M1")
+    assign("MENU", "M2")
+    close()
+    wrong = []
+    with pads.Listener() as listener:
+        for control, rear in (("back", "m1"), ("start", "m2")):
+            keys, _ = came_out(listener, pad, mapping[control], device.BUILT_IN)
+            if keys != {REAR[rear]}:
+                wrong.append(f"{control}: keys {sorted(keys)}, wanted {REAR[rear]}")
+    report.check("buttons mapped to M1 and M2 press the rear buttons", not wrong, "; ".join(wrong))
 
 
 def left_settings(pad, source):
@@ -246,7 +266,7 @@ def end(pad, other):
 
 def run(report):
     pad, mapping, other = session(1)
-    for part in (presets, press_to_map, reset, one_control, system_keys):
+    for part in (presets, press_to_map, reset, one_control, rear_keys, system_keys):
         try:
             part(report, pad, mapping)
         except (RuntimeError, StopIteration) as error:

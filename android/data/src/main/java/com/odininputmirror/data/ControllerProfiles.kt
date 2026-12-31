@@ -157,13 +157,18 @@ internal class ControllerProfiles(
         remaps: Remaps,
     ): ControllerMapping {
         val named = resolved.mapping?.resolve(resolved.layout ?: read).orEmpty()
+        // A button the profile gives to a control with no role here must not press M1 or M2 by going
+        // through unbound.
+        val rearKeys = slots.filter { it.role.isRearKey }.map { it.target }
+        val others = resolved.mapping?.resolveOthers(resolved.layout ?: read).orEmpty()
+        val silenced = others.filter { it in rearKeys && it !in named.values }.toSet()
         // Roles the profile does not name still get their own code as a source, so a remap reaches
         // them too — unless that code already plays another role in the profile.
-        val claimed = named.values.toSet()
+        val claimed = named.values.toSet() + silenced
         val unnamed =
             identitySources(slots, read, target).filter { (role, ref) -> role !in named && ref !in claimed }
         val sources: Map<GamepadRole, ControlRef> = unnamed + named
-        return compileBindings(sources, slots, remaps, read, target, guessed = unnamed.keys)
+        return compileBindings(sources, slots, remaps, read, target, guessed = unnamed.keys, silenced = silenced)
     }
 
     private fun database(key: MappingKey): Pair<String, SdlMapping>? {

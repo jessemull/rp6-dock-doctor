@@ -118,7 +118,7 @@ private val CHOICE_ROWS =
         ),
         ChoiceRow(
             R.string.controller_setup_row_other,
-            wholeRoles(GamepadRole.LEFTSTICK, GamepadRole.RIGHTSTICK),
+            wholeRoles(GamepadRole.LEFTSTICK, GamepadRole.RIGHTSTICK, GamepadRole.M1, GamepadRole.M2),
         ),
     )
 

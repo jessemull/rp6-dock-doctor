@@ -58,6 +58,8 @@ enum class SlotIcon(
     RIGHT_STICK_CLICK(GamepadRole.RIGHTSTICK),
     VIEW(GamepadRole.BACK),
     MENU(GamepadRole.START),
+    M1(GamepadRole.M1),
+    M2(GamepadRole.M2),
     SYSTEM_HOME(GamepadRole.SYSTEM_HOME),
     SYSTEM_BACK(GamepadRole.SYSTEM_BACK),
 }
@@ -78,14 +80,18 @@ data class TargetTraits(
     val keyLabels: Map<Int, String> = emptyMap(),
     /** evdev axis code -> Android axis name (`X`, `RZ`, `LTRIGGER`…), from the key layout file. */
     val axisLabels: Map<Int, String> = emptyMap(),
+    /** The device has rear buttons, M1 and M2. A bitmask that declares their codes does not say so. */
+    val rearKeys: Boolean = false,
 )
 
 // Standard evdev codes, spelled out rather than pulled from a platform constant so the domain module
 // stays free of Android.
 private const val BTN_SOUTH = 0x130
 private const val BTN_EAST = 0x131
+private const val BTN_C = 0x132
 private const val BTN_NORTH = 0x133
 private const val BTN_WEST = 0x134
+private const val BTN_Z = 0x135
 private const val BTN_TL = 0x136
 private const val BTN_TR = 0x137
 internal const val BTN_TL2 = 0x138
@@ -190,6 +196,7 @@ val DOCK_PAD_TRAITS =
  *   staying analog; a target without trigger axes gets the `BTN_TL2`/`BTN_TR2` keys.
  * - **The right stick** is whichever declared pair is not spoken for by the triggers: `Z`/`RZ` on
  *   HID-style pads (this one), `RX`/`RY` on xpad-style pads where `Z`/`RZ` are the triggers.
+ * - **M1 and M2** are `BTN_Z` and `BTN_C`, measured on the RP6, and only on a target with [TargetTraits.rearKeys].
  * - **Home** is `KEY_HOME` on the built-in pad, which this firmware goes home on although its layout file
  *   calls the code `MOVE_HOME`. A Dock Pad has no layout file of its own, so there it is `KEY_HOMEPAGE`,
  *   which Android's generic one calls `HOME`. `BTN_MODE` stands in on a target with neither.
@@ -306,6 +313,11 @@ fun mappingSlots(traits: TargetTraits): List<MappingSlot> {
     }
     labelled("BUTTON_THUMBR", BTN_THUMBR)?.let {
         slots += MappingSlot("Right stick click", OTHER, ControlRef.button(it), SlotIcon.RIGHT_STICK_CLICK)
+    }
+
+    if (traits.rearKeys) {
+        if (key(BTN_Z)) slots += MappingSlot("M1", OTHER, ControlRef.button(BTN_Z), SlotIcon.M1)
+        if (key(BTN_C)) slots += MappingSlot("M2", OTHER, ControlRef.button(BTN_C), SlotIcon.M2)
     }
 
     // BTN_MODE is only a game button to Android, so it is the last resort.

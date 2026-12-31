@@ -103,7 +103,7 @@ class BindingEdgeCasesTest {
                         "leftx:a0,lefty:a1,rightx:a3,righty:a5,lefttrigger:a4,righttrigger:a2"
                 ).split(','),
             )
-        assertEquals(GamepadRole.entries.filterNot { it.isSystem }.toSet(), mapping.entries.keys)
+        assertEquals(GamepadRole.entries.filterNot { it.isSystem || it.isRearKey }.toSet(), mapping.entries.keys)
 
         val bindings = compileBindings(mapping.resolve(read), slots, Remaps()).bindings
         val padSlots = slots.filterNot { it.role.isSystem }

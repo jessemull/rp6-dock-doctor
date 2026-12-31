@@ -153,4 +153,16 @@ class MappingSlotTest {
         val gameOnly = TargetTraits(keys = setOf(0x130, 0x13c), axes = emptySet())
         assertEquals(mapOf(GamepadRole.SYSTEM_HOME to 0x13c), codes(gameOnly))
     }
+
+    @Test
+    fun rearButtonsAreSlotsOnlyOnAHandheldThatHasThem() {
+        val plain = odinFallbackTraits()
+
+        fun rear(traits: TargetTraits) =
+            mappingSlots(traits).filter { it.role.isRearKey }.associate { it.role to it.target.code }
+
+        assertEquals(mapOf(GamepadRole.M1 to 0x135, GamepadRole.M2 to 0x132), rear(plain.copy(rearKeys = true)))
+        assertEquals(emptyMap<GamepadRole, Int>(), rear(plain))
+        assertEquals(emptyMap<GamepadRole, Int>(), rear(DOCK_PAD_TRAITS))
+    }
 }

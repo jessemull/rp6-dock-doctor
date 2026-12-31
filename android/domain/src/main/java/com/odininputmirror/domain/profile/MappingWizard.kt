@@ -71,6 +71,8 @@ private val STEP_ORDER =
         GamepadRole.RIGHTX,
         GamepadRole.RIGHTY,
         GamepadRole.RIGHTSTICK,
+        GamepadRole.M1,
+        GamepadRole.M2,
     )
 
 /** What the role is called on screen, in prompts and in "already used" notices. */
@@ -82,6 +84,8 @@ fun roleLabel(role: GamepadRole): String =
         GamepadRole.Y -> "Y"
         GamepadRole.BACK -> "View"
         GamepadRole.START -> "Menu"
+        GamepadRole.M1 -> "M1"
+        GamepadRole.M2 -> "M2"
         GamepadRole.LEFTSTICK -> "Left stick click"
         GamepadRole.RIGHTSTICK -> "Right stick click"
         GamepadRole.LEFTSHOULDER -> "Left bumper"

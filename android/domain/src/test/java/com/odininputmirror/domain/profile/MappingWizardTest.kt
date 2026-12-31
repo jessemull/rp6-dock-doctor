@@ -44,6 +44,14 @@ class MappingWizardTest {
         assertEquals(GamepadRole.RIGHTSTICK, roles.last())
     }
 
+    @Test
+    fun theRearButtonsAreAskedForLast() {
+        val rear = odinFallbackTraits().let { it.copy(keys = it.keys + setOf(0x132, 0x135), rearKeys = true) }
+        val roles = wizardSteps(mappingSlots(rear)).map { it.role }
+
+        assertEquals(wizardSteps(slots).map { it.role } + listOf(GamepadRole.M1, GamepadRole.M2), roles)
+    }
+
     private val leftX = wizardSteps(slots).indexOfFirst { it.role == GamepadRole.LEFTX }
 
     @Test

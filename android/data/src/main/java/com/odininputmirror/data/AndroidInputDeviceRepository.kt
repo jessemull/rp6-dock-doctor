@@ -34,6 +34,7 @@ internal class AndroidInputDeviceRepository(
     // recognised with no external pad connected. Written back whenever a read changes it.
     private val learnedVendorProvider: () -> Int? = { null },
     private val onLearnedVendorChanged: (Int?) -> Unit = {},
+    private val rearKeys: Boolean = false,
 ) : InputDeviceRepository {
     private fun handheldSnapshot(entries: List<ProcInputEntry>): HandheldSnapshot =
         HandheldSnapshot(entries, pathExists, hiddenNodesProvider(), learnedVendorProvider())
@@ -80,6 +81,7 @@ internal class AndroidInputDeviceRepository(
             axes = entry.absBits,
             keyLabels = layout.keyLabels,
             axisLabels = layout.axisLabels,
+            rearKeys = rearKeys,
         )
     }
 

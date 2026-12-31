@@ -159,6 +159,9 @@ private const val DIM_ALPHA = 0.35f
  * tile to its part. The D-pad walks a column up and down and crosses between them; A on a tile opens it
  * and Y resets it.
  *
+ * With [rear], a row under the drawing holds M1 and M2, and room is kept for it whether or not
+ * [tiles] lists them, so the drawing is the same size and place for every controller.
+ *
  * The drawing shows the controls the console receives on a pad of the chosen [layout], whatever the
  * controller in hand looks like; [tiles] lists the ones that can be set.
  */
@@ -173,7 +176,9 @@ internal fun CalloutPad(
     /** Takes focus when the screen asks for it: on the tile for [anchorIcon], or the first tile. */
     anchor: FocusAnchor? = null,
     anchorIcon: SlotIcon? = null,
-    /** Where down goes from the bottom tile of either column. */
+    /** The rear tiles' focus on a handheld that has M1 and M2, else null. */
+    rear: RearFocus? = null,
+    /** Where down goes from the bottom tile of either column, or from the rear tiles. */
     below: FocusRequester = FocusRequester.Cancel,
     onTile: TileActions = TileActions(),
     /** The stick tile whose parts menu is open, and the menu drawn on it. */
@@ -222,7 +227,8 @@ internal fun CalloutPad(
             top.associate { it.icon to Side.TOP }
     val requesters = remember { mutableMapOf<SlotIcon, FocusRequester>() }
 
-    fun requester(icon: SlotIcon) = requesters.getOrPut(icon) { FocusRequester() }
+    fun requester(icon: SlotIcon) = rear?.of(icon) ?: requesters.getOrPut(icon) { FocusRequester() }
+    val bottom = BOTTOM_TILES.filter { rear != null && it in shown }
     val anchored = anchorIcon?.takeIf { it in byIcon } ?: (left.firstOrNull() ?: right.firstOrNull())?.icon
 
     // Window positions, so lines join tiles and parts that live in different layouts.
@@ -237,8 +243,14 @@ internal fun CalloutPad(
     val density = LocalDensity.current
 
     BoxWithConstraints(modifier.onGloballyPositioned { origin = it.positionInWindow() }) {
+        // Room under the drawing for the rear row, and as much above, so the drawing stays centred.
+        val rearRoom = if (rear != null) TILE_HEIGHT + TILE_GAP else 0.dp
         val artWidth =
-            minOf(maxWidth - TILE_COLUMN_WIDTH * 2 - COLUMN_GAP * 2, maxHeight * drawing.aspect, MAX_ART_WIDTH)
+            minOf(
+                maxWidth - TILE_COLUMN_WIDTH * 2 - COLUMN_GAP * 2,
+                (maxHeight - rearRoom * 2) * drawing.aspect,
+                MAX_ART_WIDTH,
+            )
         val artHeight = artWidth / drawing.aspect
         // The height, in pixels from the top, that each tile would like its middle at: level with its part.
         val artTop = with(density) { ((maxHeight - artHeight) / 2).toPx() }
@@ -266,7 +278,13 @@ internal fun CalloutPad(
         val rightLevel = rightSettled.map { it + level - rightSettled.first() }
         val placed = leftLevel + rightLevel
         val highest = (placed + listOfNotNull(artTop.toInt(), rowTop.takeIf { top.isNotEmpty() })).min()
-        val lowest = maxOf(artBottom.toInt(), (placed.maxOrNull() ?: 0) + tileHeight)
+        val rearTop = artBottom.toInt() + gap
+        // With no rear row, the room is nothing and the drawing's own foot counts.
+        val lowest =
+            maxOf(
+                artBottom.toInt() + with(density) { rearRoom.roundToPx() },
+                (placed.maxOrNull() ?: 0) + tileHeight,
+            )
         val shift = maxOf((constraints.maxHeight - (lowest - highest)) / 2, 0) - highest
         val leftTops = leftLevel.map { it + shift }
         val rightTops = rightLevel.map { it + shift }
@@ -295,7 +313,7 @@ internal fun CalloutPad(
                 focusable = focusable,
                 requester = ::requester,
                 above = requesterOf(topLeft) ?: FocusRequester.Default,
-                below = below,
+                below = rear.downFrom(SlotIcon.M2, bottom, below),
                 across = across(leftTops, right, rightTops),
                 tileAnchor = TileAnchor(anchor, anchored),
                 actions = actions,
@@ -322,7 +340,7 @@ internal fun CalloutPad(
                 focusable = focusable,
                 requester = ::requester,
                 above = requesterOf(topRight) ?: requesterOf(topLeft) ?: FocusRequester.Default,
-                below = below,
+                below = rear.downFrom(SlotIcon.M1, bottom, below),
                 across = across(rightTops, left, leftTops),
                 tileAnchor = TileAnchor(anchor, anchored),
                 actions = actions,
@@ -366,6 +384,18 @@ internal fun CalloutPad(
                 }
             }
         }
+        RearRow(
+            tiles = bottom.map(shown::getValue),
+            y = minOf(rearTop + shift, constraints.maxHeight - tileHeight),
+            focusable = focusable,
+            requester = ::requester,
+            up = { requesterOf(mapOf(SlotIcon.M2 to left, SlotIcon.M1 to right)[it]?.lastOrNull()) },
+            below = below,
+            tileAnchor = TileAnchor(anchor, anchored),
+            actions = actions,
+            onBox = { icon, box -> tileBoxes[icon] = box },
+            stickMenu = stickMenu,
+        )
         // Over the drawing, so each line reaches its part rather than stopping at the body's edge.
         Canvas(Modifier.matchParentSize()) {
             if (artScale == 0f) return@Canvas
@@ -406,13 +436,13 @@ internal class TileActions(
 )
 
 /** Focus the screen asked for, and the tile that should take it. */
-private class TileAnchor(
+internal class TileAnchor(
     val anchor: FocusAnchor?,
     val icon: SlotIcon?,
 )
 
 /** Where the D-pad goes from a tile. */
-private class Moves(
+internal class Moves(
     val up: FocusRequester,
     val down: FocusRequester,
     val left: FocusRequester,
@@ -472,7 +502,7 @@ private fun TileColumn(
 }
 
 @Composable
-private fun CalloutTileView(
+internal fun CalloutTileView(
     tile: CalloutTile,
     // A column's width keeps tiles in their column; the top row has room for whole labels.
     maxWidth: Dp = TILE_COLUMN_WIDTH,

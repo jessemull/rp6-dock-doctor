@@ -32,6 +32,11 @@ enum class GamepadRole(
     LEFTTRIGGER("lefttrigger"),
     RIGHTTRIGGER("righttrigger"),
 
+    // The rear buttons, by SDL's paddle names: paddle1 is under the right hand and paddle2 under the
+    // left, which is where the Retroid has its M1 and M2.
+    M1("paddle1"),
+    M2("paddle2"),
+
     // The Retroid's own Home and Back. Only ever what a control acts as, never one of the pad's own, so
     // the names are ours: SDL's `guide` would make a database profile claim the pad's Home button.
     SYSTEM_HOME("retroid_home"),
@@ -40,6 +45,9 @@ enum class GamepadRole(
 
     /** One of the Retroid's own buttons: something to act as, but not a control on a pad. */
     val isSystem: Boolean get() = this == SYSTEM_HOME || this == SYSTEM_BACK
+
+    /** One of the two rear buttons, which only some handhelds and controllers have. */
+    val isRearKey: Boolean get() = this == M1 || this == M2
 
     /** A stick axis: its source is a whole axis, and it fills two direction slots. */
     val isStick: Boolean get() = this == LEFTX || this == LEFTY || this == RIGHTX || this == RIGHTY

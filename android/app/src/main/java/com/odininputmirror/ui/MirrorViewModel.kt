@@ -164,6 +164,9 @@ class MirrorViewModel(
 
     private val presses = SetupPressSource(graph.processRepository)
 
+    /** Whether the handheld has M1 and M2, for the mapping screen. */
+    val hasRearKeys: Boolean = graph.hasRearKeys
+
     private val setupReads = SetupReads(graph.inputDeviceRepository::readNodeLayout, graph::readPad)
 
     private val undocked =

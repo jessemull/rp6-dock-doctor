@@ -75,6 +75,15 @@ shipped as an app asset:
    already translated.
 4. Writes `pid` and `heartbeat` files the app polls to track liveness.
 
+On a handheld with rear buttons (`rearKeys` in `HANDHELD_PROFILES`), Controller 1 also has the controls
+M1 (`BTN_Z`) and M2 (`BTN_C`), the codes the built-in controller reports for them. The controller
+database's `paddle1` and `paddle2` are M1 and M2. The daemon forwards a key with no binding
+unchanged, so an external pad's own `BTN_C` or `BTN_Z` already presses M2 or M1. The app keeps that
+when the database says nothing about the button, and binds it to an axis the built-in pad does not
+have, which writes nothing, when the database calls it something the app has no control for (`guide`,
+`misc1`, `paddle3`, `paddle4` and the like). Dock Pads declare neither key, so Controllers 2–4 have no
+M1 or M2.
+
 ## Running without root
 
 The stock firmware ships a privileged `PServerBinder` service. The app obtains it by reflection and
