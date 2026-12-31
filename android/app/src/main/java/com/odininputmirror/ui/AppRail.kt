@@ -250,14 +250,27 @@ internal fun FixedToggle(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val track = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.dockColors.borderStrong
-    val thumb = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = MaterialTheme.dockColors
+    val track =
+        when {
+            checked && enabled -> MaterialTheme.colorScheme.primary
+            checked -> colors.disabledTrackOn
+            enabled -> colors.borderStrong
+            else -> colors.borderStrong.copy(alpha = 0.4f)
+        }
+    val thumb =
+        when {
+            checked && enabled -> MaterialTheme.colorScheme.onPrimary
+            checked -> colors.disabledThumbOn
+            enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        }
     Box(
         modifier =
             Modifier
                 .size(width = 34.dp, height = 20.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (enabled) track else track.copy(alpha = 0.4f))
+                .background(track)
                 // Decorative only: the SettingRow owns focus so D-pad Down walks rows, not the thumb.
                 .focusProperties { canFocus = false }
                 .clearAndSetSemantics {}
@@ -275,7 +288,7 @@ internal fun FixedToggle(
                 Modifier
                     .size(14.dp)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(if (enabled) thumb else thumb.copy(alpha = 0.5f)),
+                    .background(thumb),
         )
     }
 }

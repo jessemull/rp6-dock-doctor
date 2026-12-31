@@ -37,7 +37,7 @@
              changes keyboard/keyboardHidden, moving to the dock display changes orientation and
              the screen sizes, and docking can switch uiMode to desk. Each is routine while playing,
              and a recreate would drop gamepad focus mid-navigation. Compose reads the new
-             configuration itself; the theme is fixed, so uiMode needs nothing more. -->
+             configuration itself, light or dark included; MainActivity repaints the window behind it. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"

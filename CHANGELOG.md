@@ -12,6 +12,7 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 
 ### Added
 
+- Light mode. The app follows Android's light and dark setting, and changes with it while open.
 - Button shortcuts on Controller 1: hold Select + L1 for one second to go back, and Select + R1 for three seconds to close the app. Both are on by default. Holding all three of Select, L1 and R1 neither goes back nor closes the app.
 - Auto-Close can close any app you installed. Add App lists installed apps; system apps, the home screen and RP6 Dock Doctor itself are never listed, so they are never closed.
 - Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock tab says so; when it turns on, it joins as Player 1.

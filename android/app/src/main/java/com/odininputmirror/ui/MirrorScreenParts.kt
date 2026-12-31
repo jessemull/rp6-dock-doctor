@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
@@ -253,7 +255,7 @@ internal fun RowAction(
     enabled: Boolean = true,
     danger: Boolean = false,
     loading: Boolean = false,
-    // Non-null makes this one option of a choice: selected options get a light outline.
+    // Non-null makes this one option of a choice: selected options get a strong outline.
     selected: Boolean? = null,
     // Shorter and one fixed width, for dense lists where buttons swap labels.
     compact: Boolean = false,
@@ -307,6 +309,7 @@ internal fun RowAction(
                         else -> bg
                     },
                 ).border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
+                .focusGap(focused && filled && canClick, ring = 2.dp, shape)
                 .then(action)
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
@@ -335,6 +338,14 @@ internal fun RowAction(
     }
 }
 
+/** A line just inside a filled button's focus ring, [ring] wide, so the ring stands apart from the fill. */
+@Composable
+internal fun Modifier.focusGap(
+    visible: Boolean,
+    ring: Dp,
+    shape: Shape,
+): Modifier = if (visible) border(ring + 1.5.dp, MaterialTheme.dockColors.focusGap, shape) else this
+
 // The inherited body line height is taller than a compact button's content area and pushes the label low.
 internal val CenteredLabel =
     TextStyle(
@@ -344,7 +355,7 @@ internal val CenteredLabel =
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
     )
 
-// Accent and danger buttons are outlines; these mute the neon slightly against the dark surface.
+// Accent and danger buttons are outlines; these mute them slightly against the surface.
 private const val BUTTON_BORDER_ALPHA = 0.8f
 
 /** [Primary] is the screen's main action, [Danger] a destructive one. */
@@ -389,6 +400,7 @@ internal fun SettingsButton(
                 .clip(shape)
                 .background(fill)
                 .border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
+                .focusGap(focused && primary, ring = 2.dp, shape)
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button) { onClick() }
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,

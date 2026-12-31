@@ -192,7 +192,8 @@ internal fun SettingsTooNewDialog(
                             width = if (focused) 3.dp else 0.dp,
                             color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
                             shape = RoundedCornerShape(10.dp),
-                        ).clickable(
+                        ).focusGap(focused, ring = 3.dp, RoundedCornerShape(10.dp))
+                        .clickable(
                             enabled = !busy,
                             role = Role.Button,
                             interactionSource = interaction,

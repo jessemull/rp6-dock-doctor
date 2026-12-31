@@ -40,14 +40,10 @@ private object DarkPalette {
     val dangerSoft = Color(0xFF3A1518)
     val statusGood = Color(0xFF4CB782)
     val statusBusy = accent
-    val statusBusySoft = accentSoft
     val statusWait = Color(0xFFE2B340)
-    val statusWaitSoft = Color(0xFF2A2210)
     val statusBad = Color(0xFFE5484D)
-    val statusBadSoft = Color(0xFF2A1213)
     val dangerLabel = Color(0xFFB83C4E)
     val statusOff = Color(0xFF8A8F98)
-    val statusOffSoft = Color(0xFF18191A)
     val focus = Color(0xFF6A829C)
     val focusBg = Color(0xFF18191A)
     val scrim = Color(0xCC020304)
@@ -70,22 +66,21 @@ private object LightPalette {
     val dangerSoft = Color(0xFFFBE9EA)
     val statusGood = Color(0xFF1D7A4C)
     val statusBusy = accent
-    val statusBusySoft = accentSoft
     val statusWait = Color(0xFF8A5A00)
-    val statusWaitSoft = Color(0xFFFAF0DA)
     val statusBad = danger
-    val statusBadSoft = dangerSoft
     val dangerLabel = Color(0xFFB3303F)
     val statusOff = textMuted
-    val statusOffSoft = surfaceRaised
     val focus = Color(0xFF4F6B88)
     val focusBg = Color(0xFFE9EDF2)
     val scrim = DarkPalette.scrim
+    val onAccentMark = Color(0xFFC5CBD3)
+    val disabledTrackOn = Color(0xFF7F90A2)
+    val padLine = Color(0xFF808080)
+    val padAccent = DarkPalette.focus
 }
 
-/** Text and marks on the accent, which is the same blue in both themes. */
+/** Text on the accent, which is the same blue in both themes. */
 private val OnAccent = DarkPalette.textPrimary
-private val OnAccentMark = lerp(DarkPalette.textSecondary, OnAccent, 0.12f)
 
 /**
  * Roles Material 3 has no slot for. Status colours are muted stoplights for Dock status: pair them
@@ -99,17 +94,15 @@ data class DockColors(
     val borderStrong: Color,
     val focus: Color,
     val focusBg: Color,
+    // Between the focus ring and a button's fill, where the ring alone is too close to the fill to see.
+    val focusGap: Color,
     // Neutral emphasis for pressed, selected and lit states. Blue is kept for focus, toggles and filled buttons.
     val highlight: Color,
     val statusGood: Color,
     val statusBusy: Color,
-    val statusBusySoft: Color,
     val statusWait: Color,
-    val statusWaitSoft: Color,
     val statusBad: Color,
-    val statusBadSoft: Color,
     val statusOff: Color,
-    val statusOffSoft: Color,
     // Destructive button labels; kept apart from statusBad so status dots keep their muted red.
     val dangerLabel: Color,
     // A lit tile's arrow, on the accent.
@@ -118,6 +111,12 @@ data class DockColors(
     // on it as well as on the screen behind it.
     val padLine: Color,
     val padAccent: Color,
+    // A toggle that is on but cannot be changed.
+    val disabledTrackOn: Color,
+    val disabledThumbOn: Color,
+    // A number box's text cursor and handles, and its number while it cannot be changed.
+    val fieldCursor: Color,
+    val fieldTextDisabled: Color,
 )
 
 private val DarkDockColors =
@@ -127,20 +126,22 @@ private val DarkDockColors =
         borderStrong = DarkPalette.borderStrong,
         focus = DarkPalette.focus,
         focusBg = DarkPalette.focusBg,
+        focusGap = Color.Transparent,
         highlight = DarkPalette.textPrimary,
         statusGood = DarkPalette.statusGood,
         statusBusy = DarkPalette.statusBusy,
-        statusBusySoft = DarkPalette.statusBusySoft,
         statusWait = DarkPalette.statusWait,
-        statusWaitSoft = DarkPalette.statusWaitSoft,
         statusBad = DarkPalette.statusBad,
-        statusBadSoft = DarkPalette.statusBadSoft,
         statusOff = DarkPalette.statusOff,
-        statusOffSoft = DarkPalette.statusOffSoft,
         dangerLabel = DarkPalette.dangerLabel,
-        onAccentMark = OnAccentMark,
+        onAccentMark = lerp(DarkPalette.textSecondary, OnAccent, 0.12f),
         padLine = DarkPalette.textSecondary,
         padAccent = DarkPalette.focus,
+        disabledTrackOn = DarkPalette.accent.copy(alpha = 0.4f),
+        disabledThumbOn = OnAccent.copy(alpha = 0.5f),
+        // The accent of Android's own dark theme.
+        fieldCursor = Color(0xFF80CBC4),
+        fieldTextDisabled = DarkPalette.textPrimary,
     )
 
 private val LightDockColors =
@@ -150,20 +151,21 @@ private val LightDockColors =
         borderStrong = LightPalette.borderStrong,
         focus = LightPalette.focus,
         focusBg = LightPalette.focusBg,
+        focusGap = Color.White,
         highlight = LightPalette.textPrimary,
         statusGood = LightPalette.statusGood,
         statusBusy = LightPalette.statusBusy,
-        statusBusySoft = LightPalette.statusBusySoft,
         statusWait = LightPalette.statusWait,
-        statusWaitSoft = LightPalette.statusWaitSoft,
         statusBad = LightPalette.statusBad,
-        statusBadSoft = LightPalette.statusBadSoft,
         statusOff = LightPalette.statusOff,
-        statusOffSoft = LightPalette.statusOffSoft,
         dangerLabel = LightPalette.dangerLabel,
-        onAccentMark = OnAccentMark,
-        padLine = Color(0xFF808080),
-        padAccent = Color(0xFF6A829C),
+        onAccentMark = LightPalette.onAccentMark,
+        padLine = LightPalette.padLine,
+        padAccent = LightPalette.padAccent,
+        disabledTrackOn = LightPalette.disabledTrackOn,
+        disabledThumbOn = Color.White,
+        fieldCursor = LightPalette.textPrimary,
+        fieldTextDisabled = LightPalette.textMuted,
     )
 
 /**

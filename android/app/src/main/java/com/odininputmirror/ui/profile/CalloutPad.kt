@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.SlotIcon
 import com.odininputmirror.domain.profile.FaceSide
+import com.odininputmirror.ui.focusGap
 import com.odininputmirror.ui.theme.dockColors
 import kotlin.math.abs
 
@@ -590,7 +591,8 @@ private fun PadTileView(
                             else -> MaterialTheme.colorScheme.outline
                         },
                     shape = shape,
-                ).onKeyEvent {
+                ).focusGap(ringed && lit, ring = 2.dp, shape)
+                .onKeyEvent {
                     val reset = it.key == Key.ButtonY && it.type == KeyEventType.KeyDown
                     if (reset) onReset()
                     reset

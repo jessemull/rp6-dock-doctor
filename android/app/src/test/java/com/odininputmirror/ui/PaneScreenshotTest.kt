@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Golden images of the main panes, under `src/test/screenshots`. `./gradlew test` composes each pane
+ * Golden images of the main panes in dark and light, under `src/test/screenshots`. `./gradlew test` composes each pane
  * without capturing it; `recordRoborazziDebug` rewrites the goldens and `verifyRoborazziDebug`
  * compares.
  */
@@ -39,6 +39,17 @@ class PaneScreenshotTest {
 
     @Test
     fun helpPane() = capture("help") { HelpPanePreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun panesInLight() {
+        capture("dock_light") { DockPanePreview() }
+        capture("dock-players_light") { DockPanePlayersPreview() }
+        capture("gestures_light") { GesturesPanePreview() }
+        capture("extras_light") { ExtrasPanePreview() }
+        capture("emulators_light") { EmulatorsPanePreview() }
+        capture("help_light") { HelpPanePreview() }
+    }
 
     @OptIn(ExperimentalTestApi::class)
     private fun capture(
