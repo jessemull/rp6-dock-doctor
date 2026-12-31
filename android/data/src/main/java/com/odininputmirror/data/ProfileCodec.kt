@@ -62,26 +62,31 @@ internal object ProfileCodec {
         for (line in lines.drop(1)) {
             val parts = line.split('\t')
             when (parts.firstOrNull()) {
-                "user" ->
-                    if (parts.size == 4) {
-                        val keys = codes(parts[2]) ?: continue
-                        val axes = codes(parts[3]) ?: continue
-                        users += UserProfile(SdlMapping.parseFields(parts[1].split(',')), Layout(keys, axes))
-                    }
-                "remap" ->
-                    if (parts.size == 4) {
-                        val from = GamepadRole.fromSdl(parts[1]) ?: continue
-                        val to = GamepadRole.fromSdl(parts[2]) ?: continue
-                        val direction = parts[3].toIntOrNull()?.coerceIn(-1, 1) ?: continue
-                        remaps[from] = RoleTarget(to, direction)
-                    }
+                "user" -> user(parts)?.let { users += it }
+                "remap" -> remap(parts)?.let { (from, to) -> remaps[from] = to }
                 "half" -> half(parts)?.let { (from, to) -> halves[from] = to }
             }
         }
         return ProfileRecord(users, Remaps(remaps, halves))
     }
 
-    // One direction of a stick and what it acts as; null for anything unreadable.
+    // These three are null for anything unreadable.
+    private fun user(parts: List<String>): UserProfile? {
+        if (parts.size != 4) return null
+        val keys = codes(parts[2]) ?: return null
+        val axes = codes(parts[3]) ?: return null
+        return UserProfile(SdlMapping.parseFields(parts[1].split(',')), Layout(keys, axes))
+    }
+
+    private fun remap(parts: List<String>): Pair<GamepadRole, RoleTarget>? {
+        if (parts.size != 4) return null
+        val from = GamepadRole.fromSdl(parts[1]) ?: return null
+        val to = GamepadRole.fromSdl(parts[2]) ?: return null
+        val direction = parts[3].toIntOrNull()?.coerceIn(-1, 1) ?: return null
+        return from to RoleTarget(to, direction)
+    }
+
+    // One direction of a stick and what it acts as.
     private fun half(parts: List<String>): Pair<RoleTarget, RoleTarget>? {
         if (parts.size != 5) return null
         val from = GamepadRole.fromSdl(parts[1])?.takeIf { it.isStick }
