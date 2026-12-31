@@ -35,8 +35,7 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 
 ### Changed
 
-- New app icon: a handheld in front of a winged medical staff, inside a teal ring.
-- The green used for good status and custom mappings is now the icon's teal.
+- New app icon: a controller with a heartbeat line through it, on a blue background.
 - The tab rail shows the app's name at the top and has an Exit button at the bottom, which closes the app and leaves forwarding running.
 - Closing the app moved from Select + Start to Select + R1, and Virtual Mouse moved from Select + R3 to L3 + R3, held for one second.
 - New application id, `com.jessemull.rp6dockdoctor`, so the app installs beside Docking Enhancer.
