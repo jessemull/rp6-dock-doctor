@@ -138,6 +138,16 @@ class MirrorViewModelTest {
     }
 
     @Test
+    fun applyStatusShowsTheStoredSelectR1Switch() {
+        val vm = viewModel()
+
+        vm.applyStatus(status().copy(selectR1Home = false), emptyList())
+        assertFalse(vm.state.value.selectR1Home)
+        vm.applyStatus(status().copy(selectR1Home = true), emptyList())
+        assertTrue(vm.state.value.selectR1Home)
+    }
+
+    @Test
     fun aToggleThatCannotBeSavedGoesBack() {
         val vm = viewModel(setHomeAsBack = { error("disk full") })
 

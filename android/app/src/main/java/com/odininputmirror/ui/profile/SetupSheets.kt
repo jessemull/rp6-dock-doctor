@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,6 +66,7 @@ import com.odininputmirror.ui.theme.dockColors
 
 private const val GRID_COLUMNS = 4
 private val ROW_LABEL_WIDTH = 84.dp
+private val ROW_LABEL_SIZE = 12.5.sp
 
 internal const val DONE_CHOICE_TAG = "change:done"
 
@@ -180,6 +182,8 @@ internal fun ChangeSheet(
                 )
             }
             Spacer(Modifier.height(12.dp))
+            // As wide for its text at any system text size, so the longest label is never cut off.
+            val labelWidth = ROW_LABEL_WIDTH * (with(LocalDensity.current) { ROW_LABEL_SIZE.toDp() } / 12.5.dp)
             val anchored = remember(from) { if (current in remap.choices) current else remap.choices.firstOrNull() }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CHOICE_ROWS.forEach { row ->
@@ -191,9 +195,9 @@ internal fun ChangeSheet(
                     ) {
                         Text(
                             stringResource(row.label),
-                            modifier = Modifier.width(ROW_LABEL_WIDTH),
+                            modifier = Modifier.width(labelWidth),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.5.sp,
+                            fontSize = ROW_LABEL_SIZE,
                             textAlign = TextAlign.End,
                             maxLines = 1,
                         )
@@ -204,6 +208,8 @@ internal fun ChangeSheet(
                                 onClick = { current = choice },
                                 modifier =
                                     (if (choice == anchored) Modifier.anchoredBy(focus) else Modifier)
+                                        // Rows end at different columns, so without this Right leaves the row.
+                                        .focusProperties { if (choice == line.last()) right = FocusRequester.Cancel }
                                         .testTag(choiceTag(choice))
                                         .weight(1f),
                             )
@@ -221,7 +227,7 @@ internal fun ChangeSheet(
  * mark to draw first, if any, and the text.
  */
 @Composable
-private fun shortName(choice: RoleTarget): Pair<SlotIcon?, String> {
+internal fun shortName(choice: RoleTarget): Pair<SlotIcon?, String> {
     val icon = SlotIcon.entries.first { RoleTarget(it.role, it.roleDirection) == choice }
     return when (icon) {
         SlotIcon.DPAD_UP, SlotIcon.LEFT_STICK_UP, SlotIcon.RIGHT_STICK_UP ->

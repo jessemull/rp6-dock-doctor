@@ -26,8 +26,6 @@ internal fun badgeFor(icon: SlotIcon): String =
         SlotIcon.DPAD_RIGHT -> "→"
         SlotIcon.LEFT_STICK_CLICK -> "L3"
         SlotIcon.RIGHT_STICK_CLICK -> "R3"
-        SlotIcon.SYSTEM_HOME -> "HOME"
-        SlotIcon.SYSTEM_BACK -> "BACK"
         else -> icon.name.take(1)
     }
 

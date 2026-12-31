@@ -283,6 +283,30 @@ static void home_combo_released_early_does_nothing(void) {
     CHECK(commands_run == 0);
 }
 
+static void select_r1_does_not_go_home_while_monitoring(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    s.select_r1_home = 1;
+    commands_run = 0;
+    monitor_begin(&s.capture, now_ms());
+    key(&s, BTN_SELECT, 1);
+    key(&s, BTN_TR, 1);
+    s.home_combo_pressed_at_ms -= HOME_COMBO_HOLD_MS + 1;
+    maybe_fire_home_combo(&s);
+    CHECK(commands_run == 0);
+    CHECK(compute_loop_timeout(&s) == 1000);  // spent, so nothing is left to wait for
+
+    // The same hold does not go Home once Test closes; a fresh one does.
+    monitor_end(&s.capture);
+    maybe_fire_home_combo(&s);
+    CHECK(commands_run == 0);
+    key(&s, BTN_TR, 0);
+    key(&s, BTN_TR, 1);
+    s.home_combo_pressed_at_ms -= HOME_COMBO_HOLD_MS + 1;
+    maybe_fire_home_combo(&s);
+    CHECK(commands_run == 1);
+}
+
 // Select mapped to Home and Start to Back, as the app writes them for the built-in pad.
 static void mapped_home_and_back_are_held_back_only_while_monitoring(void) {
     struct mirror_state s;
@@ -322,6 +346,89 @@ static void mapped_home_and_back_are_held_back_only_while_monitoring(void) {
     struct input_event own = {.type = EV_KEY, .code = BTN_MODE, .value = 1};
     CHECK(forward_event(&s, &own) == 0);
     CHECK(last_written(out, read_target(out, 8), BTN_MODE) == 1);
+}
+
+// Every code Android may read as Home or Back, and only their presses and repeats.
+static void only_home_and_back_presses_are_withheld(void) {
+    struct capture c;
+    memset(&c, 0, sizeof(c));
+    const unsigned short codes[] = {KEY_HOME, KEY_HOMEPAGE, BTN_MODE, KEY_BACK};
+    for (size_t i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
+        struct input_event ev = {.type = EV_KEY, .code = codes[i], .value = 1};
+        c.monitoring = 0;
+        CHECK(!monitor_withholds(&c, &ev));
+        c.monitoring = 1;
+        CHECK(monitor_withholds(&c, &ev));
+        ev.value = 2;
+        CHECK(monitor_withholds(&c, &ev));
+        ev.value = 0;
+        CHECK(!monitor_withholds(&c, &ev));
+    }
+    struct input_event other = {.type = EV_KEY, .code = BTN_SOUTH, .value = 1};
+    CHECK(!monitor_withholds(&c, &other));
+}
+
+// L2 and D-pad up both mapped to Home: an axis source is withheld like a button.
+static void a_trigger_and_the_dpad_mapped_to_home_are_withheld(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    s.source_axes[ABS_Z] = (struct axis_range){1, 0, 255, 0};
+    s.source_axes[ABS_HAT0Y] = (struct axis_range){1, -1, 1, 0};
+    const struct binding rows[] = {{BIND_HALF, ABS_Z, 1, BIND_KEY, KEY_HOME, 0},
+                                   {BIND_HALF, ABS_HAT0Y, -1, BIND_KEY, KEY_HOME, 0}};
+    mapping_load(&s.mapping, rows, 2);
+    const unsigned short codes[] = {ABS_Z, ABS_HAT0Y};
+    const int pulled[] = {255, -1};
+    struct input_event out[8];
+    for (int i = 0; i < 2; i++) {
+        struct input_event down = {.type = EV_ABS, .code = codes[i], .value = pulled[i]};
+        struct input_event up = {.type = EV_ABS, .code = codes[i], .value = 0};
+        monitor_begin(&s.capture, now_ms());
+        CHECK(forward_event(&s, &down) == 0);
+        CHECK(last_written(out, read_target(out, 8), KEY_HOME) != 1);
+        CHECK(forward_event(&s, &up) == 0);
+        read_target(out, 8);
+        monitor_end(&s.capture);
+        CHECK(forward_event(&s, &down) == 0);
+        CHECK(last_written(out, read_target(out, 8), KEY_HOME) == 1);
+        CHECK(forward_event(&s, &up) == 0);
+        CHECK(last_written(out, read_target(out, 8), KEY_HOME) == 0);
+    }
+}
+
+static void two_controls_on_home_release_it_once(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    const struct binding rows[] = {{BIND_KEY, BTN_SELECT, 0, BIND_KEY, KEY_HOME, 0},
+                                   {BIND_KEY, BTN_START, 0, BIND_KEY, KEY_HOME, 0}};
+    mapping_load(&s.mapping, rows, 2);
+    struct input_event a = {.type = EV_KEY, .code = BTN_SELECT, .value = 1};
+    struct input_event b = {.type = EV_KEY, .code = BTN_START, .value = 1};
+    struct input_event out[8];
+
+    // Both sent: the first release waits for the second.
+    CHECK(forward_event(&s, &a) == 0 && forward_event(&s, &b) == 0);
+    read_target(out, 8);
+    a.value = 0;
+    CHECK(forward_event(&s, &a) == 0);
+    CHECK(read_target(out, 8) == 0);
+    b.value = 0;
+    CHECK(forward_event(&s, &b) == 0);
+    CHECK(last_written(out, read_target(out, 8), KEY_HOME) == 0);
+
+    // One withheld and still held: it is not holding Home, so the other's release goes out.
+    monitor_begin(&s.capture, now_ms());
+    a.value = 1;
+    CHECK(forward_event(&s, &a) == 0);
+    CHECK(read_target(out, 8) == 0);
+    monitor_end(&s.capture);
+    b.value = 1;
+    CHECK(forward_event(&s, &b) == 0);
+    CHECK(last_written(out, read_target(out, 8), KEY_HOME) == 1);
+    b.value = 0;
+    CHECK(forward_event(&s, &b) == 0);
+    CHECK(last_written(out, read_target(out, 8), KEY_HOME) == 0);
+    CHECK(!s.key_down[KEY_HOME]);
 }
 
 static void a_capture_does_not_leave_combo_keys_held(void) {
@@ -738,6 +845,22 @@ static void monitor_echoes_forwarded_events(void) {
     forward(&s, EV_KEY, BTN_EAST, 0);
     read_monitor(log, sizeof(log));
     CHECK(strcmp(log, "out 1 305 1\nout 3 0 42\n") == 0);
+    unlink(monitor_path);
+}
+
+// Test and the setup screen light from this log, so a press kept from the target must still be in it.
+static void a_withheld_press_is_still_reported(void) {
+    struct mirror_state s;
+    monitored_state(&s);
+    const struct binding row = {BIND_KEY, BTN_SELECT, 0, BIND_KEY, KEY_HOME, 0};
+    mapping_load(&s.mapping, &row, 1);
+    monitor_begin(&s.capture, now_ms());
+    forward(&s, EV_KEY, BTN_SELECT, 1);
+    char log[128];
+    read_monitor(log, sizeof(log));
+    CHECK(strcmp(log, "out 1 102 1\n") == 0);
+    struct input_event sent[4];
+    CHECK(read_target(sent, 4) == 0);
     unlink(monitor_path);
 }
 
@@ -2290,19 +2413,25 @@ static void a_dock_pad_capture_swallows_and_records_the_press(void) {
 }
 
 static void a_dock_pad_sends_mapped_home_and_back_except_while_monitoring(void) {
+    int declares_home = 0;
     int declares_back = 0;
     for (size_t i = 0; i < sizeof(GAMEPAD_KEYS) / sizeof(GAMEPAD_KEYS[0]); i++) {
+        declares_home |= GAMEPAD_KEYS[i] == KEY_HOMEPAGE;
         declares_back |= GAMEPAD_KEYS[i] == KEY_BACK;
     }
-    CHECK(declares_back);
+    CHECK(declares_home && declares_back);
 
+    char log_path[] = "/tmp/dock_pad_system_keys_XXXXXX";
+    int fd = mkstemp(log_path);
+    CHECK(fd >= 0);
+    close(fd);
     struct dock_pad_rig rig;
-    dock_pad_rig_open(&rig, "/tmp/dock_pad_system_keys");
-    const struct binding rows[] = {{BIND_KEY, BTN_SELECT, 0, BIND_KEY, BTN_MODE, 0},
+    dock_pad_rig_open(&rig, log_path);
+    const struct binding rows[] = {{BIND_KEY, BTN_SELECT, 0, BIND_KEY, KEY_HOMEPAGE, 0},
                                    {BIND_KEY, BTN_START, 0, BIND_KEY, KEY_BACK, 0}};
     multi_pad_set_mapping(&rig.state, 2, rows, 2);
     const unsigned short from[] = {BTN_SELECT, BTN_START};
-    const unsigned short to[] = {BTN_MODE, KEY_BACK};
+    const unsigned short to[] = {KEY_HOMEPAGE, KEY_BACK};
     struct input_event out[8];
     for (int i = 0; i < 2; i++) {
         dock_pad_feed(&rig, EV_KEY, from[i], 1);
@@ -2316,7 +2445,40 @@ static void a_dock_pad_sends_mapped_home_and_back_except_while_monitoring(void) 
         dock_pad_drain(&rig, out, 8);
         multi_pad_monitor(&rig.state, 2, 0, now_ms());
     }
-    unlink("/tmp/dock_pad_system_keys");
+    // The withheld presses were reported all the same.
+    char text[256] = {0};
+    FILE *log = fopen(log_path, "r");
+    CHECK(log != NULL);
+    if (log != NULL) {
+        CHECK(fread(text, 1, sizeof(text) - 1, log) > 0);
+        fclose(log);
+    }
+    CHECK(strstr(text, "out 1 172 1") != NULL && strstr(text, "out 1 158 1") != NULL);
+
+    // A pad's own Home button, mapped to nothing, is not held back.
+    multi_pad_monitor(&rig.state, 2, 1, now_ms());
+    dock_pad_feed(&rig, EV_KEY, BTN_MODE, 1);
+    CHECK(last_written(out, dock_pad_drain(&rig, out, 8), BTN_MODE) == 1);
+    multi_pad_monitor(&rig.state, 2, 0, now_ms());
+    unlink(log_path);
+    dock_pad_rig_close(&rig);
+}
+
+static void a_dock_pad_drops_an_unmapped_home_key(void) {
+    struct dock_pad_rig rig;
+    dock_pad_rig_open(&rig, NULL);
+    struct input_event out[8];
+    dock_pad_feed(&rig, EV_KEY, KEY_HOMEPAGE, 1);
+    dock_pad_feed(&rig, EV_KEY, KEY_HOMEPAGE, 0);
+    CHECK(dock_pad_drain(&rig, out, 8) == 0);
+    // Its own Back key still works, and a mapped logo button does what it was mapped to.
+    dock_pad_feed(&rig, EV_KEY, KEY_BACK, 1);
+    CHECK(last_written(out, dock_pad_drain(&rig, out, 8), KEY_BACK) == 1);
+    const struct binding row = {BIND_KEY, KEY_HOMEPAGE, 0, BIND_KEY, KEY_HOMEPAGE, 0};
+    multi_pad_set_mapping(&rig.state, 2, &row, 1);
+    dock_pad_drain(&rig, out, 8);
+    dock_pad_feed(&rig, EV_KEY, KEY_HOMEPAGE, 1);
+    CHECK(last_written(out, dock_pad_drain(&rig, out, 8), KEY_HOMEPAGE) == 1);
     dock_pad_rig_close(&rig);
 }
 
@@ -3300,7 +3462,7 @@ static void the_daemon_runs_a_session_from_grab_to_exit(void) {
     }
     CHECK(released == 3);
 
-    // In the mouse, R1 with Select held is the close-app shortcut and leaves the shade alone.
+    // In the mouse, R1 with Select held is the Home shortcut and leaves the shade alone.
     press(&e.source, BTN_TR, 0);
     press(&e.source, BTN_SELECT, 1);
     press(&e.source, BTN_TR, 1);
@@ -3887,6 +4049,12 @@ int main(void) {
         {"home combo never fires without an armed hold", home_combo_never_fires_without_an_armed_hold},
         {"home combo released early does nothing", home_combo_released_early_does_nothing},
         {"a Dock Pad sends mapped Home and Back except while monitoring", a_dock_pad_sends_mapped_home_and_back_except_while_monitoring},
+        {"a Dock Pad drops an unmapped Home key", a_dock_pad_drops_an_unmapped_home_key},
+        {"Select+R1 does not go Home while monitoring", select_r1_does_not_go_home_while_monitoring},
+        {"only Home and Back presses are withheld", only_home_and_back_presses_are_withheld},
+        {"a trigger and the D-pad mapped to Home are withheld", a_trigger_and_the_dpad_mapped_to_home_are_withheld},
+        {"two controls on Home release it once", two_controls_on_home_release_it_once},
+        {"a withheld press is still reported", a_withheld_press_is_still_reported},
         {"mapped Home and Back are held back only while monitoring", mapped_home_and_back_are_held_back_only_while_monitoring},
         {"holding all three shortcut keys does nothing", holding_all_three_shortcut_keys_does_nothing},
         {"changing a setting or capturing drops a hold", changing_a_setting_or_capturing_drops_a_hold},

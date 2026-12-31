@@ -14,6 +14,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -484,7 +486,14 @@ class ControllerSetupScreenTest {
         remap = SetupFixtures.remap(picking = GamepadRole.A)
         show()
         // Each row says which part of the pad it is, and each choice speaks its full name.
-        listOf("Face", "Shoulders", "System", "Other").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Face", "Shoulders", "D-Pad", "Left Stick", "Right Stick", "Other", "System").forEach {
+            // A tile behind the sheet may say the same.
+            val labels =
+                compose.onAllNodesWithText(it).fetchSemanticsNodes().filter { node ->
+                    node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("callout:") != true
+                }
+            assertEquals(it, 1, labels.size)
+        }
         compose
             .onNodeWithTag(choiceTag(RoleTarget(GamepadRole.LEFTY, -1)))
             .assertContentDescriptionEquals("Left Stick Up")
@@ -522,6 +531,40 @@ class ControllerSetupScreenTest {
         show()
         tile(SlotIcon.RIGHT_STICK_CLICK).assertContentDescriptionEquals("Right Stick, changed")
         tile(SlotIcon.LEFT_STICK_CLICK).assertContentDescriptionEquals("Left Stick")
+    }
+
+    @Test
+    fun rightOnARowsLastChoiceStaysThere() {
+        remap = SetupFixtures.remap(picking = GamepadRole.A)
+        show()
+        for (last in listOf(GamepadRole.RIGHTSTICK, GamepadRole.Y, GamepadRole.SYSTEM_BACK)) {
+            val cell = compose.onNodeWithTag(choiceTag(RoleTarget(last)))
+            cell.requestFocus()
+            press(Key.DirectionRight)
+            cell.assertIsFocused()
+        }
+    }
+
+    @Test
+    fun theDrawingStaysInPlaceBetweenModes() = drawingStaysInPlace()
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun theDrawingStaysInPlaceWithLargeText() = drawingStaysInPlace()
+
+    private fun drawingStaysInPlace() {
+        show()
+
+        fun top() = tile(SlotIcon.A).fetchSemanticsNode().positionInRoot.y
+        val browsing = top()
+        set { wizard = SetupFixtures.mapping(index = 5, paused = true) }
+        assertEquals(browsing, top(), 0.5f)
+        set { wizard = WizardUiState(open = true, loading = true) }
+        assertEquals(browsing, top(), 0.5f)
+        set { wizard = WizardUiState() }
+        compose.onNodeWithText("Test").performClick()
+        compose.waitForIdle()
+        assertEquals(browsing, top(), 0.5f)
     }
 
     @Test

@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
@@ -89,7 +90,20 @@ class RawNavigator(
 
     private var job: Job? = null
     private var stopped: Job? = null
-    private var monitoredPlayer: Int? = null
+
+    /** A monitor asked for by one [watch], until something ends it. */
+    private class Monitor(
+        val player: Int,
+    ) {
+        @Volatile
+        var begun = false
+
+        /** Ended while [watch] may still have been starting it, which then has to end it itself. */
+        @Volatile
+        var ended = false
+    }
+
+    private var monitor: Monitor? = null
 
     // Keys sent down and not yet up, so stopping can release them.
     private val held: MutableSet<NavKey> = ConcurrentHashMap.newKeySet()
@@ -102,41 +116,54 @@ class RawNavigator(
     ) {
         if (job?.isActive == true) return
         val previous = stopped
+        val own = Monitor(player)
+        // One left on by a stop that kept it is this one's to end now.
+        own.begun = monitor?.let { it.player == player && it.begun } == true
+        monitor = own
         job =
             scope.launch(ioDispatcher) {
-                // Its last act closes the gate, which must not land after this one opens it.
+                // It closes the gate and may end its monitor, neither of which may land after this one starts.
                 previous?.join()
-                watch(player, canMonitor, meaning)
+                watch(own, canMonitor, meaning)
             }
     }
 
-    /** Stop navigating from the raw stream; [endMonitor] once the screen is closing. */
+    /** Stop navigating from the raw stream; [endMonitor] once the screen is closing or the app is left. */
     fun stop(endMonitor: Boolean) {
         job?.cancel()
-        stopped = job ?: stopped
+        val leaving = job ?: stopped
+        stopped = leaving
         job = null
         gate.live = false
         held.toList().forEach { key ->
             held -= key
             _presses.tryEmit(NavPress(key, down = false))
         }
-        val player = monitoredPlayer
-        if (endMonitor && player != null) {
-            monitoredPlayer = null
-            scope.launch(ioDispatcher) { process.endMonitor(player) }
-        }
+        val left = monitor
+        if (!endMonitor || left == null) return
+        monitor = null
+        left.ended = true
+        stopped =
+            scope.launch(ioDispatcher) {
+                if (left.begun) process.endMonitor(left.player)
+                leaving?.join()
+            }
     }
 
     private suspend fun watch(
-        player: Int,
+        monitor: Monitor,
         canMonitor: () -> Boolean,
         meaning: suspend () -> ControllerMeaning?,
     ) {
         val own = meaning() ?: return
+        // The read blocks, so a stop during it is only seen here.
+        currentCoroutineContext().ensureActive()
         val simulator = own.simulator()
         val roles = own.roles()
-        if (!canMonitor() || !process.beginMonitor(player)) return
-        monitoredPlayer = player
+        if (!canMonitor()) return
+        val started = begin(monitor)
+        currentCoroutineContext().ensureActive()
+        if (!started) return
         var keptAlive = nowMs()
         // Start from the end: anything already in the log was pressed before this screen could act on it.
         // Where each axis rests is still worth reading from it.
@@ -148,7 +175,7 @@ class RawNavigator(
         try {
             while (currentCoroutineContext().isActive) {
                 if (nowMs() - keptAlive >= KEEP_ALIVE_MS && canMonitor()) {
-                    process.beginMonitor(player)
+                    begin(monitor)
                     keptAlive = nowMs()
                 }
                 val log = process.readCaptures(offset)
@@ -164,6 +191,14 @@ class RawNavigator(
         } finally {
             gate.live = false
         }
+    }
+
+    // Blocks, so it can be ended meanwhile: whichever of the two lands last must leave it off.
+    private fun begin(monitor: Monitor): Boolean {
+        monitor.begun = true
+        val started = process.beginMonitor(monitor.player)
+        if (monitor.ended) process.endMonitor(monitor.player)
+        return started
     }
 
     private fun feed(
@@ -301,7 +336,7 @@ class SetupNavigation(
         navigable(true)
     }
 
-    /** The screen is closing: stop, and drop the monitor this started. */
+    /** The screen is closing or the app was left: stop, and drop the monitor this started. */
     fun close() {
         navigable = false
         navigator.stop(endMonitor = true)

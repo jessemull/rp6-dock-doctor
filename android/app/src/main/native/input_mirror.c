@@ -208,8 +208,8 @@ static void handle_signal(int signal_number) {
 /*
  * Run a shell command WITHOUT blocking the mirror loop. A plain system() here would stall input
  * forwarding for the whole duration of the command — `input keyevent` spins up an app_process (JVM)
- * and `dumpsys`/`am` can take hundreds of ms — dropping controller events and, if long enough,
- * starving the heartbeat into a false "dead" state. Forking lets the parent keep polling the source.
+ * and can take hundreds of ms — dropping controller events and, if long enough, starving the
+ * heartbeat into a false "dead" state. Forking lets the parent keep polling the source.
  */
 static void run_detached(const char *command) {
     pid_t pid = fork();
@@ -565,7 +565,7 @@ static void drive_pointer(struct mirror_state *s) {
 }
 
 // R1 in the mouse opens or closes the notification shade, because a mouse has no way to drag it
-// down. It acts on release, so that Select pressed after R1 can still claim the press for Exit. The
+// down. It acts on release, so that Select pressed after R1 can still claim the press for Home. The
 // commands are idempotent enough that a stale view of the shade just costs one extra press.
 static void handle_mouse_shade(struct mirror_state *s, const struct input_event *ev, int action) {
     if (action == MOUSE_ACTION_TOGGLE_SHADE) {
@@ -764,7 +764,16 @@ static void maybe_fire_back_combo(struct mirror_state *s) {
 // Go Home once Select+R1 has been held long enough. Checked on EVERY loop, events or not,
 // so a pad that keeps streaming events still reaches the hold threshold. A zero timestamp means no
 // hold was ever armed (see apply_config and reset_combos), and never counts as an old one.
+//
+// While monitoring, Test or the setup screen is open and the user is trying buttons: going Home would
+// throw them out of it. Such a hold is spent, so it cannot fire once monitoring ends either.
 static void maybe_fire_home_combo(struct mirror_state *s) {
+    if (s->capture.monitoring) {
+        if (s->select_pressed && s->tr_pressed) {
+            s->home_combo_triggered = 1;
+        }
+        return;
+    }
     if (s->select_r1_home && s->select_pressed && s->tr_pressed && !s->home_combo_triggered &&
         s->home_combo_pressed_at_ms != 0 && now_ms() - s->home_combo_pressed_at_ms >= HOME_COMBO_HOLD_MS &&
         !input_waiting(s)) {
@@ -932,6 +941,7 @@ static int forward_event(struct mirror_state *s, const struct input_event *ev) {
             continue;
         }
         if (bound && monitor_withholds(&s->capture, out)) {
+            mapping_press_withheld(&s->mapping, i, out);
             monitor_note(&s->capture, out);
             continue;
         }

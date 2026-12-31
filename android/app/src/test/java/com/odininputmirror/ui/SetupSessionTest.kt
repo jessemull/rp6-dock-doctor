@@ -5,10 +5,16 @@ import android.content.Context
 import com.odininputmirror.R
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.PadLayouts
+import com.odininputmirror.data.PadReading
+import com.odininputmirror.domain.fixtures.odinFallbackTraits
+import com.odininputmirror.domain.model.CaptureKind
+import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorStartRequest
+import com.odininputmirror.domain.profile.FaceLink
+import com.odininputmirror.domain.profile.FaceSide
 import com.odininputmirror.domain.profile.Layout
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
@@ -27,9 +33,14 @@ import com.odininputmirror.ui.profile.UndockedSetup
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -40,8 +51,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
+import java.util.Collections
 
 @RunWith(RobolectricTestRunner::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 class SetupSessionTest {
     private val context: Application = RuntimeEnvironment.getApplication()
     private val graph = InputMirrorGraph(context, false)
@@ -397,27 +410,355 @@ class SetupSessionTest {
             mainDispatcher = now,
         )
 
-    @Test
-    fun pressToMapUsesWhatTheScreenAlreadyRead() {
-        state.value = MirrorUiState(externalDevice = forwardedPad())
-        var read = 0
+    /** Presses no one makes, recording what is asked of the daemon. */
+    private class RecordedPresses : PressSource {
+        val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+        override fun beginCapture(
+            kind: CaptureKind,
+            player: Int,
+        ) = true.also { calls += "beginCapture" }
+
+        override fun endCapture(player: Int) = true.also { calls += "endCapture" }
+
+        override fun beginMonitor(player: Int) = true.also { calls += "beginMonitor" }
+
+        override fun endMonitor(player: Int) = true.also { calls += "endMonitor" }
+
+        override fun readCaptures(offset: Long) = CaptureRead(emptyList(), offset)
+
+        override fun clearCaptures() = Unit
+    }
+
+    /** A built-in pad that can be read, counting what else is. */
+    private class ReadableDevices : InputDeviceRepository {
+        var layoutReads = 0
+        var targetReads = 0
+
+        override fun getConnectedControllers() = emptyList<ControllerDevice>()
+
+        override fun targetTraits() = odinFallbackTraits().also { targetReads++ }
+
+        override fun readNodeLayout(path: String) = padReading().layout.also { layoutReads++ }
+    }
+
+    /**
+     * Setup on virtual time, with a controller that reads, so Press to Map reaches its steps. What the
+     * session reads waits for [reading], and what Press to Map reads for [wizardReading].
+     */
+    private inner class Rig {
+        val main = StandardTestDispatcher()
+        val reading = StandardTestDispatcher()
+        val wizardReading = StandardTestDispatcher()
+        val rigScope = CoroutineScope(main + SupervisorJob())
+        val presses = RecordedPresses()
+        val devices = ReadableDevices()
+        val pad = forwardedPad()
+        val key = checkNotNull(pad.mappingKey)
+        var padReads = 0
+        var declared = padReading().layout
         val reads =
-            SetupReads({ null }) { _, _, _ ->
-                read++
+            SetupReads({ declared }) { _, _, _ ->
+                padReads++
                 padReading()
             }
-        val wizard = wizard()
-        val session = session(wizard = wizard, reads = reads)
-        session.open(1)
-        assertEquals(1, read)
+        val wizard =
+            MappingWizardController(
+                profiles = graph.profileRepository,
+                devices = devices,
+                process = presses,
+                settings = graph.settingsRepository,
+                runtime = graph.runtimeRepository,
+                scope = rigScope,
+                ioDispatcher = wizardReading,
+                mainDispatcher = main,
+            )
+        val test =
+            ControllerTestController(
+                devices = devices,
+                process = presses,
+                scope = rigScope,
+                ioDispatcher = main,
+                mainDispatcher = main,
+                nowMs = { main.scheduler.currentTime },
+            )
+        val session = session(rigScope, wizard, test, io = reading, reads = reads)
 
-        session.mapControls()
+        init {
+            state.value = MirrorUiState(externalDevice = pad, docked = true)
+        }
 
-        assertTrue(wizard.state.value.open)
-        assertFalse(wizard.state.value.loading)
-        assertEquals(1, read)
-        session.cancelMapping()
-        assertEquals(1, read)
+        /** Everything due now, without letting time pass, on whichever of the three is not [paused]. */
+        fun settle(vararg paused: TestDispatcher) =
+            repeat(20) {
+                listOf(main, reading, wizardReading).filter { it !in paused }.forEach { it.scheduler.runCurrent() }
+            }
+
+        fun kept() = reads.ready(key, "/dev/input/event9", 1)
+
+        fun open() {
+            session.open(1)
+            settle()
+            assertNotNull(session.target)
+            assertNotNull(kept())
+            presses.calls.clear()
+        }
+    }
+
+    private fun rig(block: Rig.() -> Unit) {
+        val rig = Rig()
+        try {
+            rig.block()
+        } finally {
+            rig.rigScope.cancel()
+            rig.settle()
+        }
+    }
+
+    @Test
+    fun pressToMapUsesWhatTheScreenAlreadyRead() =
+        rig {
+            open()
+            assertEquals(1, padReads)
+
+            session.mapControls()
+            assertFalse(wizard.state.value.loading)
+            settle()
+
+            assertTrue(
+                wizard.state.value.steps
+                    .isNotEmpty(),
+            )
+            assertNull(wizard.state.value.blocker)
+            assertTrue("beginCapture" in presses.calls)
+            session.cancelMapping()
+            settle()
+            assertEquals(1, padReads)
+            assertEquals(0, devices.layoutReads)
+        }
+
+    @Test
+    fun closingOrSwitchingWhilePressToMapOpensLeavesItClosed() {
+        for (leave in listOf<(ControllerSetupController) -> Unit>({ it.close() }, { it.open(2) })) {
+            rig {
+                open()
+                session.mapControls()
+                settle(wizardReading)
+                assertFalse(wizard.state.value.open)
+
+                leave(session)
+                settle()
+
+                assertFalse(wizard.state.value.open)
+                assertFalse("beginCapture" in presses.calls)
+            }
+        }
+    }
+
+    @Test
+    fun pressingPressToMapTwiceOpensItOnce() =
+        rig {
+            open()
+            devices.targetReads = 0
+            session.mapControls()
+            session.mapControls()
+            settle(wizardReading)
+            session.mapControls()
+            settle()
+
+            assertTrue(wizard.state.value.open)
+            assertEquals(1, devices.targetReads)
+        }
+
+    @Test
+    fun noPressIsTakenUntilTheControllerIsKnownToBeTheOneRead() =
+        rig {
+            open()
+            session.mapControls()
+            settle(reading)
+            assertTrue(
+                wizard.state.value.steps
+                    .isNotEmpty(),
+            )
+            assertFalse("beginCapture" in presses.calls)
+
+            settle()
+            assertTrue("beginCapture" in presses.calls)
+        }
+
+    @Test
+    fun aControllerThatChangedModeIsReadAgainAndTheUserIsAskedToMapItAgain() =
+        rig {
+            open()
+            declared = Layout(setOf(0x131), emptySet())
+
+            session.mapControls()
+            settle()
+
+            assertEquals(2, padReads)
+            assertFalse(wizard.state.value.open)
+            assertFalse("beginCapture" in presses.calls)
+            assertNotNull(session.target)
+            assertTrue(state.value.setupShown)
+            assertEquals(context.getString(R.string.mirror_controller_changed_map_again), test.state.value.message)
+        }
+
+    @Test
+    fun aMappingBeingSavedIsNotThrownAwayByTheCheck() =
+        rig {
+            open()
+            declared = Layout(setOf(0x131), emptySet())
+            session.mapControls()
+            settle(reading)
+            wizard.finishLeavingRest()
+            settle(wizardReading)
+            assertTrue(wizard.state.value.saving)
+
+            settle()
+
+            assertTrue(wizard.state.value.saved)
+            assertEquals(1, padReads)
+        }
+
+    @Test
+    fun pressToMapOpensAgainRightAfterItIsCancelled() =
+        rig {
+            open()
+            session.mapControls()
+            settle(reading)
+            session.cancelMapping()
+            assertFalse(wizard.state.value.open)
+
+            // The check of the first is still waiting.
+            session.mapControls()
+            settle(reading)
+
+            assertTrue(wizard.state.value.open)
+        }
+
+    @Test
+    fun theReadingIsForgottenWheneverItMayHaveChanged() {
+        val builtIn =
+            ControllerDevice("Retroid Pocket Controller", "/dev/input/event5", "builtin", 1, isInternal = true)
+        val changes =
+            mapOf<String, Rig.() -> Unit>(
+                "saved" to { session.mappingSaved() },
+                // At once, before the profiles are deleted.
+                "reset" to { session.resetToDefault() },
+                "disconnected" to { session.onControllers(listOf(builtIn), running = true) },
+                "closed" to { session.close() },
+            )
+        changes.forEach { (name, change) ->
+            rig {
+                open()
+                change()
+                assertNull(name, kept())
+                settle()
+                assertNull(name, kept())
+            }
+        }
+    }
+
+    @Test
+    fun aControllerBackBeforeItWasReadIsReadAgain() =
+        rig {
+            val builtIn =
+                ControllerDevice("Retroid Pocket Controller", "/dev/input/event5", "builtin", 1, isInternal = true)
+            session.open(1)
+            while (session.target == null) {
+                reading.scheduler.runCurrent()
+                main.scheduler.runCurrent()
+            }
+            assertEquals(0, padReads)
+
+            session.onControllers(listOf(builtIn), running = true)
+            session.onControllers(listOf(builtIn, pad), running = true)
+            settle()
+
+            assertNotNull(session.target)
+            assertTrue(test.state.value.open)
+            assertFalse(state.value.setupDisconnected)
+            session.mapControls()
+            settle()
+            assertTrue(wizard.state.value.open)
+        }
+
+    @Test
+    fun leavingTheAppDuringTestEndsMonitoringUntilItIsBack() =
+        rig {
+            open()
+            session.setTesting(true)
+            settle()
+            assertEquals("beginMonitor", presses.calls.last())
+
+            session.setShown(false)
+            settle()
+            assertEquals("endMonitor", presses.calls.last())
+            main.scheduler.advanceTimeBy(60_000)
+            settle()
+            assertEquals("endMonitor", presses.calls.last())
+
+            session.setShown(true)
+            settle()
+            assertEquals("beginMonitor", presses.calls.last())
+        }
+
+    @Test
+    fun nothingMonitorsForTestAfterPressToMap() =
+        rig {
+            for (end in listOf<() -> Unit>({ session.cancelMapping() }, { session.mappingSaved() })) {
+                open()
+                session.mapControls()
+                settle()
+                end()
+                settle()
+                main.scheduler.advanceTimeBy(60_000)
+                settle()
+                assertFalse("beginMonitor" in presses.calls)
+                session.close()
+                settle()
+            }
+        }
+
+    @Test
+    fun navigationWaitsForTestToLetGoOfTheMonitor() =
+        rig {
+            open()
+            session.setTesting(true)
+            settle()
+            session.setTesting(false)
+            var released: String? = null
+            rigScope.launch {
+                session.awaitTestStopped()
+                released = presses.calls.last()
+            }
+            settle()
+            assertEquals("endMonitor", released)
+        }
+
+    @Test
+    fun aModelsFaceButtonsStartWhereTheyWereLastRead() {
+        val pad = forwardedPad()
+        val model = checkNotNull(pad.mappingKey).model().value
+        val link =
+            FaceLink(
+                sides = mapOf(GamepadRole.Y to FaceSide.TOP, GamepadRole.X to FaceSide.LEFT),
+                profileOf = mapOf(GamepadRole.Y to GamepadRole.X, GamepadRole.X to GamepadRole.Y),
+            )
+        state.value = MirrorUiState(externalDevice = pad, devices = listOf(pad))
+        val reads =
+            SetupReads({ null }) { _, _, _ ->
+                padReading().let { PadReading(link, it.meaning, it.layout, it.profile) }
+            }
+        session(reads = reads).open(1)
+        assertEquals(link, state.value.setupFaceLink)
+        assertEquals(link, layouts.faces(model))
+
+        state.value = MirrorUiState(externalDevice = pad, devices = listOf(pad))
+        session(scope = CoroutineScope(StandardTestDispatcher()), reads = reads).open(1)
+
+        assertTrue(state.value.setupShown)
+        assertEquals(link, state.value.setupFaceLink)
     }
 
     @Test
@@ -437,26 +778,6 @@ class SetupSessionTest {
         session.mapControls()
 
         assertFalse(wizard.state.value.loading)
-    }
-
-    @Test
-    fun aControllerThatChangedModeUnderTheScreenIsReadAgain() {
-        state.value = MirrorUiState(externalDevice = forwardedPad())
-        var read = 0
-        val reads =
-            SetupReads({ Layout(setOf(0x131), emptySet()) }) { _, _, _ ->
-                read++
-                padReading()
-            }
-        val wizard = wizard()
-        val session = session(wizard = wizard, reads = reads)
-        session.open(1)
-
-        session.mapControls()
-
-        assertEquals(2, read)
-        assertFalse(wizard.state.value.open)
-        assertTrue(state.value.setupShown)
     }
 
     @Test

@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.concurrent.thread
 
 /** The repository's /proc-backed reads, through its injected shell. */
 @RunWith(RobolectricTestRunner::class)
@@ -47,6 +48,27 @@ class AndroidInputDeviceRepositoryReadsTest {
         // Over: the next question is asked afresh.
         assertEquals(setOf(0, 2), repository.readNodeLayout(PATH)?.keys)
         assertEquals(2, listReads())
+    }
+
+    @Test
+    fun androidsListIsAlsoReadOnceInOneRead() {
+        repository.inOneRead {
+            repository.frameworkDevices()
+            repository.frameworkDevice(PATH)
+        }
+        assertEquals(1, shell.reads.count { "dumpsys input" in it })
+    }
+
+    @Test
+    fun oneThreadsHeldReadNeverAnswersAnother() {
+        repository.inOneRead {
+            repository.readNodeLayout(PATH)
+            proc = pad(keys = "5", abs = "3")
+            var elsewhere: Layout? = null
+            thread { elsewhere = repository.readNodeLayout(PATH) }.join()
+            assertEquals(setOf(0, 2), elsewhere?.keys)
+            assertEquals(setOf(0, 1), repository.readNodeLayout(PATH)?.keys)
+        }
     }
 
     @Test

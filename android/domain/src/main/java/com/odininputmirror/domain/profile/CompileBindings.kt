@@ -190,8 +190,8 @@ private fun passThroughs(
     }
 
 /**
- * The sources an identity profile stands for: every slot's own target but Home and Back. Lets remaps work on a pad
- * that needs no translation, and compiles to nothing on its own.
+ * The sources an identity profile stands for: every slot's own target but Home and Back. Lets remaps
+ * work on a pad that needs no translation, and compiles to nothing on its own.
  *
  * With [read] and [target], an axis source is the code on the node the daemon reads that it sends to
  * the slot unbound: a pad with its right stick on RX and RY reaches the target's Z from RX, and its

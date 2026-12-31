@@ -80,9 +80,10 @@ void monitor_end(struct capture *c);
 void monitor_note(const struct capture *c, const struct input_event *event);
 
 /**
- * True for a press of Home or Back made while monitoring. The setup screen is open then, and Android
- * lets no app block Home, so a button mapped to one would throw the user out of it. The caller asks only
- * for mapped events, and reports the press without sending it. A release is always sent.
+ * True for a press of Home (KEY_HOME, KEY_HOMEPAGE, BTN_MODE) or Back (KEY_BACK) made while monitoring.
+ * The setup screen is open then: Home would throw the user out of it, which Android lets no app block,
+ * and Back would close it. The caller asks only for mapped events, and reports the press without sending
+ * it. A release is never withheld, so a press sent before monitoring began still ends.
  */
 int monitor_withholds(const struct capture *c, const struct input_event *event);
 

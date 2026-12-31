@@ -377,4 +377,12 @@ class AndroidMirrorSettingsRepositoryTest {
         repo(prefs).setSelectR1HomeEnabled(true)
         assertTrue(repo(prefs).getSettings().selectR1Home)
     }
+
+    @Test
+    fun selectR1TurnedOffStaysOffWhateverTheOldSwitchSaid() {
+        val prefs = MemorySharedPreferences()
+        prefs.edit().putBoolean("combo_hold_kill_app", true).apply()
+        repo(prefs).setSelectR1HomeEnabled(false)
+        assertFalse(repo(prefs).getSettings().selectR1Home)
+    }
 }

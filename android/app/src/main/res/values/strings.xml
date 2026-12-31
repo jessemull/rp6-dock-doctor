@@ -227,7 +227,7 @@
     <string name="help_settings_each_filled_slot_becomes_a">Each one shows up in emulators as a Dock Pad with the same number while it\'s connected. Set each one up once in your emulator\'s controller settings. To change a player number, choose the controller in a different row.</string>
     <string name="help_settings_empty_slots">Leaving Every Controller Empty</string>
     <string name="help_settings_clearing_every_slot_returns_the">If every row is set to None, the app uses any connected controller. Choose them again when you want a fixed player order.</string>
-    <string name="help_settings_these_shortcuts_work_on_the">Button shortcuts on Controller 1 while you\'re docked and forwarding is running. Select + L1 Back and Select + R1 Home start on. The others start off.\n\nIf you map Select to Home or Back on the Controllers tab, it acts on every press, so the Select shortcuts won\'t be usable.</string>
+    <string name="help_settings_these_shortcuts_work_on_the">Button shortcuts on Controller 1 while you\'re docked and forwarding is running. Select + L1 Back and Select + R1 Home start on. The others start off.\n\nIf you map a button a shortcut uses to Home or Back, that shortcut won\'t work.</string>
     <string name="help_settings_a_short_home_press_on">Press Home quickly to go back. Holding Home does nothing, so you can still hold it to turn the controller off. A few emulators ignore it.</string>
     <string name="help_settings_hold_select_and_l1_for">Hold Select and L1, the left shoulder button, for 1 second to go back. It works on controllers without a Home button. It always uses the physical buttons, so it keeps working after you fix your button mapping.</string>
     <string name="help_settings_hold_select_and_r1_for">Hold Select and R1, the right shoulder button, for 1 second to go to the home screen. The app you\'re in stays open. It always uses the physical buttons, so it keeps working after you fix your button mapping.</string>
@@ -437,6 +437,7 @@
     <string name="privileged_error_not_delivered">The privileged service did not take the command. Try again.</string>
     <string name="privileged_error_unexpected">Something went wrong. Try again. The app log has the details.</string>
     <string name="mirror_saved_try_it_the_controller">Saved. Try it: the controller lights up with the new mapping.</string>
+    <string name="mirror_controller_changed_map_again">Your controller changed. Please map it again.</string>
     <string name="mirror_nothing_was_pressed_so_nothing">Nothing was pressed, so nothing changed.</string>
     <string name="mirror_not_saved_newer_version">Not changed: this controller\'s profile was saved by a newer version of the app.</string>
     <string name="mirror_back_to_default_the_controller">Back to default: the controller works as the handheld first detected it.</string>

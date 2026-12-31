@@ -46,7 +46,6 @@ data class ResolvedProfile(
  * @param read capabilities of the node the daemon reads (the twin, when the firmware made one)
  * @param real capabilities of the real pad, which database entries are indexed against; null if
  *   unreadable, in which case no database entry is trusted
- * @param target capabilities of the internal pad
  * @param database the database entry (name, mapping) for this pad; only called when needed
  * @param twin whether [read] is the firmware's twin of the pad rather than the pad itself
  * @param twinPassesCodesThrough whether this handheld's twins carry the real pad's own codes, so a
@@ -55,10 +54,9 @@ data class ResolvedProfile(
 fun resolveGamepadProfile(
     read: Layout,
     real: Layout?,
-    target: Layout,
     users: List<UserProfile>,
     database: () -> Pair<String, SdlMapping>?,
-    twin: Boolean = read == target,
+    twin: Boolean,
     twinPassesCodesThrough: Boolean = false,
 ): ResolvedProfile {
     // A twin from a firmware that translates has been translated already. Checked first: any profile

@@ -148,7 +148,9 @@ class MappingSlotTest {
 
         val builtIn = TargetTraits(keys = setOf(0x130, 0x66, 0x9e, 0x13c), axes = emptySet())
         assertEquals(mapOf(GamepadRole.SYSTEM_HOME to 0x66, GamepadRole.SYSTEM_BACK to 0x9e), codes(builtIn))
-        assertEquals(mapOf(GamepadRole.SYSTEM_HOME to 0x13c, GamepadRole.SYSTEM_BACK to 0x9e), codes(DOCK_PAD_TRAITS))
+        assertEquals(mapOf(GamepadRole.SYSTEM_HOME to 0xac, GamepadRole.SYSTEM_BACK to 0x9e), codes(DOCK_PAD_TRAITS))
         assertEquals(emptyMap<GamepadRole, Int>(), codes(TargetTraits(keys = setOf(0x130), axes = emptySet())))
+        val gameOnly = TargetTraits(keys = setOf(0x130, 0x13c), axes = emptySet())
+        assertEquals(mapOf(GamepadRole.SYSTEM_HOME to 0x13c), codes(gameOnly))
     }
 }

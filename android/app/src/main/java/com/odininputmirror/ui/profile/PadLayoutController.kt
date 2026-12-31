@@ -1,6 +1,7 @@
 package com.odininputmirror.ui.profile
 
 import com.odininputmirror.data.PadLayouts
+import com.odininputmirror.domain.profile.FaceLink
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -9,7 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Which way the setup screen draws the open controller, remembered per controller. */
+/** Which way the setup screen draws the open controller and its face buttons, remembered per controller. */
 class PadLayoutController(
     private val layouts: PadLayouts,
     private val scope: CoroutineScope,
@@ -31,6 +32,14 @@ class PadLayoutController(
         _layout.value = layout
         scope.launch(ioDispatcher) { layouts.setSymmetric(pad, layout == PadLayout.SYMMETRIC) }
     }
+
+    /** Where the face buttons of controllers with mapping [key] sat when one was last read. */
+    fun faces(key: String): FaceLink = layouts.faces(key)
+
+    fun rememberFaces(
+        key: String,
+        link: FaceLink,
+    ) = layouts.setFaces(key, link)
 
     fun close() {
         key = null

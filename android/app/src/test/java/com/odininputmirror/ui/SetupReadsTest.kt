@@ -13,6 +13,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 private val DECLARED = Layout(setOf(0x130), setOf(0))
 
@@ -82,6 +86,36 @@ class SetupReadsTest {
         assertFalse(reads.outOfDate(PATH, padReading()))
         declared = Layout(setOf(0x131), setOf(0))
         assertTrue(reads.outOfDate(PATH, padReading()))
+    }
+
+    @Test
+    fun aCheckThatFailsCountsAsNoChange() {
+        val failing = SetupReads({ error("no service") }) { _, _, _ -> padReading() }
+        assertFalse(failing.outOfDate(PATH, padReading()))
+    }
+
+    @Test
+    fun askingDuringAReadWaitsForItRatherThanStartingAnother() {
+        val reading = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        answer = {
+            reading.countDown()
+            finish.await(10, TimeUnit.SECONDS)
+            padReading()
+        }
+        val answers = Collections.synchronizedList(mutableListOf<PadReading>())
+        val first = thread { answers += reads.of(key, PATH, 1) }
+        assertTrue(reading.await(10, TimeUnit.SECONDS))
+        val second = thread { answers += reads.of(key, PATH, 1) }
+        // It has to be waiting before the read ends, or it would only be handed the kept reading.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (second.state != Thread.State.BLOCKED && asked == 1 && System.nanoTime() < deadline) Thread.sleep(1)
+        finish.countDown()
+        first.join()
+        second.join()
+
+        assertEquals(1, asked)
+        assertSame(answers[0], answers[1])
     }
 
     private companion object {

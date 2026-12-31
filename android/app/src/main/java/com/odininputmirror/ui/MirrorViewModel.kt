@@ -168,7 +168,7 @@ class MirrorViewModel(
 
     private val undocked =
         UndockedSetup(presses, graph.inputDeviceRepository) { key, node, player ->
-            graph.meaningFor(key, node, player, withRemaps = true)
+            graph.playing(key, player, setupReads.of(key, node, player))
         }
 
     val mappingWizard =
@@ -216,6 +216,7 @@ class MirrorViewModel(
         ) {
             controllerSetup.target?.takeIf { !it.undocked }?.let { target ->
                 NavSession(target.player) {
+                    controllerSetup.awaitTestStopped()
                     val source = if (target.player > 1) target.source else graph.runtimeRepository.getRuntime().source
                     source?.let { setupReads.of(target.key, it, target.player).meaning }
                 }
@@ -247,6 +248,8 @@ class MirrorViewModel(
     fun mapControls() = controllerSetup.mapControls()
 
     fun setTesting(on: Boolean) = controllerSetup.setTesting(on)
+
+    fun setSetupShown(showing: Boolean) = controllerSetup.setShown(showing)
 
     fun mappingSaved() = controllerSetup.mappingSaved()
 

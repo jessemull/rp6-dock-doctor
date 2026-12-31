@@ -251,10 +251,21 @@ class CompileBindingsTest {
                 .with(GamepadRole.START, RoleTarget(GamepadRole.SYSTEM_BACK))
         assertEquals(
             setOf(
-                Binding(ControlRef.button(0x13a), ControlRef.button(0x13c)),
+                Binding(ControlRef.button(0x13a), ControlRef.button(0xac)),
                 Binding(ControlRef.button(0x13b), ControlRef.button(0x9e)),
             ),
             compileBindings(identitySources(dockPad), dockPad, remaps).bindings.toSet(),
         )
+    }
+
+    @Test
+    fun aSavedHomeMappingKeepsTheButtonsOwnPlaceOnATargetWithNoHomeKey() {
+        val noHome = DOCK_PAD_TRAITS.copy(keys = DOCK_PAD_TRAITS.keys - setOf(0x66, 0xac, 0x13c))
+        val slots = mappingSlots(noHome)
+        val remaps = Remaps().with(GamepadRole.BACK, RoleTarget(GamepadRole.SYSTEM_HOME))
+
+        val bindings = compileBindings(identitySources(slots), slots, remaps).bindings
+
+        assertTrue(bindings.all { it.source == it.target })
     }
 }
