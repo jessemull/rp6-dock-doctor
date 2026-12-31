@@ -1,6 +1,5 @@
 package com.odininputmirror.data
 
-import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.model.mappingSlots
@@ -88,7 +87,14 @@ internal class PadReader(
             }
         }
 
-    private fun targetOf(player: Int): TargetTraits? = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
+    private fun targetOf(player: Int): TargetTraits? =
+        if (player >
+            1
+        ) {
+            devices.dockPadTraits()
+        } else {
+            devices.targetTraits()
+        }
 
     private fun <T> orLogged(
         failed: String,

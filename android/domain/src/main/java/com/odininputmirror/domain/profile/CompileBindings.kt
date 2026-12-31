@@ -29,6 +29,7 @@ import com.odininputmirror.domain.model.MappingSlot
  *   both, no axis is taken to move.
  * @param guessed roles whose source is only [identitySources]' guess: left out, unless remapped, when
  *   the daemon already sends the source to the same target unbound.
+ * @param silenced controls that must send nothing, where unbound they would press a rear button.
  */
 fun compileBindings(
     sources: Map<GamepadRole, ControlRef>,
@@ -37,6 +38,7 @@ fun compileBindings(
     read: Layout? = null,
     target: Layout? = null,
     guessed: Set<GamepadRole> = emptySet(),
+    silenced: Set<ControlRef> = emptySet(),
 ): ControllerMapping {
     val placed = RolePlacement(sources, slots, remaps, read, target, guessed)
     for ((role, source) in sources) placed.place(role, source)
@@ -72,7 +74,10 @@ fun compileBindings(
     val needed =
         placed.bindings.filter { (it.source != it.target && !routedAlready(it)) || it.source.code in claimed }
     val compiled = needed + passThroughs(sources.values, claimed, slots, ::route) + placed.triggerTwins
-    return ControllerMapping(compiled + axesUnderTwins(placed.triggerTwins, compiled, slots, read, target))
+    val nowhere = target?.nowhere
+    val silences = if (nowhere == null) emptyList() else silenced.map { Binding(it, nowhere) }
+    val underTwins = axesUnderTwins(placed.triggerTwins, compiled, slots, read, target)
+    return ControllerMapping(compiled + underTwins + silences)
 }
 
 /** Every source bound to what it acts as, before anything the daemon does by itself is left out. */
@@ -162,10 +167,13 @@ private fun triggerTwinBindings(
         } else {
             slots.firstOrNull { it.role == landedRole && landedRole in TRIGGER_BUTTONS }?.target
         }
-    // The daemon writes nothing for a control bound to an axis its target does not have, which silences it.
-    val to = moved ?: AXIS_CODES.lastOrNull { it !in target.axes }?.let { ControlRef.half(it, 1) }
+    val to = moved ?: target.nowhere
     return listOfNotNull(to?.let { Binding(twin, it) })
 }
+
+// The daemon writes nothing for a control bound to an axis its target does not have, which silences it.
+private val Layout.nowhere: ControlRef?
+    get() = AXIS_CODES.lastOrNull { it !in axes }?.let { ControlRef.half(it, 1) }
 
 // The button beside a trigger read from an axis. With no such axis on the pad, the button is the trigger.
 private fun triggerButton(

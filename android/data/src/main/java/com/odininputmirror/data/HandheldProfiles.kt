@@ -17,6 +17,8 @@ package com.odininputmirror.data
  *  - [twinPassesCodesThrough]: true when a twin reports exactly the codes the real pad does (press a
  *    pad's labelled A and B with `getevent` on both nodes). Its database entry then applies to the
  *    twin. Leave it false until measured: false trusts the firmware to have translated the pad.
+ *  - [model] and [rearKeys]: the handheld's `Build.MODEL`, and true when it has M1 and M2 rear buttons
+ *    that send `BTN_Z` and `BTN_C`. Matched by model, so a screen knows before reading any device.
  *
  * Nothing else is needed: whether the built-in id is reserved, which nodes are twins and which
  * vendor the mirror may hide are all derived from these facts.
@@ -30,6 +32,8 @@ internal data class HandheldProfile(
     val twinProductIds: Set<Int> = emptySet(),
     val nintendoLayoutProductIds: Set<Int> = emptySet(),
     val twinPassesCodesThrough: Boolean = false,
+    val model: String? = null,
+    val rearKeys: Boolean = false,
 ) {
     /**
      * True when the firmware never gives a twin the built-in pad's product id, so that id alone
@@ -70,8 +74,13 @@ internal val HANDHELD_PROFILES: List<HandheldProfile> =
             // An 8BitDo N30 Pro 2 (2dc8:2865) twin sends BTN_SOUTH for its labelled A and BTN_EAST
             // for B, the real pad's own codes, where its database entry puts B at the bottom.
             twinPassesCodesThrough = true,
+            model = "Retroid Pocket 6",
+            rearKeys = true,
         ),
     )
+
+/** Whether the handheld whose `Build.MODEL` is [model] has M1 and M2. */
+internal fun hasRearKeys(model: String): Boolean = HANDHELD_PROFILES.any { it.rearKeys && it.model == model }
 
 /** Vendors whose firmware republishes external pads, from the profiles alone. */
 internal val PROFILE_FIRMWARE_VENDOR_IDS: Set<Int> = HANDHELD_PROFILES.map { it.vendorId }.toSet()

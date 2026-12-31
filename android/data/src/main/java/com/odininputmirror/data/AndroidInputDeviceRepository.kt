@@ -2,6 +2,7 @@ package com.odininputmirror.data
 
 import android.view.InputDevice
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.FrameworkDevice
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.TargetTraits
@@ -34,6 +35,7 @@ internal class AndroidInputDeviceRepository(
     // recognised with no external pad connected. Written back whenever a read changes it.
     private val learnedVendorProvider: () -> Int? = { null },
     private val onLearnedVendorChanged: (Int?) -> Unit = {},
+    private val rearKeys: Boolean = false,
 ) : InputDeviceRepository {
     private fun handheldSnapshot(entries: List<ProcInputEntry>): HandheldSnapshot =
         HandheldSnapshot(entries, pathExists, hiddenNodesProvider(), learnedVendorProvider())
@@ -65,6 +67,8 @@ internal class AndroidInputDeviceRepository(
      * What the internal pad can actually receive, straight from the running system: its capability
      * bitmasks out of /proc, and its Android key layout for what the codes mean.
      */
+    override fun dockPadTraits(): TargetTraits = DOCK_PAD_TRAITS.copy(rearKeys = rearKeys)
+
     override fun targetTraits(): TargetTraits? = builtIn ?: inOneRead(::readTargetTraits)?.also { builtIn = it }
 
     private fun readTargetTraits(): TargetTraits? {
@@ -80,6 +84,7 @@ internal class AndroidInputDeviceRepository(
             axes = entry.absBits,
             keyLabels = layout.keyLabels,
             axisLabels = layout.axisLabels,
+            rearKeys = rearKeys,
         )
     }
 

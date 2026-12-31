@@ -18,6 +18,12 @@ internal const val RETROID_POCKET_6 = "w832dp-h468dp-land-369dpi"
 internal object SetupFixtures {
     val slots = mappingSlots(DOCK_PAD_TRAITS)
 
+    /** Controller 1 on a handheld with M1 and M2. */
+    val rearSlots =
+        mappingSlots(DOCK_PAD_TRAITS.copy(keys = DOCK_PAD_TRAITS.keys + setOf(0x132, 0x135), rearKeys = true))
+
+    fun rearTest() = test().copy(slots = rearSlots)
+
     fun test(
         lit: Set<com.odininputmirror.domain.model.SlotIcon> = emptySet(),
         blocker: MappingBlocker? = null,

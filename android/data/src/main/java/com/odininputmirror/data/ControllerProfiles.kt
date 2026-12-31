@@ -2,7 +2,6 @@ package com.odininputmirror.data
 
 import com.odininputmirror.domain.model.ControlRef
 import com.odininputmirror.domain.model.ControllerMapping
-import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MappingSlot
@@ -121,8 +120,9 @@ internal class ControllerProfiles(
         withRemaps: Boolean = true,
     ): ControllerMapping {
         val read = devices.readNodeLayout(sourcePath) ?: return ControllerMapping()
-        val targetLayout = Layout(DOCK_PAD_TRAITS.keys, DOCK_PAD_TRAITS.axes)
-        val slots = mappingSlots(DOCK_PAD_TRAITS)
+        val dockPad = devices.dockPadTraits()
+        val targetLayout = Layout(dockPad.keys, dockPad.axes)
+        val slots = mappingSlots(dockPad)
         val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
         val resolved = resolve(key, read, twin = builtIn != null && read == builtIn)
         return compile(key, resolved, read, targetLayout, slots, withRemaps)
@@ -157,13 +157,18 @@ internal class ControllerProfiles(
         remaps: Remaps,
     ): ControllerMapping {
         val named = resolved.mapping?.resolve(resolved.layout ?: read).orEmpty()
+        // A button the profile gives to a control with no role here must not press M1 or M2 by going
+        // through unbound.
+        val rearKeys = slots.filter { it.role.isRearKey }.map { it.target }
+        val others = resolved.mapping?.resolveOthers(resolved.layout ?: read).orEmpty()
+        val silenced = others.filter { it in rearKeys && it !in named.values }.toSet()
         // Roles the profile does not name still get their own code as a source, so a remap reaches
         // them too — unless that code already plays another role in the profile.
-        val claimed = named.values.toSet()
+        val claimed = named.values.toSet() + silenced
         val unnamed =
             identitySources(slots, read, target).filter { (role, ref) -> role !in named && ref !in claimed }
         val sources: Map<GamepadRole, ControlRef> = unnamed + named
-        return compileBindings(sources, slots, remaps, read, target, guessed = unnamed.keys)
+        return compileBindings(sources, slots, remaps, read, target, guessed = unnamed.keys, silenced = silenced)
     }
 
     private fun database(key: MappingKey): Pair<String, SdlMapping>? {
