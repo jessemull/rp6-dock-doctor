@@ -290,7 +290,7 @@ internal fun SettingsPane(
     }
 }
 
-/** The dock delays, the Bluetooth restart and the extras kept off the Extras tab. */
+/** The Bluetooth restart, the extras kept off the Extras tab and the dock delays. */
 @Composable
 private fun AdvancedSettings(
     state: SettingsUiState,
@@ -299,28 +299,6 @@ private fun AdvancedSettings(
 ) {
     val dockPad = state.dockPad
     SettingsGroup {
-        NumberValueRow(
-            title = stringResource(R.string.emulators_on_connect_ms),
-            description = stringResource(R.string.emulators_delay_after_the_display_connects),
-            value = dockPad.connectDebounceMs,
-            disabled = !dockPad.masterEnabled || busy,
-            onChange = settingsViewModel::setConnectDebounceMs,
-            modifier = Modifier.testTag(TestIds.CONNECT_DELAY),
-            saveFailures = state.saveFailures,
-            max = MirrorSettings.MAX_DEBOUNCE_MS,
-        )
-        SettingsGroupDivider()
-        NumberValueRow(
-            title = stringResource(R.string.emulators_on_disconnect_ms),
-            description = stringResource(R.string.emulators_delay_after_the_display_disconnects),
-            value = dockPad.disconnectDebounceMs,
-            disabled = !dockPad.masterEnabled || busy,
-            onChange = settingsViewModel::setDisconnectDebounceMs,
-            modifier = Modifier.testTag(TestIds.DISCONNECT_DELAY),
-            saveFailures = state.saveFailures,
-            max = MirrorSettings.MAX_DEBOUNCE_MS,
-        )
-        SettingsGroupDivider()
         SettingRow(
             title = stringResource(R.string.settings_bluetooth_reconnect),
             description = stringResource(R.string.settings_restart_bluetooth_to_bring_back),
@@ -347,6 +325,28 @@ private fun AdvancedSettings(
                 modifier = Modifier.testTag(TestIds.extra(extra.id)),
             )
         }
+        SettingsGroupDivider()
+        NumberValueRow(
+            title = stringResource(R.string.emulators_on_connect_ms),
+            description = stringResource(R.string.emulators_delay_after_the_display_connects),
+            value = dockPad.connectDebounceMs,
+            disabled = !dockPad.masterEnabled || busy,
+            onChange = settingsViewModel::setConnectDebounceMs,
+            modifier = Modifier.testTag(TestIds.CONNECT_DELAY),
+            saveFailures = state.saveFailures,
+            max = MirrorSettings.MAX_DEBOUNCE_MS,
+        )
+        SettingsGroupDivider()
+        NumberValueRow(
+            title = stringResource(R.string.emulators_on_disconnect_ms),
+            description = stringResource(R.string.emulators_delay_after_the_display_disconnects),
+            value = dockPad.disconnectDebounceMs,
+            disabled = !dockPad.masterEnabled || busy,
+            onChange = settingsViewModel::setDisconnectDebounceMs,
+            modifier = Modifier.testTag(TestIds.DISCONNECT_DELAY),
+            saveFailures = state.saveFailures,
+            max = MirrorSettings.MAX_DEBOUNCE_MS,
+        )
     }
 }
 

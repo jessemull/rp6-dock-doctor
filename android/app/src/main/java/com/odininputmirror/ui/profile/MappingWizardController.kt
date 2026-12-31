@@ -33,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,6 +41,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** What the caller has already read of the pad, so it is not read again. */
+class KnownPad(
+    /** What the pad declares; null reads it. */
+    val layout: Layout? = null,
+    /** Awaited before each capture opens; false means the pad is not what was read, so none does. */
+    val whenReady: suspend () -> Boolean = { true },
+)
 
 data class WizardUiState(
     val open: Boolean = false,
@@ -130,8 +139,11 @@ class MappingWizardController(
     private var faceLink = FaceLink.NONE
     private var player = 1
 
-    // Counts resets, so an [open] still reading when mapping was closed does not reopen it.
-    private var opened = 0
+    // What [open] started, until the steps are up. Closing cancels it, so it does not open mapping again.
+    private var opening: Job? = null
+
+    /** Open, or about to be: closing the setup screen has to cancel either. */
+    val inUse: Boolean get() = _state.value.open || opening?.isActive == true
 
     // A capture opened for this mapping.
     @Volatile
@@ -139,6 +151,7 @@ class MappingWizardController(
 
     // Off the screen, no capture is opened: the daemon forwards nothing to games while one is.
     private var shown = true
+    private var whenReady: suspend () -> Boolean = { true }
     private var roleOf: (Int) -> GamepadRole? = { null }
     private var roleOfAxis: (Int, Int) -> GamepadRole? = { _, _ -> null }
     private var roleTargetOf: (Int) -> RoleTarget? = { null }
@@ -163,6 +176,7 @@ class MappingWizardController(
         sourcePath: String? = null,
         /** Screen names of the face buttons. Empty leaves profile roles as the screen names. */
         faceLink: FaceLink = FaceLink.NONE,
+        known: KnownPad = KnownPad(),
         /** What a button code is on the controller as it plays now, for the L1 and R1 holds. */
         roleOf: (Int) -> GamepadRole? = { null },
         /** What an axis half is on the controller as it plays now, for saving remaps. */
@@ -173,6 +187,7 @@ class MappingWizardController(
         roleTargetOfAxis: (Int, Int) -> RoleTarget? = { code, sign -> roleOfAxis(code, sign)?.let(::RoleTarget) },
     ) {
         if (_state.value.open && !_state.value.loading) return
+        whenReady = known.whenReady
         this.roleOf = roleOf
         this.roleOfAxis = roleOfAxis
         this.roleTargetOf = roleTargetOf
@@ -182,54 +197,61 @@ class MappingWizardController(
         this.faceLink = faceLink
         this.player = player
         listened = false
-        val asked = opened
-        scope.launch {
-            val (traits, layout) =
-                withContext(ioDispatcher) {
-                    val source = sourcePath ?: if (player > 1) null else runtime.getRuntime().source
-                    val target = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
-                    target to
-                        source?.let {
-                            runCatching { devices.readNodeLayout(it) }
-                                .onFailure { error -> AppLog.w(TAG, "Could not read the pad's layout", error) }
-                                .getOrNull()
-                        }
+        opening?.cancel()
+        opening =
+            scope.launch {
+                val (traits, declared) =
+                    withContext(ioDispatcher) {
+                        val source = sourcePath ?: if (player > 1) null else runtime.getRuntime().source
+                        val target = if (player > 1) DOCK_PAD_TRAITS else devices.targetTraits()
+                        target to
+                            (
+                                known.layout ?: source?.let {
+                                    runCatching { devices.readNodeLayout(it) }
+                                        .onFailure { error -> AppLog.w(TAG, "Could not read the pad's layout", error) }
+                                        .getOrNull()
+                                }
+                            )
+                    }
+                ensureActive()
+                if (traits == null || declared == null) {
+                    _state.value =
+                        WizardUiState(
+                            open = true,
+                            controllerName = controllerName,
+                            blocker = MappingBlocker.ControllersUnreadable,
+                        )
+                    return@launch
                 }
-            if (asked != opened) return@launch
-            if (traits == null || layout == null) {
+                val slots = mappingSlots(traits).map { it.namedOnScreen(faceLink) }
+                val steps = wizardSteps(slots)
+                if (steps.isEmpty()) {
+                    _state.value =
+                        WizardUiState(
+                            open = true,
+                            controllerName = controllerName,
+                            blocker = MappingBlocker.NotMappable,
+                        )
+                    return@launch
+                }
+                val built = MappingWizard(steps, declared, startFrom?.let(faceLink::screenMapping))
+                wizard = built
+                read = declared
+                AppLog.i(
+                    TAG,
+                    "Press to Map open player $player asRemaps=$asRemaps source=${sourcePath ?: "mirror"} " +
+                        "steps=${steps.size} layoutKeys=${declared.keys.size}",
+                )
                 _state.value =
                     WizardUiState(
                         open = true,
                         controllerName = controllerName,
-                        blocker = MappingBlocker.ControllersUnreadable,
+                        steps = steps,
+                        wizard = built.start(),
+                        paused = !shown,
                     )
-                return@launch
+                if (shown) listen()
             }
-            val slots = mappingSlots(traits).map { it.namedOnScreen(faceLink) }
-            val steps = wizardSteps(slots)
-            if (steps.isEmpty()) {
-                _state.value =
-                    WizardUiState(open = true, controllerName = controllerName, blocker = MappingBlocker.NotMappable)
-                return@launch
-            }
-            val built = MappingWizard(steps, layout, startFrom?.let(faceLink::screenMapping))
-            wizard = built
-            read = layout
-            AppLog.i(
-                TAG,
-                "Press to Map open player $player asRemaps=$asRemaps source=${sourcePath ?: "mirror"} " +
-                    "steps=${steps.size} layoutKeys=${layout.keys.size}",
-            )
-            _state.value =
-                WizardUiState(
-                    open = true,
-                    controllerName = controllerName,
-                    steps = steps,
-                    wizard = built.start(),
-                    paused = !shown,
-                )
-            if (shown) listen()
-        }
     }
 
     /** Leave this control as it is and ask for the next, or resume after a redo. */
@@ -361,7 +383,9 @@ class MappingWizardController(
     }
 
     private fun reset() {
-        opened++
+        opening?.cancel()
+        opening = null
+        whenReady = { true }
         roleOf = { null }
         roleOfAxis = { _, _ -> null }
         roleTargetOf = { null }
@@ -408,6 +432,7 @@ class MappingWizardController(
         poller =
             scope.launch(ioDispatcher) {
                 dropped?.join()
+                if (!whenReady()) return@launch
                 if (!reopenCapture()) return@launch
                 val presses = PressTracker()
                 var offset = 0L

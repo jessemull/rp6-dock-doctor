@@ -4,7 +4,7 @@ data class MirrorStartRequest(
     val source: String,
     val target: String,
     val homeAsBack: Boolean,
-    val comboHoldKillApp: Boolean,
+    val selectR1Home: Boolean,
     val sourceGuid: String? = null,
     val targetGuid: String? = null,
     // Bluetooth MAC or USB serial of the grabbed source, when the pad reports one.

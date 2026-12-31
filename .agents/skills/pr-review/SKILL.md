@@ -94,6 +94,7 @@ Every criterion in `criteria[]` gets its own decision. Split the criteria files 
 3. root, native, security
 4. android, bluetooth, device
 5. ci-cd, infrastructure, dependencies, testing
+6. performance
 
 Give each subagent: the repo path, base sha, head sha, the change summary from Phase 3, the file list, the criteria files for its group, and these instructions:
 
@@ -116,7 +117,8 @@ Do each of these explicitly and record what you checked in the relevant criterio
 5. **Weakened tests** (TEST-02, TEST-03): compare changed tests old against new. Any loosened assertion, removed case, lowered check count, or broadened fake is a finding unless justified.
 6. **Comments and docs** (DOC-01, DOC-02, DOC-04): for every changed function, re-read nearby comments and confirm they are still true and state constraints, not narration. Search the docs for changed names.
 7. **Pre-existing issues**: issues found in the files you read are reported with `preExisting: true`. Do not omit them.
-8. **What is missing**: tests, docs, device results, and trust-boundary call-outs (PR-03, PR-07, SEC-08) the change needed but does not have.
+8. **Cost of each action** (PERF-01, PERF-02): for every user action or tick that reaches a changed function, the list of privileged commands and slow reads it runs and how many times, before and after the change. Include actions whose slow code is in files the change does not touch.
+9. **What is missing**: tests, docs, device results, and trust-boundary call-outs (PR-03, PR-07, SEC-08) the change needed but does not have.
 
 ## Phase 7 — Findings
 
@@ -181,7 +183,7 @@ The fix commits have not been reviewed by anyone. This is one short pass over th
 
 1. Scope: the commits after the head sha recorded in the ledger. List them. Leave out commits that only merge the base branch, but say so if a merge needed conflicts resolved, and include those files.
 2. Run the gates that cover the files those commits touch.
-3. Read every changed line with its surrounding function. For each fix, check that it does what its item said, that callers and the other side of any contract still hold, and that its test would fail without it.
+3. Read every changed line with its surrounding function. For each fix, check that it does what its item said, that callers and the other side of any contract still hold, that it adds no repeated read or wait (PERF-09), and that its test would fail without it.
 4. Launch **one new subagent** with only the repo path and the commit range. Ask it for regressions and for changes that no report item asked for, and to edit nothing. Confirm each thing it finds before listing it.
 5. Write `.review/<name>/follow-up.md` with the range, the gate results, and the findings. No criteria ledger, and the original ledger is not edited.
 6. Report with the headings in `REPORT_TEMPLATE.md`, leaving out the file counts. A clean pass is a few lines: the range, what ran, and "No regressions found." Then wait, as in Phase 10.

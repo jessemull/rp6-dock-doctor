@@ -283,7 +283,8 @@ data class ControllerMeaning(
     fun simulator(sourceRanges: Map<Int, AxisRange> = emptyMap()) =
         BindingSimulator(mapping, sourceAxes, targetAxes, sourceRanges)
 
-    fun roles() = TargetRoles(slots)
+    /** Without Home and Back, which are no control of the pad's own. */
+    fun roles() = TargetRoles(slots.filterNot { it.role.isSystem })
 
     /** What the button with evdev [code] is on this controller as it plays: the role it presses, if any. */
     fun roleOfButton(code: Int): GamepadRole? = roleTargetOfButton(code)?.role

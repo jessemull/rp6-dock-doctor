@@ -103,11 +103,12 @@ class BindingEdgeCasesTest {
                         "leftx:a0,lefty:a1,rightx:a3,righty:a5,lefttrigger:a4,righttrigger:a2"
                 ).split(','),
             )
-        assertEquals(GamepadRole.entries.toSet(), mapping.entries.keys)
+        assertEquals(GamepadRole.entries.filterNot { it.isSystem }.toSet(), mapping.entries.keys)
 
         val bindings = compileBindings(mapping.resolve(read), slots, Remaps()).bindings
-        assertEquals(slots.map { it.target }.toSet(), bindings.map { it.target }.toSet())
-        assertEquals(slots.size, bindings.size)
+        val padSlots = slots.filterNot { it.role.isSystem }
+        assertEquals(padSlots.map { it.target }.toSet(), bindings.map { it.target }.toSet())
+        assertEquals(padSlots.size, bindings.size)
         // Spot-check orientation: the hat's up lands on the d-pad's up, the stick's left on its left.
         assertTrue(Binding(ControlRef.half(0x13, -1), targetOf(GamepadRole.DPUP)) in bindings)
         assertTrue(Binding(ControlRef.half(0x03, -1), ControlRef.half(0x00, -1)) in bindings)

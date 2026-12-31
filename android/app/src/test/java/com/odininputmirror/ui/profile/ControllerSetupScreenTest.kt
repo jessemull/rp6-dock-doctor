@@ -11,7 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -22,6 +26,8 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
@@ -34,9 +40,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.Lifecycle
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -429,6 +437,31 @@ class ControllerSetupScreenTest {
         assertEquals(emptyList<String>(), calls)
     }
 
+    // A is saved as B, so its tile is a changed one.
+    @Test
+    fun aChangedTileStaysGreenUnderAnOpenMenuOrList() {
+        show()
+        assertEquals(changedGreen, tileTextColour(SlotIcon.A))
+        tile(SlotIcon.LEFT_STICK_CLICK).performClick()
+        compose.onNodeWithTag(stickPartTag(RoleTarget(GamepadRole.LEFTY, -1))).assertExists()
+        assertEquals(changedGreen, tileTextColour(SlotIcon.A))
+        set { remap = remap.copy(picking = RoleTarget(GamepadRole.LEFTY, -1)) }
+        assertEquals(changedGreen, tileTextColour(SlotIcon.A))
+    }
+
+    // DockColors.statusGood.
+    private val changedGreen = Color(0xFF4CB782)
+
+    private fun tileTextColour(icon: SlotIcon): Color {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose
+            .onNode(hasText("B Button") and hasAnyAncestor(hasTestTag(calloutTileTag(icon))), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts
+            .single()
+            .layoutInput.style.color
+    }
+
     @Test
     fun afterAStickPartChoiceTheMenuOpensAgain() {
         show()
@@ -452,9 +485,23 @@ class ControllerSetupScreenTest {
     fun theChangeSheetSavesOnlyTheLastChoiceOnDone() {
         remap = SetupFixtures.remap(picking = GamepadRole.A)
         show()
-        // Each choice reads as its tile does on the drawing.
-        compose.onNodeWithTag(choiceTag(RoleTarget(GamepadRole.LEFTY, -1))).assertTextContains("Left Stick Up")
-        compose.onNodeWithTag(choiceTag(RoleTarget(GamepadRole.RIGHTSTICK))).assertTextContains("R3")
+        // Each row says which part of the pad it is, and each choice speaks its full name.
+        listOf("Face", "Shoulders", "D-Pad", "Left Stick", "Right Stick", "Other", "System").forEach {
+            // A tile behind the sheet may say the same.
+            val labels =
+                compose.onAllNodesWithText(it).fetchSemanticsNodes().filter { node ->
+                    node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("callout:") != true
+                }
+            assertEquals(it, 1, labels.size)
+        }
+        compose
+            .onNodeWithTag(choiceTag(RoleTarget(GamepadRole.LEFTY, -1)))
+            .assertContentDescriptionEquals("Left Stick Up")
+        compose
+            .onNodeWithTag(choiceTag(RoleTarget(GamepadRole.RIGHTSTICK)))
+            .assertContentDescriptionEquals("Right Stick Press")
+        compose.onNodeWithTag(choiceTag(RoleTarget(GamepadRole.SYSTEM_HOME))).assertContentDescriptionEquals("Home")
+        compose.onNodeWithTag(choiceTag(RoleTarget(GamepadRole.SYSTEM_BACK))).assertContentDescriptionEquals("Back")
         compose.onNodeWithTag(choiceTag(RoleTarget(GamepadRole.X))).performClick()
         compose.onNodeWithTag(choiceTag(RoleTarget(GamepadRole.Y))).performClick()
         assertEquals(emptyList<String>(), calls)
@@ -484,6 +531,40 @@ class ControllerSetupScreenTest {
         show()
         tile(SlotIcon.RIGHT_STICK_CLICK).assertContentDescriptionEquals("Right Stick, changed")
         tile(SlotIcon.LEFT_STICK_CLICK).assertContentDescriptionEquals("Left Stick")
+    }
+
+    @Test
+    fun rightOnARowsLastChoiceStaysThere() {
+        remap = SetupFixtures.remap(picking = GamepadRole.A)
+        show()
+        for (last in listOf(GamepadRole.RIGHTSTICK, GamepadRole.Y, GamepadRole.SYSTEM_BACK)) {
+            val cell = compose.onNodeWithTag(choiceTag(RoleTarget(last)))
+            cell.requestFocus()
+            press(Key.DirectionRight)
+            cell.assertIsFocused()
+        }
+    }
+
+    @Test
+    fun theDrawingStaysInPlaceBetweenModes() = drawingStaysInPlace()
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun theDrawingStaysInPlaceWithLargeText() = drawingStaysInPlace()
+
+    private fun drawingStaysInPlace() {
+        show()
+
+        fun top() = tile(SlotIcon.A).fetchSemanticsNode().positionInRoot.y
+        val browsing = top()
+        set { wizard = SetupFixtures.mapping(index = 5, paused = true) }
+        assertEquals(browsing, top(), 0.5f)
+        set { wizard = WizardUiState(open = true, loading = true) }
+        assertEquals(browsing, top(), 0.5f)
+        set { wizard = WizardUiState() }
+        compose.onNodeWithText("Test").performClick()
+        compose.waitForIdle()
+        assertEquals(browsing, top(), 0.5f)
     }
 
     @Test
@@ -533,6 +614,42 @@ class ControllerSetupScreenTest {
         listOf(SlotIcon.A, SlotIcon.LEFT_TRIGGER, SlotIcon.LEFT_STICK_CLICK).forEach {
             assertEquals(TileLook.DIM, look(it))
         }
+    }
+
+    /** How far down each tile is on the frame now showing, before anything still loading can arrive. */
+    private fun tileTops(): Map<SlotIcon, Float> =
+        (LEFT_TILES + RIGHT_TILES).associateWith { tile(it).fetchSemanticsNode().boundsInRoot.top }
+
+    @Test
+    fun theDrawingStaysPutFromTheFirstFrameOn() {
+        compose.mainClock.autoAdvance = false
+        testState = SetupFixtures.test().copy(slots = emptyList())
+        compose.setContent { DockDoctorTheme { ControllerSetupScreen(testState, wizard, remap, actions) } }
+        val first = tileTops()
+
+        testState = SetupFixtures.test()
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeByFrame()
+        val read = tileTops()
+        compose.mainClock.advanceTimeBy(2_000)
+
+        assertEquals("the controller being read", first, read)
+        assertEquals("settled", first, tileTops())
+    }
+
+    @Test
+    fun pressToMapStaysPutOnceTheControllerIsRead() {
+        compose.mainClock.autoAdvance = false
+        wizard = SetupFixtures.mapping().copy(loading = true)
+        compose.setContent { DockDoctorTheme { ControllerSetupScreen(testState, wizard, remap, actions) } }
+        compose.mainClock.advanceTimeBy(2_000)
+        val loading = tileTops()
+
+        wizard = SetupFixtures.mapping()
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeByFrame()
+
+        assertEquals(loading, tileTops())
     }
 
     @Test

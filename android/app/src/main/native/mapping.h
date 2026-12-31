@@ -87,6 +87,12 @@ int mapping_apply(struct mapping_table *table,
 int mapping_hold_key(struct mapping_table *table, int index, const struct input_event *out);
 
 /**
+ * Take back what mapping_hold_key noted for a press the caller then kept from the target. Otherwise
+ * that control would count as holding the button, and hold back the release of another one sharing it.
+ */
+void mapping_press_withheld(struct mapping_table *table, int index, const struct input_event *out);
+
+/**
  * Move `value` from `from`'s range onto `to`'s, end to end, optionally flipped. Returns `value`
  * unchanged when either side has no usable range, and exactly `value` when the two ranges are equal.
  */

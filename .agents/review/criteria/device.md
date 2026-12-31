@@ -32,6 +32,7 @@ Some steps need the owner's hands (plugging the display, turning pads on and off
 - **DEV-12** (SHOULD) Quick Settings tile switches between "My controller" and "Retroid's buttons" when docked and master is on; its subtitle matches the effective mode. Verify: owner observation (`Rp6DockDoctorTileService.tileState`).
 - **DEV-13** (SHOULD) Settings screen: toggles and steppers apply without restarting the app; master-off greys dock-pad controls; Share / Save diagnostics and Clear logs complete or show an error line. Verify: owner observation; focus moves predictably on D-pad between controls.
 - **DEV-14** (SHOULD) Opening the app after boot refreshes the device list without waiting a full supervisor idle interval (`MirrorStateStore` wake on Activity visible). Verify: reboot, open app, list populates within one tick.
+- **DEV-15** (SHOULD) The app answers quickly. Time each three times and record the slowest: the mapping screen ready within 1 s of Map; Test and Press to Map within 0.3 s, with no loading state; each tab drawn within 0.5 s; a controller usable within 3 s of docking, with the connect delay at its default. Nothing blanks or jumps as a screen loads. A PR review times only the actions it can affect. Verify: `adb logcat -d | rg "ready in"` for the mapping screen and Press to Map, whose lines give the whole time from the press, and `adb shell screenrecord`, stepped frame by frame, for the rest.
 
 ## Automatic-fail signals
 

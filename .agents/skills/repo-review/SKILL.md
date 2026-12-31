@@ -66,7 +66,8 @@ Everything in `pr-review` Phase 6, applied repo-wide, plus:
 1. **Doc drift.** Check every factual claim in `README.md`, `docs/*.md`, `android/app/src/main/assets/input_mirror/README.txt`, and the third-party notices against the code: commands, paths, flags, formats, permissions, modes, and behavior. Each false claim is a DOC-02 or DOC-03 finding with `path:line` on both sides.
 2. **Template versus live.** AWS and GitHub settings that cannot be confirmed from the repo (the IAM role, the secret's policy, branch rulesets, the `release` environment, Dependabot settings) are VERIFY with the exact `aws` or `gh` command that would prove it.
 3. **Dead code.** Unused classes, functions, resources, keep rules, scripts, and dependencies (ARCH-06, DEP-08).
-4. **Root surface inventory.** List every command the app can run as root and every file or node it changes, and compare with the README's account of what runs as root (ROOT, DOC-03).
+4. **Action cost inventory.** For every action listed in `criteria/performance.md`, the privileged commands and slow reads it runs and how many times, traced across modules (PERF-01 to PERF-04). Put the table in the ledger as evidence, slowest first.
+5. **Root surface inventory.** List every command the app can run as root and every file or node it changes, and compare with the README's account of what runs as root (ROOT, DOC-03).
 
 ## Phase 6 — Findings, verifier, check
 

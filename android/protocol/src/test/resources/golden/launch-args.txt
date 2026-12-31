@@ -1,7 +1,7 @@
 /dev/input/event9
 /dev/input/event2
 --home-as-back
---combo-hold-kill-app
+--select-r1-home
 --select-l1-back
 --virtual-mouse
 --nintendo-layout

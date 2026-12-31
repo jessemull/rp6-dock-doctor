@@ -67,7 +67,7 @@ class MirrorViewModelTest {
             MirrorDependencies(
                 privilegedStatus = { service },
                 setHomeAsBack = setHomeAsBack,
-                setComboHoldKillApp = {},
+                setSelectR1Home = {},
                 setSelectL1Back = setSelectL1Back,
                 setVirtualMouse = {},
                 setDockController = setDockController,
@@ -135,6 +135,16 @@ class MirrorViewModelTest {
         assertFalse(vm.state.value.selectL1Back)
         vm.applyStatus(status().copy(selectL1Back = true), emptyList())
         assertTrue(vm.state.value.selectL1Back)
+    }
+
+    @Test
+    fun applyStatusShowsTheStoredSelectR1Switch() {
+        val vm = viewModel()
+
+        vm.applyStatus(status().copy(selectR1Home = false), emptyList())
+        assertFalse(vm.state.value.selectR1Home)
+        vm.applyStatus(status().copy(selectR1Home = true), emptyList())
+        assertTrue(vm.state.value.selectR1Home)
     }
 
     @Test

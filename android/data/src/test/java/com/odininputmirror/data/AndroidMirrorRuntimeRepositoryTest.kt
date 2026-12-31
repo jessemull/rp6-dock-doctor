@@ -17,7 +17,7 @@ class AndroidMirrorRuntimeRepositoryTest {
             source = "/dev/input/event3",
             target = "/dev/input/event1",
             homeAsBack = true,
-            comboHoldKillApp = false,
+            selectR1Home = false,
             sourceGuid = "source",
             targetGuid = "target",
             hideNodes = listOf("/dev/input/event3", "/dev/input/event4"),

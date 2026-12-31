@@ -39,9 +39,8 @@ class InputMirrorGraphWiringTest {
         assertEquals(ControllerMapping(), graph.dockPadBindingsFor(pad, NO_NODE))
         assertNull(graph.meaningFor(pad, NO_NODE, player = 1))
         assertNull(graph.meaningFor(pad, NO_NODE, player = 2, withRemaps = true))
-        assertEquals(FaceLink.NONE, graph.faceLink(pad))
+        assertEquals(FaceLink.NONE, graph.readPad(pad, NO_NODE, player = 1).faceLink)
         graph.forgetResolvedProfiles()
-        assertNull(graph.currentProfile(pad))
         assertNull(graph.profileSource(pad))
     }
 

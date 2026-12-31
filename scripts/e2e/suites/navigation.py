@@ -16,8 +16,8 @@ TABS = {
     "Controllers": [ids.BLUETOOTH, ids.slot(1, "map")],
     "Extras": [ids.USE_EXTRAS, ids.extra("tv_landscape")],
     "Emulators": [ids.AUTO_CLOSE_ADD],
-    "Settings": [ids.NOTIFICATIONS, ids.CONNECT_DELAY, ids.DISCONNECT_DELAY, ids.BLUETOOTH_RECONNECT,
-                 ids.extra("gamepad_takeover"),
+    "Settings": [ids.NOTIFICATIONS, ids.BLUETOOTH_RECONNECT, ids.extra("gamepad_takeover"),
+                 ids.CONNECT_DELAY, ids.DISCONNECT_DELAY,
                  ids.SHARE_REPORT, ids.SAVE_REPORT, ids.CLEAR_LOGS, ids.RESET_APP, ids.LICENSES],
     "Help": [ids.help_topic(topic) for topic in ("about-app", "dock", "settings", "tasks", "support")],
 }

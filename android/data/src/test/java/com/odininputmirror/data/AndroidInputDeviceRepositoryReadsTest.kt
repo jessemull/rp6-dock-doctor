@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.concurrent.thread
 
 /** The repository's /proc-backed reads, through its injected shell. */
 @RunWith(RobolectricTestRunner::class)
@@ -26,6 +27,56 @@ class AndroidInputDeviceRepositoryReadsTest {
         proc = pad(keys = "5", abs = "3")
 
         assertEquals(Layout(setOf(0, 2), setOf(0, 1)), repository.readNodeLayout(PATH))
+    }
+
+    private fun listReads() = shell.reads.count { "/proc/bus/input/devices" in it }
+
+    @Test
+    fun everythingAskedInOneReadComesFromASingleCommand() {
+        val key = MappingKey.of(0x2dc8, 0x301b)
+        repository.inOneRead {
+            repository.identity(key)
+            repository.sourceTraits(key)
+            repository.twinPassesCodesThrough()
+            // One inside another is still the same read.
+            repository.inOneRead { repository.readNodeLayout(PATH) }
+            proc = pad(keys = "5", abs = "3")
+            assertEquals(setOf(0, 1), repository.readNodeLayout(PATH)?.keys)
+        }
+        assertEquals(1, listReads())
+
+        // Over: the next question is asked afresh.
+        assertEquals(setOf(0, 2), repository.readNodeLayout(PATH)?.keys)
+        assertEquals(2, listReads())
+    }
+
+    @Test
+    fun androidsListIsAlsoReadOnceInOneRead() {
+        repository.inOneRead {
+            repository.frameworkDevices()
+            repository.frameworkDevice(PATH)
+        }
+        assertEquals(1, shell.reads.count { "dumpsys input" in it })
+    }
+
+    @Test
+    fun oneThreadsHeldReadNeverAnswersAnother() {
+        repository.inOneRead {
+            repository.readNodeLayout(PATH)
+            proc = pad(keys = "5", abs = "3")
+            var elsewhere: Layout? = null
+            thread { elsewhere = repository.readNodeLayout(PATH) }.join()
+            assertEquals(setOf(0, 2), elsewhere?.keys)
+            assertEquals(setOf(0, 1), repository.readNodeLayout(PATH)?.keys)
+        }
+    }
+
+    @Test
+    fun aFailureInsideOneReadStillEndsIt() {
+        runCatching { repository.inOneRead { error("boom") } }
+        repository.readNodeLayout(PATH)
+        repository.readNodeLayout(PATH)
+        assertEquals(2, listReads())
     }
 
     @Test

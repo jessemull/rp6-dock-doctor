@@ -46,6 +46,13 @@ def front():
     return match[1] if match else ""
 
 
+def home():
+    """The package Android goes to on Home, or an empty string when it cannot be read."""
+    out = sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
+    match = re.search(r"^([\w.]+)/", out, re.M)
+    return match[1] if match else ""
+
+
 def pid(package):
     return sh(f"pidof {package}").strip()
 
