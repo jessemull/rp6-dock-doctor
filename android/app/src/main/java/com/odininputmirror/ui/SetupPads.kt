@@ -42,7 +42,7 @@ internal fun setupPadChoices(
             (listed.map { it.second } + devices).mapNotNull { device -> device.stableId?.let { it to device.name } },
         )
     return listed.map { (player, device) ->
-        SetupPadChoice(player, labels[device.stableId] ?: device.name)
+        SetupPadChoice(player, labels[device.stableId] ?: device.name, device.mappingKey?.model()?.value)
     }
 }
 

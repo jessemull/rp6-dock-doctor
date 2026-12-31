@@ -30,7 +30,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
     struct config current = {
         .home_as_back = 0,
-        .combo_hold_kill_app = 0,
+        .select_r1_home = 0,
         .virtual_mouse = 0,
         .generation = 0,
         .binding_count = 0,

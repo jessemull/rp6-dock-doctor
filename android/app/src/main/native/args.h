@@ -39,7 +39,7 @@ struct daemon_args {
     const char *control_fifo_path;
     const char *capture_file_path;
     int home_as_back;
-    int combo_hold_kill_app;
+    int select_r1_home;
     int select_l1_back;
     int virtual_mouse;
     int nintendo_layout;

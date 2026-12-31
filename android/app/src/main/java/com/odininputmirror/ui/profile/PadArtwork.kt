@@ -1,8 +1,9 @@
 package com.odininputmirror.ui.profile
 
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -23,6 +24,7 @@ import com.odininputmirror.domain.profile.FaceSide
 import com.odininputmirror.domain.profile.positionalFaceSides
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -281,6 +283,33 @@ private fun DrawScope.drawPiece(
     if (stroke != null && piece.width > 0f) drawPath(piece.path, stroke, style = Stroke(piece.width))
 }
 
+/** Each layout's drawing, read once and kept for as long as the app runs. */
+private object PadDrawings {
+    private val loaded = ConcurrentHashMap<PadLayout, PadDrawing>()
+
+    fun get(
+        resources: Resources,
+        layout: PadLayout,
+    ): PadDrawing =
+        loaded.computeIfAbsent(layout) {
+            val id = if (layout == PadLayout.SYMMETRIC) R.raw.pad_symmetric else R.raw.pad_offset
+            resources.openRawResource(id).bufferedReader().useLines(PadDrawing::parse)
+        }
+}
+
+/** Reads the drawings in the background, so the setup screen finds them ready. */
+@Composable
+internal fun PreloadPadDrawings() {
+    val resources = LocalResources.current
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { PadLayout.entries.forEach { PadDrawings.get(resources, it) } }
+    }
+}
+
+/**
+ * The drawing for [layout], there from the first frame: the tiles are placed by it, so one that arrived
+ * later would make them jump.
+ */
 @Composable
 internal fun rememberPadDrawing(
     layout: PadLayout,
@@ -288,18 +317,7 @@ internal fun rememberPadDrawing(
 ): PadDrawing {
     val resources = LocalResources.current
     val parts = faceParts(faceSides)
-    val drawing by produceState<PadDrawing?>(null, layout, parts) {
-        value =
-            withContext(Dispatchers.IO) {
-                val id = if (layout == PadLayout.SYMMETRIC) R.raw.pad_symmetric else R.raw.pad_offset
-                resources
-                    .openRawResource(id)
-                    .bufferedReader()
-                    .useLines(PadDrawing::parse)
-                    .withFaceParts(parts)
-            }
-    }
-    return drawing ?: PadDrawing.parse(emptySequence())
+    return remember(layout, parts) { PadDrawings.get(resources, layout).withFaceParts(parts) }
 }
 
 /** The art part at each face side. Both drawings name the top button `Y` and the left button `X`. */

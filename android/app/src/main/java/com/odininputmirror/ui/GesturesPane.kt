@@ -10,7 +10,7 @@ import com.odininputmirror.R
 internal class GestureActions(
     val onHomeAsBack: (Boolean) -> Unit,
     val onSelectL1Back: (Boolean) -> Unit,
-    val onComboKill: (Boolean) -> Unit,
+    val onSelectR1Home: (Boolean) -> Unit,
     val onVirtualMouse: (Boolean) -> Unit,
 )
 
@@ -54,11 +54,11 @@ internal fun GestureSettings(
         )
         SettingsGroupDivider()
         SettingRow(
-            title = stringResource(R.string.gestures_select_r1_exit),
+            title = stringResource(R.string.gestures_select_r1_home),
             description = stringResource(R.string.gestures_hold_select_and_r1_for),
-            checked = mirror.comboHoldKillApp,
+            checked = mirror.selectR1Home,
             enabled = !mirror.busy,
-            onCheckedChange = gestures.onComboKill,
+            onCheckedChange = gestures.onSelectR1Home,
             modifier = Modifier.testTag(TestIds.GESTURE_SELECT_R1),
         )
         SettingsGroupDivider()

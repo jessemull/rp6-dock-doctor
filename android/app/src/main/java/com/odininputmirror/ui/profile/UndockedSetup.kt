@@ -62,6 +62,12 @@ class UndockedSetup(
         key: MappingKey,
         node: String,
         player: Int,
+    ): Boolean = devices.inOneRead { openPad(key, node, player) }
+
+    private fun openPad(
+        key: MappingKey,
+        node: String,
+        player: Int,
     ): Boolean {
         val listed = devices.frameworkDevice(node) ?: return refused("$node is not listed by Android")
         if (!listed.usesGenericLayout) return refused("$node is read through ${listed.keyLayoutFile}")

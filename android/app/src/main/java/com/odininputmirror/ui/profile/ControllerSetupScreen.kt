@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -89,7 +90,7 @@ class SessionActions(
     val onTesting: (Boolean) -> Unit = {},
     /** Whether the controller can move around the screen now: not testing, no capture step listening. */
     val onNavigable: (Boolean) -> Unit = {},
-    /** Whether the screen is showing, so Press to Map never listens off screen. */
+    /** Whether the screen is showing, so Press to Map and Test never listen off screen. */
     val onShown: (Boolean) -> Unit = {},
 )
 
@@ -214,41 +215,44 @@ fun ControllerSetupScreen(
                 .padding(horizontal = 28.dp, vertical = 12.dp),
         ) {
             // Title on the left; the actions for this mode sit opposite, split between the top and bottom.
-            when (mode) {
-                SetupMode.MAPPING -> MappingHeader(wizard, focus, actions.mapping, lostPad)
-                SetupMode.TEST ->
-                    Header(
-                        title = name,
-                        subtitle =
-                            lostPad ?: test.blocker?.label()
-                                ?: stringResource(R.string.controller_setup_press_anything),
-                        // Touch only: every button on the controller is being tested.
-                        titleContent =
-                            padPicker(
-                                name,
-                                pads,
-                                setupPlayer,
-                                onSelectPad,
-                                enabled = true,
-                                focusable = false,
-                            ),
-                    )
-                else ->
-                    Header(
-                        title = name,
-                        subtitle =
-                            lostPad ?: test.blocker?.label() ?: remap.blocker?.label() ?: test.message
-                                ?: stringResource(R.string.controller_setup_browse_hint),
-                        reading = test.slots.isEmpty() && test.blocker == null,
-                        titleContent = padPicker(name, pads, chosenPlayer, onSelectPad, enabled = !confirmingReset),
-                    ) {
-                        BrowseActions(
-                            enabled = browsing,
-                            live = live,
-                            onTest = startTest,
-                            onMapAll = actions.onMapAll,
+            // As tall in every mode, so the drawing below never shifts between them.
+            Column(Modifier.heightIn(min = HEADER_HEIGHT * LocalDensity.current.fontScale.coerceAtLeast(1f))) {
+                when (mode) {
+                    SetupMode.MAPPING -> MappingHeader(wizard, focus, actions.mapping, lostPad)
+                    SetupMode.TEST ->
+                        Header(
+                            title = name,
+                            subtitle =
+                                lostPad ?: test.blocker?.label()
+                                    ?: stringResource(R.string.controller_setup_press_anything),
+                            // Touch only: every button on the controller is being tested.
+                            titleContent =
+                                padPicker(
+                                    name,
+                                    pads,
+                                    setupPlayer,
+                                    onSelectPad,
+                                    enabled = true,
+                                    focusable = false,
+                                ),
                         )
-                    }
+                    else ->
+                        Header(
+                            title = name,
+                            subtitle =
+                                lostPad ?: test.blocker?.label() ?: remap.blocker?.label() ?: test.message
+                                    ?: stringResource(R.string.controller_setup_browse_hint),
+                            reading = test.slots.isEmpty() && test.blocker == null,
+                            titleContent = padPicker(name, pads, chosenPlayer, onSelectPad, enabled = !confirmingReset),
+                        ) {
+                            BrowseActions(
+                                enabled = browsing,
+                                live = live,
+                                onTest = startTest,
+                                onMapAll = actions.onMapAll,
+                            )
+                        }
+                }
             }
             Spacer(Modifier.height(8.dp))
             // Nudged up: centred between the header and the footer, the drawing reads as sitting low.
@@ -259,45 +263,43 @@ fun ControllerSetupScreen(
                 val blocker = test.blocker
                 if (test.slots.isEmpty() && blocker != null) {
                     Text(blocker.label(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
-                } else if (test.slots.isEmpty()) {
-                    // Same wait as Press to Map: the tiles, lines, and drawing are all there, dimmed.
-                    CalloutPad(
-                        tiles = loadingTiles(shown),
-                        art = PadArt(dim = true, faceSides = faceSides),
-                        modifier = Modifier.fillMaxSize(),
-                        layout = layout,
-                        focusable = false,
-                    )
                 } else {
+                    // Same wait as Press to Map: the tiles, lines, and drawing are all there, dimmed. One
+                    // pad for both, as a second one would start over and flash when the controls arrive.
+                    val reading = test.slots.isEmpty()
                     CalloutPad(
                         tiles = setupTiles(test.copy(slots = screenSlots), wizard, mode, shown),
                         art = setupArt(test, wizard, mode, faceSides),
                         modifier = Modifier.fillMaxSize(),
                         layout = layout,
-                        focusable = browsing || (mode == SetupMode.MAPPING && navigable),
-                        anchor = if (browsing) focus else null,
+                        focusable = !reading && (browsing || (mode == SetupMode.MAPPING && navigable)),
+                        anchor = if (browsing && !reading) focus else null,
                         anchorIcon = selected,
                         below = if (mode == SetupMode.MAPPING) doneButton else layoutField,
-                        onFocus = { selected = it },
-                        onOpen = { icon ->
-                            val role = screenSlots.firstOrNull { it.icon == icon }?.role
-                            when {
-                                role == null -> Unit
-                                mode == SetupMode.MAPPING -> actions.mapping.onRedo(role)
-                                stickDirections(role).isNotEmpty() -> {
-                                    selected = icon
-                                    stick = role
-                                }
-                                role in screenRemap.rows -> actions.onPickRow(faceLink.profileRole(role))
-                            }
-                        },
-                        onReset = { icon ->
-                            if (mode != SetupMode.BROWSE) return@CalloutPad
-                            screenSlots
-                                .firstOrNull { it.icon == icon }
-                                ?.role
-                                ?.let { actions.onClearRemap(faceLink.profileRole(it)) }
-                        },
+                        player = chosenPlayer,
+                        onTile =
+                            TileActions(
+                                onFocus = { selected = it },
+                                onOpen = { icon ->
+                                    val role = screenSlots.firstOrNull { it.icon == icon }?.role
+                                    when {
+                                        role == null -> Unit
+                                        mode == SetupMode.MAPPING -> actions.mapping.onRedo(role)
+                                        stickDirections(role).isNotEmpty() -> {
+                                            selected = icon
+                                            stick = role
+                                        }
+                                        role in screenRemap.rows -> actions.onPickRow(faceLink.profileRole(role))
+                                    }
+                                },
+                                onReset = { icon ->
+                                    if (mode != SetupMode.BROWSE) return@TileActions
+                                    screenSlots
+                                        .firstOrNull { it.icon == icon }
+                                        ?.role
+                                        ?.let { actions.onClearRemap(faceLink.profileRole(it)) }
+                                },
+                            ),
                         stickMenu =
                             stick
                                 ?.takeIf { remap.picking == null }
@@ -422,6 +424,7 @@ private fun setupTiles(
     mode: SetupMode,
     remaps: Remaps,
 ): List<CalloutTile> {
+    if (test.slots.isEmpty()) return loadingTiles(remaps)
     val litTiles = test.lit.map(::tileFor).toSet()
     val step = wizard.current
     val listening = wizard.listening
@@ -468,8 +471,9 @@ private fun setupTiles(
                 icon = slot.icon,
                 badge = badgeFor(slot.icon),
                 text = shownText,
-                // Green marks a remap while browsing. Test lights the button that was pressed. Press to Map uses green for this walk.
-                remapped = remapped && mode == SetupMode.BROWSE,
+                // Green marks a remap, under an open menu or list too. Test lights the button that was
+                // pressed, and Press to Map uses green for this walk.
+                remapped = remapped && mode != SetupMode.TEST && mode != SetupMode.MAPPING,
                 look = look,
                 stick = wholeStick,
                 set = mapping && setNow,
@@ -503,7 +507,9 @@ private fun setupArt(
     mode: SetupMode,
     faceSides: Map<GamepadRole, FaceSide>,
 ): PadArt =
-    if (mode == SetupMode.MAPPING) {
+    if (test.slots.isEmpty()) {
+        PadArt(dim = true, faceSides = faceSides)
+    } else if (mode == SetupMode.MAPPING) {
         PadArt(
             target = wizard.current?.takeIf { wizard.listening }?.icon,
             dim = true,
@@ -562,7 +568,7 @@ internal fun Header(
                 )
             }
             if (reading) {
-                Reading(Modifier.padding(top = 2.dp))
+                Reading()
             } else if (subtitle != null) {
                 Text(subtitle, color = MaterialTheme.dockColors.textMuted, fontSize = 13.sp, maxLines = 2)
             }
@@ -666,3 +672,6 @@ internal fun FooterText(
 }
 
 private val PAD_LIFT = (-8).dp
+
+// Press to Map's header, the tallest: a row of buttons with a line under it.
+private val HEADER_HEIGHT = 58.dp

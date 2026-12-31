@@ -30,7 +30,7 @@ class GoldenFilesTest {
                 pidFile = "$files/input_mirror.pid",
                 heartbeatFile = "$files/input_mirror.heartbeat",
                 homeAsBack = true,
-                comboHoldKillApp = true,
+                selectR1Home = true,
                 virtualMouse = true,
                 selectL1Back = true,
                 nintendoLayout = true,
@@ -165,7 +165,7 @@ class GoldenFilesTest {
             DaemonConfig(
                 generation = 7,
                 homeAsBack = true,
-                comboHoldKillApp = false,
+                selectR1Home = false,
                 virtualMouse = true,
                 selectL1Back = true,
                 bindings = listOf(BindingRow(0, 304, 0, 0, 305, 0), BindingRow(1, 0, 1, 1, 3, -1)),

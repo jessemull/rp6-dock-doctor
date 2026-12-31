@@ -16,9 +16,14 @@ import com.odininputmirror.domain.repository.ProfileRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class ControllerProfilesTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
     private val key = MappingKey("2dc8:3106")
     private val identity = ControllerIdentity(3, 0x2dc8, 0x3106, 0x0110, "8BitDo Ultimate")
     private val target = odinFallbackTraits()
@@ -34,17 +39,34 @@ class ControllerProfilesTest {
         val identity: ControllerIdentity?,
         val passesThrough: Boolean = false,
     ) : InputDeviceRepository {
+        /** How many times the devices were read: once per question, or once for all those in one read. */
+        var reads = 0
+        private var held = false
+
+        override fun <T> inOneRead(block: () -> T): T {
+            if (held) return block()
+            held = true
+            reads++
+            return try {
+                block()
+            } finally {
+                held = false
+            }
+        }
+
+        private fun <T> asked(answer: T): T = answer.also { if (!held) reads++ }
+
         override fun getConnectedControllers(): List<ControllerDevice> = emptyList()
 
         override fun targetTraits() = target
 
-        override fun twinPassesCodesThrough() = passesThrough
+        override fun twinPassesCodesThrough() = asked(passesThrough)
 
-        override fun sourceTraits(key: MappingKey) = real?.let { TargetTraits(it.keys, it.axes) }
+        override fun sourceTraits(key: MappingKey) = asked(real?.let { TargetTraits(it.keys, it.axes) })
 
-        override fun identity(key: MappingKey) = identity
+        override fun identity(key: MappingKey) = asked(identity)
 
-        override fun readNodeLayout(path: String) = read
+        override fun readNodeLayout(path: String) = asked(read)
     }
 
     private class FakeProfiles : ProfileRepository {
@@ -134,7 +156,72 @@ class ControllerProfilesTest {
 
         subject.forgetResolved()
 
-        assertNull(subject.lastProfile(key))
         assertNull(subject.lastSource(key))
+    }
+
+    private val path = "/dev/input/event9"
+
+    @Test
+    fun aReadingSaysWhatAPushWouldUseWithoutCountingAsOne() {
+        val twin = FakeDevices(target, targetLayout, real, identity, passesThrough = true)
+        val own = FakeDevices(target, real, real, identity)
+        val translated = FakeDevices(target, targetLayout, real, identity)
+        for ((devices, player) in listOf(own to 1, own to 2, twin to 1, twin to 2, translated to 1, translated to 2)) {
+            devices.reads = 0
+            val subject = profiles(devices)
+            val reading = PadReader(devices, subject).readPad(key, path, player)
+            assertEquals(1, devices.reads)
+            assertNull(subject.lastSource(key))
+            assertEquals(devices.read, reading.layout)
+
+            val pushed = if (player > 1) subject.dockPadBindingsFor(key, path) else subject.bindingsFor(key, path)
+            assertEquals(subject.lastSource(key), reading.profile?.source)
+            assertEquals(pushed, reading.meaning?.mapping)
+        }
+        assertEquals(
+            ProfileSource.Firmware,
+            PadReader(translated, profiles(translated)).readPad(key, path, 2).profile?.source,
+        )
+    }
+
+    @Test
+    fun playingAReadingAppliesTheRemapsAsTheyAreNowAndReadsNothing() {
+        val store = FakeProfiles()
+        val devices = FakeDevices(target, read = real, real = real, identity = identity)
+        val subject = profiles(devices, store)
+        val reader = PadReader(devices, subject)
+        for (player in listOf(1, 2)) {
+            store.saveRemaps(key, Remaps())
+            val reading = reader.readPad(key, path, player)
+            store.saveRemaps(key, Remaps.swapFaceButtons())
+            devices.reads = 0
+
+            val playing = reader.playing(key, player, reading)
+
+            assertEquals(0, devices.reads)
+            val pushed = if (player > 1) subject.dockPadBindingsFor(key, path) else subject.bindingsFor(key, path)
+            assertEquals(pushed, playing?.mapping)
+            assertTrue(playing?.mapping != reading.meaning?.mapping)
+        }
+    }
+
+    @Test
+    fun aFailedReadIsLoggedAndTheRestStillAnswers() {
+        AppLog.init(temp.newFolder("logs"))
+        val devices =
+            object : InputDeviceRepository {
+                override fun getConnectedControllers(): List<ControllerDevice> = emptyList()
+
+                override fun readNodeLayout(path: String): Layout? = error("no service")
+            }
+        val reader = PadReader(devices, ControllerProfiles({ emptySequence() }, devices, FakeProfiles()))
+
+        val reading = reader.readPad(key, path, 1)
+
+        assertNull(reading.layout)
+        assertNull(reading.profile)
+        assertNull(reader.playing(key, 1, reading))
+        val log = AppLog.read()
+        assertTrue(log, "could not read its layout" in log && "could not resolve its profile" in log)
     }
 }

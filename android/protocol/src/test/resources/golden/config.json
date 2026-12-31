@@ -1,7 +1,7 @@
 {
   "generation": 7,
   "home_as_back": true,
-  "combo_hold_kill_app": false,
+  "select_r1_home": false,
   "select_l1_back": true,
   "virtual_mouse": true,
   "mapping": {

@@ -33,7 +33,7 @@ DEFAULTS = {
     "dock_controller": "External",
     "home_as_back": True,
     "select_l1_back": True,
-    "combo_hold_kill_app": True,
+    "select_r1_home": True,
     "virtual_mouse": False,
     "system_extras_enabled": False,
     "enabled_system_extra_ids": [],

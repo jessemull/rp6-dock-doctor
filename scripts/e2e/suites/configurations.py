@@ -147,7 +147,7 @@ def one_run(report, number, run, target):
         seats, dock_controller=run["choice"], master_enabled=run["master"],
         system_extras_enabled=run["use_extras"], enabled_system_extra_ids=extras,
         auto_close_app_names=apps, hook_package_names=apps, home_as_back=run["home"],
-        combo_hold_kill_app=run["combo"], virtual_mouse=run["mouse"],
+        select_r1_home=run["combo"], virtual_mouse=run["mouse"],
     )
     if target:
         device.sh(f"monkey -p {target} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1")

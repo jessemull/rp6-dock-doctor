@@ -122,6 +122,8 @@ internal fun roleName(role: GamepadRole): String =
             GamepadRole.LEFTY -> R.string.controller_setup_name_left_stick_down
             GamepadRole.RIGHTX -> R.string.controller_setup_name_right_stick_right
             GamepadRole.RIGHTY -> R.string.controller_setup_name_right_stick_down
+            GamepadRole.SYSTEM_HOME -> R.string.controller_setup_name_home
+            GamepadRole.SYSTEM_BACK -> R.string.controller_setup_name_back
         },
     )
 

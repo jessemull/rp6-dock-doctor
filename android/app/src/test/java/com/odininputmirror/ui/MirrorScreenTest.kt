@@ -116,7 +116,7 @@ class MirrorScreenTest {
             MirrorDependencies(
                 privilegedStatus = { service },
                 setHomeAsBack = { calls += "homeAsBack $it" },
-                setComboHoldKillApp = { calls += "exit $it" },
+                setSelectR1Home = { calls += "home $it" },
                 setVirtualMouse = { calls += "mouse $it" },
                 setSelectL1Back = { calls += "back $it" },
                 setDockController = { calls += "dockController $it" },
@@ -419,6 +419,17 @@ class MirrorScreenTest {
 
         assertEquals("dockController ${DockController.BuiltIn}", calls.first())
         assertTrue(calls.last().startsWith("homeAsBack"))
+
+        // Each switch reaches its own setting.
+        listOf(
+            R.string.gestures_select_r1_home to "home ",
+            R.string.gestures_select_l1_back to "back ",
+            R.string.gestures_virtual_mouse to "mouse ",
+        ).forEach { (label, call) ->
+            tap(label)
+            drain()
+            assertTrue("${calls.last()} for $call", calls.last().startsWith(call))
+        }
     }
 
     @Test

@@ -5,7 +5,7 @@ import java.util.Locale
 /** Every option `input_mirror` accepts. The daemon rejects anything else with its usage text. */
 object DaemonFlag {
     const val HOME_AS_BACK = "--home-as-back"
-    const val COMBO_HOLD_KILL_APP = "--combo-hold-kill-app"
+    const val SELECT_R1_HOME = "--select-r1-home"
     const val SELECT_L1_BACK = "--select-l1-back"
     const val VIRTUAL_MOUSE = "--virtual-mouse"
     const val NINTENDO_LAYOUT = "--nintendo-layout"
@@ -33,7 +33,7 @@ object DaemonFlag {
     val ALL: Set<String> =
         setOf(
             HOME_AS_BACK,
-            COMBO_HOLD_KILL_APP,
+            SELECT_R1_HOME,
             SELECT_L1_BACK,
             VIRTUAL_MOUSE,
             NINTENDO_LAYOUT,
@@ -111,7 +111,7 @@ data class DaemonLaunch(
     val pidFile: String,
     val heartbeatFile: String,
     val homeAsBack: Boolean = false,
-    val comboHoldKillApp: Boolean = false,
+    val selectR1Home: Boolean = false,
     val virtualMouse: Boolean = false,
     val selectL1Back: Boolean = false,
     val nintendoLayout: Boolean = false,
@@ -127,7 +127,7 @@ data class DaemonLaunch(
             add(source)
             add(target)
             if (homeAsBack) add(DaemonFlag.HOME_AS_BACK)
-            if (comboHoldKillApp) add(DaemonFlag.COMBO_HOLD_KILL_APP)
+            if (selectR1Home) add(DaemonFlag.SELECT_R1_HOME)
             if (selectL1Back) add(DaemonFlag.SELECT_L1_BACK)
             if (virtualMouse) add(DaemonFlag.VIRTUAL_MOUSE)
             if (nintendoLayout) add(DaemonFlag.NINTENDO_LAYOUT)

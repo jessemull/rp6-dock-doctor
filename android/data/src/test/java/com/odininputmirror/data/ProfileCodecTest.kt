@@ -27,6 +27,8 @@ class ProfileCodecTest {
                         mapOf(
                             GamepadRole.A to RoleTarget(GamepadRole.B),
                             GamepadRole.DPUP to RoleTarget(GamepadRole.LEFTY, -1),
+                            GamepadRole.BACK to RoleTarget(GamepadRole.SYSTEM_HOME),
+                            GamepadRole.START to RoleTarget(GamepadRole.SYSTEM_BACK),
                         ),
                     ),
             )

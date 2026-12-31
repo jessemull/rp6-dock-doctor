@@ -15,7 +15,7 @@ interface MirrorSettingsRepository {
 
     fun setHomeAsBackEnabled(enabled: Boolean)
 
-    fun setComboHoldKillAppEnabled(enabled: Boolean)
+    fun setSelectR1HomeEnabled(enabled: Boolean)
 
     fun setVirtualMouseEnabled(enabled: Boolean)
 
