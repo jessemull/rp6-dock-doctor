@@ -10,11 +10,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.odininputmirror.domain.model.SlotIcon
 
-/** The rear buttons' tiles, under the drawing with no lines to it, the left hand's first. */
+/**
+ * The rear buttons' tiles, the left hand's first. With the sticks offset they are a row under the
+ * columns; side by side, where the sticks stand in the way of its lines, each ends its hand's column.
+ */
 internal val BOTTOM_TILES = listOf(SlotIcon.M2, SlotIcon.M1)
 
 /** The rear tiles' focus, so what is under the drawing can send up to them. */
@@ -31,6 +35,21 @@ internal class RearFocus(
         }
 }
 
+/** Whether M1 and M2 end the columns on [layout] instead of standing in a row under them. */
+internal fun rearInColumns(layout: PadLayout): Boolean = layout == PadLayout.SYMMETRIC
+
+/**
+ * How far in from its column each tile stands on a handheld with M1 and M2, top to bottom, so the tiles
+ * ring the drawing. Offset, the row above and the row below close the ring.
+ */
+private val OFFSET_RING = listOf(56.dp, 24.dp, 0.dp, 0.dp, 0.dp, 24.dp, 56.dp)
+
+/** Side by side the columns are the whole ring. The last two tiles are narrower or wider than their
+ * opposites, so their steps differ to keep the middles level with them. */
+private val SIDE_BY_SIDE_RING = listOf(56.dp, 34.dp, 10.dp, (-8).dp, (-14).dp, (-8).dp, 10.dp, 26.dp, 72.dp)
+
+internal fun ringInsets(layout: PadLayout): List<Dp> = if (rearInColumns(layout)) SIDE_BY_SIDE_RING else OFFSET_RING
+
 /** Down from a column goes to its hand's rear tile when that is one of [shown], else [otherwise]. */
 internal fun RearFocus?.downFrom(
     column: SlotIcon,
@@ -43,7 +62,7 @@ internal fun Modifier.upTo(target: FocusRequester?): Modifier =
     if (target == null) this else focusProperties { up = target }
 
 /** Between the two rear tiles. */
-private val BOTTOM_TILES_APART = 24.dp
+private val BOTTOM_TILES_APART = 104.dp
 
 /** The rear tiles, side by side about the middle, [y] pixels down. */
 @Composable
@@ -58,7 +77,6 @@ internal fun RearRow(
     tileAnchor: TileAnchor,
     actions: TileActions,
     onBox: (SlotIcon, Rect) -> Unit,
-    stickMenu: OpenStickMenu?,
 ) {
     if (tiles.isEmpty()) return
     Row(
@@ -81,7 +99,6 @@ internal fun RearRow(
                 anchored = tileAnchor.icon,
                 actions = actions,
                 onBox = { onBox(tile.icon, it) },
-                stickMenu = stickMenu,
             )
         }
     }

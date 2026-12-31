@@ -147,12 +147,16 @@ private fun pressedTarget(
     meaning: ControllerMeaning?,
 ): RoleTarget? =
     when (result) {
-        is CaptureResult.Button -> standardTarget(result.code, null)
+        is CaptureResult.Button -> standardTarget(result.code, null) ?: meaning?.rearTargetOfButton(result.code)
         is CaptureResult.AxisButton ->
             standardTarget(result.code, result.sign) ?: meaning?.roleTargetOfAxis(result.code, result.sign)
         is CaptureResult.Press ->
             standardTarget(result.code, result.sign.takeIf { result.axis })
-                ?: result.takeIf { it.axis }?.let { meaning?.roleTargetOfAxis(it.code, it.sign) }
+                ?: if (result.axis) {
+                    meaning?.roleTargetOfAxis(result.code, result.sign)
+                } else {
+                    meaning?.rearTargetOfButton(result.code)
+                }
         else -> null
     }
 

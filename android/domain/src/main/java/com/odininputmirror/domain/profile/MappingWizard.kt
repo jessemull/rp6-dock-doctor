@@ -150,7 +150,7 @@ class MappingWizard(
     fun start(): WizardState {
         val captured = startFrom?.entries?.filterKeys { it in stepRoles }.orEmpty()
         // Prefill is kept for skip and save. The walk still starts at the first control: a database
-        // profile already names every role, and treating that as done would open on 24 of 24.
+        // profile already names every role, and treating that as done would open on the last step.
         return WizardState(
             index = 0,
             captured = captured,

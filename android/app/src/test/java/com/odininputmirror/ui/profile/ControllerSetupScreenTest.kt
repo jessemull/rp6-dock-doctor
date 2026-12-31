@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -133,6 +134,7 @@ class ControllerSetupScreenTest {
         setupPlayer: Int = 1,
         onSelectPad: (Int) -> Unit = {},
         rearKeys: Boolean = false,
+        layout: PadLayout = PadLayout.OFFSET,
     ) {
         testState = test
         compose.setContent {
@@ -148,6 +150,7 @@ class ControllerSetupScreenTest {
                     onSelectPad = onSelectPad,
                     disconnected = disconnected,
                     rearKeys = rearKeys,
+                    layout = layout,
                 )
             }
         }
@@ -578,45 +581,88 @@ class ControllerSetupScreenTest {
 
     private fun boundsOf(icon: SlotIcon) = tile(icon).fetchSemanticsNode().boundsInRoot
 
-    private fun assertRearRowUnderTheColumnsMiddle() {
-        val m2 = boundsOf(SlotIcon.M2)
-        val m1 = boundsOf(SlotIcon.M1)
-        val root =
+    private fun assertNoTileIsCoveredOrOffScreen() {
+        val screen =
             compose
                 .onAllNodes(isRoot())
                 .onLast()
                 .fetchSemanticsNode()
                 .boundsInRoot
-        assertEquals(m2.top, m1.top, 0.5f)
-        assertTrue("the left hand's button stands left", m2.right < m1.left)
-        assertTrue("on screen", m1.bottom <= root.bottom)
-        for (column in listOf(LEFT_TILES, RIGHT_TILES)) {
-            for (icon in column) {
-                assertFalse("$icon is covered", boundsOf(icon).overlaps(m1) || boundsOf(icon).overlaps(m2))
+        val all = (LEFT_TILES + RIGHT_TILES + BOTTOM_TILES).distinct().map { it to boundsOf(it) }
+        all.forEachIndexed { index, (icon, box) ->
+            assertTrue("$icon is off screen", box.left >= screen.left && box.right <= screen.right)
+            assertTrue("$icon is off screen", box.top >= screen.top && box.bottom <= screen.bottom)
+            all.drop(index + 1).forEach { (other, its) ->
+                assertFalse("$icon covers $other", box.overlaps(its))
             }
         }
     }
 
+    /** Names about as long as a tile can carry, the rear buttons' own tiles among them. */
+    private val longNames =
+        Remaps(
+            mapOf(
+                GamepadRole.M2 to RoleTarget(GamepadRole.LEFTSTICK),
+                GamepadRole.M1 to RoleTarget(GamepadRole.RIGHTSTICK),
+                GamepadRole.DPDOWN to RoleTarget(GamepadRole.LEFTY, 1),
+                GamepadRole.DPRIGHT to RoleTarget(GamepadRole.LEFTX, 1),
+                GamepadRole.A to RoleTarget(GamepadRole.RIGHTX, 1),
+            ),
+        )
+
+    private fun showRear(layout: PadLayout = PadLayout.OFFSET) =
+        show(SetupFixtures.rearTest(), rearKeys = true, layout = layout)
+
     @Test
-    fun theRearButtonsStandUnderTheDrawingLeftHandFirst() {
-        show(SetupFixtures.rearTest(), rearKeys = true)
-        tile(SlotIcon.M1).assertTextContains("M1")
-        assertRearRowUnderTheColumnsMiddle()
+    fun offsetTheRearButtonsAreARowUnderTheColumnsLeftHandFirst() {
+        showRear()
+        tile(SlotIcon.M1).assertTextContains("Right Rear Paddle")
+        tile(SlotIcon.M2).assertTextContains("Left Rear Paddle")
+        val m2 = boundsOf(SlotIcon.M2)
+        assertEquals(m2.top, boundsOf(SlotIcon.M1).top, 0.5f)
+        assertTrue("the left hand's button stands left", m2.right < boundsOf(SlotIcon.M1).left)
+        assertTrue("under both columns", m2.top >= boundsOf(SlotIcon.DPAD_DOWN).bottom)
+        assertTrue("the top tiles stand further in", boundsOf(SlotIcon.LEFT_TRIGGER).right > rightOfMiddle())
+        assertNoTileIsCoveredOrOffScreen()
+    }
+
+    private fun rightOfMiddle() = boundsOf(SlotIcon.DPAD_UP).right
+
+    @Test
+    fun sideBySideTheRearButtonsEndTheirHandsColumns() {
+        showRear(PadLayout.SYMMETRIC)
+        val m2 = boundsOf(SlotIcon.M2)
+        assertEquals(m2.top, boundsOf(SlotIcon.M1).top, 0.5f)
+        assertTrue("under its column", m2.top >= boundsOf(SlotIcon.LEFT_STICK_CLICK).bottom)
+        assertTrue("under its column", boundsOf(SlotIcon.M1).top >= boundsOf(SlotIcon.RIGHT_STICK_CLICK).bottom)
+        assertTrue("the columns bow in at their ends", m2.right > rightOfMiddle())
+        assertTrue("the columns bow in at their ends", boundsOf(SlotIcon.LEFT_TRIGGER).right > rightOfMiddle())
+        assertNoTileIsCoveredOrOffScreen()
     }
 
     @Test
-    @Config(fontScale = 2.0f)
-    fun theRearButtonsFitAtTheLargestText() {
-        show(SetupFixtures.rearTest(), rearKeys = true)
-        assertRearRowUnderTheColumnsMiddle()
+    @Config(fontScale = 1.3f)
+    fun offsetLongNamesFitAtLargeText() {
+        remap = SetupFixtures.remap(longNames)
+        showRear()
+        assertNoTileIsCoveredOrOffScreen()
     }
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun sideBySideLongNamesFitAtLargeText() {
+        remap = SetupFixtures.remap(longNames)
+        showRear(PadLayout.SYMMETRIC)
+        assertNoTileIsCoveredOrOffScreen()
+    }
+
+    private fun lowestOf(column: List<SlotIcon>) =
+        column.filter { it != SlotIcon.VIEW && it != SlotIcon.MENU }.maxBy { boundsOf(it).top }
 
     @Test
     fun theDpadGoesDownThroughTheRearButtonsAndBackUp() {
-        show(SetupFixtures.rearTest(), rearKeys = true)
-        tile(SlotIcon.DPAD_DOWN).requestFocus()
-        // The left column ends at the stick or a d-pad tile, whichever stands lowest.
-        val lowest = LEFT_TILES.filter { it != SlotIcon.VIEW }.maxBy { boundsOf(it).top }
+        showRear()
+        val lowest = lowestOf(LEFT_TILES)
         tile(lowest).requestFocus()
         press(Key.DirectionDown)
         tile(SlotIcon.M2).assertIsFocused()
@@ -631,10 +677,84 @@ class ControllerSetupScreenTest {
         compose.onNodeWithTag(LAYOUT_FIELD_TAG).assertIsFocused()
         press(Key.DirectionUp)
         tile(SlotIcon.M2).assertIsFocused()
+    }
 
+    @Test
+    fun theDpadWalksTheRightColumnAndTheFooterOfTheRearButtons() {
+        showRear()
+        val lowest = lowestOf(RIGHT_TILES)
+        tile(lowest).requestFocus()
+        press(Key.DirectionDown)
+        tile(SlotIcon.M1).assertIsFocused()
+        press(Key.DirectionUp)
+        tile(lowest).assertIsFocused()
+        for (footer in listOf(TestIds.SETUP_CLOSE, RESET_FOOTER_TAG)) {
+            compose.onNodeWithTag(footer).requestFocus()
+            press(Key.DirectionUp)
+            tile(SlotIcon.M1).assertIsFocused()
+        }
+    }
+
+    @Test
+    fun upFromPressToMapsFooterReturnsToARearButton() {
+        wizard = SetupFixtures.mapping(index = 5, paused = true)
+        showRear()
+        tile(SlotIcon.M1).requestFocus()
+        press(Key.DirectionDown)
+        tile(SlotIcon.M1).assertIsNotFocused()
+        press(Key.DirectionUp)
+        tile(SlotIcon.M1).assertIsFocused()
+    }
+
+    @Test
+    fun sideBySideTheDpadReachesTheRearButtonsAtTheFootOfEachColumn() {
+        showRear(PadLayout.SYMMETRIC)
+        tile(SlotIcon.LEFT_STICK_CLICK).requestFocus()
+        press(Key.DirectionDown)
+        tile(SlotIcon.M2).assertIsFocused()
+        press(Key.DirectionRight)
+        tile(SlotIcon.M1).assertIsFocused()
+        press(Key.DirectionUp)
+        tile(SlotIcon.RIGHT_STICK_CLICK).assertIsFocused()
         compose.onNodeWithTag(TestIds.SETUP_CLOSE).requestFocus()
         press(Key.DirectionUp)
         tile(SlotIcon.M1).assertIsFocused()
+    }
+
+    @Test
+    fun aControllerWithoutRearButtonsShowsAButtonMappedToOneAsItself() {
+        remap = SetupFixtures.remap(Remaps(mapOf(GamepadRole.A to RoleTarget(GamepadRole.M1))))
+        show(setupPlayer = 2, rearKeys = true)
+        tile(SlotIcon.A).assertTextContains("A Button")
+    }
+
+    @Test
+    fun aPadsOwnPaddleIsNamedAsTheRearButtonItPresses() {
+        val step = SetupFixtures.steps.indexOfFirst { it.role == GamepadRole.A }
+        val walk = SetupFixtures.mapping(index = step + 1)
+        wizard =
+            walk.copy(
+                wizard = walk.wizard.copy(pressed = mapOf(GamepadRole.A to CaptureResult.Button(PADDLE))),
+            )
+        val traits = odinFallbackTraits()
+        val meaning =
+            ControllerMeaning(
+                ControllerMapping(listOf(Binding(ControlRef.button(PADDLE), ControlRef.button(0x135)))),
+                traits.axes,
+                traits.axes,
+                SetupFixtures.rearSlots,
+            )
+        show(SetupFixtures.rearTest().copy(meaning = meaning), rearKeys = true)
+        tile(SlotIcon.A).assertTextContains("Right Rear Paddle")
+    }
+
+    @Test
+    fun sideBySideAControllerWithoutRearButtonsKeepsTheDrawingWhereItIs() {
+        showRear(PadLayout.SYMMETRIC)
+        val first = boundsOf(SlotIcon.A)
+        set { testState = SetupFixtures.test() }
+        tile(SlotIcon.M1).assertDoesNotExist()
+        assertEquals(first, boundsOf(SlotIcon.A))
     }
 
     @Test
@@ -1008,6 +1128,8 @@ class ControllerSetupScreenTest {
     private fun field() = compose.onNodeWithTag(PRESET_FIELD_TAG)
 
     private companion object {
+        const val PADDLE = 0x2c0
+
         const val TILES_IN_A_COLUMN = 10
     }
 }

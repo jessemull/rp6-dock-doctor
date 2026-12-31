@@ -82,7 +82,8 @@ unchanged, so an external pad's own `BTN_C` or `BTN_Z` already presses M2 or M1.
 when the database says nothing about the button, and binds it to an axis the built-in pad does not
 have, which writes nothing, when the database calls it something the app has no control for (`guide`,
 `misc1`, `paddle3`, `paddle4` and the like). Dock Pads declare neither key, so Controllers 2–4 have no
-M1 or M2.
+M1 or M2: a button remapped to one acts as itself there. A remap of a pad's own paddle belongs to the
+pad, so it applies on every controller number, including those with no M1 or M2 tile to show it.
 
 ## Running without root
 
@@ -201,7 +202,7 @@ version: each is a small value that is rebuilt or rewritten in normal use.
 | Hidden-state file | Header line, version 1. | Kept as `.future-<time>`, not healed. |
 | Restore plan (`input_mirror.restore`) | Header line, format 1. Rewritten from the baselines whenever they change. | Not replayed. |
 | Extras baselines (`system_extras_baselines.json`) | `"version": 1`. | Kept untouched. Nothing is restored from it, no new baselines are saved over it, and dock writes that would need one are skipped. A notification says so. |
-| Controller profiles and remaps (`input_mirror` prefs, one record per controller) | Header line `v1`. | Kept as it is. It reads as empty, and changes are not saved over it. Buttons mapped to Home or Back did not raise the version: a build from before them skips those, and drops them at its next save. |
+| Controller profiles and remaps (`input_mirror` prefs, one record per controller) | Header line `v1`. | Kept as it is. It reads as empty, and changes are not saved over it. Buttons mapped to Home or Back did not raise the version: a build from before them skips those, and drops them at its next save. The same goes for buttons mapped to M1 or M2, and for a rear paddle's own remap. |
 | Packs | `"version": 1`. | Rejected and reported (see [PACKS.md](PACKS.md)). |
 
 The extras baselines and the restore plan are written to a temporary file, flushed, renamed into

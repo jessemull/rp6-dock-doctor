@@ -196,7 +196,7 @@ fun ControllerSetupScreen(
 
     val screenSlots = remember(test.slots, faceLink) { test.slots.map { it.namedOnScreen(faceLink) } }
     val screenRemap = remember(remap, faceLink) { remap.namedOnScreen(faceLink) }
-    val shown = faceLink.screenRemaps(remap.remaps)
+    val shown = faceLink.screenRemaps(remap.remaps).sentBy(test.hasRearSlots(rearKeys, chosenPlayer))
     val presetField = remember { FocusRequester() }
     val layoutField = remember { FocusRequester() }
     val doneButton = remember { FocusRequester() }
@@ -264,7 +264,7 @@ fun ControllerSetupScreen(
             Spacer(Modifier.height(8.dp))
             // Nudged up: centred between the header and the footer, the drawing reads as sitting low.
             Box(
-                Modifier.fillMaxWidth().weight(1f).offset(y = PAD_LIFT),
+                Modifier.fillMaxWidth().weight(1f).offset(y = PAD_LIFT + rearDrop(rearKeys)),
                 contentAlignment = Alignment.Center,
             ) {
                 val blocker = test.blocker

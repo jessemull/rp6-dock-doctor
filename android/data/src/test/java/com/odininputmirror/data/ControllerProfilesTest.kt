@@ -286,6 +286,20 @@ class ControllerProfilesTest {
     }
 
     @Test
+    fun aControlWithNoRoleOffTheRearKeysStillPassesThrough() {
+        val playing = meaning("a:b0,guide:b10")
+
+        assertEquals(listOf(0x13a), playing.sent(0x13a))
+    }
+
+    @Test
+    fun aControlWithARoleKeepsAButtonTheProfileAlsoGivesAControlWithNone() {
+        val playing = meaning("x:b2,guide:b2")
+
+        assertEquals(listOf(0x133), playing.sent(BTN_C))
+    }
+
+    @Test
     fun aButtonTheProfileDoesNotNamePressesItsRearButtonAsBefore() {
         for (fields in listOf("a:b0", null)) {
             val playing = meaning(fields)

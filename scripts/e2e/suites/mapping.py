@@ -161,6 +161,8 @@ def press_to_map(report, pad, mapping):
         perform(pad, mapping[SWAP[control]], sign, hold=0.2)
         time.sleep(1.2)
     report.check("Press to Map asked for every control", len(answered) >= 18, str(answered))
+    asked = {step.split(":")[0].lower() for step in answered}
+    report.check("Press to Map asks for M1 and M2", set(REAR) <= asked, str(answered))
     report.check("Press to Map ends by asking to save", ui.has_id(ids.DIALOG_SAVE_MAPPING), str(ui.texts()[-8:]))
     ui.tap_id(ids.DIALOG_CONFIRM, wait=3)
     if ui.has_id(ids.SETUP_CLOSE):
