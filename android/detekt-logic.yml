@@ -20,7 +20,7 @@ complexity:
       - 'com.odininputmirror.ui.ControllerSetupController.open'
   LongParameterList:
     active: true
-    functionThreshold: 12
+    functionThreshold: 13
     constructorThreshold: 13
     ignoreAnnotated: ['Composable']
   CyclomaticComplexMethod:

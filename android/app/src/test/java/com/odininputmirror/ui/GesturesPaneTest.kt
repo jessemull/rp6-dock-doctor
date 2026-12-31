@@ -28,25 +28,25 @@ class GesturesPaneTest {
                         MirrorUiState(
                             homeAsBack = false,
                             selectL1Back = true,
-                            comboHoldKillApp = true,
+                            selectR1Home = true,
                             virtualMouse = false,
                         ),
                     gestures =
                         GestureActions(
                             onHomeAsBack = { calls += "home $it" },
                             onSelectL1Back = { calls += "back $it" },
-                            onComboKill = { calls += "exit $it" },
+                            onSelectR1Home = { calls += "home combo $it" },
                             onVirtualMouse = { calls += "mouse $it" },
                         ),
                 )
             }
         }
 
-        listOf("Home As Back", "Select + L1 Back", "Select + R1 Exit", "Virtual Mouse").forEach {
+        listOf("Home As Back", "Select + L1 Back", "Select + R1 Home", "Virtual Mouse").forEach {
             compose.onNodeWithText(it).performClick()
         }
         compose.waitForIdle()
 
-        assertEquals(listOf("home true", "back false", "exit false", "mouse true"), calls)
+        assertEquals(listOf("home true", "back false", "home combo false", "mouse true"), calls)
     }
 }

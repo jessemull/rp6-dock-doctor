@@ -6,6 +6,7 @@ import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MappingSlot
+import com.odininputmirror.domain.model.TargetTraits
 import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.ControllerIdentity
 import com.odininputmirror.domain.profile.FaceLink
@@ -38,14 +39,11 @@ internal class ControllerProfiles(
     private val databaseHits = ConcurrentHashMap<ControllerIdentity, Pair<String, SdlMapping>>()
     private val databaseMisses: MutableSet<ControllerIdentity> = ConcurrentHashMap.newKeySet()
 
-    // What the last push resolved for each pad, for the controller card and the wizard's prefill.
-    private val lastResolved = ConcurrentHashMap<MappingKey, ResolvedProfile>()
+    // Where the profile the last push used for each pad came from, for the controller card.
+    private val lastSources = ConcurrentHashMap<MappingKey, ProfileSource>()
 
     /** The profile source the last push used for [key]; null before any push could resolve one. */
-    fun lastSource(key: MappingKey): ProfileSource? = lastResolved[key]?.source
-
-    /** The whole profile the last push used for [key]. */
-    fun lastProfile(key: MappingKey): ResolvedProfile? = lastResolved[key]
+    fun lastSource(key: MappingKey): ProfileSource? = lastSources[key]
 
     /** Whether a profile the user made is in force for [key] on the node behind [sourcePath]. */
     fun playsUserProfile(
@@ -60,7 +58,34 @@ internal class ControllerProfiles(
     }
 
     /** Drop what earlier pushes resolved, after the profiles they came from were deleted. */
-    fun forgetResolved() = lastResolved.clear()
+    fun forgetResolved() = lastSources.clear()
+
+    /**
+     * The profile a push for [key] would use, as Player 1 or a Dock Pad alike, without counting as one:
+     * [lastSource] stays what was really pushed. Null when the node cannot be read.
+     */
+    fun profileFor(
+        key: MappingKey,
+        sourcePath: String,
+    ): ResolvedProfile? {
+        val read = devices.readNodeLayout(sourcePath) ?: return null
+        val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
+        return resolve(key, read, twin = builtIn != null && read == builtIn)
+    }
+
+    private fun resolve(
+        key: MappingKey,
+        read: Layout,
+        twin: Boolean,
+    ): ResolvedProfile =
+        resolveGamepadProfile(
+            read = read,
+            real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
+            users = profiles.users(key),
+            database = { database(key) },
+            twin = twin,
+            twinPassesCodesThrough = devices.twinPassesCodesThrough(),
+        )
 
     /** Screen names of the face buttons, and the profile role each of those buttons fills. */
     fun faceLink(key: MappingKey): FaceLink {
@@ -81,15 +106,7 @@ internal class ControllerProfiles(
         val targetLayout = Layout(target.keys, target.axes)
         val slots = mappingSlots(target)
 
-        val resolved =
-            resolveGamepadProfile(
-                read = read,
-                real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
-                target = targetLayout,
-                users = profiles.users(key),
-                database = { database(key) },
-                twinPassesCodesThrough = devices.twinPassesCodesThrough(),
-            )
+        val resolved = resolve(key, read, twin = read == targetLayout)
         return compile(key, resolved, read, targetLayout, slots, withRemaps)
     }
 
@@ -107,16 +124,7 @@ internal class ControllerProfiles(
         val targetLayout = Layout(DOCK_PAD_TRAITS.keys, DOCK_PAD_TRAITS.axes)
         val slots = mappingSlots(DOCK_PAD_TRAITS)
         val builtIn = devices.targetTraits()?.let { Layout(it.keys, it.axes) }
-        val resolved =
-            resolveGamepadProfile(
-                read = read,
-                real = devices.sourceTraits(key)?.let { Layout(it.keys, it.axes) },
-                target = targetLayout,
-                users = profiles.users(key),
-                database = { database(key) },
-                twin = builtIn != null && read == builtIn,
-                twinPassesCodesThrough = devices.twinPassesCodesThrough(),
-            )
+        val resolved = resolve(key, read, twin = builtIn != null && read == builtIn)
         return compile(key, resolved, read, targetLayout, slots, withRemaps)
     }
 
@@ -128,7 +136,26 @@ internal class ControllerProfiles(
         slots: List<MappingSlot>,
         withRemaps: Boolean,
     ): ControllerMapping {
-        if (withRemaps) lastResolved[key] = resolved
+        if (withRemaps) lastSources[key] = resolved.source
+        return compiled(resolved, read, target, slots, if (withRemaps) profiles.remaps(key) else Remaps())
+    }
+
+    /** [profile], already resolved for a pad declaring [read], with the user's remaps as they are now. */
+    fun withRemaps(
+        key: MappingKey,
+        profile: ResolvedProfile,
+        read: Layout,
+        target: TargetTraits,
+    ): ControllerMapping =
+        compiled(profile, read, Layout(target.keys, target.axes), mappingSlots(target), profiles.remaps(key))
+
+    private fun compiled(
+        resolved: ResolvedProfile,
+        read: Layout,
+        target: Layout,
+        slots: List<MappingSlot>,
+        remaps: Remaps,
+    ): ControllerMapping {
         val named = resolved.mapping?.resolve(resolved.layout ?: read).orEmpty()
         // Roles the profile does not name still get their own code as a source, so a remap reaches
         // them too — unless that code already plays another role in the profile.
@@ -136,7 +163,6 @@ internal class ControllerProfiles(
         val unnamed =
             identitySources(slots, read, target).filter { (role, ref) -> role !in named && ref !in claimed }
         val sources: Map<GamepadRole, ControlRef> = unnamed + named
-        val remaps = if (withRemaps) profiles.remaps(key) else Remaps()
         return compileBindings(sources, slots, remaps, read, target, guessed = unnamed.keys)
     }
 

@@ -83,7 +83,7 @@ class SystemEntryPointsTest {
             sourceGuid = null,
             targetGuid = null,
             homeAsBack = false,
-            comboHoldKillApp = false,
+            selectR1Home = false,
             virtualMouse = false,
             selectL1Back = false,
             dockController = choice,

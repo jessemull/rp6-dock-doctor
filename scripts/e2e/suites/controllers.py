@@ -92,7 +92,7 @@ def assign(report):
 def four_players(report):
     first = pads.Pad("E2E First")
     everyone = [pads.Pad(f"E2E Seat {letter}") for letter in "ABCD"]
-    state.launch(everyone, home_as_back=False, combo_hold_kill_app=False)
+    state.launch(everyone, home_as_back=False, select_r1_home=False)
     tv.dock()
     first.on()
     for pad in everyone:

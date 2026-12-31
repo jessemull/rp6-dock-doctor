@@ -9,7 +9,7 @@ The contract is defined once, in the `:protocol` Gradle module (Kotlin), and pin
 `hidden-state.txt`, which only the native tests read. The native tests read all of them but
 `heartbeat-v1.txt`, which `GoldenFilesTest` only decodes. `mapping-cases.txt` pins what a binding table
 does to events rather than a format: `mapping.c` and the app's `BindingSimulator` both run it.
-`PROTOCOL_VERSION` is 5; a daemon that writes no `protocol` line is treated as version 1. The daemon
+`PROTOCOL_VERSION` is 6; a daemon that writes no `protocol` line is treated as version 1. The daemon
 refuses any flag it does not know with exit status 2 (heal mode too), and the app only ever builds flags
 of its own protocol version and launches the binary it bundles.
 
@@ -17,7 +17,7 @@ of its own protocol version and launches the binary it bundles.
 app keeps a daemon only when its protocol and heartbeat format match this build. If they do not
 match, the supervisor relaunches the bundled daemon once; if the relaunched one still does not
 match, it stops forwarding and holds, with a notification and a status message, for the rest of
-the process. A matching protocol is protocol 5, which advertises `capture`, `monitor`,
+the process. A matching protocol is protocol 6, which advertises `capture`, `monitor`,
 `raw-monitor`, `pads-only`, `add-extra`, `slot-capture` and `slot-mapping`. `rumble` is not
 advertised while the fifo command is a stub, and the app sends no rumble commands.
 
@@ -26,7 +26,7 @@ advertised while the fifo command is a stub, and the app sends no rumble command
 
 | Option | Meaning |
 |---|---|
-| `--home-as-back`, `--combo-hold-kill-app`, `--select-l1-back`, `--virtual-mouse` | Starting values of the live options. Used until a config is adopted, and as the fallback when it is unusable. |
+| `--home-as-back`, `--select-r1-home`, `--select-l1-back`, `--virtual-mouse` | Starting values of the live options. Used until a config is adopted, and as the fallback when it is unusable. |
 | `--nintendo-layout` | The built-in pad is in a Nintendo-layout mode: swap A/B and X/Y on unmapped buttons. Fixed for the daemon's lifetime. |
 | `--hide-node PATH` (repeatable) | A node to unlink while running and recreate on exit. |
 | `--hidden-state-file PATH` | Where the daemon records what it hid (`input_mirror.hidden`), so a crash can be healed. |
@@ -94,7 +94,7 @@ write (`input_mirror.hidden.tmp.<pid>`) are removed by the next heal.
 {
   "generation": 7,
   "home_as_back": true,
-  "combo_hold_kill_app": false,
+  "select_r1_home": false,
   "select_l1_back": false,
   "virtual_mouse": false,
   "mapping": {
@@ -115,12 +115,14 @@ on its own.
 
 `bindings` is Player 1's table; `bindings_2` to `bindings_4` are the tables for Dock Pads 2–4, in the
 same row format, with the Dock Pad's own codes as targets. A Dock Pad has the standard HID gamepad
-layout: the right stick is `ABS_Z`/`ABS_RZ` and the triggers are `ABS_BRAKE`/`ABS_GAS` (0–1023), with
-no `ABS_RX`/`ABS_RY`. A pad whose kernel driver reports the right stick on `ABS_RX`/`ABS_RY` and the
-triggers on `ABS_Z`/`ABS_RZ` is routed to those codes when it has no table, and trigger travel is
-rescaled to the Dock Pad's range. A missing `bindings_N` clears that slot's table, and a new table
-releases anything the old one was holding on the Dock Pad. The app always writes all four keys. The
-file may be at most 16 KB; a larger one is ignored.
+layout plus `KEY_HOMEPAGE` and `KEY_BACK`, for buttons mapped to Home and Back (`KEY_HOME` and
+`KEY_BACK` on the built-in pad). An unmapped `KEY_HOMEPAGE` from the controller is dropped, so a logo
+button that sends it does not go home. The right stick is `ABS_Z`/`ABS_RZ` and the triggers are
+`ABS_BRAKE`/`ABS_GAS` (0–1023), with no `ABS_RX`/`ABS_RY`. A pad whose kernel driver reports the right
+stick on `ABS_RX`/`ABS_RY` and the triggers on `ABS_Z`/`ABS_RZ` is routed to those codes when it has
+no table, and trigger travel is rescaled to the Dock Pad's range. A missing `bindings_N` clears that
+slot's table, and a new table releases anything the old one was holding on the Dock Pad. The app
+always writes all four keys. The file may be at most 16 KB; a larger one is ignored.
 
 **Control fifo.** The app creates it with `Os.mkfifo` and writes one command per line, non-blocking:
 
@@ -147,7 +149,7 @@ view cannot leave the pad mute or keep growing the capture file.
 `CLOCK_MONOTONIC` timestamp in milliseconds (`now_ms()` in `evdev.c`). The app judges liveness by it,
 against `SystemClock.uptimeMillis()`, the same clock: more than 5 s old, or ahead of it, is stale. The
 file's modification time is not used, since the wall clock can change under a running daemon. The
-lines after it are `key value` pairs: `format 1`, `protocol 5`, `generation N` (the config the
+lines after it are `key value` pairs: `format 1`, `protocol 6`, `generation N` (the config the
 daemon is actually running, used for the live-option ack), and `capabilities capture monitor raw-monitor pads-only add-extra slot-capture slot-mapping`.
 The whole file is at most 160 bytes. Unknown keys are ignored. The
 pid file holds the daemon's pid. The daemon deletes both on exit only if they are still its own. If the
@@ -164,6 +166,11 @@ nodes) — deleting the file is how the owner asks a live daemon to leave.
 - `out TYPE CODE VALUE` — a forwarded event while monitor mode is on (decimal evdev fields).
 - `rest CODE VALUE` — where an absolute axis of the controller rested when it was grabbed, one line per axis, written on every `monitor on` / `slot-monitor SLOT on`. An axis is only echoed when it changes, so the test view needs this to tell a movement from rest.
 - `in TYPE CODE VALUE` — an event as read from the controller, before mapping, while monitor mode is on. The setup screen navigates from these, so a remap being edited cannot break navigation.
+
+While monitor mode is on, a press the mapping turns into Home (`KEY_HOME`, `KEY_HOMEPAGE` or `BTN_MODE`)
+or Back (`KEY_BACK`) is echoed as `out` but not sent to the target. Its release is not held back, though
+like any shared button it is sent only once no other control holds the same one. The Select + R1 hold
+does nothing either while Player 1 is monitored.
 
 Why the config is pushed over a fifo instead of restarting the daemon, and how the supervisor waits
 for the generation echo, is in [Changing a setting without restarting](TECHNICAL.md#changing-a-setting-without-restarting).

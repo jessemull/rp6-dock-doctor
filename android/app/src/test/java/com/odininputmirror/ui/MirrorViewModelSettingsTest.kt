@@ -59,7 +59,7 @@ class MirrorViewModelSettingsTest {
             MirrorDependencies(
                 privilegedStatus = { PrivilegedServiceStatus.Unresponsive },
                 setHomeAsBack = { write("home $it") },
-                setComboHoldKillApp = { write("combo $it") },
+                setSelectR1Home = { write("combo $it") },
                 setVirtualMouse = { write("mouse $it") },
                 setSelectL1Back = { write("l1 $it") },
                 setDockController = { write("dock $it") },
@@ -83,7 +83,7 @@ class MirrorViewModelSettingsTest {
         val vm = viewModel()
 
         vm.toggleHomeAsBack(true)
-        vm.toggleComboHoldKillApp(true)
+        vm.toggleSelectR1Home(true)
         vm.toggleVirtualMouse(true)
         vm.selectInternalController(pad)
         scheduler.runCurrent()
@@ -103,13 +103,13 @@ class MirrorViewModelSettingsTest {
         failWrites = true
 
         vm.toggleHomeAsBack(!before.homeAsBack)
-        vm.toggleComboHoldKillApp(!before.comboHoldKillApp)
+        vm.toggleSelectR1Home(!before.selectR1Home)
         vm.toggleVirtualMouse(!before.virtualMouse)
         scheduler.runCurrent()
 
         with(vm.state.value) {
             assertEquals(before.homeAsBack, homeAsBack)
-            assertEquals(before.comboHoldKillApp, comboHoldKillApp)
+            assertEquals(before.selectR1Home, selectR1Home)
             assertEquals(before.virtualMouse, virtualMouse)
             assertEquals(couldNotSave, message)
         }

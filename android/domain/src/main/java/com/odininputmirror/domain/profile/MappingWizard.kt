@@ -96,6 +96,8 @@ fun roleLabel(role: GamepadRole): String =
         GamepadRole.RIGHTY -> "Right stick up/down"
         GamepadRole.LEFTTRIGGER -> "Left trigger"
         GamepadRole.RIGHTTRIGGER -> "Right trigger"
+        GamepadRole.SYSTEM_HOME -> "Home"
+        GamepadRole.SYSTEM_BACK -> "Back"
     }
 
 /**

@@ -162,11 +162,11 @@ class MappingSlotTest {
         val dpad = listOf("D-pad up", "D-pad down", "D-pad left", "D-pad right")
         val top = listOf("A", "B", "X", "Y", "Left bumper", "Right bumper", "Left trigger", "Right trigger")
 
-        assertEquals(top + dpad + sticksAndRest, mappingSlots(odinFallbackTraits()).map { it.label })
-        val dpadKeys = setOf(0x220, 0x221, 0x222, 0x223)
+        assertEquals(top + dpad + sticksAndRest + "Home", mappingSlots(odinFallbackTraits()).map { it.label })
+        val dpadAndBack = setOf(0x220, 0x221, 0x222, 0x223, 0x9e)
         val noHat =
-            odinFallbackTraits().let { it.copy(keys = it.keys + dpadKeys, axes = it.axes - setOf(0x10, 0x11)) }
-        assertEquals(top + dpad + sticksAndRest, mappingSlots(noHat).map { it.label })
+            odinFallbackTraits().let { it.copy(keys = it.keys + dpadAndBack, axes = it.axes - setOf(0x10, 0x11)) }
+        assertEquals(top + dpad + sticksAndRest + "Home" + "Back", mappingSlots(noHat).map { it.label })
     }
 
     @Test
@@ -214,5 +214,18 @@ class MappingSlotTest {
             assertEquals("$trigger", ControlRef.half(0x03, 1), byLabel.getValue("Right stick right").target)
             assertEquals("$trigger", ControlRef.half(0x04, -1), byLabel.getValue("Right stick up").target)
         }
+    }
+
+    @Test
+    fun homeAndBackAreOfferedAsTheTargetDeclaresThem() {
+        fun codes(traits: TargetTraits) =
+            mappingSlots(traits).filter { it.role.isSystem }.associate { it.role to it.target.code }
+
+        val builtIn = TargetTraits(keys = setOf(0x130, 0x66, 0x9e, 0x13c), axes = emptySet())
+        assertEquals(mapOf(GamepadRole.SYSTEM_HOME to 0x66, GamepadRole.SYSTEM_BACK to 0x9e), codes(builtIn))
+        assertEquals(mapOf(GamepadRole.SYSTEM_HOME to 0xac, GamepadRole.SYSTEM_BACK to 0x9e), codes(DOCK_PAD_TRAITS))
+        assertEquals(emptyMap<GamepadRole, Int>(), codes(TargetTraits(keys = setOf(0x130), axes = emptySet())))
+        val gameOnly = TargetTraits(keys = setOf(0x130, 0x13c), axes = emptySet())
+        assertEquals(mapOf(GamepadRole.SYSTEM_HOME to 0x13c), codes(gameOnly))
     }
 }

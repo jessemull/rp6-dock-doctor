@@ -8,15 +8,11 @@ import com.odininputmirror.data.pack.PackLoader
 import com.odininputmirror.data.pack.SystemExtraSupport
 import com.odininputmirror.data.pack.SystemExtrasRestoreStore
 import com.odininputmirror.domain.model.ControllerMapping
-import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
-import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.profile.ControllerMeaning
-import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.ProfileSource
-import com.odininputmirror.domain.profile.ResolvedProfile
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
@@ -27,11 +23,11 @@ import com.odininputmirror.domain.usecase.DaemonLock
 import com.odininputmirror.domain.usecase.GetConnectedDevicesUseCase
 import com.odininputmirror.domain.usecase.GetMirrorStatusUseCase
 import com.odininputmirror.domain.usecase.ResetProductUseCase
-import com.odininputmirror.domain.usecase.SetComboHoldKillAppEnabledUseCase
 import com.odininputmirror.domain.usecase.SetDockControllerUseCase
 import com.odininputmirror.domain.usecase.SetHomeAsBackEnabledUseCase
 import com.odininputmirror.domain.usecase.SetManualInternalControllerUseCase
 import com.odininputmirror.domain.usecase.SetSelectL1BackEnabledUseCase
+import com.odininputmirror.domain.usecase.SetSelectR1HomeEnabledUseCase
 import com.odininputmirror.domain.usecase.SetVirtualMouseEnabledUseCase
 import com.odininputmirror.domain.usecase.StartMirrorUseCase
 import com.odininputmirror.domain.usecase.StopMirrorUseCase
@@ -151,57 +147,29 @@ class InputMirrorGraph(
     /** Where the profile the last push used for [key] came from; null before any push. */
     fun profileSource(key: MappingKey): ProfileSource? = controllerProfiles.lastSource(key)
 
-    /**
-     * How Player [player]'s controller, read from [sourcePath], plays: with no remaps, what the setup
-     * screen navigates by; [withRemaps], what docked play sends. Null when either side cannot be
-     * read. Never throws.
-     */
+    private val padReader = PadReader(inputDeviceRepository, controllerProfiles)
+
+    /** See [PadReader.meaningFor]. */
     fun meaningFor(
         key: MappingKey,
         sourcePath: String,
         player: Int,
         withRemaps: Boolean = false,
-    ): ControllerMeaning? =
-        runCatching {
-            val read = inputDeviceRepository.readNodeLayout(sourcePath) ?: return@runCatching null
-            val target = if (player > 1) DOCK_PAD_TRAITS else inputDeviceRepository.targetTraits()
-            target?.let {
-                val mapping =
-                    if (player > 1) {
-                        controllerProfiles.dockPadBindingsFor(key, sourcePath, withRemaps)
-                    } else {
-                        controllerProfiles.bindingsFor(key, sourcePath, withRemaps)
-                    }
-                ControllerMeaning(
-                    mapping,
-                    read.axes,
-                    it.axes,
-                    mappingSlots(it),
-                    userProfile = controllerProfiles.playsUserProfile(key, sourcePath),
-                )
-            }
-        }.getOrElse { failure ->
-            AppLog.w(
-                "ControllerProfiles",
-                "Could not read how ${DiagnosticsReport.maskAddresses(key.value)} plays",
-                failure,
-            )
-            null
-        }
+    ): ControllerMeaning? = padReader.meaningFor(key, sourcePath, player, withRemaps)
 
-    /** The profile the last push used for [key], to prefill the wizard with; null before any push. */
-    fun currentProfile(key: MappingKey): ResolvedProfile? = controllerProfiles.lastProfile(key)
+    /** See [PadReader.readPad]. */
+    fun readPad(
+        key: MappingKey,
+        sourcePath: String,
+        player: Int,
+    ): PadReading = padReader.readPad(key, sourcePath, player)
 
-    /** Screen names of the face buttons behind [key], or no conversion when they cannot be read. */
-    fun faceLink(key: MappingKey): FaceLink =
-        runCatching { controllerProfiles.faceLink(key) }.getOrElse { failure ->
-            AppLog.w(
-                "ControllerProfiles",
-                "Could not place the face buttons of ${DiagnosticsReport.maskAddresses(key.value)}",
-                failure,
-            )
-            FaceLink.NONE
-        }
+    /** See [PadReader.playing]. */
+    fun playing(
+        key: MappingKey,
+        player: Int,
+        reading: PadReading,
+    ): ControllerMeaning? = padReader.playing(key, player, reading)
 
     /** Drop what earlier pushes resolved, after a pad's profiles or remaps were cleared. */
     fun forgetResolvedProfiles() = controllerProfiles.forgetResolved()
@@ -245,7 +213,7 @@ class InputMirrorGraph(
     val getMirrorStatus =
         GetMirrorStatusUseCase(processRepository, settingsRepository, runtimeRepository, dockStateRepository)
     val setHomeAsBackEnabled = SetHomeAsBackEnabledUseCase(settingsRepository)
-    val setComboHoldKillAppEnabled = SetComboHoldKillAppEnabledUseCase(settingsRepository)
+    val setSelectR1HomeEnabled = SetSelectR1HomeEnabledUseCase(settingsRepository)
     val setSelectL1BackEnabled = SetSelectL1BackEnabledUseCase(settingsRepository)
     val setVirtualMouseEnabled = SetVirtualMouseEnabledUseCase(settingsRepository)
     val setDockController = SetDockControllerUseCase(settingsRepository)

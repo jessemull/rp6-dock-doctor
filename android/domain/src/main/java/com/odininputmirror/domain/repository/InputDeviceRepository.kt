@@ -38,6 +38,13 @@ interface InputDeviceRepository {
     /** The capability sets of the node at [path] — the one the daemon reads — or null if unreadable. */
     fun readNodeLayout(path: String): Layout? = null
 
+    /**
+     * Answers every question [block] asks from one read of each device list: the kernel's and, when a
+     * question needs it, Android's. Each read is a slow privileged command, so anything asking several
+     * questions about the same moment belongs in one. [block] must stay on its thread.
+     */
+    fun <T> inOneRead(block: () -> T): T = block()
+
     /** The controllers changed: a layout read before may now be another pad's, or another built-in. */
     fun forgetLayouts() = Unit
 

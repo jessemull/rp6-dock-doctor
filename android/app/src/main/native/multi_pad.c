@@ -22,6 +22,10 @@ static const int GAMEPAD_KEYS[] = {
     BTN_SELECT, BTN_START, BTN_MODE,
     BTN_THUMBL, BTN_THUMBR,
     BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT,
+    // For a button mapped to Home or Back. Android goes Home on KEY_HOMEPAGE; BTN_MODE is only a game
+    // button to it. A pad's own Back key is copied through here too, like any unmapped button, but not
+    // its own Home key (see forward_slot_event).
+    KEY_HOMEPAGE, KEY_BACK,
 };
 
 static const int KERNEL_AXES[] = {
@@ -441,10 +445,20 @@ static int forward_slot_event(void *ctx, const struct input_event *event) {
         return 0;
     }
     struct input_event mapped[MAX_MAPPED_EVENTS];
+    int bound = 0;
     int produced = mapping_apply(in->table, slot->source_axes, slot->target_axes, event, mapped,
-                                 MAX_MAPPED_EVENTS, NULL);
+                                 MAX_MAPPED_EVENTS, &bound);
     for (int j = 0; j < produced; j++) {
+        // Some pads report their logo button as KEY_HOMEPAGE. Unmapped, it must not send everyone Home.
+        if (!bound && mapped[j].type == EV_KEY && mapped[j].code == KEY_HOMEPAGE) {
+            continue;
+        }
         if (!mapping_hold_key(in->table, j, &mapped[j])) {
+            continue;
+        }
+        if (bound && monitor_withholds(&slot->capture, &mapped[j])) {
+            mapping_press_withheld(in->table, j, &mapped[j]);
+            monitor_note(&slot->capture, &mapped[j]);
             continue;
         }
         if (write_to_dock_pad(slot, &mapped[j]) != 0) {

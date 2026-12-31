@@ -85,10 +85,11 @@ fun stickDirections(press: GamepadRole): List<RoleTarget> {
     return listOf(RoleTarget(y, -1), RoleTarget(y, 1), RoleTarget(x, -1), RoleTarget(x, 1))
 }
 
-/** The roles the remap screen lists as rows: every button-like role this target has. */
-fun remapRows(slots: List<MappingSlot>): List<GamepadRole> = slots.map { it.role }.filter { !it.isStick }.distinct()
+/** The roles the remap screen lists as rows: every button-like role this target has that a pad has too. */
+fun remapRows(slots: List<MappingSlot>): List<GamepadRole> =
+    slots.map { it.role }.filter { !it.isStick && !it.isSystem }.distinct()
 
-/** What a row can be set to act as: every button-like role, and each half of each stick. */
+/** What a row can be set to act as: every button-like role, each half of each stick, and Home and Back. */
 fun remapChoices(slots: List<MappingSlot>): List<RoleTarget> =
     slots
         .map { slot ->

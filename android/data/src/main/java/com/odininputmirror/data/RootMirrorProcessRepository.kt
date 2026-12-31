@@ -65,7 +65,7 @@ internal class RootMirrorProcessRepository(
             daemonConfig(
                 generation = request.configGeneration,
                 homeAsBack = request.homeAsBack,
-                comboHoldKillApp = request.comboHoldKillApp,
+                selectR1Home = request.selectR1Home,
                 virtualMouse = request.virtualMouse,
                 selectL1Back = request.selectL1Back,
                 mapping = request.mapping,
@@ -259,7 +259,7 @@ internal class RootMirrorProcessRepository(
             daemonConfig(
                 generation = settings.configGeneration,
                 homeAsBack = settings.homeAsBack,
-                comboHoldKillApp = settings.comboHoldKillApp,
+                selectR1Home = settings.selectR1Home,
                 virtualMouse = settings.virtualMouse,
                 selectL1Back = settings.selectL1Back,
                 mapping = mapping,
@@ -324,7 +324,7 @@ internal class RootMirrorProcessRepository(
             pidFile = files.pidFile.absolutePath,
             heartbeatFile = files.heartbeatFile.absolutePath,
             homeAsBack = request.homeAsBack,
-            comboHoldKillApp = request.comboHoldKillApp,
+            selectR1Home = request.selectR1Home,
             virtualMouse = request.virtualMouse,
             selectL1Back = request.selectL1Back,
             nintendoLayout = request.nintendoLayout,
@@ -513,7 +513,7 @@ private fun parseMonitorLine(parts: List<String>): CaptureResult? =
 private fun daemonConfig(
     generation: Long,
     homeAsBack: Boolean,
-    comboHoldKillApp: Boolean,
+    selectR1Home: Boolean,
     virtualMouse: Boolean,
     selectL1Back: Boolean,
     mapping: ControllerMapping,
@@ -521,7 +521,7 @@ private fun daemonConfig(
 ) = DaemonConfig(
     generation,
     homeAsBack,
-    comboHoldKillApp,
+    selectR1Home,
     virtualMouse,
     mapping.configBindingRows(),
     extraMappings.mapValues { (_, table) -> table.configBindingRows() },
