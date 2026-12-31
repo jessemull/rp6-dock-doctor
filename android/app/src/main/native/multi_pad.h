@@ -57,6 +57,13 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
                          unsigned short expected_product, const char *expected_uniq, hide_persist_fn persist,
                          void *persist_ctx);
 
+// The controller playing [slot], or NULL while that seat is empty. Its contents may be exchanged with
+// another player's once both are quiet.
+struct pad_source *multi_pad_source(struct multi_pad_state *state, int slot);
+
+// Let go of everything Dock Pad [slot] holds and end its capture and monitor sessions.
+void multi_pad_quiet(struct multi_pad_state *state, int slot);
+
 // poll() helpers: append one POLLIN entry per active extra source. Returns how many fds were added.
 int multi_pad_poll_sources(const struct multi_pad_state *state, struct pollfd *fds, int base_index,
                            int slot_index_out[MAX_EXTRA_PAD_SLOTS]);

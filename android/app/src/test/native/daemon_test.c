@@ -28,6 +28,7 @@
 #include <pwd.h>
 #include "../../main/native/mouse.c"
 #include "../../main/native/multi_pad.c"
+#include "../../main/native/pad_source.c"
 #include "../../main/native/restore_plan.c"
 #include "../../main/native/source_state.c"
 #include <dirent.h>
@@ -1765,6 +1766,10 @@ static void pads_only_refuses_player_one_options(void) {
     CHECK(parse_args(4, back, &args) != 0);
     char *nintendo[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--nintendo-layout"};
     CHECK(parse_args(4, nintendo, &args) != 0);
+    char *paused[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--primary-paused"};
+    CHECK(parse_args(4, paused, &args) != 0);
+    char *full[] = {"input_mirror", "/dev/input/event9", "/dev/input/event2", "--primary-paused"};
+    CHECK(parse_args(4, full, &args) == 0 && args.primary_paused);
     char *capture[] = {"input_mirror", "--no-primary", "/dev/input/event2", "--capture-file", "/tmp/c"};
     CHECK(parse_args(5, capture, &args) == 0 && strcmp(args.capture_file_path, "/tmp/c") == 0);
 }
@@ -1794,6 +1799,36 @@ static void add_extra_requests_are_checked(void) {
     CHECK(add_extra_touches(&request, "/dev/input/event15"));
     CHECK(!add_extra_touches(&request, "/dev/input/event2"));
     CHECK(!add_extra_touches(&request, NULL));
+}
+
+static void arrange_requests_are_checked(void) {
+    struct arrange_request request;
+    CHECK(parse_arrange("pause - /dev/input/event9 - -", &request) == 0 && request.pause);
+    CHECK(parse_arrange("", &request) != 0);
+    CHECK(parse_arrange("swap /dev/input/event9 - - -", &request) != 0);
+    CHECK(parse_arrange("forward /dev/input/event9 - -", &request) != 0);
+    CHECK(parse_arrange("forward /dev/input/event9 - - - -", &request) != 0);
+    CHECK(parse_arrange("forward /dev/input/event9 /dev/input/event9 - -", &request) != 0);
+    CHECK(parse_arrange("forward /dev/input/mice - - -", &request) != 0);
+    CHECK(parse_arrange("forward /dev/input/event9;reboot - - -", &request) != 0);
+}
+
+static void the_players_line_is_left_out_when_it_does_not_fit(void) {
+    struct multi_pad_state extras;
+    multi_pad_init(&extras, 0, 0);
+    struct mirror_state s;
+    memset(&s, 0, sizeof(s));
+    s.extras = &extras;
+    snprintf(s.pad.path, sizeof(s.pad.path), "/dev/input/event9");
+    char line[PLAYERS_LINE_MAX];
+    format_players(line, sizeof(line), &s);
+    CHECK(strcmp(line, "players forward /dev/input/event9 - - -\n") == 0);
+    memset(s.pad.path, 'x', sizeof(s.pad.path) - 1);
+    format_players(line, sizeof(line), &s);
+    CHECK(line[0] == '\0');
+    s.extras = NULL;
+    format_players(line, sizeof(line), &s);
+    CHECK(line[0] == '\0');
 }
 
 static void a_dropped_slot_can_start_again_once_restored(void) {
@@ -1951,7 +1986,7 @@ static void golden_control_commands_parse(void) {
     static const enum control_command expected[] = {
         CONTROL_RELOAD, CONTROL_CAPTURE_BUTTON, CONTROL_CAPTURE_STICK, CONTROL_CAPTURE_OFF,
         CONTROL_MONITOR_ON, CONTROL_MONITOR_OFF, CONTROL_RUMBLE, CONTROL_ADD_EXTRA,
-        CONTROL_SLOT_CAPTURE, CONTROL_SLOT_MONITOR, CONTROL_CAPTURE_PRESS,
+        CONTROL_SLOT_CAPTURE, CONTROL_SLOT_MONITOR, CONTROL_CAPTURE_PRESS, CONTROL_ARRANGE,
     };
     CHECK(count == (int)(sizeof(expected) / sizeof(expected[0])));
     for (int i = 0; i < count && i < (int)(sizeof(expected) / sizeof(expected[0])); i++) {
@@ -1965,6 +2000,12 @@ static void golden_control_commands_parse(void) {
             CHECK(strcmp(payload, "2 button") == 0);
         } else if (expected[i] == CONTROL_SLOT_MONITOR) {
             CHECK(strcmp(payload, "3 on") == 0);
+        } else if (expected[i] == CONTROL_ARRANGE) {
+            struct arrange_request request;
+            CHECK(parse_arrange(payload, &request) == 0 && !request.pause);
+            CHECK(strcmp(request.paths[0], "/dev/input/event12") == 0);
+            CHECK(strcmp(request.paths[1], "/dev/input/event9") == 0);
+            CHECK(request.paths[2][0] == '\0' && request.paths[3][0] == '\0');
         }
     }
 }
@@ -2012,7 +2053,8 @@ static void golden_config_parses(void) {
 
 static void golden_heartbeat_format(void) {
     char stamp[HEARTBEAT_MAX_BYTES];
-    int length = format_heartbeat(stamp, sizeof(stamp), 123456, 7);
+    int length = format_heartbeat(stamp, sizeof(stamp), 123456, 7,
+                                  "players forward /dev/input/event9 /dev/input/event12 - -\n");
     CHECK(length > 0 && (size_t)length < sizeof(stamp));
     CHECK(strcmp(stamp, read_golden("heartbeat.txt")) == 0);
 }
@@ -3331,18 +3373,22 @@ static void press(const struct test_uinput *dev, unsigned short code, int value)
     CHECK(write(dev->fd, ev, sizeof(ev)) == (ssize_t)sizeof(ev));
 }
 
-// Wait up to [ms] for the next button change the built-in pad receives.
-static int target_saw(struct e2e *e, unsigned short code, int value, int ms) {
+// Wait up to [ms] for the next button change `reader` receives.
+static int reader_saw(int reader, unsigned short code, int value, int ms) {
     long long deadline = now_ms() + ms;
     while (now_ms() < deadline) {
         struct input_event ev;
-        if (read(e->target_reader, &ev, sizeof(ev)) != (ssize_t)sizeof(ev)) {
+        if (read(reader, &ev, sizeof(ev)) != (ssize_t)sizeof(ev)) {
             usleep(1000);
         } else if (ev.type == EV_KEY) {
             return ev.code == code && ev.value == value;
         }
     }
     return 0;
+}
+
+static int target_saw(struct e2e *e, unsigned short code, int value, int ms) {
+    return reader_saw(e->target_reader, code, value, ms);
 }
 
 static void send_line(struct e2e *e, const char *line) {
@@ -3516,6 +3562,235 @@ static void the_daemon_refuses_the_built_in_pad_and_a_stranger(void) {
     CHECK(e2e_wait(&e) == EXIT_FAILURE);
     CHECK(access(e.twin.path, F_OK) == 0);
     CHECK(access(e.pid, F_OK) != 0);
+    e2e_close(&e);
+}
+
+// Open "Dock Pad [slot]" as a game does, and note its event name. -1 while there is none.
+static int open_dock_pad(int slot, char *event_name, size_t size) {
+    char wanted[32];
+    snprintf(wanted, sizeof(wanted), "Dock Pad %d", slot);
+    long long deadline = now_ms() + TEST_WAIT_MS;
+    while (now_ms() < deadline) {
+        DIR *dir = opendir("/sys/class/input");
+        struct dirent *entry;
+        while (dir != NULL && (entry = readdir(dir)) != NULL) {
+            char name_path[300];
+            char name[64];
+            char path[64];
+            snprintf(name_path, sizeof(name_path), "/sys/class/input/%.200s/device/name", entry->d_name);
+            if (strncmp(entry->d_name, "event", 5) == 0 && read_sys_line(name_path, name, sizeof(name)) == 0 &&
+                strcmp(name, wanted) == 0 && ensure_event_node(entry->d_name, path, sizeof(path)) == 0) {
+                snprintf(event_name, size, "%.31s", entry->d_name);
+                closedir(dir);
+                return open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+            }
+        }
+        if (dir != NULL) closedir(dir);
+        usleep(1000);
+    }
+    return -1;
+}
+
+static void send_arrange(struct e2e *e, const char *mode, const char *one, const char *two, const char *three) {
+    char line[256];
+    snprintf(line, sizeof(line), "arrange %s %s %s %s -\n", mode, one, two, three);
+    send_line(e, line);
+}
+
+static int players_are(struct e2e *e, const char *mode, const char *one, const char *two, const char *three) {
+    char line[256];
+    snprintf(line, sizeof(line), "players %s %s %s %s -\n", mode, one, two, three);
+    return file_gets(e->heartbeat, line);
+}
+
+// A press of the A button on `pad` arrives as `code` at `reader`.
+static int press_arrives(const struct test_uinput *pad, int reader, unsigned short code) {
+    press(pad, BTN_SOUTH, 1);
+    int down = reader_saw(reader, code, 1, TEST_WAIT_MS);
+    press(pad, BTN_SOUTH, 0);
+    return down && reader_saw(reader, code, 0, TEST_WAIT_MS);
+}
+
+// Three players: the source hides itself and its twin, Player 2 hides itself, Player 3 hides nothing.
+struct three_players {
+    struct e2e e;
+    struct test_uinput third;
+    int pads[2];
+    char names[2][32];
+};
+
+static void three_players_open(struct three_players *t, const char *flag) {
+    e2e_open(&t->e);
+    // Named apart from the built-in pad: under its name they would pass for pads the firmware copied,
+    // which stay hidden.
+    destroy_test_uinput(&t->e.source);
+    destroy_test_uinput(&t->e.extra);
+    CHECK(create_named_test_uinput(&t->e.source, 0x045e, "Pad A") == 0);
+    CHECK(create_named_test_uinput(&t->e.extra, 0x054c, "Pad B") == 0);
+    CHECK(create_named_test_uinput(&t->third, 0x057e, "Pad C") == 0);
+    write_file_text(t->e.config, "{\"generation\": 1, \"mapping\": {\"bindings_2\": [[0, 304, 0, 0, 305, 0]]}}");
+    const char *more[] = {"--hide-node", t->e.source.path, "--config-file", t->e.config,
+                          "--extra-source", t->e.extra.path, "--slot", "2", "--extra-hide-node", t->e.extra.path,
+                          "--extra-source", t->third.path, "--slot", "3", flag, NULL};
+    e2e_start(&t->e, t->e.source.path, more);
+    for (int i = 0; i < 2; i++) {
+        t->pads[i] = open_dock_pad(2 + i, t->names[i], sizeof(t->names[i]));
+        CHECK(t->pads[i] >= 0);
+    }
+    CHECK(players_are(&t->e, flag == NULL ? "forward" : "pause", t->e.source.path, t->e.extra.path, t->third.path));
+}
+
+static void three_players_close(struct three_players *t) {
+    close(t->pads[0]);
+    close(t->pads[1]);
+    destroy_test_uinput(&t->third);
+    e2e_close(&t->e);
+}
+
+static void dock_pads_are_the_same(const struct three_players *t) {
+    for (int i = 0; i < 2; i++) {
+        char name[32] = {0};
+        int fd = open_dock_pad(2 + i, name, sizeof(name));
+        CHECK(fd >= 0 && strcmp(name, t->names[i]) == 0);
+        if (fd >= 0) close(fd);
+    }
+}
+
+static void controllers_change_seats_without_new_dock_pads(void) {
+    struct three_players t;
+    three_players_open(&t, NULL);
+    struct e2e *e = &t.e;
+    const char *a = e->source.path, *b = e->extra.path, *c = t.third.path;
+    CHECK(press_arrives(&e->source, e->target_reader, BTN_SOUTH));
+    CHECK(press_arrives(&e->extra, t.pads[0], BTN_EAST));
+
+    // Players 1 and 2 swap with a button held on each: both players let go, and the mapping stays with
+    // the seat the new config gives it to.
+    press(&e->source, BTN_TR, 1);
+    CHECK(target_saw(e, BTN_TR, 1, TEST_WAIT_MS));
+    press(&e->extra, BTN_TL, 1);
+    CHECK(reader_saw(t.pads[0], BTN_TL, 1, TEST_WAIT_MS));
+    write_file_text(e->config, "{\"generation\": 2, \"mapping\": {\"bindings\": [[0, 304, 0, 0, 317, 0]]}}");
+    send_arrange(e, "forward", b, a, c);
+    CHECK(target_saw(e, BTN_TR, 0, TEST_WAIT_MS));
+    CHECK(reader_saw(t.pads[0], BTN_TL, 0, TEST_WAIT_MS));
+    CHECK(players_are(e, "forward", b, a, c));
+    CHECK(file_gets(e->heartbeat, "generation 2\n"));
+    press(&e->source, BTN_TR, 0);
+    press(&e->extra, BTN_TL, 0);
+    while (reader_saw(t.pads[0], BTN_TR, 0, 50) || target_saw(e, BTN_TL, 0, 50)) {
+    }
+    CHECK(press_arrives(&e->extra, e->target_reader, BTN_THUMBL));
+    CHECK(press_arrives(&e->source, t.pads[0], BTN_SOUTH));
+
+    // All three move at once.
+    send_arrange(e, "forward", c, b, a);
+    CHECK(players_are(e, "forward", c, b, a));
+    CHECK(press_arrives(&t.third, e->target_reader, BTN_THUMBL));
+    CHECK(press_arrives(&e->extra, t.pads[0], BTN_SOUTH));
+    CHECK(press_arrives(&e->source, t.pads[1], BTN_SOUTH));
+
+    // Anything but a rearrangement, or a config that does not read, changes nothing.
+    send_arrange(e, "forward", c, b, "-");
+    send_arrange(e, "forward", c, b, e->target.path);
+    write_file_text(e->config, "{");
+    send_arrange(e, "forward", a, b, c);
+    CHECK(press_arrives(&t.third, e->target_reader, BTN_THUMBL));
+    CHECK(players_are(e, "forward", c, b, a));
+    dock_pads_are_the_same(&t);
+
+    // Whoever plays Player 1 ends the session, and every node comes back.
+    destroy_test_uinput(&t.third);
+    CHECK(e2e_wait(e) == 0);
+    CHECK(access(a, F_OK) == 0 && access(b, F_OK) == 0 && access(e->twin.path, F_OK) == 0);
+    CHECK(access(e->hidden, F_OK) != 0);
+    three_players_close(&t);
+}
+
+static void player_one_pauses_and_resumes(void) {
+    struct three_players t;
+    three_players_open(&t, NULL);
+    struct e2e *e = &t.e;
+    const char *a = e->source.path, *b = e->extra.path, *c = t.third.path;
+    press(&e->source, BTN_TR, 1);
+    CHECK(target_saw(e, BTN_TR, 1, TEST_WAIT_MS));
+    CHECK(access(a, F_OK) != 0);
+
+    // Paused, the controller is Android's again and the others play on.
+    send_arrange(e, "pause", a, b, c);
+    CHECK(target_saw(e, BTN_TR, 0, TEST_WAIT_MS));
+    CHECK(players_are(e, "pause", a, b, c));
+    CHECK(access(a, F_OK) == 0 && access(e->twin.path, F_OK) == 0 && !is_grabbed(a));
+    press(&e->source, BTN_TR, 0);
+    press(&e->source, BTN_SOUTH, 1);
+    press(&e->source, BTN_SOUTH, 0);
+    CHECK(!target_saw(e, BTN_SOUTH, 1, 100));
+    CHECK(press_arrives(&e->extra, t.pads[0], BTN_EAST));
+
+    // A swap while paused: the controller that leaves the seat plays, the one that takes it does not.
+    send_arrange(e, "pause", b, a, c);
+    CHECK(players_are(e, "pause", b, a, c));
+    CHECK(access(b, F_OK) == 0 && !is_grabbed(b) && access(a, F_OK) != 0);
+    CHECK(press_arrives(&e->source, t.pads[0], BTN_EAST));
+
+    // Another program holds the controller, so it cannot be taken: nothing changes until it lets go.
+    int rival = open(b, O_RDONLY | O_CLOEXEC);
+    CHECK(rival >= 0 && ioctl(rival, EVIOCGRAB, 1) == 0);
+    send_arrange(e, "forward", b, a, c);
+    CHECK(press_arrives(&e->source, t.pads[0], BTN_EAST));
+    CHECK(players_are(e, "pause", b, a, c));
+    close(rival);
+
+    send_arrange(e, "forward", b, a, c);
+    CHECK(players_are(e, "forward", b, a, c));
+    CHECK(access(b, F_OK) != 0);
+    CHECK(press_arrives(&e->extra, e->target_reader, BTN_SOUTH));
+    dock_pads_are_the_same(&t);
+
+    // Lost while paused, it costs the others nothing, and they can still swap.
+    send_arrange(e, "pause", b, a, c);
+    CHECK(players_are(e, "pause", b, a, c));
+    destroy_test_uinput(&e->extra);
+    CHECK(players_are(e, "pause", "-", a, c));
+    send_arrange(e, "pause", "-", c, a);
+    CHECK(players_are(e, "pause", "-", c, a));
+    CHECK(press_arrives(&t.third, t.pads[0], BTN_EAST));
+    kill(e->child, SIGTERM);
+    CHECK(e2e_wait(e) == 0);
+    three_players_close(&t);
+}
+
+static void the_daemon_starts_with_player_one_paused(void) {
+    struct three_players t;
+    three_players_open(&t, "--primary-paused");
+    struct e2e *e = &t.e;
+    const char *a = e->source.path, *b = e->extra.path, *c = t.third.path;
+    CHECK(access(a, F_OK) == 0 && !is_grabbed(a));
+    CHECK(press_arrives(&e->extra, t.pads[0], BTN_EAST));
+    send_arrange(e, "forward", a, b, c);
+    CHECK(players_are(e, "forward", a, b, c));
+    CHECK(access(a, F_OK) != 0 && access(e->twin.path, F_OK) != 0);
+    CHECK(press_arrives(&e->source, e->target_reader, BTN_SOUTH));
+    kill(e->child, SIGTERM);
+    CHECK(e2e_wait(e) == 0);
+    CHECK(access(a, F_OK) == 0 && access(b, F_OK) == 0);
+    three_players_close(&t);
+}
+
+static void a_paused_player_one_that_is_gone_is_done_without(void) {
+    struct e2e e;
+    e2e_open(&e);
+    write_file_text(e.config, "{\"generation\": 1}");
+    const char *more[] = {"--config-file", e.config, "--primary-paused", "--extra-source", e.extra.path, "--slot", "2",
+                          NULL};
+    e2e_start(&e, "/dev/input/event99999", more);
+    CHECK(players_are(&e, "pause", "-", e.extra.path, "-"));
+    CHECK(is_grabbed(e.extra.path));
+    send_arrange(&e, "forward", "-", e.extra.path, "-");
+    usleep(100 * 1000);
+    CHECK(players_are(&e, "pause", "-", e.extra.path, "-"));
+    kill(e.child, SIGTERM);
+    CHECK(e2e_wait(&e) == 0);
     e2e_close(&e);
 }
 
@@ -4094,6 +4369,8 @@ int main(void) {
         {"golden pads-only args parse", golden_pads_only_args_parse},
         {"pads-only refuses Player 1 options", pads_only_refuses_player_one_options},
         {"add-extra requests are checked", add_extra_requests_are_checked},
+        {"arrange requests are checked", arrange_requests_are_checked},
+        {"the players line is left out when it does not fit", the_players_line_is_left_out_when_it_does_not_fit},
         {"a dropped slot can start again once restored", a_dropped_slot_can_start_again_once_restored},
         {"pads-only runs and stops cleanly without Player 1", pads_only_runs_and_stops_cleanly_without_player_one},
         {"a Dock Pad applies its own table", a_dock_pad_applies_its_own_table},
@@ -4175,6 +4452,10 @@ int main(void) {
         {"config drops bindings with out of range codes", config_drops_bindings_with_out_of_range_codes},
         {"the daemon runs a session from grab to exit", the_daemon_runs_a_session_from_grab_to_exit},
         {"the daemon refuses the built in pad and a stranger", the_daemon_refuses_the_built_in_pad_and_a_stranger},
+        {"controllers change seats without new dock pads", controllers_change_seats_without_new_dock_pads},
+        {"player one pauses and resumes", player_one_pauses_and_resumes},
+        {"the daemon starts with player one paused", the_daemon_starts_with_player_one_paused},
+        {"a paused player one that is gone is done without", a_paused_player_one_that_is_gone_is_done_without},
         {"config keeps a button bound to an axis the target lacks",
          config_keeps_a_button_bound_to_an_axis_the_target_lacks},
         {"a dock pad catches up after dropped events", a_dock_pad_catches_up_after_dropped_events},

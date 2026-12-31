@@ -63,6 +63,10 @@ enum control_command parse_control_line(const char *line, char *payload, size_t 
         copy_control_line(payload, payload_size, line + 13);
         return CONTROL_SLOT_MONITOR;
     }
+    if (strncmp(line, "arrange ", 8) == 0) {
+        copy_control_line(payload, payload_size, line + 8);
+        return CONTROL_ARRANGE;
+    }
     return CONTROL_NONE;
 }
 
@@ -103,7 +107,7 @@ static int take_control_lines(struct control_event *out, int max, int count) {
         if (cmd != CONTROL_NONE) {
             out[count].command = cmd;
             if (cmd != CONTROL_RUMBLE && cmd != CONTROL_ADD_EXTRA && cmd != CONTROL_SLOT_CAPTURE &&
-                cmd != CONTROL_SLOT_MONITOR) {
+                cmd != CONTROL_SLOT_MONITOR && cmd != CONTROL_ARRANGE) {
                 out[count].payload[0] = '\0';
             }
             count++;
@@ -211,6 +215,38 @@ int parse_add_extra(const char *payload, struct add_extra_request *out) {
         token = strtok_r(NULL, " \t", &save);
     }
     return 0;
+}
+
+// `arrange forward|pause P1 P2 P3 P4`: who plays which seat, each a /dev/input/eventN node or `-`.
+int parse_arrange(const char *payload, struct arrange_request *out) {
+    memset(out, 0, sizeof(*out));
+    char copy[CONTROL_LINE_MAX];
+    snprintf(copy, sizeof(copy), "%s", payload);
+    char *save = NULL;
+    const char *mode = strtok_r(copy, " \t", &save);
+    if (mode == NULL || (strcmp(mode, "forward") != 0 && strcmp(mode, "pause") != 0)) {
+        return -1;
+    }
+    out->pause = strcmp(mode, "pause") == 0;
+    for (int i = 0; i < PLAYER_COUNT; i++) {
+        const char *path = strtok_r(NULL, " \t", &save);
+        if (path == NULL) {
+            return -1;
+        }
+        if (strcmp(path, "-") == 0) {
+            continue;
+        }
+        if (strlen(path) >= sizeof(out->paths[i]) || !is_event_path_text(path)) {
+            return -1;
+        }
+        for (int j = 0; j < i; j++) {
+            if (strcmp(out->paths[j], path) == 0) {
+                return -1;
+            }
+        }
+        snprintf(out->paths[i], sizeof(out->paths[i]), "%s", path);
+    }
+    return strtok_r(NULL, " \t", &save) == NULL ? 0 : -1;
 }
 
 int add_extra_touches(const struct add_extra_request *request, const char *path) {

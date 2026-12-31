@@ -269,6 +269,22 @@ void multi_pad_monitor(struct multi_pad_state *state, int slot, int on, long lon
     }
 }
 
+struct pad_source *multi_pad_source(struct multi_pad_state *state, int slot) {
+    struct extra_pad_slot *entry = slot_by_number(state, slot);
+    return entry != NULL && entry->active ? &entry->pad : NULL;
+}
+
+void multi_pad_quiet(struct multi_pad_state *state, int slot) {
+    struct extra_pad_slot *entry = slot_by_number(state, slot);
+    if (entry == NULL || !entry->active) {
+        return;
+    }
+    release_slot_holds(entry);
+    mapping_release(table_for(state, slot));
+    capture_end(&entry->capture);
+    monitor_end(&entry->capture);
+}
+
 void multi_pad_expire_sessions(struct multi_pad_state *state, long long now) {
     for (int i = 0; i < state->configured_count; i++) {
         struct capture *c = &state->slots[i].capture;
@@ -372,15 +388,9 @@ int multi_pad_start_slot(struct multi_pad_state *state, int slot, const char *so
     memcpy(kept, table->entries, sizeof(kept));
     mapping_load(table, kept, kept_count);
 
-    dev_t source_rdev = source_st.st_rdev;
-    if (hide_count > MAX_HIDE_NODES) {
-        hide_count = MAX_HIDE_NODES;
-    }
-    entry->pad.hide_count = hide_count;
-    for (int i = 0; i < hide_count; i++) {
-        hide_node(hide_paths[i], &entry->pad.hidden[i], state->hide_vendor, source_rdev, state->target_rdev,
-                  persist, persist_ctx);
-    }
+    const struct hide_rules rules = {state->hide_vendor, state->target_rdev, persist, persist_ctx};
+    pad_source_set_hide_paths(&entry->pad, hide_paths, hide_count);
+    pad_source_hide(&entry->pad, &rules);
 
     return 0;
 }
