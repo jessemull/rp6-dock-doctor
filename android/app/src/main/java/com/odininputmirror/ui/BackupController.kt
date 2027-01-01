@@ -7,6 +7,9 @@ import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BackupException
 import com.odininputmirror.data.SettingsBackup
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /** Saving the settings to a file and reading them back. Each throws [BackupException] with the reason. */
 class BackupActions(
@@ -26,6 +29,11 @@ class BackupController internal constructor(
     /** Keeps other changes of the settings out while they are replaced, and acts on them afterwards. */
     private val restoring: suspend (() -> Unit) -> Unit,
 ) {
+    private val _restored = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Emits after each backup put in place. */
+    val restored: SharedFlow<Unit> = _restored.asSharedFlow()
+
     /** Save the settings in Downloads/Rp6DockDoctor, which an uninstall leaves alone. */
     fun save() =
         run(appContext.getString(R.string.settings_result_could_not_save_backup)) {
@@ -51,7 +59,14 @@ class BackupController internal constructor(
         dismiss()
         run(appContext.getString(R.string.settings_result_could_not_restore_backup)) {
             restoring { explained { actions.restore(backup) } }
-            appContext.getString(R.string.settings_result_backup_restored)
+            _restored.tryEmit(Unit)
+            appContext.getString(
+                if (backup.leftOut) {
+                    R.string.settings_result_backup_restored_in_part
+                } else {
+                    R.string.settings_result_backup_restored
+                },
+            )
         }
     }
 

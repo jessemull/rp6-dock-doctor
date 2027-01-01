@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,7 +21,11 @@ internal fun BackupSettings(
     state: SettingsUiState,
     settingsViewModel: SettingsViewModel,
 ) {
-    var saving by remember { mutableStateOf(false) }
+    // The button that started the work, for its spinner; other rows of Settings work too.
+    var pressed by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.working) {
+        if (!state.working) pressed = null
+    }
     val noPicker = stringResource(R.string.settings_could_not_open_file_picker)
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
@@ -35,11 +40,11 @@ internal fun BackupSettings(
                 RowAction(
                     stringResource(R.string.settings_save),
                     onClick = {
-                        saving = true
+                        pressed = TestIds.SAVE_BACKUP
                         settingsViewModel.backup.save()
                     },
                     enabled = !state.working,
-                    loading = state.working && saving,
+                    loading = state.working && pressed == TestIds.SAVE_BACKUP,
                     modifier = Modifier.testTag(TestIds.SAVE_BACKUP),
                 )
             }
@@ -52,7 +57,6 @@ internal fun BackupSettings(
             RowAction(
                 stringResource(R.string.settings_restore),
                 onClick = {
-                    saving = false
                     // Any type: a file copied from a PC often loses its own.
                     runCatching { picker.launch(arrayOf("*/*")) }
                         .onFailure {
@@ -61,6 +65,7 @@ internal fun BackupSettings(
                         }
                 },
                 enabled = !state.working,
+                loading = state.working && pressed == TestIds.RESTORE_BACKUP,
                 modifier = Modifier.testTag(TestIds.RESTORE_BACKUP),
             )
         }
@@ -81,7 +86,10 @@ internal fun BackupSettings(
             SettingsButton(
                 stringResource(R.string.settings_restore),
                 ButtonKind.Danger,
-                onClick = { settingsViewModel.backup.restore(backup) },
+                onClick = {
+                    pressed = TestIds.RESTORE_BACKUP
+                    settingsViewModel.backup.restore(backup)
+                },
                 modifier = Modifier.testTag(TestIds.DIALOG_CONFIRM),
             )
         }

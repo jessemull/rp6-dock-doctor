@@ -310,10 +310,14 @@ class InputMirrorGraph(
 
     /** Puts [checked] in place of the settings, mappings and names; the supervisor's next tick acts on them. */
     fun restoreBackup(checked: SettingsBackup.Checked) {
+        val started = System.nanoTime()
         daemonLock.withLock { backup.restore(checked) }
         controllerProfiles.forgetResolved()
         padNames.notifyChanged()
-        AppLog.i("SettingsBackup", "Settings restored from a backup")
+        AppLog.i(
+            "SettingsBackup",
+            "Settings restored from a backup in ${(System.nanoTime() - started) / NANOS_PER_MS} ms",
+        )
     }
 
     private fun restoreExtrasForUndo(): UndoSystemChanges.ExtrasOutcome {
@@ -331,6 +335,7 @@ class InputMirrorGraph(
     }
 
     private companion object {
+        const val NANOS_PER_MS = 1_000_000
         const val RESTORE_TAG = "UndoSystemChanges"
     }
 }

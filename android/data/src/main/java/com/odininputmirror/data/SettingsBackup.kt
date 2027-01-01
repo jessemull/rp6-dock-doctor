@@ -3,6 +3,7 @@ package com.odininputmirror.data
 import android.content.SharedPreferences
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.pack.SystemExtraPack
 import org.json.JSONArray
 import org.json.JSONException
@@ -40,6 +41,8 @@ class SettingsBackup internal constructor(
         internal val settings: Map<String, Any>,
         internal val layouts: Map<String, Any>,
         internal val names: Map<String, String>,
+        /** Some apps or extras in it are not on this device, and were left out. */
+        val leftOut: Boolean,
     )
 
     fun export(): String {
@@ -79,21 +82,29 @@ class SettingsBackup internal constructor(
             refuse(BackupException.Reason.FromNewerVersion)
         }
         if (format < 1 || schema < 0) damaged()
+        val stored = checkedSettings(root.section(SETTINGS))
+        val apps = onlyClosable(stored)
+        val offered = onlyOffered(stored)
         return Checked(
             schema = schema,
-            settings = checkedSettings(root.section(SETTINGS)),
+            settings = stored + apps.kept + offered.kept,
             layouts = checkedLayouts(root.section(LAYOUTS)),
             names = checkedNames(root.section(NAMES)),
+            leftOut = apps.leftOut || offered.leftOut,
         )
     }
 
     /** Replaces everything a backup holds. Call with the daemon lock held; the master switch stays as it is. */
     fun restore(backup: Checked) {
+        val before = listOf(settingsPrefs, layoutPrefs, namePrefs).associateWith { HashMap(it.all) }
         val saved =
             settings.restore(backup.schema, backup.settings) &&
                 layoutPrefs.replaceWith(backup.layouts) &&
                 namePrefs.replaceWith(backup.names)
-        if (!saved) refuse(BackupException.Reason.NotSaved)
+        if (saved) return
+        // All or nothing: a failed write still shows in the values Android keeps in memory.
+        before.forEach { (prefs, values) -> prefs.replaceWith(values) }
+        refuse(BackupException.Reason.NotSaved)
     }
 
     private fun checkedSettings(stored: Map<String, Any>): Map<String, Any> {
@@ -112,7 +123,17 @@ class SettingsBackup internal constructor(
         for (key in listOf(KEY_CONTROLLER_SLOT_IDS, KEY_CONTROLLER_SLOT_NAMES)) {
             if (known.lines(key).size > ControllerSlots.COUNT) damaged()
         }
-        return known + onlyClosable(known) + onlyOffered(known)
+        return known + onePadPerSlot(known)
+    }
+
+    /** A controller plays once: a second slot with the same one is left empty, as the app itself does. */
+    private fun onePadPerSlot(known: Map<String, Any>): Map<String, Any> {
+        val ids = known.lines(KEY_CONTROLLER_SLOT_IDS)
+        val repeated = ids.indices.filter { slot -> ids.take(slot).any { sameStableId(it, ids[slot]) } }
+        if (repeated.isEmpty()) return emptyMap()
+        return listOf(KEY_CONTROLLER_SLOT_IDS, KEY_CONTROLLER_SLOT_NAMES).filter { it in known }.associateWith { key ->
+            known.lines(key).mapIndexed { slot, text -> if (slot in repeated) "" else text }.joinToString("\n")
+        }
     }
 
     private fun checkedProfile(
@@ -125,18 +146,24 @@ class SettingsBackup internal constructor(
     }
 
     /** The app force-stops these as root. */
-    private fun onlyClosable(known: Map<String, Any>): Map<String, Any> {
+    private fun onlyClosable(known: Map<String, Any>): Filtered {
         val keys = listOf(KEY_HOOK_PACKAGE_NAMES, KEY_AUTO_CLOSE_APP_NAMES).filter { it in known }
-        if (keys.isEmpty()) return emptyMap()
+        if (keys.isEmpty()) return Filtered(emptyMap(), leftOut = false)
         val allowed = closable()
-        return keys.associateWith { key -> known.lines(key).filter { it in allowed }.joinToString("\n") }
+        return Filtered(
+            kept = keys.associateWith { key -> known.lines(key).filter { it in allowed }.joinToString("\n") },
+            leftOut = keys.any { key -> known.lines(key).any { it.isNotBlank() && it !in allowed } },
+        )
     }
 
     /** Extras, options and numbers this device's pack has. */
-    private fun onlyOffered(known: Map<String, Any>): Map<String, Any> {
+    private fun onlyOffered(known: Map<String, Any>): Filtered {
         val offered = extras().associateBy { it.id }
+        val enabled = known.lines(KEY_ENABLED_SYSTEM_EXTRA_IDS).filter { it.isNotBlank() }
+        val chosen = known.pairs(KEY_SYSTEM_EXTRA_CHOICES)
+        val numbered = known.pairs(KEY_SYSTEM_EXTRA_NUMBERS)
         val picked =
-            known.pairs(KEY_SYSTEM_EXTRA_CHOICES).filter { (id, option) ->
+            chosen.filter { (id, option) ->
                 offered[id]?.options.orEmpty().any { it.id == option }
             }
         val choices =
@@ -148,7 +175,7 @@ class SettingsBackup internal constructor(
                     .isOffered(picked)
             }
         val numbers =
-            known.pairs(KEY_SYSTEM_EXTRA_NUMBERS).filter { (id, text) ->
+            numbered.filter { (id, text) ->
                 val number = text.toIntOrNull()
                 number != null &&
                     offered[id]
@@ -160,11 +187,16 @@ class SettingsBackup internal constructor(
         val cleaned =
             mapOf(
                 KEY_ENABLED_SYSTEM_EXTRA_IDS to
-                    known.lines(KEY_ENABLED_SYSTEM_EXTRA_IDS).filter { it in offered }.joinToString("\n"),
+                    enabled.filter { it in offered }.joinToString("\n"),
                 KEY_SYSTEM_EXTRA_CHOICES to choices.entries.joinToString("\n") { "${it.key}=${it.value}" },
                 KEY_SYSTEM_EXTRA_NUMBERS to numbers.entries.joinToString("\n") { "${it.key}=${it.value}" },
             )
-        return cleaned.filterKeys { it in known }
+        return Filtered(
+            kept = cleaned.filterKeys { it in known },
+            // An option held back by another choice is on this device, so it does not count.
+            leftOut =
+                enabled.any { it !in offered } || picked.size < chosen.size || numbers.size < numbered.size,
+        )
     }
 
     private fun checkedLayouts(stored: Map<String, Any>): Map<String, Any> =
@@ -211,6 +243,11 @@ class SettingsBackup internal constructor(
 
         abstract fun read(value: Any): Any?
     }
+
+    private class Filtered(
+        val kept: Map<String, Any>,
+        val leftOut: Boolean,
+    )
 
     companion object {
         /** Far more than any real backup holds. */
@@ -296,14 +333,15 @@ internal fun SharedPreferences.Editor.putAny(
 ) {
     when (value) {
         is Boolean -> putBoolean(key, value)
+        is Int -> putInt(key, value)
         is Long -> putLong(key, value)
         is String -> putString(key, value)
         is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())
     }
 }
 
-private fun SharedPreferences.replaceWith(values: Map<String, Any>): Boolean {
+private fun SharedPreferences.replaceWith(values: Map<String, Any?>): Boolean {
     val edit = edit().clear()
-    for ((key, value) in values) edit.putAny(key, value)
+    for ((key, value) in values) edit.putAny(key, value ?: continue)
     return edit.commit()
 }

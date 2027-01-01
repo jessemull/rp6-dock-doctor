@@ -7,12 +7,15 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -46,6 +49,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
 
 /** The Settings tab's buttons and dialogs, Reset and a Turn Off that did not finish included. */
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +64,10 @@ class SettingsPaneActionsTest {
     private var resetResult: PrivilegedResult<Unit> = PrivilegedResult.Ok(Unit)
     private var clears = 0
     private var restores = 0
+
+    // Open unless a test holds one to see the work under way.
+    private var restoring = CountDownLatch(0)
+    private var clearing = CountDownLatch(0)
     private val graph by lazy { compose.activity.appGraph }
     private var turnOffReport = UndoSystemChanges.Report(emptyList())
     private var appOn = true
@@ -78,7 +86,10 @@ class SettingsPaneActionsTest {
                     SettingsDependencies(
                         settingsRepository = settings,
                         buildReport = { "report" },
-                        clearLogs = { clears++ },
+                        clearLogs = {
+                            clearing.await()
+                            clears++
+                        },
                         wakeSupervisor = {},
                         resetProduct = {
                             resets++
@@ -89,7 +100,10 @@ class SettingsPaneActionsTest {
                             BackupActions(
                                 export = graph.backup::export,
                                 check = graph.backup::check,
-                                restore = { restores++ },
+                                restore = {
+                                    restoring.await()
+                                    restores++
+                                },
                             ),
                         loadDockPad = {
                             DockPadSettingsUiState(
@@ -158,6 +172,34 @@ class SettingsPaneActionsTest {
         inDialog(R.string.settings_restore).performClick()
         await { restores == 1 && !viewModel.state.value.working }
         assertTrue(compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty())
+    }
+
+    private fun spins(tag: String) =
+        compose
+            .onAllNodes(
+                hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate) and hasAnyAncestor(hasTestTag(tag)),
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes()
+            .isNotEmpty()
+
+    @Test
+    fun restoreSpinsWhileItRestoresAndNeitherRowSpinsForOtherWork() {
+        show()
+        restoring = CountDownLatch(1)
+        openBackup(graph.backup.export())
+        await { viewModel.state.value.backupToRestore != null }
+        inDialog(R.string.settings_restore).performClick()
+        await { spins(TestIds.RESTORE_BACKUP) }
+        assertFalse(spins(TestIds.SAVE_BACKUP))
+        restoring.countDown()
+        await { !viewModel.state.value.working && !spins(TestIds.RESTORE_BACKUP) }
+
+        clearing = CountDownLatch(1)
+        compose.runOnUiThread { viewModel.clearLogs() }
+        await { viewModel.state.value.working }
+        assertFalse(spins(TestIds.RESTORE_BACKUP) || spins(TestIds.SAVE_BACKUP))
+        clearing.countDown()
+        await { clears == 1 && !viewModel.state.value.working }
     }
 
     @Test

@@ -6,9 +6,11 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import androidx.lifecycle.ViewModelStore
 import com.odininputmirror.MainApplication
 import com.odininputmirror.R
+import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.SettingsBackup
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.domain.model.MirrorSettings
@@ -24,12 +26,14 @@ import com.odininputmirror.domain.usecase.UndoSystemChanges
 import com.odininputmirror.forgetPublishedState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -623,16 +627,16 @@ class SettingsViewModelTest {
                         }, {}),
                 )
             val file = Uri.parse("content://files/huge")
-            shadowOf(context.contentResolver).registerInputStream(
-                file,
-                ByteArray(SettingsBackup.MAX_CHARS * 2).inputStream(),
-            )
+            val content = ByteArray(SettingsBackup.MAX_CHARS * 2).inputStream()
+            shadowOf(context.contentResolver).registerInputStream(file, content)
             advanceUntilIdle()
 
             vm.backup.open(file)
             advanceUntilIdle()
 
             assertEquals(0, checked)
+            // One chunk past the limit at most; the rest is never asked for.
+            assertTrue("${content.available()} left", content.available() > SettingsBackup.MAX_CHARS * 9 / 10)
             assertTrue(vm.state.value.resultIsError)
             assertTrue(
                 vm.state.value.result
@@ -641,7 +645,92 @@ class SettingsViewModelTest {
             )
         }
 
-    class RefusingMedia : ContentProvider() {
+    private fun restoring(extras: String) =
+        runTest(dispatcher) {
+            val graph = InputMirrorGraph(context, false)
+            val file = JSONObject(graph.backup.export())
+            file.getJSONObject("settings").put("enabled_system_extra_ids", extras)
+            val (vm, wakes) =
+                viewModel(
+                    backup =
+                        BackupActions(graph.backup::export, graph.backup::check) {
+                            settings.setConnectDebounceMs(1_234)
+                        },
+                )
+            var restores = 0
+            val watching = launch { vm.backup.restored.collect { restores++ } }
+            advanceUntilIdle()
+
+            vm.backup.restore(graph.backup.check(file.toString()))
+            advanceUntilIdle()
+            watching.cancel()
+
+            assertEquals(1, wakes.get())
+            assertEquals(1, restores)
+            assertEquals("read again", 1_234L, vm.state.value.dockPad.connectDebounceMs)
+            assertFalse(vm.state.value.resultIsError)
+            result = vm.state.value.result
+        }
+
+    private var result: String? = null
+
+    @Test
+    fun aRestoreWakesTheSupervisorAndReadsTheSettingsAgain() {
+        restoring(extras = "")
+        assertEquals(context.getString(R.string.settings_result_backup_restored), result)
+    }
+
+    @Test
+    fun aRestoreSaysWhenSomethingWasLeftOut() {
+        restoring(extras = "not_here")
+        assertEquals(context.getString(R.string.settings_result_backup_restored_in_part), result)
+    }
+
+    @Test
+    fun aSavedBackupIsAFinishedFileInTheDownloadsFolder() =
+        runTest(dispatcher) {
+            val media = Robolectric.buildContentProvider(KeepingMedia::class.java).create("media").get()
+            val (vm, _) = viewModel(backup = BackupActions({ "the backup" }, { error("not read") }, {}))
+            advanceUntilIdle()
+
+            vm.backup.save()
+            advanceUntilIdle()
+
+            assertFalse(vm.state.value.result, vm.state.value.resultIsError)
+            assertEquals("the backup", media.file.readText())
+            assertEquals("Download/Rp6DockDoctor", media.values.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
+            val name = media.values.getAsString(MediaStore.MediaColumns.DISPLAY_NAME)
+            assertTrue(name, Regex("rp6-dock-doctor-backup-.*\\.json").matches(name))
+            assertEquals(0, media.values.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
+            assertEquals(0, media.deleted)
+        }
+
+    class KeepingMedia : RefusingMedia() {
+        val values = ContentValues()
+        val file: File = File.createTempFile("download", null)
+
+        override fun insert(
+            uri: Uri,
+            values: ContentValues?,
+        ): Uri = super.insert(uri, values).also { this.values.putAll(values) }
+
+        override fun openFile(
+            uri: Uri,
+            mode: String,
+        ): ParcelFileDescriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_WRITE_ONLY)
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int {
+            this.values.putAll(values)
+            return 1
+        }
+    }
+
+    open class RefusingMedia : ContentProvider() {
         var deleted = 0
 
         override fun onCreate() = true

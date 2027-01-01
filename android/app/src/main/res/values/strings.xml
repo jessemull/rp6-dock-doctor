@@ -198,6 +198,7 @@
     <string name="settings_result_could_not_save_backup">Could not save the backup</string>
     <string name="settings_result_could_not_restore_backup">Could not restore the backup</string>
     <string name="settings_result_backup_restored">Backup restored.</string>
+    <string name="settings_result_backup_restored_in_part">Backup restored. Some apps or extras aren\'t on this device and were left out.</string>
     <string name="backup_not_a_backup">This file is not an RP6 Dock Doctor backup.</string>
     <string name="backup_too_large">This file is too large to be a backup.</string>
     <string name="backup_from_newer_version">It is from a newer version of RP6 Dock Doctor. Update the app first.</string>

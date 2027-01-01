@@ -228,6 +228,74 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun onlyAppsAndExtrasThisDeviceLacksCountAsLeftOut() {
+        fill()
+
+        fun leftOut(change: JSONObject.() -> Unit) = backup.check(edited(change)).leftOut
+
+        assertFalse(leftOut {})
+        // On this device, and only held back by another choice.
+        assertFalse(leftOut { inSettings(KEY_SYSTEM_EXTRA_CHOICES, "fan=quiet") })
+        assertTrue(leftOut { inSettings(KEY_AUTO_CLOSE_APP_NAMES, "com.game.one\ncom.gone") })
+        assertTrue(leftOut { inSettings(KEY_ENABLED_SYSTEM_EXTRA_IDS, "self_destruct") })
+        assertTrue(leftOut { inSettings(KEY_SYSTEM_EXTRA_CHOICES, "performance=ludicrous") })
+        assertTrue(leftOut { inSettings(KEY_SYSTEM_EXTRA_NUMBERS, "fan=900") })
+    }
+
+    @Test
+    fun aControllerInTwoSlotsKeepsOnlyTheFirst() {
+        restored(
+            edited {
+                inSettings(KEY_CONTROLLER_SLOT_IDS, "1:2/uniq/aa\nuniq/bb\nuniq/aa\n")
+                inSettings(KEY_CONTROLLER_SLOT_NAMES, "Xbox\nPro\nXbox again\n")
+            },
+        )
+
+        assertEquals(listOf("1:2/uniq/aa", "uniq/bb", "", ""), settings.getSettings().controllerSlotIds)
+        assertEquals(listOf("Xbox", "Pro", "", ""), settings.getSettings().controllerSlotNames)
+    }
+
+    @Test
+    fun aRestoreThatCannotBeWrittenPutsEverythingBack() {
+        fill()
+        val file = backup.export()
+        settings.setHomeAsBackEnabled(false)
+        names.set("uniq/aa", "Later name")
+        val before = everything()
+        val full =
+            SettingsBackup(
+                prefs(PREFS),
+                prefs(PadLayouts.PREFS),
+                FailsOnce(prefs(PadNames.PREFS)),
+                settings,
+                { setOf("com.game.one", "com.game.two") },
+                { extras },
+            )
+
+        val error = assertThrows(BackupException::class.java) { full.restore(full.check(file)) }
+
+        assertEquals(Reason.NotSaved, error.reason)
+        assertEquals(before, everything())
+        assertFalse(settings.getSettings().homeAsBack)
+    }
+
+    /** Its first save reaches memory and not the disk, as on a full one. */
+    private class FailsOnce(
+        private val prefs: SharedPreferences,
+    ) : SharedPreferences by prefs {
+        private var failed = false
+
+        override fun edit(): SharedPreferences.Editor {
+            val edit = prefs.edit()
+            return object : SharedPreferences.Editor by edit {
+                override fun clear() = apply { edit.clear() }
+
+                override fun commit() = edit.commit() && failed.also { failed = true }
+            }
+        }
+    }
+
+    @Test
     fun aKeyThisVersionDoesNotKnowIsNotWritten() {
         restored(
             edited {
