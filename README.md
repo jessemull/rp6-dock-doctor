@@ -49,7 +49,7 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 - **Quieter and darker.** Turn off the stick lights, the Retroid's own vibration and notifications while docked.
 - **Lock to Landscape.** Stops the screen from rotating while docked.
 - **Gamepad takeover.** Turns on Retroid's own gamepad takeover setting while docked.
-- **Changes right away.** Pick or change any of these while docked, without docking again.
+- **Changes right away.** Pick or change any of these except Auto-Close while docked, without docking again.
 - **Everything put back.** Settings changed for the dock return to their earlier values when you undock.
 - **Adjustable delays.** Set how long to wait after the TV connects or disconnects.
 

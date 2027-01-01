@@ -57,8 +57,7 @@ permit) rejects its pack rather than being dropped from it.
 | `models` | Required, non-empty. `Build.MODEL` values this pack applies to, e.g. `"Retroid Pocket 6"`. |
 | `permittedSetprops` | Allowlist of `setprop` keys. |
 | `permittedSettings` | Allowlist of `{ "namespace", "key" }` for `settings put/get`. |
-| `systemExtras[]` | Optional toggles: `id`, `label`, `description`, `dockActions[]`, `advanced` (`true` lists the toggle under Settings > Advanced instead of the Extras tab), and `requiresPresentProp` (a property from `permittedSetprops`; when it is unset on this firmware the toggle is hidden and never applied). On undock, the values read before docking are restored. An extra whose current value cannot be read, after a second try, is not applied. An unset property is put back as `""`. A `settings` key that had no value is put back to its `undockActions[]` **restore sentinel**, or deleted when there is none. Undock restore writes captured baselines only and does **not** re-run `undockActions` as hooks. Keys listed only in `undockActions` still participate in baseline capture. |
-| `systemExtras[]` | The switches and lists on the Extras tab; see below. Applied in this order. |
+| `systemExtras[]` | The switches and lists on the Extras tab; see below. |
 | `dockHooks[]` / `undockHooks[]` | Device-level hooks run on a real dock and undock. |
 
 ### System extra (`systemExtras[]`)
@@ -69,15 +68,19 @@ permit) rejects its pack rather than being dropped from it.
 | `label`, `description` | Shown when the app has no words of its own for the id (`extrasCopy`, `ExtrasPane.kt`). |
 | `dockActions[]` | What a switch writes while docked. An extra has this or `options`, never both. |
 | `options[]` | A list to choose from instead of a switch. The app puts Match Handheld, which writes nothing, first. |
-| `undockActions[]` | A value to write on undock for a setting that had none. Otherwise it is deleted. |
+| `undockActions[]` | A value to write on undock for a setting that had none. Otherwise it is deleted. Only the saved values are written back; these never run as hooks. A key listed only here is saved too. |
 | `advanced` | Shown under Settings > Advanced instead of the Extras tab. |
 | `requiresPresentProp` | Hide the extra on firmware where this property is unset. It must be on `permittedSetprops`. |
-| `firmwareRewrites[]` | Settings the firmware itself writes when this extra changes: `type`, `namespace` and `key`. They are saved with the extra and written back after a second. The handheld's own value is not written back while docked when it equals `unless`. Put an extra that sets one of them later in the list. |
+| `firmwareRewrites[]` | Settings the firmware itself writes when this extra changes: `type`, `namespace` and `key`. They are saved with the extra and written back after a second. `docked` replaces one handheld value the extra cannot run with: `value` is written instead of `insteadOf`, except with the options in `exceptOptions`. An extra that sets one of them is applied after that wait, wherever it is in the list. |
 
 An option has an `id`, a `label` and `dockActions[]`, and may have:
 
 - `number`: `min`, `max` and `default` of a number the user sets. An action's value `@number` stands for it.
-- `requires`: `extra` and `options`. The option is offered only while that extra is set to one of them.
+- `requires`: `extra` and `options`. The option is offered only while that extra is set to one of them, and applied only once it is.
+
+The values an extra changes are read first, and put back on undock or when it is turned off. An extra
+whose current value cannot be read, after a second try, is not applied. An unset property is put back
+as `""`.
 
 All extras together may change at most 16 settings, which is what the uninstall restore plan holds.
 

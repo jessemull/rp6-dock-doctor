@@ -211,7 +211,11 @@ The extras baselines and the restore plan are written to a temporary file, flush
 place, and then their folder is flushed, all before a dock extra changes a setting.
 
 A choice from a list (`system_extra_choices`) is saved by the option's id. One this build does not have
-reads as Match Handheld.
+reads as Match Handheld. The fan speed is saved beside it (`system_extra_numbers`), also while another
+mode is chosen, and a number outside the option's range is taken as the nearest in it.
+
+Do Not Disturb added an entry to the baselines without raising their version. A development build from
+before it reads such a file as damaged and sets it aside. No release is affected.
 
 The TV connect and disconnect delays are kept between 0 and 5000 ms, and a longer one saved by an
 earlier build reads as 5000.
@@ -397,7 +401,12 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   installed app gets only if someone grants it over adb. Release builds do not contain it.
 - Pack hooks (`PrivilegedHookShell`): `am force-stop`, `am start` of the launcher activity, `setprop`, `settings put` /
   `settings get` / `settings delete`, `getprop` — only keys allowlisted on the device pack — and
-  `cmd notification set_dnd priority` / `off`, fixed in code.
+  `cmd notification set_dnd priority` / `off` and `settings get global zen_mode`, fixed in code. The
+  Pocket 6 pack allows these:
+  - properties: `persist.sys.retroid.gamepad_takeover`, `persist.vendor.debug.mode`;
+  - `system` settings: `accelerometer_rotation`, `user_rotation`, `performance_mode`, `fan_mode`,
+    `fan_speed`, `min_refresh_rate`, `peak_refresh_rate`, `is_charging_separation`,
+    `joystick_light_enabled`, `vibrate_on`.
   Force-stop and launch reach only packages the user turned on in Auto-Close, out of the
   candidates `autoCloseCandidates` offers: user-installed launchable apps (LAUNCHER and HOME
   `<queries>` entries, no `QUERY_ALL_PACKAGES`) with a valid package name. System apps, the home
@@ -414,11 +423,15 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   started or stopped, because each write takes a moment. In a session, `HookRunner.syncExtras` applies
   what is new or changed and restores what is no longer wanted. It compares choices, not live values,
   so a change made in Retroid's own settings while docked stays until undock. Outside a session every
-  extra still applied is restored. A failed write or restore is retried after a minute.
+  extra still applied is restored. A failed write or restore is retried after a minute, and a failed
+  restore is shown on the Extras tab until it works. A Turn Off or Reset during the extras stops them.
+  The app log has a line with how long each change took. An app closed by Auto-Close is opened before
+  the extras change.
 - The firmware sets the fan itself when the performance mode changes. The pack lists such settings as
   `firmwareRewrites`; a second after the change the app writes the fan's chosen mode, or the
-  handheld's own, again. A handheld whose fan was Off keeps the firmware's choice while docked in another
-  performance mode. Two extras that change one setting share its first original value.
+  handheld's own, again. For a handheld whose fan was Off that is Smart in the faster modes, as the
+  firmware itself chooses, and Off in Standard. Other extras are written during that second. Fan Off is
+  written only once Standard has been. Two extras that change one setting share its first original value.
 - Do Not Disturb that was already on when docking is left alone, and stays on after undocking.
 - Uninstall backstop: while any extra is applied, the app keeps `input_mirror --keeper` running and
   mirrors the baselines into `input_mirror.restore`. If the app's data disappears, the keeper puts

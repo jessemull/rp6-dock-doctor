@@ -93,7 +93,16 @@
         "type": { "enum": ["setprop", "settings"] },
         "namespace": { "enum": ["system", "secure", "global"] },
         "key": { "type": "string", "minLength": 1 },
-        "unless": { "type": "string" }
+        "docked": {
+          "type": "object",
+          "required": ["insteadOf", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "insteadOf": { "type": "string" },
+            "value": { "type": "string" },
+            "exceptOptions": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          }
+        }
       },
       "if": { "properties": { "type": { "const": "settings" } } },
       "then": { "required": ["namespace"] }
