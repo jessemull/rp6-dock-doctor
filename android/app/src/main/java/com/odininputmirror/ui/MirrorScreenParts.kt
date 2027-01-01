@@ -207,6 +207,7 @@ internal fun ActionRow(
     title: String,
     description: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     trailing: @Composable RowScope.() -> Unit,
 ) {
     val grouped = LocalInSettingsGroup.current
@@ -230,13 +231,18 @@ internal fun ActionRow(
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 title,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.dockColors.textMuted,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 lineHeight = 18.sp,
             )
             Spacer(Modifier.height(RowTextGap))
-            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 16.sp)
+            Text(
+                description,
+                color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.dockColors.textMuted,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+            )
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),

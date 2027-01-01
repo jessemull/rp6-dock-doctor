@@ -87,9 +87,10 @@ internal fun ExtrasPane(
                     )
                 } else {
                     val chosen = dockPad.chosenOption(extra)
-                    ActionRow(title = title, description = description) {
+                    ActionRow(title = title, description = description, enabled = enabled) {
                         ExtraOptionSelect(
                             extraId = extra.id,
+                            title = title,
                             options = dockPad.offeredOptions(extra),
                             chosen = chosen,
                             enabled = enabled,

@@ -1,12 +1,19 @@
 package com.odininputmirror.ui
 
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.view.children
 import com.odininputmirror.data.pack.PackLoader
 import com.odininputmirror.domain.pack.SystemExtraPack
 import com.odininputmirror.ui.theme.DockDoctorTheme
@@ -28,6 +35,7 @@ class ExtrasPaneTest {
 
     private lateinit var extras: List<SystemExtraPack>
     private val chosen = mutableListOf<Pair<String, String?>>()
+    private val numbers = mutableListOf<Pair<String, Int>>()
 
     @Before
     fun loadPack() {
@@ -52,7 +60,7 @@ class ExtrasPaneTest {
                 onSystemExtrasMaster = {},
                 onToggleSystemExtra = { _, _ -> },
                 onSystemExtraChoice = { id, option -> chosen += id to option },
-                onSystemExtraNumber = { _, _ -> },
+                onSystemExtraNumber = { id, number -> numbers += id to number },
             )
         }
     }
@@ -116,8 +124,56 @@ class ExtrasPaneTest {
 
     @Test
     fun everyExtraAndOptionHasTheAppsOwnWords() {
+        // The pack's words are only for an id this build has no words for, so none of them may show.
+        extras =
+            extras.map { extra ->
+                extra.copy(
+                    label = PACK_WORDS,
+                    description = PACK_WORDS,
+                    options = extra.options.map { it.copy(label = PACK_WORDS) },
+                )
+            }
+        show(mapOf("performance" to "standard"))
+        compose.onAllNodesWithText(PACK_WORDS, substring = true).assertCountEquals(0)
+        extras.filter { it.options.isNotEmpty() }.forEach { extra ->
+            openMenu(extra.id)
+            extra.options.forEach { option(extra.id, it.id).assertExists() }
+            compose.onAllNodesWithText(PACK_WORDS, substring = true).assertCountEquals(0)
+            option(extra.id, "match").performClick()
+        }
+    }
+
+    @Test
+    fun aListSaysWhichSettingItIsFor() {
         show()
-        // The pack's labels are only for a name this build has no words for, so none may be an id.
-        extras.filterNot { it.advanced }.forEach { compose.onNodeWithText(it.label).assertExists() }
+        compose.onNodeWithTag(TestIds.extra("fan")).assertContentDescriptionContains("Fan", substring = true)
+        compose
+            .onNodeWithTag(
+                TestIds.extra("performance"),
+            ).assertContentDescriptionContains("Performance", substring = true)
+    }
+
+    @Test
+    fun aNewFanSpeedIsReported() {
+        show(mapOf("fan" to "customize"))
+        compose.onNodeWithTag(TestIds.extraNumber("fan")).performScrollTo().performClick()
+        val field = checkNotNull(findEditText(compose.activity.window.decorView))
+        compose.runOnUiThread {
+            field.isFocusable = true
+            field.isFocusableInTouchMode = true
+            field.requestFocus()
+            field.setText("70")
+            field.onEditorAction(EditorInfo.IME_ACTION_DONE)
+        }
+        compose.waitForIdle()
+
+        assertEquals(listOf("fan" to 70), numbers)
+    }
+
+    private fun findEditText(view: View): EditText? =
+        view as? EditText ?: (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::findEditText)
+
+    private companion object {
+        const val PACK_WORDS = "words from the pack"
     }
 }

@@ -114,7 +114,7 @@
     <string name="extras_landscape_mode">Lock to Landscape</string>
     <string name="extras_enabled_when_docked_restored_when">Stops the screen from rotating while docked.</string>
     <string name="extras_match_handheld">Match Handheld</string>
-    <string name="extras_open_option_list">Choose an option</string>
+    <string name="extras_open_option_list">%1$s, choose an option</string>
     <string name="extras_performance">Performance</string>
     <string name="extras_performance_description">Sets Retroid\'s performance mode while docked.</string>
     <string name="extras_performance_standard">Standard</string>

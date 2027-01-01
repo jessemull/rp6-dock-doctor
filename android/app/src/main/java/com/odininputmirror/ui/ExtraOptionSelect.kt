@@ -34,6 +34,7 @@ internal fun DockPadSettingsUiState.offeredOptions(extra: SystemExtraPack): List
 @Composable
 internal fun ExtraOptionSelect(
     extraId: String,
+    title: String,
     options: List<ExtraOption>,
     chosen: ExtraOption?,
     enabled: Boolean,
@@ -65,7 +66,7 @@ internal fun ExtraOptionSelect(
             enabled = enabled,
             interaction = interaction,
             focusRequester = focus,
-            arrowDescription = stringResource(R.string.extras_open_option_list),
+            arrowDescription = stringResource(R.string.extras_open_option_list, title),
             modifier =
                 Modifier
                     .testTag(TestIds.extra(extraId))

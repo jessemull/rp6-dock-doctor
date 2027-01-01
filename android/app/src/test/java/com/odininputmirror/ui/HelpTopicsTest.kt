@@ -353,6 +353,16 @@ class HelpTopicsTest {
     }
 
     private companion object {
-        val SHORT_LABELS = setOf(R.string.dock_on, R.string.dock_off, R.string.dock_docked)
+        val SHORT_LABELS =
+            setOf(
+                R.string.dock_on,
+                R.string.dock_off,
+                R.string.dock_docked,
+                R.string.extras_match_handheld,
+                R.string.extras_performance,
+                R.string.extras_fan,
+                R.string.extras_refresh_rate,
+                R.string.extras_do_not_disturb,
+            )
     }
 }
