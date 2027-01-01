@@ -29,7 +29,8 @@ sealed interface BatteryReading {
  * A controller is asked when it connects, and again as its level gets old. One at a time, on a thread of
  * its own: [read] can take seconds, and nothing that forwards input may wait for it. One that did not
  * answer is asked once more, and then left alone until it connects again, so that a controller that
- * never answers does not keep Bluetooth busy during a game.
+ * never answers does not keep Bluetooth busy during a game. One that cannot be asked, such as one in use
+ * by cable, is checked every minute: that reaches no controller, and it may be back on Bluetooth.
  */
 class PadBatteries(
     private val read: (mac: String) -> BatteryReading,
@@ -60,6 +61,9 @@ class PadBatteries(
     private var published = emptyMap<String, Int>()
     private val logged = mutableSetOf<String>()
 
+    // Nobody has looked at the controllers since the last look, so any of them may have come and gone.
+    private var unseen = false
+
     /** Told the levels now, and after every change, on whichever thread made it. */
     @set:Synchronized
     var listener: ((Map<String, Int>) -> Unit)? = null
@@ -77,12 +81,32 @@ class PadBatteries(
         stableIds: List<String>,
         keepFresh: Boolean,
     ) {
+        val known = if (unseen) pads.mapValues { (_, pad) -> afresh(pad) } else pads
+        unseen = false
         pads =
             stableIds
-                .mapNotNull { id -> BondedGamepadReconnecter.macFromStableId(id)?.let { id to (pads[id] ?: Pad(it)) } }
+                .mapNotNull { id -> BondedGamepadReconnecter.macFromStableId(id)?.let { id to (known[id] ?: Pad(it)) } }
                 .toMap()
         publish()
         askDue(if (keepFresh) KEEP_FRESH_MS else null)
+    }
+
+    /** The controllers are not being looked at, so one that is there at the next look may have reconnected. */
+    @Synchronized
+    fun notLooking() {
+        unseen = true
+    }
+
+    /** [pad] as if it had just connected, with its level kept only while that is still fresh. */
+    private fun afresh(pad: Pad): Pad {
+        val asked = pad.askedAtMs
+        if (pad.asking || asked == null) return pad
+        return Pad(pad.mac).apply {
+            if (pad.level != null && nowMs() - asked < KEEP_FRESH_MS) {
+                level = pad.level
+                askedAtMs = asked
+            }
+        }
     }
 
     /** A screen that shows the levels has opened. */
@@ -95,8 +119,9 @@ class PadBatteries(
             pad.asking = true
             pad.askedAtMs = now
             background.execute {
+                val from = nowMs()
                 val reading = runCatching { read(pad.mac) }.getOrElse { BatteryReading.Failed(it.toString()) }
-                answered(pad, reading)
+                answered(pad, reading, tookMs = nowMs() - from)
             }
         }
     }
@@ -105,16 +130,33 @@ class PadBatteries(
     private fun answered(
         pad: Pad,
         reading: BatteryReading,
+        tookMs: Long,
     ) {
         pad.asking = false
         pad.level = (reading as? BatteryReading.Level)?.percent
         pad.leftAlone = reading == BatteryReading.None || (reading is BatteryReading.Failed && pad.failed)
-        pad.failed = reading is BatteryReading.Failed
-        pad.askAgain = pad.failed || reading == BatteryReading.Unavailable
-        if (reading is BatteryReading.Failed && logged.add(pad.mac)) {
-            AppLog.w(TAG, "Could not read a controller's battery: ${DiagnosticsReport.maskAddresses(reading.why)}")
-        }
+        // Not being able to ask says nothing about whether it answers.
+        if (reading != BatteryReading.Unavailable) pad.failed = reading is BatteryReading.Failed
+        pad.askAgain = reading is BatteryReading.Failed || reading == BatteryReading.Unavailable
+        log(pad, reading, tookMs)
         publish()
+    }
+
+    private fun log(
+        pad: Pad,
+        reading: BatteryReading,
+        tookMs: Long,
+    ) {
+        when (reading) {
+            is BatteryReading.Level -> AppLog.i(TAG, "Read a controller's battery in $tookMs ms")
+            BatteryReading.None -> AppLog.i(TAG, "A controller reports no battery")
+            BatteryReading.Unavailable -> Unit
+            is BatteryReading.Failed ->
+                if (logged.add(pad.mac)) {
+                    val why = DiagnosticsReport.maskAddresses(reading.why)
+                    AppLog.w(TAG, "Could not read a controller's battery in $tookMs ms: $why")
+                }
+        }
     }
 
     private fun publish() {

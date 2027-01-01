@@ -30,10 +30,13 @@ class GattBatteryReader(
     fun read(mac: String): BatteryReading {
         val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter?.isEnabled != true || !appContext.mayUseBluetooth()) return BatteryReading.Unavailable
-        val device =
-            adapter.bondedDevices.orEmpty().firstOrNull { BondedGamepadReconnecter.normalizeMac(it.address) == mac }
+        // Empty is also what Bluetooth says when it is too busy to answer, or still starting.
+        val paired = adapter.bondedDevices.orEmpty().ifEmpty { return BatteryReading.Unavailable }
+        val device = paired.firstOrNull { BondedGamepadReconnecter.normalizeMac(it.address) == mac }
+        val type = device?.type
         return when {
-            device == null || device.type !in LOW_ENERGY -> BatteryReading.None
+            type == BluetoothDevice.DEVICE_TYPE_UNKNOWN -> BatteryReading.Unavailable
+            device == null || type !in LOW_ENERGY -> BatteryReading.None
             // One in use by cable: asking would have Bluetooth look for it.
             !isConnected(device) -> BatteryReading.Unavailable
             else -> ask(device)
@@ -50,6 +53,7 @@ class GattBatteryReader(
             query.answer.poll(timeoutMs, TimeUnit.MILLISECONDS) ?: BatteryReading.Failed("no answer")
         } finally {
             // Only this app's use of the link ends; the controller stays connected.
+            query.isOver = true
             gatt.close()
         }
     }
@@ -71,6 +75,10 @@ private class BatteryQuery : BluetoothGattCallback() {
     /** The first answer; later ones do not fit and are dropped. */
     val answer = ArrayBlockingQueue<BatteryReading>(1)
 
+    /** Nobody waits for the answer any more. */
+    @Volatile
+    var isOver = false
+
     private fun fail(why: String) {
         answer.offer(BatteryReading.Failed(why))
     }
@@ -81,6 +89,8 @@ private class BatteryQuery : BluetoothGattCallback() {
         newState: Int,
     ) {
         when {
+            // Android still opens a connection it had not registered yet when it was closed.
+            isOver -> gatt.close()
             newState == BluetoothProfile.STATE_DISCONNECTED -> fail("disconnected, status $status")
             newState == BluetoothProfile.STATE_CONNECTED && !gatt.discoverServices() -> fail("no service search")
         }

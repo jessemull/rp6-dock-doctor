@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -290,10 +291,11 @@ class MirrorViewModel(
             MirrorStateStore.problem.collect { problem -> _state.update { it.copy(problem = problem) } }
         }
         viewModelScope.launch {
-            graph.padNames.changes().collect { reading?.let { (status, devices) -> applyStatus(status, devices) } }
-        }
-        viewModelScope.launch {
-            MirrorStateStore.batteries.collect { reading?.let { (status, devices) -> applyStatus(status, devices) } }
+            // Both are shown with the last reading, which may be one that could not be shown.
+            merge(graph.padNames.changes(), MirrorStateStore.batteries).collect {
+                runCatching { reading?.let { (status, devices) -> applyStatus(status, devices) } }
+                    .onFailure { AppLog.w(TAG, "Could not show the latest names and batteries", it) }
+            }
         }
         viewModelScope.launch {
             val completed =

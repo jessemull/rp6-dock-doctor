@@ -37,7 +37,9 @@ import androidx.lifecycle.ViewModelStore
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
+import com.odininputmirror.data.BatteryReading
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.PadBatteries
 import com.odininputmirror.data.pack.DockPadHookOrchestrator.PackProblem
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
@@ -409,6 +411,40 @@ class MirrorScreenTest {
             tab(tab)
             compose.onNode(isSelectable() and hasText(text(tab.label))).assertIsSelected()
             waitFor(text(expected))
+        }
+    }
+
+    @Test
+    fun openingATabThatShowsBatteriesReadsOldLevelsAgain() {
+        var now = 0L
+        var asked = 0
+        val batteries =
+            PadBatteries(
+                read = { BatteryReading.Level(80).also { asked++ } },
+                background = { it.run() },
+                nowMs = { now },
+            )
+        batteries.connected(listOf("uniq/aa:bb:cc:12:34:56"), keepFresh = false)
+        val field = InputMirrorGraph::class.java.getDeclaredField("padBatteries").apply { isAccessible = true }
+        val real = field.get(graph)
+        field.set(graph, batteries)
+        try {
+            start()
+            for ((tab, reads) in listOf(RailTab.Gestures to 0, RailTab.Controllers to 1, RailTab.Dock to 1)) {
+                now += PadBatteries.SHOWN_MS
+                asked = 0
+                tab(tab)
+                assertEquals(tab.name, reads, asked)
+            }
+
+            compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            now += PadBatteries.SHOWN_MS
+            asked = 0
+            compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.waitForIdle()
+            assertEquals("back in the app", 1, asked)
+        } finally {
+            field.set(graph, real)
         }
     }
 

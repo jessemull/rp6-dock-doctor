@@ -204,6 +204,7 @@ class InputMirrorSupervisorService : Service() {
         if (::graph.isInitialized) {
             // Nobody is left to say when a controller goes.
             graph.padBatteries.listener = null
+            graph.padBatteries.notLooking()
             MirrorStateStore.publishBatteries(emptyMap())
             runCatching { graph.bondedGamepadReconnecter.close() }
                 .onFailure { AppLog.w(TAG, "Could not close the HID profile", it) }
@@ -451,9 +452,11 @@ class InputMirrorSupervisorService : Service() {
                     .onFailure { AppLog.w(TAG, "Could not remember connected pads", it) }
                 graph.padBatteries.connected(
                     devices.filterNot { it.isInternal || it.isOwnVirtualDockPad() }.mapNotNull { it.stableId },
-                    // With the app off nothing asks a controller anything during a game.
+                    // With the app off a level is not read again just for its age.
                     keepFresh = docked && graph.settingsRepository.getSettings().masterEnabled,
                 )
+            } else {
+                graph.padBatteries.notLooking()
             }
         }
 

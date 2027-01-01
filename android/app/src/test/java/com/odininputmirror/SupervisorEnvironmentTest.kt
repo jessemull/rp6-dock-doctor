@@ -1,12 +1,12 @@
 package com.odininputmirror
 
-import android.Manifest
-import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.os.SystemClock
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.data.BatteryReading
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.PadBatteries
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DockController
@@ -335,28 +335,44 @@ class SupervisorEnvironmentTest {
     }
 
     @Test
-    fun aListedLowEnergyPadIsAskedForItsBattery() {
-        val adapter = context.getSystemService(BluetoothManager::class.java).adapter
-        shadowOf(context).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
-        shadowOf(adapter).setEnabled(true)
-        val device = adapter.getRemoteDevice("AA:BB:CC:12:34:56")
-        shadowOf(device).setType(BluetoothDevice.DEVICE_TYPE_LE)
-        shadowOf(device).setConnected(true)
-        shadowOf(adapter).setBondedDevices(setOf(device))
+    fun aListedPadIsAskedForItsBatteryAndAgainOnlyDockedWithTheAppOn() {
+        val asked = mutableListOf<String>()
+        var now = 0L
+        val batteries =
+            PadBatteries(
+                read = { mac -> BatteryReading.Level(80).also { asked += mac } },
+                background = { it.run() },
+                nowMs = { now },
+            )
         val pads =
             listOf(
-                ControllerDevice("Retroid", SECOND, "b", 1, isInternal = true),
+                ControllerDevice("Retroid", SECOND, "b", 1, isInternal = true, stableId = "uniq/aa:bb:cc:12:34:55"),
                 ControllerDevice("Xbox", FIRST, "x", 2, stableId = "uniq/aa:bb:cc:12:34:56"),
             )
 
-        // A tick that did not look says nothing about what is connected.
-        env.observed(docked = true, devices = pads, enumerated = false)
-        assertTrue(shadowOf(device).bluetoothGatts.isEmpty())
-        env.observed(docked = true, devices = pads, enumerated = true)
+        fun look(
+            docked: Boolean,
+            appOn: Boolean,
+            enumerated: Boolean = true,
+        ): List<String> {
+            graph.settingsRepository.setMasterEnabled(appOn)
+            asked.clear()
+            now += PadBatteries.KEEP_FRESH_MS
+            env.observed(docked, pads, enumerated)
+            return asked.toList()
+        }
+        withInGraph("padBatteries", batteries) {
+            // A tick that did not look says nothing about what is connected.
+            assertEquals(emptyList<String>(), look(docked = true, appOn = true, enumerated = false))
+            val xbox = listOf("AA:BB:CC:12:34:56")
+            assertEquals("as it connects", xbox, look(docked = false, appOn = false))
+            assertEquals(emptyList<String>(), look(docked = true, appOn = false))
+            assertEquals(emptyList<String>(), look(docked = false, appOn = true))
+            assertEquals(xbox, look(docked = true, appOn = true))
 
-        val deadline = System.nanoTime() + 5_000_000_000
-        while (shadowOf(device).bluetoothGatts.isEmpty() && System.nanoTime() < deadline) Thread.sleep(10)
-        assertEquals(1, shadowOf(device).bluetoothGatts.size)
+            look(docked = false, appOn = false, enumerated = false)
+            assertEquals("it may have reconnected unseen", xbox, look(docked = false, appOn = false))
+        }
     }
 
     @Test

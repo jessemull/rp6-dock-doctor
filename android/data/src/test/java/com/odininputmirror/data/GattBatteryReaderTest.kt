@@ -16,8 +16,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBluetoothGatt
 import java.util.UUID
-import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -41,12 +41,7 @@ class GattBatteryReaderTest {
 
     /** Reads the level while the pad answers as [pad] says, once it has been asked to connect. */
     private fun readWhile(pad: (BluetoothGatt) -> Unit): BatteryReading {
-        shadowOf(device).setGattConnectionInterceptor { gatt ->
-            thread {
-                while (shadowOf(gatt).gattCallback == null) Thread.sleep(1)
-                pad(gatt)
-            }
-        }
+        shadowOf(device).setGattConnectionInterceptor { pad(it) }
         return reader.read(MAC)
     }
 
@@ -112,9 +107,49 @@ class GattBatteryReaderTest {
         assertEquals(BatteryReading.None, reader.read(MAC))
 
         shadowOf(device).setType(BluetoothDevice.DEVICE_TYPE_LE)
-        shadowOf(adapter).setBondedDevices(emptySet())
+        shadowOf(adapter).setBondedDevices(setOf(adapter.getRemoteDevice("AA:BB:CC:12:34:57")))
         assertEquals(BatteryReading.None, reader.read(MAC))
         assertTrue(gatts.isEmpty())
+    }
+
+    @Test
+    fun `Bluetooth not saying what is paired, or what it is, is not taken for no battery`() {
+        shadowOf(device).setType(BluetoothDevice.DEVICE_TYPE_UNKNOWN)
+        assertEquals(BatteryReading.Unavailable, reader.read(MAC))
+
+        shadowOf(device).setType(BluetoothDevice.DEVICE_TYPE_LE)
+        shadowOf(adapter).setBondedDevices(emptySet())
+        assertEquals(BatteryReading.Unavailable, reader.read(MAC))
+        assertTrue(gatts.isEmpty())
+    }
+
+    @Test
+    fun `a search or a read that fails is a failure`() {
+        val callback = { gatt: BluetoothGatt -> shadowOf(gatt).gattCallback }
+        assertEquals(
+            BatteryReading.Failed("no service search"),
+            // With no service to find, the fake refuses to search.
+            readWhile { callback(it).onConnectionStateChange(it, 0, BluetoothProfile.STATE_CONNECTED) },
+        )
+        assertEquals(
+            BatteryReading.Failed("service search ended with status 129"),
+            readWhile { callback(it).onServicesDiscovered(it, 129) },
+        )
+        val unreadable = BluetoothGattService(uuid("180f"), BluetoothGattService.SERVICE_TYPE_PRIMARY)
+        unreadable.addCharacteristic(BluetoothGattCharacteristic(uuid("2a19"), 0, 0))
+        assertEquals(BatteryReading.Failed("read refused"), readWhile { it.connects(unreadable) })
+        assertTrue(gatts.all { shadowOf(it).isClosed })
+    }
+
+    @Test
+    fun `a connection that opens after the wait is closed again`() {
+        GattBatteryReader(context, timeoutMs = 1).read(MAC)
+        // Another object for it, as the first already says it is closed.
+        val late = ShadowBluetoothGatt.newInstance(device)
+
+        shadowOf(gatts.single()).gattCallback.onConnectionStateChange(late, 0, BluetoothProfile.STATE_CONNECTED)
+
+        assertTrue(shadowOf(late).isClosed)
     }
 
     @Test

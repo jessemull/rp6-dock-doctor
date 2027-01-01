@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
@@ -11,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PadBatteriesTest {
-    @get:org.junit.Rule
+    @get:Rule
     val folder = TemporaryFolder()
 
     private var now = 0L
@@ -125,6 +126,35 @@ class PadBatteriesTest {
     }
 
     @Test
+    fun `after a time of not looking a controller counts as newly connected`() {
+        answer = { if (it == BLUE_MAC) BatteryReading.None else BatteryReading.Level(80) }
+        look(BLUE, RED)
+        answer = { BatteryReading.Level(60) }
+
+        batteries.notLooking()
+        assertEquals("only the one left alone: the other's level is fresh", 1, look(BLUE, RED))
+        assertEquals(mapOf(BLUE to 60, RED to 80), levels)
+
+        batteries.notLooking()
+        now += PadBatteries.KEEP_FRESH_MS
+        batteries.connected(listOf(BLUE, RED), keepFresh = false)
+        assertEquals("no old level", emptyMap<String, Int>(), levels)
+        assertEquals(2, answers())
+        now += PadBatteries.KEEP_FRESH_MS
+        assertEquals("seen since", 0, look(BLUE, RED, docked = false))
+    }
+
+    @Test
+    fun `not being able to ask in between does not forgive a failure`() {
+        for (reading in listOf(FAILED, BatteryReading.Unavailable, FAILED)) {
+            answer = { reading }
+            assertEquals(1, look(BLUE))
+            now += PadBatteries.ASK_AGAIN_MS
+        }
+        assertEquals(0, look(BLUE))
+    }
+
+    @Test
     fun `an answer in between starts the count of failures over`() {
         for (reading in listOf(FAILED, BatteryReading.Level(50), FAILED, BatteryReading.Level(40))) {
             answer = { reading }
@@ -154,8 +184,13 @@ class PadBatteriesTest {
         look(BLUE)
 
         val log = AppLog.read()
-        assertEquals(1, Regex("Could not read a controller's battery").findAll(log).count())
-        assertFalse(log, BLUE_MAC in log)
+        assertEquals(1, Regex("Could not read a controller's battery in 0 ms").findAll(log).count())
+
+        answer = { BatteryReading.Level(80) }
+        look()
+        look(BLUE)
+        assertTrue(AppLog.read(), "Read a controller's battery in 0 ms" in AppLog.read())
+        assertFalse(log, BLUE_MAC in AppLog.read())
     }
 
     @Test
