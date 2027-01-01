@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -46,6 +47,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -58,10 +60,13 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
 import com.odininputmirror.ui.theme.dockColors
+
+private const val LARGEST_RAIL_TEXT = 1.05f
 
 enum class RailTab(
     @param:StringRes val label: Int,
@@ -94,56 +99,65 @@ internal fun LeftRail(
     val hairline = MaterialTheme.colorScheme.outline
     // focusGroup: Up/Down stay on tabs; Right enters the pane. Without this, Down from a pane
     // row can jump back into the rail (shared 2D focus pool with the adjacent column).
-    Column(
-        modifier =
-            modifier
-                .width(128.dp)
-                .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.background)
-                .drawBehind {
-                    val x = size.width - 0.5.dp.toPx()
-                    drawLine(hairline, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
-                }
-                // Entering the rail, from the pane or from no focus after a touch, lands on the open tab.
-                .focusProperties { onEnter = { tabFocus[selected]?.requestFocus() } }
-                .focusGroup()
-                .padding(top = 5.dp),
-    ) {
-        RailTitle()
+    CompositionLocalProvider(LocalDensity provides railDensity()) {
         Column(
             modifier =
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                modifier
+                    .width(128.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.background)
+                    .drawBehind {
+                        val x = size.width - 0.5.dp.toPx()
+                        drawLine(hairline, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                    }
+                    // Entering the rail, from the pane or from no focus after a touch, lands on the open tab.
+                    .focusProperties { onEnter = { tabFocus[selected]?.requestFocus() } }
+                    .focusGroup()
+                    .padding(top = 5.dp),
         ) {
-            RailTab.entries.forEach { tab ->
-                val active = tab == selected
-                val requester = tabFocus[tab]
-                RailItem(
-                    label = stringResource(tab.label),
-                    icon = tab.icon,
-                    active = active,
-                    role = Role.Tab,
-                    modifier =
-                        Modifier
-                            .testTag(TestIds.rail(tab.name))
-                            .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
-                            .semantics { this.selected = active },
-                ) {
-                    onSelect(tab)
-                    // Throws while the item is not attached; the D-pad still reaches it.
-                    requester?.let { runCatching { it.requestFocus() } }
+            RailTitle()
+            Column(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+            ) {
+                RailTab.entries.forEach { tab ->
+                    val active = tab == selected
+                    val requester = tabFocus[tab]
+                    RailItem(
+                        label = stringResource(tab.label),
+                        icon = tab.icon,
+                        active = active,
+                        role = Role.Tab,
+                        modifier =
+                            Modifier
+                                .testTag(TestIds.rail(tab.name))
+                                .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
+                                .semantics { this.selected = active },
+                    ) {
+                        onSelect(tab)
+                        // Throws while the item is not attached; the D-pad still reaches it.
+                        requester?.let { runCatching { it.requestFocus() } }
+                    }
                 }
             }
+            RailItem(
+                label = stringResource(R.string.app_rail_exit),
+                icon = Icons.AutoMirrored.Outlined.Logout,
+                active = false,
+                role = Role.Button,
+                onClick = onExit,
+            )
         }
-        RailItem(
-            label = stringResource(R.string.app_rail_exit),
-            icon = Icons.AutoMirrored.Outlined.Logout,
-            active = false,
-            role = Role.Button,
-            onClick = onExit,
-        )
     }
+}
+
+/** Android's text size, as far as every tab still fits with its whole name: the rail cannot grow. */
+@Composable
+private fun railDensity(): Density {
+    val density = LocalDensity.current
+    return Density(density.density, density.fontScale.coerceAtMost(LARGEST_RAIL_TEXT))
 }
 
 @Composable
