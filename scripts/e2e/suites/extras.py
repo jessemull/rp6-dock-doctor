@@ -10,12 +10,13 @@ import ui
 
 ORDER = 50
 
-# What the handheld is set to before docking: values no extra uses, so a restore is visible. The
-# firmware sets the fan when performance changes, so the fan is last.
+# What the handheld is set to before docking. The fan starts on Sport, which the firmware never picks by
+# itself, so a fan that is not put back after a performance change shows. Performance can only start on
+# one of its own options. The firmware sets the fan when performance changes, so the fan is last.
 BEFORE = {
     "accelerometer_rotation": "1", "user_rotation": "3", "performance_mode": "0",
     "min_refresh_rate": "90.0", "peak_refresh_rate": "90.0", "is_charging_separation": "0",
-    "joystick_light_enabled": "1,1", "vibrate_on": "1", "zen_mode": "0", "fan_speed": "33", "fan_mode": "1",
+    "joystick_light_enabled": "1,1", "vibrate_on": "1", "zen_mode": "0", "fan_speed": "33", "fan_mode": "5",
 }
 DEBUG_MODE = "persist.vendor.debug.mode"
 SWITCHES = {
@@ -28,6 +29,8 @@ SWITCHES = {
 OPTIONS = {
     ("performance", "performance"): {"performance_mode": "1", DEBUG_MODE: "1"},
     ("performance", "high"): {"performance_mode": "2", DEBUG_MODE: "2"},
+    ("performance", "standard"): {"performance_mode": "0", DEBUG_MODE: "0"},
+    ("fan", "quiet"): {"fan_mode": "1"},
     ("fan", "smart"): {"fan_mode": "4"},
     ("fan", "sport"): {"fan_mode": "5"},
     ("fan", "customize"): {"fan_mode": "6", "fan_speed": "50"},
@@ -97,8 +100,8 @@ def run(report):
     while_docked(report, original)
 
     state.launch(system_extras_enabled=True, enabled_system_extra_ids=list(SWITCHES),
-                 system_extra_choices=["performance=high", "fan=sport", "refresh_rate=hz_60"])
-    wanted = {**OPTIONS["performance", "high"], **OPTIONS["fan", "sport"], **OPTIONS["refresh_rate", "hz_60"]}
+                 system_extra_choices=["performance=high", "fan=quiet", "refresh_rate=hz_60"])
+    wanted = {**OPTIONS["performance", "high"], **OPTIONS["fan", "quiet"], **OPTIONS["refresh_rate", "hz_60"]}
     for values_of_one in SWITCHES.values():
         wanted.update(values_of_one)
     tv.dock()
@@ -173,5 +176,58 @@ def while_docked(report, original):
     check(report, "the fan goes back on its own", OPTIONS["performance", "high"], original)
     choose("performance", "match")
     check(report, "performance goes back on its own", {}, original)
+    fan_off(report, original)
     tv.undock(8)
     check(report, "nothing is left after undocking", {}, original)
+    fan_speed(report, original)
+    handheld_fan_off(report, original)
+
+
+def fan_off(report, original):
+    standard, high = OPTIONS["performance", "standard"], OPTIONS["performance", "high"]
+    choose("performance", "standard")
+    choose("fan", "off")
+    check(report, "Fan Off with Standard performance", {**standard, "fan_mode": "0"}, original)
+    choose("performance", "high")
+    check(report, "leaving Standard gives the fan back its own mode", high, original)
+    choose("performance", "match")
+    check(report, "and performance goes back after it", {}, original)
+
+
+def fan_speed(report, original):
+    """A speed typed on the screen, then docked."""
+    choose("fan", "customize")
+    ui.reveal(ids.extra_number("fan"))
+    # The number field is missing from the accessibility tree, so it is tapped at its row's right end.
+    row = ui.find(ids.extra_number("fan"))
+    ui.tap_at(row.bounds[2] - 90, row.centre[1], wait=2)
+    device.sh("input keyevent 123; " + "input keyevent 67; " * 4)
+    device.sh("input text 70; input keyevent ENTER")
+    time.sleep(3)
+    saved = state.saved("system_extra_numbers") or ""
+    report.check("the typed fan speed is saved", saved == "fan=70", saved)
+    tv.dock()
+    check(report, "the typed fan speed is applied", {"fan_mode": "6", "fan_speed": "70"}, original)
+    tv.undock(8)
+    check(report, "the fan speed goes back", {}, original)
+    choose("fan", "match")
+
+
+def handheld_fan_off(report, original):
+    """Match Handheld on a handheld whose own fan is off: a faster mode still needs it."""
+    device.put_setting("system", "fan_mode", "0")
+    off = {**original, "fan_mode": "0"}
+    tv.dock()
+    choose("performance", "high")
+    check(report, "a fan that was off runs on Smart in High Performance",
+          {**OPTIONS["performance", "high"], "fan_mode": "4"}, off)
+    choose("fan", "sport")
+    choose("fan", "match")
+    check(report, "and again once its own choice is gone",
+          {**OPTIONS["performance", "high"], "fan_mode": "4"}, off)
+    choose("performance", "standard")
+    check(report, "Standard lets it be off", OPTIONS["performance", "standard"], off)
+    choose("performance", "match")
+    tv.undock(8)
+    check(report, "the fan is off again after undocking", {}, off)
+    device.put_setting("system", "fan_mode", original["fan_mode"])
