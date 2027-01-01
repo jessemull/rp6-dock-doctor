@@ -76,6 +76,10 @@ interface MirrorSettingsRepository {
 
     fun setEnabledSystemExtraIds(ids: List<String>)
 
+    fun setSystemExtraChoices(choices: Map<String, String>)
+
+    fun setSystemExtraNumbers(numbers: Map<String, Int>)
+
     fun setSetupCompleted(completed: Boolean)
 
     /**

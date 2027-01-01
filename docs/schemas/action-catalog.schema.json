@@ -10,7 +10,7 @@
     "allowedActionTypes": {
       "type": "array",
       "uniqueItems": true,
-      "items": { "enum": ["notify", "mirror.stop", "forceStop", "launch", "setprop", "settings"] }
+      "items": { "enum": ["notify", "mirror.stop", "forceStop", "launch", "setprop", "settings", "dnd"] }
     }
   }
 }

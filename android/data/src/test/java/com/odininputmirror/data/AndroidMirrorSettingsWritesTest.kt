@@ -57,6 +57,8 @@ class AndroidMirrorSettingsWritesTest {
         repository.setAutoCloseAppNames(listOf("com.example.a"))
         repository.setSystemExtrasEnabled(true)
         repository.setEnabledSystemExtraIds(listOf("one", "two"))
+        repository.setSystemExtraChoices(mapOf("fan" to "customize", "performance" to "high"))
+        repository.setSystemExtraNumbers(mapOf("fan" to 70))
         repository.setSetupCompleted(true)
         repository.setMasterEnabled(false)
 
@@ -65,6 +67,8 @@ class AndroidMirrorSettingsWritesTest {
             assertEquals(listOf("com.example.a"), autoCloseAppNames)
             assertTrue(systemExtrasEnabled)
             assertEquals(listOf("one", "two"), enabledSystemExtraIds)
+            assertEquals(mapOf("fan" to "customize", "performance" to "high"), systemExtraChoices)
+            assertEquals(mapOf("fan" to 70), systemExtraNumbers)
             assertTrue(setupCompleted)
             assertFalse(masterEnabled)
         }

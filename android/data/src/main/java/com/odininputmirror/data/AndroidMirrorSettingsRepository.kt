@@ -77,6 +77,12 @@ class AndroidMirrorSettingsRepository internal constructor(
                 },
             systemExtrasEnabled = prefs.getBoolean(KEY_SYSTEM_EXTRAS_ENABLED, false),
             enabledSystemExtraIds = prefs.lines(KEY_ENABLED_SYSTEM_EXTRA_IDS),
+            systemExtraChoices = prefs.pairs(KEY_SYSTEM_EXTRA_CHOICES),
+            systemExtraNumbers =
+                prefs
+                    .pairs(KEY_SYSTEM_EXTRA_NUMBERS)
+                    .mapNotNull { (id, number) -> number.toIntOrNull()?.let { id to it } }
+                    .toMap(),
             setupCompleted = prefs.getBoolean(KEY_SETUP_COMPLETED, false),
         )
     }
@@ -325,6 +331,12 @@ class AndroidMirrorSettingsRepository internal constructor(
     override fun setEnabledSystemExtraIds(ids: List<String>) =
         write { putString(KEY_ENABLED_SYSTEM_EXTRA_IDS, ids.joinToString("\n")) }
 
+    override fun setSystemExtraChoices(choices: Map<String, String>) =
+        write { putString(KEY_SYSTEM_EXTRA_CHOICES, choices.asLines()) }
+
+    override fun setSystemExtraNumbers(numbers: Map<String, Int>) =
+        write { putString(KEY_SYSTEM_EXTRA_NUMBERS, numbers.asLines()) }
+
     override fun setSetupCompleted(completed: Boolean) = write { putBoolean(KEY_SETUP_COMPLETED, completed) }
 
     // The one write a newer schema allows: it is how the user gets out of one.
@@ -341,6 +353,13 @@ class AndroidMirrorSettingsRepository internal constructor(
         }
     }
 }
+
+private fun Map<String, Any>.asLines(): String = entries.joinToString("\n") { (id, value) -> "$id=$value" }
+
+private fun SharedPreferences.pairs(key: String): Map<String, String> =
+    lines(key)
+        .filter { '=' in it }
+        .associate { it.substringBefore('=') to it.substringAfter('=') }
 
 private fun SharedPreferences.lines(key: String): List<String> =
     getString(key, null)

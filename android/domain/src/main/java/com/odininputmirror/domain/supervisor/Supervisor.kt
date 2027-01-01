@@ -78,6 +78,7 @@ class Supervisor(
     // The reset count behind the last look at the dock session; null before the first.
     private var observedGeneration: Long? = null
     private val reopenGate = ReopenGate(env)
+    private val extrasGate = ExtrasGate(env)
     private val extraPadWatch = ExtraPadWatch(warn = { env.warn(it) })
     private val stateLock = Any()
 
@@ -100,6 +101,7 @@ class Supervisor(
         uiVisible: Boolean,
     ): Long {
         reopenGate.forwardingSettled = false
+        extrasGate.settings = null
         val sleepMs =
             try {
                 runTick(nowMs, uiVisible)
@@ -110,7 +112,13 @@ class Supervisor(
                 setState(SupervisorState.Error)
                 timing.errorIntervalMs
             }
-        return reopenGate.afterTick(nowMs, sleepMs)
+        // First, so that after an undock the app does not wait for the extras. On a dock with a pad it opens
+        // a tick later, once forwarding has started, and so after them.
+        val nextSleepMs = reopenGate.afterTick(nowMs, sleepMs)
+        // A Reset or Turn Off during this tick, or during the extras, restored them itself, and settings
+        // read before it must not apply them again.
+        extrasGate.afterTick(dockSession.isActive, nowMs, superseded = ::resetSinceTickStarted)
+        return nextSleepMs
     }
 
     /** Stop the daemon; a failure is logged, not thrown. Also how a hook's `mirror.stop` lands. */
@@ -150,7 +158,7 @@ class Supervisor(
             val running = env.isMirrorRunning()
             if (!running) healOrphanedHideNodes()
             // The saved values have their own format, and no session is run on these settings.
-            env.reconcileExtras(false, now)
+            env.reconcileExtras(false, settings, now, ::resetSinceTickStarted)
             return standDown(Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
         }
 
@@ -223,8 +231,7 @@ class Supervisor(
             }
             null -> Unit
         }
-        // Outside a session, extras a killed, stopped or replaced process left applied are put back.
-        env.reconcileExtras(dockSession.isActive, now)
+        extrasGate.settings = settings
         val sessionShown = inDockSession to sessionChoice
         val controller = sessionControllerFor(settings)
         if (sessionShown != (inDockSession to sessionChoice)) publish(seen, mirrorRunning)

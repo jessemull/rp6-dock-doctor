@@ -110,6 +110,8 @@ internal const val KEY_HOOK_PACKAGE_NAMES = "hook_package_names"
 internal const val KEY_AUTO_CLOSE_APP_NAMES = "auto_close_app_names"
 internal const val KEY_SYSTEM_EXTRAS_ENABLED = "system_extras_enabled"
 internal const val KEY_ENABLED_SYSTEM_EXTRA_IDS = "enabled_system_extra_ids"
+internal const val KEY_SYSTEM_EXTRA_CHOICES = "system_extra_choices"
+internal const val KEY_SYSTEM_EXTRA_NUMBERS = "system_extra_numbers"
 
 /** Per-controller profile records (see ProfileCodec). */
 internal const val KEY_PROFILE_PREFIX = "profile_v1_"

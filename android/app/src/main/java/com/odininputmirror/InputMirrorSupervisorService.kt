@@ -391,9 +391,11 @@ class InputMirrorSupervisorService : Service() {
 
         override fun reconcileExtras(
             sessionActive: Boolean,
+            settings: MirrorSettings,
             nowMs: Long,
+            superseded: () -> Boolean,
         ) {
-            hooks.reconcile(sessionActive, nowMs)
+            hooks.reconcile(sessionActive, settings, nowMs, superseded)
             val problems = hooks.currentProblems()
             synchronized(notifyLock) {
                 if (!destroyed) MirrorStateStore.publishExtrasProblems(problems)

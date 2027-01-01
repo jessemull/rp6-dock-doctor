@@ -20,7 +20,11 @@ APK = ROOT.parents[1] / "android/app/build/outputs/apk/debug/app-debug.apk"
 SETTINGS = [
     ("system", "accelerometer_rotation"), ("system", "user_rotation"),
     ("system", "screen_off_timeout"), ("system", "font_scale"),
-    ("global", "stay_on_while_plugged_in"),
+    ("global", "stay_on_while_plugged_in"), ("global", "zen_mode"),
+    # What the extras change. The firmware sets the fan when performance changes, so the fan is last.
+    ("system", "performance_mode"), ("system", "min_refresh_rate"), ("system", "peak_refresh_rate"),
+    ("system", "is_charging_separation"), ("system", "joystick_light_enabled"), ("system", "vibrate_on"),
+    ("system", "fan_speed"), ("system", "fan_mode"),
 ]
 PERMISSIONS = ["android.permission.POST_NOTIFICATIONS", "android.permission.BLUETOOTH_CONNECT"]
 TILE = f"{device.PKG}/com.odininputmirror.Rp6DockDoctorTileService"
@@ -37,6 +41,8 @@ DEFAULTS = {
     "virtual_mouse": False,
     "system_extras_enabled": False,
     "enabled_system_extra_ids": [],
+    "system_extra_choices": [],
+    "system_extra_numbers": [],
     "auto_close_app_names": [],
     "hook_package_names": [],
 }
@@ -68,6 +74,16 @@ def snapshot():
     }, indent=1))
 
 
+def put_settings(rows):
+    """Writes each setting that differs, in order."""
+    for namespace, key, value in rows:
+        if device.setting(namespace, key) == value:
+            continue
+        device.put_setting(namespace, key, value)
+        if key == "performance_mode":
+            time.sleep(1)
+
+
 def reset():
     """What every suite starts from, whatever ran before it: undocked, the permissions granted, the
     test settings ([DEFAULTS], a finished setup), and the handheld's settings as they were before
@@ -79,10 +95,8 @@ def reset():
     for name in PERMISSIONS:
         device.sh(f"pm grant {device.PKG} {name}")
     write_prefs()
-    for namespace, key, value in saved_state["settings"]:
-        # The runner holds the screen on for the whole run.
-        if key != "stay_on_while_plugged_in":
-            device.put_setting(namespace, key, value)
+    # The runner holds the screen on for the whole run.
+    put_settings([row for row in saved_state["settings"] if row[1] != "stay_on_while_plugged_in"])
 
 
 def restore():
@@ -110,8 +124,7 @@ def restore():
         ),
         settings,
     )
-    for namespace, key, value in saved_state["settings"]:
-        device.put_setting(namespace, key, value)
+    put_settings(saved_state["settings"])
     if saved_state["tile"] and TILE.split("/")[1] not in device.setting("secure", "sysui_qs_tiles"):
         device.sh(f"cmd statusbar add-tile {TILE}")
     elif not saved_state["tile"]:

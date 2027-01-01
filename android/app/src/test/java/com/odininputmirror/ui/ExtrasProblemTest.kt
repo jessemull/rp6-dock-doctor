@@ -19,18 +19,31 @@ class ExtrasProblemTest {
 
     @Test
     fun aFailedRestoreIsShownOnTheExtrasTab() {
+        show(PackProblem.RestoreFailed)
+
+        compose.onNodeWithText("System extras need attention", substring = true).assertExists()
+    }
+
+    @Test
+    fun aFailedRestoreWhileDockedDoesNotSayToTurnTheAppOn() {
+        show(PackProblem.RestoreFailedWhileDocked)
+
+        compose.onNodeWithText("tries again every minute", substring = true).assertExists()
+    }
+
+    private fun show(problem: PackProblem) {
         compose.setContent {
             DockDoctorTheme {
                 ExtrasPane(
                     dockPad = DockPadSettingsUiState(),
                     busy = false,
-                    problems = listOf(PackProblem.RestoreFailed),
+                    problems = listOf(problem),
                     onSystemExtrasMaster = {},
                     onToggleSystemExtra = { _, _ -> },
+                    onSystemExtraChoice = { _, _ -> },
+                    onSystemExtraNumber = { _, _ -> },
                 )
             }
         }
-
-        compose.onNodeWithText("System extras need attention", substring = true).assertExists()
     }
 }
