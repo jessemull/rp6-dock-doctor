@@ -230,6 +230,7 @@ class InputMirrorGraph(
     val sessionChoices = SessionChoiceStore(appContext)
     val seenPads = SeenPads(appContext.getSharedPreferences(SeenPads.PREFS, Context.MODE_PRIVATE))
     val padLayouts = PadLayouts(appContext.getSharedPreferences(PadLayouts.PREFS, Context.MODE_PRIVATE))
+    val padNames = PadNames(appContext.getSharedPreferences(PadNames.PREFS, Context.MODE_PRIVATE))
 
     private val extrasStore by lazy {
         SystemExtrasRestoreStore(
@@ -288,6 +289,7 @@ class InputMirrorGraph(
                 bondedGamepadReconnecter.forgetPads()
                 seenPads.clear()
                 padLayouts.clear()
+                padNames.clear()
                 learnedHandheldStore.setFirmwareVendor(null)
             },
         )

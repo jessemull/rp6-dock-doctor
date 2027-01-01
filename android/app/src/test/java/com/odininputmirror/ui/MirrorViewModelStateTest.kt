@@ -76,17 +76,16 @@ class MirrorViewModelStateTest {
     @Test
     fun assignedPlayerOneAwayStillNamesTheSavedPad() {
         val local = device("Built-in", "/dev/input/event5", "builtin", internal = true, number = 1)
-        val (_, external) =
-            displayed(
-                status().copy(
-                    controllerSlotIds = listOf("uniq/p1", "", "", ""),
-                    favoriteExternalId = "uniq/p1",
-                    favoriteExternalName = "Couch Pad",
-                ),
-                listOf(local),
+        val away =
+            status().copy(
+                controllerSlotIds = listOf("uniq/p1", "", "", ""),
+                favoriteExternalId = "uniq/p1",
+                favoriteExternalName = "Couch Pad",
             )
+        val (_, external) = displayed(away, listOf(local))
         assertEquals("Couch Pad", external?.name)
         assertEquals("", external?.path)
+        assertEquals("Blue", displayed(away, listOf(local), mapOf("uniq/p1" to "Blue")).second?.name)
     }
 
     @Test
@@ -158,6 +157,7 @@ class MirrorViewModelStateTest {
     private fun displayed(
         status: MirrorStatus,
         available: List<ControllerDevice>,
+        ownNames: Map<String, String> = emptyMap(),
     ) = displayedControllers(
         status,
         available,
@@ -165,5 +165,6 @@ class MirrorViewModelStateTest {
             playerOne = "Controller 1",
             waitingExternal = "Waiting for external controller",
         ),
+        ownNames,
     )
 }

@@ -14,6 +14,7 @@ internal fun setupPadChoices(
     slotIds: List<String>,
     devices: List<ControllerDevice>,
     playerOne: ControllerDevice?,
+    ownNames: Map<String, String> = emptyMap(),
 ): List<SetupPadChoice> {
     val slots = ControllerSlots.normalize(slotIds)
     val assignedDevices =
@@ -38,18 +39,25 @@ internal fun setupPadChoices(
         }
     // Every connected pad counts, so a twin that has no slot still tells these apart.
     val labels =
-        distinctPadLabels(
+        padLabels(
             (listed.map { it.second } + devices).mapNotNull { device -> device.stableId?.let { it to device.name } },
+            ownNames,
         )
     return listed.map { (player, device) ->
-        SetupPadChoice(player, labels[device.stableId] ?: device.name, device.mappingKey?.model()?.value)
+        SetupPadChoice(
+            player,
+            labels[device.stableId] ?: device.name,
+            device.mappingKey?.model()?.value,
+            renameTarget(device.stableId, device.name, ownNames),
+        )
     }
 }
 
 internal fun InputMirrorGraph.setupPadsNow(
     devices: List<ControllerDevice>,
     playerOne: ControllerDevice?,
-): List<SetupPadChoice> = setupPadChoices(settingsRepository.getSettings().controllerSlotIds, devices, playerOne)
+): List<SetupPadChoice> =
+    setupPadChoices(settingsRepository.getSettings().controllerSlotIds, devices, playerOne, padNames.all())
 
 /** What the setup screen is open for: its player, mapping key, and the node read when undocked. */
 internal data class SetupTarget(

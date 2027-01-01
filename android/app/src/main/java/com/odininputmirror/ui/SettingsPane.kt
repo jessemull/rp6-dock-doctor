@@ -143,6 +143,7 @@ internal fun SettingsPane(
                     selectedGuid = mirror.manualInternalGuid,
                     selectedId = mirror.manualInternalId,
                     enabled = canPickBuiltIn,
+                    padLabels = mirror.padLabels,
                     onSelect = onSelectBuiltIn,
                 )
             }

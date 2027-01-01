@@ -19,6 +19,7 @@ import com.odininputmirror.ui.profile.SetupNavigation
 import com.odininputmirror.ui.profile.UndockedSetup
 import com.odininputmirror.ui.profile.screenButtonRole
 import com.odininputmirror.ui.profile.screenButtonTarget
+import com.odininputmirror.ui.profile.shownName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -123,7 +124,7 @@ internal class ControllerSetupController(
             it.copy(
                 setupShown = true,
                 setupChosenPlayer = player,
-                setupName = if (player <= 1) it.externalDevice?.name.orEmpty() else "",
+                setupName = pads.shownName(player, if (player <= 1) it.externalDevice?.name.orEmpty() else ""),
                 setupPads = pads,
                 setupFaceLink = model?.let(padLayout::faces) ?: FaceLink.NONE,
             )
@@ -151,7 +152,8 @@ internal class ControllerSetupController(
                     refuseSetup(R.string.mirror_turn_this_controller_on)
                     return@launch
                 }
-                state.update { it.copy(setupName = foundTarget.name) }
+                val name = shownName(foundTarget)
+                state.update { it.copy(setupName = name) }
                 val reading =
                     try {
                         !foundTarget.undocked ||
@@ -188,7 +190,7 @@ internal class ControllerSetupController(
                 state.update { it.copy(setupFaceLink = pad.faceLink) }
                 controllerTest.follow(pad.faceLink)
                 controllerTest.open(
-                    foundTarget.name,
+                    name,
                     player = player,
                     probe = !foundTarget.undocked,
                     key = foundTarget.key,
@@ -197,7 +199,7 @@ internal class ControllerSetupController(
                     // Docked with no Dock Pad for this player: the daemon would ignore a monitor for it.
                     unforwarded = player > 1 && !foundTarget.undocked && foundTarget.source == null,
                 )
-                remapEditor.open(foundTarget.name, foundTarget.key, player)
+                remapEditor.open(name, foundTarget.key, player)
                 state.update { it.copy(setupPads = graph.setupPadsNow(it.devices, it.externalDevice)) }
                 controllerTest.state.first { it.open }
                 notice?.let(controllerTest::say)
@@ -208,6 +210,9 @@ internal class ControllerSetupController(
                 )
             }
     }
+
+    /** What the screen calls [pad]: its name from the user, or a tag where two are called the same. */
+    private fun shownName(pad: SetupTarget): String = state.value.setupPads.shownName(pad.player, pad.name)
 
     // Both ask about the same moment, so one read of the devices answers them.
     private fun openUndocked(
@@ -318,7 +323,7 @@ internal class ControllerSetupController(
         val source = mappingSourceFor(openTarget, graph)
         val ready = source?.let { reads.ready(key, it, openTarget.player) }
         // Already read, so mapping comes straight up and there is no wait to show.
-        if (ready == null) mappingWizard.opening(openTarget.name)
+        if (ready == null) mappingWizard.opening(shownName(openTarget))
         mapping =
             scope.launch {
                 val started = System.nanoTime()
@@ -344,7 +349,7 @@ internal class ControllerSetupController(
                 // none is lost if it is not.
                 val same = if (ready == null) null else async(io) { !reads.outOfDate(source, ready) }
                 mappingWizard.open(
-                    openTarget.name,
+                    shownName(openTarget),
                     key,
                     // Prefill is display only: the walk still starts at the first control this session.
                     startFrom = current?.mapping,

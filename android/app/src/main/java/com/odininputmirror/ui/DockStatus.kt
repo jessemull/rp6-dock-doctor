@@ -49,14 +49,14 @@ data class DockPlayer(
 /**
  * The connected controllers by the player each is: the ones in the Controllers slots, and, while
  * Controller 1 is left empty, the pad picked for it. With every slot empty, the others get the
- * numbers the daemon gives them. Pads of one model get the tags [distinctPadLabels] makes from
- * every connected pad.
+ * numbers the daemon gives them. Each is shown as [padLabels] has it among every connected pad.
  */
 internal fun dockPlayers(
     slotIds: List<String>,
     devices: List<ControllerDevice>,
     playerOne: ControllerDevice?,
     startedExtras: List<ExtraPadSlot> = emptyList(),
+    ownNames: Map<String, String> = emptyMap(),
 ): List<DockPlayer> {
     val externals = devices.filterNot { it.isInternal }
     val slots = ControllerSlots.normalize(slotIds)
@@ -78,10 +78,11 @@ internal fun dockPlayers(
             }
     }
     val labels =
-        distinctPadLabels(
+        padLabels(
             (externals + found.map { it.second }).mapNotNull { pad ->
                 pad.stableId?.let { it to pad.name }
             },
+            ownNames,
         )
     return found.map { (player, pad) -> DockPlayer(player, labels[pad.stableId] ?: pad.name) }
 }
@@ -132,7 +133,10 @@ private class DockFacts(
 ) {
     private val playing = mirror.sessionChoice.takeIf { mirror.inDockSession } ?: mirror.dockController
     val playingBuiltIn = playing == DockController.BuiltIn
-    val externalName = mirror.externalDevice?.takeUnless { it.path.isBlank() }?.name
+    val externalName =
+        mirror.externalDevice?.takeUnless { it.path.isBlank() }?.let { pad ->
+            mirror.dockPads.firstOrNull { it.player == 1 }?.name ?: pad.name
+        }
 
     // With the Retroid's controls playing, the Controller 1 pad is not a player.
     val players = mirror.dockPads.filterNot { playingBuiltIn && it.player == 1 }

@@ -76,7 +76,7 @@ class RemapController(
                         (if (player > 1) devices.dockPadTraits() else devices.targetTraits()) to profiles.remaps(key)
                     }
                 if (traits == null) {
-                    AppLog.w(TAG, "Remap could not start for $controllerName: target traits unreadable")
+                    AppLog.w(TAG, "Remap could not start for player $player: target traits unreadable")
                     _state.value =
                         RemapUiState(
                             open = true,

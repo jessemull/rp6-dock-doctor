@@ -19,6 +19,8 @@ import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BondedGamepadReconnecter
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.PadNames
+import com.odininputmirror.data.nameOf
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.isFavorite
@@ -49,6 +51,8 @@ data class ControllerSlotRow(
     val connected: Boolean,
     val canMoveUp: Boolean,
     val canMoveDown: Boolean,
+    // Null for an empty slot.
+    val rename: RenameTarget? = null,
 )
 
 /** A pad Android has paired that is turned off now, and so is not among the connected controllers. */
@@ -92,6 +96,9 @@ class ControllersViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val write = Mutex()
+
+    /** The user's names for controllers; a change shows here at once. */
+    val padNames: PadNames = graph.padNames
     private val persistInFlight = AtomicInteger(0)
     private var pressedClear: Job? = null
     private var pressCount = 0L
@@ -127,6 +134,7 @@ class ControllersViewModel(
             refresh()
             MirrorStateStore.snapshot.collect { refresh() }
         }
+        viewModelScope.launch { graph.padNames.changes().collect { refresh() } }
         viewModelScope.launch {
             MirrorStateStore.bluetoothRestartFailed.collect { failed ->
                 _state.update { it.copy(bluetoothRestartFailed = failed) }
@@ -315,9 +323,7 @@ class ControllersViewModel(
                     if (bonded != null) graph.seenPads.retainOnly(bonded)
                     var slots = ControllerSlots.normalize(settings.controllerSlotIds)
                     var names = ControllerSlots.normalize(settings.controllerSlotNames)
-                    if (bonded != null) {
-                        graph.seenPads.noteBonded(slots.mapNotNull(::bluetoothMacOf).filter { it in bonded }.toSet())
-                    }
+                    forgetNamesOfUnpaired(slots, devices, bonded)
                     val forgotten =
                         forgottenSlots(slots, devices, bonded, graph.seenPads.everBonded(), unpairedMacs)
                     if (forgotten.isNotEmpty()) {
@@ -335,6 +341,7 @@ class ControllersViewModel(
                             favoriteExternalName = settings.favoriteExternalName,
                             bondedMacs = bonded,
                             seenPads = graph.seenPads.all(),
+                            ownNames = graph.padNames.all(),
                         )
                     if (labeled.namesToBackfill != null) {
                         val latest = graph.settingsRepository.getSettings()
@@ -364,6 +371,24 @@ class ControllersViewModel(
             }
         _state.update(apply)
         if (clearedForgotten) withContext(io) { wakeSupervisor() }
+    }
+
+    /** Notes which pads in a slot or with a name are paired, and drops the names of those no longer so. */
+    private fun forgetNamesOfUnpaired(
+        slots: List<String>,
+        devices: List<ControllerDevice>,
+        bonded: Set<String>?,
+    ) {
+        val named =
+            graph.padNames
+                .all()
+                .keys
+                .toList()
+        if (bonded != null) {
+            graph.seenPads.noteBonded((slots + named).mapNotNull(::bluetoothMacOf).filter { it in bonded }.toSet())
+        }
+        val gone = forgottenSlots(named, devices, bonded, graph.seenPads.everBonded(), unpairedMacs)
+        graph.padNames.forget(gone.map { named[it] })
     }
 
     private fun wakeSupervisor() {
@@ -513,6 +538,8 @@ internal fun forgottenSlots(
  * [seenPads] (address to name) are pads seen connected before. Those still paired, off now and in
  * no slot come back as `awayPads`, so they can be picked while off. Nothing can be said about them
  * when [bondedMacs] is null: the pairing cannot be checked.
+ *
+ * [ownNames] are the names the user gave pads. They are only shown: the saved names stay the reported ones.
  */
 internal fun controllerSlotRows(
     slots: List<String>,
@@ -521,15 +548,17 @@ internal fun controllerSlotRows(
     favoriteExternalName: String?,
     bondedMacs: Set<String>? = null,
     seenPads: Map<String, String> = emptyMap(),
+    ownNames: Map<String, String> = emptyMap(),
 ): ControllerSlotLabels {
     val externals = externalsOf(devices)
     var namesToBackfill: List<String>? = null
     val away = awayPadsOf(externals, slots, bondedMacs, seenPads)
     val padLabels =
-        distinctPadLabels(
+        padLabels(
             externals.map { it.stableId!! to it.name } +
                 away.map { it.stableId to it.name } +
                 absentSlotNames(slots, names, externals, bondedMacs),
+            ownNames,
         )
     val rows =
         slots.mapIndexed { index, id ->
@@ -541,14 +570,16 @@ internal fun controllerSlotRows(
                 namesToBackfill = next
             }
             val label = namesToBackfill?.getOrNull(index) ?: cached
-            val name =
+            val reported =
                 when {
-                    device != null -> padLabels[device.stableId] ?: device.name
+                    device != null -> device.name
                     id.isBlank() -> ""
-                    label.isNotBlank() -> padLabels[id] ?: label
+                    label.isNotBlank() -> label
                     index == 0 && !favoriteExternalName.isNullOrBlank() -> favoriteExternalName
                     else -> id
                 }
+            // A pad that is off and not paired has no label, but keeps the name it was given.
+            val name = padLabels[device?.stableId ?: id] ?: ownNames.nameOf(id) ?: reported
             ControllerSlotRow(
                 index = index,
                 stableId = id,
@@ -556,6 +587,7 @@ internal fun controllerSlotRows(
                 connected = id.isBlank() || device != null,
                 canMoveUp = index > 0,
                 canMoveDown = index < ControllerSlots.COUNT - 1,
+                rename = renameTarget(id, reported, ownNames),
             )
         }
     return ControllerSlotLabels(rows, externals, namesToBackfill, padLabels, away)

@@ -12,6 +12,8 @@ import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.PadNames
+import com.odininputmirror.data.nameOf
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.DockController
@@ -106,6 +108,8 @@ data class MirrorUiState(
     val playersTwoToFourOnly: Boolean = false,
     // The connected controllers that have a player, for the Dock tab.
     val dockPads: List<DockPlayer> = emptyList(),
+    // Names to show instead of the reported ones, by stable id.
+    val padLabels: Map<String, String> = emptyMap(),
     // The pads the daemon holds, Controller 1 included while the Retroid's controls play. None of them
     // can be picked as the built-in controller.
     val forwardedPaths: List<String> = emptyList(),
@@ -120,6 +124,7 @@ data class SetupPadChoice(
     val name: String,
     /** The controller's model, which its drawing is remembered by. */
     val model: String? = null,
+    val rename: RenameTarget? = null,
 )
 
 /** The graph calls of [MirrorViewModel] that a test has to control or fail. */
@@ -165,6 +170,12 @@ class MirrorViewModel(
     private val _state = MutableStateFlow(MirrorUiState())
     val state: StateFlow<MirrorUiState> = _state.asStateFlow()
     private val optionWrites = Mutex()
+
+    /** The user's names for controllers; a change shows here at once. */
+    val padNames: PadNames = graph.padNames
+
+    // What [applyStatus] last showed, to show again when a controller is renamed.
+    private var reading: Pair<MirrorStatus, List<ControllerDevice>>? = null
 
     private val presses = SetupPressSource(graph.processRepository)
 
@@ -269,6 +280,9 @@ class MirrorViewModel(
         undocked.close()
         viewModelScope.launch {
             MirrorStateStore.problem.collect { problem -> _state.update { it.copy(problem = problem) } }
+        }
+        viewModelScope.launch {
+            graph.padNames.changes().collect { reading?.let { (status, devices) -> applyStatus(status, devices) } }
         }
         viewModelScope.launch {
             val completed =
@@ -406,7 +420,9 @@ class MirrorViewModel(
         status: MirrorStatus,
         available: List<ControllerDevice>,
     ) {
-        val (localDevice, externalDevice) = displayedControllers(status, available, placeholders)
+        reading = status to available
+        val names = graph.padNames.all()
+        val (localDevice, externalDevice) = displayedControllers(status, available, placeholders, names)
         layouts.onControllers(available, status.manualInternalGuid, status.manualInternalId)
 
         _state.update {
@@ -415,7 +431,8 @@ class MirrorViewModel(
                 localDevice = localDevice,
                 externalDevice = externalDevice,
                 dockPads =
-                    dockPlayers(status.controllerSlotIds, available, externalDevice, status.extraPads),
+                    dockPlayers(status.controllerSlotIds, available, externalDevice, status.extraPads, names),
+                padLabels = padLabels(available.mapNotNull { pad -> pad.stableId?.let { it to pad.name } }, names),
                 setupPads =
                     if (it.setupShown) graph.setupPadsNow(available, externalDevice) else it.setupPads,
                 enabled = status.running,
@@ -651,6 +668,7 @@ internal fun displayedControllers(
     status: MirrorStatus,
     available: List<ControllerDevice>,
     placeholders: ControllerPlaceholders,
+    ownNames: Map<String, String> = emptyMap(),
 ): Pair<ControllerDevice?, ControllerDevice?> {
     val autoLocal = available.firstOrNull { it.isInternal }
     val autoExternal =
@@ -676,12 +694,14 @@ internal fun displayedControllers(
     val externalDevice =
         autoExternal
             ?: if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
+                val id = ControllerSlots.playerOneId(status.controllerSlotIds)
                 ControllerDevice(
-                    name = status.favoriteExternalName ?: placeholders.playerOne,
+                    // Away, so nothing matches it by name and the one shown can stand in.
+                    name = ownNames.nameOf(id) ?: status.favoriteExternalName ?: placeholders.playerOne,
                     path = "",
                     guid = "",
                     controllerNumber = 0,
-                    stableId = ControllerSlots.playerOneId(status.controllerSlotIds),
+                    stableId = id,
                 )
             } else if (savedExternalIsLocal ||
                 (status.manualExternalGuid != null && !ControllerSlots.isConfigured(status.controllerSlotIds))

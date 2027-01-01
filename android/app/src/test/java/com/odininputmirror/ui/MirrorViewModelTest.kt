@@ -266,6 +266,22 @@ class MirrorViewModelTest {
     }
 
     @Test
+    fun aRenamedPadIsShownByItsNewNameAtOnce() {
+        val viewModel = viewModel()
+        val builtIn = ControllerDevice("Built-in", "/dev/input/event5", "b", 1, isInternal = true)
+        val pad = ControllerDevice("Xbox", "/dev/input/event9", "x", 2, stableId = "uniq/a")
+        viewModel.applyStatus(status(), listOf(builtIn, pad))
+
+        viewModel.padNames.rename(RenameTarget("uniq/a", "Xbox", "Xbox"), "Blue")
+        scheduler.runCurrent()
+
+        val state = viewModel.state.value
+        assertEquals(listOf("Blue"), state.dockPads.map { it.name })
+        // Matching still goes by the name the pad reports.
+        assertEquals("Xbox", state.externalDevice?.name)
+    }
+
+    @Test
     fun applyStatusListsTheConnectedPadsByPlayer() {
         val vm = viewModel()
         val pad = ControllerDevice("Pad", "/dev/input/event9", "pad", 2, stableId = "uniq/two")

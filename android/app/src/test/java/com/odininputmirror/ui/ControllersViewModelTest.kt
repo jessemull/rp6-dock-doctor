@@ -53,6 +53,33 @@ class ControllersViewModelTest {
     }
 
     @Test
+    fun aRenamedPadKeepsItsNameInAnySlotUntilItIsUnpairedOrReset() {
+        ShadowBluetoothAdapter.reset()
+        val viewModel = viewModel()
+        viewModel.assign(0, AwayPad("uniq/aa:bb:cc:a1:b2:c3", "Pad"))
+        idle()
+
+        fun row(index: Int) = viewModel.state.value.rows[index]
+
+        viewModel.padNames.rename(checkNotNull(row(0).rename), " Blue ")
+        idle()
+        assertEquals("Blue", row(0).displayName)
+        assertEquals("Pad", graph.settingsRepository.getSettings().controllerSlotNames[0])
+        viewModel.move(0, 1)
+        idle()
+        assertEquals("Blue", row(1).displayName)
+
+        viewModel.padNames.rename(checkNotNull(row(1).rename), "")
+        idle()
+        assertEquals("Pad", row(1).displayName)
+
+        viewModel.padNames.rename(checkNotNull(row(1).rename), "Blue")
+        context.sendBroadcast(bondChange(BluetoothDevice.BOND_BONDED, BluetoothDevice.BOND_NONE))
+        idle()
+        assertTrue(graph.padNames.all().isEmpty())
+    }
+
+    @Test
     fun openingBluetoothSettingsClearsTheEarlierFailure() {
         val viewModel = viewModel()
         viewModel.bluetoothSettingsFailed()

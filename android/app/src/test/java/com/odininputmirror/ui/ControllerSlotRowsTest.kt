@@ -294,6 +294,55 @@ class ControllerSlotRowsTest {
         assertTrue(rows.all { it.connected && it.displayName.isEmpty() })
     }
 
+    @Test
+    fun anOwnNameIsShownAndTheReportedOneIsStillSaved() {
+        val labeled =
+            controllerSlotRows(
+                slots = listOf("2022:3001/$macA", macB, "", ""),
+                names = listOf("", "8BitDo N30 Pro 2", "", ""),
+                devices = listOf(pad(macA, 2)),
+                favoriteExternalName = null,
+                ownNames = mapOf(macA to "Couch", macB to "Spare"),
+            )
+
+        assertEquals(listOf("Couch", "Spare", "", ""), labeled.rows.map { it.displayName })
+        assertEquals("8BitDo N30 Pro 2", labeled.namesToBackfill?.first())
+        assertEquals(RenameTarget("2022:3001/$macA", "Couch", "8BitDo N30 Pro 2"), labeled.rows[0].rename)
+        assertNull(labeled.rows[2].rename)
+    }
+
+    @Test
+    fun twoPadsGivenOneNameAreStillToldApart() {
+        val labeled =
+            controllerSlotRows(
+                slots = listOf(macA, xboxId, "", ""),
+                names = listOf("", "", "", ""),
+                devices = listOf(pad(macA, 2), pad(xboxId, 3, name = "Xbox Wireless Controller")),
+                favoriteExternalName = null,
+                ownNames = mapOf(macA to "Couch", xboxId to "couch"),
+            )
+
+        assertEquals(listOf("Couch (B2:C3)", "couch (00:63)"), labeled.rows.take(2).map { it.displayName })
+        // The box edits the name itself, without the tag.
+        assertEquals("Couch", labeled.rows[0].rename?.name)
+    }
+
+    @Test
+    fun aPadThatIsOffAndCannotBePairedKeepsItsOwnName() {
+        val usb = "2dc8:2865/name/8bitdo n30 pro 2"
+        val rows =
+            controllerSlotRows(
+                listOf(usb, "", "", ""),
+                savedNames,
+                emptyList(),
+                null,
+                ownNames = mapOf(usb to "Desk"),
+            ).rows
+        assertEquals("Desk", rows[0].displayName)
+    }
+
+    private val xboxId = "uniq/aa:bb:cc:33:00:63"
+
     private val internal =
         ControllerDevice(
             name = "Retroid Pocket Controller",
