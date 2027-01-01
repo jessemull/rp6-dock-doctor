@@ -475,13 +475,7 @@ class BondedGamepadReconnecter(
         prefs.getStringSet(KEY_ALLOWLIST, emptySet())?.mapNotNull { normalizeMac(it) }?.toSet()
             ?: emptySet()
 
-    private fun hasConnectPermission(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            return true
-        }
-        return appContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
-            PackageManager.PERMISSION_GRANTED
-    }
+    private fun hasConnectPermission(): Boolean = appContext.mayUseBluetooth()
 
     @SuppressLint("MissingPermission")
     private fun isBonded(device: BluetoothDevice): Boolean {
@@ -581,3 +575,8 @@ class BondedGamepadReconnecter(
         }
     }
 }
+
+/** Android 12 and later ask the user before an app may talk to paired devices. */
+internal fun Context.mayUseBluetooth(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED

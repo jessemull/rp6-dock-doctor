@@ -77,7 +77,10 @@ class PadNames(
 }
 
 /** The user's name for the pad [stableId] among these, or null. */
-fun Map<String, String>.nameOf(stableId: String?): String? {
+fun Map<String, String>.nameOf(stableId: String?): String? = ofPad(stableId)
+
+/** What these hold for the pad [stableId], under any of the ids that name it, or null. */
+fun <T> Map<String, T>.ofPad(stableId: String?): T? {
     if (stableId.isNullOrBlank()) return null
     return this[stableId] ?: entries.firstOrNull { sameStableId(it.key, stableId) }?.value
 }

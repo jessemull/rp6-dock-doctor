@@ -239,6 +239,7 @@ class InputMirrorGraph(
     val seenPads = SeenPads(appContext.getSharedPreferences(SeenPads.PREFS, Context.MODE_PRIVATE))
     val padLayouts = PadLayouts(appContext.getSharedPreferences(PadLayouts.PREFS, Context.MODE_PRIVATE))
     val padNames = PadNames(appContext.getSharedPreferences(PadNames.PREFS, Context.MODE_PRIVATE))
+    val padBatteries = PadBatteries(GattBatteryReader(appContext)::read)
 
     private val extrasStore by lazy {
         SystemExtrasRestoreStore(
