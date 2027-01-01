@@ -9,10 +9,23 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.data.AppLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal enum class AppNotificationState { Allowed, NotGranted, TurnedOff }
 
@@ -28,6 +41,30 @@ internal fun readAppNotificationState(context: Context): AppNotificationState {
             ?.getNotificationChannel(InputMirrorSupervisorService.NOTIFICATION_CHANNEL_ID)
     if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return AppNotificationState.TurnedOff
     return AppNotificationState.Allowed
+}
+
+/** Whether notifications are on, read each time the app comes up, since it is changed in Android. */
+@Composable
+internal fun rememberAppNotificationState(
+    read: (Context) -> AppNotificationState = ::readAppNotificationState,
+): State<AppNotificationState?> {
+    val context = LocalContext.current
+    val state = remember { mutableStateOf<AppNotificationState?>(null) }
+    var resumes by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        // Told of the resume it is already in, too, so that is the first read.
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) resumes++
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(resumes) {
+        if (resumes > 0) state.value = withContext(Dispatchers.IO) { read(context) }
+    }
+    return state
 }
 
 /**

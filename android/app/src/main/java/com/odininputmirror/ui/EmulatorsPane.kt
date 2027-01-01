@@ -17,9 +17,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -56,7 +55,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import com.odininputmirror.R
-import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.ui.theme.dockColors
 import kotlinx.coroutines.Dispatchers
@@ -213,14 +211,11 @@ private fun AppPicker(
                 lineHeight = 17.sp,
             )
             Spacer(Modifier.height(12.dp))
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
+            LazyColumn(
+                modifier = Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                apps.forEach { app ->
+                items(apps, key = { it.packageName }) { app ->
                     Row(
                         modifier =
                             Modifier
@@ -273,14 +268,13 @@ private fun AppIcon(
     size: Dp = 40.dp,
 ) {
     val packageManager = LocalContext.current.packageManager
-    val icon by produceState<ImageBitmap?>(null, packageName) {
+    val icon by produceState(AppIcons.kept(packageName), packageName) {
+        if (value != null) return@produceState
         value =
             withContext(Dispatchers.IO) {
-                runCatching {
+                AppIcons.read(packageName) {
                     packageManager.getApplicationIcon(packageName).toBitmap(ICON_PX, ICON_PX).asImageBitmap()
-                    // Neither the package nor the message, which holds it: a shared report must not name apps.
-                }.onFailure { AppLog.i("EmulatorsPane", "No icon for a listed app: ${it.javaClass.simpleName}") }
-                    .getOrNull()
+                }
             }
     }
     val loaded = icon

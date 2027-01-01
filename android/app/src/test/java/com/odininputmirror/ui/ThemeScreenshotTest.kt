@@ -151,6 +151,7 @@ class ThemeScreenshotTest {
                         resetProduct = { PrivilegedResult.Ok(Unit) },
                         turnOff = { UndoSystemChanges.Report(emptyList()) },
                         backup = NoBackup,
+                        loadInstalledApps = { emptyList() },
                         loadDockPad = { DockPadSettingsUiState() },
                         diagnosticsCacheDir = context.cacheDir.resolve("diagnostics"),
                     ),

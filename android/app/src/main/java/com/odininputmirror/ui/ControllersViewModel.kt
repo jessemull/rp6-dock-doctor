@@ -27,7 +27,7 @@ import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.isOwnVirtualDockPad
 import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.profile.isCustomized
-import com.odininputmirror.startSupervisor
+import com.odininputmirror.wakeSupervisor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -132,7 +132,7 @@ class ControllersViewModel(
         )
         viewModelScope.launch {
             refresh()
-            MirrorStateStore.snapshot.collect { refresh() }
+            MirrorStateStore.snapshot.whileShown(_state).collect { refresh() }
         }
         viewModelScope.launch { graph.padNames.changes().collect { refresh() } }
         viewModelScope.launch {
@@ -413,10 +413,7 @@ class ControllersViewModel(
         unpairedMacs.removeAll(gone.toSet())
     }
 
-    private fun wakeSupervisor() {
-        appContext.startSupervisor(TAG)
-        MirrorStateStore.wake()
-    }
+    private fun wakeSupervisor() = appContext.wakeSupervisor(TAG)
 
     companion object {
         private const val TAG = "ControllersVM"

@@ -142,29 +142,29 @@ class Supervisor(
         val docked = env.isDocked()
         // Enumerating is the one privileged call per tick, so it is skipped when nobody reads the
         // list: undocked with the screen hidden, where the decision ignores it anyway.
-        val enumerated = docked || uiVisible
-        val allDevices =
-            if (!enumerated) {
-                emptyList()
+        val listed =
+            if (!docked && !uiVisible) {
+                null
             } else {
                 runCatching { env.listControllers() }.getOrElse { error ->
                     env.warn("Could not list controllers", error)
                     // Undock must still reach the stop below; docked there is no decision without it.
                     if (docked) throw error
-                    emptyList()
+                    null
                 }
             }
+        val allDevices = listed.orEmpty()
         val runtime = env.runtime()
         if (!env.isSchemaSupported()) {
             // Settings from a newer version mean nothing reliable to this one: no allowlist, no
             // extras, no mirror — only putting back what this app left changed, until the user resets.
             finishPendingBluetoothEnable()
             val running = env.isMirrorRunning()
-            if (!running) healOrphanedHideNodes()
+            if (!running) env.healHiddenNodes()
             // The saved values have their own format, and no session is run on these settings.
             env.reconcileExtras(false, settings, now, ::resetSinceTickStarted)
             padAnnouncer.endSession()
-            return standDown(now, Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
+            return standDown(now, Observation(docked, listed, running, runtime), StandDown.SettingsTooNew)
         }
 
         // Always, including when the list is empty, so a removed slot leaves the bounce allowlist.
@@ -199,11 +199,11 @@ class Supervisor(
         // A Reset or Turn Off during this tick stopped the daemon itself.
         if (!resetSinceTickStarted()) launchWatch.observe(now, mirrorRunning)
         // A node a crashed daemon left hidden is healed while nothing runs.
-        if (!mirrorRunning) healOrphanedHideNodes()
-        val seen = Observation(docked, allDevices, mirrorRunning, runtime)
+        if (!mirrorRunning) env.healHiddenNodes()
+        val seen = Observation(docked, listed, mirrorRunning, runtime)
         publish(seen, mirrorRunning)
         // A list read before a Reset is not remembered after it.
-        env.observed(docked, allDevices, enumerated && !resetSinceTickStarted())
+        env.observed(docked, allDevices, listed != null && !resetSinceTickStarted())
 
         // Settings read before a Reset or Turn Off must not apply extras again after it restored them;
         // the next tick reads them afresh. One that lands while a hook runs is undone by that tick.
@@ -215,6 +215,7 @@ class Supervisor(
                 observedGeneration = tickResetGeneration
                 dockSession.observe(docked, settings.masterEnabled, restarted)
             }
+        var starting: DockSessionStart? = null
         when (edge) {
             is DockSessionTracker.Edge.Started -> {
                 padAnnouncer.endSession()
@@ -227,18 +228,41 @@ class Supervisor(
                     DockSessionStart.TurnedOn -> sessionChoice = null
                     DockSessionStart.Docked -> Unit
                 }
-                env.onDockSessionStarted(edge.reason, settings)
+                starting = edge.reason
             }
             is DockSessionTracker.Edge.Ended -> {
                 sessionChoice = null
                 if (padAnnouncer.endSession()) env.announce(MirrorStartAnnouncer.Notice.Off)
                 // Nothing is coming: this tick stops whatever was forwarding.
                 reopenGate.deadlineMs = now
-                env.onDockSessionEnded(edge.reason, settings)
+                env.logged("Undock actions") { env.onDockSessionEnded(edge.reason, settings) }
             }
             null -> Unit
         }
         extrasGate.settings = settings
+        if (starting == null) {
+            return play(now, seen, settings)
+        }
+        // Auto-Close can take a second or more, and the player is waiting for the controller.
+        return try {
+            play(now, seen, settings)
+        } finally {
+            // One that lands while the controller starts has put everything back: the next tick starts over.
+            if (!resetSinceTickStarted()) {
+                env.logged("Dock actions") { env.onDockSessionStarted(starting, settings) }
+            }
+        }
+    }
+
+    /** Decides what plays now, and has it play. */
+    private fun play(
+        now: Long,
+        seen: Observation,
+        settings: MirrorSettings,
+    ): Long {
+        val docked = seen.docked
+        val runtime = seen.runtime
+        val mirrorRunning = seen.mirrorRunning
         val sessionShown = inDockSession to sessionChoice
         val controller = sessionControllerFor(settings)
         if (sessionShown != (inDockSession to sessionChoice)) publish(seen, mirrorRunning)
@@ -352,7 +376,7 @@ class Supervisor(
                     timing.intervalMs
                 }
                 AutoMirrorDecision.ApplyLiveSettings -> {
-                    stoppedForNextTick = applyLiveSettings(settings, devices, runtime)
+                    stoppedForNextTick = applyLiveSettings(now, settings, devices, runtime)
                     setState(if (stoppedForNextTick) SupervisorState.Restarting else forwardingState())
                     timing.intervalMs
                 }
@@ -449,12 +473,14 @@ class Supervisor(
 
     /** True when the daemon was stopped so the next tick starts a fresh one with the new options. */
     private fun applyLiveSettings(
+        now: Long,
         settings: MirrorSettings,
         devices: List<ControllerDevice>,
         runtime: MirrorRuntimeState,
     ): Boolean {
         if (resetSinceTickStarted()) return false
-        return when (liveSettingsWatch.next(settings.configGeneration)) {
+        return when (liveSettingsWatch.next(settings.configGeneration, now)) {
+            LiveSettingsWatch.Action.Wait -> false
             LiveSettingsWatch.Action.Push -> {
                 var deliveryError: Throwable? = null
                 val delivered =
@@ -551,11 +577,6 @@ class Supervisor(
             .onFailure { env.warn("Bluetooth pending enable failed", it) }
     }
 
-    private fun healOrphanedHideNodes() {
-        runCatching { env.withDaemonLock { env.healOrphanedHideNodes() } }
-            .onFailure { env.warn("heal orphaned hide nodes failed", it) }
-    }
-
     /** The one way a tick ends without forwarding: stop what runs, publish, maybe announce, sleep. */
     private fun standDown(
         now: Long,
@@ -584,7 +605,7 @@ class Supervisor(
         mirrorRunning: Boolean,
     ) = env.publish(
         seen.docked,
-        seen.allDevices,
+        seen.listed,
         mirrorRunning,
         SupervisorView(
             padMode = padMode,
@@ -663,11 +684,12 @@ class Supervisor(
 
     private class Observation(
         val docked: Boolean,
-        val allDevices: List<ControllerDevice>,
+        /** Null when this tick did not look. */
+        val listed: List<ControllerDevice>?,
         val mirrorRunning: Boolean,
         val runtime: MirrorRuntimeState,
     ) {
-        val dockDevices: List<ControllerDevice> get() = if (docked) allDevices else emptyList()
+        val dockDevices: List<ControllerDevice> get() = if (docked) listed.orEmpty() else emptyList()
     }
 
     /**
@@ -724,6 +746,23 @@ private const val NANOS_PER_MS = 1_000_000L
 
 private val AutoMirrorDecision.startsDaemon: Boolean
     get() = this is AutoMirrorDecision.Start || this is AutoMirrorDecision.Restart
+
+private fun SupervisorEnvironment.healHiddenNodes() {
+    runCatching { withDaemonLock { healOrphanedHideNodes() } }
+        .onFailure { warn("heal orphaned hide nodes failed", it) }
+}
+
+private inline fun SupervisorEnvironment.logged(
+    what: String,
+    action: () -> Unit,
+) {
+    val from = System.nanoTime()
+    try {
+        action()
+    } finally {
+        logTime(what, from)
+    }
+}
 
 private fun SupervisorEnvironment.logTime(
     what: String,

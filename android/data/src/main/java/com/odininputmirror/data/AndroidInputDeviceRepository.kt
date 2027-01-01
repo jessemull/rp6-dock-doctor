@@ -1,5 +1,6 @@
 package com.odininputmirror.data
 
+import android.os.SystemClock
 import android.view.InputDevice
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
@@ -40,18 +41,28 @@ internal class AndroidInputDeviceRepository(
     private fun handheldSnapshot(entries: List<ProcInputEntry>): HandheldSnapshot =
         HandheldSnapshot(entries, pathExists, hiddenNodesProvider(), learnedVendorProvider())
 
-    /** What [inOneRead] has read so far, each list only once something asks for it. */
-    private inner class HeldRead {
-        val proc by lazy(LazyThreadSafetyMode.NONE) { fetchProcEntries() }
-        val hub by lazy(LazyThreadSafetyMode.NONE) { fetchFrameworkDevices() }
-    }
-
     // Per thread, so one caller's held read never answers another's later question.
-    private val held = ThreadLocal<HeldRead>()
+    private val held = ThreadLocal<DeviceLists>()
 
-    override fun <T> inOneRead(block: () -> T): T {
+    private val known =
+        KeptDeviceLists(
+            readKernel = ::fetchProcEntries,
+            readAndroid = ::fetchFrameworkDevices,
+            stateNow = { InputDevice.getDeviceIds().toSet() to mirrorRunningProvider() },
+            nowMs = SystemClock::elapsedRealtime,
+        )
+
+    override fun <T> inOneRead(block: () -> T): T =
+        holding({ DeviceLists(::fetchProcEntries, ::fetchFrameworkDevices) }, block)
+
+    override fun <T> inKnownRead(block: () -> T): T = holding(known::current, block)
+
+    private fun <T> holding(
+        lists: () -> DeviceLists,
+        block: () -> T,
+    ): T {
         if (held.get() != null) return block()
-        held.set(HeldRead())
+        held.set(lists())
         return try {
             block()
         } finally {
@@ -59,9 +70,7 @@ internal class AndroidInputDeviceRepository(
         }
     }
 
-    // Read once and kept until the controllers change ([forgetLayouts]), since every setup screen asks.
-    @Volatile
-    private var builtIn: TargetTraits? = null
+    private val builtIn = BuiltInPad(keyLayouts, rearKeys)
 
     /**
      * What the internal pad can actually receive, straight from the running system: its capability
@@ -69,23 +78,9 @@ internal class AndroidInputDeviceRepository(
      */
     override fun dockPadTraits(): TargetTraits = DOCK_PAD_TRAITS.copy(rearKeys = rearKeys)
 
-    override fun targetTraits(): TargetTraits? = builtIn ?: inOneRead(::readTargetTraits)?.also { builtIn = it }
-
-    private fun readTargetTraits(): TargetTraits? {
-        val procEntries = readProcEntries()
-        val internal = getConnectedControllers().firstOrNull { it.isInternal } ?: return null
-        val entry = procEntries.firstOrNull { it.path == internal.path } ?: return null
-        if (entry.keyBits.isEmpty() && entry.absBits.isEmpty()) {
-            return null
-        }
-        val layout = keyLayouts.resolve(entry.vendorId, entry.productId)
-        return TargetTraits(
-            keys = entry.keyBits,
-            axes = entry.absBits,
-            keyLabels = layout.keyLabels,
-            axisLabels = layout.axisLabels,
-            rearKeys = rearKeys,
-        )
+    override fun targetTraits(): TargetTraits? {
+        if (builtIn.traits == null) inKnownRead(::getConnectedControllers)
+        return builtIn.traits
     }
 
     // The real pad keeps its /proc entry — bitmasks included — even while its /dev node is hidden,
@@ -150,7 +145,7 @@ internal class AndroidInputDeviceRepository(
 
     override fun frameworkDevice(path: String): FrameworkDevice? = frameworkDevices().firstOrNull { it.path == path }
 
-    override fun frameworkDevices(): List<FrameworkDevice> = held.get()?.hub ?: fetchFrameworkDevices()
+    override fun frameworkDevices(): List<FrameworkDevice> = held.get()?.android ?: fetchFrameworkDevices()
 
     private fun fetchFrameworkDevices(): List<FrameworkDevice> = parseDumpsysInput(shell.read("dumpsys input"))
 
@@ -162,14 +157,23 @@ internal class AndroidInputDeviceRepository(
         return Layout(keys = entry.keyBits, axes = entry.absBits)
     }
 
-    override fun forgetLayouts() {
-        builtIn = null
+    override fun controllersChanged() {
+        known.drop()
+        builtIn.forget()
     }
 
     /** Every node's own unique string, empty for a node that has none (a firmware twin). */
     fun nodeUniqs(): Map<String, String> = readProcEntries().associate { it.path to it.uniq }
 
-    private fun readProcEntries(): List<ProcInputEntry> = held.get()?.proc ?: fetchProcEntries()
+    /** The kernel's list as the surrounding [inOneRead] read it, or empty outside one. */
+    fun kernelText(): String =
+        held
+            .get()
+            ?.also { it.kernel }
+            ?.kernelText
+            .orEmpty()
+
+    private fun readProcEntries(): List<ProcInputEntry> = held.get()?.kernel ?: fetchProcEntries()
 
     private fun fetchProcEntries(): List<ProcInputEntry> {
         // Prefer PServer (same view the daemon uses). The staged read can come back empty, so fall
@@ -181,7 +185,8 @@ internal class AndroidInputDeviceRepository(
                     .onFailure { AppLog.w("InputDevices", "Could not read the input device list", it) }
                     .getOrDefault("")
             }
-        return raw.split(Regex("\\n\\s*\\n")).mapNotNull { parseProcInputBlock(it) }
+        held.get()?.kernelText = raw
+        return raw.split(BLANK_LINE).mapNotNull { parseProcInputBlock(it) }
     }
 
     override fun getConnectedControllers(): List<ControllerDevice> {
@@ -207,7 +212,12 @@ internal class AndroidInputDeviceRepository(
                 procEntries,
             ).sortedBy { it.controllerNumber }
 
-        return resolveInternalController(devices, manualInternalGuidProvider(), manualInternalIdProvider())
+        val listed = resolveInternalController(devices, manualInternalGuidProvider(), manualInternalIdProvider())
+        val internal = listed.firstOrNull { it.isInternal }
+        if (internal == null) held.get()?.incomplete = true
+        // A failed read says nothing about the pad.
+        if (procEntries.isNotEmpty()) builtIn.note(procEntries.firstOrNull { it.path == internal?.path })
+        return listed
     }
 
     // Once per poll: keep what this read says about an unlisted handheld's vendor. Read before
@@ -628,30 +638,30 @@ internal class AndroidInputDeviceRepository(
 
     internal fun parseProcInputBlock(block: String): ProcInputEntry? {
         val identityMatch =
-            Regex("I: Bus=([0-9A-Fa-f]+) Vendor=([0-9A-Fa-f]+) Product=([0-9A-Fa-f]+)(?: Version=([0-9A-Fa-f]+))?")
+            PROC_IDENTITY
                 .find(block)
                 ?: return null
-        val name = Regex("N: Name=\"([^\"]+)\"").find(block)?.groupValues?.getOrNull(1) ?: return null
-        val handlersLine = Regex("H: Handlers=(.+)").find(block)?.groupValues?.getOrNull(1) ?: return null
-        val eventName = Regex("\\bevent\\d+\\b").find(handlersLine)?.value ?: return null
+        val name = PROC_NAME.find(block)?.groupValues?.getOrNull(1) ?: return null
+        val handlersLine = PROC_HANDLERS.find(block)?.groupValues?.getOrNull(1) ?: return null
+        val eventName = EVENT_NODE.find(handlersLine)?.value ?: return null
         // `[^\n]*`, not `.+`: an empty value is the normal case, and `\s*` would run on into the
         // next line and read that as the value.
         val phys =
-            Regex("P: Phys=([^\\n]*)")
+            PROC_PHYS
                 .find(block)
                 ?.groupValues
                 ?.getOrNull(1)
                 ?.trim()
                 .orEmpty()
         val uniq =
-            Regex("U: Uniq=([^\\n]*)")
+            PROC_UNIQ
                 .find(block)
                 ?.groupValues
                 ?.getOrNull(1)
                 ?.trim()
                 .orEmpty()
         val inputNumber =
-            Regex("S: Sysfs=\\S*/input(\\d+)\\s*$", RegexOption.MULTILINE)
+            PROC_INPUT_NUMBER
                 .find(block)
                 ?.groupValues
                 ?.getOrNull(1)
@@ -659,31 +669,20 @@ internal class AndroidInputDeviceRepository(
 
         return ProcInputEntry(
             name = name,
-            handlers = handlersLine.split(Regex("\\s+")).filter { it.isNotBlank() },
+            handlers = handlersLine.split(SPACES).filter { it.isNotBlank() },
             path = "/dev/input/$eventName",
             eventName = eventName,
             bus = identityMatch.groupValues[1].toInt(16),
             vendorId = identityMatch.groupValues[2].toInt(16),
             productId = identityMatch.groupValues[3].toInt(16),
             version = identityMatch.groupValues[4].toIntOrNull(16) ?: 0,
-            keyBits = capabilityBits(block, "KEY"),
-            absBits = capabilityBits(block, "ABS"),
+            keyBits = capabilityBits(block, PROC_KEY_BITS),
+            absBits = capabilityBits(block, PROC_ABS_BITS),
             phys = phys,
             uniq = uniq,
             inputNumber = inputNumber ?: Int.MAX_VALUE,
         )
     }
-
-    private fun capabilityBits(
-        block: String,
-        kind: String,
-    ): Set<Int> =
-        Regex("B: $kind=(.+)")
-            .find(block)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.let(::parseCapabilityBits)
-            ?: emptySet()
 
     private fun isPhysicalGameController(device: InputDevice?): Boolean {
         device ?: return false
@@ -757,3 +756,28 @@ internal fun guidOf(
 private fun Int.hasSource(source: Int): Boolean = (this and source) == source
 
 private val NUMBERED_PAD = Regex("/name/(.+)/(\\d{1,3})$")
+
+// One device in /proc/bus/input/devices, a field at a time.
+private val BLANK_LINE = Regex("\\n\\s*\\n")
+private val PROC_IDENTITY =
+    Regex("I: Bus=([0-9A-Fa-f]+) Vendor=([0-9A-Fa-f]+) Product=([0-9A-Fa-f]+)(?: Version=([0-9A-Fa-f]+))?")
+private val PROC_NAME = Regex("N: Name=\"([^\"]+)\"")
+private val PROC_HANDLERS = Regex("H: Handlers=(.+)")
+private val EVENT_NODE = Regex("\\bevent\\d+\\b")
+private val PROC_PHYS = Regex("P: Phys=([^\\n]*)")
+private val PROC_UNIQ = Regex("U: Uniq=([^\\n]*)")
+private val PROC_INPUT_NUMBER = Regex("S: Sysfs=\\S*/input(\\d+)\\s*$", RegexOption.MULTILINE)
+private val SPACES = Regex("\\s+")
+private val PROC_KEY_BITS = Regex("B: KEY=(.+)")
+private val PROC_ABS_BITS = Regex("B: ABS=(.+)")
+
+private fun capabilityBits(
+    block: String,
+    pattern: Regex,
+): Set<Int> =
+    pattern
+        .find(block)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.let(::parseCapabilityBits)
+        ?: emptySet()

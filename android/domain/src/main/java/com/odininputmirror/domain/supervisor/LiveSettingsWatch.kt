@@ -13,25 +13,35 @@ package com.odininputmirror.domain.supervisor
  * user's change still lands. If even that daemon does not echo the generation, the watch holds: more
  * restarts would release the grab and flash the pad visible on every round, for a change that a
  * restart has already delivered as best it can. A newer generation starts the count over.
+ *
+ * The daemon says what it adopted only with its next heartbeat, a second apart, so a tick woken sooner
+ * than [ackMs] after a push waits for that instead of counting against the daemon.
  */
 internal class LiveSettingsWatch(
     private val maxPushes: Int = 3,
+    private val ackMs: Long = 1_500L,
 ) {
-    enum class Action { Push, Restart, Hold }
+    enum class Action { Push, Wait, Restart, Hold }
 
     private var generation: Long? = null
     private var pushes = 0
     private var restarted = false
+    private var pushedAtMs = 0L
 
-    /** What to do about a daemon that has not yet adopted [target]. */
-    fun next(target: Long): Action {
+    /** What to do at [nowMs] about a daemon that has not yet adopted [target]. */
+    fun next(
+        target: Long,
+        nowMs: Long,
+    ): Action {
         if (target != generation) {
             generation = target
             pushes = 0
             restarted = false
         }
+        if (pushes > 0 && !restarted && nowMs - pushedAtMs < ackMs) return Action.Wait
         if (pushes < maxPushes) {
             pushes++
+            pushedAtMs = nowMs
             return Action.Push
         }
         if (!restarted) {

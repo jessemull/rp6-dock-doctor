@@ -16,7 +16,7 @@ class PServerShellTest {
     private fun testShell(
         pserver: PServerTransactor,
         appUid: Int = APP_UID,
-    ) = PServerShell(filesDir = temp.root, pserver = pserver, readStagingDir = temp.root, appUid = appUid)
+    ) = PServerShell(filesDir = temp.root, pserver = pserver, oldStagingDir = temp.root, appUid = appUid)
 
     @Test
     fun everyCommandRunsUnderTimeout() {
@@ -97,27 +97,59 @@ class PServerShellTest {
     }
 
     @Test
-    fun readDeletesItsStagingFile() {
-        val shell = testShell(FakeTransactor { "data" })
+    fun aReadIsOneRootCommandAndLeavesNothingBehind() {
+        val fake = FakeTransactor { "data" }
 
-        shell.read("cmd")
+        assertEquals("data", testShell(fake).read("cmd"))
 
-        val leftovers = temp.root.listFiles { f -> f.name.startsWith("rp6dockdoctor_pserver_") } ?: emptyArray()
-        assertTrue("staging files should be cleaned up, found ${leftovers.map { it.name }}", leftovers.isEmpty())
+        assertEquals(1, fake.commands.size)
+        assertEquals(emptyList<String>(), temp.root.list()!!.toList())
     }
 
     @Test
-    fun readStagesOutputOwnedByTheAppAndNotWorldWritable() {
-        val fake = FakeTransactor { "data" }
-        val shell = testShell(fake)
+    fun aFailedReadLeavesNothingBehind() {
+        testShell(FakeTransactor(succeed = false) { "data" }).read("cmd")
 
-        shell.read("cmd")
+        assertEquals(emptyList<String>(), temp.root.list()!!.toList())
+    }
 
-        val command = fake.unwrapped.first { it.contains("chmod 600") }
-        assertTrue(command.contains("chown "))
-        assertTrue(command.contains("chmod 600 "))
-        assertFalse(command.contains("chmod 666"))
-        assertFalse(command.contains("chmod 644"))
+    @Test
+    fun theFileIsTheAppsOwnBeforeRootWritesToIt() {
+        var madeFirst = false
+        val fake =
+            FakeTransactor {
+                madeFirst =
+                    temp.root
+                        .list()!!
+                        .single()
+                        .startsWith("pserver_read_")
+                "data"
+            }
+
+        testShell(fake).read("cmd")
+
+        assertTrue(madeFirst)
+        assertFalse(fake.unwrapped.single().contains("chmod"))
+    }
+
+    @Test
+    fun theDeviceListReadsFitInOneCommandWithoutAScript() {
+        val onDevice = "/data/user/0/com.jessemull.rp6dockdoctor.benchmark/files/pserver_read_1234567.out"
+        for (command in listOf("cat /proc/bus/input/devices", "dumpsys input")) {
+            val sent = PServerShell.bounded("($command) > ${onDevice.shellQuote()} 2>/dev/null")
+            assertTrue(sent, sent.toByteArray().size <= PServerShell.MAX_COMMAND_BYTES)
+        }
+    }
+
+    @Test
+    fun sweepRemovesWhatACutShortReadLeft() {
+        val left = File(temp.root, "pserver_read_7.out").apply { writeText("stale") }
+        val other = File(temp.root, "settings.json").apply { writeText("kept") }
+
+        testShell(FakeTransactor { "data" }).sweepReadStaging()
+
+        assertFalse(left.exists())
+        assertTrue(other.exists())
     }
 
     @Test

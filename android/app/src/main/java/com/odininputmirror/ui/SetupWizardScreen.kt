@@ -41,7 +41,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,16 +48,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.ui.theme.dockColors
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 /**
  * Skippable first-run setup. Reuses the same notification and play-with settings as the rail.
@@ -120,26 +114,12 @@ internal fun SetupWizardScreen(
     // A restored step can be out of range.
     val step = savedStep.coerceIn(0, controllersStep)
 
-    val context = LocalContext.current
-    var notifState by remember { mutableStateOf<AppNotificationState?>(null) }
-    var notifRead by remember { mutableIntStateOf(0) }
+    val notifState by rememberAppNotificationState()
     val requestNotifications =
         rememberNotificationSettings(
             logTag = "SetupWizard",
             onFailed = onNotificationSettingsFailed,
         )
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) notifRead++
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(notifRead) {
-        notifState = withContext(Dispatchers.IO) { readAppNotificationState(context) }
-    }
 
     val scroll = rememberScrollState()
     LaunchedEffect(step) { scroll.scrollTo(0) }

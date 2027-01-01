@@ -5,5 +5,5 @@ import com.odininputmirror.domain.repository.InputDeviceRepository
 class GetConnectedDevicesUseCase(
     private val inputDeviceRepository: InputDeviceRepository,
 ) {
-    operator fun invoke() = inputDeviceRepository.getConnectedControllers()
+    operator fun invoke() = inputDeviceRepository.inKnownRead { inputDeviceRepository.getConnectedControllers() }
 }

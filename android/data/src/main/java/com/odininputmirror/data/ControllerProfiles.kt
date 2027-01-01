@@ -30,11 +30,12 @@ import java.util.concurrent.ConcurrentHashMap
  * database refresh, a new firmware twin or a different bus is picked up by the next push.
  */
 internal class ControllerProfiles(
-    private val databaseLines: () -> Sequence<String>,
+    databaseLines: () -> Sequence<String>,
     private val devices: InputDeviceRepository,
     private val profiles: ProfileRepository,
 ) {
-    // The bundled database cannot change while the app runs, so one lookup per pad is enough.
+    // The bundled database cannot change while the app runs, so it is read once and looked up once per pad.
+    private val gameControllerDb by lazy { GameControllerDb(databaseLines()) }
     private val databaseHits = ConcurrentHashMap<ControllerIdentity, Pair<String, SdlMapping>>()
     private val databaseMisses: MutableSet<ControllerIdentity> = ConcurrentHashMap.newKeySet()
 
@@ -175,7 +176,7 @@ internal class ControllerProfiles(
         val identity = devices.identity(key) ?: return null
         databaseHits[identity]?.let { return it }
         if (identity in databaseMisses) return null
-        val entry = GameControllerDb(databaseLines()).lookup(identity)
+        val entry = gameControllerDb.lookup(identity)
         if (entry == null) {
             databaseMisses += identity
             return null

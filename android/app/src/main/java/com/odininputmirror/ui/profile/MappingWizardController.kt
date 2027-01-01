@@ -123,6 +123,8 @@ class MappingWizardController(
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
     /** Injectable for virtual-time tests. */
     private val nowMs: () -> Long = ::monotonicMs,
+    /** The mapping was written, and the config generation that carries it raised. */
+    private val onSaved: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(WizardUiState())
     val state: StateFlow<WizardUiState> = _state.asStateFlow()
@@ -134,7 +136,10 @@ class MappingWizardController(
 
     // Dropping the capture, which the next one waits for so it is never the one dropped.
     private var closing: Job? = null
-    private var asRemaps = false
+
+    /** What is pressed is saved as changes to the buttons, and the pad's profile stays as it is. */
+    var asRemaps = false
+        private set
     private var faceLink = FaceLink.NONE
     private var player = 1
 
@@ -350,6 +355,7 @@ class MappingWizardController(
                             !profiles.saveUser(profileKey, UserProfile(faceLink.profileMapping(mapping), layout))
                     }
                     settings.bumpConfigGeneration()
+                    onSaved()
                 }
             }
             withContext(mainDispatcher) {

@@ -37,6 +37,7 @@ import com.odininputmirror.ui.profile.SetupNavigation
 import com.odininputmirror.ui.profile.SetupPressSource
 import com.odininputmirror.ui.profile.UndockedSetup
 import com.odininputmirror.ui.profile.shownName
+import com.odininputmirror.wakeSupervisor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -190,6 +191,12 @@ class MirrorViewModel(
             graph.playing(key, player, setupReads.of(key, node, player))
         }
 
+    // Docked play and the app's own buttons both follow the new layout at once.
+    private val layoutSaved: () -> Unit = {
+        MirrorStateStore.wake()
+        faceKeys.reload()
+    }
+
     val mappingWizard =
         MappingWizardController(
             profiles = graph.profileRepository,
@@ -198,6 +205,7 @@ class MirrorViewModel(
             settings = graph.settingsRepository,
             runtime = graph.runtimeRepository,
             scope = viewModelScope,
+            onSaved = layoutSaved,
         )
 
     val remapEditor =
@@ -206,6 +214,7 @@ class MirrorViewModel(
             devices = graph.inputDeviceRepository,
             settings = graph.settingsRepository,
             scope = viewModelScope,
+            onSaved = layoutSaved,
             onSaveRefused = { controllerTest.say(appContext.getString(R.string.mirror_not_saved_newer_version)) },
         )
 
@@ -257,8 +266,6 @@ class MirrorViewModel(
             navigation = navigation,
             reads = setupReads,
         )
-
-    private val layouts = LayoutPrefetch(graph.inputDeviceRepository, viewModelScope, io)
 
     fun openControllerSetup(player: Int = 1) = controllerSetup.open(player)
 
@@ -424,7 +431,6 @@ class MirrorViewModel(
         reading = status to available
         val names = graph.padNames.all()
         val (localDevice, externalDevice) = displayedControllers(status, available, placeholders, names)
-        layouts.onControllers(available, status.manualInternalGuid, status.manualInternalId)
 
         _state.update {
             val setupPads = if (it.setupShown) graph.setupPadsNow(available, externalDevice) else it.setupPads
@@ -484,7 +490,7 @@ class MirrorViewModel(
                                     appContext.getString(R.string.mirror_settings_were_reset_for_this),
                             )
                         }
-                        MirrorStateStore.wake()
+                        layoutSaved()
                         refresh()
                     }
                     is PrivilegedResult.Failed -> {
@@ -570,8 +576,7 @@ class MirrorViewModel(
                     AppLog.i(TAG, "User: when docked, play with $choice")
                     deps.setDockController(choice)
                 }
-                MirrorStateStore.wake()
-                appContext.startSupervisor(TAG)
+                appContext.wakeSupervisor(TAG)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 _state.update {

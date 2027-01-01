@@ -44,6 +44,7 @@ class SettingsPaneTest {
                         resetProduct = { PrivilegedResult.Ok(Unit) },
                         turnOff = { UndoSystemChanges.Report(emptyList()) },
                         backup = NoBackup,
+                        loadInstalledApps = { emptyList() },
                         loadDockPad = {
                             DockPadSettingsUiState(
                                 masterEnabled = true,

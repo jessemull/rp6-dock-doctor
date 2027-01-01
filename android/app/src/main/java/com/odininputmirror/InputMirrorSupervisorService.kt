@@ -39,6 +39,7 @@ import com.odininputmirror.domain.supervisor.SupervisorEnvironment
 import com.odininputmirror.domain.supervisor.SupervisorState
 import com.odininputmirror.ui.padPlayers
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -117,6 +118,7 @@ class InputMirrorSupervisorService : Service() {
             isDockActive = { graph.dockStateRepository.isDockActive() },
             onDockReading = { dockDebouncer.observe(it, SystemClock.elapsedRealtime()) },
             displaySettleMs = ::displaySettleMs,
+            onDeviceChanged = { graph.inputDeviceRepository.controllersChanged() },
             wake = MirrorStateStore::wake,
         )
 
@@ -168,7 +170,11 @@ class InputMirrorSupervisorService : Service() {
 
     private fun startSupervising() {
         loopStartedUptimeMs = SystemClock.uptimeMillis()
-        loop = scope.launch(Dispatchers.IO) { superviseUntilStopped() }
+        // Started only once it is in [loop]: a first tick that finished sooner would find nothing supervising,
+        // and the state it reports, which is not said again until it changes, would be lost.
+        val supervising = scope.launch(Dispatchers.IO, CoroutineStart.LAZY) { superviseUntilStopped() }
+        loop = supervising
+        supervising.start()
         watchdog?.cancel()
         watchdog =
             scope.launch {
@@ -256,7 +262,6 @@ class InputMirrorSupervisorService : Service() {
         if (intent?.action != InputMirrorSupervisorIntents.ACTION_SET_SESSION_CHOICE) return
         val choice = InputMirrorSupervisorIntents.sessionChoiceOf(intent) ?: return
         supervisor.requestSessionChoice(choice)
-        MirrorStateStore.wake()
     }
 
     // Internal so a host test can check the wiring.
@@ -275,7 +280,7 @@ class InputMirrorSupervisorService : Service() {
             )
         }
 
-        override fun listControllers() = graph.inputDeviceRepository.getConnectedControllers()
+        override fun listControllers() = graph.getConnectedDevices()
 
         override fun runtime() = graph.runtimeRepository.getRuntime().reseated(graph.processRepository.daemonSeats())
 
@@ -291,7 +296,7 @@ class InputMirrorSupervisorService : Service() {
             devices: List<ControllerDevice>,
             sourcePath: String?,
             extras: List<ExtraPadSlot>,
-        ) = graph.inputDeviceRepository.inOneRead {
+        ) = graph.inputDeviceRepository.inKnownRead {
             mappingFor(devices, sourcePath) to extraMappingsFor(devices, extras)
         }
 
@@ -407,7 +412,7 @@ class InputMirrorSupervisorService : Service() {
 
         override fun publish(
             docked: Boolean,
-            devices: List<ControllerDevice>,
+            devices: List<ControllerDevice>?,
             mirrorRunning: Boolean,
             supervisor: SupervisorView,
         ) {

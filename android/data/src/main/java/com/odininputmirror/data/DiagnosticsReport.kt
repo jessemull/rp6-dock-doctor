@@ -37,33 +37,38 @@ internal class DiagnosticsReport(
     private val devices: InputDeviceRepository,
     private val extrasBaselines: () -> String?,
     private val bounceCounters: () -> String,
+    /** The kernel's list as [devices] just read it, or empty when it has none. */
+    private val kernelText: () -> String = { "" },
     private val uptimeNow: () -> Long = { android.os.SystemClock.uptimeMillis() },
 ) {
+    // The app's answer and the kernel's list come from one read, so they cannot disagree.
     fun build(appSummary: String): String {
-        val report =
-            buildString {
-                line("RP6 Dock Doctor diagnostics")
-                line("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
-                line(appSummary)
-                section("Device") { deviceInfo() }
-                section("Status") { status() }
-                section("Daemon state") { daemonState() }
-                section("Dock extras baselines") { extrasBaselines()?.trimEnd()?.ifBlank { null } ?: "(None saved)" }
-                section("Bluetooth bounce") {
-                    val reconnect = if (settings.getSettings().bluetoothReconnect) "on" else "off"
-                    "Bluetooth Reconnect: $reconnect\n${bounceCounters()}"
-                }
-                section("Hook events since the app started") {
-                    HookEventLog.snapshot().joinToString("\n").ifBlank { "(None)" }
-                }
-                section("Controllers the app resolved") { resolvedControllers() }
-                section("Android input devices") { androidInputDevices() }
-                section("/proc/bus/input/devices") { procInputDevices() }
-                section("Daemon output") { daemonLog() }
-                section("App log") { AppLog.read().ifBlank { "(Empty)" } }
-            }
+        val report = devices.inOneRead { gather(appSummary) }
         return maskAddresses(maskChosenApps(report))
     }
+
+    private fun gather(appSummary: String): String =
+        buildString {
+            line("RP6 Dock Doctor diagnostics")
+            line("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
+            line(appSummary)
+            section("Device") { deviceInfo() }
+            section("Status") { status() }
+            section("Daemon state") { daemonState() }
+            section("Dock extras baselines") { extrasBaselines()?.trimEnd()?.ifBlank { null } ?: "(None saved)" }
+            section("Bluetooth bounce") {
+                val reconnect = if (settings.getSettings().bluetoothReconnect) "on" else "off"
+                "Bluetooth Reconnect: $reconnect\n${bounceCounters()}"
+            }
+            section("Hook events since the app started") {
+                HookEventLog.snapshot().joinToString("\n").ifBlank { "(None)" }
+            }
+            section("Controllers the app resolved") { resolvedControllers() }
+            section("Android input devices") { androidInputDevices() }
+            section("/proc/bus/input/devices") { procInputDevices() }
+            section("Daemon output") { daemonLog() }
+            section("App log") { AppLog.read().ifBlank { "(Empty)" } }
+        }
 
     // Which apps someone chose says what is installed, which a public report has no use for. The
     // hook log names the apps it closed and reopened, including ones no longer chosen.
@@ -157,6 +162,7 @@ internal class DiagnosticsReport(
         }
 
     private fun procInputDevices(): String {
+        kernelText().ifBlank { null }?.let { return it.trimEnd() }
         // Through the privileged shell when there is one, since the app's own domain may not be
         // allowed to read it; directly otherwise, which is the only way on an unsupported device.
         val viaShell = if (shell.isAvailable) shell.read("cat /proc/bus/input/devices") else ""

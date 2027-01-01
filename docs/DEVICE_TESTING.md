@@ -27,8 +27,9 @@ python3 scripts/e2e/run.py restore    # after an interrupted run
 
 The device tests find a control by its fixed ID, not its words. A control one of them uses gets an ID in `ui/TestIds.kt` and the same one in `scripts/e2e/ids.py`.
 
-`all` leaves out two suites that run only when named: `soak` (an hour docked) and `upgrade` (from the
-last release candidate; its file says which two APKs it needs).
+`all` leaves out three suites that run only when named: `soak` (an hour docked), `performance` (see
+[Performance](#performance)) and `upgrade` (from the last release candidate; its file says which two
+APKs it needs).
 
 A run backs up the app's data and the settings it changes first, and puts them back afterwards. It
 does not reboot the handheld. Screenshots of failures are written to `scripts/e2e/.out/`. A simulated
@@ -47,6 +48,30 @@ python3 scripts/e2e/release_smoke.py
 
 Building needs `ANDROID_HOME`. Without `android/keystore.properties` the build is signed with the
 Android debug key, which proves the minified app but not the release signature.
+
+### Performance
+
+Two runs, a few minutes each, with the same rules as the end-to-end runs: undocked, on the charger,
+real controllers off, and nobody using the handheld. Compare the numbers with the same run on the
+commit before, on the same handheld.
+
+```bash
+python3 scripts/e2e/run.py performance
+python3 scripts/e2e/app_speed.py
+```
+
+- `performance` uses the installed debug build. It counts root commands undocked and docked, shows the
+  processor time of the app, its root commands and the daemon, and times forwarding. The debug build is
+  slower than a release, so its processor time is an upper limit.
+- `app_speed.py` builds the app as a release that can be traced, and installs it as its own app
+  (`com.jessemull.rp6dockdoctor.benchmark`) beside the others. It times opening the app and its frames
+  while changing tabs, counts the root commands of both, and removes that app afterwards. The RP6
+  screen runs at up to 120 Hz, which leaves 8 ms a frame.
+
+Both read `atrace`. Macrobenchmark needs Perfetto, which records nothing on the RP6's firmware.
+
+Neither runs a game. To see what the app costs one, play the same scene docked with the master switch on
+and then off, and compare frame times.
 
 ## Manual
 

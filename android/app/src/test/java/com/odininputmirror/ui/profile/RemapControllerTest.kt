@@ -34,6 +34,7 @@ class RemapControllerTest {
     private val key = MappingKey("2dc8:3106")
     private val profiles = FakeProfiles()
     private val settings = FakeSettings()
+    private val bumpsWhenSaved = mutableListOf<Int>()
     private val controller =
         RemapController(
             profiles,
@@ -41,6 +42,7 @@ class RemapControllerTest {
             settings,
             scope,
             ioDispatcher = dispatcher,
+            onSaved = { bumpsWhenSaved += settings.bumps },
         )
 
     @Before
@@ -107,6 +109,7 @@ class RemapControllerTest {
         controller.pick(RoleTarget(GamepadRole.B))
         awaitUntil { settings.bumps == 1 }
         assertEquals(RoleTarget(GamepadRole.B), profiles.remaps(key).targetOf(GamepadRole.A))
+        assertEquals("told once, after the new generation is stored", listOf(1), bumpsWhenSaved)
     }
 
     @Test

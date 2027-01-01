@@ -2,6 +2,7 @@ package com.odininputmirror
 
 import android.app.Application
 import android.content.Intent
+import android.os.Looper
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.PadMode
@@ -63,6 +64,27 @@ class SystemEntryPointsTest {
         tile.onClick()
 
         assertNull(startedService())
+    }
+
+    @Test
+    fun theTileIsSentAgainOnlyWhenItLooksDifferent() {
+        val external = docked(DockController.External)
+        MirrorStateStore.publish(devices = emptyList(), status = external)
+        val tile = Robolectric.buildService(Rp6DockDoctorTileService::class.java).create().get()
+        tile.onStartListening()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(context.getString(R.string.qs_tile_label), tile.qsTile.label)
+
+        // Left alone by what follows unless the tile is sent again.
+        tile.qsTile.label = "untouched"
+        MirrorStateStore.publish(devices = emptyList(), status = external.copy(homeAsBack = !external.homeAsBack))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("untouched", tile.qsTile.label)
+
+        MirrorStateStore.publish(devices = emptyList(), status = docked(DockController.BuiltIn))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(context.getString(R.string.qs_tile_label), tile.qsTile.label)
+        tile.onStopListening()
     }
 
     @Test

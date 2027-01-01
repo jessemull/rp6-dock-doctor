@@ -41,7 +41,7 @@ class ControllerProfilesTest {
         var target: TargetTraits?,
         var read: Layout?,
         var real: Layout?,
-        val identity: ControllerIdentity?,
+        var identity: ControllerIdentity?,
         val passesThrough: Boolean = false,
     ) : InputDeviceRepository {
         /** How many times the devices were read: once per question, or once for all those in one read. */
@@ -111,6 +111,18 @@ class ControllerProfilesTest {
         store: FakeProfiles = FakeProfiles(),
         lines: List<String> = listOf(dbLine),
     ) = ControllerProfiles({ lines.asSequence() }, devices, store)
+
+    @Test
+    fun theDatabaseIsReadOnceForEveryController() {
+        var reads = 0
+        val lines = { listOf(dbLine).asSequence().also { reads++ } }
+        val devices = FakeDevices(target, read = real, real = real, identity = identity)
+        val profiles = ControllerProfiles(lines, devices, FakeProfiles())
+        profiles.faceLink(key)
+        devices.identity = identity.copy(product = 0x1234)
+        profiles.faceLink(key)
+        assertEquals(1, reads)
+    }
 
     @Test
     fun databaseProfileOnTheRealLayout() {

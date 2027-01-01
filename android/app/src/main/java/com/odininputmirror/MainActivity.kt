@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Choreographer
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -36,6 +37,7 @@ import com.odininputmirror.ui.profile.AndroidPadInput
 import com.odininputmirror.ui.profile.NavKey
 import com.odininputmirror.ui.profile.NavPress
 import com.odininputmirror.ui.profile.RawNavGate
+import com.odininputmirror.ui.stickScrollPx
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import kotlin.math.abs
 
@@ -47,13 +49,14 @@ class MainActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
 
     private var stickY = 0f
-    private val scrollRunnable =
-        object : Runnable {
-            override fun run() {
-                if (abs(stickY) >= STICK_DEADZONE) {
-                    gamepad.scrollConsumer?.invoke(stickY * SCROLL_SPEED_PX)
-                    handler.postDelayed(this, SCROLL_FRAME_MS)
-                }
+    private var scrolledAtNanos = 0L
+    private val scrollFrame =
+        object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (abs(stickY) < STICK_DEADZONE) return
+                gamepad.scrollConsumer?.invoke(stickScrollPx(stickY, frameTimeNanos - scrolledAtNanos))
+                scrolledAtNanos = frameTimeNanos
+                Choreographer.getInstance().postFrameCallback(this)
             }
         }
 
@@ -76,15 +79,19 @@ class MainActivity : ComponentActivity() {
     @Volatile
     private var ignoreActivationUntilElapsed = 0L
 
+    private val reloadFaceKeys = Runnable { gamepad.reloadFaceKeys?.invoke() }
+
+    // A controller connecting is several events in a row, and each would be another slow read.
+    private fun reloadFaceKeysOnceQuiet() {
+        handler.removeCallbacks(reloadFaceKeys)
+        handler.postDelayed(reloadFaceKeys, DEVICE_QUIET_MS)
+    }
+
     private val inputDeviceListener =
         object : InputManager.InputDeviceListener {
-            override fun onInputDeviceAdded(deviceId: Int) {
-                gamepad.reloadFaceKeys?.invoke()
-            }
+            override fun onInputDeviceAdded(deviceId: Int) = reloadFaceKeysOnceQuiet()
 
-            override fun onInputDeviceChanged(deviceId: Int) {
-                gamepad.reloadFaceKeys?.invoke()
-            }
+            override fun onInputDeviceChanged(deviceId: Int) = reloadFaceKeysOnceQuiet()
 
             override fun onInputDeviceRemoved(deviceId: Int) {
                 ignoreActivationUntilElapsed = SystemClock.elapsedRealtime() + INPUT_REMOVE_GUARD_MS
@@ -123,8 +130,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // A started activity may start a foreground service; Application.onCreate may not, because
         // the process is also spawned in the background.
-        startSupervisor(TAG)
-        MirrorStateStore.setUiVisible(true)
+        val started = startSupervisor(TAG)
+        MirrorStateStore.setUiVisible(true, wake = !started)
         gamepad.reloadFaceKeys?.invoke()
         val inputManager = getSystemService(INPUT_SERVICE) as InputManager
         inputManager.registerInputDeviceListener(inputDeviceListener, handler)
@@ -133,6 +140,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         val inputManager = getSystemService(INPUT_SERVICE) as InputManager
         inputManager.unregisterInputDeviceListener(inputDeviceListener)
+        handler.removeCallbacks(reloadFaceKeys)
         super.onStop()
         MirrorStateStore.setUiVisible(false)
     }
@@ -183,8 +191,6 @@ class MainActivity : ComponentActivity() {
     private fun dispatchByLayout(event: KeyEvent): Boolean {
         val translated = gamepad.faceKeys.translate(event) ?: return false
         injectKey(translated)
-        // A layout saved since the last read applies from the next press.
-        if (event.action == KeyEvent.ACTION_UP) gamepad.reloadFaceKeys?.invoke()
         return true
     }
 
@@ -223,9 +229,10 @@ class MainActivity : ComponentActivity() {
         stickY = y
         val isActive = abs(y) >= STICK_DEADZONE
         if (isActive && !wasActive) {
-            handler.post(scrollRunnable)
+            scrolledAtNanos = System.nanoTime()
+            Choreographer.getInstance().postFrameCallback(scrollFrame)
         } else if (!isActive && wasActive) {
-            handler.removeCallbacks(scrollRunnable)
+            Choreographer.getInstance().removeFrameCallback(scrollFrame)
         }
     }
 
@@ -324,7 +331,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopRepeats() {
-        handler.removeCallbacks(scrollRunnable)
+        Choreographer.getInstance().removeFrameCallback(scrollFrame)
         handler.removeCallbacks(hatRepeat)
         stickY = 0f
         hatDirection = 0
@@ -337,11 +344,12 @@ class MainActivity : ComponentActivity() {
         // Focus navigation needs a firmer push than scrolling so a resting/drifting stick can't
         // skip focus between controls; the scroll deadzone stays loose for smooth scrolling.
         private const val STICK_FOCUS_THRESHOLD = 0.6f
-        private const val SCROLL_SPEED_PX = 34f
-        private const val SCROLL_FRAME_MS = 16L
         private const val HAT_INITIAL_MS = 350L
         private const val HAT_REPEAT_MS = 140L
         private const val INPUT_REMOVE_GUARD_MS = 400L
+
+        // How long controller events must have stopped for the buttons to be read again.
+        private const val DEVICE_QUIET_MS = 750L
 
         private fun isActivationKey(keyCode: Int): Boolean =
             when (keyCode) {

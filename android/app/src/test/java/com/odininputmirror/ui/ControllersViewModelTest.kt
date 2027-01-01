@@ -9,7 +9,9 @@ import com.odininputmirror.R
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -247,11 +249,20 @@ class ControllersViewModelTest {
         val pad = ControllerDevice("Pad", "/dev/input/event9", "guid", 1, stableId = "uniq/serial-1")
         MirrorStateStore.publish(devices = listOf(pad), status = graph.getMirrorStatus(running = false))
         idle()
+        // Nobody is looking at the screen, so nothing was read for it.
+        assertFalse(
+            viewModel.state.value.rows[0]
+                .connected,
+        )
+
+        val screen = CoroutineScope(Dispatchers.Main).launch { viewModel.state.collect {} }
+        idle()
 
         assertTrue(
             viewModel.state.value.rows[0]
                 .connected,
         )
+        screen.cancel()
     }
 
     private fun bondChange(

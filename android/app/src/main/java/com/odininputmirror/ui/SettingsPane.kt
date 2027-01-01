@@ -7,10 +7,8 @@ import android.net.Uri
 import android.os.Build
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,9 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
@@ -32,8 +27,6 @@ import com.odininputmirror.label
 import com.odininputmirror.text
 import com.odininputmirror.ui.profile.AnchorFocus
 import com.odininputmirror.ui.profile.FocusAnchor
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun SettingsPane(
@@ -46,25 +39,12 @@ internal fun SettingsPane(
     val notificationSettingsFailed = stringResource(R.string.settings_could_not_open_notification_settings)
     val noBrowser = stringResource(R.string.settings_could_not_open_releases, RELEASES_URL)
 
-    var notifications by remember { mutableStateOf<AppNotificationState?>(null) }
-    var notificationRead by remember { mutableIntStateOf(0) }
+    val notifications by rememberAppNotificationState()
     val requestNotifications =
         rememberNotificationSettings(
             logTag = SETTINGS_PANE_TAG,
             onFailed = { settingsViewModel.noteResult(notificationSettingsFailed, isError = true) },
         )
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) notificationRead++
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(notificationRead) {
-        notifications = withContext(Dispatchers.IO) { readAppNotificationState(context) }
-    }
 
     var helpAction by remember { mutableStateOf<String?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
@@ -259,6 +239,7 @@ internal fun SettingsPane(
         val resetting = state.working && helpAction == "reset"
         // An earlier dialog's failure is not this one's.
         var tried by remember { mutableStateOf(false) }
+        val gamepad = LocalGamepadBridge.current
         SettingsDialog(
             title = stringResource(R.string.settings_reset_confirm_title),
             // The snackbar is behind the dialog, so progress and failure are said in it.
@@ -283,7 +264,10 @@ internal fun SettingsPane(
                 onClick = {
                     helpAction = "reset"
                     tried = true
-                    settingsViewModel.resetProduct { confirmReset = false }
+                    settingsViewModel.resetProduct {
+                        confirmReset = false
+                        gamepad.reloadFaceKeys?.invoke()
+                    }
                 },
                 modifier = Modifier.testTag(TestIds.DIALOG_CONFIRM),
             )

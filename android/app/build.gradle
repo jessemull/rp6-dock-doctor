@@ -94,6 +94,16 @@ android {
             shrinkResources = true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
         }
+
+        if (project.hasProperty("benchmark")) {
+            // The release build as it ships, but measurable and installable beside the other two.
+            benchmark {
+                initWith release
+                applicationIdSuffix = ".benchmark"
+                signingConfig = signingConfigs.debug
+                matchingFallbacks = ["release"]
+            }
+        }
     }
 }
 
@@ -149,6 +159,7 @@ dependencies {
     testImplementation libs.roborazzi
     testImplementation libs.roborazzi.compose
     testImplementation libs.androidx.ui.test.junit4
+    testImplementation project(":protocol")
     testImplementation testFixtures(project(":domain"))
 }
 

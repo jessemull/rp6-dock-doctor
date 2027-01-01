@@ -1,6 +1,7 @@
 package com.odininputmirror.data
 
 import android.content.Context
+import android.os.Trace
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -17,8 +18,8 @@ import java.util.concurrent.locks.ReentrantLock
  *    130 s), so every command runs under `timeout` and a hung one is killed at
  *    [COMMAND_TIMEOUT_S] instead of freezing the supervisor.
  *  - It returns only the FIRST line of a command's stdout and no exit code. [exec] therefore
- *    discards the reply, and [read] stages the command's full output through an app-owned
- *    file that only this process can read.
+ *    discards the reply, and [read] has the command's full output written to a file this app
+ *    made for it, private to this app.
  *  - Transacts from separate processes run concurrently. Calls in this process are still
  *    serialized behind [lock], because [launchDaemon] and the stop path depend on that ordering;
  *    the wait for the lock is bounded so a stuck call fails other callers instead of queueing them.
@@ -30,9 +31,8 @@ import java.util.concurrent.locks.ReentrantLock
 internal class PServerShell(
     private val filesDir: File,
     private val pserver: PServerTransactor,
-    // On-device reads stage under /data/local/tmp. Tests inject [filesDir] so the JVM never needs
-    // that path.
-    private val readStagingDir: File = File("/data/local/tmp"),
+    // Where earlier versions left the output of a read cut short; only swept now.
+    private val oldStagingDir: File = File("/data/local/tmp"),
     private val appUid: Int = android.os.Process.myUid(),
 ) : MirrorShell {
     constructor(context: Context, pserver: PServerTransactor = PServerExec.shared) : this(
@@ -40,9 +40,9 @@ internal class PServerShell(
         pserver = pserver,
     )
 
-    // The debug and release apps can both be installed and share /data/local/tmp, so each one's
-    // staging names carry its uid and the sweep never removes the other's in-flight reads.
-    private val stagingPrefix = "$STAGING_PREFIX${appUid}_"
+    // The debug and release apps can both be installed and share [oldStagingDir], so the names carry
+    // the app's uid and the sweep never removes the other's.
+    private val oldStagingPrefix = "$OLD_STAGING_PREFIX${appUid}_"
 
     override val isAvailable: Boolean get() = pserver.isAvailable
 
@@ -58,69 +58,45 @@ internal class PServerShell(
             .getOrNull()
             .orEmpty()
 
-    override fun read(command: String): String {
-        // A UNIQUE staging file per call. read() runs concurrently with the supervisor's own poll
-        // reads; a single shared file would let one call's output clobber another's in the window
-        // between the (locked) transact and the (unlocked) readText, and would return stale content
-        // from a prior call whenever a transact fails (the command never truncates the file). A
-        // fresh name isolates each caller: on failure or empty output the file simply isn't there,
-        // which reads back as "".
-        val out = File(readStagingDir, "$stagingPrefix${readSeq.incrementAndGet()}$STAGING_SUFFIX")
-        val outQ = out.absolutePath.shellQuote()
-        // Write, read back and remove under ONE hold of [lock]. Released between the transact and
-        // the readText, the staging sweep (or any other call) could run in the gap and delete the
-        // file before it was read, which read back as "" with no other sign of failure.
-        return locked {
-            runCatching {
-                try {
-                    // Redirect the real output to a file (dodging the first-line-only reply) and
-                    // make it app-readable. The command runs in a subshell so the redirect captures
-                    // ALL of its output, not just its last simple command. No exit code is
-                    // available; an empty file means the command produced nothing.
-                    val delivered =
-                        send("($command) > $outQ 2>/dev/null; chown $appUid $outQ; chmod 600 $outQ")
-                            .onFailure { AppLog.w(TAG, "PServer transact failed", it) }
-                            .isSuccess
-                    if (!delivered) {
-                        ""
-                    } else {
-                        runCatching { out.readText() }
-                            .onFailure { AppLog.w(TAG, "Could not read PServer command output", it) }
-                            .getOrDefault("")
-                    }
-                } finally {
-                    // /data/local/tmp is not writable by the app, so unlink has to run as root.
-                    send("rm -f $outQ")
-                    out.delete()
-                }
-            }
-        }.onFailure { AppLog.w(TAG, "PServer read failed", it) }
-            .getOrDefault("")
+    override fun read(command: String): String =
+        // Run, read back and remove under ONE hold of [lock]: the sweep takes it too, and would
+        // otherwise delete the file before it was read, which reads back as "" with no other sign.
+        locked { runCatching { readThroughFile(command) } }
+            .onFailure { AppLog.w(TAG, "PServer read failed", it) }
+            .getOrNull()
             .orEmpty()
+
+    // The file is this app's before root writes to it, so it needs no root command to hand it over or
+    // to remove it. A name of its own per call: what a failed command leaves behind is an empty file,
+    // never an earlier call's output.
+    private fun readThroughFile(command: String): String {
+        val out = File(filesDir, "$READ_PREFIX${readSeq.incrementAndGet()}$READ_SUFFIX")
+        return try {
+            out.delete()
+            out.createNewFile()
+            // A subshell, so ALL of the output is captured, not just the last simple command's.
+            send("($command) > ${out.absolutePath.shellQuote()} 2>/dev/null").getOrThrow()
+            out.readText()
+        } finally {
+            out.delete()
+        }
     }
 
-    /**
-     * Remove leftover staging files from a previous process. The app cannot list or unlink
-     * `/data/local/tmp`, so the sweep runs as root. Call from a background thread.
-     */
+    /** Remove what reads and commands cut short by a process death left. Call from a background thread. */
     override fun sweepReadStaging() {
-        val dirQ = readStagingDir.absolutePath.shellQuote()
-        transact("rm -f $dirQ/$stagingPrefix*$STAGING_SUFFIX")
-        readStagingDir
-            .listFiles { file ->
-                file.name.startsWith(stagingPrefix) && file.name.endsWith(STAGING_SUFFIX)
-            }?.forEach { leftover ->
-                leftover.delete()
-            }
-        // Under the lock: send() writes a script and runs it while holding it.
+        // The app cannot list or unlink there, so this part runs as root.
+        transact("rm -f ${oldStagingDir.absolutePath.shellQuote()}/$oldStagingPrefix*$READ_SUFFIX")
+        // Under the lock: reads and long commands use their files while holding it.
         locked {
             runCatching {
                 filesDir
-                    .listFiles { file -> file.name.startsWith(COMMAND_SCRIPT_PREFIX) && file.name.endsWith(".sh") }
-                    ?.forEach { leftover -> leftover.delete() }
+                    .listFiles { file ->
+                        (file.name.startsWith(READ_PREFIX) && file.name.endsWith(READ_SUFFIX)) ||
+                            (file.name.startsWith(COMMAND_SCRIPT_PREFIX) && file.name.endsWith(".sh"))
+                    }?.forEach { leftover -> leftover.delete() }
                 null
             }
-        }.onFailure { AppLog.w(TAG, "Could not sweep leftover command scripts", it) }
+        }.onFailure { AppLog.w(TAG, "Could not sweep leftover command files", it) }
     }
 
     override fun launchDaemon(
@@ -177,6 +153,16 @@ internal class PServerShell(
     // Call with [lock] held. A command too long for the service is staged in an app-owned script
     // (root can read filesDir) and run as `sh <script>`, which always fits.
     private fun send(command: String): Result<String?> {
+        // Named so a trace of an optimized build shows how many commands ran and for how long.
+        Trace.beginSection(TRACE_COMMAND)
+        return try {
+            transactBounded(command)
+        } finally {
+            Trace.endSection()
+        }
+    }
+
+    private fun transactBounded(command: String): Result<String?> {
         val wrapped = bounded(command)
         if (wrapped.toByteArray().size <= MAX_COMMAND_BYTES) return pserver.executeAsRoot(wrapped)
         val script = File(filesDir, "$COMMAND_SCRIPT_PREFIX${readSeq.incrementAndGet()}.sh")
@@ -204,9 +190,11 @@ internal class PServerShell(
 
     internal companion object {
         const val TAG = "PServerShell"
+        const val TRACE_COMMAND = "pserver"
         const val DAEMON_SCRIPT = "pserver_daemon.sh"
-        const val STAGING_PREFIX = "rp6dockdoctor_pserver_"
-        const val STAGING_SUFFIX = ".out"
+        const val OLD_STAGING_PREFIX = "rp6dockdoctor_pserver_"
+        const val READ_PREFIX = "pserver_read_"
+        const val READ_SUFFIX = ".out"
 
         /** Longest any one privileged command may run; the slowest real one (BT bounce) takes ~4 s. */
         const val COMMAND_TIMEOUT_S = 20
@@ -234,7 +222,7 @@ internal class PServerShell(
         // Serializes this process's calls; see the class comment.
         val lock = ReentrantLock()
 
-        // Monotonic suffix for per-call read staging files (unique within the process).
+        // Monotonic suffix for per-call files (unique within the process).
         val readSeq = AtomicLong(0)
     }
 }

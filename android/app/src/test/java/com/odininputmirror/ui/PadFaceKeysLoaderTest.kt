@@ -68,6 +68,21 @@ class PadFaceKeysLoaderTest {
         assertEquals(1, devices.reads)
     }
 
+    @Test
+    fun aSavedLayoutIsReadAgainForTheSameScreen() {
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val graph = InputMirrorGraph(RuntimeEnvironment.getApplication(), false)
+        val loader = PadFaceKeysLoader(graph, scope, Dispatchers.Unconfined, devices) { _, _, _ -> meaning }
+
+        loader.reload()
+        assertEquals("nothing shows the buttons yet", 0, devices.reads)
+        loader.load(PadFaceKeys())
+        loader.reload()
+        scope.cancel()
+
+        assertEquals(2, devices.reads)
+    }
+
     private val meaning = ControllerMeaning(ControllerMapping(emptyList()), emptySet(), emptySet(), emptyList())
 
     private companion object {

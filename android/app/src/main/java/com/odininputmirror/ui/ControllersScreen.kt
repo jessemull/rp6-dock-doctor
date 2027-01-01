@@ -176,26 +176,30 @@ fun ControllersScreen(
                         )
                     }
                 }
+                // Each card is given only what it shows, so a button press redraws one card and not all four.
+                val busy = state.busy
                 state.rows.forEach { row ->
                     SettingsGroupDivider()
                     androidx.compose.runtime.key(row.index) {
                         val choices =
-                            SlotChoices(
-                                connected = choicesForSlot(row.index, state.rows, state.connectedExternals),
-                                away = state.awayPads,
-                            )
+                            remember(row.index, state.rows, state.connectedExternals, state.awayPads) {
+                                SlotChoices(
+                                    connected = choicesForSlot(row.index, state.rows, state.connectedExternals),
+                                    away = state.awayPads,
+                                )
+                            }
                         ControllerSlotCard(
                             row = row,
                             choices = choices,
                             padLabels = state.padLabels,
-                            pressedButton = state.pressedButton,
-                            busy = state.busy,
+                            pressedButton = state.pressedButton?.takeIf { it.isOn(row) },
+                            busy = busy,
                             pendingFocus = pendingFocus,
                             onPendingFocusConsumed = { pendingFocus = null },
                             actions =
                                 SlotActions(
                                     onSelectDevice = { device ->
-                                        if (!state.busy) {
+                                        if (!busy) {
                                             if (device == null) {
                                                 viewModel.clear(row.index)
                                             } else {
@@ -214,15 +218,15 @@ fun ControllersScreen(
                                             }
                                         }
                                     },
-                                    onSelectAway = { pad -> if (!state.busy) viewModel.assign(row.index, pad) },
+                                    onSelectAway = { pad -> if (!busy) viewModel.assign(row.index, pad) },
                                     onMoveUp = {
-                                        if (!state.busy && row.canMoveUp) {
+                                        if (!busy && row.canMoveUp) {
                                             pendingFocus = PendingSlotFocus(row.index - 1, SlotFocusTarget.Up)
                                             viewModel.move(row.index, -1)
                                         }
                                     },
                                     onMoveDown = {
-                                        if (!state.busy && row.canMoveDown) {
+                                        if (!busy && row.canMoveDown) {
                                             pendingFocus = PendingSlotFocus(row.index + 1, SlotFocusTarget.Down)
                                             viewModel.move(row.index, 1)
                                         }

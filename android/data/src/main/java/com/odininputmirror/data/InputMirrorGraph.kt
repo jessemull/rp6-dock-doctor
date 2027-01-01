@@ -48,6 +48,10 @@ import java.io.File
 class InputMirrorGraph(
     context: Context,
     forceDockMode: Boolean,
+    // These stand in for the handheld in tests that count what an action asks of it.
+    privilegedShell: MirrorShell? = null,
+    nodeExists: (String) -> Boolean = { File(it).exists() },
+    makeFifo: (String) -> Unit = ::makeOwnFifo,
 ) {
     private val appContext = context.applicationContext
 
@@ -55,7 +59,7 @@ class InputMirrorGraph(
     // commands as root without Magisk or su. On a device that doesn't ship it, [isSupportedDevice]
     // is false and the app surfaces that instead of running.
     private val shell: MirrorShell =
-        PServerShell(appContext).also { pserverShell ->
+        privilegedShell ?: PServerShell(appContext).also { pserverShell ->
             Thread({ pserverShell.sweepReadStaging() }, "pserver-staging-sweep").start()
         }
 
@@ -72,12 +76,12 @@ class InputMirrorGraph(
     val settingsRepository: MirrorSettingsRepository = storedSettings
     val runtimeRepository: MirrorRuntimeRepository = AndroidMirrorRuntimeRepository(appContext)
     val dockStateRepository: DockStateRepository = AndroidDisplayDockStateRepository(appContext, forceDockMode)
-    private val files = InputMirrorFiles(appContext)
+    private val files = InputMirrorFiles(appContext, makeFifo)
     private val rootProcess =
         RootMirrorProcessRepository(
             mirrorRuntimeRepository = runtimeRepository,
             files = files,
-            nodeUniqs = { androidInputDevices.nodeUniqs() },
+            nodeUniqs = { androidInputDevices.inKnownRead { androidInputDevices.nodeUniqs() } },
             shell = shell,
         )
     val processRepository: MirrorProcessRepository = rootProcess
@@ -88,6 +92,7 @@ class InputMirrorGraph(
     private val androidInputDevices =
         AndroidInputDeviceRepository(
             shell = shell,
+            pathExists = nodeExists,
             manualInternalGuidProvider = { settingsRepository.getSettings().manualInternalGuid },
             manualInternalIdProvider = { settingsRepository.getSettings().manualInternalId },
             hiddenSourcePathProvider = { runtimeRepository.getRuntime().source },
@@ -197,6 +202,7 @@ class InputMirrorGraph(
             devices = inputDeviceRepository,
             extrasBaselines = extrasStore::rawFile,
             bounceCounters = bondedGamepadReconnecter::bounceSummary,
+            kernelText = androidInputDevices::kernelText,
         ).build(appSummary)
 
     /** Forget the app log, the hook events and the daemon output, for a clean capture of the next attempt. */
@@ -293,6 +299,7 @@ class InputMirrorGraph(
                 padLayouts.clear()
                 padNames.clear()
                 learnedHandheldStore.setFirmwareVendor(null)
+                androidInputDevices.controllersChanged()
             },
         )
 

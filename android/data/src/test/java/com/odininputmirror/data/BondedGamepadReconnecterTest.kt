@@ -564,6 +564,21 @@ class BondedGamepadReconnecterTest {
         assertTrue(shell.commands.isEmpty())
     }
 
+    // Every question is a call into the Bluetooth process, asked every few seconds all through a game.
+    @Test
+    fun aPadOnTheConnectedListIsNotAskedAboutAgain() {
+        val link = hidLink()
+        reconnecter.remember(listOf(PAD))
+        link.connected += PAD_MAC
+
+        reconnecter.reconnectIfNeeded()
+        assertEquals(0, link.stateReads)
+
+        link.connected.clear()
+        reconnecter.reconnectIfNeeded()
+        assertEquals(1, link.stateReads)
+    }
+
     /** The HID Host profile, reporting [HidLink.state] for the one bonded pad. */
     private fun hidLink(): HidLink {
         // No bounce is attempted in the first moments after boot.
@@ -576,6 +591,7 @@ class BondedGamepadReconnecterTest {
             ) { self, method, args ->
                 when (method.name) {
                     "getConnectionState" -> {
+                        link.stateReads++
                         check(!link.unreadable)
                         link.states[(args[0] as BluetoothDevice).address] ?: link.state
                     }
@@ -597,6 +613,7 @@ class BondedGamepadReconnecterTest {
         var state = BluetoothProfile.STATE_DISCONNECTED
         var unreadable = false
         var listFails = false
+        var stateReads = 0
 
         // Overrides [state] for one address.
         val states = mutableMapOf<String, Int>()

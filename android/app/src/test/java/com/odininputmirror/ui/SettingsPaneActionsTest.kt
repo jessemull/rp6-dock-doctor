@@ -105,6 +105,7 @@ class SettingsPaneActionsTest {
                                     restores++
                                 },
                             ),
+                        loadInstalledApps = { emptyList() },
                         loadDockPad = {
                             DockPadSettingsUiState(
                                 masterEnabled = appOn,
