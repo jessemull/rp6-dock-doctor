@@ -1,6 +1,7 @@
 package com.odininputmirror.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.odininputmirror.R
+import com.odininputmirror.appGraph
 import com.odininputmirror.data.AndroidMirrorSettingsRepository
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
@@ -34,6 +36,7 @@ import com.odininputmirror.ui.profile.RETROID_POCKET_6
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +59,8 @@ class SettingsPaneActionsTest {
     private var resets = 0
     private var resetResult: PrivilegedResult<Unit> = PrivilegedResult.Ok(Unit)
     private var clears = 0
+    private var restores = 0
+    private val graph by lazy { compose.activity.appGraph }
     private var turnOffReport = UndoSystemChanges.Report(emptyList())
     private var appOn = true
     private lateinit var viewModel: SettingsViewModel
@@ -80,6 +85,12 @@ class SettingsPaneActionsTest {
                             resetResult
                         },
                         turnOff = { turnOffReport },
+                        backup =
+                            BackupActions(
+                                export = graph.backup::export,
+                                check = graph.backup::check,
+                                restore = { restores++ },
+                            ),
                         loadDockPad = {
                             DockPadSettingsUiState(
                                 masterEnabled = appOn,
@@ -126,6 +137,55 @@ class SettingsPaneActionsTest {
         compose.onAllNodes(hasText(body, substring = true) and hasAnyAncestor(isDialog())).fetchSemanticsNodes()
 
     private fun reconnectRow() = compose.onNodeWithTag(TestIds.BLUETOOTH_RECONNECT).performScrollTo()
+
+    private fun openBackup(content: String) {
+        val file = Uri.parse("content://files/backup.json")
+        shadowOf(compose.activity.contentResolver).registerInputStream(file, content.byteInputStream())
+        viewModel.backup.open(file)
+    }
+
+    @Test
+    fun aGoodBackupIsRestoredOnlyOnceConfirmed() {
+        show()
+        openBackup(graph.backup.export())
+        await { viewModel.state.value.backupToRestore != null }
+        inDialog(R.string.settings_cancel).performClick()
+        await { viewModel.state.value.backupToRestore == null }
+        assertEquals(0, restores)
+
+        openBackup(graph.backup.export())
+        await { viewModel.state.value.backupToRestore != null }
+        inDialog(R.string.settings_restore).performClick()
+        await { restores == 1 && !viewModel.state.value.working }
+        assertTrue(compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun aFileThatIsNotABackupSaysSoAndAsksNothing() {
+        show()
+        val results = mutableListOf<String>()
+        openBackup("holiday photos")
+        await {
+            viewModel.state.value.result
+                ?.let(results::add)
+            results.isNotEmpty()
+        }
+
+        assertTrue(results.first(), text(R.string.backup_not_a_backup) in results.first())
+        assertNull(viewModel.state.value.backupToRestore)
+        assertEquals(0, restores)
+    }
+
+    @Test
+    fun restoreOpensTheFilePicker() {
+        show()
+        compose.onNodeWithTag(TestIds.RESTORE_BACKUP).performScrollTo().performClick()
+
+        assertEquals(
+            Intent.ACTION_OPEN_DOCUMENT,
+            shadowOf(compose.activity).nextStartedActivityForResult.intent.action,
+        )
+    }
 
     @Test
     fun theBluetoothReconnectSwitchSavesItsChoice() {

@@ -1,12 +1,8 @@
 package com.odininputmirror.ui
 
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -21,6 +17,7 @@ import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.SettingsBackup
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.data.pack.autoCloseApps
 import com.odininputmirror.domain.model.PrivilegedResult
@@ -41,9 +38,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 data class DockPadSettingsUiState(
     val masterEnabled: Boolean = true,
@@ -73,6 +67,8 @@ data class SettingsUiState(
     val undoReport: UndoSystemChanges.Report? = null,
     // Why the last Reset failed, shown in its dialog.
     val resetError: String? = null,
+    // A backup that was read and found good, until the user says whether to restore it.
+    val backupToRestore: SettingsBackup.Checked? = null,
 )
 
 /** What [SettingsViewModel] needs from the graph, as plain functions so a test can supply each one. */
@@ -85,6 +81,7 @@ class SettingsDependencies(
     val diagnosticsCacheDir: File,
     val resetProduct: () -> PrivilegedResult<Unit>,
     val turnOff: () -> UndoSystemChanges.Report,
+    val backup: BackupActions,
     val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
@@ -108,6 +105,7 @@ class SettingsDependencies(
             diagnosticsCacheDir = File(appContext.cacheDir, CACHE_FOLDER),
             resetProduct = { graph.resetProduct() },
             turnOff = { graph.turnOff() },
+            backup = BackupActions(graph.backup::export, graph.backup::check, graph::restoreBackup),
         )
 
         // Must match res/xml/diagnostics_paths.xml.
@@ -164,6 +162,21 @@ class SettingsViewModel(
 
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
+
+    /** Save Backup and Restore Backup. */
+    val backup =
+        BackupController(
+            appContext = appContext,
+            actions = deps.backup,
+            waiting = { checked -> _state.update { it.copy(backupToRestore = checked) } },
+            run = { failure, action -> run(failure, action = action) },
+            restoring = { restore ->
+                settingsWrite.withLock { restore() }
+                deps.wakeSupervisor()
+                // The supervisor's snapshot carries no debounce, extras or app lists to prompt a re-read.
+                refreshDockPad()
+            },
+        )
 
     init {
         viewModelScope.launch {
@@ -397,38 +410,8 @@ class SettingsViewModel(
     /** Save a report in Downloads/Rp6DockDoctor, where a file manager or a PC over USB finds it. */
     fun saveToDownloads() =
         run(appContext.getString(R.string.settings_result_could_not_save_the_report)) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                throw UserFacingException(
-                    appContext.getString(R.string.settings_result_saving_to_downloads_needs_android),
-                )
-            }
             val name = reportFileName()
-            val text = deps.buildReport()
-            val resolver = appContext.contentResolver
-            val values =
-                ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOAD_FOLDER")
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
-            val uri =
-                resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw UserFacingException(
-                        appContext.getString(R.string.settings_result_android_refused_to_create_the),
-                    )
-            try {
-                resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-                    ?: throw UserFacingException(
-                        appContext.getString(R.string.settings_result_android_refused_to_open_the),
-                    )
-                values.clear()
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-            } catch (error: Exception) {
-                resolver.delete(uri, null, null)
-                throw error
-            }
+            writeDownload(appContext, name, "text/plain") { deps.buildReport() }
             AppLog.i(TAG, "Diagnostics saved to Downloads/$DOWNLOAD_FOLDER/$name")
             appContext.getString(R.string.settings_result_saved_to_downloads, DOWNLOAD_FOLDER, name)
         }
@@ -547,7 +530,6 @@ class SettingsViewModel(
 
     companion object {
         private const val TAG = "Settings"
-        private const val DOWNLOAD_FOLDER = "Rp6DockDoctor"
 
         val factory: ViewModelProvider.Factory =
             viewModelFactory {
@@ -559,5 +541,4 @@ class SettingsViewModel(
     }
 }
 
-private fun reportFileName(): String =
-    "rp6-dock-doctor-diagnostics-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
+private fun reportFileName() = downloadName("diagnostics", "txt")

@@ -61,7 +61,9 @@ class PadLayouts(
 
     companion object {
         const val PREFS = "pad_layouts"
-        private const val KEY_SYMMETRIC = "symmetric"
+        internal const val KEY_SYMMETRIC = "symmetric"
         private const val FACES = "faces:"
+
+        internal fun isKey(key: String) = key == KEY_SYMMETRIC || key.startsWith(FACES)
     }
 }

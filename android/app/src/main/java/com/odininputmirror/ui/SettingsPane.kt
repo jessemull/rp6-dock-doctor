@@ -107,6 +107,13 @@ internal fun SettingsPane(
         AdvancedSettings(state, busy = mirror.busy, settingsViewModel)
 
         SectionHeader(
+            stringResource(R.string.settings_backup),
+            stringResource(R.string.settings_backup_description),
+            spaced = true,
+        )
+        BackupSettings(state, settingsViewModel)
+
+        SectionHeader(
             stringResource(R.string.settings_troubleshooting),
             stringResource(R.string.settings_export_logs_if_something_breaks),
             spaced = true,

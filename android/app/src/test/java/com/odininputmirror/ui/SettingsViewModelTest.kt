@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.lifecycle.ViewModelStore
 import com.odininputmirror.MainApplication
+import com.odininputmirror.R
+import com.odininputmirror.data.SettingsBackup
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
@@ -39,6 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.atomic.AtomicInteger
@@ -96,6 +99,7 @@ class SettingsViewModelTest {
             settings.setMasterEnabled(false)
             UndoSystemChanges.Report(emptyList())
         },
+        backup: BackupActions = NoBackup,
     ): Pair<SettingsViewModel, AtomicInteger> {
         val wakeCount = AtomicInteger(0)
         val vm =
@@ -109,6 +113,7 @@ class SettingsViewModelTest {
                         wakeSupervisor = { wakeCount.incrementAndGet() },
                         resetProduct = onReset,
                         turnOff = onTurnOff,
+                        backup = backup,
                         loadDockPad = {
                             DockPadSettingsUiState(
                                 masterEnabled = settings.state.masterEnabled,
@@ -603,6 +608,37 @@ class SettingsViewModelTest {
 
             assertTrue(vm.state.value.resultIsError)
             assertEquals(1, media.deleted)
+        }
+
+    @Test
+    fun aBackupIsNotReadPastTheMostOneCanHold() =
+        runTest(dispatcher) {
+            var checked = 0
+            val (vm, _) =
+                viewModel(
+                    backup =
+                        BackupActions({ "" }, {
+                            checked++
+                            error("too much to read")
+                        }, {}),
+                )
+            val file = Uri.parse("content://files/huge")
+            shadowOf(context.contentResolver).registerInputStream(
+                file,
+                ByteArray(SettingsBackup.MAX_CHARS * 2).inputStream(),
+            )
+            advanceUntilIdle()
+
+            vm.backup.open(file)
+            advanceUntilIdle()
+
+            assertEquals(0, checked)
+            assertTrue(vm.state.value.resultIsError)
+            assertTrue(
+                vm.state.value.result
+                    .orEmpty()
+                    .contains(context.getString(R.string.backup_too_large)),
+            )
         }
 
     class RefusingMedia : ContentProvider() {
