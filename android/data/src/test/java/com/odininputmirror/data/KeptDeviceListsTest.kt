@@ -21,7 +21,7 @@ class KeptDeviceListsTest {
     private val kept =
         KeptDeviceLists(
             readKernel = { kernel.also { kernelReads++ } },
-            readAndroid = { android.also { androidReads++ } },
+            toAndroid = { android.also { androidReads++ } },
             stateNow = { state },
             nowMs = { now },
         )
@@ -122,7 +122,7 @@ class KeptDeviceListsTest {
                     answer.await()
                     kernel
                 },
-                readAndroid = { android },
+                toAndroid = { android },
                 stateNow = { state },
                 nowMs = { now },
             )

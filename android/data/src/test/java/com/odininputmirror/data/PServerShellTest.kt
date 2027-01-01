@@ -133,12 +133,10 @@ class PServerShellTest {
     }
 
     @Test
-    fun theDeviceListReadsFitInOneCommandWithoutAScript() {
+    fun theDeviceListReadFitsInOneCommandWithoutAScript() {
         val onDevice = "/data/user/0/com.jessemull.rp6dockdoctor.benchmark/files/pserver_read_1234567.out"
-        for (command in listOf("cat /proc/bus/input/devices", "dumpsys input")) {
-            val sent = PServerShell.bounded("($command) > ${onDevice.shellQuote()} 2>/dev/null")
-            assertTrue(sent, sent.toByteArray().size <= PServerShell.MAX_COMMAND_BYTES)
-        }
+        val sent = PServerShell.bounded("(cat /proc/bus/input/devices) > ${onDevice.shellQuote()} 2>/dev/null")
+        assertTrue(sent, sent.toByteArray().size <= PServerShell.MAX_COMMAND_BYTES)
     }
 
     @Test

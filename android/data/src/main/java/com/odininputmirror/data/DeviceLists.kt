@@ -3,13 +3,16 @@ package com.odininputmirror.data
 import com.odininputmirror.data.AndroidInputDeviceRepository.ProcInputEntry
 import com.odininputmirror.domain.model.FrameworkDevice
 
-/** One read of each device list, made once something asks for it. Threads asking together share it. */
+/**
+ * One read of the kernel's device list, made once something asks for it, and Android's list worked out
+ * from it with no read of its own. Threads asking together share both.
+ */
 internal class DeviceLists(
     readKernel: () -> List<ProcInputEntry>,
-    readAndroid: () -> List<FrameworkDevice>,
+    toAndroid: (List<ProcInputEntry>) -> List<FrameworkDevice>,
 ) {
     private val kernelRead = lazy(readKernel)
-    private val androidRead = lazy(readAndroid)
+    private val androidRead = lazy { toAndroid(kernel) }
 
     /** The text [kernel] was parsed from, for the problem report. Empty until it is read. */
     @Volatile
@@ -34,8 +37,8 @@ internal class DeviceLists(
 }
 
 /**
- * The last [DeviceLists], for as long as nothing has changed since. The lists are slow root commands
- * that were run on every supervisor tick, all through a game, to find the same controllers again.
+ * The last [DeviceLists], for as long as nothing has changed since. Reading the kernel's list is a
+ * slow root command that ran on every supervisor tick, all through a game, to find the same controllers.
  *
  * [stateNow] is what can be asked for free, and tells of every change a player can make: Android's
  * device ids are never reused, so a controller that leaves, joins or comes back changes them, and one
@@ -44,7 +47,7 @@ internal class DeviceLists(
  */
 internal class KeptDeviceLists(
     private val readKernel: () -> List<ProcInputEntry>,
-    private val readAndroid: () -> List<FrameworkDevice>,
+    private val toAndroid: (List<ProcInputEntry>) -> List<FrameworkDevice>,
     private val stateNow: () -> Any,
     private val nowMs: () -> Long,
 ) {
@@ -64,7 +67,7 @@ internal class KeptDeviceLists(
         keptState = state
         return DeviceLists(
             readKernel = { kernel?.ifEmpty { null } ?: readKernel() },
-            readAndroid = readAndroid,
+            toAndroid = toAndroid,
         ).also { kept = it }
     }
 
