@@ -1,12 +1,14 @@
 package com.odininputmirror.domain.usecase
 
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
 import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.SlotAssigner
+import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.model.seats
 import com.odininputmirror.domain.model.selectPlayerOne
@@ -32,14 +34,17 @@ class ResolveAutoMirrorDecisionUseCase {
     ): AutoMirrorDecision? {
         val local = devices.firstOrNull { it.isInternal } ?: return null
         val external =
-            devices.selectPlayerOne(
-                local,
-                controllerSlotIds = settings.controllerSlotIds,
-                manualGuid = settings.manualExternalGuid,
-                manualName = settings.manualExternalName,
-                favoriteId = settings.favoriteExternalId,
-                manualId = settings.manualExternalId,
-            )
+            runtime.seats.playerOne
+                ?.takeIf { mirrorRunning }
+                ?.let { heldPlayerOne(it, devices, settings) }
+                ?: devices.selectPlayerOne(
+                    local,
+                    controllerSlotIds = settings.controllerSlotIds,
+                    manualGuid = settings.manualExternalGuid,
+                    manualName = settings.manualExternalName,
+                    favoriteId = settings.favoriteExternalId,
+                    manualId = settings.manualExternalId,
+                )
         val playerOnePaused = builtInPlays || external == null
         val extras = extraPadsFor(devices, local, external, settings, runtime)
         if (playerOnePaused && extras.isEmpty()) return null
@@ -53,7 +58,10 @@ class ResolveAutoMirrorDecisionUseCase {
 
         val request = requestFor(external, local, settings, extras, builtInPlays)
         val samePlayerOne = current && isSamePlayerOne(runtime, local, request)
-        val joined = joinedExtraPads(extras, runtime.startedExtraPads, devices)
+        // The daemon holds a paused Controller 1, so it cannot also add it as another player.
+        val joined =
+            joinedExtraPads(extras, runtime.startedExtraPads, devices)
+                ?.takeUnless { pads -> pads.any { it.source == runtime.pausedPlayerOne?.source } }
         return when {
             // The daemon re-reads its options on demand, so a changed toggle needs a push, not a
             // restart — which is what spares the user the second of visible controller that
@@ -62,6 +70,30 @@ class ResolveAutoMirrorDecisionUseCase {
             samePlayerOne && joined != null -> AutoMirrorDecision.AddExtraPads(joined, extras)
             else -> launchDecision(request, mirrorRunning, restartAllowed)
         }
+    }
+}
+
+/**
+ * The connected controller [held] as Player 1, when the settings name none and any would do. Android
+ * lists a controller in another place once it is hidden or shown, so picking the first one again
+ * would have the players trade controllers on every look.
+ */
+private fun heldPlayerOne(
+    held: ExtraPadSlot,
+    devices: List<ControllerDevice>,
+    settings: MirrorSettings,
+): ControllerDevice? {
+    val slots = settings.controllerSlotIds
+    val named =
+        if (ControllerSlots.isConfigured(slots)) {
+            ControllerSlots.playerOneId(slots)
+        } else {
+            settings.favoriteExternalId.orEmpty().ifBlank { settings.manualExternalGuid }
+        }
+    if (!named.isNullOrBlank()) return null
+    val others = ControllerSlots.extraIds(slots).filter { it.isNotBlank() }
+    return devices.firstOrNull { device ->
+        device.path == held.source && deviceMatchesExtra(device, held) && others.none { device.isFavorite(it) }
     }
 }
 

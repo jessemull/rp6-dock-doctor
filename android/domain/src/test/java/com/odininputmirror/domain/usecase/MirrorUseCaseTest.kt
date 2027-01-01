@@ -117,6 +117,24 @@ class MirrorUseCaseTest {
     }
 
     @Test
+    fun aControllerOneWaitingWhileTheRetroidsControlsPlayIsStillHeld() {
+        val waiting = ExtraPadSlot(1, "/dev/input/event9")
+        val other = ExtraPadSlot(2, "/dev/input/event10")
+        val runtime =
+            FakeMirrorRuntimeRepository(
+                runningRuntime().copy(source = null, pausedPlayerOne = waiting, startedExtraPads = listOf(other)),
+            )
+        val settings = FakeMirrorSettingsRepository()
+        val dock = FakeDockStateRepository(docked = true)
+
+        fun held(running: Boolean) =
+            GetMirrorStatusUseCase(FakeMirrorProcessRepository(running), settings, runtime, dock)().forwardedSources
+
+        assertEquals(setOf(waiting.source, other.source), held(running = true).toSet())
+        assertEquals(emptyList<String>(), held(running = false))
+    }
+
+    @Test
     fun getMirrorStatusCarriesTheSupervisorViewAndWhatTheCallerRead() {
         val process = FakeMirrorProcessRepository(running = false)
         val settings = FakeMirrorSettingsRepository()

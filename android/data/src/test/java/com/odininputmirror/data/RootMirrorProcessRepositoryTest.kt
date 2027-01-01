@@ -37,6 +37,7 @@ class RootMirrorProcessRepositoryTest {
     private var mono = now
     private val sent = mutableListOf<String>()
     private var nodeUniqs = emptyMap<String, String>()
+    private var uniqReads = 0
     private lateinit var files: InputMirrorFiles
     private lateinit var runtime: FakeMirrorRuntimeRepository
     private lateinit var shell: RecordingShell
@@ -53,7 +54,10 @@ class RootMirrorProcessRepositoryTest {
             RootMirrorProcessRepository(
                 mirrorRuntimeRepository = runtime,
                 files = files,
-                nodeUniqs = { nodeUniqs },
+                nodeUniqs = {
+                    uniqReads++
+                    nodeUniqs
+                },
                 shell = shell,
                 nowMillis = { now },
                 monoNow = { mono },
@@ -771,6 +775,7 @@ class RootMirrorProcessRepositoryTest {
             command,
             command.contains("'--extra-vendor' '0057' '--extra-product' '2009' '--extra-uniq' 'serial2'"),
         )
+        assertEquals("one read serves every pad", 1, uniqReads)
     }
 
     @Test
@@ -880,6 +885,27 @@ class RootMirrorProcessRepositoryTest {
 
         assertEquals(listOf("arrange forward /dev/input/event12 /dev/input/event9 - -\n"), sent)
         assertTrue(files.configFile.readText().contains("\"generation\": 6"))
+    }
+
+    @Test
+    fun aMoveWithControllerOneWaitingSaysSo() {
+        val pads = listOf(1 to 9, 2 to 12).map { (slot, event) -> ExtraPadSlot(slot, "/dev/input/event$event") }
+
+        repository.arrange(MirrorSeats(pads, playerOnePaused = true), MirrorSettings(), ControllerMapping(), emptyMap())
+        repository.arrange(
+            MirrorSeats(pads.drop(1), playerOnePaused = true),
+            MirrorSettings(),
+            ControllerMapping(),
+            emptyMap(),
+        )
+
+        assertEquals(
+            listOf(
+                "arrange pause /dev/input/event9 /dev/input/event12 - -\n",
+                "arrange pause - /dev/input/event12 - -\n",
+            ),
+            sent,
+        )
     }
 
     @Test
@@ -1018,5 +1044,7 @@ class RootMirrorProcessRepositoryTest {
             )
 
         assertFalse(deaf.applyLiveSettings(MirrorSettings(), ControllerMapping(emptyList()), emptyMap()))
+        val seats = MirrorSeats(listOf(ExtraPadSlot(1, "/dev/input/event9")), playerOnePaused = false)
+        assertFalse(deaf.arrange(seats, MirrorSettings(), ControllerMapping(emptyList()), emptyMap()))
     }
 }

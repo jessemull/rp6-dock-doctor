@@ -77,7 +77,8 @@ internal class RootMirrorProcessRepository(
         )
         files.ensureControlFifo()
 
-        val extraSources = toExtraSources(request.extraPads)
+        val uniqs = readNodeUniqs()
+        val extraSources = toExtraSources(request.extraPads, uniqs)
         val argv =
             if (!request.playerOne && request.pausedPlayerOne == null) {
                 DaemonPadsOnly(
@@ -91,7 +92,7 @@ internal class RootMirrorProcessRepository(
                     extraSources = extraSources,
                 ).argv()
             } else {
-                launchArgs(request, extraSources)
+                launchArgs(request, extraSources, uniqs)
             }
 
         // Foreground invocation only; launchDaemon backgrounds it appropriately per backend. The
@@ -335,7 +336,7 @@ internal class RootMirrorProcessRepository(
         send(if (player > 1) ControlCommand.SlotMonitor(player, false) else ControlCommand.MonitorOff)
 
     override fun addExtraPads(pads: List<ExtraPadSlot>): Boolean =
-        toExtraSources(pads).all { send(ControlCommand.AddExtra(it)) }
+        toExtraSources(pads, readNodeUniqs()).all { send(ControlCommand.AddExtra(it)) }
 
     override fun clearCaptures() {
         files.captureFile.delete()
@@ -344,6 +345,7 @@ internal class RootMirrorProcessRepository(
     private fun launchArgs(
         request: MirrorStartRequest,
         extraSources: List<ExtraSource>,
+        uniqs: Map<String, String>,
     ): List<String> {
         val playerOne =
             request.pausedPlayerOne ?: ExtraPadSlot(
@@ -371,16 +373,15 @@ internal class RootMirrorProcessRepository(
             extraSources = extraSources,
             sourceVendor = vendorProduct(playerOne.sourceGuid)?.first,
             sourceProduct = vendorProduct(playerOne.sourceGuid)?.second,
-            sourceUniq = checkableUniq(playerOne.source, playerOne.sourceStableId, readNodeUniqs()),
+            sourceUniq = checkableUniq(playerOne.source, playerOne.sourceStableId, uniqs),
             primaryPaused = request.pausedPlayerOne != null,
         ).argv()
     }
 
-    private fun toExtraSources(pads: List<ExtraPadSlot>): List<ExtraSource> {
-        if (pads.isEmpty()) return emptyList()
-        val uniqs = readNodeUniqs()
-        return pads.map { it.toExtraSource(checkableUniq(it.source, it.sourceStableId, uniqs)) }
-    }
+    private fun toExtraSources(
+        pads: List<ExtraPadSlot>,
+        uniqs: Map<String, String>,
+    ): List<ExtraSource> = pads.map { it.toExtraSource(checkableUniq(it.source, it.sourceStableId, uniqs)) }
 
     private fun readNodeUniqs(): Map<String, String> =
         runCatching(nodeUniqs)
@@ -448,11 +449,9 @@ internal class RootMirrorProcessRepository(
         }
 
     private fun freshHeartbeat(): Heartbeat? {
-        if (!isHeartbeatFresh()) {
-            return null
-        }
-        // Missing or half written reads as no report yet; the next read tries again.
-        return runCatching { Heartbeat.decode(files.heartbeatFile.readText()) }.getOrNull()
+        val text = beatingText(files.heartbeatFile, uptimeNow) ?: return null
+        // Half written reads as no report yet; the next read tries again.
+        return runCatching { Heartbeat.decode(text) }.getOrNull()
     }
 
     private fun isHeartbeatFresh(): Boolean = isBeating(files.heartbeatFile, uptimeNow)

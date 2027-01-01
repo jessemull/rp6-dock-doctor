@@ -13,14 +13,20 @@ import java.io.File
 internal fun isBeating(
     file: File,
     uptimeNow: () -> Long,
-): Boolean {
+): Boolean = beatingText(file, uptimeNow) != null
+
+/** What [file] says, or null when the daemon behind it is not beating; see [isBeating]. */
+internal fun beatingText(
+    file: File,
+    uptimeNow: () -> Long,
+): String? {
     val text =
         runCatching { file.readText() }
             // No file is the usual "not running"; one that is there but cannot be read is worth saying.
             .onFailure { if (file.exists()) AppLog.w("Heartbeat", "Could not read ${file.name}", it) }
-            .getOrNull() ?: return false
-    val stamp = heartbeatStamp(text) ?: return false
-    return uptimeNow() - stamp in 0L..HEARTBEAT_STALE_MS
+            .getOrNull() ?: return null
+    val stamp = heartbeatStamp(text) ?: return null
+    return text.takeIf { uptimeNow() - stamp in 0L..HEARTBEAT_STALE_MS }
 }
 
 /** The time on a heartbeat's first line, or null when there is none. */

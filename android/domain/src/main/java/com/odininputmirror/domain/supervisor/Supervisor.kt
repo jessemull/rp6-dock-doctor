@@ -285,7 +285,7 @@ class Supervisor(
                 builtInPlays = builtInPlays,
             ) ?: return standDown(seen, if (builtInPlays) StandDown.HandheldDocked else StandDown.Pending)
         // Also true when the boot grace or a reset then holds the start.
-        val startsDaemon = decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart
+        val startsDaemon = decision.startsDaemon
         // A start held by the boot grace is logged as that, not as a start.
         val booting = startsDaemon && SupervisorBootGrace.inGracePeriod(now)
         logDecision(if (booting) "BootGrace" else decision.toString())
@@ -293,7 +293,8 @@ class Supervisor(
         arrangeWatch.onDecision(decision)
         val acted = act(now, decision, seen, settings, verdict)
         var runningNow = mirrorRunning
-        if (startsDaemon || acted.stoppedForNextTick) {
+        val changedWhoPlays = startsDaemon || decision is AutoMirrorDecision.Arrange
+        if (changedWhoPlays || acted.stoppedForNextTick) {
             // The snapshot above predates this tick's action; publish the outcome now.
             runningNow = env.isMirrorRunning()
             publish(seen, runningNow)
@@ -415,10 +416,11 @@ class Supervisor(
         extras: List<ExtraPadSlot>,
         moveTo: MirrorSeats? = null,
     ): Boolean? {
+        val from = System.nanoTime()
         // The tables are slow privileged reads, so they are built before the lock is taken.
-        val mapping = env.mappingFor(devices, source?.ifEmpty { null })
-        val extraMappings = env.extraMappingsFor(devices, extras)
+        val (mapping, extraMappings) = env.tablesFor(devices, source?.ifEmpty { null }, extras)
         return unlessReset { env.applyLiveSettings(settings, mapping, extraMappings, moveTo) }
+            .also { env.logTime(if (moveTo == null) "Sending settings" else "Moving controllers", from) }
     }
 
     /** Runs [block] under the daemon lock, or not at all (null) after a reset since the tick started. */
@@ -477,11 +479,10 @@ class Supervisor(
             setState(SupervisorState.WaitingForExternalController)
             return timing.intervalMs
         }
-        val request =
-            planned.copy(
-                mapping = env.mappingFor(devices, planned.source.ifEmpty { null }),
-                extraMappings = env.extraMappingsFor(devices, planned.extraPads),
-            )
+        val from = System.nanoTime()
+        val (mapping, extraMappings) =
+            env.tablesFor(devices, planned.source.ifEmpty { null }, planned.extraPads)
+        val request = planned.copy(mapping = mapping, extraMappings = extraMappings)
         if (launchWatch.failing) {
             env.warn("The daemon keeps exiting right after launch; see the daemon log")
             setState(SupervisorState.MirrorStartFailed)
@@ -491,6 +492,7 @@ class Supervisor(
         if (restart) stopMirror("restart")
         val delivered = startMirror(request)
         if (delivered == true) {
+            env.logTime(if (restart) "Restarting the daemon" else "Starting the daemon", from)
             extraPadWatch.reset()
             launchWatch.onLaunch(now)
             setState(forwardingState())
@@ -690,6 +692,16 @@ class Supervisor(
         }
     }
 }
+
+private const val NANOS_PER_MS = 1_000_000L
+
+private val AutoMirrorDecision.startsDaemon: Boolean
+    get() = this is AutoMirrorDecision.Start || this is AutoMirrorDecision.Restart
+
+private fun SupervisorEnvironment.logTime(
+    what: String,
+    fromNanos: Long,
+) = log("$what took ${(System.nanoTime() - fromNanos) / NANOS_PER_MS} ms")
 
 private fun forwardedPadIds(
     allDevices: List<ControllerDevice>,

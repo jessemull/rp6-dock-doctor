@@ -284,10 +284,18 @@ class InputMirrorSupervisorService : Service() {
 
         override fun isRunningBinaryCurrent() = graph.processRepository.isRunningBinaryCurrent()
 
+        override fun tablesFor(
+            devices: List<ControllerDevice>,
+            sourcePath: String?,
+            extras: List<ExtraPadSlot>,
+        ) = graph.inputDeviceRepository.inOneRead {
+            mappingFor(devices, sourcePath) to extraMappingsFor(devices, extras)
+        }
+
         // Keyed from the device list, because a profile belongs to the REAL controller and only the
         // list knows which real device is behind the source path — the source itself is the
         // firmware's twin, whose identity every external pad shares.
-        override fun mappingFor(
+        private fun mappingFor(
             devices: List<ControllerDevice>,
             sourcePath: String?,
         ): ControllerMapping {
@@ -296,7 +304,7 @@ class InputMirrorSupervisorService : Service() {
             return graph.bindingsFor(key, sourcePath)
         }
 
-        override fun extraMappingsFor(
+        private fun extraMappingsFor(
             devices: List<ControllerDevice>,
             extras: List<ExtraPadSlot>,
         ): Map<Int, ControllerMapping> =

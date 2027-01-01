@@ -132,6 +132,56 @@ class RearrangeDecisionTest {
     }
 
     @Test
+    fun `a paused Controller 1 given an empty seat restarts, since the daemon already holds it`() {
+        val paused = running(a, b).let { it.withSeats(MirrorSeats(it.seats.pads, playerOnePaused = true)) }
+
+        val decision = decide(listOf(null, b, a), paused, connected = listOf(a, b), builtInPlays = true)
+
+        assertTrue(decision.toString(), decision is AutoMirrorDecision.Restart)
+    }
+
+    @Test
+    fun `with no Controller 1 chosen, the one held stays however Android lists them`() {
+        // Hiding a controller moves it down Android's list, and showing it moves it up again.
+        val orders = listOf(listOf(a, b, c), listOf(c, b, a), listOf(b, a, c))
+        val unassigned = running(a, b, c)
+        for (order in orders) {
+            assertEquals(AutoMirrorDecision.Running, decide(emptyList(), unassigned, connected = order))
+            val paused = unassigned.withSeats(MirrorSeats(unassigned.seats.pads, playerOnePaused = true))
+            assertEquals(
+                AutoMirrorDecision.Running,
+                decide(emptyList(), paused, connected = order, builtInPlays = true),
+            )
+        }
+    }
+
+    @Test
+    fun `with only the other players chosen, the Controller 1 held stays`() {
+        val runtime = running(a, b)
+        for (order in listOf(listOf(a, b, c), listOf(c, b, a))) {
+            assertEquals(AutoMirrorDecision.Running, decide(listOf(null, b), runtime, connected = order))
+        }
+    }
+
+    @Test
+    fun `a controller given another player's seat is not kept as Controller 1`() {
+        val decision = decide(listOf(null, a), running(a, b), connected = listOf(a, b))
+
+        assertTrue(decision.toString(), decision != AutoMirrorDecision.Running)
+    }
+
+    @Test
+    fun `others trade seats while a connected Controller 1 is not held`() {
+        // It joined while the Retroid's controls were playing, so the daemon never took it.
+        val unheld = running(a, b, c).let { it.withSeats(MirrorSeats(it.startedExtraPads, playerOnePaused = true)) }
+
+        val seats = arranged(decide(listOf(a, c, b), unheld, builtInPlays = true))
+
+        assertEquals(mapOf(2 to c.path, 3 to b.path), seats.bySlot())
+        assertTrue(seats.playerOnePaused)
+    }
+
+    @Test
     fun `an older daemon, another target or a node not yet hidden restarts`() {
         assertTrue(decide(listOf(b, a), running(a, b), current = false) is AutoMirrorDecision.Restart)
         assertTrue(decide(listOf(b, a), running(a, b).copy(targetGuid = "other")) is AutoMirrorDecision.Restart)

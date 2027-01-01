@@ -2,10 +2,18 @@ package com.odininputmirror
 
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.os.SystemClock
+import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.domain.model.ExtraPadSlot
+import com.odininputmirror.domain.model.MirrorSeats
+import com.odininputmirror.domain.model.MirrorSettings
+import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.supervisor.MirrorStartAnnouncer
 import com.odininputmirror.domain.supervisor.SupervisorState
 import org.junit.After
@@ -19,12 +27,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowToast
+import java.io.File
 
 /** That the service hands the supervisor's calls to the parts of the app they are meant for. */
 @RunWith(RobolectricTestRunner::class)
 class SupervisorEnvironmentTest {
     private val controller = Robolectric.buildService(InputMirrorSupervisorService::class.java)
-    private val graph = RuntimeEnvironment.getApplication().appGraph
+    private val context = RuntimeEnvironment.getApplication()
+    private val graph = context.appGraph
     private lateinit var env: InputMirrorSupervisorService.Environment
 
     @Before
@@ -48,6 +58,94 @@ class SupervisorEnvironmentTest {
         graph.daemonLock.withLock { graph.daemonLock.markReset() }
         assertEquals(before + 1, env.resetGeneration())
     }
+
+    @Test
+    fun theRecordIsReadInTheSeatsTheDaemonReports() {
+        startedWith(FIRST, SECOND)
+        heartbeat().writeText("${SystemClock.uptimeMillis()}\nprotocol 7\nplayers forward $SECOND $FIRST - -\n")
+
+        assertEquals(SECOND, env.runtime().source)
+        assertEquals(listOf(FIRST), env.runtime().startedExtraPads.map { it.source })
+    }
+
+    @Test
+    fun aMoveThatIsNotDeliveredLeavesTheRecordAlone() {
+        startedWith(FIRST, SECOND)
+        val before = graph.runtimeRepository.getRuntime()
+
+        // No daemon is reading the control file.
+        assertEquals(false, env.applyLiveSettings(env.settings(), ControllerMapping(), emptyMap(), TRADED))
+
+        assertEquals(before, graph.runtimeRepository.getRuntime())
+    }
+
+    @Test
+    fun aMoveIsRecordedOnceSentAndAPlainChangeMovesNobody() {
+        startedWith(FIRST, SECOND)
+        val before = graph.runtimeRepository.getRuntime()
+        val daemon = ListeningDaemon(graph.processRepository)
+        withProcess(daemon) {
+            assertEquals(true, env.applyLiveSettings(env.settings(), ControllerMapping(), emptyMap(), null))
+            assertEquals(listOf("reload"), daemon.sent)
+            assertEquals(before, graph.runtimeRepository.getRuntime())
+
+            assertEquals(true, env.applyLiveSettings(env.settings(), ControllerMapping(), emptyMap(), TRADED))
+            assertEquals(listOf("reload", "arrange"), daemon.sent)
+            assertEquals(SECOND, graph.runtimeRepository.getRuntime().source)
+        }
+    }
+
+    // The real one writes to a pipe, which cannot be opened here.
+    private class ListeningDaemon(
+        real: MirrorProcessRepository,
+    ) : MirrorProcessRepository by real {
+        val sent = mutableListOf<String>()
+
+        override fun applyLiveSettings(
+            settings: MirrorSettings,
+            mapping: ControllerMapping,
+            extraMappings: Map<Int, ControllerMapping>,
+        ) = sent.add("reload")
+
+        override fun arrange(
+            seats: MirrorSeats,
+            settings: MirrorSettings,
+            mapping: ControllerMapping,
+            extraMappings: Map<Int, ControllerMapping>,
+        ) = sent.add("arrange")
+    }
+
+    private fun withProcess(
+        process: MirrorProcessRepository,
+        block: () -> Unit,
+    ) {
+        val field = InputMirrorGraph::class.java.getDeclaredField("processRepository").apply { isAccessible = true }
+        val real = field.get(graph)
+        field.set(graph, process)
+        try {
+            block()
+        } finally {
+            field.set(graph, real)
+        }
+    }
+
+    private fun heartbeat() = File(context.filesDir, "input_mirror.heartbeat")
+
+    private fun startedWith(
+        first: String,
+        second: String,
+    ) = graph.runtimeRepository.saveStarted(
+        MirrorStartRequest(
+            source = first,
+            target = "/dev/input/event3",
+            sourceGuid = "first",
+            targetGuid = "target",
+            homeAsBack = false,
+            selectR1Home = false,
+            extraPads = listOf(ExtraPadSlot(2, second)),
+        ),
+        startedAt = 1L,
+    )
 
     @Test
     fun theKeptSwitchIsTheGraphs() {
@@ -86,7 +184,6 @@ class SupervisorEnvironmentTest {
 
     @Test
     fun aFailedBluetoothRestartIsPublishedUntilTheServiceGoes() {
-        val context = RuntimeEnvironment.getApplication()
         context
             .getSharedPreferences("known_bt_pads", Context.MODE_PRIVATE)
             .edit()
@@ -113,7 +210,6 @@ class SupervisorEnvironmentTest {
 
     @Test
     fun noticesAreShownAsToasts() {
-        val context = RuntimeEnvironment.getApplication()
         ShadowToast.reset()
 
         env.announce(MirrorStartAnnouncer.Notice.On)
@@ -127,8 +223,15 @@ class SupervisorEnvironmentTest {
 
     @Test
     fun withNothingToDoThereIsNoTableAndNoAppToReopen() {
-        assertEquals(emptyMap<Int, Any>(), env.extraMappingsFor(emptyList(), emptyList()))
-        assertEquals(true, env.mappingFor(emptyList(), null).bindings.isEmpty())
+        val (mapping, extraMappings) = env.tablesFor(emptyList(), null, emptyList())
+        assertEquals(emptyMap<Int, Any>(), extraMappings)
+        assertEquals(true, mapping.bindings.isEmpty())
         assertNull(env.pendingReopen)
+    }
+
+    private companion object {
+        const val FIRST = "/dev/input/event9"
+        const val SECOND = "/dev/input/event12"
+        val TRADED = MirrorSeats(listOf(ExtraPadSlot(1, SECOND), ExtraPadSlot(2, FIRST)), playerOnePaused = false)
     }
 }

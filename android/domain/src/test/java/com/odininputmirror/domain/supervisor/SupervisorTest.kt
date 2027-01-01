@@ -1142,18 +1142,41 @@ class SupervisorTest {
     }
 
     @Test
-    fun `a daemon that never moves its controllers is asked three times and then restarted`() {
+    fun `a daemon that never moves its controllers is asked twice and then restarted`() {
         dockTwoPads()
         env.takesSeats = false
         swapSlots()
 
         for (tick in 1L..5L) supervisor.tick(AFTER_GRACE + 600_000L + tick, uiVisible = false)
 
-        assertEquals(3, env.arranged.size)
+        assertEquals(2, env.arranged.size)
         assertEquals(1, env.stops)
         assertEquals(2, env.starts.size)
         assertEquals(SECOND.path, env.starts.last().source)
         assertEquals(1, env.warnings.count { "never moved" in it })
+    }
+
+    @Test
+    fun `a move is published as soon as it is sent`() {
+        dockTwoPads()
+        env.steps.clear()
+        swapSlots()
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        // The screens read who plays from what is published, and the next tick is seconds away.
+        assertEquals(listOf("publish", "arrange", "publish"), env.steps)
+    }
+
+    @Test
+    fun `the tables of a move or a launch are built in one read`() {
+        dockTwoPads()
+        assertEquals(1, env.reads)
+        swapSlots()
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(2, env.reads)
     }
 
     @Test
@@ -1290,6 +1313,9 @@ class SupervisorTest {
         var extrasDelivered = true
         val added = mutableListOf<List<ExtraPadSlot>>()
         val calls = mutableListOf<String>()
+
+        /** Each "publish" and "arrange", in order. */
+        val steps = mutableListOf<String>()
         val dockPads = mutableSetOf<Int>()
         var createsDockPads = true
         val warnings = mutableListOf<String>()
@@ -1337,17 +1363,17 @@ class SupervisorTest {
 
         override fun isRunningBinaryCurrent() = true
 
-        override fun mappingFor(
+        /** Each time the tables were built, which reads the input devices once. */
+        var reads = 0
+
+        override fun tablesFor(
             devices: List<ControllerDevice>,
             sourcePath: String?,
-        ) = ControllerMapping()
-
-        override fun extraMappingsFor(
-            devices: List<ControllerDevice>,
             extras: List<ExtraPadSlot>,
-        ): Map<Int, ControllerMapping> {
+        ): Pair<ControllerMapping, Map<Int, ControllerMapping>> {
+            reads++
             onBuildTables()
-            return extras.associate { it.slot to ControllerMapping() }
+            return ControllerMapping() to extras.associate { it.slot to ControllerMapping() }
         }
 
         override fun applyLiveSettings(
@@ -1389,6 +1415,7 @@ class SupervisorTest {
 
         private fun arrange(seats: MirrorSeats): Boolean {
             if (!arrangeDelivered) return false
+            steps += "arrange"
             arranged += seats
             if (takesSeats) report(seats)
             runtime = runtime.withSeats(seats)
@@ -1504,6 +1531,7 @@ class SupervisorTest {
             mirrorRunning: Boolean,
             supervisor: SupervisorView,
         ) {
+            steps += "publish"
             published += Published(mirrorRunning, supervisor)
         }
 

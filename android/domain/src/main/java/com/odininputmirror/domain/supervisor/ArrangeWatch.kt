@@ -9,7 +9,7 @@ import com.odininputmirror.domain.usecase.AutoMirrorDecision
  * seat.
  */
 internal class ArrangeWatch(
-    private val maxSends: Int = 3,
+    private val maxSends: Int = 2,
 ) {
     private var asked: MirrorSeats? = null
     private var sends = 0
