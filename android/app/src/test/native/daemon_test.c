@@ -2178,13 +2178,20 @@ static char keeper_log_path[300];
 static int log_restore(char *const argv[]) {
     FILE *f = fopen(keeper_log_path, "a");
     if (f != NULL) {
-        fprintf(f, "%s %s\n", argv[0], argv[1]);
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        fprintf(f, "%lld %s %s\n", now.tv_sec * 1000000LL + now.tv_nsec / 1000, argv[0], argv[1]);
         fclose(f);
     }
     return 0;
 }
 
 enum keeper_ending { APP_DATA_GONE, HEARTBEAT_ONLY_GONE, STOPPED_BY_SIGNAL };
+
+#define KEEPER_TEST_BEAT_US 50000
+
+// Between the last command of the first replay and the first of the second.
+static long long keeper_replay_gap_us;
 
 // Returns the number of commands the keeper replayed.
 static int run_keeper_until(enum keeper_ending ending) {
@@ -2204,7 +2211,7 @@ static int run_keeper_until(enum keeper_ending ending) {
         keep_running = 1;
         owner_gone = 0;
         restore_runner = log_restore;
-        keeper_beat_us = 10000;
+        keeper_beat_us = KEEPER_TEST_BEAT_US;
         struct daemon_args args;
         memset(&args, 0, sizeof(args));
         args.keeper = 1;
@@ -2234,7 +2241,13 @@ static int run_keeper_until(enum keeper_ending ending) {
     FILE *f = fopen(keeper_log_path, "r");
     if (f != NULL) {
         char line[512];
+        long long previous = 0;
         while (fgets(line, sizeof(line), f) != NULL) {
+            long long at = atoll(line);
+            if (replayed == 4) {
+                keeper_replay_gap_us = at - previous;
+            }
+            previous = at;
             replayed++;
         }
         fclose(f);
@@ -2247,7 +2260,10 @@ static int run_keeper_until(enum keeper_ending ending) {
 }
 
 static void the_keeper_puts_extras_back_twice_when_the_app_data_is_gone(void) {
+    keeper_replay_gap_us = 0;
     CHECK(run_keeper_until(APP_DATA_GONE) == 8);
+    // The firmware needs that time to answer the first replay.
+    CHECK(keeper_replay_gap_us >= KEEPER_TEST_BEAT_US);
 }
 
 static void the_keeper_replays_nothing_while_the_app_is_alive(void) {
