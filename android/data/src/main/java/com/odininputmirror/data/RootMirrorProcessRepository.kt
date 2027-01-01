@@ -404,9 +404,24 @@ internal class RootMirrorProcessRepository(
     private fun send(command: ControlCommand): Boolean = sendCommand(files.ensureControlFifo(), command.line)
 
     // The log is append-only and the caller carries the offset, so two presses in quick succession
-    // both survive — which a single-value file the daemon rewrote would not manage.
+    // both survive — which a single-value file the daemon rewrote would not manage. A long one, which Test
+    // leaves behind when it stays open, is moved away once it has been read, and the daemon begins another.
     override fun readCaptures(offset: Long): CaptureRead {
         val file = files.captureFile
+        val read = readCaptures(file, offset)
+        if (read.offset <= CAPTURE_MAX_BYTES || read.offset < file.length()) return read
+        val finished = File(file.parentFile, "${file.name}.read")
+        if (!file.renameTo(finished)) return read
+        // What the daemon wrote since the read above.
+        val rest = readCaptures(finished, read.offset)
+        finished.delete()
+        return CaptureRead(results = read.results + rest.results, offset = 0L)
+    }
+
+    private fun readCaptures(
+        file: File,
+        offset: Long,
+    ): CaptureRead {
         val length = if (file.exists()) file.length() else 0L
         // A shorter file than we last read means it was cleared under us (a new wizard run); start
         // over rather than seeking past the end.
@@ -472,6 +487,8 @@ internal class RootMirrorProcessRepository(
                 .firstOrNull()
         }.getOrNull()
 }
+
+internal const val CAPTURE_MAX_BYTES = 256 * 1024L
 
 private val PRESS_VERBS = setOf("down", "up")
 

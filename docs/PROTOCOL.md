@@ -170,7 +170,8 @@ pid file holds the daemon's pid. The daemon deletes both on exit only if they ar
 heartbeat **path** stays missing for several beats, the daemon shuts itself down (restoring hidden
 nodes) — deleting the file is how the owner asks a live daemon to leave.
 
-**Capture file.** Append-only, one result per line:
+**Capture file.** One result per line. The daemon only appends, and opens the path again for each write; the app
+deletes the file when it is done with it, and moves it away to start another once it has read 256 KB:
 
 - `button CODE` — a key press.
 - `axis_button CODE SIGN` — an axis pushed past the threshold in a button step (an analog trigger).

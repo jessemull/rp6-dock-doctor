@@ -872,6 +872,32 @@ class RootMirrorProcessRepositoryTest {
     }
 
     @Test
+    fun aLongCaptureLogIsStartedAgainOnceItHasBeenRead() {
+        val line = "in 1 304 1\n"
+        val lines = (CAPTURE_MAX_BYTES / line.length + 1).toInt()
+        files.captureFile.writeText(line.repeat(lines) + "in 1 3")
+
+        // Still being written, so nothing is moved from under it.
+        val partial = repository.readCaptures(0)
+        assertEquals(lines, partial.results.size)
+        assertTrue(files.captureFile.exists())
+
+        files.captureFile.appendText("05 1\n")
+        val rest = repository.readCaptures(partial.offset)
+        assertEquals(listOf(CaptureResult.Raw(1, 305, 1)), rest.results)
+        assertEquals(0L, rest.offset)
+        assertEquals(
+            emptyList<String>(),
+            files.captureFile.parentFile!!
+                .list()!!
+                .filter { "capture" in it },
+        )
+
+        files.captureFile.writeText("in 1 306 1\n")
+        assertEquals(listOf(CaptureResult.Raw(1, 306, 1)), repository.readCaptures(rest.offset).results)
+    }
+
+    @Test
     fun movingControllersSendsTheSeatsOnceTheConfigIsWritten() {
         val pads = listOf(2 to 9, 1 to 12).map { (slot, event) -> ExtraPadSlot(slot, "/dev/input/event$event") }
 
