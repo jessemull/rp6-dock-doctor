@@ -2,16 +2,9 @@
 
 Planned work for RP6 Dock Doctor. Nothing here has a release date, and nothing here is in the app yet.
 
-Steps 1–8 come before the stable v0.2.0 release, in this order. Per-game mappings come first after it.
+Steps 1–7 come before the stable v0.2.0 release, in this order. Per-game mappings come first after it.
 
-## 1. Finish current work
-
-- **Swap controllers without disconnecting them.** Reordering controllers, or turning Use Retroid's Controls When Docked on or off, briefly drops Controllers 2–4. This comes first, because rumble and shortcuts build on the same daemon code. ([#53](https://github.com/jessemull/rp6-dock-doctor/issues/53))
-- **One D-pad press, one move.** On the mapping screens, one press can sometimes move two places. ([#56](https://github.com/jessemull/rp6-dock-doctor/issues/56))
-- **Clearer Built-In Controller menu.** Show controllers that are in use, and that they cannot be chosen, instead of leaving them out. ([#55](https://github.com/jessemull/rp6-dock-doctor/issues/55))
-- **Change the delay settings with a controller.** Set the connect and disconnect delays without touching the screen. ([#54](https://github.com/jessemull/rp6-dock-doctor/issues/54))
-
-## 2. Dock settings
+## 1. Dock settings
 
 Choose how the Retroid is set up while docked. Everything goes back when you undock.
 
@@ -33,7 +26,7 @@ Choose how the Retroid is set up while docked. Everything goes back when you und
 
 **Reference:** Nova Dock (MIT), [Retroid.java](https://github.com/bseleng/nova-dock/blob/6c41633/src/local/nova/dock/Retroid.java) and [VendorBridge.java](https://github.com/bseleng/nova-dock/blob/6c41633/src/local/nova/dock/VendorBridge.java).
 
-## 3. More devices
+## 2. More devices
 
 - **Retroid Pocket 5.** Its controller IDs are already in the app; it needs a device pack and testing.
 - **Retroid Pocket Nova.** It needs its controller IDs read from a real device, a device pack and testing.
@@ -41,7 +34,7 @@ Choose how the Retroid is set up while docked. Everything goes back when you und
 
 **Done when:** adding a handheld takes one definition, and a device nobody has tested is labelled as untested.
 
-## 4. Rumble
+## 3. Rumble
 
 - **Rumble on Controllers 1–4.** Game vibration reaches the controller in your hands instead of staying on the Retroid.
 - **Rumble strength.** Set how strong it is, or turn it off.
@@ -55,7 +48,7 @@ Choose how the Retroid is set up while docked. Everything goes back when you und
 
 **Reference:** Docking Enhancer (GPL-2.0), [rumble_sink.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/rumble_sink.c), [pad_out.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/pad_out.c) and [vibrate_setting.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/vibrate_setting.c).
 
-## 5. Everyday support
+## 4. Everyday support
 
 - **Update check.** See when a new version is out. This needs the internet permission, which the app does not have today.
 - **Backup and restore.** Save settings, controller choices and button mappings to a file, and load them again.
@@ -70,7 +63,7 @@ Choose how the Retroid is set up while docked. Everything goes back when you und
 
 **Reference:** Docking Enhancer, [battery.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/battery.c); Nova Dock, [ReleaseCatalog.java](https://github.com/bseleng/nova-dock/blob/6c41633/src/local/nova/dock/ReleaseCatalog.java).
 
-## 6. Shortcuts and tuning
+## 5. Shortcuts and tuning
 
 - **Shortcuts on every controller.** Controllers 2–4 get them too, not only Controller 1.
 - **Custom shortcuts.** Choose the buttons for each one.
@@ -86,7 +79,7 @@ Choose how the Retroid is set up while docked. Everything goes back when you und
 
 **Reference:** Docking Enhancer, [combos.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/combos.c) and [ExtraButtons.kt](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/domain/src/main/java/com/odininputmirror/domain/profile/ExtraButtons.kt).
 
-## 7. Quick menu
+## 6. Quick menu
 
 - **A menu over the game.** Open it from the controller to change brightness, volume, rumble and dock settings, and to see each controller's status.
 
@@ -96,7 +89,7 @@ Choose how the Retroid is set up while docked. Everything goes back when you und
 
 **Reference:** Docking Enhancer, [quick_menu.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/quick_menu.c) and [OverlayQuickMenu.kt](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/java/com/odininputmirror/quickmenu/OverlayQuickMenu.kt).
 
-## 8. Videos and release
+## 7. Videos and release
 
 - **Full device testing.** Run every device suite, plus the manual checks for reboot, uninstall and a real dock.
 - **Demo videos and screenshots.** Show docking, picking up a controller and a second player joining, with short clips of rumble, dock settings and the quick menu.
