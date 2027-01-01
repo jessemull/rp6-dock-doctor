@@ -1,5 +1,8 @@
 package com.odininputmirror.data
 
+import android.hardware.input.InputManager
+import android.view.InputDevice
+import android.view.KeyEvent
 import com.odininputmirror.data.fixtures.RecordingShell
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.profile.Layout
@@ -8,7 +11,10 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.InputDeviceBuilder
 import kotlin.concurrent.thread
 
 /** The repository's /proc-backed reads, through its injected shell. */
@@ -51,12 +57,63 @@ class AndroidInputDeviceRepositoryReadsTest {
     }
 
     @Test
-    fun androidsListIsAlsoReadOnceInOneRead() {
+    fun androidsListCostsNoReadOfItsOwn() {
+        list(id = 4, descriptor = "pad")
         repository.inOneRead {
-            repository.frameworkDevices()
-            repository.frameworkDevice(PATH)
+            repository.readNodeLayout(PATH)
+            assertEquals("pad", repository.frameworkDevice(PATH)?.descriptor)
+            assertEquals(1, repository.frameworkDevices().size)
         }
-        assertEquals(1, shell.reads.count { "dumpsys input" in it })
+        assertEquals(1, shell.reads.size)
+    }
+
+    @Test
+    fun listingTheControllersReadsTheKernelsListOnceAndNothingElse() {
+        list(id = 4, descriptor = "pad")
+
+        assertEquals(listOf(PATH), repository.getConnectedControllers().map { it.path })
+        assertEquals(1, listReads())
+        assertEquals(1, shell.reads.size)
+    }
+
+    @Test
+    fun aControllerOfSeveralNodesIsTheOneWithTheButtons() {
+        val gamepad = pad(keys = "1000000000000 0 0 0 0", abs = "3")
+        val touchpad = gamepad.replace("event9", "event10").replace("KEY=1000000000000 0 0 0 0", "KEY=1")
+        val descriptor = descriptorOf(checkNotNull(repository.parseProcInputBlock(gamepad)))
+        list(id = 4, descriptor = descriptor)
+
+        for (order in listOf(listOf(gamepad, touchpad), listOf(touchpad, gamepad))) {
+            proc = order.joinToString("\n\n")
+            assertEquals(listOf(PATH), repository.getConnectedControllers().map { it.path })
+        }
+    }
+
+    @Test
+    fun aHiddenNodeIsNotInAndroidsList() {
+        list(id = 4, descriptor = "pad")
+        val hidden = AndroidInputDeviceRepository(shell = shell, pathExists = { false })
+
+        assertNull(hidden.frameworkDevice(PATH))
+    }
+
+    private fun list(
+        id: Int,
+        descriptor: String,
+    ) {
+        val inputs = shadowOf(RuntimeEnvironment.getApplication().getSystemService(InputManager::class.java))
+        inputs.addInputDevice(
+            InputDeviceBuilder
+                .newBuilder()
+                .setId(id)
+                .setName("Pad")
+                .setDescriptor(descriptor)
+                .setVendorId(0x2dc8)
+                .setProductId(0x301b)
+                .setSources(InputDevice.SOURCE_GAMEPAD)
+                .build(),
+        )
+        inputs.addInputDeviceKeys(id, intArrayOf(KeyEvent.KEYCODE_BUTTON_A))
     }
 
     @Test

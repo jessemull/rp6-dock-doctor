@@ -98,7 +98,7 @@ These are planned and **not in the app yet**. The [roadmap](docs/ROADMAP.md) has
 
 - **Rumble.** Feel game vibration on Controllers 1–4, with a strength setting and a test.
 - **Custom shortcuts.** Choose the buttons on every controller, with new screenshot, recent apps, volume and media actions.
-- **Extra buttons.** Give paddles and spare buttons something to do.
+- **Extra buttons.** Give the remaining spare buttons, such as a third and fourth paddle, something to do.
 - **Stick and button tuning.** Dead zones, stick curves, rapid fire and D-pad as stick.
 - **Quick menu.** Change settings over a running game.
 - **Per-game mappings.** Give one game its own button layout, after v0.2.0.
@@ -127,7 +127,7 @@ Through Retroid’s `PServerBinder` the app can:
 - Start and stop the native controller-forwarding daemon (`input_mirror`)
 - Run `input_mirror --keeper` while dock extras are applied, so an uninstall or Clear storage still puts those values back
 - Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
-- Read `/proc/bus/input/devices` and `dumpsys input`, to tell which node is which controller
+- Read `/proc/bus/input/devices`, to tell which node is which controller
 - Run `getprop ro.build.display.id` and `getenforce` for the diagnostics report
 - Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `cmd notification set_dnd` (Do Not Disturb), `am force-stop`, and app launches. Before changing a value, the app reads it, then puts it back (or deletes it, if it was unset) when you undock or turn that extra off. Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)
 - Bounce the Bluetooth adapter as described above

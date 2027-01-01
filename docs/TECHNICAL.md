@@ -463,7 +463,8 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
 - Launch/stop the daemon (`sh` on the launcher script, backgrounded; `pidof`/`kill` for stop and heal).
   The daemon binary itself runs in the foreground of that script. Config JSON and the control fifo
   are written by the app, not through PServer.
-- Read `/proc/bus/input/devices` and `dumpsys input` (which node is which controller) via
+- Read `/proc/bus/input/devices` (which node is which controller; the app matches it to the devices
+  Android reports itself) via
   `PServerShell.read`, which root writes to a file in the app's `filesDir`. Files an earlier version
   left under `/data/local/tmp` are swept at start.
 - The diagnostics report runs `getprop ro.build.display.id` and `getenforce`.

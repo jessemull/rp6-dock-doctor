@@ -5,7 +5,6 @@ import android.os.SystemClock
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MainApplication
 import com.odininputmirror.MirrorStateStore
-import com.odininputmirror.cost.FakeHandheld.Companion.ANDROID_LIST
 import com.odininputmirror.cost.FakeHandheld.Companion.CLEAN
 import com.odininputmirror.cost.FakeHandheld.Companion.KERNEL_LIST
 import com.odininputmirror.cost.FakeHandheld.Companion.LAUNCH
@@ -43,7 +42,7 @@ class SupervisorCostTest(
     private val service: ServiceController<InputMirrorSupervisorService>
     private val supervisor: Supervisor
     private val nothing = emptyMap<String, Int>()
-    private val lists = mapOf(KERNEL_LIST to 1, ANDROID_LIST to 1)
+    private val lists = mapOf(KERNEL_LIST to 1)
 
     init {
         forgetPublishedState()
@@ -142,7 +141,7 @@ class SupervisorCostTest(
         val start = tickUntil { LAUNCH in it }
 
         assertEquals(
-            mapOf(KERNEL_LIST to 1, ANDROID_LIST to 1, PROBE to 1, CLEAN to 1, LAUNCH to 1),
+            mapOf(KERNEL_LIST to 1, PROBE to 1, CLEAN to 1, LAUNCH to 1),
             start,
         )
     }

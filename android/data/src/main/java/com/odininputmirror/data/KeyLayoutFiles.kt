@@ -15,11 +15,7 @@ import java.util.Locale
  * shell involved.
  */
 internal class KeyLayoutFiles(
-    private val readFile: (String) -> String? = { path ->
-        runCatching { File(path).takeIf { it.canRead() }?.readText() }
-            .onFailure { AppLog.w("KeyLayoutFiles", "Could not read $path", it) }
-            .getOrNull()
-    },
+    private val readFile: (String) -> String? = ::readKeyLayoutFile,
 ) {
     data class KeyLayout(
         val keyLabels: Map<Int, String> = emptyMap(),
@@ -39,6 +35,24 @@ internal class KeyLayoutFiles(
             }
         }
         return KeyLayout()
+    }
+
+    /** The file Android reads [node]'s codes through, were it a keyboard or a pad; null when none is there. */
+    fun fileFor(node: AndroidInputDeviceRepository.ProcInputEntry): String? {
+        val model = String.format(Locale.ROOT, "Vendor_%04x_Product_%04x", node.vendorId, node.productId)
+        val version = String.format(Locale.ROOT, "_Version_%04x", node.version)
+        val names =
+            buildList {
+                if (node.vendorId != 0 && node.productId != 0) {
+                    if (node.version != 0) add(model + version)
+                    add(model)
+                }
+                add(node.name.replace(NOT_IN_A_FILE_NAME, "_"))
+                add("Generic")
+            }
+        return names
+            .flatMap { name -> SEARCH_DIRS.map { "$it/$name.kl" } }
+            .firstOrNull { readFile(it) != null }
     }
 
     internal fun parse(text: String): KeyLayout {
@@ -72,12 +86,21 @@ internal class KeyLayoutFiles(
         if (startsWith("0x") || startsWith("0X")) drop(2).toIntOrNull(16) else toIntOrNull()
 
     private companion object {
+        val NOT_IN_A_FILE_NAME = Regex("[^A-Za-z0-9_-]")
+
         // The order Android itself searches: device-owned partitions before the generic system one.
         val SEARCH_DIRS =
             listOf(
+                "/product/usr/keylayout",
+                "/system_ext/usr/keylayout",
                 "/odm/usr/keylayout",
                 "/vendor/usr/keylayout",
                 "/system/usr/keylayout",
             )
     }
 }
+
+internal fun readKeyLayoutFile(path: String): String? =
+    runCatching { File(path).takeIf { it.canRead() }?.readText() }
+        .onFailure { AppLog.w("KeyLayoutFiles", "Could not read $path", it) }
+        .getOrNull()

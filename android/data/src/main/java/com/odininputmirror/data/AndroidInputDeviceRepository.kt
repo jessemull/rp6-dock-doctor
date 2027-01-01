@@ -47,13 +47,13 @@ internal class AndroidInputDeviceRepository(
     private val known =
         KeptDeviceLists(
             readKernel = ::fetchProcEntries,
-            readAndroid = ::fetchFrameworkDevices,
+            toAndroid = ::frameworkDevicesAmong,
             stateNow = { InputDevice.getDeviceIds().toSet() to mirrorRunningProvider() },
             nowMs = SystemClock::elapsedRealtime,
         )
 
     override fun <T> inOneRead(block: () -> T): T =
-        holding({ DeviceLists(::fetchProcEntries, ::fetchFrameworkDevices) }, block)
+        holding({ DeviceLists(::fetchProcEntries, ::frameworkDevicesAmong) }, block)
 
     override fun <T> inKnownRead(block: () -> T): T = holding(known::current, block)
 
@@ -145,9 +145,12 @@ internal class AndroidInputDeviceRepository(
 
     override fun frameworkDevice(path: String): FrameworkDevice? = frameworkDevices().firstOrNull { it.path == path }
 
-    override fun frameworkDevices(): List<FrameworkDevice> = held.get()?.android ?: fetchFrameworkDevices()
+    override fun frameworkDevices(): List<FrameworkDevice> =
+        held.get()?.android ?: frameworkDevicesAmong(fetchProcEntries())
 
-    private fun fetchFrameworkDevices(): List<FrameworkDevice> = parseDumpsysInput(shell.read("dumpsys input"))
+    // A node the mirror hid stays in the kernel's list, but Android no longer has it.
+    private fun frameworkDevicesAmong(entries: List<ProcInputEntry>): List<FrameworkDevice> =
+        androidDeviceList(entries.filter { pathExists(it.path) }, androidInputs(), keyLayouts::fileFor)
 
     // What the daemon actually reads: the twin when the firmware republished the pad, else the pad.
     override fun readNodeLayout(path: String): Layout? {
@@ -189,36 +192,41 @@ internal class AndroidInputDeviceRepository(
         return raw.split(BLANK_LINE).mapNotNull { parseProcInputBlock(it) }
     }
 
-    override fun getConnectedControllers(): List<ControllerDevice> {
-        val procEntries = readProcEntries()
-        rememberLearnedVendor(procEntries)
+    // Both lists come from the one read, so a caller outside [inOneRead] still pays for one.
+    override fun getConnectedControllers(): List<ControllerDevice> =
+        inOneRead {
+            val procEntries = readProcEntries()
+            rememberLearnedVendor(procEntries)
 
-        val mirroredNames = computeMirroredNames(procEntries)
+            val mirroredNames = computeMirroredNames(procEntries)
 
-        val hub = frameworkDevices().associateBy { it.descriptor }
-        val candidates =
-            InputDevice
-                .getDeviceIds()
-                .asSequence()
-                .mapNotNull { id -> InputDevice.getDevice(id) }
-                .filter { device -> isPhysicalGameController(device) }
-                .map { it.toCandidate(hub[it.descriptor]) }
-                .toList()
-        val framework = resolveControllerDevices(candidates, procEntries, mirroredNames)
+            // One controller can be several nodes under one descriptor, such as a PlayStation pad's touchpad
+            // and motion sensors. The last one wins, so the one with the buttons goes last.
+            val withButtons = procEntries.filter { it.hasPadButtons }.map { it.path }.toSet()
+            val hub = frameworkDevices().sortedBy { it.path in withButtons }.associateBy { it.descriptor }
+            val candidates =
+                InputDevice
+                    .getDeviceIds()
+                    .asSequence()
+                    .mapNotNull { id -> InputDevice.getDevice(id) }
+                    .filter { device -> isPhysicalGameController(device) }
+                    .map { it.toCandidate(hub[it.descriptor]) }
+                    .toList()
+            val framework = resolveControllerDevices(candidates, procEntries, mirroredNames)
 
-        val devices =
-            disambiguateStableIds(
-                framework + hiddenSourceDevice(framework, procEntries),
-                procEntries,
-            ).sortedBy { it.controllerNumber }
+            val devices =
+                disambiguateStableIds(
+                    framework + hiddenSourceDevice(framework, procEntries),
+                    procEntries,
+                ).sortedBy { it.controllerNumber }
 
-        val listed = resolveInternalController(devices, manualInternalGuidProvider(), manualInternalIdProvider())
-        val internal = listed.firstOrNull { it.isInternal }
-        if (internal == null) held.get()?.incomplete = true
-        // A failed read says nothing about the pad.
-        if (procEntries.isNotEmpty()) builtIn.note(procEntries.firstOrNull { it.path == internal?.path })
-        return listed
-    }
+            val listed = resolveInternalController(devices, manualInternalGuidProvider(), manualInternalIdProvider())
+            val internal = listed.firstOrNull { it.isInternal }
+            if (internal == null) held.get()?.incomplete = true
+            // A failed read says nothing about the pad.
+            if (procEntries.isNotEmpty()) builtIn.note(procEntries.firstOrNull { it.path == internal?.path })
+            listed
+        }
 
     // Once per poll: keep what this read says about an unlisted handheld's vendor. Read before
     // anything is resolved, so this very poll already uses it.
@@ -720,6 +728,9 @@ internal class AndroidInputDeviceRepository(
     ) {
         val eventNumber: Int
             get() = eventName.removePrefix("event").toIntOrNull() ?: Int.MAX_VALUE
+
+        val hasPadButtons: Boolean
+            get() = keyBits.any { it in PAD_BUTTONS }
     }
 }
 
@@ -754,6 +765,9 @@ internal fun guidOf(
 ): String = String.format(Locale.ROOT, "%016x%016x", productId, vendorId)
 
 private fun Int.hasSource(source: Int): Boolean = (this and source) == source
+
+// BTN_JOYSTICK up to the last of the BTN_GAMEPAD codes.
+private val PAD_BUTTONS = 0x120..0x13e
 
 private val NUMBERED_PAD = Regex("/name/(.+)/(\\d{1,3})$")
 
