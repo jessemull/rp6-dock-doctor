@@ -3,6 +3,7 @@ package com.odininputmirror.ui
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
@@ -243,13 +244,15 @@ class SettingsPaneActionsTest {
     }
 
     @Test
-    fun restoreOpensTheFilePicker() {
+    fun restoreOpensTheFilePickerWhereBackupsAreSaved() {
         show()
         compose.onNodeWithTag(TestIds.RESTORE_BACKUP).performScrollTo().performClick()
 
+        val opened = shadowOf(compose.activity).nextStartedActivityForResult.intent
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT, opened.action)
         assertEquals(
-            Intent.ACTION_OPEN_DOCUMENT,
-            shadowOf(compose.activity).nextStartedActivityForResult.intent.action,
+            "content://com.android.externalstorage.documents/document/primary%3ADownload%2FRp6DockDoctor",
+            opened.extras?.get(DocumentsContract.EXTRA_INITIAL_URI).toString(),
         )
     }
 

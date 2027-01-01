@@ -1,6 +1,10 @@
 package com.odininputmirror.ui
 
+import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.os.Environment
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -15,6 +19,24 @@ import androidx.compose.ui.res.stringResource
 import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
 
+/**
+ * Android's file picker, opened where backups are saved: its list of recent files leaves them out.
+ * With no such folder it opens in Downloads.
+ */
+private object OpenBackup : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(
+        context: Context,
+        input: Array<String>,
+    ): Intent =
+        super.createIntent(context, input).putExtra(
+            DocumentsContract.EXTRA_INITIAL_URI,
+            DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents",
+                "primary:${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOAD_FOLDER",
+            ),
+        )
+}
+
 /** Saving the settings to a file, and putting one back. */
 @Composable
 internal fun BackupSettings(
@@ -28,7 +50,7 @@ internal fun BackupSettings(
     }
     val noPicker = stringResource(R.string.settings_could_not_open_file_picker)
     val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
+        rememberLauncherForActivityResult(OpenBackup) { file ->
             if (file != null) settingsViewModel.backup.open(file)
         }
     SettingsGroup {
