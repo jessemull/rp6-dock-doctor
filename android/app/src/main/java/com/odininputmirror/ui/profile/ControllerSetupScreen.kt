@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PanToolAlt
 import androidx.compose.material.icons.filled.PlayArrow
@@ -37,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
@@ -112,6 +109,8 @@ fun ControllerSetupScreen(
     wizard: WizardUiState,
     remap: RemapUiState,
     actions: ControllerSetupActions,
+    /** How far through the hold that ends Test the user is, 0 to 1, read only to draw its bar. */
+    exitHold: () -> Float = { 0f },
     layout: PadLayout = PadLayout.OFFSET,
     /** Where each face button sits on the loaded pad, from the controller database. */
     faceSides: Map<GamepadRole, FaceSide> = emptyMap(),
@@ -336,7 +335,7 @@ fun ControllerSetupScreen(
                         }
                     SetupMode.TEST ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TestHold(test.exitHold)
+                            TestHold(exitHold)
                             Spacer(Modifier.weight(1f))
                             // Touch only: the controller is being tested, so nothing takes focus.
                             RowAction(
@@ -605,19 +604,11 @@ internal fun Header(
 
 /** Testing: how to stop, and how far through holding Select + Start to stop the user is. */
 @Composable
-private fun TestHold(hold: Float) {
+private fun TestHold(hold: () -> Float) {
     Row(Modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically) {
         FooterText(stringResource(R.string.controller_setup_hold_b_to_finish))
         Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .width(120.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            Box(Modifier.fillMaxWidth(hold).fillMaxHeight().background(MaterialTheme.dockColors.focus))
-        }
+        Bar(MaterialTheme.dockColors.focus, 120, hold)
     }
 }
 

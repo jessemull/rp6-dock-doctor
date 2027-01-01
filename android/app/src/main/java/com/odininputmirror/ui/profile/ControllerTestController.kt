@@ -39,8 +39,6 @@ data class TestUiState(
     val blocker: MappingBlocker? = null,
     /** A one-line result of the last copy/paste, shown under the controls. */
     val message: String? = null,
-    /** How far through the Select + Start hold that ends testing the user is, 0 to 1. */
-    val exitHold: Float = 0f,
     /** Select and Start were held together long enough: the screen should stop testing. */
     val exitRequested: Boolean = false,
     /** What the pad's profile says each of its inputs is, when it has one. */
@@ -65,6 +63,14 @@ class ControllerTestController(
 ) {
     private val _state = MutableStateFlow(TestUiState())
     val state: StateFlow<TestUiState> = _state.asStateFlow()
+
+    private val _exitHold = MutableStateFlow(0f)
+
+    /**
+     * How far through the Select + Start hold that ends testing the user is, 0 to 1. Apart from [state],
+     * which the whole setup screen reads: this changes twenty times a second and only moves one bar.
+     */
+    val exitHold: StateFlow<Float> = _exitHold.asStateFlow()
 
     // Written on [mainDispatcher] (the thread that pauses and closes) and read from there.
     // Volatile covers a reader that has not yet hopped to that dispatcher.
@@ -168,7 +174,8 @@ class ControllerTestController(
             process.clearCaptures()
         }
         withContext(mainDispatcher) {
-            _state.update { it.copy(lit = emptySet(), exitHold = 0f, exitRequested = false) }
+            _exitHold.value = 0f
+            _state.update { it.copy(lit = emptySet(), exitRequested = false) }
         }
     }
 
@@ -176,7 +183,8 @@ class ControllerTestController(
     fun resume() {
         val current = _state.value
         if (!current.open || current.slots.isEmpty() || poller?.isActive == true) return
-        _state.update { it.copy(blocker = null, exitHold = 0f, exitRequested = false) }
+        _exitHold.value = 0f
+        _state.update { it.copy(blocker = null, exitRequested = false) }
         poller =
             scope.launch(ioDispatcher) {
                 val key = meaningKey
@@ -212,10 +220,11 @@ class ControllerTestController(
                     withContext(mainDispatcher) { _state.update { it.copy(lit = lit) } }
                 }
                 val exitHold = exit.downAt?.let { ((now - it).toFloat() / EXIT_HOLD_MS).coerceIn(0f, 1f) } ?: 0f
-                if (exitHold != _state.value.exitHold) {
-                    withContext(
-                        mainDispatcher,
-                    ) { _state.update { it.copy(exitHold = exitHold, exitRequested = exitHold >= 1f) } }
+                if (exitHold != _exitHold.value) {
+                    withContext(mainDispatcher) {
+                        _exitHold.value = exitHold
+                        _state.update { it.copy(exitRequested = exitHold >= 1f) }
+                    }
                 }
                 delay(POLL_INTERVAL_MS)
             }
@@ -227,13 +236,8 @@ class ControllerTestController(
 
     private suspend fun showMonitorLost() =
         withContext(mainDispatcher) {
-            _state.update {
-                it.copy(
-                    blocker = MappingBlocker.TestNeedsForwarding,
-                    lit = emptySet(),
-                    exitHold = 0f,
-                )
-            }
+            _exitHold.value = 0f
+            _state.update { it.copy(blocker = MappingBlocker.TestNeedsForwarding, lit = emptySet()) }
         }
 
     fun say(message: String) = _state.update { it.copy(message = message) }
@@ -247,6 +251,7 @@ class ControllerTestController(
         loader?.cancel()
         loader = null
         _state.value = TestUiState()
+        _exitHold.value = 0f
         val job = poller
         poller = null
         job?.cancel()

@@ -340,10 +340,12 @@ private fun ControllerSetupOverlay(
     }
     val bridge = LocalGamepadBridge.current
     LaunchedEffect(viewModel, bridge) { viewModel.rawNav.presses.collect { bridge.navigate?.invoke(it) } }
+    val exitHold = viewModel.controllerTest.exitHold.collectAsStateWithLifecycle()
     ControllerSetupScreen(
         test = if (testState.open) testState else testState.copy(controllerName = state.setupName),
         wizard = wizardState,
         remap = remapState,
+        exitHold = { exitHold.value },
         layout = padLayout,
         faceSides = state.setupFaceLink.sides,
         faceLink = state.setupFaceLink,

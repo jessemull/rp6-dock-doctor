@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,9 +27,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -161,7 +162,7 @@ private fun HoldMeter(
             fill.snapTo(0f)
             fill.animateTo(1f, tween(cycleMs.toInt().coerceAtLeast(1), easing = LinearEasing))
         }
-        Bar(fill.value, MaterialTheme.dockColors.focus, 120)
+        Bar(MaterialTheme.dockColors.focus, 120) { fill.value }
     }
 }
 
@@ -358,22 +359,22 @@ internal fun ResetConfirmWindow(
     }
 }
 
-// A plain bar: Material's version draws a stop dot at the far end that read as a second marker.
+// A plain bar: Material's version draws a stop dot at the far end that read as a second marker. The
+// fraction is read only while drawing, so a bar that fills on every frame redraws and nothing more.
 @Composable
-private fun Bar(
-    fraction: Float,
+internal fun Bar(
     colour: Color,
     widthDp: Int,
+    fraction: () -> Float,
 ) {
     Box(
         Modifier
             .width(widthDp.dp)
             .height(4.dp)
             .clip(RoundedCornerShape(2.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colour))
-    }
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .drawBehind { drawRect(colour, size = Size(size.width * fraction(), size.height)) },
+    )
 }
 
 @Composable
@@ -404,7 +405,7 @@ internal fun MappingFooter(
             FooterText(stringResource(R.string.controller_setup_step_of, at, wizard.steps.size))
             Spacer(Modifier.width(10.dp))
             val progress = (wizard.wizard.index.toFloat() / wizard.steps.size).coerceIn(0f, 1f)
-            Bar(progress, MaterialTheme.dockColors.highlight, 180)
+            Bar(MaterialTheme.dockColors.highlight, 180) { progress }
         }
         Spacer(Modifier.weight(1f))
         when {
