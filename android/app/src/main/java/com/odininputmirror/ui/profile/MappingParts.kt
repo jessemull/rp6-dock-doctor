@@ -46,6 +46,7 @@ import com.odininputmirror.domain.profile.WizardStep
 import com.odininputmirror.ui.RowAction
 import com.odininputmirror.ui.TestIds
 import com.odininputmirror.ui.theme.dockColors
+import kotlin.math.roundToInt
 
 /** What Press to Map can be asked to do from its buttons, its confirmation window, and Back. */
 class MappingActions(
@@ -373,7 +374,10 @@ internal fun Bar(
             .height(4.dp)
             .clip(RoundedCornerShape(2.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .drawBehind { drawRect(colour, size = Size(size.width * fraction(), size.height)) },
+            .drawBehind {
+                // A whole number of pixels, or the end of the fill is a faded column.
+                drawRect(colour, size = Size((size.width * fraction()).roundToInt().toFloat(), size.height))
+            },
     )
 }
 
