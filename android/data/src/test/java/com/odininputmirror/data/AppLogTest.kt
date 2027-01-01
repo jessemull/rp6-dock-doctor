@@ -9,6 +9,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 
 /** A test runs on Android's main thread here. */
@@ -28,19 +29,15 @@ class AppLogTest {
     @Test
     fun theMainThreadNeverWaitsForTheDisk() {
         // Stands for a slow disk: nothing is written until the lines before it are.
-        val disk = Object()
-        var released = false
-        AppLog.onWriter {
-            synchronized(disk) { while (!released) disk.wait() }
-        }
+        val disk = CountDownLatch(1)
+        AppLog.onWriter { disk.await() }
 
         AppLog.i("Test", "from the main thread")
-        assertEquals(false, file.exists())
+        val written = file.exists()
+        // Before the check, so a failure is reported rather than hanging the run.
+        disk.countDown()
 
-        synchronized(disk) {
-            released = true
-            disk.notifyAll()
-        }
+        assertEquals(false, written)
         assertEquals(listOf("from the main thread"), messages())
     }
 
