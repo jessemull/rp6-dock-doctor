@@ -17,9 +17,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.data.AppLog
@@ -104,7 +106,10 @@ class MainActivity : ComponentActivity() {
         requestStartupPermissionsIfNeeded()
         setContent {
             CompositionLocalProvider(LocalGamepadBridge provides gamepad) {
-                DockDoctorTheme {
+                // The window keeps its launch background when the setting changes with the app open.
+                val dark = isSystemInDarkTheme()
+                LaunchedEffect(dark) { window.setBackgroundDrawableResource(R.color.window_background) }
+                DockDoctorTheme(dark) {
                     val vm: MirrorViewModel = viewModel(factory = MirrorViewModel.factory)
                     Box(Modifier.fillMaxSize().exposeTestIds()) { MirrorScreen(viewModel = vm) }
                 }

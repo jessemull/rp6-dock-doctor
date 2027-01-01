@@ -1,6 +1,7 @@
 package com.odininputmirror.data
 
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.data.pack.HookEventLog
@@ -62,6 +63,9 @@ class InputMirrorGraph(
     /** Why [isSupportedDevice] is false, or Available. Blocks on the same probe. */
     val privilegedStatus: PrivilegedServiceStatus get() = shell.status
 
+    /** Whether this handheld has M1 and M2. Known from its model, so nothing is read. */
+    val hasRearKeys: Boolean = hasRearKeys(Build.MODEL.orEmpty())
+
     val settingsRepository: MirrorSettingsRepository = AndroidMirrorSettingsRepository(appContext)
     val runtimeRepository: MirrorRuntimeRepository = AndroidMirrorRuntimeRepository(appContext)
     val dockStateRepository: DockStateRepository = AndroidDisplayDockStateRepository(appContext, forceDockMode)
@@ -94,6 +98,7 @@ class InputMirrorGraph(
             },
             learnedVendorProvider = learnedHandheldStore::firmwareVendor,
             onLearnedVendorChanged = learnedHandheldStore::setFirmwareVendor,
+            rearKeys = hasRearKeys,
         )
     val inputDeviceRepository: InputDeviceRepository = androidInputDevices
 

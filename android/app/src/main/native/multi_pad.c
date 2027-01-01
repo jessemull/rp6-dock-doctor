@@ -26,6 +26,8 @@ static const int GAMEPAD_KEYS[] = {
     // button to it. A pad's own Back key is copied through here too, like any unmapped button, but not
     // its own Home key (see forward_slot_event).
     KEY_HOMEPAGE, KEY_BACK,
+    // M2 and M1, the Retroid's rear buttons.
+    BTN_C, BTN_Z,
 };
 
 static const int KERNEL_AXES[] = {

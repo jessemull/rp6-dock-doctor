@@ -6,6 +6,7 @@ import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
+import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.MirrorRuntimeState
@@ -746,6 +747,21 @@ class MappingWizardControllerTest {
             }
         }
 
+    @Test
+    fun aDockPadIsAskedForTheRearButtons() =
+        runWizardTest {
+            val controller = controllerWith()
+            controller.open("Test pad", key, startFrom = null, player = 2, sourcePath = "/dev/input/event9")
+            awaitUntil("the wizard never opened") {
+                controller.state.value.steps
+                    .isNotEmpty()
+            }
+            assertTrue(
+                controller.state.value.steps
+                    .any { it.role == GamepadRole.M1 },
+            )
+        }
+
     private fun controllerWith(
         process: FakeProcess = FakeProcess(),
         profiles: FakeProfiles = FakeProfiles(),
@@ -809,6 +825,8 @@ class MappingWizardControllerTest {
         override fun getConnectedControllers(): List<ControllerDevice> = emptyList()
 
         override fun targetTraits() = traits
+
+        override fun dockPadTraits() = DOCK_PAD_TRAITS.copy(rearKeys = true)
 
         override fun readNodeLayout(path: String) = read
     }

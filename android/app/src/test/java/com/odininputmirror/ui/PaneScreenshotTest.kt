@@ -13,14 +13,14 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Golden images of the main panes, under `src/test/screenshots`. `./gradlew test` composes each pane
+ * Golden images of the main panes in dark and light, under `src/test/screenshots`. `./gradlew test` composes each pane
  * without capturing it; `recordRoborazziDebug` rewrites the goldens and `verifyRoborazziDebug`
  * compares.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 // Tall enough that no pane is cut off, so the goldens show every row.
-@Config(sdk = [35], qualifiers = "w640dp-h1000dp-port-mdpi")
+@Config(sdk = [35], qualifiers = "w640dp-h1000dp-port-night-mdpi")
 class PaneScreenshotTest {
     @Test
     fun dockPane() = capture("dock") { DockPanePreview() }
@@ -39,6 +39,30 @@ class PaneScreenshotTest {
 
     @Test
     fun helpPane() = capture("help") { HelpPanePreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun dockPaneInLight() = capture("dock_light") { DockPanePreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun dockPaneWithFourPlayersInLight() = capture("dock-players_light") { DockPanePlayersPreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun gesturesPaneInLight() = capture("gestures_light") { GesturesPanePreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun extrasPaneInLight() = capture("extras_light") { ExtrasPanePreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun emulatorsPaneInLight() = capture("emulators_light") { EmulatorsPanePreview() }
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun helpPaneInLight() = capture("help_light") { HelpPanePreview() }
 
     @OptIn(ExperimentalTestApi::class)
     private fun capture(

@@ -2463,6 +2463,12 @@ static void a_dock_pad_sends_mapped_home_and_back_except_while_monitoring(void) 
     }
     CHECK(declares_home && declares_back);
 
+    int declares_rear = 0;
+    for (size_t i = 0; i < sizeof(GAMEPAD_KEYS) / sizeof(GAMEPAD_KEYS[0]); i++) {
+        declares_rear += GAMEPAD_KEYS[i] == BTN_C || GAMEPAD_KEYS[i] == BTN_Z;
+    }
+    CHECK(declares_rear == 2);
+
     char log_path[] = "/tmp/dock_pad_system_keys_XXXXXX";
     int fd = mkstemp(log_path);
     CHECK(fd >= 0);

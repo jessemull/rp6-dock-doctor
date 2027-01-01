@@ -11,12 +11,18 @@ import com.odininputmirror.domain.profile.WizardState
 import com.odininputmirror.domain.profile.remapChoices
 import com.odininputmirror.domain.profile.wizardSteps
 
-/** The Retroid Pocket 6 in landscape: 1920 x 1080 pixels at 369 dpi, the setup screen's bars hidden. */
-internal const val RETROID_POCKET_6 = "w832dp-h468dp-land-369dpi"
+/** The Retroid Pocket 6 in landscape: 1920 x 1080 pixels at 369 dpi, the setup screen's bars hidden, in dark mode. */
+internal const val RETROID_POCKET_6 = "w832dp-h468dp-land-night-369dpi"
 
 /** A controller setup screen's inputs, as the view model would hand them over for a docked 8BitDo. */
 internal object SetupFixtures {
     val slots = mappingSlots(DOCK_PAD_TRAITS)
+
+    /** Controller 1 on a handheld with M1 and M2. */
+    val rearSlots =
+        mappingSlots(DOCK_PAD_TRAITS.copy(keys = DOCK_PAD_TRAITS.keys + setOf(0x132, 0x135), rearKeys = true))
+
+    fun rearTest() = test().copy(slots = rearSlots)
 
     fun test(
         lit: Set<com.odininputmirror.domain.model.SlotIcon> = emptySet(),

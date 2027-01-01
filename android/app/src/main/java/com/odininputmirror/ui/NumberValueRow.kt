@@ -1,7 +1,9 @@
 package com.odininputmirror.ui
 
 import android.content.Context
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
@@ -163,9 +165,21 @@ internal fun NumberValueRow(
     val borderColor = if (editing) MaterialTheme.dockColors.focus else MaterialTheme.dockColors.borderStrong
     val padH = with(density) { 8.dp.roundToPx() }
     val radius = with(density) { 6.dp.toPx() }
-    val fieldText = MaterialTheme.colorScheme.onSurface.toArgb()
-    val fieldHint = MaterialTheme.dockColors.textMuted.toArgb()
-    val fieldFill = MaterialTheme.colorScheme.surfaceVariant.toArgb()
+    val fieldColours =
+        FieldColours(
+            text =
+                if (disabled) {
+                    MaterialTheme.dockColors.fieldTextDisabled.toArgb()
+                } else {
+                    MaterialTheme.colorScheme.onSurface.toArgb()
+                },
+            hint = MaterialTheme.dockColors.textMuted.toArgb(),
+            fill = MaterialTheme.colorScheme.surfaceVariant.toArgb(),
+            border = borderColor.toArgb(),
+            cursor = MaterialTheme.dockColors.fieldCursor.toArgb(),
+            selection = MaterialTheme.dockColors.fieldSelection.toArgb(),
+        )
+    val borderWidth = with(density) { 1.dp.roundToPx() }
     Row(
         modifier =
             modifier
@@ -214,8 +228,6 @@ internal fun NumberValueRow(
                     isSingleLine = true
                     filters = arrayOf(InputFilter.LengthFilter(maxDigits))
                     gravity = Gravity.CENTER
-                    setTextColor(fieldText)
-                    setHintTextColor(fieldHint)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                     typeface = ctx.resources.getFont(R.font.inter_medium)
                     includeFontPadding = false
@@ -228,8 +240,6 @@ internal fun NumberValueRow(
                         GradientDrawable().apply {
                             setShape(GradientDrawable.RECTANGLE)
                             cornerRadius = radius
-                            setColor(fieldFill)
-                            setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
                         }
                     setPadding(padH, 0, padH, 0)
                     isEnabled = !disabled
@@ -305,10 +315,7 @@ internal fun NumberValueRow(
                 edit.isEnabled = !disabled
                 // Never strip focusability while the field is active — that kills IME mid-type.
                 if (!edit.isFocused) edit.isFocusable = false
-                val bg = edit.background
-                if (bg is GradientDrawable) {
-                    bg.setStroke(with(density) { 1.dp.roundToPx() }, borderColor.toArgb())
-                }
+                edit.paint(fieldColours, borderWidth)
                 if (!edit.isFocused && edit.text.toString() != localText) {
                     edit.setText(localText)
                     edit.setSelection(localText.length)
@@ -370,4 +377,36 @@ private fun Modifier.numberRowFrame(
             color = if (highlighted) MaterialTheme.dockColors.focus else idleBorder,
             shape = shape,
         )
+}
+
+private data class FieldColours(
+    val text: Int,
+    val hint: Int,
+    val fill: Int,
+    val border: Int,
+    val cursor: Int,
+    val selection: Int,
+)
+
+/** The platform field keeps the colours it was made with, so a change of theme has to be painted on. */
+private fun EditText.paint(
+    colours: FieldColours,
+    borderWidth: Int,
+) {
+    if (tag == colours) return
+    tag = colours
+    setTextColor(colours.text)
+    setHintTextColor(colours.hint)
+    highlightColor = colours.selection
+    (background as? GradientDrawable)?.run {
+        setColor(colours.fill)
+        setStroke(borderWidth, colours.border)
+    }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+
+    fun Drawable.tinted() = mutate().apply { setTint(colours.cursor) }
+    textCursorDrawable?.let { setTextCursorDrawable(it.tinted()) }
+    textSelectHandle?.let { setTextSelectHandle(it.tinted()) }
+    textSelectHandleLeft?.let { setTextSelectHandleLeft(it.tinted()) }
+    textSelectHandleRight?.let { setTextSelectHandleRight(it.tinted()) }
 }

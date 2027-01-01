@@ -352,6 +352,7 @@ private fun ControllerSetupOverlay(
         setupPlayer = state.setupPlayer,
         chosenPlayer = state.setupChosenPlayer,
         onSelectPad = viewModel::openControllerSetup,
+        rearKeys = viewModel.hasRearKeys,
         actions =
             remember(viewModel) {
                 ControllerSetupActions(

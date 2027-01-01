@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -35,7 +36,7 @@ import kotlin.math.sin
 enum class PadLayout { OFFSET, SYMMETRIC }
 
 /** Where a label stands from the drawing, so its line can meet the side of the part facing it. */
-internal enum class Side { LEFT, RIGHT, TOP }
+internal enum class Side { LEFT, RIGHT, TOP, BOTTOM }
 
 /** What a shape is to its part: the surface, the outline, or a letter or symbol printed on it. */
 private enum class Role { FACE, LINE, MARK }
@@ -71,6 +72,26 @@ private const val DIAGONAL = 0.7071f
 /** How far into a shared bumper shape each side's bumper reaches. */
 private const val BUMPER_SIDE = 0.3f
 private const val DPAD_ANCHOR_REACH = 0.3f
+
+/** Triggers and bumpers are slanted, so the side of their box is off the shape: their lines end inside it. */
+private val SHOULDER_PARTS = setOf("LEFT_TRIGGER", "RIGHT_TRIGGER", "LEFT_BUMPER", "RIGHT_BUMPER")
+
+/** How far from the middle of a shoulder part toward its side the line ends, as a share of half its width. */
+private const val SHOULDER_REACH = 0.45f
+
+/** A trigger narrows toward its tip and its box reaches under the bumper: its line ends near the middle, high. */
+private val TRIGGER_PARTS = setOf("LEFT_TRIGGER", "RIGHT_TRIGGER")
+private const val TRIGGER_REACH = 0.15f
+private const val TRIGGER_DEPTH = 0.4f
+
+/** The same on the side-by-side drawing, whose triggers show less of their face above the bumpers. */
+private const val SIDE_BY_SIDE_TRIGGER_DEPTH = 0.3f
+
+/** How far in from each side of the drawing a rear button's line meets its bottom edge. */
+private const val REAR_LINE_IN = 0.38f
+
+/** The same on the side-by-side drawing, whose sticks cover that stretch: between the two sticks. */
+private const val BETWEEN_STICKS_IN = 0.45f
 private const val DIM_ALPHA = 0.35f
 private const val HELD_ALPHA = 0.7f
 private const val ASKED_ALPHA = 0.4f
@@ -108,6 +129,14 @@ internal class PadDrawing private constructor(
 
     private val regionsByPart: Map<String, List<Region>> = regions.values.groupBy { it.part }
 
+    /** Whether this is the side-by-side drawing, the one with its left stick below the d-pad. */
+    private val sideBySide: Boolean
+        get() {
+            val stick = bounds[SlotIcon.LEFT_STICK_CLICK.name] ?: return false
+            val dpad = bounds[DPAD] ?: bounds[SlotIcon.DPAD_UP.name] ?: return false
+            return stick.center.y > dpad.center.y
+        }
+
     /** The middle of [icon]'s part, in drawing units. */
     fun anchor(icon: SlotIcon): Offset? = regions[icon]?.center
 
@@ -123,11 +152,19 @@ internal class PadDrawing private constructor(
         side: Side,
         from: Offset? = null,
     ): Offset? {
+        if (icon in BOTTOM_TILES) return bottomEdge(icon)
         val region = regions[icon] ?: return null
         if (region.clip != null) return region.center
         val box = bounds.getValue(region.part)
         if (side == Side.TOP) return Offset(box.center.x, box.top)
         val toward = if (side == Side.LEFT) -1f else 1f
+        if (region.part in TRIGGER_PARTS) {
+            val depth = if (sideBySide) SIDE_BY_SIDE_TRIGGER_DEPTH else TRIGGER_DEPTH
+            return Offset(box.center.x + toward * box.width / 2f * TRIGGER_REACH, box.top + box.height * depth)
+        }
+        if (region.part in SHOULDER_PARTS) {
+            return Offset(box.center.x + toward * box.width / 2f * SHOULDER_REACH, box.center.y)
+        }
         val edge = Offset(box.center.x + toward * box.width / 2f, box.center.y)
         if (from == null) return edge
         val across = box.center.x + toward * box.width / 2f * DIAGONAL
@@ -135,6 +172,22 @@ internal class PadDrawing private constructor(
         val others = bounds.filterKeys { it != region.part && it !in OPEN_PARTS }.values
         return listOf(edge, Offset(across, box.center.y + rise), Offset(across, box.center.y - rise))
             .firstOrNull { end -> others.none { it.crossedBy(from, end) } } ?: edge
+    }
+
+    /**
+     * The bottom edge of the body on [icon]'s side of the middle. The rear buttons are behind the pad, so their
+     * lines stop at its edge rather than on a part.
+     */
+    private fun bottomEdge(icon: SlotIcon): Offset? {
+        val inset = if (sideBySide) BETWEEN_STICKS_IN else REAR_LINE_IN
+        val x = width * if (icon == SlotIcon.M2) inset else 1f - inset
+        val strip = Path().apply { addRect(Rect(x - 0.5f, 0f, x + 0.5f, height)) }
+        return pieces
+            .filter { it.part == BODY }
+            .map { Path.combine(PathOperation.Intersect, it.path, strip) }
+            .filterNot { it.isEmpty }
+            .maxOfOrNull { it.getBounds().bottom }
+            ?.let { Offset(x, it) }
     }
 
     /** A stick's centre and radius, in drawing units, for the arcs that show which way it is pushed. */

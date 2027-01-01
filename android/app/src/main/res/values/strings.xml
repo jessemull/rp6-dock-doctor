@@ -249,7 +249,7 @@
     <string name="help_settings_disconnect_debounce">How long to wait after the TV disconnects before switching back to the handheld. Default is 750 ms. Raise it if a loose cable makes the app think you undocked.</string>
     <string name="help_settings_restarts_bluetooth_when_a_controller">Restarts Bluetooth to reconnect a controller that drops while docked, if no other Bluetooth controller is connected and you\'re playing with your controllers. On by default. Turn it off if the restart interrupts your headphones or speakers.</string>
     <string name="help_settings_these_live_on_the_settings">Settings holds notifications, an Advanced section (Bluetooth Reconnect, Retroid Gamepad Takeover, and the two wait settings), and Troubleshooting (the built-in controller, reports, and Reset).</string>
-    <string name="help_settings_opens_mapping_for_the_assigned">Map is on each connected controller, and Map Buttons under Bluetooth opens the same screen. Press buttons and watch them light up on the diagram.\n\nIf one is wrong, press A on it to change it, or choose Press to Map. A fix follows the controller into any slot. Known controllers are corrected automatically. On the mapping screen, the controller name at the top switches pads.</string>
+    <string name="help_settings_opens_mapping_for_the_assigned">Map is on each connected controller, and Map Buttons under Bluetooth opens the same screen. Press buttons and watch them light up on the diagram. M1 and M2 are the Retroid\'s rear buttons. Any button on Controllers 1–4 can press them.\n\nIf one is wrong, press A on it to change it, or choose Press to Map. A fix follows the controller into any slot. Known controllers are corrected automatically. On the mapping screen, the controller name at the top switches pads.</string>
     <string name="help_settings_chooses_which_controller_is_the">Only needed if the app picked the wrong device as the Retroid\'s own controller.</string>
     <string name="help_settings_allows_the_status_notification_the">The notification shows whether your controller is connected and lets you switch controllers. The app keeps working without it. You can also change this in Android\'s notification settings.</string>
     <string name="help_settings_packages_a_report_you_can">Sends a report of what the app has been doing. Attach it when you ask for help.</string>
@@ -398,6 +398,8 @@
     <string name="controller_setup_name_b">B Button</string>
     <string name="controller_setup_name_x">X Button</string>
     <string name="controller_setup_name_y">Y Button</string>
+    <string name="controller_setup_name_m1">Right Rear Paddle</string>
+    <string name="controller_setup_name_m2">Left Rear Paddle</string>
     <string name="controller_setup_name_select">Select</string>
     <string name="controller_setup_name_start">Start</string>
     <string name="controller_setup_name_home">Home</string>

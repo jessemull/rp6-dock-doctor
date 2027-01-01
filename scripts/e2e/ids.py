@@ -56,6 +56,7 @@ DIALOG_KEEP_OFF = "dialog:keep_off"
 
 SETUP_MAP_ALL = "setup:map_all"
 SETUP_CLOSE = "setup:close"
+SETUP_NEXT = "setup:next"
 SETUP_STEP = "setup:step"
 RESET_FOOTER = "reset:footer"
 RESET_CONFIRM = "reset:confirm"

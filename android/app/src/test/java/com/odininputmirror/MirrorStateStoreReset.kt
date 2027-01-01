@@ -10,4 +10,5 @@ internal fun forgetPublishedState() {
     (field.get(MirrorStateStore) as MutableStateFlow<Any?>).value = null
     MirrorStateStore.publishProblem(null)
     MirrorStateStore.publishUndoReport(null)
+    MirrorStateStore.publishBluetoothRestartFailed(false)
 }
