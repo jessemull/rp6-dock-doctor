@@ -210,6 +210,9 @@ version: each is a small value that is rebuilt or rewritten in normal use.
 The extras baselines and the restore plan are written to a temporary file, flushed, renamed into
 place, and then their folder is flushed, all before a dock extra changes a setting.
 
+A choice from a list (`system_extra_choices`) is saved by the option's id. One this build does not have
+reads as Match Handheld.
+
 The TV connect and disconnect delays are kept between 0 and 5000 ms, and a longer one saved by an
 earlier build reads as 5000.
 
@@ -393,24 +396,34 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   `scripts/device-check.sh`. It requires `android.permission.DUMP`, which adb's shell holds and an
   installed app gets only if someone grants it over adb. Release builds do not contain it.
 - Pack hooks (`PrivilegedHookShell`): `am force-stop`, `am start` of the launcher activity, `setprop`, `settings put` /
-  `settings get` / `settings delete`, `getprop` — only keys allowlisted on the device pack.
+  `settings get` / `settings delete`, `getprop` — only keys allowlisted on the device pack — and
+  `cmd notification set_dnd priority` / `off`, fixed in code.
   Force-stop and launch reach only packages the user turned on in Auto-Close, out of the
   candidates `autoCloseCandidates` offers: user-installed launchable apps (LAUNCHER and HOME
   `<queries>` entries, no `QUERY_ALL_PACKAGES`) with a valid package name. System apps, the home
   screen and this app's own packages are never candidates. A launch follows a close only for the
   chosen app that was on screen, and only on a real dock or undock.
-  Undock restores the captured value. An unset property is put back as `""`. An extra
+  Undock, or turning the extra off, restores the captured value. An unset property is put back as `""`. An extra
   whose current value cannot be read, after a second try, is not applied. A setting that had no value
   is written with the pack's undock value, and deleted when there is none.
 - Hooks follow the dock session (docked and the master on, `DockSessionTracker`), not the pad
-  mode, so a dropped pad or a controller switch never runs them. A real dock applies extras, runs
-  the device dock hooks, and closes Auto-Close emulators; turning on while docked or a restarted
-  process applies extras only. A real undock closes emulators, restores extras, and runs the
-  device undock hooks; turning off while docked restores extras only. Outside a session, leftover
-  extras are restored on each tick, retried every minute.
+  mode, so a dropped pad or a controller switch never runs them. A real dock runs the device dock hooks
+  and closes Auto-Close emulators; a real undock closes emulators and runs the device undock hooks.
+  Turning on or off while docked, or a restarted process, does neither.
+- Extras are brought in line with the settings at the end of every tick, after forwarding has been
+  started or stopped, because each write takes a moment. In a session, `HookRunner.syncExtras` applies
+  what is new or changed and restores what is no longer wanted. It compares choices, not live values,
+  so a change made in Retroid's own settings while docked stays until undock. Outside a session every
+  extra still applied is restored. A failed write or restore is retried after a minute.
+- The firmware sets the fan itself when the performance mode changes. The pack lists such settings as
+  `firmwareRewrites`; a second after the change the app writes the fan's chosen mode, or the
+  handheld's own, again. A handheld whose fan was Off keeps the firmware's choice while docked in another
+  performance mode. Two extras that change one setting share its first original value.
+- Do Not Disturb that was already on when docking is left alone, and stays on after undocking.
 - Uninstall backstop: while any extra is applied, the app keeps `input_mirror --keeper` running and
   mirrors the baselines into `input_mirror.restore`. If the app's data disappears, the keeper puts
-  those values back through `execv` (no shell); see [PROTOCOL.md](PROTOCOL.md).
+  those values back through `execv` (no shell); see [PROTOCOL.md](PROTOCOL.md). A keeper left by an
+  older build is replaced the first time the new one needs it.
 - Bluetooth bounce: `cmd bluetooth_manager disable; sleep 2; cmd bluetooth_manager enable`.
 - Commands the **daemon** runs as root (fixed strings in `input_mirror.c`, never pack JSON):
   `input keyevent 4` (Home as Back and Select+L1), `input keyevent 3` (Select+R1), and
