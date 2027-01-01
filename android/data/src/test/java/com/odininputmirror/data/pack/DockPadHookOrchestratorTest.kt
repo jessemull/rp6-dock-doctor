@@ -52,6 +52,24 @@ class DockPadHookOrchestratorTest {
         assertTrue(store.trackedExtraIds().isEmpty())
     }
 
+    @Test
+    fun theInstalledAppsAreListedOnlyWhenADockOrUndockWillCloseSome() {
+        val orchestrator = orchestrator("Retroid Pocket 6")
+        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+        val closesAnApp = extrasOn().copy(hookPackageNames = listOf("com.example.emu"))
+        DockSessionStart.entries.filter { it != DockSessionStart.Docked }.forEach {
+            orchestrator.onDockSessionStarted(it, closesAnApp)
+        }
+        orchestrator.onDockSessionEnded(DockSessionEnd.TurnedOff, closesAnApp)
+        assertEquals(0, appListings)
+
+        orchestrator.onDockSessionStarted(DockSessionStart.Docked, closesAnApp)
+        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, closesAnApp)
+
+        assertEquals(2, appListings)
+    }
+
     // Both copies of the old value have to be safe on disk before the dock changes anything.
     @Test
     fun theSavedValuesAreFlushedBeforeTheDockWritesAnything() {
@@ -255,6 +273,8 @@ class DockPadHookOrchestratorTest {
             enabledSystemExtraIds = listOf("gamepad_takeover"),
         )
 
+    private var appListings = 0
+
     private fun orchestrator(
         model: String,
         keeper: ExtrasKeeper? = null,
@@ -276,7 +296,10 @@ class DockPadHookOrchestratorTest {
                 }
             },
         loader = shippedLoader(model),
-        offered = emptyList(),
+        offered = {
+            appListings++
+            emptyList()
+        },
         keeper = keeper,
     )
 

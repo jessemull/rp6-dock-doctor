@@ -48,6 +48,7 @@ class SettingsViewModelTest {
     private lateinit var context: Context
     private lateinit var cacheDir: File
     private lateinit var settings: FakeSettingsRepository
+    private var appReads = 0
     private val installed = mutableListOf(AutoCloseApp("com.example.emu", "Emu"))
 
     @Before
@@ -91,8 +92,11 @@ class SettingsViewModelTest {
                             DockPadSettingsUiState(
                                 masterEnabled = settings.state.masterEnabled,
                                 connectDebounceMs = settings.state.connectDebounceMs,
-                                installedApps = installed.toList(),
                             )
+                        },
+                        loadInstalledApps = {
+                            appReads++
+                            installed.toList()
                         },
                         diagnosticsCacheDir = cacheDir,
                         ioDispatcher = dispatcher,
@@ -484,12 +488,31 @@ class SettingsViewModelTest {
         runTest(dispatcher) {
             val (vm, _) = viewModel()
             advanceUntilIdle()
+            // The screen opening is not a return: the apps were read a moment ago.
+            vm.onResume()
+            advanceUntilIdle()
+            assertEquals(1, appReads)
             installed += AutoCloseApp("com.example.new", "New")
 
             vm.onResume()
             advanceUntilIdle()
 
             assertEquals(installed, vm.state.value.dockPad.installedApps)
+            assertEquals(2, appReads)
+        }
+
+    @Test
+    fun savingASettingDoesNotListTheInstalledAppsAgain() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+
+            vm.setConnectDebounceMs(450L)
+            advanceUntilIdle()
+
+            assertEquals(450L, vm.state.value.dockPad.connectDebounceMs)
+            assertEquals(installed, vm.state.value.dockPad.installedApps)
+            assertEquals(1, appReads)
         }
 
     @Test

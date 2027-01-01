@@ -43,6 +43,7 @@ class SettingsPaneTest {
                         wakeSupervisor = {},
                         resetProduct = { PrivilegedResult.Ok(Unit) },
                         turnOff = { UndoSystemChanges.Report(emptyList()) },
+                        loadInstalledApps = { emptyList() },
                         loadDockPad = {
                             DockPadSettingsUiState(
                                 masterEnabled = true,
