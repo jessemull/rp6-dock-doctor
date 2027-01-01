@@ -13,6 +13,7 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.model.reseated
+import com.odininputmirror.domain.model.seatedPads
 import com.odininputmirror.domain.model.seats
 import com.odininputmirror.domain.model.withSeats
 import org.junit.Assert.assertEquals
@@ -1319,6 +1320,92 @@ class SupervisorTest {
         assertEquals(0, env.stops)
     }
 
+    @Test
+    fun `a controller that joins is named by its own player, wherever Android lists it`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, SECOND, PAD)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(listOf(PadAnnouncer.Notice.Joined(SECOND.name, 2)), env.named)
+        assertEquals(PAD.path, env.runtime.source)
+    }
+
+    @Test
+    fun `no controller is named as Player 1 while the Retroid's controls play`() {
+        env.settings = env.settings.copy(dockController = DockController.BuiltIn)
+        dockTwoPads()
+        val tick = { ms: Long -> supervisor.tick(AFTER_GRACE + ms, uiVisible = false) }
+
+        env.devices = listOf(INTERNAL, SECOND)
+        tick(1_000)
+        tick(4_000)
+        assertTrue(env.named.isEmpty())
+
+        env.devices = listOf(INTERNAL)
+        tick(5_000)
+        tick(8_000)
+        assertEquals(listOf(PadAnnouncer.Notice.Left(SECOND.name)), env.named)
+    }
+
+    @Test
+    fun `a reset during the tick names nobody, and the session after it starts afresh`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.onListControllers = { env.resetGeneration++ }
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertTrue(env.named.isEmpty())
+
+        env.onListControllers = {}
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+        assertTrue("there as the session starts", env.named.isEmpty())
+
+        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD)
+        supervisor.tick(AFTER_GRACE + 1_000, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 4_000, uiVisible = false)
+        assertEquals(listOf(PadAnnouncer.Notice.Left(SECOND.name)), env.named)
+    }
+
+    @Test
+    fun `settings from a newer version forget which controllers were there`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.schemaSupported = false
+        env.devices = listOf(INTERNAL)
+        supervisor.tick(AFTER_GRACE + 10_000, uiVisible = false)
+        env.schemaSupported = true
+        env.devices = listOf(INTERNAL, PAD)
+
+        supervisor.tick(AFTER_GRACE + 20_000, uiVisible = false)
+
+        assertTrue(env.named.isEmpty())
+    }
+
+    @Test
+    fun `a stop held for a blip is said when forwarding does not come back`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        env.devices = listOf(INTERNAL)
+        supervisor.tick(AFTER_GRACE + 10_000, uiVisible = false)
+        env.startFails = true
+        env.devices = listOf(INTERNAL, PAD)
+
+        supervisor.tick(AFTER_GRACE + 11_000, uiVisible = false)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        supervisor.tick(AFTER_GRACE + 11_000 + PadAnnouncer.RESTART_MS, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 60_000, uiVisible = false)
+
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On, MirrorStartAnnouncer.Notice.Off), env.notices)
+        assertTrue(env.named.isEmpty())
+    }
+
     private fun dockTwoPads() {
         env.dockWithPad()
         env.devices = listOf(INTERNAL, PAD, SECOND)
@@ -1688,7 +1775,8 @@ class SupervisorTest {
                     devices: List<ControllerDevice>,
                     playerOne: ControllerDevice?,
                     startedExtraPads: List<ExtraPadSlot>,
-                ) = listOfNotNull(playerOne?.let { PadPlayer(it.stableId.orEmpty(), 1, it.name) })
+                ) = seatedPads(settings.controllerSlotIds, devices, playerOne, startedExtraPads)
+                    .map { (player, device) -> PadPlayer(device.stableId.orEmpty(), player, device.name) }
 
                 override fun announce(notices: List<PadAnnouncer.Notice>) {
                     named += notices

@@ -476,8 +476,8 @@ class InputMirrorSupervisorService : Service() {
 
                 override fun announce(notices: List<PadAnnouncer.Notice>) {
                     // Names stay out of the log: the user may have chosen them.
-                    AppLog.i(TAG, "Controller notices: ${notices.joinToString { it.javaClass.simpleName }}")
-                    showToast(notices.joinToString("\n") { it.text(this@InputMirrorSupervisorService) })
+                    AppLog.i(TAG, "Controller notices: ${notices.joinToString { it.logWord() }}")
+                    showToast(notices.toastText(this@InputMirrorSupervisorService))
                 }
             }
 
@@ -611,12 +611,6 @@ class InputMirrorSupervisorService : Service() {
         private const val DEFAULT_DISCONNECT_DEBOUNCE_MS = 750L
     }
 }
-
-private fun PadAnnouncer.Notice.text(context: Context): String =
-    when (this) {
-        is PadAnnouncer.Notice.Joined -> context.getString(R.string.pad_joined_notice, name, player)
-        is PadAnnouncer.Notice.Left -> context.getString(R.string.pad_left_notice, name)
-    }
 
 internal fun openAppIntent(context: Context): PendingIntent =
     PendingIntent.getActivity(

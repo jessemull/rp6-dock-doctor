@@ -105,6 +105,36 @@ class PadAnnouncerTest {
     }
 
     @Test
+    fun `a start after the only controller left is announced`() {
+        val spare = PadPlayer("uniq/cc", 1, "Spare Pad")
+        see(0, blue, idle = listOf(spare.stableId))
+        announcer.allows(MirrorStartAnnouncer.Notice.On, mirrorRunning = true)
+        see(1_000, idle = listOf(spare.stableId))
+        announcer.allows(MirrorStartAnnouncer.Notice.Off, mirrorRunning = false)
+        assertEquals(listOf(Left("Blue Xbox")), see(3_000, idle = listOf(spare.stableId)))
+
+        // On all along, so giving it the player names nobody.
+        assertEquals(emptyList<Any>(), see(9_000, spare))
+        assertTrue(announcer.allows(MirrorStartAnnouncer.Notice.On, mirrorRunning = true))
+    }
+
+    @Test
+    fun `a stop held for a blip is announced once when forwarding does not come back`() {
+        see(0, blue)
+        announcer.allows(MirrorStartAnnouncer.Notice.On, mirrorRunning = true)
+        see(1_000)
+        announcer.allows(MirrorStartAnnouncer.Notice.Off, mirrorRunning = false)
+        assertFalse("still waiting for it", announcer.stopIsOverdue(1_000, mirrorRunning = false))
+
+        see(2_000, blue)
+        assertFalse(announcer.stopIsOverdue(2_000, mirrorRunning = false))
+        assertFalse(announcer.stopIsOverdue(11_999, mirrorRunning = false))
+        assertTrue(announcer.stopIsOverdue(12_000, mirrorRunning = false))
+        assertFalse(announcer.stopIsOverdue(30_000, mirrorRunning = false))
+        assertTrue("and so is the start after it", announcer.allows(MirrorStartAnnouncer.Notice.On, true))
+    }
+
+    @Test
     fun `a stop with every controller there is still announced`() {
         see(0, blue)
         announcer.allows(null, mirrorRunning = true)

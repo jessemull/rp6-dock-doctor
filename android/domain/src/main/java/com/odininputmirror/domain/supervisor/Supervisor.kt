@@ -12,9 +12,11 @@ import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.SlotAssigner
 import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.model.bounceAllowlistIds
+import com.odininputmirror.domain.model.seats
 import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.usecase.AutoMirrorDecision
 import com.odininputmirror.domain.usecase.ResolveAutoMirrorDecisionUseCase
+import com.odininputmirror.domain.usecase.heldPlayerOne
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicReference
 
@@ -162,7 +164,7 @@ class Supervisor(
             // The saved values have their own format, and no session is run on these settings.
             env.reconcileExtras(false, settings, now, ::resetSinceTickStarted)
             padAnnouncer.endSession()
-            return standDown(Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
+            return standDown(now, Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
         }
 
         // Always, including when the list is empty, so a removed slot leaves the bounce allowlist.
@@ -241,12 +243,15 @@ class Supervisor(
         val controller = sessionControllerFor(settings)
         if (sessionShown != (inDockSession to sessionChoice)) publish(seen, mirrorRunning)
         if (dockSession.isActive && !resetSinceTickStarted()) {
-            env.announcePads(padAnnouncer, now, seen.dockDevices, seen.runtime, settings, controller)
+            val held =
+                seen.runtime.seats.playerOne
+                    ?.takeIf { seen.mirrorRunning }
+            env.announcePads(padAnnouncer, now, seen.dockDevices, held, seen.runtime, settings, controller)
         }
 
         if (!settings.masterEnabled) {
             padMode = desiredMode(seen, settings, controller)
-            return standDown(seen, StandDown.MasterOff)
+            return standDown(now, seen, StandDown.MasterOff)
         }
         val switched = lastController != null && lastController != controller
         lastController = controller
@@ -255,14 +260,14 @@ class Supervisor(
         announcePadModeIfNeeded(mode)
         // Docked on the Retroid's own controls, Players 2–4 still play.
         val builtInPlays = docked && controller == DockController.BuiltIn
-        if (mode != PadMode.TvPad && !builtInPlays) return standDown(seen, StandDown.notTvPad(mode, docked))
+        if (mode != PadMode.TvPad && !builtInPlays) return standDown(now, seen, StandDown.notTvPad(mode, docked))
 
         val verdict = protocolGuard.observe(if (mirrorRunning) env.daemonHandshake() else null)
         if (verdict == DaemonProtocolGuard.Verdict.Hold) {
             if (mirrorRunning || runtime.expectedRunning) {
                 env.warn("The bundled daemon reports another protocol; stopping it and holding")
             }
-            return standDown(seen, StandDown.DaemonIncompatible)
+            return standDown(now, seen, StandDown.DaemonIncompatible)
         }
         if (verdict == DaemonProtocolGuard.Verdict.Relaunch) {
             env.warn("The running daemon reports another protocol; relaunching the bundled one")
@@ -298,7 +303,7 @@ class Supervisor(
                     !mirrorRunning ||
                         (verdict == DaemonProtocolGuard.Verdict.Compatible && env.isRunningBinaryCurrent()),
                 builtInPlays = builtInPlays,
-            ) ?: return standDown(seen, if (builtInPlays) StandDown.HandheldDocked else StandDown.Pending)
+            ) ?: return standDown(now, seen, if (builtInPlays) StandDown.HandheldDocked else StandDown.Pending)
         // Also true when the boot grace or a reset then holds the start.
         val startsDaemon = decision.startsDaemon
         // A start held by the boot grace is logged as that, not as a start.
@@ -315,7 +320,7 @@ class Supervisor(
             publish(seen, runningNow)
         }
         // "On" waits for a later tick: a daemon that exits at once still reads as running in this one.
-        if (!startsDaemon || !runningNow) announce(runningNow)
+        if (!startsDaemon || !runningNow) announce(now, runningNow)
         // Up since before this tick, so it has had time to hide the pads it forwards.
         reopenGate.forwardingSettled = mirrorRunning && runningNow && !startsDaemon && !acted.stoppedForNextTick
         return acted.sleepMs
@@ -553,6 +558,7 @@ class Supervisor(
 
     /** The one way a tick ends without forwarding: stop what runs, publish, maybe announce, sleep. */
     private fun standDown(
+        now: Long,
         seen: Observation,
         why: StandDown,
     ): Long {
@@ -563,7 +569,7 @@ class Supervisor(
             runningNow = env.isMirrorRunning()
         }
         publish(seen, runningNow)
-        if (why.announces) announce(runningNow)
+        if (why.announces) announce(now, runningNow)
         // Switched off by the user: switching back on is a fresh start, not a flapping device.
         if (why.resetsStartGate) startGate.reset()
         launchWatch.reset()
@@ -593,10 +599,14 @@ class Supervisor(
     private fun forwardingState() =
         if (launchWatch.failing) SupervisorState.MirrorStartFailed else SupervisorState.Active
 
-    private fun announce(mirrorRunning: Boolean) {
+    private fun announce(
+        now: Long,
+        mirrorRunning: Boolean,
+    ) {
         if (launchWatch.failing && mirrorRunning) return
         val notice = announcer.next(mirrorRunning)
         if (padAnnouncer.allows(notice, mirrorRunning) && notice != null) env.announce(notice)
+        if (padAnnouncer.stopIsOverdue(now, mirrorRunning)) env.announce(MirrorStartAnnouncer.Notice.Off)
     }
 
     private fun announcePadModeIfNeeded(mode: PadMode) {
@@ -724,13 +734,24 @@ private fun SupervisorEnvironment.announcePads(
     announcer: PadAnnouncer,
     nowMs: Long,
     devices: List<ControllerDevice>,
+    // The Player 1 of a running mirror, paused or not. The list alone can put another pad first.
+    heldPlayerOne: ExtraPadSlot?,
     runtime: MirrorRuntimeState,
     settings: MirrorSettings,
     controller: DockController,
 ) {
+    val playerOne =
+        heldPlayerOne?.let {
+            devices.heldPlayerOne(
+                it,
+                settings.controllerSlotIds,
+                settings.favoriteExternalId,
+                settings.manualExternalGuid,
+            )
+        } ?: playerOne(devices, settings)
     val players =
         runCatching {
-            padNotices.players(settings, devices, playerOne(devices, settings), runtime.startedExtraPads)
+            padNotices.players(settings, devices, playerOne, runtime.startedExtraPads)
         }.onFailure { warn("Could not name the controllers", it) }.getOrNull() ?: return
     // Player 1 is the Retroid itself when its own buttons play.
     val playing = if (controller == DockController.BuiltIn) players.filter { it.player != 1 } else players

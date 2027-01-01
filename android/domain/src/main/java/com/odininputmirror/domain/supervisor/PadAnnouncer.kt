@@ -18,10 +18,12 @@ data class PadPlayer(
  * - Only a connection or a disconnection counts. A controller moved to another player, or taken off its
  *   player while it is still on, says nothing.
  * - Forwarding stops and starts as the last controller drops and the first one joins. The named notice
- *   covers that, so [allows] holds back "deactivated" and "activated" for it.
+ *   covers that, so [allows] holds back "deactivated" and "activated" for it. [stopIsOverdue] says when
+ *   forwarding has not come back although the controller has.
  */
 class PadAnnouncer(
     private val confirmMs: Long = CONFIRM_MS,
+    private val restartMs: Long = RESTART_MS,
 ) {
     sealed interface Notice {
         data class Joined(
@@ -43,8 +45,13 @@ class PadAnnouncer(
 
     // Null outside a session, and until its first look at the controllers.
     private var pads: List<Pad>? = null
+
+    // "Deactivated" was held back, and nothing has been said or put right since.
     private var heldOff = false
     private var startExplained = false
+
+    // Since when every controller is there again while forwarding, whose stop was held back, is not.
+    private var stoppedSinceMs: Long? = null
 
     /** A controller has dropped and may yet be back. */
     val isWaiting: Boolean get() = pads.orEmpty().any { it.missingSinceMs != null }
@@ -82,7 +89,8 @@ class PadAnnouncer(
             startExplained = true
         }
         pads = kept + new.map { Pad(it, nameOf(it)) }
-        if (!isWaiting) heldOff = false
+        // With nobody left to play, the named notice said all there was to say.
+        if (notices.any { it is Notice.Left } && pads.orEmpty().none { it.name != null }) heldOff = false
         return notices
     }
 
@@ -94,16 +102,31 @@ class PadAnnouncer(
         val explained =
             when (notice) {
                 MirrorStartAnnouncer.Notice.Off -> isWaiting
-                MirrorStartAnnouncer.Notice.On -> startExplained
+                MirrorStartAnnouncer.Notice.On -> startExplained || heldOff
                 null -> false
             }
-        if (notice == MirrorStartAnnouncer.Notice.Off && explained) {
-            heldOff = true
-            // If the controller is back in time, neither notice was worth showing.
-            startExplained = true
+        if (notice == MirrorStartAnnouncer.Notice.Off && explained) heldOff = true
+        if (mirrorRunning) {
+            startExplained = false
+            heldOff = false
         }
-        if (mirrorRunning) startExplained = false
         return !explained
+    }
+
+    /** True once when the "deactivated" held back is due after all: forwarding has had [restartMs] to return. */
+    fun stopIsOverdue(
+        nowMs: Long,
+        mirrorRunning: Boolean,
+    ): Boolean {
+        if (!heldOff || isWaiting || mirrorRunning) {
+            stoppedSinceMs = null
+            return false
+        }
+        val since = stoppedSinceMs ?: nowMs.also { stoppedSinceMs = it }
+        if (nowMs - since < restartMs) return false
+        heldOff = false
+        stoppedSinceMs = null
+        return true
     }
 
     /** The session ended. True when "deactivated" was held for a controller not yet said to be gone. */
@@ -112,6 +135,7 @@ class PadAnnouncer(
         pads = null
         heldOff = false
         startExplained = false
+        stoppedSinceMs = null
         return owed
     }
 
@@ -124,6 +148,7 @@ class PadAnnouncer(
 
     companion object {
         const val CONFIRM_MS = 2_000L
+        const val RESTART_MS = 10_000L
         private const val MIN_CHECK_MS = 100L
     }
 }
