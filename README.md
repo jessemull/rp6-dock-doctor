@@ -22,6 +22,8 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 
 - **A controller for each player.** Assign Controllers 1–4, or leave them empty to use whatever is connected.
 - **Matching controllers told apart.** Two with the same name each get a short tag, and pressing a button lights up that controller's row.
+- **Name your controllers.** Give each one your own name, shown everywhere in the app.
+- **Know who joined.** While docked, a short message names each controller that connects or disconnects, and its player.
 - **Play with the Retroid's own buttons.** One setting keeps the built-in controls in use whenever you dock.
 - **Switch for one dock.** Change controllers from the notification or a Quick Settings tile, and the switch ends when you undock.
 
@@ -58,6 +60,7 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 - **Bluetooth Reconnect.** Can restart Bluetooth to bring back a controller that dropped while docked, but never while headphones or speakers are connected. You can turn it off.
 - **Recovery.** Changes left behind by a crash, an app update or an uninstall are undone.
 - **One switch to undo it all.** Turning the app off reverses every system change without closing an app.
+- **Backup and restore.** Save your settings, controller names and button maps to a file, and load them after a reinstall.
 - **Reset Everything.** Undoes every change, then erases the app's settings.
 
 **Setup and help**
@@ -72,7 +75,7 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 **Trust**
 
 - **No Magisk or `su`.** It uses a service in Retroid's stock firmware, and [what runs as root](#what-runs-as-root-pserver) is listed below.
-- **No internet permission.** The app does not ask Android for internet access.
+- **No internet permission.** The app does not ask Android for internet access. Check for Updates opens the releases page in your browser.
 - **Signed releases.** GitHub Actions builds each release from its tag and signs it, with a provenance attestation.
 
 ## Requirements
@@ -92,17 +95,14 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 
 These are planned and **not in the app yet**. The [roadmap](docs/ROADMAP.md) has the details and the order.
 
-- **More devices.** Support the Retroid Pocket 5 and Retroid Pocket Nova.
 - **Rumble.** Feel game vibration on Controllers 1–4, with a strength setting and a test.
-- **Update check.** See when a new version is out.
-- **Backup and restore.** Save your settings and button mappings to a file.
-- **Controller battery and notices.** See battery levels, and know when a controller connects, disconnects or runs low.
-- **Controller names.** Give each controller your own name.
+- **Controller battery.** See battery levels, and know when a controller runs low.
 - **Custom shortcuts.** Choose the buttons on every controller, with new screenshot, recent apps, volume and media actions.
 - **Extra buttons.** Give paddles and spare buttons something to do.
 - **Stick and button tuning.** Dead zones, stick curves, rapid fire and D-pad as stick.
 - **Quick menu.** Change settings over a running game.
 - **Per-game mappings.** Give one game its own button layout, after v0.2.0.
+- **More devices.** Support the Retroid Pocket 5 and Retroid Pocket Nova, after v0.2.0.
 
 Later, if people ask: SDL3 controller support, PlayStation touchpad as a mouse, gyro, TV resolution, macros, pressing L + R to become Player 1, pairing in the app, and translations.
 
@@ -147,7 +147,7 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 - Swaps pads when an external display connects or disconnects. The mode can also be switched by hand from the notification, a Quick Settings tile, and the Dock tab.
 - Controllers 1–4 slots, with Players 2–4 created as virtual pads by the daemon (`multi_pad.c`). Upstream forwards one pad through a favorite or manual pick.
 - Same-name pads are told apart by their stable IDs.
-- A Map button on every controller, with SDL_GameControllerDB profiles and button fixes applied to all four players. Any button can also press the Retroid's Home or Back, and its rear M1 and M2.
+- Button mapping for every controller, with SDL_GameControllerDB profiles and button fixes applied to all four players. Any button can also press the Retroid's Home or Back, and its rear M1 and M2.
 - Auto-Close closes the apps you add on dock and undock, and opens again only the one that was on screen. Retroid system extras are defined in versioned JSON device packs.
 - A rail UI with a first-run setup wizard (a device check, then Options with Add to Quick Settings, then Gestures, then Controllers), a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
 - Bluetooth recovery: when an assigned pad drops while docked, the app can bounce the adapter, at most three times per boot. A setting turns this off.

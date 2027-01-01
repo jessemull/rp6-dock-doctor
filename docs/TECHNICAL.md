@@ -234,7 +234,30 @@ The TV connect and disconnect delays are kept between 0 and 5000 ms, and a longe
 earlier build reads as 5000.
 
 Unversioned: the config JSON (rewritten for each session), the Bluetooth allowlist and bounce
-counters (`known_bt_pads`), and the `seen_pads`, `pad_layouts` and `learned_handheld` preferences.
+counters (`known_bt_pads`), and the `seen_pads`, `pad_layouts`, `pad_names` and `learned_handheld`
+preferences.
+
+`pad_names` holds the user's own controller names by stable id. They are only shown: matching, the
+daemon and the emulators keep using the name the controller reports. They stay out of the log and the
+diagnostics report.
+
+### Backup file
+
+`SettingsBackup` writes one JSON file with a format version, the settings schema, and the `input_mirror`,
+`pad_layouts` and `pad_names` preferences. It leaves out the master switch, whether setup was done, the
+config generation, and everything about the running daemon, Bluetooth restarts and logs.
+
+A backup can come from anywhere, and some settings decide what runs as root, so the whole file is checked
+before anything is written:
+
+- Only known keys of the right type are taken. A wrong type, an unreadable button map or a file over
+  1 MB refuses the file. So does a format or schema newer than the build's.
+- Auto-Close packages must be ones the Auto-Close tab offers now. Extras, their options and numbers must
+  be in the device pack. Others are left out.
+- Button maps are decoded and written again, so nothing unread is kept.
+
+It is then written under the daemon lock, one commit per preferences file. An older schema goes through
+the migrations, the config generation advances, and the supervisor's next tick acts on the new settings.
 
 ## Latency
 

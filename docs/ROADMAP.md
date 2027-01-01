@@ -2,15 +2,14 @@
 
 Planned work for RP6 Dock Doctor. Nothing here has a release date, and nothing here is in the app yet.
 
-Steps 1–6 come before the stable v0.2.0 release, in this order. Per-game mappings come first after it.
+Steps 1–5 come before the stable v0.2.0 release, in this order. Per-game mappings come first after it.
 
-## 1. More devices
+## 1. Controller battery
 
-- **Retroid Pocket 5.** Its controller IDs are already in the app; it needs a device pack and testing.
-- **Retroid Pocket Nova.** It needs its controller IDs read from a real device, a device pack and testing.
-- **One definition per device.** Merge the handheld profile table and the device packs' model matching, which are separate today.
+- **Battery level.** Show the level of each Bluetooth LE controller that reports one, such as the Xbox Wireless Controller.
+- **Low battery.** Say when one runs low.
 
-**Done when:** adding a handheld takes one definition, and a device nobody has tested is labelled as untested.
+**Done when:** the level shows while docked, and a controller that reports none shows nothing.
 
 ## 2. Rumble
 
@@ -26,22 +25,7 @@ Steps 1–6 come before the stable v0.2.0 release, in this order. Per-game mappi
 
 **Reference:** Docking Enhancer (GPL-2.0), [rumble_sink.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/rumble_sink.c), [pad_out.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/pad_out.c) and [vibrate_setting.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/vibrate_setting.c).
 
-## 3. Everyday support
-
-- **Update check.** See when a new version is out. This needs the internet permission, which the app does not have today.
-- **Backup and restore.** Save settings, controller choices and button mappings to a file, and load them again.
-- **Controller battery.** Show the level of each controller that reports one.
-- **Controller notices.** Say when a controller connects, disconnects or runs low.
-- **Controller names.** Give a controller your own name.
-- **Bluetooth Reconnect and audio.** Do not restart Bluetooth while headphones or speakers are connected.
-
-**Watch for:** Android cannot see a controller while it is hidden, so its battery has to be read through the privileged service.
-
-**Done when:** a backup restores everything on a clean install, and battery shows for every controller that reports it.
-
-**Reference:** Docking Enhancer, [battery.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/battery.c); Nova Dock, [ReleaseCatalog.java](https://github.com/bseleng/nova-dock/blob/6c41633/src/local/nova/dock/ReleaseCatalog.java).
-
-## 4. Shortcuts and tuning
+## 3. Shortcuts and tuning
 
 - **Shortcuts on every controller.** Controllers 2–4 get them too, not only Controller 1.
 - **Custom shortcuts.** Choose the buttons for each one.
@@ -57,7 +41,7 @@ Steps 1–6 come before the stable v0.2.0 release, in this order. Per-game mappi
 
 **Reference:** Docking Enhancer, [combos.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/combos.c) and [ExtraButtons.kt](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/domain/src/main/java/com/odininputmirror/domain/profile/ExtraButtons.kt).
 
-## 5. Quick menu
+## 4. Quick menu
 
 - **A menu over the game.** Open it from the controller to change brightness, volume, rumble and dock settings, and to see each controller's status.
 
@@ -67,7 +51,7 @@ Steps 1–6 come before the stable v0.2.0 release, in this order. Per-game mappi
 
 **Reference:** Docking Enhancer, [quick_menu.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/quick_menu.c) and [OverlayQuickMenu.kt](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/java/com/odininputmirror/quickmenu/OverlayQuickMenu.kt).
 
-## 6. Videos and release
+## 5. Videos and release
 
 - **Full device testing.** Run every device suite, plus the manual checks for reboot, uninstall and a real dock.
 - **Demo videos and screenshots.** Show docking, picking up a controller and a second player joining, with short clips of rumble, dock settings and the quick menu.
@@ -77,6 +61,7 @@ Steps 1–6 come before the stable v0.2.0 release, in this order. Per-game mappi
 ## After the release
 
 - **Per-game button mappings.** Give one game its own button layout without changing it in other apps. Reference: OdinTools (MIT), [ForegroundAppWatcherService.kt](https://github.com/langerhans/OdinTools/blob/0eaf493/app/src/main/java/de/langerhans/odintools/service/ForegroundAppWatcherService.kt).
+- **More devices.** The Retroid Pocket 5, whose controller IDs are already in the app, and the Retroid Pocket Nova, whose IDs have to be read from a real one. Each needs a device pack and testing on the device. Merging the handheld profile table with the device packs' model matching comes with this, so that adding a handheld takes one definition.
 
 These depend on what people ask for:
 
@@ -88,3 +73,4 @@ These depend on what people ask for:
 - **Press L + R to become Player 1.** Pick Player 1 from the controller itself.
 - **Pairing in the app.** Pair a controller without opening Bluetooth settings.
 - **Translations.** Use the app in languages other than English.
+- **Battery for PlayStation and Nintendo controllers.** They report it through the kernel, which needs a controller of each to test with.

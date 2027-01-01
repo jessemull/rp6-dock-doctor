@@ -12,6 +12,10 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 
 ### Added
 
+- Controllers can be renamed, from the Controllers tab or the mapping screen. Only the app shows the new name; emulators keep the one they had.
+- While docked, a message names each player's controller as it connects or disconnects.
+- Save Backup and Restore Backup in Settings: settings, controller choices and names, and button maps in one file under Downloads.
+- Check for Updates in Settings opens the releases page in the browser. The app still has no internet permission.
 - Seven dock settings on the Extras tab: Performance, Fan (with a speed for Customize), Refresh Rate, Charge Separation, Turn Off Stick Lights, Turn Off Vibration and Do Not Disturb.
 - Extras apply right away while docked, one at a time, and go back on their own when turned off. Undocking puts back all of them.
 - Light mode. The app follows Android's light and dark setting, and changes with it while open.
@@ -23,7 +27,7 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 - Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock tab says so; when it turns on, it joins as Player 1.
 - A controller turned on for Players 2–4 while you play joins without interrupting the others.
 - Auto-Close opens again only the chosen app that was on screen when it was closed, on a real dock or undock.
-- A Map button on each controller in the Controllers tab, for all four players. The mapping screen shows what the game sees for each press, and a wrong control can be changed there.
+- Button mapping for all four players, from the gamepad button on each controller in the Controllers tab. The mapping screen shows what the game sees for each press, and a wrong control can be changed there.
 - Controllers 2–4 get the same automatic SDL_GameControllerDB profile as Controller 1, and their own button fixes.
 - Automatic swap to Bluetooth or USB pads when an external display connects, and back to the built-in pad when it disconnects.
 - One Dock setting, Use Retroid's Controls When Docked. The notification and a Quick Settings tile switch the controller for the current dock only, and the switch ends when you undock. The tile is unavailable while undocked or with the app off.
