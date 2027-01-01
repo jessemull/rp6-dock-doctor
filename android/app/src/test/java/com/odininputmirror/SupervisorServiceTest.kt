@@ -180,7 +180,9 @@ class SupervisorServiceTest {
 
         // The tick goes on to publish what it saw, after which it reports its state.
         await { MirrorStateStore.snapshot.value != null }
-        repeat(SETTLE_STEPS) { step() }
+        val job = serviceJob()
+        await { job.isCompleted }
+        shadowOf(Looper.getMainLooper()).idle()
         assertEquals(0, shadowOf(notifications).size())
         assertNull(MirrorStateStore.problem.value)
     }
@@ -335,7 +337,6 @@ class SupervisorServiceTest {
         const val SERVICE_SILENT = 1005
         const val STALL_SECONDS = 130L
         const val STEP_MS = 10L
-        const val SETTLE_STEPS = 20
         const val WAIT_S = 5L
     }
 }
