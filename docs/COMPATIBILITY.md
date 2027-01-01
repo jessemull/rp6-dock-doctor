@@ -44,7 +44,8 @@ it changes only the Retroid's own triggers, not those of a controller being forw
 
 ## Controller batteries
 
-Which controllers show a battery level. The others show nothing.
+The controllers checked so far. Any other Bluetooth LE controller that reports a level shows it too.
+PlayStation and older Nintendo controllers report theirs another way, which the app does not read yet.
 
 | Controller | Connection | Battery level | Checked |
 |---|---|---|---|

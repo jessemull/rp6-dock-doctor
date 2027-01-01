@@ -298,13 +298,20 @@ most 10 seconds each.
 
 - A controller is asked when it connects, every 10 minutes while docked with the app on, and when the Dock or
   Controllers tab opens with a level over a minute old. One that fails is asked once more a minute later,
-  then not until it connects again.
+  then not until it connects again. One that cannot be asked (no permission, Bluetooth off or not
+  answering, in use by cable) is checked every minute, which reaches no controller.
+- After a time in which the app did not look at the controllers (undocked, off screen), each counts as newly
+  connected. A level under 10 minutes old is kept until it is next read.
+- It needs the same permission as Bluetooth Reconnect, `BLUETOOTH_CONNECT`. Controllers in no slot are asked too,
+  because the Controllers tab shows their level in its lists.
 - A failed read shows no level rather than an old one, and is logged once for each controller without its address.
+  Other reads are logged with the time they took.
 - Android's own ways to ask (`InputDevice.getBatteryState`, and `dumpsys input`, which reads every battery)
   are not used for it. The system holds the lock all input needs while it waits for the controller, and one
   that does not answer stopped all input for 10 to 20 seconds on the RP6.
 - PlayStation and older Nintendo controllers report through the kernel instead, and show nothing.
 - `LowBatteryWatch` says a player's battery is low once at 15% or less, and again only after it has been above 20%.
+  It waits for other messages to have been on screen for 4 seconds, since a new one replaces them.
 
 ## Known limitations
 

@@ -14,7 +14,7 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 
 - Controllers can be renamed, from the Controllers tab or the mapping screen. Only the app shows the new name; emulators keep the one they had.
 - While docked, a message names each player's controller as it connects or disconnects.
-- The battery level of Bluetooth controllers that report one, such as the Xbox Wireless Controller, on the Dock and Controllers tabs. A message says when a player's controller is down to 15% while docked.
+- The battery level of Bluetooth controllers that report one, such as the Xbox Wireless Controller, on the Dock and Controllers tabs. PlayStation and Nintendo controllers don't show one yet. A message says when a player's controller is down to 15% while docked.
 - Save Backup and Restore Backup in Settings: settings, controller choices and names, and button maps in one file under Downloads.
 - Check for Updates in Settings opens the releases page in the browser. The app still has no internet permission.
 - Seven dock settings on the Extras tab: Performance, Fan (with a speed for Customize), Refresh Rate, Charge Separation, Turn Off Stick Lights, Turn Off Vibration and Do Not Disturb.

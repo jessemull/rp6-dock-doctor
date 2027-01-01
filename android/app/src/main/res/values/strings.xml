@@ -19,7 +19,7 @@
     <string name="qs_tile_label">RP6 Dock Doctor</string>
     <string name="tile_master_off">RP6 Dock Doctor is off</string>
     <string name="tile_not_docked">Not docked</string>
-    <string name="bluetooth_connect_denied">Bluetooth permission was denied. Grant it in system settings so a controller that drops while docked can be reconnected.</string>
+    <string name="bluetooth_connect_denied">Bluetooth permission was denied. Grant it in system settings so a controller that drops while docked can be reconnected, and battery levels can be shown.</string>
     <string name="notif_action_switch_to_external">Switch to My Controller</string>
     <string name="notif_action_switch_to_built_in">Switch to Retroid\'s Buttons</string>
     <string name="no_pad_while_docked">External display connected, but no controller yet. Staying on built-in controls.</string>
@@ -296,7 +296,7 @@
     <string name="help_settings_connection_messages">Connection Messages</string>
     <string name="help_settings_connection_messages_text">While you\'re docked, a short message says when a player\'s controller connects or disconnects, and when its battery runs low.</string>
     <string name="help_settings_battery">Controller Battery</string>
-    <string name="help_settings_battery_text">A battery next to a controller\'s name shows how full it is. The Dock tab shows the percentage.\n\nOnly Bluetooth controllers that report a level have one, such as the Xbox Wireless Controller. Others show nothing.</string>
+    <string name="help_settings_battery_text">A battery next to a controller\'s name shows how full it is. The Dock tab shows the percentage.\n\nOnly Bluetooth controllers that report a level have one, such as the Xbox Wireless Controller. PlayStation and Nintendo controllers don\'t show one yet.\n\nIt needs the Bluetooth permission, called Nearby devices in Android\'s settings.</string>
     <string name="help_settings_empty_slots">Leaving Every Controller Empty</string>
     <string name="help_settings_clearing_every_slot_returns_the">If every row is set to None, the app uses any connected controller. Choose them again when you want a fixed player order.</string>
     <string name="help_settings_these_shortcuts_work_on_the">Button shortcuts on Controller 1 while you\'re docked and forwarding is running. Select + L1 Back and Select + R1 Home start on. The others start off.\n\nIf you map a button a shortcut uses to Home or Back, that shortcut won\'t work.</string>
