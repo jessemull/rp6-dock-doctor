@@ -104,10 +104,8 @@ internal fun ControllerSlotCard(
             showPressed = true
             pressedAlpha.snapTo(1f)
             delay(PRESS_SHOW_MS)
-        } else if (!showPressed) {
-            return@LaunchedEffect
         }
-        pressedAlpha.animateTo(0f, tween(PRESS_FADE_MS))
+        if (showPressed) pressedAlpha.animateTo(0f, tween(PRESS_FADE_MS))
         showPressed = false
     }
     val selectFocus = remember { FocusRequester() }
