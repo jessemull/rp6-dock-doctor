@@ -8,22 +8,23 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 
+internal fun makeOwnFifo(path: String) = Os.mkfifo(path, OsConstants.S_IRUSR or OsConstants.S_IWUSR)
+
 internal class InputMirrorFiles(
     private val filesDir: File,
     // Injected for the same reason openBinaryAsset is: android.system.Os is a stub on the JVM, and
     // the file layout deserves to stay unit-testable without a device or Robolectric. Declared
     // ahead of openBinaryAsset so that stays the last parameter, and callers keep passing it as a
     // trailing lambda.
-    private val makeFifo: (String) -> Unit = { path ->
-        Os.mkfifo(path, OsConstants.S_IRUSR or OsConstants.S_IWUSR)
-    },
+    private val makeFifo: (String) -> Unit = ::makeOwnFifo,
     private val isFifo: (String) -> Boolean = { path ->
         OsConstants.S_ISFIFO(Os.stat(path).st_mode)
     },
     private val openBinaryAsset: () -> InputStream,
 ) {
-    constructor(context: Context) : this(
+    constructor(context: Context, makeFifo: (String) -> Unit = ::makeOwnFifo) : this(
         filesDir = context.filesDir,
+        makeFifo = makeFifo,
         openBinaryAsset = { context.assets.open(BINARY_ASSET_PATH) },
     )
 

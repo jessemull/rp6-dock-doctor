@@ -465,6 +465,7 @@ internal class ControllerSetupController(
                     val emptied = graph.profileRepository.saveRemaps(key, Remaps())
                     graph.forgetResolvedProfiles()
                     graph.settingsRepository.bumpConfigGeneration()
+                    remapEditor.onSaved()
                     cleared && emptied
                 }
             reads.forget()

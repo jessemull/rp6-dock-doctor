@@ -70,6 +70,7 @@ class SetupSessionTest {
         io: CoroutineDispatcher = now,
         drawing: PadLayoutController = PadLayoutController(layouts, scope, now),
         reads: SetupReads = SetupReads({ null }, graph::readPad),
+        onSaved: () -> Unit = {},
     ): ControllerSetupController {
         val process = graph.processRepository
         val undocked =
@@ -103,6 +104,7 @@ class SetupSessionTest {
                     graph.settingsRepository,
                     scope,
                     now,
+                    onSaved,
                 ),
             controllerTest =
                 test ?: ControllerTestController(
@@ -215,9 +217,14 @@ class SetupSessionTest {
                     ),
             )
         forwardedPad()
-        val session = session()
+        val generations = mutableListOf<Long>()
+
+        fun generation() = graph.settingsRepository.getSettings().configGeneration
+        val before = generation()
+        val session = session(onSaved = { generations += generation() })
         session.open(1)
         session.resetToDefault()
+        assertEquals("told once, after the new generation is stored", listOf(before + 1), generations)
 
         assertEquals(Remaps(), graph.profileRepository.remaps(pad))
         assertEquals(swapped, graph.profileRepository.remaps(twin))
@@ -778,30 +785,5 @@ class SetupSessionTest {
         session.mapControls()
 
         assertFalse(wizard.state.value.loading)
-    }
-
-    @Test
-    fun layoutsAreReadOncePerChangeOfControllers() {
-        var forgotten = 0
-        var reads = 0
-        val devices =
-            object : InputDeviceRepository {
-                override fun getConnectedControllers() = emptyList<ControllerDevice>()
-
-                override fun forgetLayouts() {
-                    forgotten++
-                }
-
-                override fun targetTraits() = null.also { reads++ }
-            }
-        val prefetch = LayoutPrefetch(devices, scope, now)
-        val pad = ControllerDevice("Pad", "/dev/input/event9", "guid", 1)
-
-        prefetch.onControllers(listOf(pad), null)
-        prefetch.onControllers(listOf(pad), null)
-        prefetch.onControllers(listOf(pad), "another-built-in")
-
-        assertEquals(2, forgotten)
-        assertEquals(2, reads)
     }
 }

@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Lets a trace see inside this build. The release build is not profileable. -->
+        <profileable android:shell="true" />
+    </application>
+</manifest>

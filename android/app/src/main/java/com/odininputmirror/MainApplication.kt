@@ -53,3 +53,11 @@ internal fun Context.startSupervisor(
     runCatching { startForegroundService(intent) }
         .onFailure { AppLog.w(tag, "Could not start the supervisor", it) }
         .isSuccess
+
+/**
+ * Has the supervisor act now on something the app changed, starting it if need be. The start itself
+ * wakes one that is running, so it is woken here only when Android refused the start.
+ */
+internal fun Context.wakeSupervisor(tag: String) {
+    if (!startSupervisor(tag)) MirrorStateStore.wake()
+}

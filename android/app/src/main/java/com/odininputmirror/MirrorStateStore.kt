@@ -30,11 +30,12 @@ object MirrorStateStore {
     private val _snapshot = MutableStateFlow<Snapshot?>(null)
     val snapshot: StateFlow<Snapshot?> = _snapshot.asStateFlow()
 
+    /** [devices] is null when nobody looked: the last ones known stay. */
     fun publish(
-        devices: List<ControllerDevice>,
+        devices: List<ControllerDevice>?,
         status: MirrorStatus,
     ) {
-        _snapshot.value = Snapshot(devices, status)
+        _snapshot.value = Snapshot(devices ?: _snapshot.value?.devices.orEmpty(), status)
         _published.update { it + 1 }
     }
 
@@ -96,13 +97,19 @@ object MirrorStateStore {
     // any number of them collapse into one.
     private val wakeups = Channel<Unit>(Channel.CONFLATED)
 
-    /** Called from the Activity lifecycle. A hidden→visible flip wakes the supervisor so the device
-     * list refreshes immediately instead of waiting out the current idle interval. */
-    fun setUiVisible(visible: Boolean) {
+    /**
+     * Called from the Activity lifecycle. A hidden→visible flip wakes the supervisor so the device
+     * list refreshes immediately instead of waiting out the current idle interval; [wake] is false when
+     * something else is about to wake it.
+     */
+    fun setUiVisible(
+        visible: Boolean,
+        wake: Boolean = true,
+    ) {
         val wasVisible = synchronized(this) { uiVisible.also { uiVisible = visible } }
         if (visible && !wasVisible) {
             justShown.set(true)
-            wake()
+            if (wake) wake()
         }
     }
 

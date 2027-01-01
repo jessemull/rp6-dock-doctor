@@ -17,6 +17,7 @@ import com.odininputmirror.domain.model.seats
 import com.odininputmirror.domain.model.withSeats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -182,20 +183,20 @@ class SupervisorTest {
         env.settings = env.settings.copy(configGeneration = 2)
         env.appliedGeneration = 1
 
-        repeat(3) { supervisor.tick(AFTER_GRACE + it, uiVisible = false) }
+        repeat(3) { supervisor.tick(AFTER_GRACE + it * TICK, uiVisible = false) }
         assertEquals(3, env.calls.count { it.startsWith("push") })
         assertEquals(0, env.stops)
 
-        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 3 * TICK, uiVisible = false)
         assertEquals(1, env.stops)
         assertEquals(SupervisorState.Restarting, supervisor.state)
 
         env.running = true
-        supervisor.tick(AFTER_GRACE + 4, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 4 * TICK, uiVisible = false)
         assertEquals(1, env.stops)
         assertEquals(SupervisorState.Active, supervisor.state)
 
-        supervisor.tick(AFTER_GRACE + 5, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 5 * TICK, uiVisible = false)
         assertEquals(1, env.warnings.count { "still not adopted" in it })
     }
 
@@ -206,10 +207,10 @@ class SupervisorTest {
         env.runtime = runtimeFor(env.settings)
         env.settings = env.settings.copy(configGeneration = 2)
         env.appliedGeneration = 1
-        repeat(3) { supervisor.tick(AFTER_GRACE + it, uiVisible = false) }
+        repeat(3) { supervisor.tick(AFTER_GRACE + it * TICK, uiVisible = false) }
         env.onListControllers = { env.turnOff() }
 
-        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 3 * TICK, uiVisible = false)
 
         assertEquals(0, env.stops)
         assertTrue(env.warnings.isEmpty())
@@ -360,8 +361,10 @@ class SupervisorTest {
 
         assertEquals(1, env.dockSessionsEnded)
         assertEquals(0, env.listings)
+        assertNull("not looking is not the same as finding none", env.publishedDevices)
         supervisor.tick(AFTER_GRACE + 1, uiVisible = true)
         assertEquals(1, env.listings)
+        assertNotNull(env.publishedDevices)
     }
 
     @Test
@@ -1086,6 +1089,35 @@ class SupervisorTest {
     }
 
     @Test
+    fun `docking starts the controller before the extras`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.dockWithPad()
+
+        supervisor.tick(AFTER_GRACE + TICK, uiVisible = false)
+
+        assertEquals(listOf("start", "extras"), env.steps.filter { it == "start" || it == "extras" })
+    }
+
+    @Test
+    fun `a controller that will not start does not cost the dock its extras`() {
+        env.dockWithPad()
+        env.startFails = true
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.Resumed), env.sessionStarts)
+    }
+
+    @Test
+    fun `a dock with no controller still applies the extras`() {
+        env.docked = true
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.Resumed), env.sessionStarts)
+    }
+
+    @Test
     fun `docking and undocking are real dock edges`() {
         supervisor.tick(AFTER_GRACE, uiVisible = false)
         env.dockWithPad()
@@ -1358,6 +1390,7 @@ class SupervisorTest {
         val starts = mutableListOf<MirrorStartRequest>()
         var stops = 0
         var listings = 0
+        var publishedDevices: List<ControllerDevice>? = null
         var pendingEnables = 0
         var dismissals = 0
         var onRemember: () -> Unit = {}
@@ -1491,6 +1524,7 @@ class SupervisorTest {
 
         override fun startMirror(request: MirrorStartRequest) {
             order += "start"
+            steps += "start"
             if (startFails) error("not delivered")
             starts += request
             running = !exitsAtOnce
@@ -1551,6 +1585,7 @@ class SupervisorTest {
         ) {
             closeForEdge()
             sessionStarts += reason
+            steps += "extras"
         }
 
         override fun onDockSessionEnded(
@@ -1599,11 +1634,12 @@ class SupervisorTest {
 
         override fun publish(
             docked: Boolean,
-            devices: List<ControllerDevice>,
+            devices: List<ControllerDevice>?,
             mirrorRunning: Boolean,
             supervisor: SupervisorView,
         ) {
             steps += "publish"
+            publishedDevices = devices
             published += Published(mirrorRunning, supervisor)
         }
 
@@ -1650,6 +1686,7 @@ class SupervisorTest {
             )
 
         const val AFTER_GRACE = SupervisorBootGrace.MS + 1_000L
+        const val TICK = 2_500L
         val CHECK = SupervisorTiming().postLaunchCheckMs
 
         val INTERNAL =

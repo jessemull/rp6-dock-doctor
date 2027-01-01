@@ -2,7 +2,6 @@ package com.odininputmirror.ui
 
 import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -15,7 +14,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.odininputmirror.BuildConfig
-import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
@@ -27,6 +25,7 @@ import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.pack.SystemExtraPack
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.usecase.UndoSystemChanges
+import com.odininputmirror.wakeSupervisor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -44,6 +43,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private const val TAG = "Settings"
 
 data class DockPadSettingsUiState(
     val masterEnabled: Boolean = true,
@@ -100,10 +101,7 @@ class SettingsDependencies(
                 )
             },
             clearLogs = graph::clearLogs,
-            // The service runs a tick at once for each start, so waking it here too would run a second.
-            wakeSupervisor = {
-                appContext.startForegroundService(Intent(appContext, InputMirrorSupervisorService::class.java))
-            },
+            wakeSupervisor = { appContext.wakeSupervisor(TAG) },
             loadDockPad = { loadDockPad(appContext, graph) },
             diagnosticsCacheDir = File(appContext.cacheDir, CACHE_FOLDER),
             resetProduct = { graph.resetProduct() },
@@ -546,7 +544,6 @@ class SettingsViewModel(
     private fun cacheDir(): File = deps.diagnosticsCacheDir.apply { mkdirs() }
 
     companion object {
-        private const val TAG = "Settings"
         private const val DOWNLOAD_FOLDER = "Rp6DockDoctor"
 
         val factory: ViewModelProvider.Factory =

@@ -16,6 +16,8 @@ Count, do not judge by eye. For each user action or repeated job the scope touch
 - one supervisor tick, docked and undocked
 - app start
 
+`android/app/src/test/java/com/odininputmirror/cost/` holds the exact count for these actions, with one controller and with four. Start from it: run `./android/gradlew -p android :app:testDebugUnitTest --tests '*cost*'`, and count by hand only what it does not cover. A line there marked "Should be" is a known repeat that is not fixed, and is a finding.
+
 A repo review counts all of them. A PR review counts each one that reaches a changed function, through callers as well as callees, even when the slow code itself did not change.
 
 ```bash
@@ -39,9 +41,15 @@ A wait the user can see that the code does not need, or a repeated privileged co
 - **PERF-08** (SHOULD) A cache says what makes it wrong, and is cleared then. Verify: list what can change the answer (reconnect, a pad's mode, a recycled event node, a saved profile, an app update) and find the clear for each.
 - **PERF-09** (SHOULD) A fix that removes a cache or adds a read, retry, or wait states its cost: the count from PERF-01 before and after. Verify: compare both sides of the diff. `not-applicable` in a repo review, which has no diff.
 - **PERF-10** (SHOULD) Slow paths log how long they took, as `Setup for player … ready in … ms` does, so a slow one can be found from a report. Verify: read the log line for each action that waits on PServer.
+- **PERF-11** (SHOULD) An action that runs privileged commands has an exact-count test in `cost/`, and a fix for a repeat lowers that count in the same change. Verify: name the test; undo the fix and see the test fail.
+- **PERF-12** (SHOULD) The cost does not grow with what is connected: four controllers cost the same reads as one. Verify: the counts for one and for four, side by side.
+- **PERF-13** (SHOULD) The app stays out of the game's way. While docked with nothing changing it runs no privileged command and wakes as little as it can; undocked and out of sight it runs none. Verify: the steady-tick count, and the `performance` device suite when the tick, the supervisor, or the daemon changed.
+- **PERF-14** (SHOULD) A change to app start, a tab, the tick, or forwarding is measured on the Retroid, not judged by reading. Verify: numbers before and after from `docs/DEVICE_TESTING.md` (Performance), screens from `scripts/e2e/app_speed.py` and never the debug build. Without the handheld, VERIFY.
+- **PERF-15** (SHOULD) A long session does not grow memory, logs, or saved files, and nothing is written to storage again when it has not changed. Verify: read each collection, listener, and file that outlives one action; the `soak` suite when one changed.
 
 ## Automatic-fail signals
 
 - A PERF-01 `pass` with no count.
 - The same privileged command run twice in one action with nothing able to change between.
+- A count test loosened to a limit or a range, or raised without a reason.
 - "It runs on `Dispatchers.IO`" given as the reason a wait is acceptable.

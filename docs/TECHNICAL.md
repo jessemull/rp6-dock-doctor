@@ -105,8 +105,8 @@ Two properties of the service shape the implementation:
 
 - It **returns only the first line of stdout and no exit code**, so reads stage their full output
   through a file the app reads back, and status checks use a token in stdout rather than an exit
-  code. Staging files live under `/data/local/tmp`; the app cannot list or unlink that directory, so
-  PServer deletes each staging file after the read and sweeps leftovers as root.
+  code. The app makes that file in its own directory and root only writes into it, so a read is one
+  command.
 - A command longer than about 250 bytes returns an empty success **without running**, so long ones are written to a script in the app's own directory and run with `sh`.
 - A transaction blocks for as long as its command runs, so every command runs under `timeout` and is killed after 20 s.
 - Separate PServer processes can run at the same time. Calls that share one transaction path stay serialized.
@@ -240,13 +240,18 @@ counters (`known_bt_pads`), and the `seen_pads`, `pad_layouts` and `learned_hand
 
 Forwarding costs one read and one write per event, with the daemon at `nice -20`.
 
-In the app, what the user waits for is privileged reads. Each is two PServer transactions, takes about
-0.1–0.2 s on the RP6, and waits its turn behind every other caller, so a screen is fast when it asks for
+In the app, what the user waits for is privileged reads. Each is a PServer transaction, takes about
+0.1 s on the RP6, and waits its turn behind every other caller, so a screen is fast when it asks for
 few of them:
 
 - `InputDeviceRepository.inOneRead` answers every question asked inside it from one read of each device
   list. It holds for the calling thread and ends with the block.
-- The built-in pad's layout is kept until the controllers change (`LayoutPrefetch`).
+- `inKnownRead` does the same from the last read, without a command, for as long as nothing has changed:
+  Android's device ids, which are never reused, and whether the mirror runs (`KeptDeviceLists`). The
+  supervisor's ticks, the screens and the face buttons use it, so a docked game costs one read of the
+  kernel's list every 30 s, which checks that nothing was missed. Setup, Press to Map and the problem
+  report read afresh.
+- The built-in pad's layout comes from whatever listed the controllers last.
 - The mapping screen reads its controller once (`SetupReads`), and its drawing, Test, Press to Map and
   navigation share that. The reading is dropped when the screen closes or switches controller, when the
   controller disconnects, and when a profile is saved or reset.
@@ -395,7 +400,7 @@ Lint, Detekt and Kover are set once in the convention plugins in `android/build-
   builds (Kotlin package namespace remains `com.odininputmirror` from the upstream fork). The two
   install side by side. Paths such as the daemon binary and its files come from the running app's
   `filesDir`, and the daemon is matched by that binary's path, so neither app stops or waits on
-  the other's daemon; PServer read staging files carry the app's uid.
+  the other's daemon.
 - Two installed copies with forwarding on would both grab the same external pad, write to the same
   built-in pad and hide the same nodes. Nothing arbitrates between them, so keep only one enabled
   (see [CONTRIBUTING.md](../CONTRIBUTING.md#device-testing)).
@@ -408,8 +413,8 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   The daemon binary itself runs in the foreground of that script. Config JSON and the control fifo
   are written by the app, not through PServer.
 - Read `/proc/bus/input/devices` and `dumpsys input` (which node is which controller) via
-  `PServerShell.read`. Staged reads create root-written files under `/data/local/tmp`, removed after
-  each read and swept at start.
+  `PServerShell.read`, which root writes to a file in the app's `filesDir`. Files an earlier version
+  left under `/data/local/tmp` are swept at start.
 - The diagnostics report runs `getprop ro.build.display.id` and `getenforce`.
 - `dumpsys activity activities`, to see which app is on screen before Auto-Close closes it.
 - Debug builds only: `DeviceCheckReceiver` runs any command it is sent through `PServerShell`, for

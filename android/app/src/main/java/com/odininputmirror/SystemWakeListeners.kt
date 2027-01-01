@@ -19,6 +19,8 @@ internal class SystemWakeListeners(
     private val onDockReading: (Boolean) -> Unit,
     /** How long a connect (true) or disconnect (false) has to last before it counts. */
     private val displaySettleMs: suspend (Boolean) -> Long,
+    /** A controller changed while it stayed connected, which its id does not show. */
+    private val onDeviceChanged: () -> Unit,
     private val wake: () -> Unit,
 ) {
     private var deviceSettle: Job? = null
@@ -56,7 +58,10 @@ internal class SystemWakeListeners(
 
             override fun onInputDeviceRemoved(deviceId: Int) = wakeAfterDeviceSettles()
 
-            override fun onInputDeviceChanged(deviceId: Int) = wakeAfterDeviceSettles()
+            override fun onInputDeviceChanged(deviceId: Int) {
+                onDeviceChanged()
+                wakeAfterDeviceSettles()
+            }
         }
 
     // A null handler delivers on the calling thread's looper.

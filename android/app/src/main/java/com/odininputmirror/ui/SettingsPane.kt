@@ -258,6 +258,7 @@ internal fun SettingsPane(
         val resetting = state.working && helpAction == "reset"
         // An earlier dialog's failure is not this one's.
         var tried by remember { mutableStateOf(false) }
+        val gamepad = LocalGamepadBridge.current
         SettingsDialog(
             title = stringResource(R.string.settings_reset_confirm_title),
             // The snackbar is behind the dialog, so progress and failure are said in it.
@@ -282,7 +283,10 @@ internal fun SettingsPane(
                 onClick = {
                     helpAction = "reset"
                     tried = true
-                    settingsViewModel.resetProduct { confirmReset = false }
+                    settingsViewModel.resetProduct {
+                        confirmReset = false
+                        gamepad.reloadFaceKeys?.invoke()
+                    }
                 },
                 modifier = Modifier.testTag(TestIds.DIALOG_CONFIRM),
             )

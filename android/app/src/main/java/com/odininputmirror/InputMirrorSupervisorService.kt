@@ -114,6 +114,7 @@ class InputMirrorSupervisorService : Service() {
             isDockActive = { graph.dockStateRepository.isDockActive() },
             onDockReading = { dockDebouncer.observe(it, SystemClock.elapsedRealtime()) },
             displaySettleMs = ::displaySettleMs,
+            onDeviceChanged = { graph.inputDeviceRepository.controllersChanged() },
             wake = MirrorStateStore::wake,
         )
 
@@ -253,7 +254,6 @@ class InputMirrorSupervisorService : Service() {
         if (intent?.action != InputMirrorSupervisorIntents.ACTION_SET_SESSION_CHOICE) return
         val choice = InputMirrorSupervisorIntents.sessionChoiceOf(intent) ?: return
         supervisor.requestSessionChoice(choice)
-        MirrorStateStore.wake()
     }
 
     // Internal so a host test can check the wiring.
@@ -272,7 +272,7 @@ class InputMirrorSupervisorService : Service() {
             )
         }
 
-        override fun listControllers() = graph.inputDeviceRepository.getConnectedControllers()
+        override fun listControllers() = graph.getConnectedDevices()
 
         override fun runtime() = graph.runtimeRepository.getRuntime().reseated(graph.processRepository.daemonSeats())
 
@@ -288,7 +288,7 @@ class InputMirrorSupervisorService : Service() {
             devices: List<ControllerDevice>,
             sourcePath: String?,
             extras: List<ExtraPadSlot>,
-        ) = graph.inputDeviceRepository.inOneRead {
+        ) = graph.inputDeviceRepository.inKnownRead {
             mappingFor(devices, sourcePath) to extraMappingsFor(devices, extras)
         }
 
@@ -404,7 +404,7 @@ class InputMirrorSupervisorService : Service() {
 
         override fun publish(
             docked: Boolean,
-            devices: List<ControllerDevice>,
+            devices: List<ControllerDevice>?,
             mirrorRunning: Boolean,
             supervisor: SupervisorView,
         ) {

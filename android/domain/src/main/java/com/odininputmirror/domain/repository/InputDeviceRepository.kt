@@ -49,8 +49,15 @@ interface InputDeviceRepository {
      */
     fun <T> inOneRead(block: () -> T): T = block()
 
-    /** The controllers changed: a layout read before may now be another pad's, or another built-in. */
-    fun forgetLayouts() = Unit
+    /**
+     * [inOneRead] without a command when nothing has changed since the last one: the lists are read
+     * again only after a controller came or went, or the mirror started or stopped. For everything that
+     * asks often, or only to show; what a user is about to rely on, like setup, reads afresh.
+     */
+    fun <T> inKnownRead(block: () -> T): T = inOneRead(block)
+
+    /** A controller changed in a way that cannot be seen for free, so nothing read before is right. */
+    fun controllersChanged() = Unit
 
     /** How Android lists the node at [path], key layout file included; null when it does not list it. */
     fun frameworkDevice(path: String): FrameworkDevice? = null

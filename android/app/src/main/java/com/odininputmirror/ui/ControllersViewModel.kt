@@ -25,7 +25,7 @@ import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.isOwnVirtualDockPad
 import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.domain.profile.isCustomized
-import com.odininputmirror.startSupervisor
+import com.odininputmirror.wakeSupervisor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -366,10 +366,7 @@ class ControllersViewModel(
         if (clearedForgotten) withContext(io) { wakeSupervisor() }
     }
 
-    private fun wakeSupervisor() {
-        appContext.startSupervisor(TAG)
-        MirrorStateStore.wake()
-    }
+    private fun wakeSupervisor() = appContext.wakeSupervisor(TAG)
 
     companion object {
         private const val TAG = "ControllersVM"
