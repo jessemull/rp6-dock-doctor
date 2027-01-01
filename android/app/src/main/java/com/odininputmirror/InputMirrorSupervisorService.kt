@@ -403,7 +403,7 @@ class InputMirrorSupervisorService : Service() {
 
         override fun publish(
             docked: Boolean,
-            devices: List<ControllerDevice>,
+            devices: List<ControllerDevice>?,
             mirrorRunning: Boolean,
             supervisor: SupervisorView,
         ) {

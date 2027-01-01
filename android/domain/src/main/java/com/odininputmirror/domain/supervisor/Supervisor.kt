@@ -130,18 +130,18 @@ class Supervisor(
         val docked = env.isDocked()
         // Enumerating is the one privileged call per tick, so it is skipped when nobody reads the
         // list: undocked with the screen hidden, where the decision ignores it anyway.
-        val enumerated = docked || uiVisible
-        val allDevices =
-            if (!enumerated) {
-                emptyList()
+        val listed =
+            if (!docked && !uiVisible) {
+                null
             } else {
                 runCatching { env.listControllers() }.getOrElse { error ->
                     env.warn("Could not list controllers", error)
                     // Undock must still reach the stop below; docked there is no decision without it.
                     if (docked) throw error
-                    emptyList()
+                    null
                 }
             }
+        val allDevices = listed.orEmpty()
         val runtime = env.runtime()
         if (!env.isSchemaSupported()) {
             // Settings from a newer version mean nothing reliable to this one: no allowlist, no
@@ -151,7 +151,7 @@ class Supervisor(
             if (!running) healOrphanedHideNodes()
             // The saved values have their own format, and no session is run on these settings.
             env.reconcileExtras(false, now)
-            return standDown(Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
+            return standDown(Observation(docked, listed, running, runtime), StandDown.SettingsTooNew)
         }
 
         // Always, including when the list is empty, so a removed slot leaves the bounce allowlist.
@@ -187,10 +187,10 @@ class Supervisor(
         if (!resetSinceTickStarted()) launchWatch.observe(now, mirrorRunning)
         // A node a crashed daemon left hidden is healed while nothing runs.
         if (!mirrorRunning) healOrphanedHideNodes()
-        val seen = Observation(docked, allDevices, mirrorRunning, runtime)
+        val seen = Observation(docked, listed, mirrorRunning, runtime)
         publish(seen, mirrorRunning)
         // A list read before a Reset is not remembered after it.
-        env.observed(docked, allDevices, enumerated && !resetSinceTickStarted())
+        env.observed(docked, allDevices, listed != null && !resetSinceTickStarted())
 
         // Settings read before a Reset or Turn Off must not apply extras again after it restored them;
         // the next tick reads them afresh. One that lands while a hook runs is undone by that tick.
@@ -563,7 +563,7 @@ class Supervisor(
         mirrorRunning: Boolean,
     ) = env.publish(
         seen.docked,
-        seen.allDevices,
+        seen.listed,
         mirrorRunning,
         SupervisorView(
             padMode = padMode,
@@ -636,11 +636,12 @@ class Supervisor(
 
     private class Observation(
         val docked: Boolean,
-        val allDevices: List<ControllerDevice>,
+        /** Null when this tick did not look. */
+        val listed: List<ControllerDevice>?,
         val mirrorRunning: Boolean,
         val runtime: MirrorRuntimeState,
     ) {
-        val dockDevices: List<ControllerDevice> get() = if (docked) allDevices else emptyList()
+        val dockDevices: List<ControllerDevice> get() = if (docked) listed.orEmpty() else emptyList()
     }
 
     /**

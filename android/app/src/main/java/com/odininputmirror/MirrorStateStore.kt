@@ -30,11 +30,12 @@ object MirrorStateStore {
     private val _snapshot = MutableStateFlow<Snapshot?>(null)
     val snapshot: StateFlow<Snapshot?> = _snapshot.asStateFlow()
 
+    /** [devices] is null when nobody looked: the last ones known stay. */
     fun publish(
-        devices: List<ControllerDevice>,
+        devices: List<ControllerDevice>?,
         status: MirrorStatus,
     ) {
-        _snapshot.value = Snapshot(devices, status)
+        _snapshot.value = Snapshot(devices ?: _snapshot.value?.devices.orEmpty(), status)
         _published.update { it + 1 }
     }
 

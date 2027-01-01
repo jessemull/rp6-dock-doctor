@@ -205,6 +205,35 @@ class SupervisorEnvironmentTest {
     }
 
     @Test
+    fun aTickThatDidNotLookKeepsTheControllersShown() {
+        val pad = ControllerDevice("8BitDo Pro 2", "/dev/input/event9", "pad", 2)
+        env.publish(
+            docked = true,
+            devices = listOf(pad),
+            mirrorRunning = false,
+            supervisor = SupervisorView(PadMode.Handheld),
+        )
+
+        env.publish(
+            docked = false,
+            devices = null,
+            mirrorRunning = false,
+            supervisor = SupervisorView(PadMode.Handheld),
+        )
+        val snapshot = checkNotNull(MirrorStateStore.snapshot.value)
+        assertEquals(listOf(pad), snapshot.devices)
+        assertEquals(false, snapshot.status.docked)
+
+        env.publish(
+            docked = false,
+            devices = emptyList(),
+            mirrorRunning = false,
+            supervisor = SupervisorView(PadMode.Handheld),
+        )
+        assertEquals(emptyList<ControllerDevice>(), MirrorStateStore.snapshot.value?.devices)
+    }
+
+    @Test
     fun aFailedBluetoothRestartIsPublishedUntilTheServiceGoes() {
         context
             .getSharedPreferences("known_bt_pads", Context.MODE_PRIVATE)

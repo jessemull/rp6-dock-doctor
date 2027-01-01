@@ -17,6 +17,7 @@ import com.odininputmirror.domain.model.seats
 import com.odininputmirror.domain.model.withSeats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -360,8 +361,10 @@ class SupervisorTest {
 
         assertEquals(1, env.dockSessionsEnded)
         assertEquals(0, env.listings)
+        assertNull("not looking is not the same as finding none", env.publishedDevices)
         supervisor.tick(AFTER_GRACE + 1, uiVisible = true)
         assertEquals(1, env.listings)
+        assertNotNull(env.publishedDevices)
     }
 
     @Test
@@ -1294,6 +1297,7 @@ class SupervisorTest {
         val starts = mutableListOf<MirrorStartRequest>()
         var stops = 0
         var listings = 0
+        var publishedDevices: List<ControllerDevice>? = null
         var pendingEnables = 0
         var dismissals = 0
         var onRemember: () -> Unit = {}
@@ -1527,11 +1531,12 @@ class SupervisorTest {
 
         override fun publish(
             docked: Boolean,
-            devices: List<ControllerDevice>,
+            devices: List<ControllerDevice>?,
             mirrorRunning: Boolean,
             supervisor: SupervisorView,
         ) {
             steps += "publish"
+            publishedDevices = devices
             published += Published(mirrorRunning, supervisor)
         }
 

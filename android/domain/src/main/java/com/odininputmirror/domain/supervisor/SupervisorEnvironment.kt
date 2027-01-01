@@ -114,10 +114,10 @@ interface SupervisorEnvironment {
         nowMs: Long,
     )
 
-    /** Publish what the screen shows. [devices] is empty when this tick did not enumerate. */
+    /** Publish what the screen shows. [devices] is null when this tick did not look. */
     fun publish(
         docked: Boolean,
-        devices: List<ControllerDevice>,
+        devices: List<ControllerDevice>?,
         mirrorRunning: Boolean,
         supervisor: SupervisorView,
     )
