@@ -80,6 +80,7 @@ class GoldenFilesTest {
                     RestoreEntry.Setprop("persist.vendor.fan.mode", "2"),
                     RestoreEntry.SettingsPut("system", "screen_brightness_mode", "1"),
                     RestoreEntry.SettingsDelete("global", "stay_on_while_plugged_in"),
+                    RestoreEntry.DoNotDisturbOff,
                 ),
             )
         assertEquals(golden("restore-plan.txt"), plan.encode())

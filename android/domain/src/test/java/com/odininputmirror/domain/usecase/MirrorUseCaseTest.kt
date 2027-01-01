@@ -1673,6 +1673,14 @@ internal class FakeMirrorSettingsRepository(
         state = state.copy(enabledSystemExtraIds = ids)
     }
 
+    override fun setSystemExtraChoices(choices: Map<String, String>) {
+        state = state.copy(systemExtraChoices = choices)
+    }
+
+    override fun setSystemExtraNumbers(numbers: Map<String, Int>) {
+        state = state.copy(systemExtraNumbers = numbers)
+    }
+
     override fun setSetupCompleted(completed: Boolean) {
         state = state.copy(setupCompleted = completed)
     }

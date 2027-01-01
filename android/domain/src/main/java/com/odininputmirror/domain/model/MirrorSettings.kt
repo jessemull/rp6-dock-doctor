@@ -57,6 +57,9 @@ data class MirrorSettings(
     val autoCloseAppNames: List<String> = emptyList(),
     val systemExtrasEnabled: Boolean = false,
     val enabledSystemExtraIds: List<String> = emptyList(),
+    // The option picked for each extra that has a list of them. One left out matches the handheld.
+    val systemExtraChoices: Map<String, String> = emptyMap(),
+    val systemExtraNumbers: Map<String, Int> = emptyMap(),
     /** First-run Controllers wizard finished or skipped. */
     val setupCompleted: Boolean = false,
 ) {

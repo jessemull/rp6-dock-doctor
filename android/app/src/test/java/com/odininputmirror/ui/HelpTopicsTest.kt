@@ -186,8 +186,24 @@ class HelpTopicsTest {
             R.string.help_settings_turns_the_extras_below_on,
             R.string.extras_landscape_mode,
             R.string.help_settings_locks_the_display_to_landscape,
-            R.string.extras_performance_fan_mode,
-            R.string.help_settings_raises_the_fan_profile_while,
+            R.string.extras_match_handheld,
+            R.string.help_settings_extras_match_handheld,
+            R.string.extras_performance,
+            R.string.help_settings_extras_performance,
+            R.string.extras_fan,
+            R.string.help_settings_extras_fan,
+            R.string.extras_refresh_rate,
+            R.string.help_settings_extras_refresh_rate,
+            R.string.extras_charge_separation,
+            R.string.help_settings_extras_charge_separation,
+            R.string.extras_stick_lights,
+            R.string.extras_stick_lights_description,
+            R.string.extras_vibration,
+            R.string.help_settings_extras_vibration,
+            R.string.extras_do_not_disturb,
+            R.string.help_settings_extras_do_not_disturb,
+            R.string.help_settings_extras_screen_off,
+            R.string.help_settings_extras_screen_off_text,
         )
 
     @Test
@@ -337,6 +353,16 @@ class HelpTopicsTest {
     }
 
     private companion object {
-        val SHORT_LABELS = setOf(R.string.dock_on, R.string.dock_off, R.string.dock_docked)
+        val SHORT_LABELS =
+            setOf(
+                R.string.dock_on,
+                R.string.dock_off,
+                R.string.dock_docked,
+                R.string.extras_match_handheld,
+                R.string.extras_performance,
+                R.string.extras_fan,
+                R.string.extras_refresh_rate,
+                R.string.extras_do_not_disturb,
+            )
     }
 }

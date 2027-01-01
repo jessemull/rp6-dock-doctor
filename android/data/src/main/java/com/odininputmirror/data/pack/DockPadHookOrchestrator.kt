@@ -1,6 +1,7 @@
 package com.odininputmirror.data.pack
 
 import android.content.Context
+import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.ExtrasKeeper
 import com.odininputmirror.data.MirrorShell
 import com.odininputmirror.domain.model.BaselineProblem
@@ -11,8 +12,9 @@ import com.odininputmirror.domain.supervisor.DockSessionEnd
 import com.odininputmirror.domain.supervisor.DockSessionStart
 
 /**
- * Loads packs and runs [HookRunner] when a dock session starts or ends. A `mirror.stop` action is forwarded to the
- * supervisor via [Callbacks]; hooks cannot start forwarding, which ModeController owns.
+ * Loads packs and runs [HookRunner]: the hooks when a dock session starts or ends, and the extras on
+ * every tick, through [reconcile]. A `mirror.stop` action is forwarded to the supervisor via
+ * [Callbacks]; hooks cannot start forwarding, which ModeController owns.
  */
 class DockPadHookOrchestrator private constructor(
     private val extras: SystemExtrasRestoreStore,
@@ -93,6 +95,9 @@ class DockPadHookOrchestrator private constructor(
 
         /** An undock left an extra applied: it could not be written back. */
         data object RestoreFailed : PackProblem
+
+        /** An extra turned off while docked is still applied. It is tried again every minute. */
+        data object RestoreFailedWhileDocked : PackProblem
     }
 
     // Worker thread only: when reconcile last tried a restore, so a failing restore is retried on
@@ -101,6 +106,9 @@ class DockPadHookOrchestrator private constructor(
 
     // Worker thread only: the last restore outside a dock session left an extra applied.
     private var restoreFailed = false
+
+    // Worker thread only: an undock whose restore has not run yet, and which says so if it fails.
+    private var undockRestorePending = false
 
     private fun reportLoadProblems(callbacks: Callbacks) {
         loadProblems().forEach(callbacks::postProblem)
@@ -121,8 +129,11 @@ class DockPadHookOrchestrator private constructor(
     }
 
     /** Everything wrong now, for the app to show for as long as it lasts. */
-    fun currentProblems(): List<PackProblem> =
-        loadProblems() + listOfNotNull(PackProblem.RestoreFailed.takeIf { restoreFailed && hasPendingRestores() })
+    fun currentProblems(): List<PackProblem> {
+        val undocked = PackProblem.RestoreFailed.takeIf { restoreFailed && hasPendingRestores() }
+        val docked = PackProblem.RestoreFailedWhileDocked.takeIf { runner.hasFailedRestore() }
+        return loadProblems() + listOfNotNull(undocked, docked)
+    }
 
     /** True while a dock left extras applied that have not been restored and verified. */
     fun hasPendingRestores(): Boolean = extras.trackedExtraIds().isNotEmpty()
@@ -134,23 +145,47 @@ class DockPadHookOrchestrator private constructor(
     fun pendingRestoreIds(): Set<String> = extras.trackedExtraIds()
 
     /**
-     * Restore extras left applied while no dock session is active: after a process death, Force
-     * stop, reboot, or update while docked, no session end ever runs. Retries a failed restore every
-     * [RECONCILE_RETRY_MS] while baselines remain.
+     * In a dock session, make the handheld match the extras in [settings]. Outside one, restore every
+     * extra still applied: after an undock or a turn off, and also after a process death, Force stop,
+     * reboot, or update while docked, where no session end ever runs. Retries a failed restore every
+     * [RECONCILE_RETRY_MS] while baselines remain. Nothing more is applied once [superseded].
      */
     fun reconcile(
         sessionActive: Boolean,
+        settings: MirrorSettings,
         nowMs: Long,
+        superseded: () -> Boolean = { false },
     ) {
         extras.retryUnsaved()
+        timed {
+            if (sessionActive) {
+                devicePack()?.let { runner.syncExtras(it, settings, nowMs, superseded) } ?: false
+            } else {
+                restoreLeftovers(nowMs)
+            }
+        }
         syncKeeper()
-        if (sessionActive || !hasPendingRestores()) return
+    }
+
+    // Each change takes the privileged service a moment, so a slow dock can be explained by a report.
+    private fun timed(change: () -> Boolean) {
+        val startedAtMs = extras.clock()
+        if (change()) AppLog.i(TAG, "Extras changed in ${extras.clock() - startedAtMs} ms")
+    }
+
+    private fun restoreLeftovers(nowMs: Long): Boolean {
+        val undocked = undockRestorePending
+        undockRestorePending = false
+        if (!hasPendingRestores()) return false
         val last = lastReconcileAtMs
-        if (last != null && nowMs - last < RECONCILE_RETRY_MS) return
+        if (last != null && nowMs - last < RECONCILE_RETRY_MS) return false
         lastReconcileAtMs = nowMs
         HookEventLog.record("reconcile — restore leftover extras")
         runner.restoreAllSystemExtras()
         restoreFailed = hasPendingRestores()
+        // Turn Off reports its own restore; an undock would otherwise fail with nothing on screen.
+        if (undocked && restoreFailed) callbacks.postProblem(PackProblem.RestoreFailed)
+        return true
     }
 
     fun devicePack(): DevicePack? = loader.loadDevicePack()
@@ -166,6 +201,7 @@ class DockPadHookOrchestrator private constructor(
     ) {
         // What is applied from here on is meant to be.
         restoreFailed = false
+        undockRestorePending = false
         val device = devicePack()
         if (device == null) {
             if (hasPendingRestores()) {
@@ -180,13 +216,11 @@ class DockPadHookOrchestrator private constructor(
             device = device,
             offeredApps = offeredApps(),
             enabledHookPackages = settings.hookPackageNames.toSet(),
-            enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
-            systemExtrasMaster = settings.systemExtrasEnabled,
             realDock = reason == DockSessionStart.Docked,
         )
-        syncKeeper()
     }
 
+    /** The next [reconcile] restores the extras, once forwarding has been dealt with. */
     fun onDockSessionEnded(
         reason: DockSessionEnd,
         settings: MirrorSettings,
@@ -194,7 +228,6 @@ class DockPadHookOrchestrator private constructor(
         val device = devicePack()
         if (device == null) {
             HookEventLog.record("dock session end ($reason) without a device pack")
-            runner.restoreAllSystemExtras()
         } else {
             HookEventLog.record("dock session end ($reason)")
             runner.runDockEnd(
@@ -204,12 +237,8 @@ class DockPadHookOrchestrator private constructor(
                 realUndock = reason == DockSessionEnd.Undocked,
             )
         }
-        syncKeeper()
-        restoreFailed = hasPendingRestores()
-        // Turn Off reports its own restore; an undock would otherwise fail with nothing on screen.
-        if (reason == DockSessionEnd.Undocked && hasPendingRestores()) {
-            callbacks.postProblem(PackProblem.RestoreFailed)
-        }
+        lastReconcileAtMs = null
+        undockRestorePending = reason == DockSessionEnd.Undocked
     }
 
     /**
@@ -219,7 +248,10 @@ class DockPadHookOrchestrator private constructor(
      */
     fun restoreAllExtras() {
         HookEventLog.record("restore all extras")
-        runner.restoreAllSystemExtras()
+        timed {
+            runner.restoreAllSystemExtras()
+            true
+        }
         syncKeeper()
     }
 
@@ -235,6 +267,7 @@ class DockPadHookOrchestrator private constructor(
     }
 
     private companion object {
+        const val TAG = "DockPadHooks"
         const val RECONCILE_RETRY_MS = 60_000L
 
         fun runnerFor(

@@ -235,10 +235,8 @@ class SettingsPaneActionsTest {
     @Test
     fun anAdvancedExtraSaysItNeedsTheExtrasSwitchAndCanStillBeChosen() {
         show()
-        compose.waitForIdle()
-        compose
-            .onNodeWithText(text(R.string.settings_advanced_needs_extras, "Does an example thing."))
-            .assertExists()
+        val description = text(R.string.settings_advanced_needs_extras, "Does an example thing.")
+        await { compose.onAllNodesWithText(description).fetchSemanticsNodes().isNotEmpty() }
 
         compose.onNodeWithText("Example extra").performScrollTo().performClick()
 

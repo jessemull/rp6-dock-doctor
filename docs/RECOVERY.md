@@ -11,7 +11,7 @@ While it runs, RP6 Dock Doctor changes four things outside its own data:
 | --- | --- | --- |
 | The `input_mirror` daemon | A process started through PServer | Undock, Turn Off, Reset |
 | Hidden controller nodes | `/dev/input/event*` nodes unlinked while forwarding | The daemon on exit, the heal step, a reboot |
-| Dock extras | System settings and `persist.*` properties from the device pack | Undock, Turn Off, Reset |
+| Dock extras | System settings, `persist.*` properties from the device pack, and Do Not Disturb | Undock, turning the extra off, Turn Off, Reset |
 | Bluetooth bounce | The adapter, briefly off | The bounce itself, or the next start after an interrupted one |
 
 Dock extras survive a reboot, and so does Bluetooth left off by an interrupted bounce, which the app
@@ -69,8 +69,8 @@ one, so do not try to carry them back.
 
 When the app cannot be opened or PServer does not answer:
 
-- **`persist.sys.retroid.gamepad_takeover`** and **`persist.vendor.fan.mode`** are system
-  properties that `adb shell` normally cannot write, and they survive a reboot.
+- **`persist.sys.retroid.gamepad_takeover`** and **`persist.vendor.debug.mode`** (the performance
+  mode) are system properties that `adb shell` normally cannot write, and they survive a reboot.
   Try these in order, **before rebooting**:
   - If the app opens and PServer answers, Turn Off writes them back.
   - If not, and the keeper is still running (`adb shell pidof rp6dd_keeper` prints a number), use
@@ -98,6 +98,9 @@ When the app cannot be opened or PServer does not answer:
   ```
 
   Or change it in Android's Display settings.
+- **Fan, performance, charge separation and stick lights** can be changed back in Retroid's quick
+  settings and Handheld Settings, and **vibration, refresh rate and Do Not Disturb** in Android's
+  Settings.
 - **Bluetooth** left off: turn it on from quick settings.
 
 To see what the app thinks is still applied, share a report from Settings (Troubleshooting → Share

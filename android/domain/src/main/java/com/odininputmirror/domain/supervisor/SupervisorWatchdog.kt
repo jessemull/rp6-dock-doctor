@@ -39,7 +39,8 @@ class SupervisorWatchdog(
     companion object {
         const val CHECK_MS = 30_000L
 
-        // The longest healthy gap is a 15 s sleep plus a tick of a few bounded commands.
+        // The longest healthy gap is a 15 s sleep plus a tick. Changing every extra runs about 30 commands,
+        // some seconds on a service that answers; one that takes seconds for each is reported as stuck.
         const val STALL_MS = 120_000L
     }
 }

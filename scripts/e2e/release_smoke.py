@@ -64,7 +64,18 @@ def installed():
 
 
 def values():
-    return {key: device.setting("system", key) for key in ("accelerometer_rotation", "user_rotation")}
+    found = {key: device.setting("system", key) for key in ("accelerometer_rotation", "performance_mode", "fan_mode")}
+    found["zen_mode"] = device.setting("global", "zen_mode")
+    return found
+
+
+def switch(id):
+    for _ in range(5):
+        if ui.has_id(id):
+            break
+        device.sh("input swipe 1100 900 1100 250 250")
+        time.sleep(1.4)
+    tap(id)
 
 
 def shows(report, name, id, seconds=15):
@@ -74,7 +85,9 @@ def shows(report, name, id, seconds=15):
 def run(report, apk):
     state.write_prefs(master_enabled=False)
     pad, dummy = pads.Pad("E2E Release Pad"), pads.Pad("E2E First")
-    device.put_setting("system", "accelerometer_rotation", "1")
+    # Sport, which the firmware never picks by itself when performance changes.
+    state.put_settings([["system", "accelerometer_rotation", "1"], ["global", "zen_mode", "0"],
+                        ["system", "performance_mode", "0"], ["system", "fan_mode", "5"]])
     done = device.adb("install", str(apk), timeout=180)
     report.check("the release APK installs", "Success" in done, done)
     device.sh(f"am start -n {ACTIVITY}")
@@ -100,20 +113,23 @@ def run(report, apk):
                  str(events[:6]))
     tv.undock(8)
     tap(ids.rail("Extras"))
-    tap(ids.extra("tv_landscape"))
-    tap(ids.USE_EXTRAS, wait=4)
     before = values()
-    tv.dock(10)
-    report.check("docking applies the chosen extra", values()["accelerometer_rotation"] == "0", str(values()))
-    tv.undock(9)
-    report.check("undocking puts it back",
-                 values()["accelerometer_rotation"] == before["accelerometer_rotation"], str(values()))
-    tv.dock(10)
+    tap(ids.USE_EXTRAS)
+    tap(ids.extra("tv_landscape"))
+    switch(ids.extra("performance"))
+    tap(ids.extra_option("performance", "high"))
+    switch(ids.extra("do_not_disturb"))
+    docked = {"accelerometer_rotation": "0", "performance_mode": "2", "fan_mode": "5", "zen_mode": "1"}
+    tv.dock(12)
+    report.check("docking applies the chosen extras", values() == docked, str(values()))
+    tv.undock(12)
+    report.check("undocking puts them back", values() == before, str(values()))
+    tv.dock(12)
+    report.check("a second dock applies them again", values() == docked, str(values()))
     device.adb("uninstall", REL, timeout=120)
     time.sleep(20)
     report.check("uninstalling while docked removes forwarding", not device.daemons(), str(device.daemons()))
-    report.check("uninstalling while docked puts the extra back",
-                 values()["accelerometer_rotation"] == "1", str(values()))
+    report.check("uninstalling while docked puts the extras back", values() == before, str(values()))
     report.check("uninstalling leaves no extra controllers", not device.outputs(), str(device.outputs()))
 
 

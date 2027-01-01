@@ -139,6 +139,16 @@ internal fun parseDevicePack(json: JSONObject): DevicePack {
         val prop = extra.requiresPresentProp ?: return@forEach
         packRequire(prop in permittedSetprops) { PackFault.ExtraNeedsUnlistedProp(extra.id) }
     }
+    systemExtras.forEach { extra ->
+        packRequire(extra.optionsHoldTogether(systemExtras)) { PackFault.ExtraOptionsInvalid(extra.id) }
+    }
+    val chargingRewrites = json.optJSONArray("chargingRewrites").orEmptyJsonArray().mapObjects(::parseHookAction)
+    chargingRewrites.forEach { rewrite ->
+        // Only these can be watched without the privileged service.
+        packRequire(rewrite.type == "settings" && rewrite.namespace == "system") {
+            PackFault.HookMissing(rewrite.type, "namespace")
+        }
+    }
 
     return DevicePack(
         id = json.getString("id"),
@@ -149,6 +159,7 @@ internal fun parseDevicePack(json: JSONObject): DevicePack {
         systemExtras = systemExtras,
         dockHooks = json.optJSONArray("dockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
         undockHooks = json.optJSONArray("undockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
+        chargingRewrites = chargingRewrites,
     )
 }
 
@@ -168,9 +179,12 @@ private fun parseSystemExtra(json: JSONObject): SystemExtraPack =
         undockActions = json.optJSONArray("undockActions").orEmptyJsonArray().mapObjects(::parseHookAction),
         advanced = json.optBoolean("advanced", false),
         requiresPresentProp = json.optString("requiresPresentProp").ifBlank { null },
+        options = json.optJSONArray("options").orEmptyJsonArray().mapObjects(::parseExtraOption),
+        firmwareRewrites =
+            json.optJSONArray("firmwareRewrites").orEmptyJsonArray().mapObjects(::parseFirmwareRewrite),
     )
 
-private fun parseHookAction(json: JSONObject): HookAction {
+internal fun parseHookAction(json: JSONObject): HookAction {
     val type = json.optString("type")
     packRequire(type.isNotBlank()) { PackFault.NoHookType }
     val required =
@@ -188,7 +202,7 @@ private fun parseHookAction(json: JSONObject): HookAction {
         val titled = json.optString("title").isNotBlank() || json.optString("titleKey").isNotBlank()
         packRequire(titled) { PackFault.HookMissing(type, "title") }
     }
-    if (type == "setprop" || type == "settings") {
+    if (type == "setprop" || type == "settings" || type == "dnd") {
         packRequire(json.has("value")) { PackFault.HookMissing(type, "value") }
     }
     return HookAction(
@@ -204,12 +218,12 @@ private fun parseHookAction(json: JSONObject): HookAction {
     )
 }
 
-private fun JSONArray?.orEmptyJsonArray(): JSONArray = this ?: JSONArray()
+internal fun JSONArray?.orEmptyJsonArray(): JSONArray = this ?: JSONArray()
 
-private fun JSONArray.toStringList(): List<String> =
+internal fun JSONArray.toStringList(): List<String> =
     (0 until length()).map { index ->
         getString(index).also { packRequire(it.isNotBlank()) { PackFault.BlankInList } }
     }
 
-private fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T): List<T> =
+internal fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T): List<T> =
     (0 until length()).map { index -> transform(getJSONObject(index)) }

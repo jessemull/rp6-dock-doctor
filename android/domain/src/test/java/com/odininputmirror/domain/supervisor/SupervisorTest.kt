@@ -481,6 +481,68 @@ class SupervisorTest {
     }
 
     @Test
+    fun `forwarding starts before the extras are applied`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(listOf(true), env.reconciled)
+        assertEquals(listOf("start"), env.orderAtReconcile)
+    }
+
+    @Test
+    fun `an undock stops forwarding before the extras go back`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.docked = false
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+
+        assertEquals(listOf(true, false), env.reconciled)
+        assertEquals(listOf("start", "stop"), env.orderAtReconcile)
+    }
+
+    @Test
+    fun `extras are applied with the Retroid's controls playing too`() {
+        env.settings = env.settings.copy(dockController = DockController.BuiltIn)
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(listOf(true), env.reconciled)
+    }
+
+    @Test
+    fun `a reset during the tick keeps the extras from being applied again`() {
+        env.dockWithPad()
+        env.onListControllers = { env.resetGeneration++ }
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertTrue(env.reconciled.isEmpty())
+    }
+
+    @Test
+    fun `a reset while the extras change tells them to stop`() {
+        env.dockWithPad()
+        val seen = mutableListOf<Boolean>()
+        env.onReconcile = {
+            seen += env.isSuperseded()
+            env.resetGeneration++
+            seen += env.isSuperseded()
+        }
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(listOf(false, true), seen)
+    }
+
+    @Test
+    fun `a failure while changing the extras is logged and the tick goes on`() {
+        env.dockWithPad()
+        env.onReconcile = { error("no service") }
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertTrue("Could not update the extras" in env.warnings)
+        assertEquals(1, env.starts.size)
+    }
+
+    @Test
     fun `a session skipped by a reset starts on the next tick`() {
         supervisor.tick(AFTER_GRACE, uiVisible = false)
         env.dockWithPad()
@@ -1291,6 +1353,8 @@ class SupervisorTest {
         supervisor.tick(AFTER_GRACE + 2_000, uiVisible = false)
 
         assertEquals(listOf("stop", "reopen"), env.order)
+        // The extras go back after it, so the app does not wait for them.
+        assertEquals(listOf("stop", "reopen"), env.orderAtReconcile)
     }
 
     @Test
@@ -1336,6 +1400,9 @@ class SupervisorTest {
         var noPadNotices = 0
         val remembered = mutableListOf<List<String>>()
         val reconciled = mutableListOf<Boolean>()
+        var orderAtReconcile = emptyList<String>()
+        var onReconcile: () -> Unit = {}
+        var isSuperseded: () -> Boolean = { false }
         val notices = mutableListOf<MirrorStartAnnouncer.Notice>()
         val decisions = mutableListOf<String>()
         val published = mutableListOf<Published>()
@@ -1555,9 +1622,14 @@ class SupervisorTest {
 
         override fun reconcileExtras(
             sessionActive: Boolean,
+            settings: MirrorSettings,
             nowMs: Long,
+            superseded: () -> Boolean,
         ) {
+            isSuperseded = superseded
             reconciled += sessionActive
+            orderAtReconcile = order.toList()
+            onReconcile()
         }
 
         override fun publish(

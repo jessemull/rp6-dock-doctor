@@ -62,9 +62,30 @@ class ExtrasKeeperTest {
     @Test
     fun aBeatingKeeperIsLeftAlone() {
         val files = files()
+        files.ensureKeeperInstalled()
         files.keeperHeartbeatFile.writeText("${uptimeMs - 1_000}\n")
         keeper(files).ensureRunning()
         assertTrue(shell.launchedDaemons.isEmpty())
+    }
+
+    @Test
+    fun aKeeperFromAnOlderBuildIsReplacedOnce() {
+        InputMirrorFiles(temp.root) { ByteArrayInputStream(byteArrayOf(9)) }.ensureKeeperInstalled()
+        val files = files()
+        files.keeperHeartbeatFile.writeText("${uptimeMs - 1_000}\n")
+        val keeper = keeper(files)
+
+        shell.deliver = false
+        keeper.ensureRunning()
+        assertTrue(shell.launchedDaemons.isEmpty())
+
+        shell.deliver = true
+        monoMs += 30_000
+        keeper.ensureRunning()
+        keeper.ensureRunning()
+        assertEquals(1, shell.launchedDaemons.size)
+        assertEquals(1, shell.executed.count { it.startsWith("rm -f ") })
+        assertTrue(files.isInstalledKeeperCurrent())
     }
 
     @Test

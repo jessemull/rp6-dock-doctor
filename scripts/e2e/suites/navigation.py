@@ -14,7 +14,9 @@ TABS = {
                  ids.GESTURE_VIRTUAL_MOUSE],
     # The Map Buttons row is off with no controller connected; each card's Map still takes focus.
     "Controllers": [ids.BLUETOOTH, ids.slot(1, "map")],
-    "Extras": [ids.USE_EXTRAS, ids.extra("tv_landscape")],
+    "Extras": [ids.USE_EXTRAS, ids.extra_number("fan"),
+               *(ids.extra(extra) for extra in ("tv_landscape", "performance", "fan", "refresh_rate", "charge_separation",
+                                                "stick_lights", "vibration", "do_not_disturb"))],
     "Emulators": [ids.AUTO_CLOSE_ADD],
     "Settings": [ids.NOTIFICATIONS, ids.BLUETOOTH_RECONNECT, ids.extra("gamepad_takeover"),
                  ids.CONNECT_DELAY, ids.DISCONNECT_DELAY,
@@ -87,6 +89,7 @@ def walk(report, tab, wanted):
 
 def run(report):
     for tab, wanted in TABS.items():
-        state.launch()
+        # Customize, so that the fan speed shows.
+        state.launch(system_extra_choices=["fan=customize"])
         walk(report, tab, wanted)
     device.sh("input keyevent HOME")

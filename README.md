@@ -43,8 +43,13 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 **When you dock and undock**
 
 - **Auto-Close.** Closes the apps you choose so they pick up the right controllers, then reopens the one that was on screen.
+- **Fan and performance.** Use a different fan mode, fan speed or performance mode while docked.
+- **Refresh rate.** Choose 60 or 120 Hz while docked.
+- **Charge Separation.** Runs the Retroid from the dock's power instead of charging the battery.
+- **Quieter and darker.** Turn off the stick lights, the Retroid's own vibration and notifications while docked.
 - **Lock to Landscape.** Stops the screen from rotating while docked.
 - **Gamepad takeover.** Turns on Retroid's own gamepad takeover setting while docked.
+- **Changes right away.** Pick or change any of these except Auto-Close while docked, without docking again.
 - **Everything put back.** Settings changed for the dock return to their earlier values when you undock.
 - **Adjustable delays.** Set how long to wait after the TV connects or disconnects.
 
@@ -87,7 +92,6 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 
 These are planned and **not in the app yet**. The [roadmap](docs/ROADMAP.md) has the details and the order.
 
-- **Dock settings.** Set the stick lights, fan, performance, bypass charging, refresh rate, trigger mode, vibration, Do Not Disturb and built-in screen for docked play.
 - **More devices.** Support the Retroid Pocket 5 and Retroid Pocket Nova.
 - **Rumble.** Feel game vibration on Controllers 1–4, with a strength setting and a test.
 - **Update check.** See when a new version is out.
@@ -126,7 +130,7 @@ Through Retroid’s `PServerBinder` the app can:
 - Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
 - Read `/proc/bus/input/devices` and `dumpsys input`, to tell which node is which controller
 - Run `getprop ro.build.display.id` and `getenforce` for the diagnostics report
-- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `am force-stop`, and app launches. Before changing a value, the app reads it, then puts it back (or deletes it, if it was unset) on undock. Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)
+- Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `cmd notification set_dnd` (Do Not Disturb), `am force-stop`, and app launches. Before changing a value, the app reads it, then puts it back (or deletes it, if it was unset) when you undock or turn that extra off. Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)
 - Bounce the Bluetooth adapter as described above
 
 The app writes the daemon’s config file and control fifo itself. Those writes do not go through PServer.

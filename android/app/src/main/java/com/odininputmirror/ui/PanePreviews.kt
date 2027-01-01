@@ -8,6 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.odininputmirror.data.pack.AutoCloseApp
+import com.odininputmirror.domain.pack.ExtraNumber
+import com.odininputmirror.domain.pack.ExtraOption
+import com.odininputmirror.domain.pack.SystemExtraPack
 import com.odininputmirror.ui.theme.DockDoctorTheme
 
 @Composable
@@ -78,13 +81,40 @@ internal fun GesturesPanePreview() {
 internal fun ExtrasPanePreview() {
     PanePreviewFrame {
         ExtrasPane(
-            dockPad = DockPadSettingsUiState(),
+            dockPad = previewExtras(),
             busy = false,
             problems = emptyList(),
             onSystemExtrasMaster = {},
             onToggleSystemExtra = { _, _ -> },
+            onSystemExtraChoice = { _, _ -> },
+            onSystemExtraNumber = { _, _ -> },
         )
     }
+}
+
+private fun previewExtras(): DockPadSettingsUiState {
+    fun option(
+        id: String,
+        number: ExtraNumber? = null,
+    ) = ExtraOption(id, id, emptyList(), number)
+
+    fun extra(
+        id: String,
+        vararg options: ExtraOption,
+    ) = SystemExtraPack(id, id, "", emptyList(), emptyList(), options = options.toList())
+    return DockPadSettingsUiState(
+        systemExtrasEnabled = true,
+        enabledSystemExtraIds = setOf("tv_landscape"),
+        systemExtraChoices = mapOf("fan" to "customize"),
+        systemExtras =
+            listOf(
+                extra("tv_landscape"),
+                extra("performance", option("standard")),
+                extra("fan", option("customize", ExtraNumber(0, 100, 50))),
+                extra("refresh_rate", option("hz_60")),
+                extra("charge_separation"),
+            ),
+    )
 }
 
 @Preview(widthDp = PREVIEW_WIDTH_DP, heightDp = PREVIEW_HEIGHT_DP)

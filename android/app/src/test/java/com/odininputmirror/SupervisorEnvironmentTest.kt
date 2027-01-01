@@ -252,7 +252,7 @@ class SupervisorEnvironmentTest {
     @Test
     fun extrasProblemsArePublishedUntilTheServiceGoes() {
         // No pack is shipped for the test device, which is a problem of its own.
-        env.reconcileExtras(sessionActive = false, nowMs = 0L)
+        env.reconcileExtras(sessionActive = false, settings = MirrorSettings(), nowMs = 0L) { false }
         assertEquals(false, MirrorStateStore.extrasProblems.value.isEmpty())
 
         controller.destroy()

@@ -174,8 +174,40 @@ internal fun ExtrasTopic() {
         stringResource(R.string.help_settings_locks_the_display_to_landscape),
     )
     HelpSetting(
-        stringResource(R.string.extras_performance_fan_mode),
-        stringResource(R.string.help_settings_raises_the_fan_profile_while),
+        stringResource(R.string.extras_match_handheld),
+        stringResource(R.string.help_settings_extras_match_handheld),
+    )
+    HelpSetting(
+        stringResource(R.string.extras_performance),
+        stringResource(R.string.help_settings_extras_performance),
+    )
+    HelpSetting(
+        stringResource(R.string.extras_fan),
+        stringResource(R.string.help_settings_extras_fan),
+    )
+    HelpSetting(
+        stringResource(R.string.extras_refresh_rate),
+        stringResource(R.string.help_settings_extras_refresh_rate),
+    )
+    HelpSetting(
+        stringResource(R.string.extras_charge_separation),
+        stringResource(R.string.help_settings_extras_charge_separation),
+    )
+    HelpSetting(
+        stringResource(R.string.extras_stick_lights),
+        stringResource(R.string.extras_stick_lights_description),
+    )
+    HelpSetting(
+        stringResource(R.string.extras_vibration),
+        stringResource(R.string.help_settings_extras_vibration),
+    )
+    HelpSetting(
+        stringResource(R.string.extras_do_not_disturb),
+        stringResource(R.string.help_settings_extras_do_not_disturb),
+    )
+    HelpSetting(
+        stringResource(R.string.help_settings_extras_screen_off),
+        stringResource(R.string.help_settings_extras_screen_off_text),
     )
 }
 

@@ -51,6 +51,8 @@ data class DockPadSettingsUiState(
     val systemExtrasEnabled: Boolean = false,
     val enabledSystemExtraIds: Set<String> = emptySet(),
     val systemExtras: List<SystemExtraPack> = emptyList(),
+    val systemExtraChoices: Map<String, String> = emptyMap(),
+    val systemExtraNumbers: Map<String, Int> = emptyMap(),
     val connectDebounceMs: Long = 300L,
     val disconnectDebounceMs: Long = 750L,
     val bluetoothReconnect: Boolean = true,
@@ -121,6 +123,8 @@ class SettingsDependencies(
                 systemExtrasEnabled = settings.systemExtrasEnabled,
                 enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
                 systemExtras = graph.systemExtraSupport.supported(devicePack?.systemExtras.orEmpty()),
+                systemExtraChoices = settings.systemExtraChoices,
+                systemExtraNumbers = settings.systemExtraNumbers,
                 connectDebounceMs = settings.connectDebounceMs,
                 disconnectDebounceMs = settings.disconnectDebounceMs,
                 bluetoothReconnect = settings.bluetoothReconnect,
@@ -202,7 +206,7 @@ class SettingsViewModel(
                         settingsRepo.setSetupCompleted(true)
                         settingsRepo.setMasterEnabled(true)
                     }
-                    wakeSupervisor()
+                    deps.wakeSupervisor()
                 }
                 refreshDockPad()
                 onSaved()
@@ -234,6 +238,34 @@ class SettingsViewModel(
                 settings.enabledSystemExtraIds.filter { it != id }
             }
         settingsRepo.setEnabledSystemExtraIds(next)
+    }
+
+    /**
+     * Set extra [id] to [optionId], or to match the handheld when null. An option of another extra that
+     * needed the old choice goes back to matching the handheld too.
+     */
+    fun setSystemExtraChoice(
+        id: String,
+        optionId: String?,
+    ) {
+        val extras = _state.value.dockPad.systemExtras
+        persist {
+            val saved = settingsRepo.getSettings().systemExtraChoices
+            val next = if (optionId == null) saved - id else saved + (id to optionId)
+            settingsRepo.setSystemExtraChoices(
+                next.filter { (extraId, chosen) ->
+                    val option = extras.firstOrNull { it.id == extraId }?.options?.firstOrNull { it.id == chosen }
+                    option == null || option.isOffered(next)
+                },
+            )
+        }
+    }
+
+    fun setSystemExtraNumber(
+        id: String,
+        number: Int,
+    ) = persist {
+        settingsRepo.setSystemExtraNumbers(settingsRepo.getSettings().systemExtraNumbers + (id to number))
     }
 
     fun setConnectDebounceMs(ms: Long) {
@@ -296,7 +328,7 @@ class SettingsViewModel(
             try {
                 withContext(ioDispatcher) {
                     settingsWrite.withLock { action() }
-                    wakeSupervisor()
+                    deps.wakeSupervisor()
                 }
                 refreshDockPad()
             } catch (error: CancellationException) {
@@ -342,8 +374,6 @@ class SettingsViewModel(
             _state.update { it.copy(dockPad = if (turnOffQueued) dock.copy(masterEnabled = false) else dock) }
         }
     }
-
-    private fun wakeSupervisor() = deps.wakeSupervisor()
 
     /**
      * Write a fresh report to the cache and hand back a shareable uri for it.
@@ -413,7 +443,7 @@ class SettingsViewModel(
                     settingsWrite.withLock {
                         withContext(ioDispatcher) {
                             runCatching { settingsRepo.setMasterEnabled(false) }
-                                .onSuccess { wakeSupervisor() }
+                                .onSuccess { deps.wakeSupervisor() }
                                 .onFailure { AppLog.w(TAG, "Could not save the switch", it) }
                         }
                     }
@@ -425,7 +455,7 @@ class SettingsViewModel(
             val report = settingsWrite.withLock { deps.turnOff() }
             // Held by the process, and before anything that suspends: the screen may be closing.
             if (!report.ok) MirrorStateStore.publishUndoReport(report)
-            wakeSupervisor()
+            deps.wakeSupervisor()
             refreshDockPad()
             val unavailable = report.unavailable
             when {
@@ -450,7 +480,7 @@ class SettingsViewModel(
             AppLog.i(TAG, "Reset asked")
             val result = settingsWrite.withLock { deps.resetProduct() }
             if (result is PrivilegedResult.Failed) throw UserFacingException(result.error.userMessage(appContext))
-            wakeSupervisor()
+            deps.wakeSupervisor()
             // The supervisor's snapshot carries no debounce, extras or app lists to prompt a re-read.
             refreshDockPad()
             withContext(deps.mainDispatcher) { onReset() }
@@ -513,9 +543,6 @@ class SettingsViewModel(
 
     private fun cacheDir(): File = deps.diagnosticsCacheDir.apply { mkdirs() }
 
-    private fun reportFileName(): String =
-        "rp6-dock-doctor-diagnostics-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
-
     companion object {
         private const val DOWNLOAD_FOLDER = "Rp6DockDoctor"
 
@@ -528,3 +555,6 @@ class SettingsViewModel(
             }
     }
 }
+
+private fun reportFileName(): String =
+    "rp6-dock-doctor-diagnostics-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
