@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -156,6 +157,27 @@ class ControllersScreenActionsTest {
                 .displayName,
         )
         compose.onNodeWithTag(TestIds.DIALOG_RENAME).assertDoesNotExist()
+    }
+
+    @Test
+    fun anOpenRenameBoxComesBackWithItsTextAfterARestartOfTheScreen() {
+        graph.settingsRepository.setControllerSlotIds(
+            listOf("uniq/serial-1", "", "", ""),
+            listOf("Couch Pad", "", "", ""),
+        )
+        val viewModel = ControllersViewModel(context, graph, Dispatchers.Unconfined)
+        val restarts = StateRestorationTester(compose)
+        restarts.setContent { DockDoctorTheme { ControllersScreen(viewModel) } }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(text(R.string.controllers_rename_open, 1)).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.runOnUiThread { nameField().setText("Blue Pad") }
+
+        restarts.emulateSavedInstanceStateRestore()
+
+        assertEquals("Blue Pad", nameField().text.toString())
+        compose.onNodeWithTag(TestIds.DIALOG_CONFIRM).performClick()
+        assertEquals(mapOf("uniq/serial-1" to "Blue Pad"), graph.padNames.all())
     }
 
     private fun nameField(view: View = ShadowDialog.getLatestDialog().window!!.decorView): EditText =
