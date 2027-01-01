@@ -177,6 +177,7 @@ class SettingsViewModel(
     fun onResume() {
         val returning = opened
         opened = true
+        if (returning) AppIcons.forget()
         viewModelScope.launch { refreshDockPad(rereadApps = returning) }
     }
 

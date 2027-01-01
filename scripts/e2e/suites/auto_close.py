@@ -23,6 +23,20 @@ def saved(report, label, key, package, wanted):
     report.check(label, (package in value.split()) == wanted, f"{key} is {value!r}")
 
 
+def offered_apps():
+    """Every word in the add-app list, which only holds the rows near the ones showing. Ends at its top."""
+    words, scrolls = [], 0
+    while True:
+        new = [word for word in ui.words(ids.DIALOG_ADD_APP) if word not in words]
+        words += new
+        if scrolls and not new:
+            break
+        ui.scroll(x=900)
+        scrolls += 1
+    ui.scroll(down=False, times=scrolls, x=900)
+    return words
+
+
 def start_app(package):
     device.sh(f"monkey -p {package} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1")
     time.sleep(6)
@@ -42,7 +56,7 @@ def run(report):
                      str(ui.texts()[-8:]))
         ui.tap_id(ids.AUTO_CLOSE_ADD, wait=3)
         report.check("picker opens", ui.has_id(ids.DIALOG_ADD_APP), str(ui.texts()[-12:]))
-        offered = ui.words(ids.DIALOG_ADD_APP)
+        offered = offered_apps()
         for name in ("Settings", "ES-DE", "RP6 Dock Doctor", "Files"):
             report.check(f"picker does not offer {name}", name not in offered, str(offered))
         pick = ids.auto_close_pick(target)
