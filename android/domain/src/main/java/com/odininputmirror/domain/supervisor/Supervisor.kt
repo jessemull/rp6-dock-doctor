@@ -220,7 +220,7 @@ class Supervisor(
                 sessionChoice = null
                 // Nothing is coming: this tick stops whatever was forwarding.
                 reopenGate.deadlineMs = now
-                env.onDockSessionEnded(edge.reason, settings)
+                env.logged("Undock actions") { env.onDockSessionEnded(edge.reason, settings) }
             }
             null -> Unit
         }
@@ -235,7 +235,7 @@ class Supervisor(
         } finally {
             // One that lands while the controller starts has put everything back: the next tick starts over.
             if (!resetSinceTickStarted()) {
-                env.onDockSessionStarted(starting, settings)
+                env.logged("Dock actions") { env.onDockSessionStarted(starting, settings) }
                 env.reconcileExtras(dockSession.isActive, now)
             }
         }
@@ -724,6 +724,18 @@ private val AutoMirrorDecision.startsDaemon: Boolean
 private fun SupervisorEnvironment.healHiddenNodes() {
     runCatching { withDaemonLock { healOrphanedHideNodes() } }
         .onFailure { warn("heal orphaned hide nodes failed", it) }
+}
+
+private inline fun SupervisorEnvironment.logged(
+    what: String,
+    action: () -> Unit,
+) {
+    val from = System.nanoTime()
+    try {
+        action()
+    } finally {
+        logTime(what, from)
+    }
 }
 
 private fun SupervisorEnvironment.logTime(

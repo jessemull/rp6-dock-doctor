@@ -129,6 +129,17 @@ class SupervisorTest {
     }
 
     @Test
+    fun `how long the dock and undock actions took is logged`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        assertEquals(1, env.logged.count { it.startsWith("Dock actions took ") })
+
+        env.docked = false
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertEquals(1, env.logged.count { it.startsWith("Undock actions took ") })
+    }
+
+    @Test
     fun `a start held by boot grace is logged once`() {
         env.dockWithPad()
 
@@ -1593,7 +1604,11 @@ class SupervisorTest {
             decisions += decision
         }
 
-        override fun log(message: String) = Unit
+        val logged = mutableListOf<String>()
+
+        override fun log(message: String) {
+            logged += message
+        }
 
         override fun warn(
             message: String,
