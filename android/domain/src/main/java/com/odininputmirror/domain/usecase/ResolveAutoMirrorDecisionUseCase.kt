@@ -36,7 +36,14 @@ class ResolveAutoMirrorDecisionUseCase {
         val external =
             runtime.seats.playerOne
                 ?.takeIf { mirrorRunning }
-                ?.let { heldPlayerOne(it, devices, settings) }
+                ?.let {
+                    devices.heldPlayerOne(
+                        it,
+                        settings.controllerSlotIds,
+                        settings.favoriteExternalId,
+                        settings.manualExternalGuid,
+                    )
+                }
                 ?: devices.selectPlayerOne(
                     local,
                     controllerSlotIds = settings.controllerSlotIds,
@@ -76,23 +83,23 @@ class ResolveAutoMirrorDecisionUseCase {
 /**
  * The connected controller [held] as Player 1, when the settings name none and any would do. Android
  * lists a controller in another place once it is hidden or shown, so picking the first one again
- * would have the players trade controllers on every look.
+ * would have the players trade controllers on every look, and the screens name the wrong one.
  */
-private fun heldPlayerOne(
+fun List<ControllerDevice>.heldPlayerOne(
     held: ExtraPadSlot,
-    devices: List<ControllerDevice>,
-    settings: MirrorSettings,
+    controllerSlotIds: List<String>,
+    favoriteId: String?,
+    manualGuid: String?,
 ): ControllerDevice? {
-    val slots = settings.controllerSlotIds
     val named =
-        if (ControllerSlots.isConfigured(slots)) {
-            ControllerSlots.playerOneId(slots)
+        if (ControllerSlots.isConfigured(controllerSlotIds)) {
+            ControllerSlots.playerOneId(controllerSlotIds)
         } else {
-            settings.favoriteExternalId.orEmpty().ifBlank { settings.manualExternalGuid }
+            favoriteId.orEmpty().ifBlank { manualGuid }
         }
     if (!named.isNullOrBlank()) return null
-    val others = ControllerSlots.extraIds(slots).filter { it.isNotBlank() }
-    return devices.firstOrNull { device ->
+    val others = ControllerSlots.extraIds(controllerSlotIds).filter { it.isNotBlank() }
+    return firstOrNull { device ->
         device.path == held.source && deviceMatchesExtra(device, held) && others.none { device.isFavorite(it) }
     }
 }

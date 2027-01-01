@@ -127,11 +127,13 @@ class MirrorUseCaseTest {
         val settings = FakeMirrorSettingsRepository()
         val dock = FakeDockStateRepository(docked = true)
 
-        fun held(running: Boolean) =
-            GetMirrorStatusUseCase(FakeMirrorProcessRepository(running), settings, runtime, dock)().forwardedSources
+        fun status(running: Boolean) =
+            GetMirrorStatusUseCase(FakeMirrorProcessRepository(running), settings, runtime, dock)()
 
-        assertEquals(setOf(waiting.source, other.source), held(running = true).toSet())
-        assertEquals(emptyList<String>(), held(running = false))
+        assertEquals(setOf(waiting.source, other.source), status(running = true).forwardedSources.toSet())
+        assertEquals(waiting, status(running = true).heldPlayerOne)
+        assertEquals(emptyList<String>(), status(running = false).forwardedSources)
+        assertNull(status(running = false).heldPlayerOne)
     }
 
     @Test

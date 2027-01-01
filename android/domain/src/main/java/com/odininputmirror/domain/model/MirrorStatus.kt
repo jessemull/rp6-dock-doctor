@@ -29,6 +29,8 @@ data class MirrorStatus(
      * Dock Pad's. Empty while stopped.
      */
     val forwardedSources: List<String> = emptyList(),
+    /** The controller the running daemon holds as Player 1, also while the Retroid's controls play. */
+    val heldPlayerOne: ExtraPadSlot? = null,
     /** The Dock Pads the running daemon was started with, each with its player number. */
     val extraPads: List<ExtraPadSlot> = emptyList(),
     /** What only the supervisor knows; null until it has published. */

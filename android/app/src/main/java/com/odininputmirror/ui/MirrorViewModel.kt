@@ -22,6 +22,7 @@ import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.profile.FaceLink
+import com.odininputmirror.domain.usecase.heldPlayerOne
 import com.odininputmirror.startSupervisor
 import com.odininputmirror.ui.profile.ControllerTestController
 import com.odininputmirror.ui.profile.MappingWizardController
@@ -316,10 +317,11 @@ class MirrorViewModel(
         undocked.close()
     }
 
-    // Showing the app wakes the supervisor, whose tick reads the controllers and publishes them, so a
-    // read here would only repeat that slow one. It is made when no tick comes.
+    // The supervisor's next tick reads the controllers and publishes them, so a read here would only
+    // repeat that slow one. It is made when no tick comes.
     fun onResume() {
         val seen = MirrorStateStore.published.value
+        MirrorStateStore.wakeUnlessJustShown()
         viewModelScope.launch {
             withTimeoutOrNull(TICK_WAIT_MS) { MirrorStateStore.published.first { it != seen } } ?: refresh()
         }
@@ -639,7 +641,7 @@ internal data class ControllerPlaceholders(
 /**
  * Which pads the mirror screen should name for [status].
  *
- * The live external pick is [selectPlayerOne]. When that returns nothing, a saved source is
+ * The live external pick is the one the supervisor makes: [heldPlayerOne], else [selectPlayerOne]. When that returns nothing, a saved source is
  * matched on stable id, then guid. The event path is not an identity: the kernel reuses it, and a
  * pad that now owns the old number must not be labeled as the saved controller. The built-in pad is
  * only the one listed now: a saved target would hide that none is, and there is no Player 1
@@ -652,9 +654,16 @@ internal fun displayedControllers(
 ): Pair<ControllerDevice?, ControllerDevice?> {
     val autoLocal = available.firstOrNull { it.isInternal }
     val autoExternal =
-        autoLocal?.let {
-            available.selectPlayerOne(
-                it,
+        autoLocal?.let { local ->
+            status.heldPlayerOne?.let {
+                available.heldPlayerOne(
+                    it,
+                    status.controllerSlotIds,
+                    status.favoriteExternalId,
+                    status.manualExternalGuid,
+                )
+            } ?: available.selectPlayerOne(
+                local,
                 status.controllerSlotIds,
                 status.manualExternalGuid,
                 status.manualExternalName,

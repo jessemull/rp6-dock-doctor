@@ -18,6 +18,7 @@ class MirrorStateStoreTest {
     fun reset() =
         runTest {
             MirrorStateStore.setUiVisible(false)
+            MirrorStateStore.wakeUnlessJustShown()
             // Drain any pending wake left by a previous test.
             MirrorStateStore.awaitNextTick(1L)
         }
@@ -87,6 +88,21 @@ class MirrorStateStoreTest {
             MirrorStateStore.awaitNextTick(SHORT_SLEEP_MS)
 
             assertEquals(SHORT_SLEEP_MS, currentTime)
+        }
+
+    @Test
+    fun `a resume wakes the supervisor only when showing the app has not`() =
+        runTest {
+            MirrorStateStore.setUiVisible(true)
+            MirrorStateStore.awaitNextTick(SLEEP_MS)
+            MirrorStateStore.wakeUnlessJustShown()
+            MirrorStateStore.awaitNextTick(SHORT_SLEEP_MS)
+            assertEquals("woke a second time for one showing", SHORT_SLEEP_MS, currentTime)
+
+            // Back from a dialog: the app was never hidden.
+            MirrorStateStore.wakeUnlessJustShown()
+            MirrorStateStore.awaitNextTick(SLEEP_MS)
+            assertEquals("waited out the sleep", SHORT_SLEEP_MS, currentTime)
         }
 
     private companion object {

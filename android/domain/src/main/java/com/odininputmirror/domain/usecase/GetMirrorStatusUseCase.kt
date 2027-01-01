@@ -51,6 +51,7 @@ class GetMirrorStatusUseCase(
             masterEnabled = settings.masterEnabled,
             settingsTooNew = !mirrorSettingsRepository.isSchemaSupported(),
             forwardedSources = if (isRunning) runtime.seats.pads.map { it.source } else emptyList(),
+            heldPlayerOne = runtime.seats.playerOne?.takeIf { isRunning },
             extraPads = if (isRunning) runtime.startedExtraPads else emptyList(),
             supervisor = supervisor,
         )
