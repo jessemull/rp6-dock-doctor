@@ -51,6 +51,7 @@ class InputMirrorGraph(
     privilegedShell: MirrorShell? = null,
     nodeExists: (String) -> Boolean = { File(it).exists() },
     makeFifo: (String) -> Unit = ::makeOwnFifo,
+    readKeyLayout: (String) -> String? = ::readKeyLayoutFile,
 ) {
     private val appContext = context.applicationContext
 
@@ -91,6 +92,7 @@ class InputMirrorGraph(
         AndroidInputDeviceRepository(
             shell = shell,
             pathExists = nodeExists,
+            keyLayouts = KeyLayoutFiles(readKeyLayout),
             manualInternalGuidProvider = { settingsRepository.getSettings().manualInternalGuid },
             manualInternalIdProvider = { settingsRepository.getSettings().manualInternalId },
             hiddenSourcePathProvider = { runtimeRepository.getRuntime().source },

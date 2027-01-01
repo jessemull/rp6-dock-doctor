@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.odininputmirror.MirrorStateStore
-import com.odininputmirror.cost.FakeHandheld.Companion.ANDROID_LIST
 import com.odininputmirror.cost.FakeHandheld.Companion.KERNEL_LIST
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorStartRequest
@@ -43,7 +42,7 @@ class ScreenCostTest(
     private val dispatcher = StandardTestDispatcher(scheduler)
     private val store = ViewModelStore()
     private val nothing = emptyMap<String, Int>()
-    private val lists = mapOf(KERNEL_LIST to 1, ANDROID_LIST to 1)
+    private val lists = mapOf(KERNEL_LIST to 1)
 
     @Before
     fun setUp() {

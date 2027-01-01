@@ -128,7 +128,7 @@ Through Retroid’s `PServerBinder` the app can:
 - Start and stop the native controller-forwarding daemon (`input_mirror`)
 - Run `input_mirror --keeper` while dock extras are applied, so an uninstall or Clear storage still puts those values back
 - Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
-- Read `/proc/bus/input/devices` and `dumpsys input`, to tell which node is which controller
+- Read `/proc/bus/input/devices`, to tell which node is which controller
 - Run `getprop ro.build.display.id` and `getenforce` for the diagnostics report
 - Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `cmd notification set_dnd` (Do Not Disturb), `am force-stop`, and app launches. Before changing a value, the app reads it, then puts it back (or deletes it, if it was unset) when you undock or turn that extra off. Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)
 - Bounce the Bluetooth adapter as described above

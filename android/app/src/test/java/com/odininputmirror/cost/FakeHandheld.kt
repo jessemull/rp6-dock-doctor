@@ -50,6 +50,7 @@ internal class FakeHandheld(
             nodeExists = ::exists,
             // Robolectric has no pipes; a plain file takes the app's commands to the daemon just as well.
             makeFifo = { File(it).createNewFile() },
+            readKeyLayout = { path -> "".takeIf { path == "/system/usr/keylayout/Generic.kl" } },
         )
 
     init {
@@ -141,13 +142,6 @@ internal class FakeHandheld(
         ran += command
         return when {
             KERNEL_LIST in command -> nodes.joinToString("\n\n", postfix = "\n", transform = ::kernelEntry)
-            ANDROID_LIST in command ->
-                nodes
-                    .filter {
-                        exists(
-                            it.path,
-                        )
-                    }.joinToString("", "Event Hub State:\n  Devices:\n", transform = ::hubEntry)
             "echo CLEAR" in command -> "CLEAR"
             else -> ""
         }
@@ -165,7 +159,6 @@ internal class FakeHandheld(
     private fun label(command: String) =
         when {
             KERNEL_LIST in command -> KERNEL_LIST
-            ANDROID_LIST in command -> ANDROID_LIST
             "echo CLEAR" in command -> PROBE
             "kill -TERM" in command -> STOP
             command.startsWith("rm -f") -> CLEAN
@@ -187,21 +180,9 @@ internal class FakeHandheld(
         B: ABS=30627
         """.trimIndent().format(node.vendor, node.product)
 
-    private fun hubEntry(node: Node) =
-        """
-        |    ${node.number}: ${node.name}
-        |      Path: ${node.path}
-        |      Descriptor: descriptor-${node.number}
-        |      UniqueId: ${node.uniq}
-        |      Identifier: bus=0x0005, vendor=0x%04x, product=0x%04x, version=0x0100
-        |      KeyLayoutFile: /system/usr/keylayout/Generic.kl
-        |
-        """.trimMargin().format(node.vendor, node.product)
-
     companion object {
         const val SLOTS = 4
         const val KERNEL_LIST = "/proc/bus/input/devices"
-        const val ANDROID_LIST = "dumpsys input"
         const val STOP = "stop the daemon"
         const val PROBE = "is the daemon gone"
         const val CLEAN = "clear its files"
