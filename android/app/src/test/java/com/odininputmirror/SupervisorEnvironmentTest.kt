@@ -1,5 +1,7 @@
 package com.odininputmirror
 
+import android.Manifest
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.os.SystemClock
@@ -36,6 +38,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** That the service hands the supervisor's calls to the parts of the app they are meant for. */
 @RunWith(RobolectricTestRunner::class)
@@ -332,6 +336,24 @@ class SupervisorEnvironmentTest {
 
         controller.destroy()
         assertEquals(emptyMap<String, Int>(), MirrorStateStore.batteries.value)
+    }
+
+    @Test
+    fun aPadIsAskedForItsBatteryOverBluetooth() {
+        val adapter = context.getSystemService(BluetoothManager::class.java).adapter
+        shadowOf(context).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
+        shadowOf(adapter).setEnabled(true)
+        val device = adapter.getRemoteDevice("AA:BB:CC:12:34:56")
+        shadowOf(device).setType(BluetoothDevice.DEVICE_TYPE_LE)
+        shadowOf(device).setConnected(true)
+        shadowOf(adapter).setBondedDevices(setOf(device))
+        val asked = CountDownLatch(1)
+        shadowOf(device).setGattConnectionInterceptor { asked.countDown() }
+
+        val pad = ControllerDevice("Xbox", FIRST, "x", 2, stableId = "uniq/aa:bb:cc:12:34:56")
+        env.observed(docked = true, devices = listOf(pad), enumerated = true)
+
+        assertTrue(asked.await(5, TimeUnit.SECONDS))
     }
 
     @Test

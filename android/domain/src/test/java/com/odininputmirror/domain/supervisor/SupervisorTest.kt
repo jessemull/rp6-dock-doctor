@@ -430,16 +430,31 @@ class SupervisorTest {
         env.dockWithPad()
         supervisor.tick(AFTER_GRACE, uiVisible = false)
         val shown = AFTER_GRACE + CHECK
-        val sleep = supervisor.tick(shown, uiVisible = false)
-
+        supervisor.tick(shown, uiVisible = false)
         assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+
+        // Woken for it, sooner than the next look would be.
+        val sleep = supervisor.tick(shown + PadAnnouncer.READ_MS - 100, uiVisible = false)
         assertTrue(env.named.isEmpty())
-        assertTrue(sleep <= PadAnnouncer.READ_MS)
+        assertEquals(100L, sleep)
 
         supervisor.tick(shown + PadAnnouncer.READ_MS, uiVisible = false)
         supervisor.tick(shown + PadAnnouncer.READ_MS * 2, uiVisible = false)
 
         assertEquals(listOf(PadAnnouncer.Notice.Low(PAD.name, 10)), env.named)
+    }
+
+    @Test
+    fun `a low battery seen long before forwarding starts still waits for activated`() {
+        env.batteries = mapOf(PAD.stableId to 10)
+        env.dockWithPad()
+        supervisor.tick(1, uiVisible = false)
+        assertTrue(env.starts.isEmpty())
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.starts.size)
+        assertTrue(env.named.isEmpty())
     }
 
     @Test
@@ -1145,6 +1160,7 @@ class SupervisorTest {
 
         assertEquals(SupervisorState.Error, supervisor.state)
         assertEquals(SupervisorTiming().errorIntervalMs, sleep)
+        assertEquals("said as a look that did not happen", listOf(false), env.looks)
     }
 
     @Test
@@ -1552,6 +1568,7 @@ class SupervisorTest {
         var appliedGeneration: Long? = 0
         var startFails = false
         var listFails = false
+        val looks = mutableListOf<Boolean>()
         var liveDelivered = true
         var resetGeneration = 0L
         var onListControllers: () -> Unit = {}
@@ -1817,7 +1834,9 @@ class SupervisorTest {
             docked: Boolean,
             devices: List<ControllerDevice>,
             enumerated: Boolean,
-        ) = Unit
+        ) {
+            looks += enumerated
+        }
 
         override fun showState(state: SupervisorState) {
             states += state

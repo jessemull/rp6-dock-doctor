@@ -150,7 +150,10 @@ class Supervisor(
                 runCatching { env.listControllers() }.getOrElse { error ->
                     env.warn("Could not list controllers", error)
                     // Undock must still reach the stop below; docked there is no decision without it.
-                    if (docked) throw error
+                    if (docked) {
+                        env.observed(docked = true, devices = emptyList(), enumerated = false)
+                        throw error
+                    }
                     null
                 }
             }

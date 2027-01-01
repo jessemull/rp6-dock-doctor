@@ -305,7 +305,7 @@ most 10 seconds each.
 - It needs the same permission as Bluetooth Reconnect, `BLUETOOTH_CONNECT`. Controllers in no slot are asked too,
   because the Controllers tab shows their level in its lists.
 - A failed read shows no level rather than an old one, and is logged once for each controller without its address.
-  Other reads are logged with the time they took.
+  A level that is read is logged with the time it took.
 - Android's own ways to ask (`InputDevice.getBatteryState`, and `dumpsys input`, which reads every battery)
   are not used for it. The system holds the lock all input needs while it waits for the controller, and one
   that does not answer stopped all input for 10 to 20 seconds on the RP6.
