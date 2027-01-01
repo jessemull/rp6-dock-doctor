@@ -1,5 +1,6 @@
 package com.odininputmirror.data
 
+import android.os.Looper
 import android.util.Log
 import java.io.File
 import java.text.SimpleDateFormat
@@ -16,7 +17,8 @@ import java.util.concurrent.Executors
  *
  * Two files of at most [MAX_BYTES] each: when the current one fills, it becomes the previous one and
  * the oldest history goes. That bounds the disk cost while keeping enough to cover a docking session.
- * Writes are serialized and tiny: state changes, and presses through [later], never ticks.
+ * Writes are serialized and tiny: state changes, and presses through [later], never ticks. Those of the
+ * main thread are made from a thread of their own, so a slow disk never holds up a frame.
  */
 object AppLog {
     private const val MAX_BYTES = 256 * 1024L
@@ -26,6 +28,9 @@ object AppLog {
     private var dir: File? = null
     private val lock = Any()
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "app-log").apply { isDaemon = true } }
+
+    // Null in a unit test without Android.
+    private val onMainThread get() = Looper.getMainLooper()?.thread === Thread.currentThread()
     private val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
 
     /** Where the log lives. Safe to call more than once; until it is called, lines go to logcat only. */
@@ -47,8 +52,10 @@ object AppLog {
         tag: String,
         message: String,
     ) {
-        writer.execute { i(tag, message) }
+        onWriter { i(tag, message) }
     }
+
+    internal fun onWriter(task: () -> Unit) = writer.execute(task)
 
     fun w(
         tag: String,
@@ -60,8 +67,9 @@ object AppLog {
     }
 
     /** Everything kept, oldest first. Empty when nothing was logged or logging never started. */
-    fun read(): String =
-        synchronized(lock) {
+    fun read(): String {
+        finishWriting()
+        return synchronized(lock) {
             val logDir = dir ?: return ""
             listOf(File(logDir, "$FILE_NAME.1"), File(logDir, FILE_NAME))
                 .filter { it.exists() }
@@ -71,8 +79,15 @@ object AppLog {
                         .getOrDefault("")
                 }
         }
+    }
+
+    /** Lines handed to [writer] so far are in the file once this returns. */
+    private fun finishWriting() {
+        runCatching { writer.submit {}.get() }
+    }
 
     fun clear() {
+        finishWriting()
         synchronized(lock) {
             val logDir = dir ?: return
             File(logDir, FILE_NAME).delete()
@@ -105,6 +120,13 @@ object AppLog {
                 if (cause.isNotEmpty()) append(" [").append(cause).append(']')
                 append('\n')
             }
+        if (onMainThread) onWriter { write(logDir, line) } else write(logDir, line)
+    }
+
+    private fun write(
+        logDir: File,
+        line: String,
+    ) {
         // Never let the log break what it is recording.
         runCatching {
             synchronized(lock) {
