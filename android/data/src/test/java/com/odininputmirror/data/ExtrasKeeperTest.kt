@@ -84,6 +84,7 @@ class ExtrasKeeperTest {
         keeper.ensureRunning()
         keeper.ensureRunning()
         assertEquals(1, shell.launchedDaemons.size)
+        assertEquals(1, shell.executed.count { it.startsWith("rm -f ") })
         assertTrue(files.isInstalledKeeperCurrent())
     }
 

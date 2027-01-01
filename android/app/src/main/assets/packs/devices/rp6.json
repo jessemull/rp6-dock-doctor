@@ -161,7 +161,13 @@
           "type": "settings",
           "namespace": "system",
           "key": "fan_mode",
-          "unless": "0"
+          "docked": {
+            "insteadOf": "0",
+            "value": "4",
+            "exceptOptions": [
+              "standard"
+            ]
+          }
         },
         {
           "type": "setprop",

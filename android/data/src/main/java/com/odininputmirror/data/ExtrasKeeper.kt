@@ -33,7 +33,8 @@ internal class ExtrasKeeper(
         lastLaunchAtMs = now
         if (!shell.isAvailable) return
         // Stopped before the new copy goes in, so a stop that is not delivered is tried again.
-        if (!ofThisBuild && isAlive() && !clearKeeper(files.keeperBinary)) return
+        val replacing = !ofThisBuild && isAlive()
+        if (replacing && !clearKeeper(files.keeperBinary)) return
         val binary =
             runCatching { files.ensureKeeperInstalled() }
                 .getOrElse {
@@ -41,7 +42,7 @@ internal class ExtrasKeeper(
                     return
                 }
         // A keeper whose heartbeat went stale is wedged or gone; never run two.
-        if (!clearKeeper(binary)) return
+        if (!replacing && !clearKeeper(binary)) return
         val argv =
             DaemonKeeper(
                 restoreFile = files.restorePlanFile.absolutePath,

@@ -144,6 +144,111 @@ class SyncExtrasTest {
     }
 
     @Test
+    fun aFanThatWasOffRunsOnSmartOnceItsOwnChoiceGoesBackInAFasterMode() {
+        handheld["fan_mode"] = "0"
+        sync(choices("fan" to "sport", "performance" to "high"))
+        sync(choices("performance" to "high"))
+        assertEquals("4", handheld["fan_mode"])
+
+        // Standard allows a fan that is off.
+        sync(choices("performance" to "standard"))
+        assertEquals("0", handheld["fan_mode"])
+    }
+
+    @Test
+    fun theFanStaysOnWhenStandardPerformanceCouldNotBeSet() {
+        sync(choices("performance" to "high", "fan" to "sport"))
+        handheld.refuses = { "performance_mode" in it }
+        sync(choices("performance" to "standard", "fan" to "off"))
+        assertEquals("5", handheld["fan_mode"])
+
+        handheld.refuses = { false }
+        nowMs += 60_000
+        sync(choices("performance" to "standard", "fan" to "off"))
+        assertEquals("0", handheld["performance_mode"])
+        assertEquals("0", handheld["fan_mode"])
+
+        sync(choices())
+        assertEquals("4", handheld["fan_mode"])
+    }
+
+    @Test
+    fun aFanCorrectionThatFailsIsTriedAgainAfterAMinute() {
+        sync(choices("fan" to "sport"))
+        handheld.refuses = { "fan_mode" in it }
+        sync(choices("fan" to "sport", "performance" to "high"))
+        assertEquals("4", handheld["fan_mode"])
+        handheld.refuses = { false }
+
+        nowMs += 30_000
+        sync(choices("fan" to "sport", "performance" to "high"))
+        assertEquals("4", handheld["fan_mode"])
+
+        nowMs += 30_000
+        sync(choices("fan" to "sport", "performance" to "high"))
+        assertEquals("5", handheld["fan_mode"])
+    }
+
+    @Test
+    fun theFanIsSetAgainWhenOnlyPartOfAPerformanceChangeWorked() {
+        sync(choices("fan" to "sport"))
+        handheld.refuses = { "persist.vendor.debug.mode" in it }
+
+        sync(choices("fan" to "sport", "performance" to "high"))
+
+        assertEquals("5", handheld["fan_mode"])
+    }
+
+    @Test
+    fun theFanGoesBackAfterPerformanceWhenTheAppRestartedWhileDocked() {
+        handheld["fan_mode"] = "5"
+        sync(choices("performance" to "high"))
+        store = store()
+        runner = runner()
+
+        restoreAll()
+
+        assertEquals("5", handheld["fan_mode"])
+    }
+
+    @Test
+    fun aTurnOffDuringTheExtrasStopsTheRest() {
+        var turnedOff = false
+        handheld.onCommand = { if ("is_charging_separation" in it) turnedOff = true }
+
+        runner.syncExtras(pack, everything(), nowMs) { turnedOff }
+
+        assertEquals("1", handheld["is_charging_separation"])
+        assertEquals("1,1", handheld["joystick_light_enabled"])
+        assertEquals("0", handheld["zen_mode"])
+        assertFalse("stick_lights" in store.trackedExtraIds())
+        restoreAll()
+        assertEquals(before, handheld.values)
+    }
+
+    @Test
+    fun theHandheldsOwnValueGoesBackAndNotThePacks() {
+        handheld["accelerometer_rotation"] = "0"
+        sync(switches("tv_landscape"))
+        restoreAll()
+
+        assertEquals("0", handheld["accelerometer_rotation"])
+    }
+
+    @Test
+    fun theWaitForTheFirmwareIsSpentOnTheOtherExtras() {
+        handheld.commandMs = 200
+        sync(everything())
+        val appliedPauses = handheld.paused
+        handheld.paused = 0
+        restoreAll()
+
+        assertTrue("$appliedPauses", appliedPauses < 1_000)
+        assertTrue("${handheld.paused}", handheld.paused < 1_000)
+        assertEquals(before, handheld.values)
+    }
+
+    @Test
     fun theFanIsSetAgainWhenPerformanceChangesAfterIt() {
         sync(choices("fan" to "sport"))
         sync(choices("fan" to "sport", "performance" to "performance"))
@@ -181,6 +286,17 @@ class SyncExtrasTest {
 
         assertEquals("2", handheld["zen_mode"])
         assertTrue(handheld.commands.none { "set_dnd" in it })
+    }
+
+    @Test
+    fun doNotDisturbThatGoesOffAMomentLaterCountsAsPutBack() {
+        sync(switches("do_not_disturb"))
+        handheld.silenceEndsLate = true
+
+        store.restoreAll(privileged())
+
+        assertEquals("0", handheld["zen_mode"])
+        assertTrue(store.trackedExtraIds().isEmpty())
     }
 
     @Test
@@ -291,7 +407,8 @@ class SyncExtrasTest {
         SystemExtrasRestoreStore(
             File(temp.root, "baselines.json"),
             File(temp.root, "plan"),
-            pause = { handheld.settle() },
+            pause = handheld::pause,
+            clock = { handheld.timeMs },
         )
 
     private fun runner() =
@@ -331,6 +448,20 @@ class SyncExtrasTest {
 
         // What the firmware will do about a performance change, a moment later.
         private var performanceChanged = false
+        private var performanceChangedAtMs = 0L
+        private var silenceEnding = false
+
+        var onCommand: (String) -> Unit = {}
+        var silenceEndsLate = false
+        var commandMs = 0L
+        var timeMs = 0L
+        var paused = 0L
+
+        fun pause(ms: Long) {
+            paused += ms
+            timeMs += ms
+            settle()
+        }
 
         operator fun get(key: String) = values[key].orEmpty()
 
@@ -342,6 +473,8 @@ class SyncExtrasTest {
         }
 
         fun settle() {
+            if (silenceEnding) values["zen_mode"] = "0"
+            silenceEnding = false
             if (!performanceChanged) return
             performanceChanged = false
             val mode = values["performance_mode"] ?: "0"
@@ -353,10 +486,14 @@ class SyncExtrasTest {
 
         override fun exec(command: String): Boolean {
             commands += command
+            timeMs += commandMs
+            if (timeMs - performanceChangedAtMs >= FIRMWARE_ANSWER_MS) settle()
+            onCommand(command)
             if (refuses(command)) return false
             val words = Regex("'([^']*)'").findAll(command).map { it.groupValues[1] }.toList()
             when {
                 command == "cmd notification set_dnd priority" -> values["zen_mode"] = "1"
+                command == "cmd notification set_dnd off" && silenceEndsLate -> silenceEnding = true
                 command == "cmd notification set_dnd off" -> values["zen_mode"] = "0"
                 command.startsWith("setprop") -> put(words[0], words[1].ifEmpty { null })
                 command.startsWith("settings put") -> put(words[1], words[2])
@@ -370,7 +507,10 @@ class SyncExtrasTest {
             key: String,
             value: String?,
         ) {
-            if (key == "performance_mode" && values[key] != value) performanceChanged = true
+            if (key == "performance_mode" && values[key] != value) {
+                performanceChanged = true
+                performanceChangedAtMs = timeMs
+            }
             if (value == null) values.remove(key) else values[key] = value
         }
 
@@ -384,5 +524,9 @@ class SyncExtrasTest {
             command: String,
             binary: File,
         ) = true
+    }
+
+    private companion object {
+        const val FIRMWARE_ANSWER_MS = 300L
     }
 }

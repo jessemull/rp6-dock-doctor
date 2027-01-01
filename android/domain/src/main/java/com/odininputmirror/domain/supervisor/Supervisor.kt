@@ -110,10 +110,12 @@ class Supervisor(
                 setState(SupervisorState.Error)
                 timing.errorIntervalMs
             }
-        // A Reset or Turn Off during this tick restored the extras itself, and settings read before it must
-        // not apply them again.
-        if (!resetSinceTickStarted()) extrasGate.afterTick(dockSession.isActive, nowMs)
-        return reopenGate.afterTick(nowMs, sleepMs)
+        // First, so the app does not wait for the extras.
+        val nextSleepMs = reopenGate.afterTick(nowMs, sleepMs)
+        // A Reset or Turn Off during this tick, or during the extras, restored them itself, and settings
+        // read before it must not apply them again.
+        extrasGate.afterTick(dockSession.isActive, nowMs, superseded = ::resetSinceTickStarted)
+        return nextSleepMs
     }
 
     /** Stop the daemon; a failure is logged, not thrown. Also how a hook's `mirror.stop` lands. */
@@ -153,7 +155,7 @@ class Supervisor(
             val running = env.isMirrorRunning()
             if (!running) healOrphanedHideNodes()
             // The saved values have their own format, and no session is run on these settings.
-            env.reconcileExtras(false, settings, now)
+            env.reconcileExtras(false, settings, now, ::resetSinceTickStarted)
             return standDown(Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
         }
 

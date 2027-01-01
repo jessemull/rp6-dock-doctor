@@ -80,8 +80,25 @@ data class OptionRequirement(
 /** [action] names a setting and has no value. */
 data class FirmwareRewrite(
     val action: HookAction,
-    // The handheld's own value is not written back while docked when it is this one.
-    val unless: String? = null,
+    val docked: DockedValue? = null,
+) {
+    /** What to write back while the extra is set to [option], for a handheld whose own value is [original]. */
+    fun whileDocked(
+        original: String,
+        option: String?,
+    ): String =
+        if (docked == null || original != docked.insteadOf || option in docked.exceptOptions) {
+            original
+        } else {
+            docked.value
+        }
+}
+
+/** [value] stands in for a handheld's own [insteadOf], except with the options that allow it. */
+data class DockedValue(
+    val insteadOf: String,
+    val value: String,
+    val exceptOptions: Set<String>,
 )
 
 /**

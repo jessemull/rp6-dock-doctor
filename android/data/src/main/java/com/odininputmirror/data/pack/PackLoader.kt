@@ -210,7 +210,7 @@ internal fun parseHookAction(json: JSONObject): HookAction {
     )
 }
 
-private fun JSONArray?.orEmptyJsonArray(): JSONArray = this ?: JSONArray()
+internal fun JSONArray?.orEmptyJsonArray(): JSONArray = this ?: JSONArray()
 
 internal fun JSONArray.toStringList(): List<String> =
     (0 until length()).map { index ->

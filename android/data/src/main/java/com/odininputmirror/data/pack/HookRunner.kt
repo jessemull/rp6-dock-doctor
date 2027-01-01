@@ -52,6 +52,28 @@ internal class HookRunner(
         val atMs: Long,
     )
 
+    // Extras whose change the firmware answered, when writing over that answer failed, and when it did.
+    private val uncorrected = mutableMapOf<String, Long>()
+
+    /** One pass of [syncExtras]. */
+    private class Sync(
+        val device: DevicePack,
+        settings: MirrorSettings,
+        val nowMs: Long,
+        val superseded: () -> Boolean,
+    ) {
+        val wanted = device.wantedExtras(settings)
+        val choices = settings.systemExtraChoices
+
+        fun chosenOption(extra: SystemExtraPack) = extra.options.firstOrNull { it.id == choices[extra.id] }
+    }
+
+    /** True while an extra turned off during this dock is still applied, because putting it back failed. */
+    fun hasFailedRestore(): Boolean {
+        val tracked = extras.trackedExtraIds()
+        return failures.any { (id, failure) -> failure.actions.isEmpty() && id in tracked }
+    }
+
     /**
      * Start of a dock session. The device's dock hooks and the app closes run only when [realDock]
      * (the display was just docked), never on turning on or resuming. [syncExtras] applies the extras.
@@ -72,41 +94,96 @@ internal class HookRunner(
 
     /**
      * Make the docked handheld match [settings]: put back each extra no longer wanted, and apply each
-     * one that is new or changed. An extra [device] does not have is left until undock.
+     * one that is new or changed. An extra [device] does not have is left until undock. Stops once
+     * [superseded]. Returns whether anything was tried.
      */
     fun syncExtras(
         device: DevicePack,
         settings: MirrorSettings,
         nowMs: Long,
-    ) {
-        val wanted = device.wantedExtras(settings)
-        applied.keys.retainAll(wanted.keys)
+        superseded: () -> Boolean = { false },
+    ): Boolean {
+        val sync = Sync(device, settings, nowMs, superseded)
+        applied.keys.retainAll(sync.wanted.keys)
         val tracked = extras.trackedExtraIds()
         val gone =
             device.systemExtras.filter {
-                it.id !in wanted && it.id in tracked && mayTry(it.id, emptyList(), nowMs)
+                it.id !in sync.wanted && it.id in tracked && mayTry(it.id, emptyList(), nowMs)
             }
-        if (gone.isNotEmpty()) putBack(gone, device, wanted, nowMs)
-        for (extra in device.systemExtras) {
-            val actions = wanted[extra.id] ?: continue
-            if (applied[extra.id] == actions || !mayTry(extra.id, actions, nowMs)) continue
-            val outcome =
-                runCatching { applyExtra(extra, actions, device) }
-                    .onFailure { logFailure("systemExtra dock ${extra.id}", it) }
-                    .getOrDefault(ApplyOutcome.Failed)
-            if (outcome == ApplyOutcome.Applied) {
-                applied[extra.id] = actions
-                failures.remove(extra.id)
-            } else {
-                failures[extra.id] = Attempt(actions, nowMs)
+        if (gone.isNotEmpty()) putBack(gone, sync)
+        val tried = applyDue(sync)
+        val overdue = device.systemExtras.filter { nowMs - (uncorrected[it.id] ?: nowMs) >= RETRY_MS }
+        overdue.forEach { correctFirmware(it, sync) }
+        return gone.isNotEmpty() || tried || overdue.isNotEmpty()
+    }
+
+    private fun applyDue(sync: Sync): Boolean {
+        val rewritten =
+            sync.device.systemExtras
+                .flatMap { it.firmwareRewrites }
+                .map { it.action.target }
+                .toSet()
+        // An extra that sets what the firmware rewrites goes after the wait for it, and the others during it.
+        val (after, during) =
+            sync.device.systemExtras.partition { extra ->
+                extra.firmwareRewrites.isEmpty() && extra.changes.any { it.target in rewritten }
             }
+        val answered = mutableMapOf<SystemExtraPack, Long>()
+
+        fun settle() {
+            answered.values.maxOrNull()?.let { extras.waitForFirmware(it) }
+            answered.keys.forEach { correctFirmware(it, sync) }
+            answered.clear()
+        }
+        var tried = false
+        for (extra in during + after) {
+            if (extra in after) settle()
+            if (!isDue(extra, sync)) continue
+            val outcome = tryToApply(extra, sync)
+            if (outcome == ApplyOutcome.Superseded) return true
+            tried = true
             // The service is not answering, so the others wait for a later tick instead of timing out too.
             if (outcome == ApplyOutcome.NotSaved) break
-            if (extra.firmwareRewrites.isNotEmpty() && outcome == ApplyOutcome.Applied) {
-                extras.waitForFirmware()
-                correctFirmware(extra, device, wanted)
-            }
+            // Also when only some of it was written: that can be the part the firmware answers.
+            if (extra.firmwareRewrites.isNotEmpty()) answered[extra] = extras.clock()
         }
+        settle()
+        return tried
+    }
+
+    private fun isDue(
+        extra: SystemExtraPack,
+        sync: Sync,
+    ): Boolean {
+        val actions = sync.wanted[extra.id] ?: return false
+        val needed = sync.chosenOption(extra)?.requires?.extraId
+        // The fan is only safe to turn off once the handheld really is in the mode that allows it.
+        val ready = needed == null || (needed in applied && applied[needed] == sync.wanted[needed])
+        return ready && applied[extra.id] != actions && mayTry(extra.id, actions, sync.nowMs)
+    }
+
+    private fun tryToApply(
+        extra: SystemExtraPack,
+        sync: Sync,
+    ): ApplyOutcome {
+        val actions = sync.wanted.getValue(extra.id)
+        val outcome =
+            runCatching { applyExtra(extra, actions, sync) }
+                .onFailure { logFailure("systemExtra dock ${extra.id}", it) }
+                .getOrDefault(ApplyOutcome.Failed)
+        when (outcome) {
+            ApplyOutcome.Applied -> {
+                applied[extra.id] = actions
+                failures.remove(extra.id)
+            }
+            ApplyOutcome.Failed, ApplyOutcome.NotSaved -> {
+                // Part of it may be written, so the earlier choice no longer counts as applied either.
+                applied.remove(extra.id)
+                failures[extra.id] = Attempt(actions, sync.nowMs)
+            }
+            ApplyOutcome.Superseded -> Unit
+        }
+        return outcome
     }
 
     private fun mayTry(
@@ -120,16 +197,14 @@ internal class HookRunner(
 
     private fun putBack(
         gone: List<SystemExtraPack>,
-        device: DevicePack,
-        wanted: Map<String, List<HookAction>>,
-        nowMs: Long,
+        sync: Sync,
     ) {
         val ids = gone.map { it.id }.toSet()
         runCatchingLog("systemExtra restore $ids") { extras.restore(privileged, ids) }
         val left = extras.trackedExtraIds()
         gone.forEach { extra ->
             if (extra.id in left) {
-                failures[extra.id] = Attempt(emptyList(), nowMs)
+                failures[extra.id] = Attempt(emptyList(), sync.nowMs)
                 HookEventLog.record("FAIL restore systemExtra ${extra.id}")
             } else {
                 failures.remove(extra.id)
@@ -140,35 +215,42 @@ internal class HookRunner(
         // setting the other had taken over.
         val changed = gone.flatMap { it.changes }.map { it.target }.toSet()
         val staying =
-            device.systemExtras.filter { extra ->
+            sync.device.systemExtras.filter { extra ->
                 extra.id in applied && extra.firmwareRewrites.any { it.action.target in changed }
             }
-        (gone + staying).forEach { correctFirmware(it, device, wanted) }
+        (gone + staying).forEach { correctFirmware(it, sync) }
     }
 
     /**
      * The firmware has written settings of its own because [cause] changed. Each goes back to what the
-     * extra that sets it wants or, with none, to the handheld's own value.
+     * extra that sets it wants or, with none, to the handheld's own value. One that fails is tried again
+     * by a later [syncExtras].
      */
     private fun correctFirmware(
         cause: SystemExtraPack,
-        device: DevicePack,
-        wanted: Map<String, List<HookAction>>,
+        sync: Sync,
     ) {
-        for (rewrite in cause.firmwareRewrites) {
-            val target = rewrite.action.target
-            val owner = wanted.entries.firstOrNull { (_, actions) -> actions.any { it.target == target } }
-            if (owner == null) {
-                extras.writeOriginal(privileged, cause.id, target, rewrite.unless)
-            } else if (owner.key != cause.id && applied[owner.key] == owner.value) {
-                extras.exclusive {
-                    if (owner.key in extras.trackedExtraIds()) runActions(owner.value, device, null)
+        // Null unless it really is set: an option's exceptions do not hold for one that failed.
+        val option = sync.choices[cause.id]?.takeIf { cause.id in applied }
+        val corrected =
+            cause.firmwareRewrites.map { rewrite ->
+                val target = rewrite.action.target
+                val owner = sync.wanted.entries.firstOrNull { (_, actions) -> actions.any { it.target == target } }
+                when {
+                    owner == null ->
+                        extras.writeOriginal(privileged, cause.id, target) { rewrite.whileDocked(it, option) }
+                    owner.key == cause.id || applied[owner.key] != owner.value -> true
+                    else ->
+                        extras.exclusive {
+                            val writes = owner.value.filter { it.type in RESTORED_TYPES }
+                            owner.key !in extras.trackedExtraIds() || runActions(writes, sync.device, null)
+                        }
                 }
             }
-        }
+        if (corrected.all { it }) uncorrected.remove(cause.id) else uncorrected[cause.id] = sync.nowMs
     }
 
-    private enum class ApplyOutcome { Applied, Failed, NotSaved }
+    private enum class ApplyOutcome { Applied, Failed, NotSaved, Superseded }
 
     // The baseline and the writes it undoes are one step against a restore on another thread: a
     // restore landing between them would drop the baseline before the value changed. Other actions
@@ -176,29 +258,33 @@ internal class HookRunner(
     private fun applyExtra(
         extra: SystemExtraPack,
         actions: List<HookAction>,
-        device: DevicePack,
+        sync: Sync,
     ): ApplyOutcome {
+        val device = sync.device
         if (!support.isSupported(extra)) {
             HookEventLog.record("SKIP systemExtra ${extra.id}: ${extra.requiresPresentProp} not on this firmware")
             return ApplyOutcome.Applied
         }
         val (writes, others) = actions.partition { it.type in RESTORED_TYPES }
-        val wrote =
+        val outcome =
             extras.exclusive {
-                if (extras.captureUndockBaseline(privileged, extra, device)) {
-                    // With nothing saved there is nothing to undo: Do Not Disturb was already on.
-                    val run = if (extra.id in extras.trackedExtraIds()) writes else writes.filter { it.type != "dnd" }
-                    runActions(run, device, null)
-                } else {
-                    null
+                when {
+                    // Looked at again in here: a Turn Off marks itself before it waits to restore.
+                    sync.superseded() -> ApplyOutcome.Superseded
+                    !extras.captureUndockBaseline(privileged, extra, device) -> ApplyOutcome.NotSaved
+                    else -> {
+                        // With nothing saved there is nothing to undo: Do Not Disturb was already on.
+                        val saved = extra.id in extras.trackedExtraIds()
+                        val run = if (saved) writes else writes.filter { it.type != "dnd" }
+                        if (runActions(run, device, null)) ApplyOutcome.Applied else ApplyOutcome.Failed
+                    }
                 }
             }
-        if (wrote == null) {
+        if (outcome == ApplyOutcome.NotSaved) {
             HookEventLog.record("SKIP systemExtra ${extra.id}: current value could not be read or saved")
-            return ApplyOutcome.NotSaved
         }
-        val ran = runActions(others, device, null)
-        return if (wrote && ran) ApplyOutcome.Applied else ApplyOutcome.Failed
+        if (outcome == ApplyOutcome.NotSaved || outcome == ApplyOutcome.Superseded) return outcome
+        return if (runActions(others, device, null)) outcome else ApplyOutcome.Failed
     }
 
     /**
@@ -226,6 +312,7 @@ internal class HookRunner(
     private fun forgetSession() {
         applied.clear()
         failures.clear()
+        uncorrected.clear()
     }
 
     // Closes each chosen app. The one on screen is kept for [reopenClosedApp], so docking or

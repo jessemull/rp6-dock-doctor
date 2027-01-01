@@ -511,6 +511,20 @@ class SupervisorTest {
     }
 
     @Test
+    fun `a reset while the extras change tells them to stop`() {
+        env.dockWithPad()
+        val seen = mutableListOf<Boolean>()
+        env.onReconcile = {
+            seen += env.isSuperseded()
+            env.resetGeneration++
+            seen += env.isSuperseded()
+        }
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(listOf(false, true), seen)
+    }
+
+    @Test
     fun `a failure while changing the extras is logged and the tick goes on`() {
         env.dockWithPad()
         env.onReconcile = { error("no service") }
@@ -1149,6 +1163,8 @@ class SupervisorTest {
         supervisor.tick(AFTER_GRACE + 2_000, uiVisible = false)
 
         assertEquals(listOf("stop", "reopen"), env.order)
+        // The extras go back after it, so the app does not wait for them.
+        assertEquals(listOf("stop", "reopen"), env.orderAtReconcile)
     }
 
     @Test
@@ -1195,6 +1211,7 @@ class SupervisorTest {
         val reconciled = mutableListOf<Boolean>()
         var orderAtReconcile = emptyList<String>()
         var onReconcile: () -> Unit = {}
+        var isSuperseded: () -> Boolean = { false }
         val notices = mutableListOf<MirrorStartAnnouncer.Notice>()
         val decisions = mutableListOf<String>()
         val published = mutableListOf<Published>()
@@ -1383,7 +1400,9 @@ class SupervisorTest {
             sessionActive: Boolean,
             settings: MirrorSettings,
             nowMs: Long,
+            superseded: () -> Boolean,
         ) {
+            isSuperseded = superseded
             reconciled += sessionActive
             orderAtReconcile = order.toList()
             onReconcile()

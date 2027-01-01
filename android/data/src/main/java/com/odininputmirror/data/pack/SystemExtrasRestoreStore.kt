@@ -29,6 +29,8 @@ internal class SystemExtrasRestoreStore(
     // can write it, so the root keeper never replays anything another app could have planted.
     private val restorePlanFile: File? = null,
     private val pause: (Long) -> Unit = Thread::sleep,
+    /** A clock that only moves forward, in milliseconds. */
+    val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val flushFolder: (File) -> Unit = ::flushToDisk,
 ) {
     private val lock = Any()
@@ -112,7 +114,7 @@ internal class SystemExtrasRestoreStore(
      * recorded with its baseline, so a missing device pack, or one that no longer permits a key,
      * does not leave dock extras applied.
      */
-    fun restoreAll(shell: PrivilegedHookShell) = restore(shell, trackedExtraIds())
+    fun restoreAll(shell: PrivilegedHookShell) = exclusive { restore(shell, trackedExtraIds()) }
 
     /**
      * Restore only [extraIds]. A setting that another captured extra also changes is left as it is:
@@ -130,12 +132,28 @@ internal class SystemExtrasRestoreStore(
                 .filter { it.target !in held }
                 .groupBy { it.target }
                 .map { (_, same) -> same.first().copy(late = same.any { it.late }) }
-        val (late, first) = values.partition { it.late }
-        val failed = first.filterNot { putBack(shell, it.value) }.toMutableList()
+        val (late, rest) = values.partition { it.late }
+        val (doNotDisturb, others) = rest.partition { it.value == RestoredValue.DoNotDisturbOff }
+        // The firmware and Android each answer some of these a moment later. Those go first, so that the
+        // others are written during the wait.
+        val silencedAtMs = clock()
+        val unsent = doNotDisturb.filterNot { write(shell, it.value) }
+        val causes =
+            going
+                .filter { entry ->
+                    entry.value.any { it.late }
+                }.flatMap { it.value }
+                .map { it.target }
+                .toSet()
+        val (answered, unanswered) = others.partition { it.target in causes }
+        val failed = answered.filterNot { putBack(shell, it.value) }.toMutableList()
+        val answeredAtMs = clock()
+        failed += unanswered.filterNot { putBack(shell, it.value) }
         if (late.isNotEmpty()) {
-            waitForFirmware()
+            waitForFirmware(answeredAtMs)
             failed += late.filterNot { putBack(shell, it.value) }
         }
+        failed += unsent + (doNotDisturb - unsent.toSet()).filterNot { tookEffect(shell, it.value, silencedAtMs) }
         val failedTargets = failed.map { it.target }.toSet()
         val (incomplete, succeeded) = going.partition { entry -> entry.value.any { it.target in failedTargets } }
         incomplete.forEach { AppLog.w(TAG, "Restore incomplete; keeping baseline for ${it.key}") }
@@ -148,22 +166,29 @@ internal class SystemExtrasRestoreStore(
     }
 
     /**
-     * While [extraId] is still applied, write one original value back: the firmware changed [target]
-     * because of it. Skipped when that value is [unless].
+     * While [extraId] is still applied, write its original value of [target], as changed by [whileDocked],
+     * because the firmware has written there. False when that failed.
      */
     fun writeOriginal(
         shell: PrivilegedHookShell,
         extraId: String,
         target: String,
-        unless: String?,
-    ) = exclusive {
-        val saved = synchronized(lock) { baselines[extraId]?.firstOrNull { it.target == target } }?.value
-        val skipped = saved == null || (saved is RestoredValue.Settings && saved.value == unless)
-        if (!skipped) putBack(shell, checkNotNull(saved))
-    }
+        whileDocked: (String) -> String,
+    ): Boolean =
+        exclusive {
+            val saved = synchronized(lock) { baselines[extraId]?.firstOrNull { it.target == target } }?.value
+            when (saved) {
+                null -> true
+                is RestoredValue.Settings -> putBack(shell, saved.copy(value = whileDocked(saved.value)))
+                else -> putBack(shell, saved)
+            }
+        }
 
-    /** Give the firmware time to react to a setting before correcting what it wrote. */
-    fun waitForFirmware() = pause(FIRMWARE_SETTLE_MS)
+    /** Give the firmware time to react to a setting changed at [sinceMs] before correcting what it wrote. */
+    fun waitForFirmware(sinceMs: Long) {
+        val left = FIRMWARE_SETTLE_MS - (clock() - sinceMs)
+        if (left > 0) pause(left)
+    }
 
     /** Write again what a restore could not save. A no-op when the file is up to date. */
     fun retryUnsaved() =
@@ -191,6 +216,11 @@ internal class SystemExtrasRestoreStore(
     private fun putBack(
         shell: PrivilegedHookShell,
         value: RestoredValue,
+    ): Boolean = write(shell, value) && tookEffect(shell, value, clock())
+
+    private fun write(
+        shell: PrivilegedHookShell,
+        value: RestoredValue,
     ): Boolean {
         val wrote =
             when (value) {
@@ -199,37 +229,37 @@ internal class SystemExtrasRestoreStore(
                 is RestoredValue.DeleteSetting -> shell.settingsDelete(value.permit, setOf(value.permit))
                 RestoredValue.DoNotDisturbOff -> shell.setDoNotDisturb(on = false)
             }
-        val restored = wrote && readsBack(shell, value)
-        if (!wrote) {
-            AppLog.w(TAG, "SKIP restore failed: $value")
-        } else if (!restored) {
-            AppLog.w(TAG, "Restore did not read back: $value")
-        }
-        return restored
+        if (!wrote) AppLog.w(TAG, "SKIP restore failed: $value")
+        return wrote
     }
 
-    private fun readsBack(
+    private fun tookEffect(
         shell: PrivilegedHookShell,
         value: RestoredValue,
-    ): Boolean =
-        when (value) {
-            is RestoredValue.Setprop ->
-                when (val read = shell.readSetprop(value.key)) {
-                    is SetpropRead.Value -> read.value == value.value
-                    SetpropRead.Unset -> value.value.isEmpty()
-                    SetpropRead.Failed -> false
-                }
-            is RestoredValue.Settings ->
-                (shell.readSettings(value.permit) as? SettingsRead.Value)?.value == value.value
-            is RestoredValue.DeleteSetting -> shell.readSettings(value.permit) == SettingsRead.Unset
-            // Android applies this one a moment after the command returns.
-            RestoredValue.DoNotDisturbOff ->
-                shell.readDoNotDisturb() == false ||
-                    run {
-                        waitForFirmware()
-                        shell.readDoNotDisturb() == false
+        writtenAtMs: Long,
+    ): Boolean {
+        val restored =
+            when (value) {
+                is RestoredValue.Setprop ->
+                    when (val read = shell.readSetprop(value.key)) {
+                        is SetpropRead.Value -> read.value == value.value
+                        SetpropRead.Unset -> value.value.isEmpty()
+                        SetpropRead.Failed -> false
                     }
-        }
+                is RestoredValue.Settings ->
+                    (shell.readSettings(value.permit) as? SettingsRead.Value)?.value == value.value
+                is RestoredValue.DeleteSetting -> shell.readSettings(value.permit) == SettingsRead.Unset
+                // Android applies this one a moment after the command returns.
+                RestoredValue.DoNotDisturbOff ->
+                    shell.readDoNotDisturb() == false ||
+                        run {
+                            waitForFirmware(writtenAtMs)
+                            shell.readDoNotDisturb() == false
+                        }
+            }
+        if (!restored) AppLog.w(TAG, "Restore did not read back: $value")
+        return restored
+    }
 
     /** What a dock action's own key held before it. */
     private sealed interface BaselineRead {

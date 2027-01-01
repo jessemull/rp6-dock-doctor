@@ -1,5 +1,6 @@
 package com.odininputmirror.data.pack
 
+import com.odininputmirror.domain.pack.DockedValue
 import com.odininputmirror.domain.pack.ExtraNumber
 import com.odininputmirror.domain.pack.ExtraOption
 import com.odininputmirror.domain.pack.FirmwareRewrite
@@ -26,13 +27,27 @@ internal fun parseFirmwareRewrite(json: JSONObject): FirmwareRewrite =
     FirmwareRewrite(
         // No value of its own, so it is checked as the write it stands for.
         action = parseHookAction(JSONObject(json.toString()).put("value", "")).copy(value = null),
-        unless = if (json.has("unless")) json.getString("unless") else null,
+        docked =
+            json.optJSONObject("docked")?.let {
+                DockedValue(
+                    insteadOf = it.getString("insteadOf"),
+                    value = it.getString("value"),
+                    exceptOptions =
+                        it
+                            .optJSONArray("exceptOptions")
+                            .orEmptyJsonArray()
+                            .toStringList()
+                            .toSet(),
+                )
+            },
     )
 
 internal fun SystemExtraPack.optionsHoldTogether(all: List<SystemExtraPack>): Boolean {
     val switchOrList = dockActions.isEmpty() || options.isEmpty()
     val idsDiffer = options.distinctBy { it.id }.size == options.size
-    return switchOrList && idsDiffer && options.all { it.holdsTogether(all) }
+    val exceptionsExist =
+        firmwareRewrites.all { rewrite -> options.map { it.id }.containsAll(rewrite.docked?.exceptOptions.orEmpty()) }
+    return switchOrList && idsDiffer && exceptionsExist && options.all { it.holdsTogether(all) }
 }
 
 private fun ExtraOption.holdsTogether(all: List<SystemExtraPack>): Boolean {

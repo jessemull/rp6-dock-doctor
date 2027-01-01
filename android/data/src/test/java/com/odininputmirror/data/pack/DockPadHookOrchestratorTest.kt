@@ -151,6 +151,21 @@ class DockPadHookOrchestratorTest {
     }
 
     @Test
+    fun anExtraThatWillNotGoBackWhileDockedIsAProblemUntilItDoes() {
+        val docked = orchestrator("Retroid Pocket 6")
+        docked.start(DockSessionStart.Docked, extrasOn())
+        val off = extrasOn().copy(enabledSystemExtraIds = emptyList())
+
+        shell.delivers = false
+        docked.reconcile(sessionActive = true, settings = off, nowMs = 1_000)
+        assertEquals(listOf(DockPadHookOrchestrator.PackProblem.RestoreFailed), docked.currentProblems())
+
+        shell.delivers = true
+        docked.reconcile(sessionActive = true, settings = off, nowMs = 61_000)
+        assertTrue(docked.currentProblems().isEmpty())
+    }
+
+    @Test
     fun savedExtrasAreWrittenBackForTurnOffWithoutADevicePack() {
         orchestrator("Retroid Pocket 6").start(DockSessionStart.Docked, extrasOn())
 

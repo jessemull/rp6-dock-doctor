@@ -100,9 +100,9 @@ class SettingsDependencies(
                 )
             },
             clearLogs = graph::clearLogs,
+            // The service runs a tick at once for each start, so waking it here too would run a second.
             wakeSupervisor = {
                 appContext.startForegroundService(Intent(appContext, InputMirrorSupervisorService::class.java))
-                MirrorStateStore.wake()
             },
             loadDockPad = { loadDockPad(appContext, graph) },
             diagnosticsCacheDir = File(appContext.cacheDir, CACHE_FOLDER),

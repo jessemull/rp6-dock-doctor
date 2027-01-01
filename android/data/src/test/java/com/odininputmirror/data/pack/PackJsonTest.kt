@@ -1,5 +1,6 @@
 package com.odininputmirror.data.pack
 
+import com.odininputmirror.domain.pack.DockedValue
 import com.odininputmirror.domain.pack.ExtraNumber
 import com.odininputmirror.domain.pack.OptionRequirement
 import com.odininputmirror.domain.pack.SettingsPermit
@@ -122,7 +123,8 @@ class PackJsonTest {
             parseDevicePack(
                 packWithExtras(
                     """{"id":"mode","options":[$LOW],"firmwareRewrites":[
-                    {"type":"settings","namespace":"system","key":"fan","unless":"0"}]}""",
+                    {"type":"settings","namespace":"system","key":"fan",
+                    "docked":{"insteadOf":"0","value":"4","exceptOptions":["low"]}}]}""",
                     """{"id":"fan","options":[{"id":"set","label":"Set","number":{"min":0,"max":9,"default":4},
                     "requires":{"extra":"mode","options":["low"]},
                     "dockActions":[{"type":"settings","namespace":"system","key":"fan","value":"@number"}]}]}""",
@@ -137,7 +139,7 @@ class PackJsonTest {
                 .single()
                 .action.target,
         )
-        assertEquals("0", extra[0].firmwareRewrites.single().unless)
+        assertEquals(DockedValue("0", "4", setOf("low")), extra[0].firmwareRewrites.single().docked)
         val set = extra[1].options.single()
         assertEquals(ExtraNumber(0, 9, 4), set.number)
         assertEquals(OptionRequirement("mode", setOf("low")), set.requires)

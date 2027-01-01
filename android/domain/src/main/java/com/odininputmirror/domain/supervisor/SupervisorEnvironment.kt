@@ -106,11 +106,13 @@ interface SupervisorEnvironment {
     /**
      * Apply and restore extras so they match [settings] in a session, and restore all of them outside
      * one. Called every tick, after forwarding: each change takes the privileged service a moment.
+     * Nothing more is applied once [superseded], by a Turn Off or a Reset that restores them itself.
      */
     fun reconcileExtras(
         sessionActive: Boolean,
         settings: MirrorSettings,
         nowMs: Long,
+        superseded: () -> Boolean,
     )
 
     /** Publish what the screen shows. [devices] is empty when this tick did not enumerate. */
