@@ -164,7 +164,7 @@ private fun RailTitle() {
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(top = 9.dp, bottom = 17.dp)
+                .padding(top = 9.dp, bottom = 9.dp)
                 .semantics { heading() },
     )
 }
@@ -184,13 +184,15 @@ private fun RailItem(
         modifier =
             modifier
                 .fillMaxWidth()
+                // Clear of the line down the rail's edge.
+                .padding(end = 1.dp)
                 .border(
                     width = if (focused) 1.dp else 0.dp,
-                    color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
+                    color = if (focused) MaterialTheme.dockColors.railFocus else Color.Transparent,
                 ).background(
                     when {
-                        focused -> MaterialTheme.dockColors.focusBg
-                        active -> MaterialTheme.colorScheme.surfaceVariant
+                        focused -> MaterialTheme.dockColors.railFocusBg
+                        active -> MaterialTheme.dockColors.railOpen
                         else -> Color.Transparent
                     },
                 ).clickable(interactionSource = interaction, indication = null, role = role, onClick = onClick),
@@ -250,14 +252,27 @@ internal fun FixedToggle(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val track = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.dockColors.borderStrong
-    val thumb = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = MaterialTheme.dockColors
+    val track =
+        when {
+            checked && enabled -> MaterialTheme.colorScheme.primary
+            checked -> colors.disabledTrackOn
+            enabled -> colors.borderStrong
+            else -> colors.borderStrong.copy(alpha = 0.4f)
+        }
+    val thumb =
+        when {
+            checked && enabled -> MaterialTheme.colorScheme.onPrimary
+            checked -> colors.disabledThumbOn
+            enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        }
     Box(
         modifier =
             Modifier
                 .size(width = 34.dp, height = 20.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (enabled) track else track.copy(alpha = 0.4f))
+                .background(track)
                 // Decorative only: the SettingRow owns focus so D-pad Down walks rows, not the thumb.
                 .focusProperties { canFocus = false }
                 .clearAndSetSemantics {}
@@ -275,7 +290,7 @@ internal fun FixedToggle(
                 Modifier
                     .size(14.dp)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(if (enabled) thumb else thumb.copy(alpha = 0.5f)),
+                    .background(thumb),
         )
     }
 }

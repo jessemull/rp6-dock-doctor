@@ -577,15 +577,23 @@ internal fun Header(
                     title,
                     color = titleColor,
                     fontSize = 19.sp,
+                    lineHeight = TITLE_LINE,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             if (reading) {
-                Reading()
+                Reading(Modifier.padding(top = 2.dp))
             } else if (subtitle != null) {
-                Text(subtitle, color = MaterialTheme.dockColors.textMuted, fontSize = 13.sp, maxLines = 2)
+                Text(
+                    subtitle,
+                    modifier = Modifier.padding(top = 2.dp),
+                    color = MaterialTheme.dockColors.textMuted,
+                    fontSize = 13.sp,
+                    lineHeight = SUBTITLE_LINE,
+                    maxLines = 2,
+                )
             }
         }
         if (trailing != null) {
@@ -691,5 +699,5 @@ internal fun FooterText(
 
 private val PAD_LIFT = (-8).dp
 
-// Press to Map's header, the tallest: a row of buttons with a line under it.
+// Room for a title and two lines under it, so a longer line never moves the drawing.
 private val HEADER_HEIGHT = 58.dp

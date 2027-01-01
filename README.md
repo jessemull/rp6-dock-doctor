@@ -59,6 +59,7 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 
 - **Guided setup.** Checks the device first, then walks through options, shortcuts and controllers.
 - **Works by controller.** Use the app from the couch without the touchscreen.
+- **Light and dark.** The app follows Android's light and dark setting.
 - **Built-in manual.** Setup steps, common tasks and fixes are in the Help tab.
 - **Clear status.** The Dock tab says what is connected, what is missing and what to do next.
 - **Problem reports.** Share or save a report with Bluetooth addresses and your Auto-Close apps hidden.
@@ -87,7 +88,6 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 These are planned and **not in the app yet**. The [roadmap](docs/ROADMAP.md) has the details and the order.
 
 - **Smoother controller swaps.** Reorder controllers without briefly disconnecting them.
-- **Light mode.** Follow Android's light and dark setting.
 - **Dock settings.** Set the stick lights, fan, performance, bypass charging, refresh rate, trigger mode, vibration, Do Not Disturb and built-in screen for docked play.
 - **More devices.** Support the Retroid Pocket 5 and Retroid Pocket Nova.
 - **Rumble.** Feel game vibration on Controllers 1–4, with a strength setting and a test.

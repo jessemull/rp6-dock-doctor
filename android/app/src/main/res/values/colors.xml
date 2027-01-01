@@ -1,0 +1,4 @@
+<resources>
+    <!-- The light palette's screen colour, in ui/theme/Theme.kt. -->
+    <color name="window_background">#E4E6EA</color>
+</resources>

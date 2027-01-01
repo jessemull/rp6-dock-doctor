@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +94,7 @@ private fun PadTitle(
         Row(
             modifier =
                 Modifier
+                    .asTitleLine()
                     .focusRequester(requester)
                     .focusProperties { canFocus = enabled && focusable }
                     .clip(shape)
@@ -113,6 +115,7 @@ private fun PadTitle(
                 name,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 19.sp,
+                lineHeight = TITLE_LINE,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -121,7 +124,7 @@ private fun PadTitle(
                 imageVector = Icons.Filled.ArrowDropDown,
                 contentDescription = stringResource(R.string.controller_setup_choose_controller),
                 tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
             )
         }
         if (open) {
@@ -150,3 +153,15 @@ private fun PadTitle(
         }
     }
 }
+
+/** The line heights of the other tabs' headers, so a title and the line under it sit as close here. */
+internal val TITLE_LINE = 22.sp
+internal val SUBTITLE_LINE = 16.sp
+
+/** Takes up one title line however tall it is, so a control beside or in the title does not push the subtitle down. */
+internal fun Modifier.asTitleLine() =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val height = minOf(placeable.height, TITLE_LINE.roundToPx())
+        layout(placeable.width, height) { placeable.place(0, (height - placeable.height) / 2) }
+    }

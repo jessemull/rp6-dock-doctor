@@ -265,6 +265,15 @@ class ControllerSetupScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "+notnight")
+    fun aPressShowsInLightMode() {
+        show(SetupFixtures.test(lit = setOf(SlotIcon.A)))
+        compose.onNodeWithText("Test").performClick()
+        assertEquals(TileLook.LIT, look(SlotIcon.A))
+        compose.onRoot().captureRoboImage("src/test/screenshots/setup_test_light.png")
+    }
+
+    @Test
     fun pressesLightOnlyWhileTestingAndAnExitRequestEndsIt() {
         show(SetupFixtures.test(lit = setOf(SlotIcon.A)))
         compose.onNodeWithText("Hold Select + Start to Exit").assertDoesNotExist()

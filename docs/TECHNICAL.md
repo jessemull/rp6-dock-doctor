@@ -29,7 +29,10 @@ Slot labels and Controllers
 name backfill live in pure helpers so they can be tested on the JVM.
 
 Colours come from `MaterialTheme.colorScheme`, plus `MaterialTheme.dockColors` for the status and
-focus tokens Material has no slot for; only `ui/theme/Theme.kt` sees the raw palette. Gamepad
+focus tokens Material has no slot for; only `ui/theme/Theme.kt` sees the raw
+palettes, one dark and one light. `DockDoctorTheme` follows Android's setting. The activity handles `uiMode`
+itself, so anything outside Compose has to be repainted when it changes: the window background in
+`MainActivity` and the platform field in `NumberValueRow`. Gamepad
 plumbing between `MainActivity` and composables (right-stick scroll, window focus, pad presses)
 goes through `LocalGamepadBridge`. View models are built with `viewModelFactory` and take their
 dispatchers as constructor parameters so tests can swap them.
@@ -47,8 +50,8 @@ Shared test fakes live in test fixtures: `domain/src/testFixtures` (`java-test-f
 behaviour, such as `ScriptedShell`, stay with that test.
 
 `PanePreviews.kt` holds `@Preview`s of the main panes. `PaneScreenshotTest` renders them with
-Roborazzi under Robolectric native graphics at `w640dp-h1000dp-port-mdpi`, tall enough for a whole pane. `SetupScreenshotTest`
-and `ControllerSetupScreenTest` render the controller setup screens the same way. All their goldens live in
+Roborazzi under Robolectric native graphics at `w640dp-h1000dp-port-night-mdpi`, tall enough for a whole pane, and again in light. `SetupScreenshotTest`
+and `ControllerSetupScreenTest` render the controller setup screens the same way, and `ThemeScreenshotTest` changes the theme with a screen open. All their goldens live in
 `android/app/src/test/screenshots/`. `./gradlew test` composes these screens without capturing or comparing images;
 `./gradlew :app:recordRoborazziDebug` rewrites the goldens and `:app:verifyRoborazziDebug` compares.
 CI runs the compare in its own non-blocking job because the goldens are recorded on macOS.

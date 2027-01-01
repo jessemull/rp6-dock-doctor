@@ -192,7 +192,8 @@ internal fun SettingsTooNewDialog(
                             width = if (focused) 3.dp else 0.dp,
                             color = if (focused) MaterialTheme.dockColors.focus else Color.Transparent,
                             shape = RoundedCornerShape(10.dp),
-                        ).clickable(
+                        ).focusGap(focused, ring = 3.dp, RoundedCornerShape(10.dp))
+                        .clickable(
                             enabled = !busy,
                             role = Role.Button,
                             interactionSource = interaction,
@@ -211,7 +212,7 @@ internal fun SettingsTooNewDialog(
                     },
                     // Read aloud when it changes to "Resetting…".
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onError,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )

@@ -1,6 +1,10 @@
 package com.odininputmirror.ui.profile
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -26,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 class SetupScreenshotTest {
     @Test
     fun browse() =
-        capture("setup_browse") {
+        capture("setup_browse", focus = false) {
             ControllerSetupScreen(
                 SetupFixtures.test(),
                 WizardUiState(),
@@ -37,7 +41,7 @@ class SetupScreenshotTest {
 
     @Test
     fun browseSymmetric() =
-        capture("setup_browse_symmetric") {
+        capture("setup_browse_symmetric", focus = false) {
             ControllerSetupScreen(
                 SetupFixtures.test(),
                 WizardUiState(),
@@ -126,7 +130,7 @@ class SetupScreenshotTest {
 
     @Test
     fun browseLongTopRow() =
-        capture("setup_browse_long_top") {
+        capture("setup_browse_long_top", focus = false) {
             ControllerSetupScreen(
                 SetupFixtures.test(),
                 WizardUiState(),
@@ -143,11 +147,50 @@ class SetupScreenshotTest {
             )
         }
 
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun browseInLight() = captureLight("setup_browse")
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun browseSymmetricInLight() = captureLight("setup_browse_symmetric", layout = PadLayout.SYMMETRIC)
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun changeInLight() = captureLight("setup_change", picking = GamepadRole.A)
+
+    @Test
+    @Config(qualifiers = "+notnight")
+    fun mapAllInLight() = captureLight("setup_map_all", wizard = SetupFixtures.mapping())
+
+    private fun captureLight(
+        name: String,
+        wizard: WizardUiState = WizardUiState(),
+        picking: GamepadRole? = null,
+        layout: PadLayout = PadLayout.OFFSET,
+    ) = capture("${name}_light", focus = picking != null) {
+        ControllerSetupScreen(
+            SetupFixtures.test(),
+            wizard,
+            SetupFixtures.remap(picking = picking),
+            SetupFixtures.actions,
+            layout = layout,
+        )
+    }
+
+    /** Without [focus] nothing can take it. The screen asks for it over a few frames, and a capture may come first. */
     @OptIn(ExperimentalTestApi::class)
     private fun capture(
         name: String,
-        content: @Composable () -> Unit,
+        focus: Boolean = true,
+        screen: @Composable () -> Unit,
     ) {
+        val content: @Composable () -> Unit =
+            if (focus) {
+                screen
+            } else {
+                { Box(Modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()) { screen() } }
+            }
         // Capture does nothing unless a Roborazzi task asked for it, so compose here as well.
         if (roborazziSystemPropertyTaskType().isEnabled()) {
             captureRoboImage("src/test/screenshots/$name.png") { DockDoctorTheme { content() } }
