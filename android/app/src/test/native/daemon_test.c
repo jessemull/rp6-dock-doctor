@@ -21,7 +21,15 @@
 #include "../../main/native/config.c"
 #include "../../main/native/control.c"
 #include "../../main/native/evdev.c"
+// Counted, so a test can tell that recording a node never waits on the disk.
+static int fsyncs = 0;
+static int count_fsync(int fd) {
+    fsyncs++;
+    return fsync(fd);
+}
+#define fsync count_fsync
 #include "../../main/native/hide_nodes.c"
+#undef fsync
 #include "../../main/native/log_trim.c"
 #include "../../main/native/mapping.c"
 #include <sys/wait.h>
@@ -1381,6 +1389,8 @@ static int create_test_uinput(struct test_uinput *dev, unsigned short vendor) {
     return create_named_test_uinput(dev, vendor, "rp6-host-test-pad");
 }
 
+static int count_copies(const char *dir, const char *base, const char *suffix);
+
 static void write_hidden_state_reports_failure(void) {
     CHECK(write_hidden_state(NULL, NULL, 0) != 0);
 }
@@ -1395,6 +1405,72 @@ static void hide_node_skips_unlink_when_persist_fails(void) {
     CHECK(access(dev.path, F_OK) == 0);
     CHECK(slot.active == 0);
     destroy_test_uinput(&dev);
+}
+
+struct recorded_hide {
+    const char *state_path;
+    struct hidden_node *slot;
+    int recorded;  // the state file named the node while it was still there
+};
+
+static int record_before_unlink(void *ctx) {
+    struct recorded_hide *hide = ctx;
+    CHECK(write_hidden_state(hide->state_path, hide->slot, 1) == 0);
+    char text[512] = {0};
+    FILE *f = fopen(hide->state_path, "r");
+    if (f != NULL) {
+        (void)!fread(text, 1, sizeof(text) - 1, f);
+        fclose(f);
+    }
+    hide->recorded = strstr(text, hide->slot->path) != NULL && access(hide->slot->path, F_OK) == 0;
+    return 1;
+}
+
+static void a_node_is_on_record_before_it_is_hidden(void) {
+    char dir[] = "/tmp/daemon_hide_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/hidden", dir);
+    struct test_uinput dev;
+    CHECK(create_test_uinput(&dev, 0x045e) == 0);
+    struct stat st;
+    CHECK(stat(dev.path, &st) == 0);
+    struct hidden_node slot;
+    struct recorded_hide hide = {.state_path = path, .slot = &slot};
+    fsyncs = 0;
+    hide_node(dev.path, &slot, 0, st.st_rdev, 0, record_before_unlink, &hide);
+    CHECK(hide.recorded);
+    CHECK(access(dev.path, F_OK) != 0);
+    CHECK(fsyncs == 0);  // every controller waits while this runs
+
+    // Killed here, the record alone brings it back.
+    restore_from_state_file_in(path, dir, NULL, 0);
+    CHECK(access(dev.path, F_OK) == 0);
+    unlink(path);
+    rmdir(dir);
+    destroy_test_uinput(&dev);
+}
+
+// What a power loss may leave of a record that never reached the disk.
+static void heal_drops_an_empty_or_zeroed_file(void) {
+    static const char zeros[4096];
+    const size_t sizes[] = {0, 1, 100, sizeof(zeros)};
+    for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+        char dir[] = "/tmp/daemon_heal_XXXXXX";
+        CHECK(mkdtemp(dir) != NULL);
+        char path[300];
+        snprintf(path, sizeof(path), "%s/hidden", dir);
+        FILE *f = fopen(path, "w");
+        CHECK(f != NULL && fwrite(zeros, 1, sizes[i], f) == sizes[i]);
+        fclose(f);
+
+        struct hidden_node left[1];
+        CHECK(restore_from_state_file_in(path, dir, left, 1) == 0);
+
+        CHECK(access(path, F_OK) != 0);
+        CHECK(count_copies(dir, "hidden", "corrupt") == 0);
+        CHECK(rmdir(dir) == 0);
+    }
 }
 
 static void hide_node_refuses_a_failed_identity_check(void) {
@@ -4888,6 +4964,8 @@ int main(void) {
         {"a drop in mouse mode lets go of the click", a_drop_in_mouse_mode_lets_go_of_the_click},
         {"a drop does not replay queued axis events", a_drop_does_not_replay_queued_axis_events},
         {"a pad that cannot be read after a drop is released", a_pad_that_cannot_be_read_after_a_drop_is_released},
+        {"a node is on record before it is hidden", a_node_is_on_record_before_it_is_hidden},
+        {"heal drops an empty or zeroed file", heal_drops_an_empty_or_zeroed_file},
         {"results are held back until the flush", results_are_held_back_until_the_flush},
         {"results past the buffer keep their order", results_past_the_buffer_keep_their_order},
         {"results reach the log before the daemon sleeps", results_reach_the_log_before_the_daemon_sleeps},

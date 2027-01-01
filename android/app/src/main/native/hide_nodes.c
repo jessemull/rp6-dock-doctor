@@ -486,8 +486,10 @@ int write_hidden_state(const char *path, const struct hidden_node *nodes, int co
                     (unsigned int)nodes[i].gid, label);
         }
     }
-    // Flushed to disk before the rename, or a power loss could leave the new name on an empty file.
-    if (fflush(f) != 0 || fsync(fileno(f)) != 0) {
+    // Not fsynced: that waits on the disk with every controller paused, and only a power loss needs it.
+    // /dev is rebuilt at boot, so nothing is still hidden then, and --heal drops an empty or zeroed file.
+    // A killed daemon loses nothing: what it wrote is already the kernel's.
+    if (fflush(f) != 0) {
         fprintf(stderr, "hidden-state: flush %s: %s\n", tmp, strerror(errno));
         fclose(f);
         unlink(tmp);
