@@ -41,6 +41,11 @@ sealed interface PackFault {
         val extraId: String,
     ) : PackFault
 
+    /** An extra whose list of options does not hold together. */
+    data class ExtraOptionsInvalid(
+        val extraId: String,
+    ) : PackFault
+
     data object BlankPermit : PackFault
 
     data object NoHookType : PackFault

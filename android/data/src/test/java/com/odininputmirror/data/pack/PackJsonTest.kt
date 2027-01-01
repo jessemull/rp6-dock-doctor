@@ -1,5 +1,9 @@
 package com.odininputmirror.data.pack
 
+import com.odininputmirror.domain.pack.ExtraNumber
+import com.odininputmirror.domain.pack.OptionRequirement
+import com.odininputmirror.domain.pack.SettingsPermit
+import com.odininputmirror.protocol.RestorePlan
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,11 +26,10 @@ class PackJsonTest {
         assertTrue(pack.permittedSetprops.contains("persist.sys.retroid.gamepad_takeover"))
         assertTrue(pack.systemExtras.any { it.id == "gamepad_takeover" })
         assertTrue(pack.systemExtras.any { it.id == "tv_landscape" })
-        assertTrue(pack.systemExtras.all { it.dockActions.isNotEmpty() })
-        assertEquals(
-            "persist.vendor.fan.mode",
-            pack.systemExtras.single { it.id == "fan_performance" }.requiresPresentProp,
-        )
+        assertTrue(pack.systemExtras.all { it.dockActions.isNotEmpty() != it.options.isNotEmpty() })
+        // The firmware sets the fan when performance changes, so the fan has to come after it.
+        val ids = pack.systemExtras.map { it.id }
+        assertTrue(ids.indexOf("performance") < ids.indexOf("fan"))
         assertTrue(pack.dockHooks.any { it.type == "notify" })
         assertTrue(pack.undockHooks.any { it.type == "notify" })
     }
@@ -102,6 +105,70 @@ class PackJsonTest {
     }
 
     @Test
+    fun everySettingTheShippedPackWritesIsPermittedAndFitsTheRestorePlan() {
+        val pack = checkNotNull(shippedLoader("Retroid Pocket 6").loadDevicePack())
+        val changes = pack.systemExtras.flatMap { it.changes }.distinctBy { it.target }
+
+        changes.filter { it.type == "settings" }.forEach {
+            assertTrue(it.target, SettingsPermit(it.namespace!!, it.key!!) in pack.permittedSettings)
+        }
+        changes.filter { it.type == "setprop" }.forEach { assertTrue(it.target, it.key in pack.permittedSetprops) }
+        assertTrue(changes.size <= RestorePlan.MAX_ENTRIES)
+    }
+
+    @Test
+    fun anExtraWithAListOfOptionsIsRead() {
+        val extra =
+            parseDevicePack(
+                packWithExtras(
+                    """{"id":"mode","options":[$LOW],"firmwareRewrites":[
+                    {"type":"settings","namespace":"system","key":"fan","unless":"0"}]}""",
+                    """{"id":"fan","options":[{"id":"set","label":"Set","number":{"min":0,"max":9,"default":4},
+                    "requires":{"extra":"mode","options":["low"]},
+                    "dockActions":[{"type":"settings","namespace":"system","key":"fan","value":"@number"}]}]}""",
+                ),
+            ).systemExtras
+
+        assertEquals("low", extra[0].options.single().label)
+        assertEquals(
+            "settings:system:fan",
+            extra[0]
+                .firmwareRewrites
+                .single()
+                .action.target,
+        )
+        assertEquals("0", extra[0].firmwareRewrites.single().unless)
+        val set = extra[1].options.single()
+        assertEquals(ExtraNumber(0, 9, 4), set.number)
+        assertEquals(OptionRequirement("mode", setOf("low")), set.requires)
+    }
+
+    @Test
+    fun optionsThatDoNotHoldTogetherRejectThePack() {
+        val write = """{"type":"setprop","key":"k","value":"1"}"""
+        val numbered = """{"type":"setprop","key":"k","value":"@number"}"""
+        val bad =
+            listOf(
+                """{"id":"e","dockActions":[$write],"options":[$LOW]}""",
+                """{"id":"e","options":[$LOW,$LOW]}""",
+                """{"id":"e","options":[{"id":"a","dockActions":[]}]}""",
+                """{"id":"e","options":[{"id":"a","dockActions":[$numbered]}]}""",
+                """{"id":"e","options":[{"id":"a","number":{"min":0,"max":9,"default":4},"dockActions":[$write]}]}""",
+                """{"id":"e","options":[{"id":"a","number":{"min":5,"max":9,"default":4},"dockActions":[$numbered]}]}""",
+                """{"id":"e","options":[{"id":"a","number":{"min":0,"max":3,"default":4},"dockActions":[$numbered]}]}""",
+                """{"id":"e","options":[{"id":"a","requires":{"extra":"x","options":["y"]},"dockActions":[$write]}]}""",
+                """{"id":"e","options":[$LOW,{"id":"a","requires":{"extra":"e","options":[]},"dockActions":[$write]}]}""",
+            )
+        for (extra in bad) {
+            val thrown = assertThrows(extra, PackFormatException::class.java) { parseDevicePack(packWithExtras(extra)) }
+            assertEquals(PackFault.ExtraOptionsInvalid("e"), thrown.fault)
+        }
+    }
+
+    private fun packWithExtras(vararg extras: String) =
+        JSONObject("""{"version":1,"id":"d","models":["x"],"systemExtras":[${extras.joinToString()}]}""")
+
+    @Test
     fun malformedDevicePackIsRejected() {
         val thrown = runCatching { parseDevicePack(JSONObject("""{"version":1,"id":"broken"}""")) }.exceptionOrNull()
         assertTrue(thrown != null)
@@ -164,6 +231,10 @@ class PackJsonTest {
         val notice = parseDevicePack(JSONObject(pack)).dockHooks.single()
 
         assertEquals("product_name" to "display_connected", notice.titleKey to notice.textKey)
+    }
+
+    private companion object {
+        const val LOW = """{"id":"low","dockActions":[{"type":"setprop","key":"k","value":"1"}]}"""
     }
 
     private fun rejected(

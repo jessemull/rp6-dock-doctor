@@ -15,7 +15,10 @@ data class HookAction(
     /** Names the app's own words for a notice; [title] and [text] stand in when it has none. */
     val titleKey: String? = null,
     val textKey: String? = null,
-)
+) {
+    /** What this writes to, so two actions on one setting can be matched whatever their values. */
+    val target: String get() = "$type:${namespace.orEmpty()}:${key.orEmpty()}"
+}
 
 data class SettingsPermit(
     val namespace: String,
@@ -32,6 +35,53 @@ data class SystemExtraPack(
     val advanced: Boolean = false,
     // Hidden, and never applied, when this property is unset on the firmware.
     val requiresPresentProp: String? = null,
+    // For an extra chosen from a list instead of switched on; [dockActions] is then empty.
+    val options: List<ExtraOption> = emptyList(),
+    // What the firmware itself writes shortly after this extra changes.
+    val firmwareRewrites: List<FirmwareRewrite> = emptyList(),
+) {
+    /** One action for each setting this extra, or the firmware because of it, can change. */
+    val changes: List<HookAction>
+        get() =
+            (dockActions + options.flatMap { it.dockActions } + undockActions + firmwareRewrites.map { it.action })
+                .distinctBy { it.target }
+}
+
+/** One choice of a [SystemExtraPack]. An action's [NUMBER_VALUE] stands for the number the user set. */
+data class ExtraOption(
+    val id: String,
+    val label: String,
+    val dockActions: List<HookAction>,
+    val number: ExtraNumber? = null,
+    val requires: OptionRequirement? = null,
+) {
+    /** Whether this can be chosen while the other extras are set to [choices]. */
+    fun isOffered(choices: Map<String, String>): Boolean =
+        requires == null || choices[requires.extraId] in requires.optionIds
+
+    companion object {
+        const val NUMBER_VALUE = "@number"
+    }
+}
+
+/** The range and starting value of the number an [ExtraOption] takes. */
+data class ExtraNumber(
+    val min: Int,
+    val max: Int,
+    val default: Int,
+)
+
+/** An [ExtraOption] is offered only while [extraId] is set to one of [optionIds]. */
+data class OptionRequirement(
+    val extraId: String,
+    val optionIds: Set<String>,
+)
+
+/** [action] names a setting and has no value. */
+data class FirmwareRewrite(
+    val action: HookAction,
+    // The handheld's own value is not written back while docked when it is this one.
+    val unless: String? = null,
 )
 
 /**

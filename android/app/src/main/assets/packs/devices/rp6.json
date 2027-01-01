@@ -7,7 +7,7 @@
   ],
   "permittedSetprops": [
     "persist.sys.retroid.gamepad_takeover",
-    "persist.vendor.fan.mode"
+    "persist.vendor.debug.mode"
   ],
   "permittedSettings": [
     {
@@ -17,6 +17,38 @@
     {
       "namespace": "system",
       "key": "user_rotation"
+    },
+    {
+      "namespace": "system",
+      "key": "performance_mode"
+    },
+    {
+      "namespace": "system",
+      "key": "fan_mode"
+    },
+    {
+      "namespace": "system",
+      "key": "fan_speed"
+    },
+    {
+      "namespace": "system",
+      "key": "min_refresh_rate"
+    },
+    {
+      "namespace": "system",
+      "key": "peak_refresh_rate"
+    },
+    {
+      "namespace": "system",
+      "key": "is_charging_separation"
+    },
+    {
+      "namespace": "system",
+      "key": "joystick_light_enabled"
+    },
+    {
+      "namespace": "system",
+      "key": "vibrate_on"
     }
   ],
   "systemExtras": [
@@ -68,22 +100,249 @@
       ]
     },
     {
-      "id": "fan_performance",
-      "label": "Run Fan Faster",
-      "description": "Switches the fan to performance mode while docked. Some firmware versions ignore this.",
-      "requiresPresentProp": "persist.vendor.fan.mode",
-      "dockActions": [
+      "id": "performance",
+      "label": "Performance",
+      "description": "Sets Retroid's performance mode while docked.",
+      "options": [
         {
-          "type": "setprop",
-          "key": "persist.vendor.fan.mode",
-          "value": "performance"
+          "id": "standard",
+          "label": "Standard",
+          "dockActions": [
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "performance_mode",
+              "value": "0"
+            },
+            {
+              "type": "setprop",
+              "key": "persist.vendor.debug.mode",
+              "value": "0"
+            }
+          ]
+        },
+        {
+          "id": "performance",
+          "label": "Performance",
+          "dockActions": [
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "performance_mode",
+              "value": "1"
+            },
+            {
+              "type": "setprop",
+              "key": "persist.vendor.debug.mode",
+              "value": "1"
+            }
+          ]
+        },
+        {
+          "id": "high",
+          "label": "High Performance",
+          "dockActions": [
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "performance_mode",
+              "value": "2"
+            },
+            {
+              "type": "setprop",
+              "key": "persist.vendor.debug.mode",
+              "value": "2"
+            }
+          ]
         }
       ],
-      "undockActions": [
+      "firmwareRewrites": [
+        {
+          "type": "settings",
+          "namespace": "system",
+          "key": "fan_mode",
+          "unless": "0"
+        },
         {
           "type": "setprop",
-          "key": "persist.vendor.fan.mode",
-          "value": "balance"
+          "key": "persist.vendor.debug.mode"
+        }
+      ]
+    },
+    {
+      "id": "fan",
+      "label": "Fan",
+      "description": "Sets Retroid's fan mode while docked.",
+      "options": [
+        {
+          "id": "off",
+          "label": "Off",
+          "dockActions": [
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "fan_mode",
+              "value": "0"
+            }
+          ],
+          "requires": {
+            "extra": "performance",
+            "options": [
+              "standard"
+            ]
+          }
+        },
+        {
+          "id": "quiet",
+          "label": "Quiet",
+          "dockActions": [
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "fan_mode",
+              "value": "1"
+            }
+          ]
+        },
+        {
+          "id": "smart",
+          "label": "Smart",
+          "dockActions": [
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "fan_mode",
+              "value": "4"
+            }
+          ]
+        },
+        {
+          "id": "sport",
+          "label": "Sport",
+          "dockActions": [
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "fan_mode",
+              "value": "5"
+            }
+          ]
+        },
+        {
+          "id": "customize",
+          "label": "Customize",
+          "number": {
+            "min": 0,
+            "max": 100,
+            "default": 50
+          },
+          "dockActions": [
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "fan_speed",
+              "value": "@number"
+            },
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "fan_mode",
+              "value": "6"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "refresh_rate",
+      "label": "Refresh Rate",
+      "description": "Sets the refresh rate Android runs at while docked.",
+      "options": [
+        {
+          "id": "hz_60",
+          "label": "60 Hz",
+          "dockActions": [
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "min_refresh_rate",
+              "value": "60.0"
+            },
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "peak_refresh_rate",
+              "value": "60.0"
+            }
+          ]
+        },
+        {
+          "id": "hz_120",
+          "label": "120 Hz",
+          "dockActions": [
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "min_refresh_rate",
+              "value": "120.0"
+            },
+            {
+              "type": "settings",
+              "namespace": "system",
+              "key": "peak_refresh_rate",
+              "value": "120.0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "charge_separation",
+      "label": "Charge Separation",
+      "description": "Runs the Retroid from the dock's power instead of charging the battery while docked.",
+      "dockActions": [
+        {
+          "type": "settings",
+          "namespace": "system",
+          "key": "is_charging_separation",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "stick_lights",
+      "label": "Turn Off Stick Lights",
+      "description": "Turns the joystick lights off while docked.",
+      "dockActions": [
+        {
+          "type": "settings",
+          "namespace": "system",
+          "key": "joystick_light_enabled",
+          "value": "0,0"
+        }
+      ]
+    },
+    {
+      "id": "vibration",
+      "label": "Turn Off Vibration",
+      "description": "Turns the Retroid's own vibration off while docked.",
+      "dockActions": [
+        {
+          "type": "settings",
+          "namespace": "system",
+          "key": "vibrate_on",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "id": "do_not_disturb",
+      "label": "Do Not Disturb",
+      "description": "Silences notifications while docked.",
+      "dockActions": [
+        {
+          "type": "dnd",
+          "value": "priority"
         }
       ]
     }
