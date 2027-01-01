@@ -45,8 +45,8 @@ class RemapController(
     private val settings: MirrorSettingsRepository,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    /** A change was written, and the config generation that carries it raised. */
-    private val onSaved: () -> Unit = {},
+    /** A change was written, here or by a reset, and the config generation that carries it raised. */
+    val onSaved: () -> Unit = {},
     /** A change could not be written: a newer version of the app wrote this pad's record. */
     private val onSaveRefused: () -> Unit = {},
 ) {

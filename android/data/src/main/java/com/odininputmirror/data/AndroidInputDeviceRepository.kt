@@ -37,7 +37,6 @@ internal class AndroidInputDeviceRepository(
     private val learnedVendorProvider: () -> Int? = { null },
     private val onLearnedVendorChanged: (Int?) -> Unit = {},
     private val rearKeys: Boolean = false,
-    private val nowMs: () -> Long = SystemClock::elapsedRealtime,
 ) : InputDeviceRepository {
     private fun handheldSnapshot(entries: List<ProcInputEntry>): HandheldSnapshot =
         HandheldSnapshot(entries, pathExists, hiddenNodesProvider(), learnedVendorProvider())
@@ -50,7 +49,7 @@ internal class AndroidInputDeviceRepository(
             readKernel = ::fetchProcEntries,
             readAndroid = ::fetchFrameworkDevices,
             stateNow = { InputDevice.getDeviceIds().toSet() to mirrorRunningProvider() },
-            nowMs = nowMs,
+            nowMs = SystemClock::elapsedRealtime,
         )
 
     override fun <T> inOneRead(block: () -> T): T =
@@ -71,14 +70,7 @@ internal class AndroidInputDeviceRepository(
         }
     }
 
-    // Taken from every listing, since every setup screen asks for it.
-    @Volatile
-    private var builtIn: BuiltInPad? = null
-
-    private class BuiltInPad(
-        val entry: ProcInputEntry,
-        val traits: TargetTraits,
-    )
+    private val builtIn = BuiltInPad(keyLayouts, rearKeys)
 
     /**
      * What the internal pad can actually receive, straight from the running system: its capability
@@ -87,35 +79,8 @@ internal class AndroidInputDeviceRepository(
     override fun dockPadTraits(): TargetTraits = DOCK_PAD_TRAITS.copy(rearKeys = rearKeys)
 
     override fun targetTraits(): TargetTraits? {
-        if (builtIn == null) inKnownRead(::getConnectedControllers)
-        return builtIn?.traits
-    }
-
-    private fun noteBuiltIn(
-        devices: List<ControllerDevice>,
-        procEntries: List<ProcInputEntry>,
-    ) {
-        val internal = devices.firstOrNull { it.isInternal }
-        if (internal == null) held.get()?.incomplete = true
-        // A failed read says nothing about the pad.
-        if (procEntries.isEmpty()) return
-        val entry = procEntries.firstOrNull { it.path == internal?.path }
-        if (entry != null && entry == builtIn?.entry) return
-        builtIn = entry?.takeIf { it.keyBits.isNotEmpty() || it.absBits.isNotEmpty() }?.let(::builtInPad)
-    }
-
-    private fun builtInPad(entry: ProcInputEntry): BuiltInPad {
-        val layout = keyLayouts.resolve(entry.vendorId, entry.productId)
-        return BuiltInPad(
-            entry,
-            TargetTraits(
-                keys = entry.keyBits,
-                axes = entry.absBits,
-                keyLabels = layout.keyLabels,
-                axisLabels = layout.axisLabels,
-                rearKeys = rearKeys,
-            ),
-        )
+        if (builtIn.traits == null) inKnownRead(::getConnectedControllers)
+        return builtIn.traits
     }
 
     // The real pad keeps its /proc entry — bitmasks included — even while its /dev node is hidden,
@@ -194,7 +159,7 @@ internal class AndroidInputDeviceRepository(
 
     override fun controllersChanged() {
         known.drop()
-        builtIn = null
+        builtIn.forget()
     }
 
     /** Every node's own unique string, empty for a node that has none (a firmware twin). */
@@ -238,8 +203,12 @@ internal class AndroidInputDeviceRepository(
                 procEntries,
             ).sortedBy { it.controllerNumber }
 
-        return resolveInternalController(devices, manualInternalGuidProvider(), manualInternalIdProvider())
-            .also { noteBuiltIn(it, procEntries) }
+        val listed = resolveInternalController(devices, manualInternalGuidProvider(), manualInternalIdProvider())
+        val internal = listed.firstOrNull { it.isInternal }
+        if (internal == null) held.get()?.incomplete = true
+        // A failed read says nothing about the pad.
+        if (procEntries.isNotEmpty()) builtIn.note(procEntries.firstOrNull { it.path == internal?.path })
+        return listed
     }
 
     // Once per poll: keep what this read says about an unlisted handheld's vendor. Read before

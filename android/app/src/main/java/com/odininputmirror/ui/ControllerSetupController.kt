@@ -48,8 +48,6 @@ internal class ControllerSetupController(
     private val padLayout: PadLayoutController,
     private val navigation: SetupNavigation,
     private val reads: SetupReads,
-    /** The pad's layout was reset, and the config generation that carries it raised. */
-    private val onSaved: () -> Unit = {},
 ) {
     var target: SetupTarget? = null
         private set
@@ -467,7 +465,7 @@ internal class ControllerSetupController(
                     val emptied = graph.profileRepository.saveRemaps(key, Remaps())
                     graph.forgetResolvedProfiles()
                     graph.settingsRepository.bumpConfigGeneration()
-                    onSaved()
+                    remapEditor.onSaved()
                     cleared && emptied
                 }
             reads.forget()

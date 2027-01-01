@@ -180,7 +180,7 @@ class MirrorViewModel(
         }
 
     // Docked play and the app's own buttons both follow the new layout at once.
-    private fun layoutSaved() {
+    private val layoutSaved: () -> Unit = {
         MirrorStateStore.wake()
         faceKeys.reload()
     }
@@ -193,7 +193,7 @@ class MirrorViewModel(
             settings = graph.settingsRepository,
             runtime = graph.runtimeRepository,
             scope = viewModelScope,
-            onSaved = ::layoutSaved,
+            onSaved = layoutSaved,
         )
 
     val remapEditor =
@@ -202,7 +202,7 @@ class MirrorViewModel(
             devices = graph.inputDeviceRepository,
             settings = graph.settingsRepository,
             scope = viewModelScope,
-            onSaved = ::layoutSaved,
+            onSaved = layoutSaved,
             onSaveRefused = { controllerTest.say(appContext.getString(R.string.mirror_not_saved_newer_version)) },
         )
 
@@ -253,7 +253,6 @@ class MirrorViewModel(
             padLayout = padLayout,
             navigation = navigation,
             reads = setupReads,
-            onSaved = ::layoutSaved,
         )
 
     fun openControllerSetup(player: Int = 1) = controllerSetup.open(player)

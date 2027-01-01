@@ -148,7 +148,7 @@ class Supervisor(
             // extras, no mirror — only putting back what this app left changed, until the user resets.
             finishPendingBluetoothEnable()
             val running = env.isMirrorRunning()
-            if (!running) healOrphanedHideNodes()
+            if (!running) env.healHiddenNodes()
             // The saved values have their own format, and no session is run on these settings.
             env.reconcileExtras(false, now)
             return standDown(Observation(docked, listed, running, runtime), StandDown.SettingsTooNew)
@@ -186,7 +186,7 @@ class Supervisor(
         // A Reset or Turn Off during this tick stopped the daemon itself.
         if (!resetSinceTickStarted()) launchWatch.observe(now, mirrorRunning)
         // A node a crashed daemon left hidden is healed while nothing runs.
-        if (!mirrorRunning) healOrphanedHideNodes()
+        if (!mirrorRunning) env.healHiddenNodes()
         val seen = Observation(docked, listed, mirrorRunning, runtime)
         publish(seen, mirrorRunning)
         // A list read before a Reset is not remembered after it.
@@ -558,11 +558,6 @@ class Supervisor(
             .onFailure { env.warn("Bluetooth pending enable failed", it) }
     }
 
-    private fun healOrphanedHideNodes() {
-        runCatching { env.withDaemonLock { env.healOrphanedHideNodes() } }
-            .onFailure { env.warn("heal orphaned hide nodes failed", it) }
-    }
-
     /** The one way a tick ends without forwarding: stop what runs, publish, maybe announce, sleep. */
     private fun standDown(
         seen: Observation,
@@ -725,6 +720,11 @@ private const val NANOS_PER_MS = 1_000_000L
 
 private val AutoMirrorDecision.startsDaemon: Boolean
     get() = this is AutoMirrorDecision.Start || this is AutoMirrorDecision.Restart
+
+private fun SupervisorEnvironment.healHiddenNodes() {
+    runCatching { withDaemonLock { healOrphanedHideNodes() } }
+        .onFailure { warn("heal orphaned hide nodes failed", it) }
+}
 
 private fun SupervisorEnvironment.logTime(
     what: String,

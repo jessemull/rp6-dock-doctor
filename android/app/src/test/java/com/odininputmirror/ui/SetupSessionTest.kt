@@ -104,6 +104,7 @@ class SetupSessionTest {
                     graph.settingsRepository,
                     scope,
                     now,
+                    onSaved,
                 ),
             controllerTest =
                 test ?: ControllerTestController(
@@ -118,7 +119,6 @@ class SetupSessionTest {
             navigation =
                 SetupNavigation(RawNavigator(process, RawNavGate.shared, scope, now), { true }, {}) { null },
             reads = reads,
-            onSaved = onSaved,
         )
     }
 
