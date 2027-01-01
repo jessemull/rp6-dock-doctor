@@ -2,6 +2,7 @@
 
 import device
 import ids
+import pads
 import state
 import ui
 
@@ -12,8 +13,7 @@ TABS = {
     "Dock": [ids.MASTER, ids.RETROID_CONTROLS, ids.OPEN_SETUP, ids.ADD_TILE],
     "Gestures": [ids.GESTURE_HOME_AS_BACK, ids.GESTURE_SELECT_L1, ids.GESTURE_SELECT_R1,
                  ids.GESTURE_VIRTUAL_MOUSE],
-    # The Map Buttons row is off with no controller connected; each card's own buttons still take focus.
-    "Controllers": [ids.BLUETOOTH, ids.slot(1, "rename"), ids.slot(1, "map")],
+    "Controllers": [ids.BLUETOOTH, ids.MAP_BUTTONS, ids.slot(1, "rename"), ids.slot(1, "map")],
     "Extras": [ids.USE_EXTRAS, ids.extra_number("fan"),
                *(ids.extra(extra) for extra in ("tv_landscape", "performance", "fan", "refresh_rate", "charge_separation",
                                                 "stick_lights", "vibration", "do_not_disturb"))],
@@ -74,6 +74,13 @@ def walk(report, tab, wanted):
             if across == box:
                 break
             box = across
+        # Down keeps to the right end of a player's card, so its other buttons are to the left.
+        on_card = next((id.rsplit(":", 1)[0] + ":" for id in words if id.startswith("controllers:slot:")), None)
+        for _ in range(4):
+            if not on_card or not any(id.startswith(on_card) for id in set(wanted) - reached):
+                break
+            box, words = step("LEFT")
+            reached |= words
         box, words = step("DOWN")
         reached |= words
         here = (box, tuple(sorted(words)))
@@ -92,8 +99,11 @@ def walk(report, tab, wanted):
 
 
 def run(report):
+    # A player's own buttons are off without a controller.
+    pad = pads.Pad("E2E Seat A").on()
     for tab, wanted in TABS.items():
         # Customize, so that the fan speed shows.
-        state.launch(system_extra_choices=["fan=customize"])
+        state.launch([pad], system_extra_choices=["fan=customize"])
         walk(report, tab, wanted)
+    pad.off(1)
     device.sh("input keyevent HOME")

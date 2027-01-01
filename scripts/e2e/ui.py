@@ -34,8 +34,8 @@ class Node:
         return (left + right) // 2, (top + bottom) // 2
 
 
-# Where a page ends on the RP6, above the navigation bar.
-PAGE_BOTTOM = 1020
+# Where a page ends on the RP6, below the status bar and above the navigation bar.
+PAGE_TOP, PAGE_BOTTOM = 80, 1020
 
 
 def label(element):
@@ -152,8 +152,8 @@ def reveal(id, x=1100):
     for down in (True, False):
         for _ in range(5):
             node = find(id)
-            # A row cut off by the bottom of the page has its centre below it, where a tap does nothing.
-            if node and node.centre[1] < PAGE_BOTTOM:
+            # A row cut off by either end of the page has its centre past it, where a tap does nothing.
+            if node and PAGE_TOP < node.centre[1] < PAGE_BOTTOM:
                 return True
             scroll(down, x=x)
     return has_id(id)

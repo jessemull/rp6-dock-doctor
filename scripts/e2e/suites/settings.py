@@ -120,11 +120,12 @@ def backup(report):
         state.launch()
         ui.tap_id(ids.rail("Settings"), wait=2)
         press(ids.RESTORE_BACKUP, wait=4)
-        # Android's file picker opens on recent files; its package name differs between builds.
+        # Android's file picker, whose package name differs between builds.
         picker = device.front()
         if not picker.endswith(".documentsui"):
             report.check("Restore Backup opens the file picker", False, picker)
             return
+        report.check("the picker lists the backup", ui.wait_for(name, 15), str(ui.texts()))
         ui.tap(name, wait=3, packages=(picker,))
         report.check("Restore Backup asks first", ui.has_id(ids.DIALOG_RESTORE_BACKUP), str(ui.texts()[-6:]))
         report.check("nothing is restored before the answer",
@@ -132,7 +133,8 @@ def backup(report):
         ui.tap_id(ids.DIALOG_CONFIRM, wait=4)
         report.check("the delay is back", state.saved("connect_debounce_ms") == delay_was,
                      state.saved("connect_debounce_ms"))
-        report.check("the controllers are back", state.saved("controller_slot_ids") == seats,
+        # Android adds spaces after an empty last line when it writes the file; the app trims them.
+        report.check("the controllers are back", state.saved("controller_slot_ids").split() == seats.split(),
                      state.saved("controller_slot_ids"))
     finally:
         device.sh(f"rm {FOLDER}/{name}")
