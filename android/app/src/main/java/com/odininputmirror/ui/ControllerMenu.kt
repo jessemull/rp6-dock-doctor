@@ -239,6 +239,7 @@ internal fun SelectBox(
     presence: Presence? = null,
     // What the select chooses, as a darker section at its start, inside the same outline.
     prefix: String? = null,
+    arrowDescription: String = stringResource(R.string.controllers_open_pad_list),
 ) {
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(6.dp)
@@ -296,7 +297,7 @@ internal fun SelectBox(
         )
         Icon(
             imageVector = Icons.Filled.ArrowDropDown,
-            contentDescription = stringResource(R.string.controllers_open_pad_list),
+            contentDescription = arrowDescription,
             tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.dockColors.textMuted,
             modifier = Modifier.size(20.dp),
         )

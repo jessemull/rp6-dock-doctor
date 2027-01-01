@@ -18,9 +18,31 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.data.pack.DockPadHookOrchestrator.PackProblem
+import com.odininputmirror.domain.pack.ExtraNumber
 import com.odininputmirror.notice
+
+@Composable
+internal fun ExtrasTab(
+    state: SettingsUiState,
+    busy: Boolean,
+    settingsViewModel: SettingsViewModel,
+) {
+    val problems by MirrorStateStore.extrasProblems.collectAsStateWithLifecycle()
+    ExtrasPane(
+        dockPad = state.dockPad,
+        busy = busy,
+        problems = problems,
+        onSystemExtrasMaster = settingsViewModel::setSystemExtrasEnabled,
+        onToggleSystemExtra = settingsViewModel::toggleSystemExtra,
+        onSystemExtraChoice = settingsViewModel::setSystemExtraChoice,
+        onSystemExtraNumber = settingsViewModel::setSystemExtraNumber,
+        saveFailures = state.saveFailures,
+    )
+}
 
 @Composable
 internal fun ExtrasPane(
@@ -29,7 +51,12 @@ internal fun ExtrasPane(
     problems: List<PackProblem>,
     onSystemExtrasMaster: (Boolean) -> Unit,
     onToggleSystemExtra: (String, Boolean) -> Unit,
+    onSystemExtraChoice: (String, String?) -> Unit,
+    onSystemExtraNumber: (String, Int) -> Unit,
+    // Counts saves that failed, so a number field goes back to the one that is stored.
+    saveFailures: Int = 0,
 ) {
+    val enabled = dockPad.masterEnabled && !busy
     PaneColumn {
         SectionHeader(
             stringResource(R.string.app_rail_extras),
@@ -41,7 +68,7 @@ internal fun ExtrasPane(
                 title = stringResource(R.string.extras_enable_extras),
                 description = stringResource(R.string.extras_off_ignores_every_option_below),
                 checked = dockPad.systemExtrasEnabled,
-                enabled = dockPad.masterEnabled && !busy,
+                enabled = enabled,
                 onCheckedChange = onSystemExtrasMaster,
                 modifier = Modifier.testTag(TestIds.USE_EXTRAS),
             )
@@ -49,18 +76,63 @@ internal fun ExtrasPane(
                 SettingsGroupDivider()
                 val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
                 // Prefer which extras are selected anytime; Use Extras only gates applying them.
-                SettingRow(
-                    title = title,
-                    description = description,
-                    checked = extra.id in dockPad.enabledSystemExtraIds,
-                    enabled = dockPad.masterEnabled && !busy,
-                    onCheckedChange = { onToggleSystemExtra(extra.id, it) },
-                    modifier = Modifier.testTag(TestIds.extra(extra.id)),
-                )
+                if (extra.options.isEmpty()) {
+                    SettingRow(
+                        title = title,
+                        description = description,
+                        checked = extra.id in dockPad.enabledSystemExtraIds,
+                        enabled = enabled,
+                        onCheckedChange = { onToggleSystemExtra(extra.id, it) },
+                        modifier = Modifier.testTag(TestIds.extra(extra.id)),
+                    )
+                } else {
+                    val chosen = dockPad.chosenOption(extra)
+                    ActionRow(title = title, description = description) {
+                        ExtraOptionSelect(
+                            extraId = extra.id,
+                            options = dockPad.offeredOptions(extra),
+                            chosen = chosen,
+                            enabled = enabled,
+                            onSelect = { onSystemExtraChoice(extra.id, it) },
+                        )
+                    }
+                    chosen?.number?.let { range ->
+                        SettingsGroupDivider()
+                        ExtraNumberRow(
+                            extraId = extra.id,
+                            range = range,
+                            value = dockPad.systemExtraNumbers[extra.id] ?: range.default,
+                            enabled = enabled,
+                            saveFailures = saveFailures,
+                            onChange = { onSystemExtraNumber(extra.id, it) },
+                        )
+                    }
+                }
             }
         }
     }
 }
+
+// Only Fan has one, so the words are the fan's.
+@Composable
+private fun ExtraNumberRow(
+    extraId: String,
+    range: ExtraNumber,
+    value: Int,
+    enabled: Boolean,
+    saveFailures: Int,
+    onChange: (Int) -> Unit,
+) = NumberValueRow(
+    title = stringResource(R.string.extras_fan_speed),
+    description = stringResource(R.string.extras_fan_speed_description, range.min, range.max),
+    value = value.toLong(),
+    disabled = !enabled,
+    onChange = { onChange(it.toInt()) },
+    modifier = Modifier.testTag(TestIds.extraNumber(extraId)),
+    maxDigits = range.max.toString().length,
+    saveFailures = saveFailures,
+    max = range.max.toLong(),
+)
 
 // The notification's own words, for as long as the problem lasts.
 @Composable
@@ -90,8 +162,19 @@ internal fun extrasCopy(
         "tv_landscape" ->
             stringResource(R.string.extras_landscape_mode) to
                 stringResource(R.string.extras_enabled_when_docked_restored_when)
-        "fan_performance" ->
-            stringResource(R.string.extras_performance_fan_mode) to
-                stringResource(R.string.extras_increase_fan_speed_while_docked)
+        "performance" ->
+            stringResource(R.string.extras_performance) to stringResource(R.string.extras_performance_description)
+        "fan" -> stringResource(R.string.extras_fan) to stringResource(R.string.extras_fan_description)
+        "refresh_rate" ->
+            stringResource(R.string.extras_refresh_rate) to stringResource(R.string.extras_refresh_rate_description)
+        "charge_separation" ->
+            stringResource(R.string.extras_charge_separation) to
+                stringResource(R.string.extras_charge_separation_description)
+        "stick_lights" ->
+            stringResource(R.string.extras_stick_lights) to stringResource(R.string.extras_stick_lights_description)
+        "vibration" ->
+            stringResource(R.string.extras_vibration) to stringResource(R.string.extras_vibration_description)
+        "do_not_disturb" ->
+            stringResource(R.string.extras_do_not_disturb) to stringResource(R.string.extras_do_not_disturb_description)
         else -> fallbackLabel to fallbackDescription.let { if (it.endsWith(".")) it else "$it." }
     }

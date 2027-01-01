@@ -27,6 +27,8 @@ class ExtrasProblemTest {
                     problems = listOf(PackProblem.RestoreFailed),
                     onSystemExtrasMaster = {},
                     onToggleSystemExtra = { _, _ -> },
+                    onSystemExtraChoice = { _, _ -> },
+                    onSystemExtraNumber = { _, _ -> },
                 )
             }
         }
