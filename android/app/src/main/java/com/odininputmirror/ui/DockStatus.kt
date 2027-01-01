@@ -32,60 +32,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
-import com.odininputmirror.domain.model.ControllerDevice
-import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.DockController
-import com.odininputmirror.domain.model.ExtraPadSlot
-import com.odininputmirror.domain.model.SlotAssigner
-import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.ui.theme.dockColors
-
-/** A connected controller and the player it is. */
-data class DockPlayer(
-    val player: Int,
-    val name: String,
-)
-
-/**
- * The connected controllers by the player each is: the ones in the Controllers slots, and, while
- * Controller 1 is left empty, the pad picked for it. With every slot empty, the others get the
- * numbers the daemon gives them. Each is shown as [padLabels] has it among every connected pad.
- */
-internal fun dockPlayers(
-    slotIds: List<String>,
-    devices: List<ControllerDevice>,
-    playerOne: ControllerDevice?,
-    startedExtras: List<ExtraPadSlot> = emptyList(),
-    ownNames: Map<String, String> = emptyMap(),
-): List<DockPlayer> {
-    val externals = devices.filterNot { it.isInternal }
-    val slots = ControllerSlots.normalize(slotIds)
-    val found =
-        slots
-            .mapIndexedNotNull { index, id ->
-                if (id.isBlank()) return@mapIndexedNotNull null
-                externals.firstOrNull { it.isFavorite(id) }?.let { index + 1 to it }
-            }.toMutableList()
-    val picked = playerOne?.takeIf { slots[0].isBlank() && it.path.isNotBlank() && !it.isInternal }
-    if (picked != null && found.none { it.second.path == picked.path }) found.add(0, 1 to picked)
-    val local = devices.firstOrNull { it.isInternal }
-    if (!ControllerSlots.isConfigured(slots) && picked != null && local != null) {
-        SlotAssigner
-            .assign(devices, local, picked, previousExtras = startedExtras)
-            .extraPads
-            .forEach { extra ->
-                externals.firstOrNull { it.path == extra.source }?.let { found.add(extra.slot to it) }
-            }
-    }
-    val labels =
-        padLabels(
-            (externals + found.map { it.second }).mapNotNull { pad ->
-                pad.stableId?.let { it to pad.name }
-            },
-            ownNames,
-        )
-    return found.map { (player, pad) -> DockPlayer(player, labels[pad.stableId] ?: pad.name) }
-}
 
 internal data class DockStatusRow(
     @StringRes val title: Int,

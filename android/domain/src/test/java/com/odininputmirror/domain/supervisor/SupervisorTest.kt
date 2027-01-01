@@ -410,6 +410,60 @@ class SupervisorTest {
     }
 
     @Test
+    fun `a controller dropping and coming back is named instead of forwarding going off and on`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        assertTrue(env.named.isEmpty())
+
+        env.devices = listOf(INTERNAL)
+        val dropped = AFTER_GRACE + 20_000
+        val sleep = supervisor.tick(dropped, uiVisible = false)
+        assertEquals("looks again once the drop counts", PadAnnouncer.CONFIRM_MS, sleep)
+        assertTrue(env.named.isEmpty())
+        supervisor.tick(dropped + sleep, uiVisible = false)
+        assertEquals(listOf(PadAnnouncer.Notice.Left(PAD.name)), env.named)
+
+        env.devices = listOf(INTERNAL, PAD)
+        supervisor.tick(dropped + 30_000, uiVisible = false)
+        supervisor.tick(dropped + 30_000 + CHECK, uiVisible = false)
+
+        assertEquals(PadAnnouncer.Notice.Joined(PAD.name, 1), env.named.last())
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        assertEquals(0, env.noPadNotices)
+    }
+
+    @Test
+    fun `undocking names no controller`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+
+        env.docked = false
+        supervisor.tick(AFTER_GRACE + 20_000, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 30_000, uiVisible = false)
+
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On, MirrorStartAnnouncer.Notice.Off), env.notices)
+        assertTrue(env.named.isEmpty())
+    }
+
+    @Test
+    fun `undocking just after the only controller drops still says forwarding is off`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+        env.devices = listOf(INTERNAL)
+        supervisor.tick(AFTER_GRACE + 20_000, uiVisible = false)
+
+        env.docked = false
+        supervisor.tick(AFTER_GRACE + 20_500, uiVisible = false)
+
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On, MirrorStartAnnouncer.Notice.Off), env.notices)
+        assertTrue(env.named.isEmpty())
+    }
+
+    @Test
     fun `a daemon that keeps exiting after launch is reported as a failed start`() {
         env.dockWithPad()
 
@@ -1624,6 +1678,22 @@ class SupervisorTest {
         override fun announceNoPad() {
             noPadNotices++
         }
+
+        val named = mutableListOf<PadAnnouncer.Notice>()
+
+        override val padNotices =
+            object : PadNotices {
+                override fun players(
+                    settings: MirrorSettings,
+                    devices: List<ControllerDevice>,
+                    playerOne: ControllerDevice?,
+                    startedExtraPads: List<ExtraPadSlot>,
+                ) = listOfNotNull(playerOne?.let { PadPlayer(it.stableId.orEmpty(), 1, it.name) })
+
+                override fun announce(notices: List<PadAnnouncer.Notice>) {
+                    named += notices
+                }
+            }
 
         override fun logDecision(decision: String) {
             decisions += decision

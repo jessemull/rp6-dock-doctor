@@ -16,6 +16,8 @@ import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.supervisor.MirrorStartAnnouncer
+import com.odininputmirror.domain.supervisor.PadAnnouncer
+import com.odininputmirror.domain.supervisor.PadPlayer
 import com.odininputmirror.domain.supervisor.SupervisorState
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -241,6 +243,28 @@ class SupervisorEnvironmentTest {
         env.announceNoPad()
         shadowOf(context.mainLooper).idle()
         assertEquals(context.getString(R.string.no_pad_while_docked), ShadowToast.getTextOfLatestToast())
+
+        env.padNotices.announce(
+            listOf(PadAnnouncer.Notice.Left("Couch Pad"), PadAnnouncer.Notice.Joined("Blue Xbox", 2)),
+        )
+        shadowOf(context.mainLooper).idle()
+        assertEquals("Couch Pad disconnected\nBlue Xbox connected as Player 2", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun playersGoByTheUsersOwnNames() {
+        val pad = ControllerDevice("Xbox Wireless Controller", FIRST, "guid", 2, stableId = "uniq/aa")
+        context.appGraph.padNames.set("uniq/aa", "Blue Xbox")
+
+        val players =
+            env.padNotices.players(
+                MirrorSettings(controllerSlotIds = listOf("", "uniq/aa")),
+                listOf(pad),
+                null,
+                emptyList(),
+            )
+
+        assertEquals(listOf(PadPlayer("uniq/aa", 2, "Blue Xbox")), players)
     }
 
     @Test

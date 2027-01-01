@@ -2,6 +2,8 @@
     <string name="app_name">RP6 Dock Doctor</string>
     <string name="mirror_on_notice">RP6 Dock Doctor activated</string>
     <string name="mirror_off_notice">RP6 Dock Doctor deactivated</string>
+    <string name="pad_joined_notice">%1$s connected as Player %2$d</string>
+    <string name="pad_left_notice">%1$s disconnected</string>
     <string name="mode_tv_pad">My controller</string>
     <string name="mode_handheld">Retroid\'s buttons</string>
     <string name="mode_pending">Waiting for controller</string>

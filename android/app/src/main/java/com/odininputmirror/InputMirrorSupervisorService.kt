@@ -31,10 +31,13 @@ import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.supervisor.DockSessionEnd
 import com.odininputmirror.domain.supervisor.DockSessionStart
 import com.odininputmirror.domain.supervisor.MirrorStartAnnouncer
+import com.odininputmirror.domain.supervisor.PadAnnouncer
+import com.odininputmirror.domain.supervisor.PadNotices
 import com.odininputmirror.domain.supervisor.Supervisor
 import com.odininputmirror.domain.supervisor.SupervisorBootGrace
 import com.odininputmirror.domain.supervisor.SupervisorEnvironment
 import com.odininputmirror.domain.supervisor.SupervisorState
+import com.odininputmirror.ui.padPlayers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -462,6 +465,22 @@ class InputMirrorSupervisorService : Service() {
             showToast(getString(R.string.no_pad_while_docked))
         }
 
+        override val padNotices =
+            object : PadNotices {
+                override fun players(
+                    settings: MirrorSettings,
+                    devices: List<ControllerDevice>,
+                    playerOne: ControllerDevice?,
+                    startedExtraPads: List<ExtraPadSlot>,
+                ) = padPlayers(settings.controllerSlotIds, devices, playerOne, startedExtraPads, graph.padNames.all())
+
+                override fun announce(notices: List<PadAnnouncer.Notice>) {
+                    // Names stay out of the log: the user may have chosen them.
+                    AppLog.i(TAG, "Controller notices: ${notices.joinToString { it.javaClass.simpleName }}")
+                    showToast(notices.joinToString("\n") { it.text(this@InputMirrorSupervisorService) })
+                }
+            }
+
         override fun logDecision(decision: String) = AppLog.i(TAG, "Decision: ${maskUniqIds(decision)}")
 
         override fun log(message: String) = AppLog.i(TAG, message)
@@ -592,6 +611,12 @@ class InputMirrorSupervisorService : Service() {
         private const val DEFAULT_DISCONNECT_DEBOUNCE_MS = 750L
     }
 }
+
+private fun PadAnnouncer.Notice.text(context: Context): String =
+    when (this) {
+        is PadAnnouncer.Notice.Joined -> context.getString(R.string.pad_joined_notice, name, player)
+        is PadAnnouncer.Notice.Left -> context.getString(R.string.pad_left_notice, name)
+    }
 
 internal fun openAppIntent(context: Context): PendingIntent =
     PendingIntent.getActivity(

@@ -62,6 +62,7 @@ class Supervisor(
             maxQuickRetries = timing.maxQuickStartRetries,
         )
     private val announcer = MirrorStartAnnouncer()
+    private val padAnnouncer = PadAnnouncer()
     private val launchWatch = LaunchWatch(confirmMs = timing.restartThrottleMs)
     private val liveSettingsWatch = LiveSettingsWatch()
     private val arrangeWatch = ArrangeWatch()
@@ -104,7 +105,8 @@ class Supervisor(
         extrasGate.settings = null
         val sleepMs =
             try {
-                runTick(nowMs, uiVisible)
+                val sleep = runTick(nowMs, uiVisible)
+                padAnnouncer.nextCheckMs(nowMs)?.let { minOf(it, sleep) } ?: sleep
             } catch (failure: Exception) {
                 if (failure is CancellationException || failure is InterruptedException) throw failure
                 // Transient root/device failures are expected during reconnects.
@@ -159,6 +161,7 @@ class Supervisor(
             if (!running) healOrphanedHideNodes()
             // The saved values have their own format, and no session is run on these settings.
             env.reconcileExtras(false, settings, now, ::resetSinceTickStarted)
+            padAnnouncer.endSession()
             return standDown(Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
         }
 
@@ -212,6 +215,7 @@ class Supervisor(
             }
         when (edge) {
             is DockSessionTracker.Edge.Started -> {
+                padAnnouncer.endSession()
                 // Only a real dock closes apps; its pad may still be on the way.
                 reopenGate.deadlineMs = now + timing.reopenWaitMs
                 // A process that starts on a dock carries on with it, the switch included.
@@ -225,6 +229,7 @@ class Supervisor(
             }
             is DockSessionTracker.Edge.Ended -> {
                 sessionChoice = null
+                if (padAnnouncer.endSession()) env.announce(MirrorStartAnnouncer.Notice.Off)
                 // Nothing is coming: this tick stops whatever was forwarding.
                 reopenGate.deadlineMs = now
                 env.onDockSessionEnded(edge.reason, settings)
@@ -235,6 +240,9 @@ class Supervisor(
         val sessionShown = inDockSession to sessionChoice
         val controller = sessionControllerFor(settings)
         if (sessionShown != (inDockSession to sessionChoice)) publish(seen, mirrorRunning)
+        if (dockSession.isActive && !resetSinceTickStarted()) {
+            env.announcePads(padAnnouncer, now, seen.dockDevices, seen.runtime, settings, controller)
+        }
 
         if (!settings.masterEnabled) {
             padMode = desiredMode(seen, settings, controller)
@@ -587,13 +595,15 @@ class Supervisor(
 
     private fun announce(mirrorRunning: Boolean) {
         if (launchWatch.failing && mirrorRunning) return
-        announcer.next(mirrorRunning)?.let(env::announce)
+        val notice = announcer.next(mirrorRunning)
+        if (padAnnouncer.allows(notice, mirrorRunning) && notice != null) env.announce(notice)
     }
 
     private fun announcePadModeIfNeeded(mode: PadMode) {
         if (mode == announcedPadMode) return
         announcedPadMode = mode
-        if (mode == PadMode.Pending) env.announceNoPad()
+        // The one that just dropped is about to be named, or is back in a moment.
+        if (mode == PadMode.Pending && !padAnnouncer.isWaiting) env.announceNoPad()
     }
 
     /**
@@ -710,6 +720,25 @@ private fun SupervisorEnvironment.logTime(
     fromNanos: Long,
 ) = log("$what took ${(System.nanoTime() - fromNanos) / NANOS_PER_MS} ms")
 
+private fun SupervisorEnvironment.announcePads(
+    announcer: PadAnnouncer,
+    nowMs: Long,
+    devices: List<ControllerDevice>,
+    runtime: MirrorRuntimeState,
+    settings: MirrorSettings,
+    controller: DockController,
+) {
+    val players =
+        runCatching {
+            padNotices.players(settings, devices, playerOne(devices, settings), runtime.startedExtraPads)
+        }.onFailure { warn("Could not name the controllers", it) }.getOrNull() ?: return
+    // Player 1 is the Retroid itself when its own buttons play.
+    val playing = if (controller == DockController.BuiltIn) players.filter { it.player != 1 } else players
+    val connected = devices.filterNot { it.isInternal }.mapNotNull { it.stableId }.distinct()
+    val notices = announcer.observe(nowMs, connected, playing)
+    if (notices.isNotEmpty()) padNotices.announce(notices)
+}
+
 private fun forwardedPadIds(
     allDevices: List<ControllerDevice>,
     runtime: MirrorRuntimeState,
@@ -727,17 +756,23 @@ internal fun preferredPadPresent(
     settings: MirrorSettings,
 ): Boolean {
     val local = devices.firstOrNull { it.isInternal } ?: return false
-    val playerOne =
-        devices.selectPlayerOne(
-            local,
-            controllerSlotIds = settings.controllerSlotIds,
-            manualGuid = settings.manualExternalGuid,
-            manualName = settings.manualExternalName,
-            favoriteId = settings.favoriteExternalId,
-            manualId = settings.manualExternalId,
-        )
-    return playerOne != null ||
+    return playerOne(devices, settings) != null ||
         SlotAssigner.assignWithoutPlayerOne(devices, local, settings.controllerSlotIds).isNotEmpty()
+}
+
+private fun playerOne(
+    devices: List<ControllerDevice>,
+    settings: MirrorSettings,
+): ControllerDevice? {
+    val local = devices.firstOrNull { it.isInternal } ?: return null
+    return devices.selectPlayerOne(
+        local,
+        controllerSlotIds = settings.controllerSlotIds,
+        manualGuid = settings.manualExternalGuid,
+        manualName = settings.manualExternalName,
+        favoriteId = settings.favoriteExternalId,
+        manualId = settings.manualExternalId,
+    )
 }
 
 /** How long the supervisor sleeps after each kind of tick, and how often it may launch. */
