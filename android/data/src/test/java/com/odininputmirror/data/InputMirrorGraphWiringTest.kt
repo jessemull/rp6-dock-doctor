@@ -8,6 +8,10 @@ import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.profile.FaceLink
+import com.odininputmirror.domain.profile.ProfileSource
+import com.odininputmirror.domain.usecase.ResetProductUseCase
+import com.odininputmirror.domain.usecase.TurnOffUseCase
+import com.odininputmirror.domain.usecase.UndoSystemChanges
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -64,6 +68,76 @@ class InputMirrorGraphWiringTest {
             result,
         )
         assertEquals(1_234L, graph.settingsRepository.getSettings().connectDebounceMs)
+    }
+
+    @Test
+    fun resetForgetsTheControllerNamesAndPairings() {
+        graph.padNames.set("uniq/aa", "Blue Xbox")
+        graph.seenPads.noteBonded(setOf("AA:BB:CC:00:00:01"))
+        // Nothing can be undone without the service, so that part is stood in for.
+        val turnOff =
+            TurnOffUseCase(
+                graph.daemonLock,
+                graph.settingsRepository,
+                UndoSystemChanges(
+                    serviceStatus = { PrivilegedServiceStatus.Available },
+                    stopDaemon = { true },
+                    healHiddenNodes = { true },
+                    restoreExtras = { UndoSystemChanges.ExtrasOutcome.NothingSaved },
+                    finishBluetooth = { UndoSystemChanges.BluetoothOutcome.NothingPending },
+                ),
+            )
+        ResetProductUseCase::class.java
+            .getDeclaredField("turnOff")
+            .apply { isAccessible = true }
+            .set(graph.resetProduct, turnOff)
+
+        assertEquals(PrivilegedResult.Ok(Unit), graph.resetProduct())
+
+        assertTrue(graph.padNames.all().isEmpty())
+        assertTrue(graph.seenPads.everBonded().isEmpty())
+    }
+
+    @Test
+    fun aRestoredBackupIsToldToTheListenersAndDropsResolvedProfiles() {
+        graph.padNames.set("uniq/aa", "Blue Xbox")
+        graph.settingsRepository.setConnectDebounceMs(1_234)
+        val file = graph.backup.export()
+        graph.padNames.set("uniq/aa", "Later")
+        graph.settingsRepository.setConnectDebounceMs(300)
+        resolved()[pad] = ProfileSource.User
+        val heard = mutableListOf<Map<String, String>>()
+        graph.padNames.addListener { heard += graph.padNames.all() }
+
+        graph.restoreBackup(graph.backup.check(file))
+
+        assertEquals(listOf(mapOf("uniq/aa" to "Blue Xbox")), heard)
+        assertEquals(1_234L, graph.settingsRepository.getSettings().connectDebounceMs)
+        assertNull(graph.profileSource(pad))
+    }
+
+    // What a push resolved, which needs a controller that can be read.
+    @Suppress("UNCHECKED_CAST")
+    private fun resolved(): MutableMap<MappingKey, ProfileSource> {
+        val profiles =
+            InputMirrorGraph::class.java
+                .getDeclaredField("controllerProfiles")
+                .apply { isAccessible = true }
+                .get(graph)
+        return ControllerProfiles::class.java
+            .getDeclaredField("lastSources")
+            .apply { isAccessible = true }
+            .get(profiles) as MutableMap<MappingKey, ProfileSource>
+    }
+
+    @Test
+    fun theDiagnosticsReportLeavesOutTheUsersNames() {
+        graph.settingsRepository.setControllerSlotIds(listOf("uniq/aa", "", "", ""), listOf("Xbox", "", "", ""))
+        graph.padNames.set("uniq/aa", "Grandma's Pad")
+
+        val report = graph.buildDiagnosticsReport("summary")
+
+        assertFalse(report, "Grandma" in report)
     }
 
     @Test

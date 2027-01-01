@@ -3,6 +3,7 @@ package com.odininputmirror
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.os.SystemClock
+import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
@@ -21,7 +22,9 @@ import com.odininputmirror.domain.supervisor.PadPlayer
 import com.odininputmirror.domain.supervisor.SupervisorState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -249,6 +252,21 @@ class SupervisorEnvironmentTest {
         )
         shadowOf(context.mainLooper).idle()
         assertEquals("Couch Pad disconnected\nBlue Xbox connected as Player 2", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun theLogSaysWhatHappenedAndNotWhichController() {
+        AppLog.init(File(context.cacheDir, "names-log"))
+        AppLog.clear()
+
+        env.padNotices.announce(
+            listOf(PadAnnouncer.Notice.Left("Couch Pad"), PadAnnouncer.Notice.Joined("Blue Xbox", 2)),
+        )
+        shadowOf(context.mainLooper).idle()
+
+        val log = AppLog.read()
+        assertTrue(log, "left, joined" in log)
+        assertFalse(log, "Couch Pad" in log || "Blue Xbox" in log)
     }
 
     @Test
