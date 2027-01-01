@@ -6,6 +6,7 @@ import com.odininputmirror.domain.fixtures.FakeMirrorRuntimeRepository
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -59,6 +60,41 @@ class DiagnosticsReportBuildTest {
 
         assertTrue(report, report.startsWith("WARNING: chosen app names could not be masked"))
         assertTrue(report, report.contains("Heartbeat: unreadable"))
+    }
+
+    @Test
+    fun theKernelsListIsReadOnceForTheWholeReport() {
+        val context = RuntimeEnvironment.getApplication()
+        val files = InputMirrorFiles(temp.newFolder("once")) { ByteArrayInputStream(byteArrayOf()) }
+        val kernel = "I: Bus=0005 Vendor=2dc8 Product=301b Version=0001\nN: Name=\"Spare Pad\"\nH: Handlers=event9"
+        val shell = RecordingShell().apply { readResult = { if ("bus/input" in it) kernel else "" } }
+        val devices = AndroidInputDeviceRepository(shell = shell)
+
+        val report =
+            DiagnosticsReport(
+                shell = shell,
+                files = files,
+                settings = AndroidMirrorSettingsRepository(context),
+                dock =
+                    object : DockStateRepository {
+                        override fun isDockActive() = false
+                    },
+                process =
+                    RootMirrorProcessRepository(
+                        FakeMirrorRuntimeRepository(),
+                        files,
+                        { emptyMap() },
+                        shell,
+                        monoNow = { 0L },
+                    ),
+                devices = devices,
+                extrasBaselines = { null },
+                bounceCounters = { "none" },
+                kernelText = devices::kernelText,
+            ).build("app")
+
+        assertTrue(report, report.contains("N: Name=\"Spare Pad\""))
+        assertEquals(1, shell.reads.count { "bus/input" in it })
     }
 
     @Test

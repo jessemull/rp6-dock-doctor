@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.lifecycle.ViewModelStore
 import com.odininputmirror.MainApplication
+import com.odininputmirror.MirrorStateStore
+import com.odininputmirror.appGraph
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
@@ -22,6 +24,7 @@ import com.odininputmirror.domain.usecase.UndoSystemChanges
 import com.odininputmirror.forgetPublishedState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -51,6 +54,8 @@ class SettingsViewModelTest {
     private lateinit var context: Context
     private lateinit var cacheDir: File
     private lateinit var settings: FakeSettingsRepository
+    private val graph get() = context.appGraph
+    private var appReads = 0
     private val installed = mutableListOf(AutoCloseApp("com.example.emu", "Emu"))
 
     @Before
@@ -114,8 +119,11 @@ class SettingsViewModelTest {
                                 masterEnabled = settings.state.masterEnabled,
                                 connectDebounceMs = settings.state.connectDebounceMs,
                                 systemExtras = extras,
-                                installedApps = installed.toList(),
                             )
+                        },
+                        loadInstalledApps = {
+                            appReads++
+                            installed.toList()
                         },
                         diagnosticsCacheDir = cacheDir,
                         ioDispatcher = dispatcher,
@@ -553,12 +561,48 @@ class SettingsViewModelTest {
         runTest(dispatcher) {
             val (vm, _) = viewModel()
             advanceUntilIdle()
+            // The screen opening is not a return: the apps were read a moment ago.
+            vm.onResume()
+            advanceUntilIdle()
+            assertEquals(1, appReads)
             installed += AutoCloseApp("com.example.new", "New")
 
             vm.onResume()
             advanceUntilIdle()
 
             assertEquals(installed, vm.state.value.dockPad.installedApps)
+            assertEquals(2, appReads)
+        }
+
+    @Test
+    fun savingASettingDoesNotListTheInstalledAppsAgain() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+
+            vm.setConnectDebounceMs(450L)
+            advanceUntilIdle()
+
+            assertEquals(450L, vm.state.value.dockPad.connectDebounceMs)
+            assertEquals(installed, vm.state.value.dockPad.installedApps)
+            assertEquals(1, appReads)
+        }
+
+    @Test
+    fun aPublishedStatusIsReadForOnlyWhileTheScreenShows() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+            settings.setConnectDebounceMs(450L)
+
+            MirrorStateStore.publish(devices = emptyList(), status = graph.getMirrorStatus(running = false))
+            advanceUntilIdle()
+            assertEquals(300L, vm.state.value.dockPad.connectDebounceMs)
+
+            val screen = launch { vm.state.collect {} }
+            advanceUntilIdle()
+            assertEquals(450L, vm.state.value.dockPad.connectDebounceMs)
+            screen.cancel()
         }
 
     @Test

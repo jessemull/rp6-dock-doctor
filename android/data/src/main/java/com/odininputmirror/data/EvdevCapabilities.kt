@@ -11,7 +11,7 @@ package com.odininputmirror.data
  * whose code the device does not declare, so anything offering targets must start here.
  */
 internal fun parseCapabilityBits(mask: String): Set<Int> {
-    val words = mask.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    val words = mask.trim().split(SPACES).filter { it.isNotBlank() }
     if (words.isEmpty()) {
         return emptySet()
     }
@@ -27,3 +27,5 @@ internal fun parseCapabilityBits(mask: String): Set<Int> {
     }
     return bits
 }
+
+private val SPACES = Regex("\\s+")

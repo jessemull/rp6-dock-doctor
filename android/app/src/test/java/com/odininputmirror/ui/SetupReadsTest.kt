@@ -6,6 +6,8 @@ import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.Layout
+import com.odininputmirror.domain.profile.ProfileSource
+import com.odininputmirror.domain.profile.ResolvedProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -20,13 +22,15 @@ import kotlin.concurrent.thread
 
 private val DECLARED = Layout(setOf(0x130), setOf(0))
 
-internal fun padReading(layout: Layout? = DECLARED) =
-    PadReading(
-        faceLink = FaceLink.NONE,
-        meaning = ControllerMeaning(ControllerMapping(), emptySet(), emptySet(), emptyList()),
-        layout = layout,
-        profile = null,
-    )
+internal fun padReading(
+    layout: Layout? = DECLARED,
+    source: ProfileSource? = null,
+) = PadReading(
+    faceLink = FaceLink.NONE,
+    meaning = ControllerMeaning(ControllerMapping(), emptySet(), emptySet(), emptyList()),
+    layout = layout,
+    profile = source?.let { ResolvedProfile(it, null, layout) },
+)
 
 class SetupReadsTest {
     private val key = MappingKey("045e:02e0")

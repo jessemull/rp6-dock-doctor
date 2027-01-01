@@ -110,6 +110,20 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         return
     }
 
+    // Above setup and Map, which return early: closing one of them is not a return to the app.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    viewModel.onResume()
+                    settingsViewModel.onResume()
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     if (wizardOpen) {
         Box(Modifier.fillMaxSize()) {
             SetupWizardScreen(
@@ -174,19 +188,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             padLayout = padLayout,
         )
         return
-    }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    viewModel.onResume()
-                    settingsViewModel.onResume()
-                }
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val activity = LocalActivity.current
@@ -331,10 +332,12 @@ private fun ControllerSetupOverlay(
     }
     val bridge = LocalGamepadBridge.current
     LaunchedEffect(viewModel, bridge) { viewModel.rawNav.presses.collect { bridge.navigate?.invoke(it) } }
+    val exitHold = viewModel.controllerTest.exitHold.collectAsStateWithLifecycle()
     ControllerSetupScreen(
         test = if (testState.open) testState else testState.copy(controllerName = state.setupName),
         wizard = wizardState,
         remap = remapState,
+        exitHold = { exitHold.value },
         layout = padLayout,
         faceSides = state.setupFaceLink.sides,
         faceLink = state.setupFaceLink,

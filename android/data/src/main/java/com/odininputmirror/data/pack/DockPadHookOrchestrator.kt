@@ -58,7 +58,7 @@ class DockPadHookOrchestrator private constructor(
         extras: SystemExtrasRestoreStore,
         callbacks: Callbacks,
         loader: PackLoader,
-        offered: List<String>,
+        offered: () -> List<String>,
         keeper: ExtrasKeeper? = null,
         launcherComponent: (String) -> String? = { "$it/.Main" },
     ) : this(
@@ -66,7 +66,7 @@ class DockPadHookOrchestrator private constructor(
         keeper = keeper,
         loader = loader,
         runner = runnerFor(shell, extras, callbacks, loader, null, launcherComponent),
-        offeredApps = { offered },
+        offeredApps = offered,
         callbacks = callbacks,
     ) {
         reportLoadProblems(callbacks)
@@ -188,6 +188,12 @@ class DockPadHookOrchestrator private constructor(
         return true
     }
 
+    /** Lists every launcher app, so it is asked only when a dock or an undock will close some. */
+    private fun offeredApps(
+        closesApps: Boolean,
+        settings: MirrorSettings,
+    ): List<String> = if (closesApps && settings.hookPackageNames.isNotEmpty()) offeredApps.invoke() else emptyList()
+
     fun devicePack(): DevicePack? = loader.loadDevicePack()
 
     /** True while an app Auto-Close took off the screen has not been opened again. */
@@ -214,7 +220,7 @@ class DockPadHookOrchestrator private constructor(
         HookEventLog.record("dock session start ($reason)")
         runner.runDockStart(
             device = device,
-            offeredApps = offeredApps(),
+            offeredApps = offeredApps(reason == DockSessionStart.Docked, settings),
             enabledHookPackages = settings.hookPackageNames.toSet(),
             realDock = reason == DockSessionStart.Docked,
         )
@@ -232,7 +238,7 @@ class DockPadHookOrchestrator private constructor(
             HookEventLog.record("dock session end ($reason)")
             runner.runDockEnd(
                 device = device,
-                offeredApps = offeredApps(),
+                offeredApps = offeredApps(reason == DockSessionEnd.Undocked, settings),
                 enabledHookPackages = settings.hookPackageNames.toSet(),
                 realUndock = reason == DockSessionEnd.Undocked,
             )

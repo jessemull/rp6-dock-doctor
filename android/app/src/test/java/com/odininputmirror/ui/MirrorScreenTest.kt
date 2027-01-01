@@ -56,6 +56,7 @@ import com.odininputmirror.ui.theme.DockDoctorTheme
 import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -458,6 +459,27 @@ class MirrorScreenTest {
         drain()
 
         assertTrue(viewModel.state.value.homeAsBack)
+    }
+
+    // The supervisor reads the controllers again when it is woken, so closing a screen must not wake it.
+    @Test
+    fun closingSetupIsNotAReturnToTheApp() {
+        graph.settingsRepository.setHomeAsBackEnabled(false)
+        start()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        drain()
+        compose.onNode(hasClickAction() and hasText(text(R.string.dock_setup))).performScrollTo().performClick()
+        compose.waitForIdle()
+        graph.settingsRepository.setHomeAsBackEnabled(true)
+
+        tap(R.string.settings_cancel)
+        tap(R.string.setup_wizard_leave)
+        drain()
+        compose.onNodeWithText(text(R.string.dock_dock_options)).assertExists()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        drain()
+
+        assertFalse(viewModel.state.value.homeAsBack)
     }
 
     @Test

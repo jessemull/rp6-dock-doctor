@@ -29,6 +29,8 @@ static const double WHEEL_STEP_PER_FRAME = 0.30;  // scroll clicks per frame at 
 // anything written before that is dropped. Nudge on every idle frame for this long, which covers
 // the open latency and stops as soon as the window closes.
 static const long long CURSOR_SHOW_NUDGE_MS = 300;
+// How long Android gets to read the touch before it is cancelled. Cut short, the cursor stays visible.
+static const long long TOUCH_HOLD_MS = 40;
 
 // Populate an axis from EVIOCGABS. present stays 0 if the source lacks it or reports a null range.
 static void query_axis(int source_fd, struct axis *axis, unsigned short code) {
@@ -188,7 +190,11 @@ static int create_touch_device(void) {
 // instead of reporting it normally (which would be a tap), we emit SYN_DROPPED. Android's EventHub
 // treats that as a lost-sync signal, discards the in-flight packet, re-reads the device state (now
 // released) and cancels the active touch — no ACTION_UP, so nothing is clicked.
-static void flush_touch_cancel(int touch_fd) {
+//
+// The two halves are TOUCH_HOLD_MS apart, and the main loop sends the second: sleeping between them
+// would stall every controller.
+static void begin_touch(struct mouse_state *m) {
+    const int touch_fd = m->touch_fd;
     if (touch_fd < 0) {
         return;
     }
@@ -200,9 +206,16 @@ static void flush_touch_cancel(int touch_fd) {
     emit_event(touch_fd, EV_KEY, BTN_TOUCH, 1);
     emit_event(touch_fd, EV_SYN, SYN_REPORT, 0);
 
-    // Let Android read the DOWN (switch to touch mode → cursor hidden) before we cancel.
-    usleep(40000);
+    // now_ms() drops the part of a millisecond already gone, so one more is added to hold it in full.
+    m->touch_cancel_at_ms = now_ms() + TOUCH_HOLD_MS + 1;
+}
 
+static void cancel_touch(struct mouse_state *m) {
+    const int touch_fd = m->touch_fd;
+    if (m->touch_cancel_at_ms == 0) {
+        return;
+    }
+    m->touch_cancel_at_ms = 0;
     // Release the contact in the device state, then signal a dropped sync so Android discards this
     // packet and re-reads the (released) state as a cancel rather than a tap.
     emit_event(touch_fd, EV_ABS, ABS_MT_SLOT, 0);
@@ -210,6 +223,22 @@ static void flush_touch_cancel(int touch_fd) {
     emit_event(touch_fd, EV_KEY, BTN_TOUCH, 0);
     emit_event(touch_fd, EV_SYN, SYN_DROPPED, 0);
     emit_event(touch_fd, EV_SYN, SYN_REPORT, 0);
+}
+
+void mouse_cancel_due_touch(struct mouse_state *m, long long now_ms) {
+    if (now_ms >= m->touch_cancel_at_ms) {
+        cancel_touch(m);
+    }
+}
+
+void mouse_finish_touch(struct mouse_state *m) {
+    while (m->touch_cancel_at_ms != 0) {
+        long long left = m->touch_cancel_at_ms - now_ms();
+        if (left > 0) {
+            usleep((useconds_t)left * 1000);
+        }
+        mouse_cancel_due_touch(m, now_ms());
+    }
 }
 
 void mouse_init(struct mouse_state *m) {
@@ -238,6 +267,8 @@ int mouse_create_touch_device(struct mouse_state *m) {
 }
 
 int mouse_enter(struct mouse_state *m) {
+    // No wait: the cursor is wanted again, so it no longer matters whether the touch hid it.
+    cancel_touch(m);
     m->uinput_fd = create_uinput_mouse();
     if (m->uinput_fd < 0) {
         fprintf(stderr, "Virtual mouse: could not create uinput device; staying in gamepad mode\n");
@@ -264,7 +295,7 @@ void mouse_leave(struct mouse_state *m) {
         m->uinput_fd = -1;
     }
     m->left_click_down = m->right_click_down = 0;
-    flush_touch_cancel(m->touch_fd);
+    begin_touch(m);
 }
 
 // Emit accumulated cursor/scroll motion on the frame cadence. A moving stick streams ABS events so

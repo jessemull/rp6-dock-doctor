@@ -29,6 +29,7 @@ struct mouse_state {
     int uinput_fd;  // the pointer; exists only while [mode] is on
     int touch_fd;   // cursor-hiding touch helper, created once per run and kept
     int mode;       // the pointer is live and the source is driving it
+    long long touch_cancel_at_ms;  // when the touch that hides the cursor is due to end; 0 without one
 
     long long last_frame_ms;
     long long cursor_nudge_until_ms;  // keep jiggling the pointer until this instant so it shows up
@@ -94,8 +95,17 @@ int mouse_create_touch_device(struct mouse_state *m);
  */
 int mouse_enter(struct mouse_state *m);
 
-/** Release held clicks, destroy the pointer, and flush the touch helper so the cursor hides at once. */
+/**
+ * Release held clicks, destroy the pointer, and put a touch down so the cursor hides at once. Returns
+ * without waiting: the caller ends the touch through mouse_cancel_due_touch or mouse_finish_touch.
+ */
 void mouse_leave(struct mouse_state *m);
+
+/** Cancel the touch mouse_leave put down, once its time is up. Called on every pass of the main loop. */
+void mouse_cancel_due_touch(struct mouse_state *m, long long now_ms);
+
+/** Cancel that touch, waiting out what is left of its time. For shutdown, before mouse_destroy. */
+void mouse_finish_touch(struct mouse_state *m);
 
 /** Emit accumulated cursor/scroll motion, at most once per frame interval. */
 void mouse_emit_frame(struct mouse_state *m);

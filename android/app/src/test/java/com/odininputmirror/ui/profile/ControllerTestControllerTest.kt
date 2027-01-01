@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -362,15 +363,30 @@ class ControllerTestControllerTest {
             assertFalse(controller.state.value.exitRequested)
         }
 
+    // The whole setup screen reads the state, so a bar filling must not change it.
+    @Test
+    fun theHoldFillsWithoutChangingTheScreensState() =
+        runControllerTest {
+            val process = FakeProcess()
+            val controller = openTest(process)
+            process.push(CaptureResult.Raw(EV_KEY, 0x13a, 1), CaptureResult.Raw(EV_KEY, 0x13b, 1))
+            awaitUntil("the hold never started") { controller.exitHold.value > 0f }
+            val state = controller.state.value
+            val begun = controller.exitHold.value
+            awaitUntil("the hold never filled") { controller.exitHold.value > begun }
+            assertSame(state, controller.state.value)
+            awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
+        }
+
     @Test
     fun lettingGoEarlyDoesNotStopTesting() =
         runControllerTest {
             val process = FakeProcess()
             val controller = openTest(process)
             process.push(CaptureResult.Raw(EV_KEY, 0x13a, 1), CaptureResult.Raw(EV_KEY, 0x13b, 1))
-            awaitUntil("the hold never started") { controller.state.value.exitHold > 0f }
+            awaitUntil("the hold never started") { controller.exitHold.value > 0f }
             process.push(CaptureResult.Raw(EV_KEY, 0x13b, 0))
-            awaitUntil("letting go never cleared the hold") { controller.state.value.exitHold == 0f }
+            awaitUntil("letting go never cleared the hold") { controller.exitHold.value == 0f }
             scheduler.advanceTimeBy(2_000)
             scheduler.runCurrent()
             assertFalse(controller.state.value.exitRequested)
@@ -383,9 +399,9 @@ class ControllerTestControllerTest {
             val process = FakeProcess()
             val controller = openTest(process)
             process.push(CaptureResult.Forwarded(EV_KEY, 0x13a, 1), CaptureResult.Forwarded(EV_KEY, 0x13b, 1))
-            awaitUntil("the hold never started") { controller.state.value.exitHold > 0f }
+            awaitUntil("the hold never started") { controller.exitHold.value > 0f }
             process.push(CaptureResult.Forwarded(EV_KEY, 0x13a, 0))
-            awaitUntil("letting go never cleared the hold") { controller.state.value.exitHold == 0f }
+            awaitUntil("letting go never cleared the hold") { controller.exitHold.value == 0f }
             scheduler.advanceTimeBy(2_000)
             scheduler.runCurrent()
             assertFalse(controller.state.value.exitRequested)
@@ -527,10 +543,10 @@ class ControllerTestControllerTest {
             )
             scheduler.advanceTimeBy(2_000)
             scheduler.runCurrent()
-            assertEquals(0f, controller.state.value.exitHold)
+            assertEquals(0f, controller.exitHold.value)
 
             process.push(CaptureResult.Raw(EV_KEY, 0x13b, 1))
-            awaitUntil("the hold never started") { controller.state.value.exitHold > 0f }
+            awaitUntil("the hold never started") { controller.exitHold.value > 0f }
             process.push(CaptureResult.Raw(EV_KEY, 0x2ff, 0), CaptureResult.Raw(EV_ABS, 0x10, 0))
             awaitUntil("holding both never asked to stop") { controller.state.value.exitRequested }
         }
@@ -550,13 +566,13 @@ class ControllerTestControllerTest {
             process.push(CaptureResult.Forwarded(EV_KEY, 0x130, 1))
             awaitUntil("A never lit") { controller.state.value.lit == setOf(SlotIcon.A) }
             process.push(CaptureResult.Forwarded(EV_KEY, 0x13a, 1), CaptureResult.Forwarded(EV_KEY, 0x13b, 1))
-            awaitUntil("the exit hold never started") { controller.state.value.exitHold > 0f }
+            awaitUntil("the exit hold never started") { controller.exitHold.value > 0f }
 
             process.monitorAccepted = false
             awaitUntil("the loss was never seen") { controller.state.value.blocker != null }
 
             assertEquals(MappingBlocker.TestNeedsForwarding, controller.state.value.blocker)
-            assertEquals(0f, controller.state.value.exitHold)
+            assertEquals(0f, controller.exitHold.value)
 
             assertTrue(
                 controller.state.value.lit

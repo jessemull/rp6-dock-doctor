@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +66,24 @@ class PressedBadgeTest {
 
         compose.mainClock.advanceTimeBy(1_500)
         assertEquals(0, badges())
+    }
+
+    // Every card is there before a press, and an animation runs all of them for a third of a second.
+    @Test
+    fun aCardNobodyPressedAnimatesNothing() {
+        show()
+        val opened = compose.mainClock.currentTime
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue(compose.mainClock.currentTime - opened < 100)
+    }
+
+    @Test
+    fun aPressBelongsToItsOwnCardOnly() {
+        val row = ControllerSlotRow(1, padId, "Pad", true, canMoveUp = true, canMoveDown = false)
+        assertTrue(PressedButton(padId, 1).isOn(row))
+        assertFalse(PressedButton("uniq/aa:bb:cc:33:00:63", 1).isOn(row))
+        assertFalse(PressedButton("", 1).isOn(row.copy(stableId = "")))
     }
 
     @Test

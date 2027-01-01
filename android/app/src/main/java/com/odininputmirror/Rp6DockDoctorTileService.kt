@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -26,7 +27,7 @@ class Rp6DockDoctorTileService : TileService() {
             CoroutineScope(Dispatchers.Main.immediate).launch {
                 combine(MirrorStateStore.snapshot, MirrorStateStore.problem) { snapshot, problem ->
                     tileState(snapshot?.status, problem)
-                }.collect(::applyState)
+                }.distinctUntilChanged().collect(::applyState)
             }
     }
 

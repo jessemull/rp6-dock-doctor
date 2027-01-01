@@ -125,7 +125,7 @@ class ControllersViewModel(
         )
         viewModelScope.launch {
             refresh()
-            MirrorStateStore.snapshot.collect { refresh() }
+            MirrorStateStore.snapshot.whileShown(_state).collect { refresh() }
         }
         viewModelScope.launch {
             MirrorStateStore.bluetoothRestartFailed.collect { failed ->

@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/poll.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -221,6 +222,11 @@ static void run_detached(const char *command) {
     if (pid == 0) {
         // Restore default SIGCHLD so system()'s internal waitpid works in the child.
         signal(SIGCHLD, SIG_DFL);
+        // The daemon's own priority is for forwarding. Inherited, it would put a JVM starting up on a
+        // par with the controllers.
+        if (setpriority(PRIO_PROCESS, 0, 0) != 0) {
+            fprintf(stderr, "setpriority: %s\n", strerror(errno));
+        }
         _exit(system(command) == -1 ? EXIT_FAILURE : EXIT_SUCCESS);
     }
     // Parent: with SIGCHLD ignored (set in main) the child is auto-reaped; never wait on it.
@@ -352,6 +358,7 @@ struct mirror_state {
 
     const char *heartbeat_file_path;
     int heartbeat_fd;  // held open for the whole run; rewritten in place each beat
+    int heartbeat_length;  // bytes the last beat left in the file; 0 when unknown, as after an open
     int heartbeat_created;  // the opening beat made the file; later reopens must never re-create it
     int heartbeat_missing_beats;  // consecutive beats the heartbeat PATH has been gone
     int beats_since_log_trim;
@@ -475,6 +482,7 @@ static void write_heartbeat(struct mirror_state *s) {
     if (s->heartbeat_fd < 0 && !s->heartbeat_created) {
         // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
         s->heartbeat_fd = open_heartbeat_file(s->heartbeat_file_path, 1);
+        s->heartbeat_length = 0;
         if (s->heartbeat_fd >= 0) {
             s->heartbeat_created = 1;
         }
@@ -503,6 +511,7 @@ static void write_heartbeat(struct mirror_state *s) {
     if (s->heartbeat_fd < 0) {
         // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
         s->heartbeat_fd = open_heartbeat_file(s->heartbeat_file_path, 0);
+        s->heartbeat_length = 0;
         if (s->heartbeat_fd < 0) {
             return;
         }
@@ -523,12 +532,17 @@ static void write_heartbeat(struct mirror_state *s) {
         return;
     }
 
-    // Trim any tail left by a longer previous stamp. now_ms() is monotonic so this never actually
-    // shortens in practice; keeping it makes the file exact regardless.
-    if (ftruncate(s->heartbeat_fd, (off_t)length) != 0) {
-        // Harmless to the reader (it takes line 1); still worth logging when it fails.
-        fprintf(stderr, "heartbeat: ftruncate %s: %s\n", s->heartbeat_file_path, strerror(errno));
+    // Trim the tail of a longer previous body, as when a controller leaves the players line: the app
+    // would read it as more lines. Most beats are no shorter, so most skip this. The first after an
+    // open never does, since an earlier run may have left the file longer.
+    if (s->heartbeat_length == 0 || length < s->heartbeat_length) {
+        if (ftruncate(s->heartbeat_fd, (off_t)length) != 0) {
+            fprintf(stderr, "heartbeat: ftruncate %s: %s\n", s->heartbeat_file_path, strerror(errno));
+            s->heartbeat_length = 0;  // the tail is still there, so the next beat tries again
+            return;
+        }
     }
+    s->heartbeat_length = length;
 }
 
 /*
@@ -614,7 +628,8 @@ static void handle_mouse_shade(struct mirror_state *s, const struct input_event 
 }
 
 // Poll timeout for the next iteration: fast while a hold combo is pending (to catch the threshold
-// without new events) or in mouse mode (frame cadence), otherwise idle at 1s (heartbeat rate).
+// without new events) or in mouse mode (frame cadence), otherwise idle at 1s (heartbeat rate). Never
+// past the end of the touch that hides the cursor.
 static int compute_loop_timeout(const struct mirror_state *s) {
     int timeout_ms = 1000;
     // Frame cadence only while the pointer has somewhere to go. A pointer at rest emits nothing.
@@ -628,6 +643,12 @@ static int compute_loop_timeout(const struct mirror_state *s) {
     }
     if (s->select_l1_back && s->select_pressed && s->tl_pressed && !s->back_combo_triggered && timeout_ms > 50) {
         timeout_ms = 50;
+    }
+    if (s->mouse.touch_cancel_at_ms != 0) {
+        long long left = s->mouse.touch_cancel_at_ms - now_ms();
+        if (left < timeout_ms) {
+            timeout_ms = left > 0 ? (int)left : 0;
+        }
     }
     return timeout_ms;
 }
@@ -1414,6 +1435,7 @@ static int run_pads_only(const struct daemon_args *args) {
         int extra_slot_map[MAX_EXTRA_PAD_SLOTS];
         int extra_poll_base = poll_count;
         poll_count += multi_pad_poll_sources(&extras, fds, extra_poll_base, extra_slot_map);
+        capture_flush();
         int queued = control_has_queued_line();
         if (poll(fds, (nfds_t)poll_count, queued ? 0 : (int)HEARTBEAT_INTERVAL_MS) < 0) {
             if (errno == EINTR) {
@@ -1452,6 +1474,7 @@ static int run_pads_only(const struct daemon_args *args) {
         }
     }
 
+    capture_flush();
     multi_pad_shutdown(&extras);
     settle_hidden_state(args->hidden_state_path, NULL, 0, &extras);
     if (s.control_fd >= 0) {
@@ -1640,6 +1663,8 @@ int main(int argc, char **argv) {
     write_combined_hidden_state(hidden_state_path, s.pad.hidden, s.pad.hide_count, &extras);
 
     while (keep_running) {
+        // Up here because a pass may end early: paused, rearranged, or nothing to read.
+        mouse_cancel_due_touch(&s.mouse, now_ms());
         int timeout_ms = compute_loop_timeout(&s);
 
         long long heartbeat_now_ms = now_ms();
@@ -1683,6 +1708,7 @@ int main(int argc, char **argv) {
         int extra_poll_base = poll_count;
         poll_count += multi_pad_poll_sources(&extras, fds, extra_poll_base, extra_slot_map);
 
+        capture_flush();
         int queued = control_has_queued_line();
         int poll_result = poll(fds, (nfds_t)poll_count, queued ? 0 : timeout_ms);
         if (poll_result < 0) {
@@ -1820,6 +1846,8 @@ int main(int argc, char **argv) {
         check_holds(&s);
     }
 
+    capture_flush();
+
     // Quiesce the target before teardown so a stick/button held at disconnect does not stick.
     release_target_holds(&s);
 
@@ -1838,11 +1866,12 @@ int main(int argc, char **argv) {
 
     // Shut mouse mode down the same way the user's own toggle does. Destroying the pointer device
     // is not enough on its own: Android goes on drawing the cursor until it fades. mouse_leave also
-    // flushes the touch helper, which is what actually takes it away, so this runs while that helper
-    // is still alive and before mouse_destroy below.
+    // puts a touch down, which is what actually takes it away, so this runs while the touch helper is
+    // still alive, and the touch gets its full time before mouse_destroy below.
     if (s.mouse.mode) {
         leave_mouse_mode(&s);
     }
+    mouse_finish_touch(&s.mouse);
     mouse_destroy(&s.mouse);
     if (s.control_fd >= 0) {
         close(s.control_fd);

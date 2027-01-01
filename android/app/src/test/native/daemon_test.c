@@ -21,7 +21,15 @@
 #include "../../main/native/config.c"
 #include "../../main/native/control.c"
 #include "../../main/native/evdev.c"
+// Counted, so a test can tell that recording a node never waits on the disk.
+static int fsyncs = 0;
+static int count_fsync(int fd) {
+    fsyncs++;
+    return fsync(fd);
+}
+#define fsync count_fsync
 #include "../../main/native/hide_nodes.c"
+#undef fsync
 #include "../../main/native/log_trim.c"
 #include "../../main/native/mapping.c"
 #include <sys/wait.h>
@@ -806,6 +814,7 @@ static void monitored_state(struct mirror_state *s) {
 }
 
 static void read_monitor(char *out, size_t size) {
+    capture_flush();
     memset(out, 0, size);
     int fd = open(monitor_path, O_RDONLY);
     if (fd >= 0) {
@@ -963,6 +972,69 @@ static void press_capture_reports_down_and_up(void) {
 
     char payload[CONTROL_LINE_MAX];
     CHECK(parse_control_line("capture press", payload, sizeof(payload)) == CONTROL_CAPTURE_PRESS);
+    unlink(monitor_path);
+}
+
+static long size_of(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 ? (long)st.st_size : -1;
+}
+
+static void results_are_held_back_until_the_flush(void) {
+    struct mirror_state s;
+    monitored_state(&s);
+    monitor_begin(&s.capture, now_ms());
+    forward(&s, EV_KEY, BTN_EAST, 1);
+    forward(&s, EV_KEY, BTN_EAST, 0);
+    CHECK(size_of(monitor_path) == 0);
+    struct input_event sent[4];
+    CHECK(read_target(sent, 4) == 2);  // the game did not wait for the log
+    capture_flush();
+    long flushed = size_of(monitor_path);
+    CHECK(flushed > 0);
+    capture_flush();
+    CHECK(size_of(monitor_path) == flushed);  // once
+
+    // An existing log keeps its mode: only a new one has it set.
+    CHECK(chmod(monitor_path, 0600) == 0);
+    forward(&s, EV_KEY, BTN_EAST, 1);
+    char log[128];
+    read_monitor(log, sizeof(log));
+    CHECK(strcmp(log, "out 1 305 1\nout 1 305 0\nout 1 305 1\n") == 0);
+    struct stat st;
+    CHECK(stat(monitor_path, &st) == 0 && (st.st_mode & 0777) == 0600);
+
+    // The app clears the log by deleting it. The next results start a new one, which it can read.
+    CHECK(unlink(monitor_path) == 0);
+    mode_t mask = umask(077);
+    forward(&s, EV_KEY, BTN_EAST, 0);
+    read_monitor(log, sizeof(log));
+    umask(mask);
+    CHECK(strcmp(log, "out 1 305 0\n") == 0);
+    CHECK(stat(monitor_path, &st) == 0 && (st.st_mode & 0777) == 0644);
+    unlink(monitor_path);
+}
+
+static void results_past_the_buffer_keep_their_order(void) {
+    struct mirror_state s;
+    monitored_state(&s);
+    monitor_begin(&s.capture, now_ms());
+    const int lines = 2000;  // several buffers' worth
+    for (int i = 0; i < lines; i++) {
+        struct input_event ev = {.type = EV_ABS, .code = ABS_X, .value = i};
+        monitor_source(&s.capture, &ev);
+    }
+    CHECK(size_of(monitor_path) > 0);
+    capture_flush();
+    FILE *log = fopen(monitor_path, "r");
+    CHECK(log != NULL);
+    int next = 0;
+    int value = 0;
+    while (log != NULL && fscanf(log, "in 3 0 %d\n", &value) == 1 && value == next) {
+        next++;
+    }
+    CHECK(next == lines);
+    if (log != NULL) fclose(log);
     unlink(monitor_path);
 }
 
@@ -1317,6 +1389,8 @@ static int create_test_uinput(struct test_uinput *dev, unsigned short vendor) {
     return create_named_test_uinput(dev, vendor, "rp6-host-test-pad");
 }
 
+static int count_copies(const char *dir, const char *base, const char *suffix);
+
 static void write_hidden_state_reports_failure(void) {
     CHECK(write_hidden_state(NULL, NULL, 0) != 0);
 }
@@ -1331,6 +1405,72 @@ static void hide_node_skips_unlink_when_persist_fails(void) {
     CHECK(access(dev.path, F_OK) == 0);
     CHECK(slot.active == 0);
     destroy_test_uinput(&dev);
+}
+
+struct recorded_hide {
+    const char *state_path;
+    struct hidden_node *slot;
+    int recorded;  // the state file named the node while it was still there
+};
+
+static int record_before_unlink(void *ctx) {
+    struct recorded_hide *hide = ctx;
+    CHECK(write_hidden_state(hide->state_path, hide->slot, 1) == 0);
+    char text[512] = {0};
+    FILE *f = fopen(hide->state_path, "r");
+    if (f != NULL) {
+        (void)!fread(text, 1, sizeof(text) - 1, f);
+        fclose(f);
+    }
+    hide->recorded = strstr(text, hide->slot->path) != NULL && access(hide->slot->path, F_OK) == 0;
+    return 1;
+}
+
+static void a_node_is_on_record_before_it_is_hidden(void) {
+    char dir[] = "/tmp/daemon_hide_XXXXXX";
+    CHECK(mkdtemp(dir) != NULL);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/hidden", dir);
+    struct test_uinput dev;
+    CHECK(create_test_uinput(&dev, 0x045e) == 0);
+    struct stat st;
+    CHECK(stat(dev.path, &st) == 0);
+    struct hidden_node slot;
+    struct recorded_hide hide = {.state_path = path, .slot = &slot};
+    fsyncs = 0;
+    hide_node(dev.path, &slot, 0, st.st_rdev, 0, record_before_unlink, &hide);
+    CHECK(hide.recorded);
+    CHECK(access(dev.path, F_OK) != 0);
+    CHECK(fsyncs == 0);  // every controller waits while this runs
+
+    // Killed here, the record alone brings it back.
+    restore_from_state_file_in(path, dir, NULL, 0);
+    CHECK(access(dev.path, F_OK) == 0);
+    unlink(path);
+    rmdir(dir);
+    destroy_test_uinput(&dev);
+}
+
+// What a power loss may leave of a record that never reached the disk.
+static void heal_drops_an_empty_or_zeroed_file(void) {
+    static const char zeros[4096];
+    const size_t sizes[] = {0, 1, 100, sizeof(zeros)};
+    for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+        char dir[] = "/tmp/daemon_heal_XXXXXX";
+        CHECK(mkdtemp(dir) != NULL);
+        char path[300];
+        snprintf(path, sizeof(path), "%s/hidden", dir);
+        FILE *f = fopen(path, "w");
+        CHECK(f != NULL && fwrite(zeros, 1, sizes[i], f) == sizes[i]);
+        fclose(f);
+
+        struct hidden_node left[1];
+        CHECK(restore_from_state_file_in(path, dir, left, 1) == 0);
+
+        CHECK(access(path, F_OK) != 0);
+        CHECK(count_copies(dir, "hidden", "corrupt") == 0);
+        CHECK(rmdir(dir) == 0);
+    }
 }
 
 static void hide_node_refuses_a_failed_identity_check(void) {
@@ -1619,6 +1759,8 @@ static void log_trim_keeps_the_newest_whole_lines(void) {
     close(fd);
     unlink(path);
 }
+
+static int file_gets(const char *path, const char *text);
 
 static int home(struct mirror_state *s, int value) {
     struct input_event ev;
@@ -1967,6 +2109,66 @@ static void heartbeat_self_exit_after_missing_beats(void) {
     }
     keep_running = 1;
     owner_gone = 0;
+}
+
+// One beat, then whether the file is exactly what it wrote: nothing of an older body after it.
+static int beat_is_exact(struct mirror_state *s) {
+    write_heartbeat(s);
+    char body[1024] = {0};
+    FILE *f = fopen(s->heartbeat_file_path, "r");
+    size_t length = f != NULL ? fread(body, 1, sizeof(body) - 1, f) : 0;
+    if (f != NULL) fclose(f);
+    char players[PLAYERS_LINE_MAX];
+    format_players(players, sizeof(players), s);
+    char expected[HEARTBEAT_MAX_BYTES];
+    format_heartbeat(expected, sizeof(expected), atoll(body), s->config_generation, players);
+    return length == strlen(expected) && strcmp(body, expected) == 0;
+}
+
+static void a_beat_is_trimmed_only_when_it_gets_shorter(void) {
+    char path[] = "/tmp/daemon_beat_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    close(fd);
+    // A longer body from an earlier run.
+    char old[700];
+    memset(old, 'x', sizeof(old) - 1);
+    old[sizeof(old) - 1] = '\0';
+    write_file_text(path, old);
+
+    struct mirror_state s;
+    memset(&s, 0, sizeof(s));
+    struct multi_pad_state extras;
+    multi_pad_init(&extras, 0x18d1, 0);
+    s.extras = &extras;
+    s.heartbeat_file_path = path;
+    s.heartbeat_fd = -1;
+    s.pad.fd = 0;
+    snprintf(s.pad.path, sizeof(s.pad.path), "/dev/input/event12");
+    CHECK(beat_is_exact(&s));
+
+    // The controller leaves the players line, and comes back.
+    s.pad.fd = -1;
+    CHECK(beat_is_exact(&s));
+    s.pad.fd = 0;
+    CHECK(beat_is_exact(&s));
+
+    // A beat as long as the last leaves the file's size alone, which a marker past its end shows.
+    FILE *f = fopen(path, "a");
+    CHECK(f != NULL);
+    fputs("marker", f);
+    fclose(f);
+    struct stat before, after;
+    CHECK(stat(path, &before) == 0);
+    write_heartbeat(&s);
+    CHECK(stat(path, &after) == 0 && after.st_size == before.st_size);
+
+    // Reopened after a failed write, the file's length is unknown again.
+    close(s.heartbeat_fd);
+    s.heartbeat_fd = -1;
+    CHECK(beat_is_exact(&s));
+    close(s.heartbeat_fd);
+    unlink(path);
 }
 
 static void dropped_extra_does_not_rewrite_the_last_kept_extra(void) {
@@ -2459,6 +2661,7 @@ static void a_dock_pad_capture_swallows_and_records_the_press(void) {
     dock_pad_feed(&rig, EV_KEY, BTN_WEST, 1);
     CHECK(dock_pad_drain(&rig, out, 8) == 0);
     char text[128] = {0};
+    capture_flush();
     FILE *log = fopen(log_path, "r");
     CHECK(log != NULL);
     if (log != NULL) {
@@ -2471,6 +2674,7 @@ static void a_dock_pad_capture_swallows_and_records_the_press(void) {
     multi_pad_monitor(&rig.state, 2, 1, now_ms());
     dock_pad_feed(&rig, EV_KEY, BTN_WEST, 0);
     CHECK(dock_pad_drain(&rig, out, 8) == 1);
+    capture_flush();
     log = fopen(log_path, "r");
     memset(text, 0, sizeof(text));
     if (log != NULL) {
@@ -2526,6 +2730,7 @@ static void a_dock_pad_sends_mapped_home_and_back_except_while_monitoring(void) 
     }
     // The withheld presses were reported all the same.
     char text[256] = {0};
+    capture_flush();
     FILE *log = fopen(log_path, "r");
     CHECK(log != NULL);
     if (log != NULL) {
@@ -2539,6 +2744,7 @@ static void a_dock_pad_sends_mapped_home_and_back_except_while_monitoring(void) 
     dock_pad_feed(&rig, EV_KEY, BTN_MODE, 1);
     CHECK(last_written(out, dock_pad_drain(&rig, out, 8), BTN_MODE) == 1);
     multi_pad_monitor(&rig.state, 2, 0, now_ms());
+    capture_flush();
     unlink(log_path);
     dock_pad_rig_close(&rig);
 }
@@ -2895,6 +3101,60 @@ static void the_pointer_clicks_and_releases_on_leaving(void) {
     CHECK(out[0].code == BTN_LEFT && out[0].value == 0);
     CHECK(out[1].code == BTN_RIGHT && out[1].value == 0);
     CHECK(!m.mode && m.uinput_fd == -1 && !m.left_click_down && !m.right_click_down);
+    close(fds[0]);
+}
+
+// The last value written for BTN_TOUCH, or -1 if it was not written.
+static int touch_written(int fd) {
+    struct input_event out[16];
+    return last_written(out, read_events(fd, out, 16), BTN_TOUCH);
+}
+
+static void leaving_the_mouse_does_not_wait_for_the_touch_to_end(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    s.mouse.touch_fd = fds[1];
+    CHECK(compute_loop_timeout(&s) == 1000);
+
+    // Only the touch goes out, and the loop is asked to wake when it is due to end.
+    long long before = now_ms();
+    mouse_leave(&s.mouse);
+    CHECK(touch_written(fds[0]) == 1);
+    long long due = s.mouse.touch_cancel_at_ms;
+    CHECK(due >= before + 40);
+    CHECK(compute_loop_timeout(&s) <= 41);
+    mouse_cancel_due_touch(&s.mouse, due - 1);
+    CHECK(touch_written(fds[0]) == -1);
+    mouse_cancel_due_touch(&s.mouse, due);
+    CHECK(touch_written(fds[0]) == 0);
+    mouse_cancel_due_touch(&s.mouse, due + 1);
+    CHECK(touch_written(fds[0]) == -1);  // once
+    CHECK(compute_loop_timeout(&s) == 1000);
+
+    // An overdue one is not slept past.
+    mouse_leave(&s.mouse);
+    s.mouse.touch_cancel_at_ms = now_ms() - 5;
+    CHECK(compute_loop_timeout(&s) == 0);
+    mouse_cancel_due_touch(&s.mouse, now_ms());
+    CHECK(touch_written(fds[0]) == 0);
+
+    // Shutdown waits for it.
+    mouse_leave(&s.mouse);
+    due = s.mouse.touch_cancel_at_ms;
+    mouse_finish_touch(&s.mouse);
+    CHECK(now_ms() >= due);
+    CHECK(touch_written(fds[0]) == 0);
+
+    // Coming back to the mouse ends it first.
+    mouse_leave(&s.mouse);
+    CHECK(touch_written(fds[0]) == 1);
+    CHECK(mouse_enter(&s.mouse) == 0);
+    CHECK(s.mouse.touch_cancel_at_ms == 0);
+    CHECK(touch_written(fds[0]) == 0);
+    mouse_destroy(&s.mouse);
     close(fds[0]);
 }
 
@@ -3290,6 +3550,32 @@ static void the_keeper_runs_a_command_and_reports_its_exit(void) {
     CHECK(restore_run_command(missing) == -1);
 }
 
+static void a_shell_command_runs_at_normal_priority(void) {
+    char path[] = "/tmp/daemon_nice_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    close(fd);
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (child == 0) {
+        // The daemon's own -20 where that is allowed, or any other value that is not normal.
+        int daemon_nice = -20;
+        if (setpriority(PRIO_PROCESS, 0, daemon_nice) != 0) {
+            daemon_nice = 5;
+            if (setpriority(PRIO_PROCESS, 0, daemon_nice) != 0) _exit(2);
+        }
+        char command[128];
+        snprintf(command, sizeof(command), "echo \"nice $(nice).\" > %s", path);
+        run_detached(command);
+        _exit(getpriority(PRIO_PROCESS, 0) == daemon_nice ? 0 : 1);  // its own stays
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    CHECK(file_gets(path, "nice 0."));
+    unlink(path);
+}
+
 static void control_refuses_a_line_its_payload_cannot_hold(void) {
     int fds[2];
     CHECK(pipe(fds) == 0);
@@ -3603,9 +3889,7 @@ static void the_daemon_refuses_the_built_in_pad_and_a_stranger(void) {
 }
 
 // Open "Dock Pad [slot]" as a game does, and note its event name. -1 while there is none.
-static int open_dock_pad(int slot, char *event_name, size_t size) {
-    char wanted[32];
-    snprintf(wanted, sizeof(wanted), "Dock Pad %d", slot);
+static int open_named_device(const char *wanted, char *event_name, size_t size) {
     long long deadline = now_ms() + TEST_WAIT_MS;
     while (now_ms() < deadline) {
         DIR *dir = opendir("/sys/class/input");
@@ -3626,6 +3910,12 @@ static int open_dock_pad(int slot, char *event_name, size_t size) {
         usleep(1000);
     }
     return -1;
+}
+
+static int open_dock_pad(int slot, char *event_name, size_t size) {
+    char wanted[32];
+    snprintf(wanted, sizeof(wanted), "Dock Pad %d", slot);
+    return open_named_device(wanted, event_name, size);
 }
 
 static void send_arrange(struct e2e *e, const char *mode, const char *one, const char *two, const char *three) {
@@ -3794,6 +4084,67 @@ static void a_move_ends_open_sessions(void) {
     dock_pads_are_the_same(&t);
     kill(e->child, SIGTERM);
     CHECK(e2e_wait(e) == 0);
+    three_players_close(&t);
+}
+
+static void hold_into_mouse_mode(struct e2e *e) {
+    press(&e->source, BTN_THUMBL, 1);
+    CHECK(target_saw(e, BTN_THUMBL, 1, TEST_WAIT_MS));
+    press(&e->source, BTN_THUMBR, 1);
+    CHECK(target_saw(e, BTN_THUMBR, 1, TEST_WAIT_MS));
+    CHECK(target_saw(e, BTN_THUMBL, 0, TEST_WAIT_MS));  // let go of on the way in
+    CHECK(target_saw(e, BTN_THUMBR, 0, TEST_WAIT_MS));
+    press(&e->source, BTN_THUMBL, 0);
+    press(&e->source, BTN_THUMBR, 0);
+}
+
+// When BTN_TOUCH next becomes `value`, or -1. With `value` -1, when the device goes away.
+static long long touch_time(int reader, int value) {
+    long long deadline = now_ms() + TEST_WAIT_MS;
+    while (now_ms() < deadline) {
+        struct input_event ev;
+        ssize_t got = read(reader, &ev, sizeof(ev));
+        if (got < 0 && errno == ENODEV) {
+            return value == -1 ? now_ms() : -1;
+        }
+        if (got != (ssize_t)sizeof(ev)) {
+            usleep(500);
+        } else if (ev.type == EV_KEY && ev.code == BTN_TOUCH && ev.value == value) {
+            return (long long)ev.input_event_sec * 1000 + ev.input_event_usec / 1000;
+        }
+    }
+    return -1;
+}
+
+// Android hides the cursor only if it sees the touch for 40 ms, however the mouse was left.
+static void the_touch_that_hides_the_cursor_lasts_long_enough(void) {
+    struct three_players t;
+    three_players_open(&t, "--virtual-mouse");
+    struct e2e *e = &t.e;
+    const char *a = e->source.path, *b = e->extra.path, *c = t.third.path;
+    char name[32];
+    int touch = open_named_device("Wireless Controller Touchpad", name, sizeof(name));
+    int clock = CLOCK_MONOTONIC;
+    CHECK(touch >= 0 && ioctl(touch, EVIOCSCLOCKID, &clock) == 0);
+
+    // Paused right after: no pass of the loop reaches Player 1's input again.
+    hold_into_mouse_mode(e);
+    send_arrange(e, "pause", a, b, c);
+    long long down = touch_time(touch, 1);
+    long long up = touch_time(touch, 0);
+    CHECK(down > 0 && up - down >= 40);
+    CHECK(up - down < 500);  // not left to the next heartbeat
+    CHECK(players_are(e, "pause", a, b, c));
+
+    send_arrange(e, "forward", a, b, c);
+    CHECK(players_are(e, "forward", a, b, c));
+    hold_into_mouse_mode(e);
+    kill(e->child, SIGTERM);
+    down = touch_time(touch, 1);
+    long long gone = touch_time(touch, -1);
+    CHECK(down > 0 && gone - down >= 40);
+    CHECK(e2e_wait(e) == 0);
+    close(touch);
     three_players_close(&t);
 }
 
@@ -4192,6 +4543,61 @@ static void players_two_and_three_trade_sticks_without_a_player_one(void) {
 }
 
 // Swing the other stick axis until the kernel's queue for the daemon has overflowed.
+// A result must not sit in the daemon until something else wakes it, a heartbeat a second later.
+static void results_reach_the_log_before_the_daemon_sleeps(void) {
+    for (int pads_only = 0; pads_only < 2; pads_only++) {
+        struct e2e e;
+        e2e_open(&e);
+        const char *more[] = {"--extra-source", e.extra.path, "--slot", "2", NULL};
+        const char *argv[] = {"input_mirror", "--no-primary", e.target.path, "--extra-source", e.extra.path,
+                              "--slot", "2", "--hidden-state-file", e.hidden, "--capture-file", e.capture,
+                              "--control-fifo", e.fifo, "--pid-file", e.pid, "--heartbeat-file", e.heartbeat};
+        if (!pads_only) {
+            e2e_start(&e, e.source.path, more);
+        } else {
+            fflush(NULL);
+            e.child = fork();
+            CHECK(e.child >= 0);
+            if (e.child == 0) {
+                keep_running = 1;
+                owner_gone = 0;
+                _exit(input_mirror_main((int)(sizeof(argv) / sizeof(argv[0])), (char **)argv));
+            }
+        }
+        char name[32];
+        int dock_pad = open_dock_pad(2, name, sizeof(name));
+        CHECK(dock_pad >= 0);
+        send_line(&e, "slot-monitor 2 on\n");
+        for (int i = 0; i < 3; i++) {
+            usleep(100 * 1000);
+            unlink(e.capture);
+            long long pressed = now_ms();
+            press(&e.extra, BTN_SOUTH, i % 2 == 0);
+            CHECK(file_gets(e.capture, i % 2 == 0 ? "out 1 304 1\n" : "out 1 304 0\n"));
+            CHECK(now_ms() - pressed < 500);
+        }
+
+        if (pads_only) {
+            kill(e.child, SIGTERM);
+        } else {
+            // Recorded on the very pass that ends the run.
+            CHECK(kill(e.child, SIGSTOP) == 0);
+            int status = 0;
+            CHECK(waitpid(e.child, &status, WUNTRACED) == e.child && WIFSTOPPED(status));
+            unlink(e.capture);
+            press(&e.extra, BTN_SOUTH, 0);
+            destroy_test_uinput(&e.source);
+            CHECK(kill(e.child, SIGCONT) == 0);
+        }
+        CHECK(e2e_wait(&e) == 0);
+        if (!pads_only) {
+            CHECK(size_of(e.capture) > 0);
+        }
+        close(dock_pad);
+        e2e_close(&e);
+    }
+}
+
 static void pad_floods(const struct test_uinput *dev) {
     for (int i = 1; i <= 400; i++) {
         pad_reports(dev, EV_ABS, ABS_Y, i * 50);
@@ -4667,6 +5073,15 @@ int main(void) {
         {"a drop in mouse mode lets go of the click", a_drop_in_mouse_mode_lets_go_of_the_click},
         {"a drop does not replay queued axis events", a_drop_does_not_replay_queued_axis_events},
         {"a pad that cannot be read after a drop is released", a_pad_that_cannot_be_read_after_a_drop_is_released},
+        {"a node is on record before it is hidden", a_node_is_on_record_before_it_is_hidden},
+        {"heal drops an empty or zeroed file", heal_drops_an_empty_or_zeroed_file},
+        {"a beat is trimmed only when it gets shorter", a_beat_is_trimmed_only_when_it_gets_shorter},
+        {"a shell command runs at normal priority", a_shell_command_runs_at_normal_priority},
+        {"results are held back until the flush", results_are_held_back_until_the_flush},
+        {"results past the buffer keep their order", results_past_the_buffer_keep_their_order},
+        {"results reach the log before the daemon sleeps", results_reach_the_log_before_the_daemon_sleeps},
+        {"leaving the mouse does not wait for the touch to end", leaving_the_mouse_does_not_wait_for_the_touch_to_end},
+        {"the touch that hides the cursor lasts long enough", the_touch_that_hides_the_cursor_lasts_long_enough},
         {"the daemon lets go of a button released while it was stalled",
          the_daemon_lets_go_of_a_button_released_while_it_was_stalled},
     };

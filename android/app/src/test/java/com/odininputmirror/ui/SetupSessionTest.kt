@@ -9,6 +9,7 @@ import com.odininputmirror.data.PadReading
 import com.odininputmirror.domain.fixtures.odinFallbackTraits
 import com.odininputmirror.domain.model.CaptureKind
 import com.odininputmirror.domain.model.CaptureRead
+import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.GamepadRole
 import com.odininputmirror.domain.model.MappingKey
@@ -16,6 +17,7 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.profile.FaceLink
 import com.odininputmirror.domain.profile.FaceSide
 import com.odininputmirror.domain.profile.Layout
+import com.odininputmirror.domain.profile.ProfileSource
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.repository.InputDeviceRepository
@@ -432,7 +434,9 @@ class SetupSessionTest {
 
         override fun endMonitor(player: Int) = true.also { calls += "endMonitor" }
 
-        override fun readCaptures(offset: Long) = CaptureRead(emptyList(), offset)
+        var pending = emptyList<CaptureResult>()
+
+        override fun readCaptures(offset: Long) = CaptureRead(pending, offset).also { pending = emptyList() }
 
         override fun clearCaptures() = Unit
     }
@@ -463,11 +467,12 @@ class SetupSessionTest {
         val pad = forwardedPad()
         val key = checkNotNull(pad.mappingKey)
         var padReads = 0
+        var source: ProfileSource? = null
         var declared = padReading().layout
         val reads =
             SetupReads({ declared }) { _, _, _ ->
                 padReads++
-                padReading()
+                padReading(source = source)
             }
         val wizard =
             MappingWizardController(
@@ -649,7 +654,6 @@ class SetupSessionTest {
             ControllerDevice("Retroid Pocket Controller", "/dev/input/event5", "builtin", 1, isInternal = true)
         val changes =
             mapOf<String, Rig.() -> Unit>(
-                "saved" to { session.mappingSaved() },
                 // At once, before the profiles are deleted.
                 "reset" to { session.resetToDefault() },
                 "disconnected" to { session.onControllers(listOf(builtIn), running = true) },
@@ -664,6 +668,38 @@ class SetupSessionTest {
                 assertNull(name, kept())
             }
         }
+    }
+
+    @Test
+    fun savingAMappingForgetsTheReadingOnlyWhenItChangedThePadsProfile() {
+        fun keptAfter(
+            source: ProfileSource?,
+            press: Boolean,
+        ): Boolean {
+            var kept = false
+            rig {
+                this.source = source
+                open()
+                session.mapControls()
+                settle()
+                if (press) {
+                    presses.pending = listOf(true, false).map { CaptureResult.Press(axis = false, 0x130, 0, it) }
+                    wizardReading.scheduler.advanceTimeBy(1_000)
+                    settle()
+                }
+                assertEquals(press, wizard.state.value.wizard.changed)
+                wizard.finishLeavingRest()
+                settle()
+                assertTrue(wizard.state.value.saved)
+                session.mappingSaved()
+                kept = kept() != null
+            }
+            return kept
+        }
+
+        assertFalse("a new profile", keptAfter(source = null, press = true))
+        assertTrue("changed buttons only", keptAfter(source = ProfileSource.Firmware, press = true))
+        assertTrue("nothing pressed", keptAfter(source = null, press = false))
     }
 
     @Test

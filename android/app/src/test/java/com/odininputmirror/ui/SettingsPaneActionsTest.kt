@@ -80,6 +80,7 @@ class SettingsPaneActionsTest {
                             resetResult
                         },
                         turnOff = { turnOffReport },
+                        loadInstalledApps = { emptyList() },
                         loadDockPad = {
                             DockPadSettingsUiState(
                                 masterEnabled = appOn,

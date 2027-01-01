@@ -11,8 +11,11 @@ import com.odininputmirror.domain.profile.SdlMapping
  * [SdlMapping.resolve]'s job, and only once resolution has checked the layout it would apply to.
  */
 internal class GameControllerDb(
-    private val lines: Sequence<String>,
+    lines: Sequence<String>,
 ) {
+    // The lines that can match, read by the first lookup and kept for the rest.
+    private val candidates by lazy { lines.mapNotNull(::parseLine).toList() }
+
     /**
      * This controller's entry, found the way SDL finds one, loosening one step per pass: the exact
      * GUID, then without the name CRC, then also without the version, then by vendor:product on the
@@ -20,7 +23,6 @@ internal class GameControllerDb(
      * their indices follow the Linux walk the profile is resolved with; Android's do not.
      */
     fun lookup(id: ControllerIdentity): DbEntry? {
-        val candidates = lines.mapNotNull(::parseLine).toList()
         val exact = id.sdlGuid()
         val noCrc = id.sdlGuid(withCrc = false)
         val noVersion = id.sdlGuid(withCrc = false, withVersion = false)

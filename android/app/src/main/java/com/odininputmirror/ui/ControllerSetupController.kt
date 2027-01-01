@@ -424,8 +424,10 @@ internal class ControllerSetupController(
         mapping?.cancel()
         val changed = mappingWizard.state.value.wizard.changed
         val refused = mappingWizard.state.value.saveRefused
+        // Read before closing. Changes to the buttons are not part of what was read from the pad.
+        val newProfile = changed && !refused && !mappingWizard.asRemaps
         mappingWizard.close()
-        reads.forget()
+        if (newProfile) reads.forget()
         remapEditor.reload()
         navigation.refresh()
         controllerTest.say(

@@ -152,7 +152,7 @@ internal class PadDrawing private constructor(
         side: Side,
         from: Offset? = null,
     ): Offset? {
-        if (icon in BOTTOM_TILES) return bottomEdge(icon)
+        if (icon in BOTTOM_TILES) return bottomEdges[icon]
         val region = regions[icon] ?: return null
         if (region.clip != null) return region.center
         val box = bounds.getValue(region.part)
@@ -172,6 +172,11 @@ internal class PadDrawing private constructor(
         val others = bounds.filterKeys { it != region.part && it !in OPEN_PARTS }.values
         return listOf(edge, Offset(across, box.center.y + rise), Offset(across, box.center.y - rise))
             .firstOrNull { end -> others.none { it.crossedBy(from, end) } } ?: edge
+    }
+
+    // Cut out of the body's outline, which is slow, and asked for on every draw of the rear buttons' lines.
+    private val bottomEdges: Map<SlotIcon, Offset> by lazy {
+        BOTTOM_TILES.mapNotNull { icon -> bottomEdge(icon)?.let { icon to it } }.toMap()
     }
 
     /**

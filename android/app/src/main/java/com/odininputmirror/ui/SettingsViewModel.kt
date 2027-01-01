@@ -83,6 +83,8 @@ class SettingsDependencies(
     val clearLogs: () -> Unit,
     val wakeSupervisor: () -> Unit,
     val loadDockPad: suspend () -> DockPadSettingsUiState,
+    // Asks Android about every launcher app, so it is read on opening and on return only.
+    val loadInstalledApps: () -> List<AutoCloseApp>,
     val diagnosticsCacheDir: File,
     val resetProduct: () -> PrivilegedResult<Unit>,
     val turnOff: () -> UndoSystemChanges.Report,
@@ -102,7 +104,8 @@ class SettingsDependencies(
             },
             clearLogs = graph::clearLogs,
             wakeSupervisor = { appContext.wakeSupervisor(TAG) },
-            loadDockPad = { loadDockPad(appContext, graph) },
+            loadDockPad = { loadDockPad(graph) },
+            loadInstalledApps = { autoCloseApps(appContext.packageManager, appContext.packageName) },
             diagnosticsCacheDir = File(appContext.cacheDir, CACHE_FOLDER),
             resetProduct = { graph.resetProduct() },
             turnOff = { graph.turnOff() },
@@ -111,13 +114,9 @@ class SettingsDependencies(
         // Must match res/xml/diagnostics_paths.xml.
         private const val CACHE_FOLDER = "diagnostics"
 
-        private fun loadDockPad(
-            appContext: Context,
-            graph: InputMirrorGraph,
-        ): DockPadSettingsUiState {
+        private fun loadDockPad(graph: InputMirrorGraph): DockPadSettingsUiState {
             val settings = graph.settingsRepository.getSettings()
             val devicePack = graph.packLoader.loadDevicePack()
-            val installed = autoCloseApps(appContext.packageManager, appContext.packageName)
             return DockPadSettingsUiState(
                 masterEnabled = settings.masterEnabled,
                 systemExtrasEnabled = settings.systemExtrasEnabled,
@@ -130,7 +129,6 @@ class SettingsDependencies(
                 bluetoothReconnect = settings.bluetoothReconnect,
                 hookPackageNames = settings.hookPackageNames.toSet(),
                 autoCloseAppNames = settings.autoCloseAppNames,
-                installedApps = installed,
             )
         }
     }
@@ -157,6 +155,12 @@ class SettingsViewModel(
     // The snapshot collector and a save both re-read; one at a time, so an older read cannot land last.
     private val dockPadRead = Mutex()
 
+    // Guarded by dockPadRead.
+    private var appsRead = false
+
+    // The screen calls onResume as it opens, when the apps are being read already.
+    private var opened = false
+
     // Turn Off was asked for while another action was running; it runs when that one ends.
     private var turnOffQueued = false
 
@@ -169,13 +173,16 @@ class SettingsViewModel(
         }
         viewModelScope.launch {
             refreshDockPad()
-            MirrorStateStore.snapshot.collect { refreshDockPad() }
+            MirrorStateStore.snapshot.whileShown(_state).collect { refreshDockPad() }
         }
     }
 
     /** Read again on return: apps may have been installed or removed while the screen was away. */
     fun onResume() {
-        viewModelScope.launch { refreshDockPad() }
+        val returning = opened
+        opened = true
+        if (returning) AppIcons.forget()
+        viewModelScope.launch { refreshDockPad(rereadApps = returning) }
     }
 
     /**
@@ -359,11 +366,22 @@ class SettingsViewModel(
         _state.update { it.copy(result = message, resultIsError = isError) }
     }
 
-    private suspend fun refreshDockPad() {
+    private suspend fun refreshDockPad(rereadApps: Boolean = false) {
         dockPadRead.withLock {
             val dock =
                 try {
-                    withContext(ioDispatcher) { deps.loadDockPad() }
+                    withContext(ioDispatcher) {
+                        val apps =
+                            if (rereadApps ||
+                                !appsRead
+                            ) {
+                                deps.loadInstalledApps()
+                            } else {
+                                _state.value.dockPad.installedApps
+                            }
+                        appsRead = true
+                        deps.loadDockPad().copy(installedApps = apps)
+                    }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {

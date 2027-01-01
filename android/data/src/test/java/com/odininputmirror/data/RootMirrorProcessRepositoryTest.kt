@@ -274,13 +274,11 @@ class RootMirrorProcessRepositoryTest {
         val binary = File(File(files.pidFile.parentFile, "bin"), "input_mirror")
         assertTrue(binary.exists())
 
-        // Kill-then-CLEAR/BUSY guard: relaunch is always required after CLEAR.
-        assertTrue(shell.executed.any { it.contains("pidof input_mirror") && it.contains("kill") })
+        // Nothing runs, so there is nothing to stop.
+        assertFalse(shell.executed.any { it.contains("kill") })
         val guard = shell.reads.single()
         assertTrue(guard.contains("echo BUSY"))
         assertTrue(guard.contains("echo CLEAR"))
-        // Killed first: the probe asks whether that worked.
-        assertTrue(shell.commands.indexOfFirst { it.contains("kill") } < shell.commands.indexOf(guard))
 
         val command = shell.launchedDaemons.single()
         assertTrue(command.contains("'/dev/input/event9' '/dev/input/event2'"))
@@ -340,11 +338,13 @@ class RootMirrorProcessRepositoryTest {
     }
 
     /**
-     * Start always kills any prior daemon and relaunches. Pid/heartbeat are
+     * Start stops any prior daemon and relaunches. Pid/heartbeat are
      * cleared only after the guard proves CLEAR, then a new launch runs.
      */
     @Test
     fun startClearsPidHeartbeatAndRelaunchesWhenGuardSaysClear() {
+        val replies = mutableListOf("BUSY", "CLEAR")
+        shell.readResult = { replies.removeAt(0) }
         files.heartbeatFile.writeText("$now\n")
         files.pidFile.writeText("123\n")
 
@@ -357,7 +357,8 @@ class RootMirrorProcessRepositoryTest {
             ),
         )
 
-        val guard = shell.reads.single()
+        val guard = shell.reads.distinct().single()
+        assertEquals("asked, then asked again once stopped", 2, shell.reads.size)
         assertTrue("clear/busy guard missing: $guard", guard.contains("echo CLEAR") && guard.contains("echo BUSY"))
         assertTrue(shell.executed.any { it.contains("pidof input_mirror") && it.contains("kill") })
         val clear =
@@ -868,6 +869,32 @@ class RootMirrorProcessRepositoryTest {
         // Cleared under the reader: start over rather than seek past the end.
         files.captureFile.writeText("button 306\n")
         assertEquals(listOf(CaptureResult.Button(306)), repository.readCaptures(second.offset).results)
+    }
+
+    @Test
+    fun aLongCaptureLogIsStartedAgainOnceItHasBeenRead() {
+        val line = "in 1 304 1\n"
+        val lines = (CAPTURE_MAX_BYTES / line.length + 1).toInt()
+        files.captureFile.writeText(line.repeat(lines) + "in 1 3")
+
+        // Still being written, so nothing is moved from under it.
+        val partial = repository.readCaptures(0)
+        assertEquals(lines, partial.results.size)
+        assertTrue(files.captureFile.exists())
+
+        files.captureFile.appendText("05 1\n")
+        val rest = repository.readCaptures(partial.offset)
+        assertEquals(listOf(CaptureResult.Raw(1, 305, 1)), rest.results)
+        assertEquals(0L, rest.offset)
+        assertEquals(
+            emptyList<String>(),
+            files.captureFile.parentFile!!
+                .list()!!
+                .filter { "capture" in it },
+        )
+
+        files.captureFile.writeText("in 1 306 1\n")
+        assertEquals(listOf(CaptureResult.Raw(1, 306, 1)), repository.readCaptures(rest.offset).results)
     }
 
     @Test
