@@ -339,6 +339,31 @@ class BondedGamepadReconnecterTest {
     }
 
     @Test
+    fun aDropWaitsForEveryKindOfAudioToDisconnect() {
+        val link = hidLink()
+        shell.readResult = { "bounce-done" }
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+
+        listOf(
+            BluetoothProfile.A2DP,
+            BluetoothProfile.HEADSET,
+            BluetoothProfile.HEARING_AID,
+            BluetoothProfile.LE_AUDIO,
+        ).forEach { profile ->
+            shadowOf(adapter).setProfileConnectionState(profile, BluetoothProfile.STATE_CONNECTED)
+            assertEquals("profile $profile", 0, reconnectAfterTheWait())
+            shadowOf(adapter).setProfileConnectionState(profile, BluetoothProfile.STATE_DISCONNECTED)
+        }
+        assertTrue(shell.reads.isEmpty())
+        assertEquals(0, prefs.getInt("bounces_this_boot", 0))
+
+        assertEquals(1, reconnecter.reconnectIfNeeded())
+    }
+
+    @Test
     fun aGapInWatchingStartsTheWaitAgain() {
         val link = hidLink()
         shell.readResult = { "bounce-done" }

@@ -25,7 +25,8 @@ import com.odininputmirror.domain.usecase.UndoSystemChanges
  * the `bluetooth_manager` binder (`BluetoothAdapter` is null under root `app_process`). What *does*
  * work as root is `cmd bluetooth_manager disable/enable`, which restarts the host stack so bonded
  * pads that are already on (or that wake afterward) can attach again. Only used once per drop, when
- * every allowlisted pad is fully HID-disconnected and no other controller is connected over Bluetooth.
+ * every allowlisted pad is fully HID-disconnected and no other controller or audio device is connected
+ * over Bluetooth.
  */
 class BondedGamepadReconnecter(
     context: Context,
@@ -65,6 +66,7 @@ class BondedGamepadReconnecter(
     private var lastPendingEnableMs = 0L
     private var loggedConnectPermission = false
     private var loggedPserverUnavailable = false
+    private var loggedAudioHold = false
     private var loggedBackUnreadable = false
 
     @Volatile
@@ -104,7 +106,8 @@ class BondedGamepadReconnecter(
      * If a pad seen connected this dock session has dropped, bounce the Bluetooth adapter so the
      * host retries its bond. Every drop must have lasted [BluetoothBouncePolicy.DROP_CONFIRM_MS],
      * and each gets one bounce. No-op when the allowlist is empty, when any controller is connected
-     * or connecting over Bluetooth, or when HID state cannot be read.
+     * or connecting over Bluetooth, or when HID state cannot be read. While headphones or speakers
+     * are connected the drop waits, and can still be acted on once they are gone.
      *
      * [inUseStableIds] are the pads being forwarded. One the app picked by itself is not on the
      * allowlist, so it never causes a bounce, but a bounce would cut it off mid-game.
@@ -197,12 +200,19 @@ class BondedGamepadReconnecter(
         // Every drop gets its full wait: a pad that has been down longer must not cut short another's.
         val allConfirmed = droppedSinceMs.values.all { BluetoothBouncePolicy.isDropped(now, it) }
         val droppedSeen = if (allConfirmed) droppedSinceMs.size else 0
-        if (!BluetoothBouncePolicy.shouldBounce(connectedOrConnecting, droppedSeen)) {
+        if (!BluetoothBouncePolicy.shouldBounce(connectedOrConnecting, droppedSeen) ||
+            !BluetoothBouncePolicy.mayAttempt(now, lastAttemptElapsedMs, bouncesThisBoot)
+        ) {
             return 0
         }
-        if (!BluetoothBouncePolicy.mayAttempt(now, lastAttemptElapsedMs, bouncesThisBoot)) {
+        if (BluetoothBouncePolicy.wouldCutAudio(audioStates(adapter))) {
+            if (!loggedAudioHold) {
+                loggedAudioHold = true
+                AppLog.i(TAG, "Not bouncing Bluetooth for a dropped pad: an audio device is connected")
+            }
             return 0
         }
+        loggedAudioHold = false
         if (!shell.isAvailable) {
             if (!loggedPserverUnavailable) {
                 loggedPserverUnavailable = true
@@ -467,6 +477,14 @@ class BondedGamepadReconnecter(
             .getOrNull() == BluetoothDevice.BOND_BONDED
     }
 
+    @SuppressLint("MissingPermission")
+    private fun audioStates(adapter: BluetoothAdapter): List<Int?> =
+        AUDIO_PROFILES.map { profile ->
+            runCatching { adapter.getProfileConnectionState(profile) }
+                .onFailure { AppLog.w(TAG, "Could not read an audio profile's state", it) }
+                .getOrNull()
+        }
+
     private fun adapterOrNull(): BluetoothAdapter? = appContext.getSystemService(BluetoothManager::class.java)?.adapter
 
     fun close() {
@@ -495,6 +513,16 @@ class BondedGamepadReconnecter(
         private const val PENDING_ENABLE_WAIT_MS = 10_000L
         private const val PENDING_ENABLE_POLL_MS = 250L
         private const val PROFILE_HID_HOST = 4
+
+        // An Android without one of the newer profiles reports it as disconnected.
+        @SuppressLint("InlinedApi")
+        private val AUDIO_PROFILES =
+            listOf(
+                BluetoothProfile.A2DP,
+                BluetoothProfile.HEADSET,
+                BluetoothProfile.HEARING_AID,
+                BluetoothProfile.LE_AUDIO,
+            )
 
         // Longer than any wait between two ticks that read the pads.
         private const val MAX_READ_GAP_MS = 20_000L

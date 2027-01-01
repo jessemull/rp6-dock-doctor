@@ -55,7 +55,7 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 
 **Reliability**
 
-- **Bluetooth Reconnect.** Can restart Bluetooth to bring back a controller that dropped while docked. You can turn it off.
+- **Bluetooth Reconnect.** Can restart Bluetooth to bring back a controller that dropped while docked, but never while headphones or speakers are connected. You can turn it off.
 - **Recovery.** Changes left behind by a crash, an app update or an uninstall are undone.
 - **One switch to undo it all.** Turning the app off reverses every system change without closing an app.
 - **Reset Everything.** Undoes every change, then erases the app's settings.
@@ -98,7 +98,6 @@ These are planned and **not in the app yet**. The [roadmap](docs/ROADMAP.md) has
 - **Backup and restore.** Save your settings and button mappings to a file.
 - **Controller battery and notices.** See battery levels, and know when a controller connects, disconnects or runs low.
 - **Controller names.** Give each controller your own name.
-- **Safer Bluetooth Reconnect.** Leave Bluetooth alone while headphones or speakers are connected.
 - **Custom shortcuts.** Choose the buttons on every controller, with new screenshot, recent apps, volume and media actions.
 - **Extra buttons.** Give paddles and spare buttons something to do.
 - **Stick and button tuning.** Dead zones, stick curves, rapid fire and D-pad as stick.
@@ -119,7 +118,7 @@ Later, if people ask: SDL3 controller support, PlayStation touchpad as a mouse, 
 
 ## Bluetooth reconnect (important)
 
-While docked and playing with your controller (not the Retroid's buttons), if a Controllers-assigned pad that was connected earlier in this dock session drops and stays gone for 12 seconds, and **no** controller or other input device is still connected over Bluetooth, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). Only Bluetooth connections count: a wired or other non-Bluetooth controller that is still connected does not prevent a bounce. Each drop causes at most one bounce: a pad you switch off is not tried again until it has connected again. A pad that never connected this session does not cause one. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most three bounces per boot, at least 45 seconds apart. The app keeps checking until the adapter is back on, including after a restart if it was stopped in between. To disable this, turn off Bluetooth Reconnect under Settings > Advanced. Turning off the master switch or playing with the Retroid's buttons stops it too.
+While docked and playing with your controller (not the Retroid's buttons), if a Controllers-assigned pad that was connected earlier in this dock session drops and stays gone for 12 seconds, and **no** controller, other input device, headphones or speakers are still connected over Bluetooth, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). Only Bluetooth connections count: a wired or other non-Bluetooth controller that is still connected does not prevent a bounce. Each drop causes at most one bounce: a pad you switch off is not tried again until it has connected again. A pad that never connected this session does not cause one. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. While Bluetooth audio is connected the app waits, so a dropped controller has to be turned on by hand; if it is still gone when the audio disconnects, the bounce can happen then. A bounce briefly drops **every** Bluetooth device on the handheld. At most three bounces per boot, at least 45 seconds apart. The app keeps checking until the adapter is back on, including after a restart if it was stopped in between. To disable this, turn off Bluetooth Reconnect under Settings > Advanced. Turning off the master switch or playing with the Retroid's buttons stops it too.
 
 ## What runs as root (PServer)
 

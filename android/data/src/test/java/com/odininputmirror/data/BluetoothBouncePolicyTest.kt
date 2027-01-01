@@ -1,5 +1,6 @@
 package com.odininputmirror.data
 
+import android.bluetooth.BluetoothProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -151,5 +152,14 @@ class BluetoothBouncePolicyTest {
         assertFalse(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 2, droppedSeenThisSession = 0))
         // Allowlisted pads that are off and were never connected this dock session.
         assertFalse(BluetoothBouncePolicy.shouldBounce(connectedOrConnecting = 0, droppedSeenThisSession = 0))
+    }
+
+    @Test
+    fun audioIsSafeOnlyWhenEveryProfileReadsAsDisconnected() {
+        val off = BluetoothProfile.STATE_DISCONNECTED
+        assertFalse(BluetoothBouncePolicy.wouldCutAudio(listOf(off, off)))
+        assertTrue(BluetoothBouncePolicy.wouldCutAudio(listOf(off, BluetoothProfile.STATE_CONNECTED)))
+        assertTrue(BluetoothBouncePolicy.wouldCutAudio(listOf(BluetoothProfile.STATE_CONNECTING, off)))
+        assertTrue(BluetoothBouncePolicy.wouldCutAudio(listOf(off, null)))
     }
 }
