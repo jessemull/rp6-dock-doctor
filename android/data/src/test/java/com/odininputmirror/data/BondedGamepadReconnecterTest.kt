@@ -5,6 +5,8 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Looper
 import android.provider.Settings
 import com.odininputmirror.data.fixtures.RecordingShell
@@ -19,6 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.AudioDeviceInfoBuilder
 import org.robolectric.shadows.ShadowSystemClock
 import java.lang.reflect.Proxy
 import java.time.Duration
@@ -360,7 +363,47 @@ class BondedGamepadReconnecterTest {
         assertTrue(shell.reads.isEmpty())
         assertEquals(0, prefs.getInt("bounces_this_boot", 0))
 
+        assertEquals("it went just now", 0, reconnecter.reconnectIfNeeded())
+        assertEquals(1, reconnectAfterTheWait())
+    }
+
+    @Test
+    fun headphonesThatDropWithThePadGetTheSameWait() {
+        val link = hidLink()
+        shell.readResult = { "bounce-done" }
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+        shadowOf(adapter).setProfileConnectionState(BluetoothProfile.A2DP, BluetoothProfile.STATE_CONNECTED)
+        reconnecter.reconnectIfNeeded()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(6))
+        reconnecter.reconnectIfNeeded()
+        shadowOf(adapter).setProfileConnectionState(BluetoothProfile.A2DP, BluetoothProfile.STATE_DISCONNECTED)
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(7))
+        assertEquals("the pad's wait is over, theirs is not", 0, reconnecter.reconnectIfNeeded())
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(6))
         assertEquals(1, reconnecter.reconnectIfNeeded())
+    }
+
+    @Test
+    fun leAudioThatOnlyTheAudioSystemListsHoldsTheRestart() {
+        val link = hidLink()
+        shell.readResult = { "bounce-done" }
+        val audio = shadowOf(context.getSystemService(AudioManager::class.java))
+        reconnecter.remember(listOf(PAD))
+        link.state = BluetoothProfile.STATE_CONNECTED
+        reconnecter.reconnectIfNeeded()
+        link.state = BluetoothProfile.STATE_DISCONNECTED
+
+        for (type in listOf(AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER)) {
+            audio.setOutputDevices(listOf(AudioDeviceInfoBuilder.newBuilder().setType(type).build()))
+            assertEquals("type $type", 0, reconnectAfterTheWait())
+        }
+        val builtIn = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER).build()
+        audio.setOutputDevices(listOf(builtIn))
+        assertEquals(1, reconnectAfterTheWait())
     }
 
     @Test

@@ -8,6 +8,8 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
@@ -44,6 +46,9 @@ class BondedGamepadReconnecter(
 
     // When each seen MAC was first read as disconnected, for as long as it stays so. Worker thread only.
     private val droppedSinceMs = mutableMapOf<String, Long>()
+
+    // When Bluetooth audio was last found connected with a pad down. Worker thread only.
+    private var audioSeenMs: Long? = null
 
     // When the pads were last read. Worker thread only.
     private var lastReadMs = 0L
@@ -107,7 +112,8 @@ class BondedGamepadReconnecter(
      * host retries its bond. Every drop must have lasted [BluetoothBouncePolicy.DROP_CONFIRM_MS],
      * and each gets one bounce. No-op when the allowlist is empty, when any controller is connected
      * or connecting over Bluetooth, or when HID state cannot be read. While headphones or speakers
-     * are connected the drop waits, and can still be acted on once they are gone.
+     * are connected the drop waits, and can still be acted on once they have been gone as long: they too
+     * may come back by themselves.
      *
      * [inUseStableIds] are the pads being forwarded. One the app picked by itself is not on the
      * allowlist, so it never causes a bounce, but a bounce would cut it off mid-game.
@@ -200,15 +206,16 @@ class BondedGamepadReconnecter(
         // Every drop gets its full wait: a pad that has been down longer must not cut short another's.
         val allConfirmed = droppedSinceMs.values.all { BluetoothBouncePolicy.isDropped(now, it) }
         val droppedSeen = if (allConfirmed) droppedSinceMs.size else 0
+        val audioHolds = droppedSinceMs.isNotEmpty() && audioHolds(adapter, now)
         if (!BluetoothBouncePolicy.shouldBounce(connectedOrConnecting, droppedSeen) ||
             !BluetoothBouncePolicy.mayAttempt(now, lastAttemptElapsedMs, bouncesThisBoot)
         ) {
             return 0
         }
-        if (BluetoothBouncePolicy.wouldCutAudio(audioStates(adapter))) {
+        if (audioHolds) {
             if (!loggedAudioHold) {
                 loggedAudioHold = true
-                AppLog.i(TAG, "Not bouncing Bluetooth for a dropped pad: an audio device is connected")
+                AppLog.i(TAG, "Not bouncing Bluetooth for a dropped pad: an audio device is or was just connected")
             }
             return 0
         }
@@ -255,6 +262,7 @@ class BondedGamepadReconnecter(
     fun endDockSession() {
         seenThisSession.clear()
         droppedSinceMs.clear()
+        audioSeenMs = null
         sessionEnded = true
     }
 
@@ -485,6 +493,22 @@ class BondedGamepadReconnecter(
                 .getOrNull()
         }
 
+    /** Whether headphones or speakers are connected, or went too recently to say they are gone. */
+    private fun audioHolds(
+        adapter: BluetoothAdapter,
+        nowMs: Long,
+    ): Boolean {
+        if (BluetoothBouncePolicy.wouldCutAudio(audioStates(adapter)) || playsOverLeAudio()) audioSeenMs = nowMs
+        return audioSeenMs?.let { !BluetoothBouncePolicy.isDropped(nowMs, it) } ?: false
+    }
+
+    /** Asked of the audio system too, which lists what is connected whatever Bluetooth reports for LE Audio. */
+    private fun playsOverLeAudio(): Boolean {
+        val outputs =
+            appContext.getSystemService(AudioManager::class.java)?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        return outputs.orEmpty().any { it.type in LE_AUDIO_OUTPUTS }
+    }
+
     private fun adapterOrNull(): BluetoothAdapter? = appContext.getSystemService(BluetoothManager::class.java)?.adapter
 
     fun close() {
@@ -523,6 +547,9 @@ class BondedGamepadReconnecter(
                 BluetoothProfile.HEARING_AID,
                 BluetoothProfile.LE_AUDIO,
             )
+
+        @SuppressLint("InlinedApi")
+        private val LE_AUDIO_OUTPUTS = setOf(AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER)
 
         // Longer than any wait between two ticks that read the pads.
         private const val MAX_READ_GAP_MS = 20_000L
