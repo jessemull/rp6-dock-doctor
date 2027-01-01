@@ -30,7 +30,10 @@ PANE = 300
 
 def under_ring(box, found):
     left, top, right, bottom = box
+    # A controller's card shows the same ring around all of it while one of its buttons has the focus, so
+    # there the button has to say so itself.
     return {node.id for node in found if node.id
+            and (node.focused or not node.id.startswith("controllers:slot:"))
             and left - 4 <= node.centre[0] <= right + 4 and top - 4 <= node.centre[1] <= bottom + 4}
 
 

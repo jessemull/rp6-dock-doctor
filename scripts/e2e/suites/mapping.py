@@ -136,10 +136,10 @@ def rename(report, pad, mapping):
     """The mapping screen's own Rename. Reset below leaves the name alone."""
     open_screen(1)
     ui.tap_id(ids.SETUP_RENAME, wait=2)
-    ui.type_name("Map Pad")
+    ui.type_name("Couch Pad")
     report.check("Rename shows the new name on the mapping screen",
-                 ui.has_id(ids.SETUP_CLOSE) and ui.has("Map Pad"), str(ui.texts()[:12]))
-    report.check("Rename saves it", state.saved(pad.id, "pad_names") == "Map Pad",
+                 ui.has_id(ids.SETUP_CLOSE) and ui.has("Couch Pad"), str(ui.texts()[:12]))
+    report.check("Rename saves it", state.saved(pad.id, "pad_names") == "Couch Pad",
                  repr(state.saved(pad.id, "pad_names")))
     close()
 
