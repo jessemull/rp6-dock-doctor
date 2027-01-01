@@ -614,7 +614,8 @@ static void handle_mouse_shade(struct mirror_state *s, const struct input_event 
 }
 
 // Poll timeout for the next iteration: fast while a hold combo is pending (to catch the threshold
-// without new events) or in mouse mode (frame cadence), otherwise idle at 1s (heartbeat rate).
+// without new events) or in mouse mode (frame cadence), otherwise idle at 1s (heartbeat rate). Never
+// past the end of the touch that hides the cursor.
 static int compute_loop_timeout(const struct mirror_state *s) {
     int timeout_ms = 1000;
     // Frame cadence only while the pointer has somewhere to go. A pointer at rest emits nothing.
@@ -628,6 +629,12 @@ static int compute_loop_timeout(const struct mirror_state *s) {
     }
     if (s->select_l1_back && s->select_pressed && s->tl_pressed && !s->back_combo_triggered && timeout_ms > 50) {
         timeout_ms = 50;
+    }
+    if (s->mouse.touch_cancel_at_ms != 0) {
+        long long left = s->mouse.touch_cancel_at_ms - now_ms();
+        if (left < timeout_ms) {
+            timeout_ms = left > 0 ? (int)left : 0;
+        }
     }
     return timeout_ms;
 }
@@ -1636,6 +1643,8 @@ int main(int argc, char **argv) {
     write_combined_hidden_state(hidden_state_path, s.pad.hidden, s.pad.hide_count, &extras);
 
     while (keep_running) {
+        // Up here because a pass may end early: paused, rearranged, or nothing to read.
+        mouse_cancel_due_touch(&s.mouse, now_ms());
         int timeout_ms = compute_loop_timeout(&s);
 
         long long heartbeat_now_ms = now_ms();
@@ -1834,11 +1843,12 @@ int main(int argc, char **argv) {
 
     // Shut mouse mode down the same way the user's own toggle does. Destroying the pointer device
     // is not enough on its own: Android goes on drawing the cursor until it fades. mouse_leave also
-    // flushes the touch helper, which is what actually takes it away, so this runs while that helper
-    // is still alive and before mouse_destroy below.
+    // puts a touch down, which is what actually takes it away, so this runs while the touch helper is
+    // still alive, and the touch gets its full time before mouse_destroy below.
     if (s.mouse.mode) {
         leave_mouse_mode(&s);
     }
+    mouse_finish_touch(&s.mouse);
     mouse_destroy(&s.mouse);
     if (s.control_fd >= 0) {
         close(s.control_fd);

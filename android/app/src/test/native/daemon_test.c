@@ -2877,6 +2877,60 @@ static void the_pointer_clicks_and_releases_on_leaving(void) {
     close(fds[0]);
 }
 
+// The last value written for BTN_TOUCH, or -1 if it was not written.
+static int touch_written(int fd) {
+    struct input_event out[16];
+    return last_written(out, read_events(fd, out, 16), BTN_TOUCH);
+}
+
+static void leaving_the_mouse_does_not_wait_for_the_touch_to_end(void) {
+    struct mirror_state s;
+    fresh_state(&s);
+    int fds[2];
+    CHECK(pipe(fds) == 0);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    s.mouse.touch_fd = fds[1];
+    CHECK(compute_loop_timeout(&s) == 1000);
+
+    // Only the touch goes out, and the loop is asked to wake when it is due to end.
+    long long before = now_ms();
+    mouse_leave(&s.mouse);
+    CHECK(touch_written(fds[0]) == 1);
+    long long due = s.mouse.touch_cancel_at_ms;
+    CHECK(due >= before + 40);
+    CHECK(compute_loop_timeout(&s) <= 41);
+    mouse_cancel_due_touch(&s.mouse, due - 1);
+    CHECK(touch_written(fds[0]) == -1);
+    mouse_cancel_due_touch(&s.mouse, due);
+    CHECK(touch_written(fds[0]) == 0);
+    mouse_cancel_due_touch(&s.mouse, due + 1);
+    CHECK(touch_written(fds[0]) == -1);  // once
+    CHECK(compute_loop_timeout(&s) == 1000);
+
+    // An overdue one is not slept past.
+    mouse_leave(&s.mouse);
+    s.mouse.touch_cancel_at_ms = now_ms() - 5;
+    CHECK(compute_loop_timeout(&s) == 0);
+    mouse_cancel_due_touch(&s.mouse, now_ms());
+    CHECK(touch_written(fds[0]) == 0);
+
+    // Shutdown waits for it.
+    mouse_leave(&s.mouse);
+    due = s.mouse.touch_cancel_at_ms;
+    mouse_finish_touch(&s.mouse);
+    CHECK(now_ms() >= due);
+    CHECK(touch_written(fds[0]) == 0);
+
+    // Coming back to the mouse ends it first.
+    mouse_leave(&s.mouse);
+    CHECK(touch_written(fds[0]) == 1);
+    CHECK(mouse_enter(&s.mouse) == 0);
+    CHECK(s.mouse.touch_cancel_at_ms == 0);
+    CHECK(touch_written(fds[0]) == 0);
+    mouse_destroy(&s.mouse);
+    close(fds[0]);
+}
+
 static void the_restore_plan_limits_are_enforced(void) {
     static char text[16384];
     static struct restore_plan plan;
@@ -3582,9 +3636,7 @@ static void the_daemon_refuses_the_built_in_pad_and_a_stranger(void) {
 }
 
 // Open "Dock Pad [slot]" as a game does, and note its event name. -1 while there is none.
-static int open_dock_pad(int slot, char *event_name, size_t size) {
-    char wanted[32];
-    snprintf(wanted, sizeof(wanted), "Dock Pad %d", slot);
+static int open_named_device(const char *wanted, char *event_name, size_t size) {
     long long deadline = now_ms() + TEST_WAIT_MS;
     while (now_ms() < deadline) {
         DIR *dir = opendir("/sys/class/input");
@@ -3605,6 +3657,12 @@ static int open_dock_pad(int slot, char *event_name, size_t size) {
         usleep(1000);
     }
     return -1;
+}
+
+static int open_dock_pad(int slot, char *event_name, size_t size) {
+    char wanted[32];
+    snprintf(wanted, sizeof(wanted), "Dock Pad %d", slot);
+    return open_named_device(wanted, event_name, size);
 }
 
 static void send_arrange(struct e2e *e, const char *mode, const char *one, const char *two, const char *three) {
@@ -3773,6 +3831,67 @@ static void a_move_ends_open_sessions(void) {
     dock_pads_are_the_same(&t);
     kill(e->child, SIGTERM);
     CHECK(e2e_wait(e) == 0);
+    three_players_close(&t);
+}
+
+static void hold_into_mouse_mode(struct e2e *e) {
+    press(&e->source, BTN_THUMBL, 1);
+    CHECK(target_saw(e, BTN_THUMBL, 1, TEST_WAIT_MS));
+    press(&e->source, BTN_THUMBR, 1);
+    CHECK(target_saw(e, BTN_THUMBR, 1, TEST_WAIT_MS));
+    CHECK(target_saw(e, BTN_THUMBL, 0, TEST_WAIT_MS));  // let go of on the way in
+    CHECK(target_saw(e, BTN_THUMBR, 0, TEST_WAIT_MS));
+    press(&e->source, BTN_THUMBL, 0);
+    press(&e->source, BTN_THUMBR, 0);
+}
+
+// When BTN_TOUCH next becomes `value`, or -1. With `value` -1, when the device goes away.
+static long long touch_time(int reader, int value) {
+    long long deadline = now_ms() + TEST_WAIT_MS;
+    while (now_ms() < deadline) {
+        struct input_event ev;
+        ssize_t got = read(reader, &ev, sizeof(ev));
+        if (got < 0 && errno == ENODEV) {
+            return value == -1 ? now_ms() : -1;
+        }
+        if (got != (ssize_t)sizeof(ev)) {
+            usleep(500);
+        } else if (ev.type == EV_KEY && ev.code == BTN_TOUCH && ev.value == value) {
+            return (long long)ev.input_event_sec * 1000 + ev.input_event_usec / 1000;
+        }
+    }
+    return -1;
+}
+
+// Android hides the cursor only if it sees the touch for 40 ms, however the mouse was left.
+static void the_touch_that_hides_the_cursor_lasts_long_enough(void) {
+    struct three_players t;
+    three_players_open(&t, "--virtual-mouse");
+    struct e2e *e = &t.e;
+    const char *a = e->source.path, *b = e->extra.path, *c = t.third.path;
+    char name[32];
+    int touch = open_named_device("Wireless Controller Touchpad", name, sizeof(name));
+    int clock = CLOCK_MONOTONIC;
+    CHECK(touch >= 0 && ioctl(touch, EVIOCSCLOCKID, &clock) == 0);
+
+    // Paused right after: no pass of the loop reaches Player 1's input again.
+    hold_into_mouse_mode(e);
+    send_arrange(e, "pause", a, b, c);
+    long long down = touch_time(touch, 1);
+    long long up = touch_time(touch, 0);
+    CHECK(down > 0 && up - down >= 40);
+    CHECK(up - down < 500);  // not left to the next heartbeat
+    CHECK(players_are(e, "pause", a, b, c));
+
+    send_arrange(e, "forward", a, b, c);
+    CHECK(players_are(e, "forward", a, b, c));
+    hold_into_mouse_mode(e);
+    kill(e->child, SIGTERM);
+    down = touch_time(touch, 1);
+    long long gone = touch_time(touch, -1);
+    CHECK(down > 0 && gone - down >= 40);
+    CHECK(e2e_wait(e) == 0);
+    close(touch);
     three_players_close(&t);
 }
 
@@ -4646,6 +4765,8 @@ int main(void) {
         {"a drop in mouse mode lets go of the click", a_drop_in_mouse_mode_lets_go_of_the_click},
         {"a drop does not replay queued axis events", a_drop_does_not_replay_queued_axis_events},
         {"a pad that cannot be read after a drop is released", a_pad_that_cannot_be_read_after_a_drop_is_released},
+        {"leaving the mouse does not wait for the touch to end", leaving_the_mouse_does_not_wait_for_the_touch_to_end},
+        {"the touch that hides the cursor lasts long enough", the_touch_that_hides_the_cursor_lasts_long_enough},
         {"the daemon lets go of a button released while it was stalled",
          the_daemon_lets_go_of_a_button_released_while_it_was_stalled},
     };
