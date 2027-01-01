@@ -23,7 +23,7 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 - **A controller for each player.** Assign Controllers 1–4, or leave them empty to use whatever is connected.
 - **Matching controllers told apart.** Two with the same name each get a short tag, and pressing a button lights up that controller's row.
 - **Name your controllers.** Give each one your own name, shown everywhere in the app.
-- **Know who joined.** While docked, a short message names each controller that connects or disconnects, and its player.
+- **Know who joined.** While docked, a short message names each controller that connects, with its player, and each that disconnects.
 - **Play with the Retroid's own buttons.** One setting keeps the built-in controls in use whenever you dock.
 - **Switch for one dock.** Change controllers from the notification or a Quick Settings tile, and the switch ends when you undock.
 

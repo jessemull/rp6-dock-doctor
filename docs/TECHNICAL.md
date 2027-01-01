@@ -239,7 +239,8 @@ preferences.
 
 `pad_names` holds the user's own controller names by stable id. They are only shown: matching, the
 daemon and the emulators keep using the name the controller reports. They stay out of the log and the
-diagnostics report.
+diagnostics report. Unpairing a controller in Android drops its name as it clears its slot; Reset drops
+all of them.
 
 ### Backup file
 
@@ -254,9 +255,13 @@ before anything is written:
   1 MB refuses the file. So does a format or schema newer than the build's.
 - Auto-Close packages must be ones the Auto-Close tab offers now. Extras, their options and numbers must
   be in the device pack. Others are left out.
-- Button maps are decoded and written again, so nothing unread is kept.
+- Button maps are decoded and written again, so nothing unread is kept. One in a newer format than the
+  build reads is left out when a backup is saved, and a restore then removes it from the device, as it
+  replaces every button map.
+- A controller in two slots keeps only the first.
 
-It is then written under the daemon lock, one commit per preferences file. An older schema goes through
+It is then written under the daemon lock, one commit per preferences file. If one cannot be written, all
+three are put back as they were. An older schema goes through
 the migrations, the config generation advances, and the supervisor's next tick acts on the new settings.
 
 ## Latency
@@ -276,6 +281,8 @@ few of them:
 - A controller can come back in another mode with the same ids and event node, which none of those
   notice. Press to Map therefore shows its steps at once but takes no press until one more read has
   confirmed the controller. If it changed, the screen reads it again and asks the user to start over.
+- A disconnect while docked costs the supervisor one extra tick, with one listing of the controllers,
+  about 2 seconds later: that is how `PadAnnouncer` tells a disconnect from a blip.
 
 ## Known limitations
 
@@ -301,7 +308,7 @@ few of them:
     counts while connected (including while forwarded and hidden, read back from `/proc`), and a
     Bluetooth pad in a slot also counts while it is off but still paired. A pad without a
     Bluetooth MAC counts only while connected. Forgetting a pad in Android settings clears its
-    slot; nothing is cleared while the paired list cannot be read (no permission, Bluetooth off,
+    slot and the name it was given; nothing is cleared while the paired list cannot be read (no permission, Bluetooth off,
     or an empty list). An address the app has never seen paired is not cleared by the list: some
     USB pads report their Bluetooth address.
 - Controller GUIDs still derive from vendor + product only, so two identical controllers share a GUID;
@@ -310,7 +317,7 @@ few of them:
   carries the MAC keeps it, else the oldest pad does. Each other pad gets
   `<vendor>:<product>/name/<name>/<n>`, numbered from 2 in input order. That id survives a
   reconnect of the same pads, unlike the kernel input number, but two identical pads can swap
-  places when they reconnect in the opposite order.
+  places, and with them the names the user gave them, when they reconnect in the opposite order.
 - "Home as Back" injects a framework-level Back key, on the release of a press shorter than 700 ms;
   a longer hold (how many pads power off) sends nothing. Apps reading controllers directly via evdev
   (some emulators) may not react to it.
@@ -413,8 +420,10 @@ Lint, Detekt and Kover are set once in the convention plugins in `android/build-
   of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
   which drops every Bluetooth device briefly. It does so once per drop, after 12 seconds of
   continuous disconnection, and never while a controller or other input device is connected over Bluetooth.
-  While an A2DP, headset, hearing aid or LE Audio device is connected, or its state cannot be read, the
-  drop stays pending and no bounce is counted.
+  While an A2DP, headset, hearing aid or LE Audio device is connected, or its state cannot be read, and
+  for 12 seconds after it goes, the drop stays pending and no bounce is counted. LE Audio is also looked
+  for among the audio system's outputs. On Android 13 a profile that cannot be read mostly reports itself
+  disconnected, which the app cannot tell apart.
   With Bluetooth Reconnect off it never does; a bounce already interrupted is still finished.
 - Application id: `com.jessemull.rp6dockdoctor`, and `com.jessemull.rp6dockdoctor.debug` for debug
   builds (Kotlin package namespace remains `com.odininputmirror` from the upstream fork). The two
