@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -64,6 +69,17 @@ internal data class SlotChoices(
     val away: List<AwayPad>,
 )
 
+/** What a slot's controls do. */
+internal class SlotActions(
+    val onSelectDevice: (ControllerDevice?) -> Unit,
+    val onSelectAway: (AwayPad) -> Unit,
+    val onMoveUp: () -> Unit,
+    val onMoveDown: () -> Unit,
+    val onRename: () -> Unit,
+    /** Null leaves the map button out. */
+    val onMapButtons: (() -> Unit)? = null,
+)
+
 @Composable
 internal fun ControllerSlotCard(
     row: ControllerSlotRow,
@@ -73,11 +89,7 @@ internal fun ControllerSlotCard(
     busy: Boolean,
     pendingFocus: PendingSlotFocus?,
     onPendingFocusConsumed: () -> Unit,
-    onSelectDevice: (ControllerDevice?) -> Unit,
-    onSelectAway: (AwayPad) -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onMapButtons: (() -> Unit)? = null,
+    actions: SlotActions,
 ) {
     val empty = row.stableId.isBlank()
     // Stays openable while empty if anything can be picked; a disabled select under focus drops to the rail.
@@ -87,11 +99,13 @@ internal fun ControllerSlotCard(
     val selectFocused by selectInteraction.collectIsFocusedAsState()
     val upInteraction = remember { MutableInteractionSource() }
     val downInteraction = remember { MutableInteractionSource() }
+    val renameInteraction = remember { MutableInteractionSource() }
     val mapInteraction = remember { MutableInteractionSource() }
     val upFocused by upInteraction.collectIsFocusedAsState()
     val downFocused by downInteraction.collectIsFocusedAsState()
+    val renameFocused by renameInteraction.collectIsFocusedAsState()
     val mapFocused by mapInteraction.collectIsFocusedAsState()
-    val rowChromeFocused = selectFocused || upFocused || downFocused || mapFocused
+    val rowChromeFocused = selectFocused || renameFocused || mapFocused || upFocused || downFocused
     val press = pressedButton?.takeIf { !empty && sameStableId(row.stableId, it.stableId) }
     val pressedAlpha = remember { Animatable(0f) }
     var showPressed by remember { mutableStateOf(false) }
@@ -221,7 +235,7 @@ internal fun ControllerSlotCard(
                             selected = empty,
                             onClick = {
                                 close()
-                                onSelectDevice(null)
+                                actions.onSelectDevice(null)
                             },
                         ) {
                             Text(
@@ -266,7 +280,7 @@ internal fun ControllerSlotCard(
                                 selected = selected,
                                 onClick = {
                                     close()
-                                    if (!selected) onSelectDevice(device)
+                                    if (!selected) actions.onSelectDevice(device)
                                 },
                             ) {
                                 ControllerMenuLabel(
@@ -284,7 +298,7 @@ internal fun ControllerSlotCard(
                                 selected = false,
                                 onClick = {
                                     close()
-                                    onSelectAway(pad)
+                                    actions.onSelectAway(pad)
                                 },
                             ) {
                                 ControllerMenuLabel(
@@ -297,21 +311,14 @@ internal fun ControllerSlotCard(
                     }
                 }
             }
-            if (onMapButtons != null) {
-                MapButton(
-                    player = row.index + 1,
-                    active = !empty && row.connected && !busy,
-                    interaction = mapInteraction,
-                    onClick = onMapButtons,
-                )
-            }
+            NameAndMapButtons(row, busy, actions, renameInteraction, mapInteraction)
             ReorderArrow(
                 player = row.index + 1,
                 up = true,
                 active = row.canMoveUp && !busy,
                 focusRequester = upFocus,
                 interaction = upInteraction,
-                onClick = onMoveUp,
+                onClick = actions.onMoveUp,
             )
             ReorderArrow(
                 player = row.index + 1,
@@ -319,7 +326,7 @@ internal fun ControllerSlotCard(
                 active = row.canMoveDown && !busy,
                 focusRequester = downFocus,
                 interaction = downInteraction,
-                onClick = onMoveDown,
+                onClick = actions.onMoveDown,
             )
         }
         Column {
@@ -428,12 +435,44 @@ private fun ReorderArrow(
     }
 }
 
-/** Opens mapping. Same chrome as [ReorderArrow], labelled so the row says what it does. */
 @Composable
-private fun MapButton(
-    player: Int,
+private fun NameAndMapButtons(
+    row: ControllerSlotRow,
+    busy: Boolean,
+    actions: SlotActions,
+    renameInteraction: MutableInteractionSource,
+    mapInteraction: MutableInteractionSource,
+) {
+    val player = row.index + 1
+    // Only the name is changed, so the controller can be off.
+    SlotIconButton(
+        icon = Icons.Outlined.Edit,
+        label = stringResource(R.string.controllers_rename_open, player),
+        active = row.rename != null && !busy,
+        interaction = renameInteraction,
+        modifier = Modifier.testTag(TestIds.slot(player, "rename")),
+        onClick = actions.onRename,
+    )
+    if (actions.onMapButtons != null) {
+        SlotIconButton(
+            icon = Icons.Outlined.SportsEsports,
+            label = stringResource(R.string.controllers_map_buttons_open, player),
+            active = row.stableId.isNotBlank() && row.connected && !busy,
+            interaction = mapInteraction,
+            modifier = Modifier.testTag(TestIds.slot(player, "map")),
+            onClick = actions.onMapButtons,
+        )
+    }
+}
+
+/** Rename or map. Same chrome as [ReorderArrow], and focusable while dimmed as it is. */
+@Composable
+private fun SlotIconButton(
+    icon: ImageVector,
+    label: String,
     active: Boolean,
     interaction: MutableInteractionSource,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val focused by interaction.collectIsFocusedAsState()
@@ -444,13 +483,10 @@ private fun MapButton(
             else -> MaterialTheme.colorScheme.onSurface
         }
     val shape = RoundedCornerShape(6.dp)
-    val label = stringResource(R.string.controllers_map_buttons)
-    val openLabel = stringResource(R.string.controllers_map_buttons_open, player)
     Box(
         modifier =
-            Modifier
-                .testTag(TestIds.slot(player, "map"))
-                .height(30.dp)
+            modifier
+                .size(30.dp)
                 .clip(shape)
                 .background(if (focused) MaterialTheme.dockColors.focusBg else MaterialTheme.colorScheme.surfaceVariant)
                 .border(
@@ -461,21 +497,14 @@ private fun MapButton(
                     indication = null,
                     interactionSource = interaction,
                     role = Role.Button,
-                    onClickLabel = openLabel,
                 ) { if (active) onClick() }
                 .semantics {
-                    contentDescription = openLabel
+                    contentDescription = label
                     if (!active) disabled()
-                }.padding(horizontal = 10.dp),
+                },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            color = color,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
     }
 }
 

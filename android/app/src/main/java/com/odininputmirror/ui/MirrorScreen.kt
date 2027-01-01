@@ -364,6 +364,7 @@ private fun ControllerSetupOverlay(
                             onTesting = { viewModel.setTesting(it) },
                             onNavigable = { viewModel.navigation.navigable(it) },
                             onShown = { viewModel.setSetupShown(it) },
+                            onRename = { target, name -> viewModel.padNames.rename(target, name) },
                         ),
                     mapping =
                         MappingActions(

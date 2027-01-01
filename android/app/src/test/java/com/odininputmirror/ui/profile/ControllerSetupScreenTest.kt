@@ -64,6 +64,7 @@ import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.remapChoices
 import com.odininputmirror.ui.GamepadBridge
 import com.odininputmirror.ui.LocalGamepadBridge
+import com.odininputmirror.ui.RenameTarget
 import com.odininputmirror.ui.SetupPadChoice
 import com.odininputmirror.ui.TestIds
 import com.odininputmirror.ui.theme.DockDoctorTheme
@@ -110,6 +111,7 @@ class ControllerSetupScreenTest {
                     onLayout = { calls += "layout:$it" },
                     onTesting = { calls += if (it) "test" else "endTest" },
                     onShown = { shown += it },
+                    onRename = { target, name -> calls += "rename:${target.stableId}:$name" },
                 ),
             mapping =
                 MappingActions(
@@ -176,6 +178,28 @@ class ControllerSetupScreenTest {
         show()
 
         compose.onNodeWithText("press B to go on", substring = true).assertExists()
+    }
+
+    @Test
+    fun renameIsForTheControllerOnScreenAndOffWithoutOne() {
+        val blue = RenameTarget("uniq/aa", "Blue Xbox", "Xbox Wireless Controller")
+        show(
+            pads = listOf(SetupPadChoice(1, "Couch Pad"), SetupPadChoice(2, "Blue Xbox", rename = blue)),
+            setupPlayer = 2,
+        )
+
+        compose.onNodeWithTag(TestIds.SETUP_RENAME).performClick()
+        compose.onNodeWithTag(TestIds.DIALOG_ORIGINAL_NAME).performClick()
+
+        assertEquals(listOf("rename:uniq/aa:"), calls.filter { it.startsWith("rename") })
+        compose.onNodeWithTag(TestIds.DIALOG_RENAME).assertDoesNotExist()
+    }
+
+    @Test
+    fun renameIsDimmedWithNoControllerToName() {
+        show(pads = listOf(SetupPadChoice(1, "Couch Pad")))
+
+        compose.onNodeWithTag(TestIds.SETUP_RENAME).assertIsNotEnabled()
     }
 
     @Test
@@ -620,7 +644,12 @@ class ControllerSetupScreenTest {
         )
 
     private fun showRear(layout: PadLayout = PadLayout.OFFSET) =
-        show(SetupFixtures.rearTest(), rearKeys = true, layout = layout)
+        show(
+            SetupFixtures.rearTest(),
+            rearKeys = true,
+            layout = layout,
+            pads = listOf(SetupPadChoice(1, "Pad", rename = RenameTarget("uniq/aa", "Pad", "Pad"))),
+        )
 
     @Test
     fun offsetTheRearButtonsAreARowUnderTheColumnsLeftHandFirst() {
@@ -697,7 +726,7 @@ class ControllerSetupScreenTest {
         tile(SlotIcon.M1).assertIsFocused()
         press(Key.DirectionUp)
         tile(lowest).assertIsFocused()
-        for (footer in listOf(TestIds.SETUP_CLOSE, RESET_FOOTER_TAG)) {
+        for (footer in listOf(TestIds.SETUP_CLOSE, RESET_FOOTER_TAG, TestIds.SETUP_RENAME)) {
             compose.onNodeWithTag(footer).requestFocus()
             press(Key.DirectionUp)
             tile(SlotIcon.M1).assertIsFocused()

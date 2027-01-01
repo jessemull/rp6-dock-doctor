@@ -91,6 +91,24 @@ private object BelowOrAbove : PopupPositionProvider {
     }
 }
 
+/** Sends what the activity injects to the menu or dialog this is in, for as long as that is the one on top. */
+@Composable
+internal fun TakesInjectedKeys() {
+    val bridge = LocalGamepadBridge.current
+    val root = LocalView.current.rootView
+    DisposableEffect(bridge, root) {
+        bridge.addWindow(root)
+        onDispose { bridge.removeWindow(root) }
+    }
+}
+
+/**
+ * While the mapping screen navigates from the raw stream, what Android delivers to a menu or dialog is
+ * the same press again, remapped.
+ */
+internal fun Modifier.dropsRawPadKeys(): Modifier =
+    onPreviewKeyEvent { isFromPad(it.nativeKeyEvent) && RawNavGate.shared.shouldDrop() }
+
 /** Tighter than Material's menu: 4dp top and bottom, 32dp items, flat surface with a hairline. */
 @Composable
 internal fun ControllerMenu(
@@ -100,17 +118,12 @@ internal fun ControllerMenu(
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(6.dp)
-    val bridge = LocalGamepadBridge.current
     Popup(
         popupPositionProvider = BelowOrAbove,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
-        val root = LocalView.current.rootView
-        DisposableEffect(bridge, root) {
-            bridge.addWindow(root)
-            onDispose { bridge.removeWindow(root) }
-        }
+        TakesInjectedKeys()
         Column(
             modifier =
                 Modifier
@@ -123,9 +136,7 @@ internal fun ControllerMenu(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .border(1.dp, MaterialTheme.colorScheme.outline, shape)
                     .padding(4.dp)
-                    // While the screen navigates from the raw stream, what Android delivers to this
-                    // window is the same press again, remapped.
-                    .onPreviewKeyEvent { isFromPad(it.nativeKeyEvent) && RawNavGate.shared.shouldDrop() }
+                    .dropsRawPadKeys()
                     .focusGroup(),
         ) { content() }
     }

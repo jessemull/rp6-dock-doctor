@@ -73,6 +73,7 @@ fun ControllersScreen(
     val context = LocalContext.current
     var pendingFocus by remember { mutableStateOf<PendingSlotFocus?>(null) }
     var mapPromptPlayer by remember { mutableStateOf<Int?>(null) }
+    var renaming by remember { mutableStateOf<RenameTarget?>(null) }
     val scope = rememberCoroutineScope()
     val gamepad = LocalGamepadBridge.current
     RightStickScroll(gamepad, scroll)
@@ -190,45 +191,57 @@ fun ControllersScreen(
                             busy = state.busy,
                             pendingFocus = pendingFocus,
                             onPendingFocusConsumed = { pendingFocus = null },
-                            onSelectDevice = { device ->
-                                if (!state.busy) {
-                                    if (device == null) {
-                                        viewModel.clear(row.index)
-                                    } else {
-                                        viewModel.assign(row.index, device) {
-                                            val id = device.stableId
-                                            if (promptToMap && onMapButtons != null && id != null) {
-                                                scope.launch {
-                                                    val mapped =
-                                                        withContext(Dispatchers.IO) {
-                                                            viewModel.padHasUserMapping(id)
+                            actions =
+                                SlotActions(
+                                    onSelectDevice = { device ->
+                                        if (!state.busy) {
+                                            if (device == null) {
+                                                viewModel.clear(row.index)
+                                            } else {
+                                                viewModel.assign(row.index, device) {
+                                                    val id = device.stableId
+                                                    if (promptToMap && onMapButtons != null && id != null) {
+                                                        scope.launch {
+                                                            val mapped =
+                                                                withContext(Dispatchers.IO) {
+                                                                    viewModel.padHasUserMapping(id)
+                                                                }
+                                                            if (!mapped) mapPromptPlayer = row.index + 1
                                                         }
-                                                    if (!mapped) mapPromptPlayer = row.index + 1
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                }
-                            },
-                            onSelectAway = { pad -> if (!state.busy) viewModel.assign(row.index, pad) },
-                            onMoveUp = {
-                                if (!state.busy && row.canMoveUp) {
-                                    pendingFocus = PendingSlotFocus(row.index - 1, SlotFocusTarget.Up)
-                                    viewModel.move(row.index, -1)
-                                }
-                            },
-                            onMoveDown = {
-                                if (!state.busy && row.canMoveDown) {
-                                    pendingFocus = PendingSlotFocus(row.index + 1, SlotFocusTarget.Down)
-                                    viewModel.move(row.index, 1)
-                                }
-                            },
-                            onMapButtons = onMapButtons?.let { open -> { open(row.index + 1) } },
+                                    },
+                                    onSelectAway = { pad -> if (!state.busy) viewModel.assign(row.index, pad) },
+                                    onMoveUp = {
+                                        if (!state.busy && row.canMoveUp) {
+                                            pendingFocus = PendingSlotFocus(row.index - 1, SlotFocusTarget.Up)
+                                            viewModel.move(row.index, -1)
+                                        }
+                                    },
+                                    onMoveDown = {
+                                        if (!state.busy && row.canMoveDown) {
+                                            pendingFocus = PendingSlotFocus(row.index + 1, SlotFocusTarget.Down)
+                                            viewModel.move(row.index, 1)
+                                        }
+                                    },
+                                    onRename = { renaming = row.rename },
+                                    onMapButtons = onMapButtons?.let { open -> { open(row.index + 1) } },
+                                ),
                         )
                     }
                 }
             }
         }
+    }
+
+    renaming?.let { target ->
+        RenameDialog(
+            target = target,
+            onRename = { viewModel.padNames.rename(target, it) },
+            onDismiss = { renaming = null },
+        )
     }
 
     val promptPlayer = mapPromptPlayer

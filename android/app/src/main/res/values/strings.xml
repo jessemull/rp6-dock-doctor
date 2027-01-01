@@ -535,11 +535,15 @@
     <string name="controllers_choose_a_controller_for_each">Choose a controller for each player. Players 2–4 can play even when Controller 1 is off.</string>
     <string name="controllers_plays_as_the_built_in">Works in every emulator with no setup.</string>
     <string name="controllers_shows_up_in_emulators_as">Set up once per emulator as Dock Pad %1$d.</string>
-    <string name="controllers_map_buttons">Map</string>
     <string name="controllers_map_buttons_action">Map Buttons</string>
     <string name="controllers_map_buttons_title">Map Buttons</string>
     <string name="controllers_map_buttons_description">Re-map any controller\'s buttons.</string>
     <string name="controllers_map_buttons_open">Open button mapping, Controller %1$d</string>
+    <string name="controllers_rename_open">Rename, Controller %1$d</string>
+    <string name="controller_rename">Rename</string>
+    <string name="controller_rename_title">Rename Controller</string>
+    <string name="controller_rename_field">Name</string>
+    <string name="controller_rename_original">Use Original Name</string>
     <string name="controllers_move_up">Move up, Controller %1$d</string>
     <string name="controllers_move_down">Move down, Controller %1$d</string>
     <string name="controller_setup_choose_controller">Choose a controller</string>

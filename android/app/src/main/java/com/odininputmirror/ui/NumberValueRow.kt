@@ -383,7 +383,7 @@ private fun Modifier.numberRowFrame(
         )
 }
 
-private data class FieldColours(
+internal data class FieldColours(
     val text: Int,
     val hint: Int,
     val fill: Int,
@@ -393,7 +393,7 @@ private data class FieldColours(
 )
 
 /** The platform field keeps the colours it was made with, so a change of theme has to be painted on. */
-private fun EditText.paint(
+internal fun EditText.paint(
     colours: FieldColours,
     borderWidth: Int,
 ) {

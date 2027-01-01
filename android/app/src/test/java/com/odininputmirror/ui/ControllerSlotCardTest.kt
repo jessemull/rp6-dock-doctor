@@ -12,6 +12,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -67,6 +68,7 @@ class ControllerSlotCardTest {
         connected = connected,
         canMoveUp = id.isNotBlank(),
         canMoveDown = id.isNotBlank(),
+        rename = renameTarget(id, name, emptyMap()),
     )
 
     private fun text(
@@ -88,11 +90,15 @@ class ControllerSlotCardTest {
                             busy = false,
                             pendingFocus = pending,
                             onPendingFocusConsumed = { calls += "focused" },
-                            onSelectDevice = { calls += "device ${it?.name}" },
-                            onSelectAway = { calls += "away ${it.name}" },
-                            onMoveUp = { calls += "up" },
-                            onMoveDown = { calls += "down" },
-                            onMapButtons = { calls += "map" },
+                            actions =
+                                SlotActions(
+                                    onSelectDevice = { calls += "device ${it?.name}" },
+                                    onSelectAway = { calls += "away ${it.name}" },
+                                    onMoveUp = { calls += "up" },
+                                    onMoveDown = { calls += "down" },
+                                    onRename = { calls += "rename" },
+                                    onMapButtons = { calls += "map" },
+                                ),
                         )
                     }
                 }
@@ -161,6 +167,24 @@ class ControllerSlotCardTest {
         compose.onNodeWithContentDescription(text(R.string.controllers_map_buttons_open, 2)).performClick()
 
         assertEquals(listOf("up", "down", "map"), calls)
+    }
+
+    @Test
+    fun aPadThatIsOffCanBeRenamedAndAnEmptySlotCannot() {
+        row = row("uniq/dd", "Gone Pad", connected = false)
+        show()
+
+        compose.onNodeWithContentDescription(text(R.string.controllers_map_buttons_open, 2)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.controllers_rename_open, 2)).performClick()
+        assertEquals(listOf("rename"), calls)
+
+        row = row("", "", connected = false)
+        compose.waitForIdle()
+        compose
+            .onNodeWithContentDescription(text(R.string.controllers_rename_open, 2))
+            .assertIsNotEnabled()
+            .performClick()
+        assertEquals(listOf("rename"), calls)
     }
 
     @Test

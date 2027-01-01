@@ -63,6 +63,8 @@ internal object TestIds {
     const val DIALOG_TURN_OFF_FAILED = "dialog:turn_off_failed"
     const val DIALOG_SETTINGS_TOO_NEW = "dialog:settings_too_new"
     const val DIALOG_SAVE_MAPPING = "dialog:save_mapping"
+    const val DIALOG_RENAME = "dialog:rename"
+    const val DIALOG_ORIGINAL_NAME = "dialog:original_name"
     const val DIALOG_CANCEL = "dialog:cancel"
     const val DIALOG_CONFIRM = "dialog:confirm"
     const val DIALOG_KEEP_OFF = "dialog:keep_off"
@@ -70,6 +72,7 @@ internal object TestIds {
 
     const val SETUP_TEST = "setup:test"
     const val SETUP_MAP_ALL = "setup:map_all"
+    const val SETUP_RENAME = "setup:rename"
     const val SETUP_CLOSE = "setup:close"
     const val SETUP_PREVIOUS = "setup:previous"
     const val SETUP_NEXT = "setup:next"

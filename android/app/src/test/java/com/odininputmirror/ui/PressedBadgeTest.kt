@@ -37,10 +37,14 @@ class PressedBadgeTest {
                     busy = false,
                     pendingFocus = null,
                     onPendingFocusConsumed = {},
-                    onSelectDevice = {},
-                    onSelectAway = {},
-                    onMoveUp = {},
-                    onMoveDown = {},
+                    actions =
+                        SlotActions(
+                            onSelectDevice = {},
+                            onSelectAway = {},
+                            onMoveUp = {},
+                            onMoveDown = {},
+                            onRename = {},
+                        ),
                 )
             }
         }
