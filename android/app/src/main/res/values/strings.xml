@@ -196,7 +196,11 @@
     <string name="backup_damaged">This file is damaged. Nothing was changed.</string>
     <string name="backup_not_saved">Your settings could not be written.</string>
     <string name="settings_about">About</string>
-    <string name="settings_about_description">What the app is built from.</string>
+    <string name="settings_about_description">New versions, and what the app is built from.</string>
+    <string name="settings_check_for_updates">Check for Updates</string>
+    <string name="settings_check_for_updates_description">See the newest version on the releases page, in your browser.</string>
+    <string name="settings_open">Open</string>
+    <string name="settings_could_not_open_releases">Could not open a browser. The releases are at %1$s</string>
     <string name="settings_licenses">Licenses</string>
     <string name="settings_keeps_the_supervisor_alive_in">Shows what is connected and lets you switch controllers.</string>
     <string name="settings_status_notification">Show Status Notification</string>

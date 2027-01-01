@@ -34,6 +34,7 @@ SHARE_REPORT = "settings:share_report"
 SAVE_REPORT = "settings:save_report"
 CLEAR_LOGS = "settings:clear_logs"
 RESET_APP = "settings:reset"
+CHECK_UPDATES = "settings:check_updates"
 LICENSES = "settings:licenses"
 LICENSES_PAGE = "licenses:page"
 

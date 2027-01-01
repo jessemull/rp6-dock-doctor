@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -43,6 +44,7 @@ internal fun SettingsPane(
     val state by settingsViewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val notificationSettingsFailed = stringResource(R.string.settings_could_not_open_notification_settings)
+    val noBrowser = stringResource(R.string.settings_could_not_open_releases, RELEASES_URL)
 
     var notifications by remember { mutableStateOf<AppNotificationState?>(null) }
     var notificationRead by remember { mutableIntStateOf(0) }
@@ -202,6 +204,19 @@ internal fun SettingsPane(
             spaced = true,
         )
         SettingsGroup {
+            ActionRow(
+                title = stringResource(R.string.settings_check_for_updates),
+                description = stringResource(R.string.settings_check_for_updates_description),
+            ) {
+                RowAction(
+                    stringResource(R.string.settings_open),
+                    onClick = {
+                        if (!openReleases(context)) settingsViewModel.noteResult(noBrowser, isError = true)
+                    },
+                    modifier = Modifier.testTag(TestIds.CHECK_UPDATES),
+                )
+            }
+            SettingsGroupDivider()
             HelpTopicRow(
                 label = stringResource(R.string.settings_licenses),
                 anchor = if (returnToLicenses) licensesAnchor else null,
@@ -388,5 +403,13 @@ internal fun shareSettingsReport(
     }.onFailure { AppLog.w(SETTINGS_PANE_TAG, "Could not open the share sheet", it) }
         .isSuccess
 }
+
+/** Opened in the browser, so the app itself needs no internet access. False when nothing can open it. */
+private fun openReleases(context: Context): Boolean =
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, RELEASES_URL.toUri())) }
+        .onFailure { AppLog.w(SETTINGS_PANE_TAG, "Could not open the releases page", it) }
+        .isSuccess
+
+internal const val RELEASES_URL = "https://github.com/jessemull/rp6-dock-doctor/releases"
 
 private const val SETTINGS_PANE_TAG = "SettingsPane"

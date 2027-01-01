@@ -177,6 +177,29 @@ class SettingsPaneActionsTest {
     }
 
     @Test
+    fun checkForUpdatesOpensTheReleasesPage() {
+        show()
+        compose.onNodeWithTag(TestIds.CHECK_UPDATES).performScrollTo().performClick()
+
+        val opened = shadowOf(compose.activity).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, opened.action)
+        assertEquals(RELEASES_URL, opened.dataString)
+    }
+
+    @Test
+    fun withNoBrowserTheAddressIsShown() {
+        shadowOf(RuntimeEnvironment.getApplication()).checkActivities(true)
+        show()
+        compose.onNodeWithTag(TestIds.CHECK_UPDATES).performScrollTo().performClick()
+
+        await {
+            RELEASES_URL in
+                viewModel.state.value.result
+                    .orEmpty()
+        }
+    }
+
+    @Test
     fun restoreOpensTheFilePicker() {
         show()
         compose.onNodeWithTag(TestIds.RESTORE_BACKUP).performScrollTo().performClick()

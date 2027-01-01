@@ -44,6 +44,7 @@ internal object TestIds {
     const val SAVE_REPORT = "settings:save_report"
     const val CLEAR_LOGS = "settings:clear_logs"
     const val RESET_APP = "settings:reset"
+    const val CHECK_UPDATES = "settings:check_updates"
     const val LICENSES = "settings:licenses"
     const val LICENSES_PAGE = "licenses:page"
     const val BACK_ARROW = "back_arrow"
