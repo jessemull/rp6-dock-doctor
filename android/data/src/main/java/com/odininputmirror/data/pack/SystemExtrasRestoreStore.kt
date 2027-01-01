@@ -3,6 +3,7 @@ package com.odininputmirror.data.pack
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.model.BaselineProblem
 import com.odininputmirror.domain.pack.DevicePack
+import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.SettingsPermit
 import com.odininputmirror.domain.pack.SystemExtraPack
 import com.odininputmirror.protocol.RestoreEntry
@@ -33,7 +34,7 @@ internal class SystemExtrasRestoreStore(
 
     // Held across device writes and restores; [lock] only guards the in-memory and on-disk baselines.
     private val deviceLock = Any()
-    private val baselines = mutableMapOf<String, List<DeviceWrite>>()
+    private val baselines = mutableMapOf<String, List<RestoredValue>>()
     private var loadProblem: BaselineProblem? = null
 
     // Set when the file on disk must be kept as it is, so nothing is written over it: it is from a newer
@@ -66,62 +67,39 @@ internal class SystemExtrasRestoreStore(
     fun <T> exclusive(block: () -> T): T = synchronized(deviceLock, block)
 
     /**
-     * Record the values the dock actions of [extras] will overwrite, in one read and one save. Returns
-     * the ids of the extras that may now write; one is left out when a value of its own could not be read,
-     * after a second try, or the baselines could not be saved, since nothing could undo its write.
+     * Record the values [extra]'s dock actions will overwrite. Returns false when one could not be
+     * read, after a second try, or the baseline could not be saved; the caller must then skip the dock
+     * write, since nothing could undo it.
      */
-    fun captureUndockBaselines(
+    fun captureUndockBaseline(
         shell: PrivilegedHookShell,
-        extras: List<SystemExtraPack>,
-        device: DevicePack,
-    ): Set<String> =
-        synchronized(lock) {
-            val (tracked, fresh) = extras.partition { it.id in baselines }
-            val permitted = device.permittedKeys()
-            val keys = fresh.associateWith { extra -> keysOf(extra).filter { it in permitted } }
-            val held = shell.readAll(keys.values.flatten().toSet())
-            val (readable, unreadable) =
-                fresh.partition { extra -> keys.getValue(extra).none { held[it] == KeyRead.Failed } }
-            unreadable.forEach { AppLog.w(TAG, "Could not read a value of ${it.id}; its dock write is skipped") }
-            val captured =
-                readable
-                    .associate { extra -> extra.id to keys.getValue(extra).mapNotNull { undo(extra, it, held[it]) } }
-                    .filterValues { it.isNotEmpty() }
-            baselines.putAll(captured)
-            val saved = captured.isEmpty() || persistLocked()
-            if (!saved) {
-                captured.keys.forEach { baselines.remove(it) }
-                AppLog.w(TAG, "Baselines for ${captured.keys} not saved; dock writes skipped")
-            }
-            val ready = (tracked + readable).map { it.id }.toSet()
-            if (saved) ready else ready - captured.keys
-        }
-
-    // Every key dockActions will write, so undock can put the user's values back. Also undockActions
-    // keys, for older packs that only listed restore keys there.
-    private fun keysOf(extra: SystemExtraPack): Set<DeviceKey> =
-        (extra.dockActions + extra.undockActions).mapNotNull { it.deviceKey() }.toSet()
-
-    /** The write that puts [key] back to what it held. */
-    private fun undo(
         extra: SystemExtraPack,
-        key: DeviceKey,
-        held: KeyRead?,
-    ): DeviceWrite? =
-        when (held) {
-            is KeyRead.Value ->
-                when (key) {
-                    is DeviceKey.Prop -> DeviceWrite.Setprop(key.name, held.value)
-                    is DeviceKey.Setting -> DeviceWrite.Settings(key.permit, held.value)
+        device: DevicePack,
+    ): Boolean {
+        synchronized(lock) {
+            if (baselines.containsKey(extra.id)) return true
+            // Capture every key dockActions will write so undock restore can put the user's values back.
+            // Also include undockActions keys for older packs that only listed restore keys there.
+            val actions = (extra.dockActions + extra.undockActions).distinctBy { actionKey(it) }
+            val captured =
+                actions.mapNotNull { action ->
+                    when (val read = readBaseline(shell, extra, action, device)) {
+                        is BaselineRead.Saved -> read.value
+                        BaselineRead.NotWritten -> null
+                        BaselineRead.Failed -> {
+                            AppLog.w(TAG, "Could not read ${actionKey(action)}; ${extra.id} dock write skipped")
+                            return false
+                        }
+                    }
                 }
-            KeyRead.Unset ->
-                when (key) {
-                    // An unset property is put back as empty, which reads back as unset.
-                    is DeviceKey.Prop -> DeviceWrite.Setprop(key.name, "")
-                    is DeviceKey.Setting -> settingsSentinel(extra, key)
-                }
-            KeyRead.Failed, null -> null
+            if (captured.isEmpty()) return true
+            baselines[extra.id] = captured
+            if (persistLocked()) return true
+            baselines.remove(extra.id)
+            AppLog.w(TAG, "Baseline for ${extra.id} not saved; dock write skipped")
+            return false
         }
+    }
 
     /**
      * Restore every captured extra, ignoring current toggle state. Each write uses the permit
@@ -131,7 +109,12 @@ internal class SystemExtrasRestoreStore(
     fun restoreAll(shell: PrivilegedHookShell) =
         exclusive {
             val snapshot = synchronized(lock) { baselines.mapValues { it.value.toList() } }
-            val succeeded = putBack(shell, snapshot)
+            val succeeded =
+                snapshot.keys.filter { extraId ->
+                    applyRestored(shell, extraId, snapshot.getValue(extraId)).also { restored ->
+                        if (!restored) AppLog.w(TAG, "Restore incomplete; keeping baseline for $extraId")
+                    }
+                }
             if (succeeded.isNotEmpty()) {
                 synchronized(lock) {
                     succeeded.forEach { baselines.remove(it) }
@@ -159,55 +142,118 @@ internal class SystemExtrasRestoreStore(
     fun trackedExtraIds(): Set<String> = synchronized(lock) { baselines.keys.toSet() }
 
     /**
-     * Write every saved value, then read them all back. Returns the extras whose values all took; the
-     * caller keeps the baseline of any other and can try again. PServer reports no exit status, so the
-     * read-back is the only evidence a restore took effect.
+     * False when any write failed or did not read back as the saved value, so the caller keeps
+     * the baseline and can try again. PServer reports no exit status, so the read-back is the only
+     * evidence a restore took effect.
      */
-    private fun putBack(
+    private fun applyRestored(
         shell: PrivilegedHookShell,
-        saved: Map<String, List<DeviceWrite>>,
-    ): Set<String> {
-        val writes = saved.values.flatten()
-        if (writes.isEmpty()) return emptySet()
-        val keys = writes.map { it.target }.toSet()
-        if (!shell.write(writes, permitted = keys)) {
-            AppLog.w(TAG, "Restore not delivered; keeping baselines for ${saved.keys}")
-            return emptySet()
+        extraId: String,
+        saved: List<RestoredValue>,
+    ): Boolean {
+        var ok = true
+        saved.forEach { value ->
+            val wrote =
+                when (value) {
+                    is RestoredValue.Setprop -> shell.setprop(value.key, value.value, setOf(value.key))
+                    is RestoredValue.Settings -> shell.settingsPut(value.permit, value.value, setOf(value.permit))
+                    is RestoredValue.DeleteSetting -> shell.settingsDelete(value.permit, setOf(value.permit))
+                }
+            if (!wrote) {
+                ok = false
+                AppLog.w(TAG, "SKIP restore failed: $value ($extraId)")
+            } else if (!readsBack(shell, value)) {
+                ok = false
+                AppLog.w(TAG, "Restore did not read back: $value ($extraId)")
+            }
         }
-        val held = shell.readAll(keys)
-        return saved
-            .filter { (extraId, values) ->
-                val wrong = values.filterNot { tookEffect(it, held[it.target]) }
-                wrong.forEach { AppLog.w(TAG, "Restore did not read back: $it; keeping baseline for $extraId") }
-                wrong.isEmpty()
-            }.keys
+        return ok
     }
 
-    private fun tookEffect(
-        write: DeviceWrite,
-        held: KeyRead?,
+    private fun readsBack(
+        shell: PrivilegedHookShell,
+        value: RestoredValue,
     ): Boolean =
-        when (write) {
-            is DeviceWrite.Setprop ->
-                if (held == KeyRead.Unset) write.value.isEmpty() else held == KeyRead.Value(write.value)
-            is DeviceWrite.Settings -> held == KeyRead.Value(write.value)
-            is DeviceWrite.DeleteSetting -> held == KeyRead.Unset
+        when (value) {
+            is RestoredValue.Setprop ->
+                when (val read = shell.readSetprop(value.key)) {
+                    is SetpropRead.Value -> read.value == value.value
+                    SetpropRead.Unset -> value.value.isEmpty()
+                    SetpropRead.Failed -> false
+                }
+            is RestoredValue.Settings ->
+                (shell.readSettings(value.permit) as? SettingsRead.Value)?.value == value.value
+            is RestoredValue.DeleteSetting -> shell.readSettings(value.permit) == SettingsRead.Unset
         }
+
+    private fun actionKey(action: HookAction): String =
+        "${action.type}:${action.namespace.orEmpty()}:${action.key.orEmpty()}"
+
+    /** What a dock action's own key held before it. */
+    private sealed interface BaselineRead {
+        data class Saved(
+            val value: RestoredValue,
+        ) : BaselineRead
+
+        /** The action writes nothing this device permits. */
+        data object NotWritten : BaselineRead
+
+        data object Failed : BaselineRead
+    }
+
+    private fun readBaseline(
+        shell: PrivilegedHookShell,
+        extra: SystemExtraPack,
+        action: HookAction,
+        device: DevicePack,
+    ): BaselineRead {
+        when (action.type) {
+            "setprop" -> {
+                val key = action.key ?: return BaselineRead.NotWritten
+                if (key !in device.permittedSetprops) return BaselineRead.NotWritten
+                val read = shell.readSetprop(key).takeIf { it != SetpropRead.Failed } ?: shell.readSetprop(key)
+                return when (read) {
+                    is SetpropRead.Value -> BaselineRead.Saved(RestoredValue.Setprop(key, read.value))
+                    // An unset property is put back as empty, which reads back as unset.
+                    SetpropRead.Unset -> BaselineRead.Saved(RestoredValue.Setprop(key, ""))
+                    SetpropRead.Failed -> BaselineRead.Failed
+                }
+            }
+            "settings" -> {
+                val ns = action.namespace ?: return BaselineRead.NotWritten
+                val key = action.key ?: return BaselineRead.NotWritten
+                val permit = SettingsPermit(ns, key)
+                if (permit !in device.permittedSettings) return BaselineRead.NotWritten
+                val read = shell.readSettings(permit).takeIf { it != SettingsRead.Failed } ?: shell.readSettings(permit)
+                return when (read) {
+                    is SettingsRead.Value -> BaselineRead.Saved(RestoredValue.Settings(permit, read.value))
+                    SettingsRead.Unset -> BaselineRead.Saved(settingsSentinel(extra, action, permit))
+                    SettingsRead.Failed -> BaselineRead.Failed
+                }
+            }
+            else -> return BaselineRead.NotWritten
+        }
+    }
 
     private fun settingsSentinel(
         extra: SystemExtraPack,
-        key: DeviceKey.Setting,
-    ): DeviceWrite {
-        val name = "${key.permit.namespace}/${key.permit.key}"
-        val fallback = extra.undockActions.firstOrNull { it.deviceKey() == key }?.value
+        action: HookAction,
+        permit: SettingsPermit,
+    ): RestoredValue {
+        val fallback = undockValue(extra, action)
         return if (fallback != null) {
-            AppLog.w(TAG, "Baseline settings unset for $name; restore pack default")
-            DeviceWrite.Settings(key.permit, fallback)
+            AppLog.w(TAG, "Baseline settings unset for ${permit.namespace}/${permit.key}; restore pack default")
+            RestoredValue.Settings(permit, fallback)
         } else {
-            AppLog.w(TAG, "Baseline settings unset for $name; restore by delete")
-            DeviceWrite.DeleteSetting(key.permit)
+            AppLog.w(TAG, "Baseline settings unset for ${permit.namespace}/${permit.key}; restore by delete")
+            RestoredValue.DeleteSetting(permit)
         }
     }
+
+    private fun undockValue(
+        extra: SystemExtraPack,
+        action: HookAction,
+    ): String? = extra.undockActions.firstOrNull { actionKey(it) == actionKey(action) }?.value
 
     /** Write the baselines durably. False when they are not safely on disk. */
     private fun persistLocked(): Boolean {
@@ -221,18 +267,18 @@ internal class SystemExtrasRestoreStore(
                 values.forEach { value ->
                     arr.put(
                         when (value) {
-                            is DeviceWrite.Setprop ->
+                            is RestoredValue.Setprop ->
                                 JSONObject()
                                     .put("kind", "setprop")
                                     .put("key", value.key)
                                     .put("value", value.value)
-                            is DeviceWrite.Settings ->
+                            is RestoredValue.Settings ->
                                 JSONObject()
                                     .put("kind", "settings")
                                     .put("namespace", value.permit.namespace)
                                     .put("key", value.permit.key)
                                     .put("value", value.value)
-                            is DeviceWrite.DeleteSetting ->
+                            is RestoredValue.DeleteSetting ->
                                 JSONObject()
                                     .put("kind", "settings-delete")
                                     .put("namespace", value.permit.namespace)
@@ -272,10 +318,10 @@ internal class SystemExtrasRestoreStore(
         val entries =
             baselines.values.flatten().map { value ->
                 when (value) {
-                    is DeviceWrite.Setprop -> RestoreEntry.Setprop(value.key, value.value)
-                    is DeviceWrite.Settings ->
+                    is RestoredValue.Setprop -> RestoreEntry.Setprop(value.key, value.value)
+                    is RestoredValue.Settings ->
                         RestoreEntry.SettingsPut(value.permit.namespace, value.permit.key, value.value)
-                    is DeviceWrite.DeleteSetting ->
+                    is RestoredValue.DeleteSetting ->
                         RestoreEntry.SettingsDelete(value.permit.namespace, value.permit.key)
                 }
             }
@@ -297,7 +343,7 @@ internal class SystemExtrasRestoreStore(
         }.onFailure { AppLog.w(TAG, "Could not write the uninstall restore plan", it) }
     }
 
-    private fun loadFromDisk(file: File): Map<String, List<DeviceWrite>> {
+    private fun loadFromDisk(file: File): Map<String, List<RestoredValue>> {
         if (!file.exists() || file.length() == 0L) return emptyMap()
         val text = runCatching { file.readText() }.getOrNull()
         val version = text?.let { runCatching { JSONObject(it).optInt("version", 0) }.getOrNull() }
@@ -329,10 +375,10 @@ internal class SystemExtrasRestoreStore(
             .onFailure { AppLog.w(TAG, "Could not keep a copy of the restore plan", it) }
     }
 
-    private fun parse(text: String): Map<String, List<DeviceWrite>> {
+    private fun parse(text: String): Map<String, List<RestoredValue>> {
         val root = JSONObject(text)
         val extras = root.getJSONObject("extras")
-        val loaded = mutableMapOf<String, List<DeviceWrite>>()
+        val loaded = mutableMapOf<String, List<RestoredValue>>()
         extras.keys().forEach { id ->
             val arr = extras.getJSONArray(id)
             val values =
@@ -343,13 +389,13 @@ internal class SystemExtrasRestoreStore(
                             "setprop" -> {
                                 val key = obj.getString("key")
                                 require(key.isNotBlank()) { "blank setprop key in $id" }
-                                add(DeviceWrite.Setprop(key, obj.getString("value")))
+                                add(RestoredValue.Setprop(key, obj.getString("value")))
                             }
                             "settings" ->
                                 add(
-                                    DeviceWrite.Settings(permitOf(obj, id), obj.getString("value")),
+                                    RestoredValue.Settings(permitOf(obj, id), obj.getString("value")),
                                 )
-                            "settings-delete" -> add(DeviceWrite.DeleteSetting(permitOf(obj, id)))
+                            "settings-delete" -> add(RestoredValue.DeleteSetting(permitOf(obj, id)))
                             else -> throw IllegalArgumentException("unknown baseline kind '$kind' in $id")
                         }
                     }
@@ -371,6 +417,22 @@ internal class SystemExtrasRestoreStore(
 
     /** The baselines file as it is on disk, for diagnostics; null when there is none. */
     fun rawFile(): String? = synchronized(lock) { storageFile.takeIf { it.exists() }?.readText() }
+
+    private sealed interface RestoredValue {
+        data class Setprop(
+            val key: String,
+            val value: String,
+        ) : RestoredValue
+
+        data class Settings(
+            val permit: SettingsPermit,
+            val value: String,
+        ) : RestoredValue
+
+        data class DeleteSetting(
+            val permit: SettingsPermit,
+        ) : RestoredValue
+    }
 
     private companion object {
         const val TAG = "SystemExtrasRestore"

@@ -19,10 +19,10 @@ class SystemExtraSupport internal constructor(
     fun isSupported(extra: SystemExtraPack): Boolean {
         val prop = extra.requiresPresentProp ?: return true
         present[prop]?.let { return it }
-        return when (privileged.read(DeviceKey.Prop(prop))) {
-            is KeyRead.Value -> true.also { present[prop] = true }
-            KeyRead.Unset -> false.also { present[prop] = false }
-            KeyRead.Failed -> true
+        return when (privileged.readSetprop(prop)) {
+            is SetpropRead.Value -> true.also { present[prop] = true }
+            SetpropRead.Unset -> false.also { present[prop] = false }
+            SetpropRead.Failed -> true
         }
     }
 

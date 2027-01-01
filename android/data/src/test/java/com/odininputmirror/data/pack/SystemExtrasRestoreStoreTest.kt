@@ -1,8 +1,6 @@
 package com.odininputmirror.data.pack
 
 import com.odininputmirror.data.MirrorShell
-import com.odininputmirror.data.fixtures.answerEach
-import com.odininputmirror.data.fixtures.eachCommand
 import com.odininputmirror.domain.model.BaselineProblem
 import com.odininputmirror.domain.pack.DevicePack
 import com.odininputmirror.domain.pack.HookAction
@@ -365,55 +363,6 @@ class SystemExtrasRestoreStoreTest {
         assertTrue("gamepad_takeover" in store.trackedExtraIds())
     }
 
-    @Test
-    fun oneUnreadableValueHoldsBackOnlyItsOwnExtra() {
-        val pack = shippedRp6()
-        shell.unreadable += "user_rotation"
-
-        val ready = store.captureUndockBaselines(privileged, pack.systemExtras, pack)
-
-        assertEquals(setOf("gamepad_takeover", "fan_performance"), ready)
-        assertEquals(ready, store.trackedExtraIds())
-    }
-
-    @Test
-    fun anExtraAlreadyAppliedKeepsItsFirstBaseline() {
-        val pack = shippedRp6()
-        val takeover = "persist.sys.retroid.gamepad_takeover"
-        shell.props[takeover] = "0"
-        store.captureUndockBaselines(privileged, pack.systemExtras.filter { it.id == "gamepad_takeover" }, pack)
-        shell.props[takeover] = "1"
-
-        assertEquals(3, store.captureUndockBaselines(privileged, pack.systemExtras, pack).size)
-        store.restoreAll(privileged)
-
-        assertEquals("0", shell.props[takeover])
-    }
-
-    @Test
-    fun oneValueThatDoesNotReadBackKeepsOnlyItsOwnBaseline() {
-        val pack = shippedRp6()
-        store.captureUndockBaselines(privileged, pack.systemExtras, pack)
-
-        shell.unreadable += "user_rotation"
-        store.restoreAll(privileged)
-
-        assertEquals(setOf("tv_landscape"), store.trackedExtraIds())
-    }
-
-    @Test
-    fun everyExtraIsPutBackWithOneWriteAndOneRead() {
-        val pack = shippedRp6()
-        store.captureUndockBaselines(privileged, pack.systemExtras, pack)
-        assertEquals(1, shell.readCount)
-
-        store.restoreAll(privileged)
-
-        assertEquals(1, shell.execCommands.size)
-        assertEquals(2, shell.readCount)
-        assertTrue(store.trackedExtraIds().isEmpty())
-    }
-
     // A rename is only safe from a power cut once its folder is flushed too.
     @Test
     fun theFolderIsFlushedAfterEachSave() {
@@ -688,12 +637,6 @@ class SystemExtrasRestoreStoreTest {
  * Behaves like the device: a delivered write changes what later reads return, an unset setting
  * reads as "null" and an unset property as "", and a failed privileged read returns "".
  */
-private fun SystemExtrasRestoreStore.captureUndockBaseline(
-    shell: PrivilegedHookShell,
-    extra: SystemExtraPack,
-    device: DevicePack,
-): Boolean = extra.id in captureUndockBaselines(shell, listOf(extra), device)
-
 private class ScriptedShell : MirrorShell {
     val execCommands = mutableListOf<String>()
     val settingsValues = mutableMapOf<SettingsPermit, String>()
@@ -715,16 +658,13 @@ private class ScriptedShell : MirrorShell {
     var writesApply = true
     var readFails = false
 
-    /** Keys whose own read fails. */
-    val unreadable = mutableSetOf<String>()
-
     /** This many reads fail, then they work again. */
     var failNextReads = 0
 
     override fun exec(command: String): Boolean {
         execCommands += command
         if (!execSucceeds) return false
-        if (writesApply) eachCommand(command, ::apply)
+        if (writesApply) apply(command)
         return true
     }
 
@@ -745,20 +685,12 @@ private class ScriptedShell : MirrorShell {
         }
     }
 
-    var readCount = 0
-
     override fun read(command: String): String {
-        readCount++
         if (readFails) return ""
         if (failNextReads > 0) {
             failNextReads--
             return ""
         }
-        return answerEach(command, ::answer)
-    }
-
-    private fun answer(command: String): String {
-        if (unreadable.any { it in command }) return ""
         val settingsMatch = Regex("""^v=\$\(settings get '([^']+)' '([^']+)'\) && echo "v=\${'$'}v"$""").find(command)
         if (settingsMatch != null) {
             val permit = SettingsPermit(settingsMatch.groupValues[1], settingsMatch.groupValues[2])

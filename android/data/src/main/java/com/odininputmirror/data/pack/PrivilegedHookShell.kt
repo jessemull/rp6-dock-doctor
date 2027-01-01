@@ -33,78 +33,64 @@ internal class PrivilegedHookShell(
         return RESUMED_PACKAGE.find(line)?.groupValues?.get(1)
     }
 
-    /**
-     * Make every change in [writes] with one command, in order. Returns false, and runs nothing, when
-     * one of them is not in [permitted]; otherwise whether the command was delivered.
-     */
-    fun write(
-        writes: List<DeviceWrite>,
-        permitted: Set<DeviceKey>,
+    /** Returns false when [key] is not on the device pack permit list. */
+    fun setprop(
+        key: String,
+        value: String,
+        permitted: Set<String>,
     ): Boolean {
-        if (writes.any { it.target !in permitted }) return false
-        return shell.exec(writes.joinToString("; ", transform = ::writeCommand))
+        if (key !in permitted) return false
+        return shell.exec("setprop ${key.shellQuote()} ${value.shellQuote()}")
     }
 
-    private fun writeCommand(write: DeviceWrite): String =
-        when (write) {
-            is DeviceWrite.Setprop -> "setprop ${write.key.shellQuote()} ${write.value.shellQuote()}"
-            is DeviceWrite.Settings -> "settings put ${write.permit.quoted()} ${write.value.shellQuote()}"
-            is DeviceWrite.DeleteSetting -> "settings delete ${write.permit.quoted()}"
-        }
+    /** Returns false when [permit] is not on the device pack permit list. */
+    fun settingsPut(
+        permit: SettingsPermit,
+        value: String,
+        permitted: Set<SettingsPermit>,
+    ): Boolean {
+        if (permit !in permitted) return false
+        return shell.exec(
+            "settings put ${permit.namespace.shellQuote()} ${permit.key.shellQuote()} ${value.shellQuote()}",
+        )
+    }
+
+    /** Remove a settings key. Returns false when [permit] is not on the device pack permit list. */
+    fun settingsDelete(
+        permit: SettingsPermit,
+        permitted: Set<SettingsPermit>,
+    ): Boolean {
+        if (permit !in permitted) return false
+        return shell.exec(
+            "settings delete ${permit.namespace.shellQuote()} ${permit.key.shellQuote()}",
+        )
+    }
 
     /**
-     * Read every key with one command. One that could not be read is asked for once more on its own, so
-     * a key that fails does not cost the others theirs.
+     * Read a settings value. Distinguishes a failed privileged read from an unset key:
+     * `settings get` prints the literal `null` when the key is unset; a failed PServer read is "".
      */
-    fun readAll(keys: Set<DeviceKey>): Map<DeviceKey, KeyRead> {
-        if (keys.isEmpty()) return emptyMap()
-        val first = if (keys.size == 1) keys.associateWith(::read) else readTogether(keys.toList())
-        return first.mapValues { (key, read) -> if (read == KeyRead.Failed) read(key) else read }
-    }
-
-    fun read(key: DeviceKey): KeyRead = parse(key, shell.read(readCommand(key)))
-
-    // A marker line before each answer and after the last. An answer without both of its markers was
-    // cut short, and counts as failed.
-    private fun readTogether(keys: List<DeviceKey>): Map<DeviceKey, KeyRead> {
-        val parts = keys.mapIndexed { i, key -> "echo '${marker(i)}'; ${readCommand(key)}" }
-        val lines = shell.read((parts + "echo '${marker(keys.size)}'").joinToString("; ")).lines()
-        return keys
-            .mapIndexed { i, key ->
-                val start = lines.indexOf(marker(i))
-                val end = lines.indexOf(marker(i + 1))
-                val answer = if (start in 0 until end) lines.subList(start + 1, end).joinToString("\n") else ""
-                key to parse(key, answer)
-            }.toMap()
-    }
-
-    private fun marker(index: Int) = "=read $index="
-
-    // Each answer starts with a `v=` marker, which tells an empty value from a read that failed and
-    // printed nothing: a lost transaction, or `settings` itself failing.
-    private fun readCommand(key: DeviceKey): String =
-        when (key) {
-            is DeviceKey.Prop -> "echo \"v=\$(getprop ${key.name.shellQuote()})\""
-            is DeviceKey.Setting -> "v=\$(settings get ${key.permit.quoted()}) && echo \"v=\$v\""
-        }
-
-    private fun parse(
-        key: DeviceKey,
-        output: String,
-    ): KeyRead {
-        val raw = output.trim()
-        if (!raw.startsWith(VALUE_MARKER)) return KeyRead.Failed
+    fun readSettings(permit: SettingsPermit): SettingsRead {
+        // The marker tells a setting stored empty from a read that failed, which prints nothing:
+        // a lost transaction, or `settings` itself failing.
+        val command = "settings get ${permit.namespace.shellQuote()} ${permit.key.shellQuote()}"
+        val raw = shell.read("v=\$($command) && echo \"v=\$v\"").trim()
+        if (!raw.startsWith(VALUE_MARKER)) return SettingsRead.Failed
         val value = raw.removePrefix(VALUE_MARKER)
-        val unset =
-            when (key) {
-                is DeviceKey.Prop -> value.isEmpty()
-                // What `settings get` prints for a key that is not set.
-                is DeviceKey.Setting -> value.equals("null", ignoreCase = true)
-            }
-        return if (unset) KeyRead.Unset else KeyRead.Value(value)
+        return if (value.equals("null", ignoreCase = true)) SettingsRead.Unset else SettingsRead.Value(value)
     }
 
-    private fun SettingsPermit.quoted() = "${namespace.shellQuote()} ${key.shellQuote()}"
+    /**
+     * Read a system property. `getprop` prints "" both for an unset property and when the
+     * privileged read fails, so the output carries a `v=` marker: "v=" alone is unset, and no
+     * marker at all is a failed read.
+     */
+    fun readSetprop(key: String): SetpropRead {
+        val raw = shell.read("echo \"v=\$(getprop ${key.shellQuote()})\"").trim()
+        if (!raw.startsWith(VALUE_MARKER)) return SetpropRead.Failed
+        val value = raw.removePrefix(VALUE_MARKER)
+        return if (value.isEmpty()) SetpropRead.Unset else SetpropRead.Value(value)
+    }
 
     private companion object {
         const val VALUE_MARKER = "v="
@@ -112,4 +98,26 @@ internal class PrivilegedHookShell(
         // "ResumedActivity: ActivityRecord{e4ec43f u0 com.example.app/.MainActivity t597}"
         val RESUMED_PACKAGE = Regex("""\su\d+\s([A-Za-z][A-Za-z0-9_.]*)/""")
     }
+}
+
+/** Result of [PrivilegedHookShell.readSetprop]. */
+internal sealed interface SetpropRead {
+    data class Value(
+        val value: String,
+    ) : SetpropRead
+
+    data object Unset : SetpropRead
+
+    data object Failed : SetpropRead
+}
+
+/** Result of [PrivilegedHookShell.readSettings]. */
+internal sealed interface SettingsRead {
+    data class Value(
+        val value: String,
+    ) : SettingsRead
+
+    data object Unset : SettingsRead
+
+    data object Failed : SettingsRead
 }
