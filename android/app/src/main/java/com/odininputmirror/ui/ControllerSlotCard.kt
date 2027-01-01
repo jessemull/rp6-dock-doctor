@@ -64,6 +64,10 @@ internal data class SlotChoices(
     val away: List<AwayPad>,
 )
 
+/** Whether this press came from the pad in [row]. */
+internal fun PressedButton.isOn(row: ControllerSlotRow): Boolean =
+    row.stableId.isNotBlank() && sameStableId(row.stableId, stableId)
+
 @Composable
 internal fun ControllerSlotCard(
     row: ControllerSlotRow,
@@ -92,7 +96,7 @@ internal fun ControllerSlotCard(
     val downFocused by downInteraction.collectIsFocusedAsState()
     val mapFocused by mapInteraction.collectIsFocusedAsState()
     val rowChromeFocused = selectFocused || upFocused || downFocused || mapFocused
-    val press = pressedButton?.takeIf { !empty && sameStableId(row.stableId, it.stableId) }
+    val press = pressedButton?.takeIf { it.isOn(row) }
     val pressedAlpha = remember { Animatable(0f) }
     var showPressed by remember { mutableStateOf(false) }
     LaunchedEffect(press?.seq) {
@@ -100,6 +104,8 @@ internal fun ControllerSlotCard(
             showPressed = true
             pressedAlpha.snapTo(1f)
             delay(PRESS_SHOW_MS)
+        } else if (!showPressed) {
+            return@LaunchedEffect
         }
         pressedAlpha.animateTo(0f, tween(PRESS_FADE_MS))
         showPressed = false
