@@ -75,6 +75,8 @@ internal fun androidDeviceList(
 /** `InputDevice.getDescriptor()` of a node with a unique string, as Android's EventHub makes it. */
 internal fun descriptorOf(node: ProcInputEntry): String {
     val raw = String.format(Locale.ROOT, ":%04x:%04x:uniqueId:%s", node.vendorId, node.productId, node.uniq)
+    // Android's own choice, so it must match. It only names a controller: never use it to protect anything.
+    // codeql[java/potentially-weak-cryptographic-algorithm]: not used for security.
     val hash = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray())
     return hash.joinToString("") { "%02x".format(Locale.ROOT, it) }
 }
