@@ -8,7 +8,7 @@ import ids
 import pads
 import state
 import ui
-from suites.navigation import step
+from suites.navigation import enter_pane, step
 
 ORDER = 80
 
@@ -44,9 +44,7 @@ def delay(report, title, id, key, value):
 
 def focus(id, steps=30):
     """Walks the D-pad from the tabs to a row, as a controller would."""
-    # Right enters level with the tab's name, so go to the top before walking down.
-    for name in ("RIGHT",) * 2 + ("UP",) * 12:
-        step(name)
+    enter_pane()
     for _ in range(steps):
         if id in step("DOWN")[1]:
             return True
@@ -60,6 +58,7 @@ def delay_by_controller(report):
     ui.key("DPAD_CENTER")
     ui.key("DPAD_RIGHT")
     ui.key("DPAD_RIGHT")
+    report.check("controller: no keyboard opens", not ui.keyboard_shown())
     report.check("controller: nothing is saved while the number changes",
                  state.saved("connect_debounce_ms") == str(before), state.saved("connect_debounce_ms"))
     ui.key("DPAD_CENTER", wait=2)

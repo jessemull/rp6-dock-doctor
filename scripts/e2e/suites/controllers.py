@@ -99,20 +99,27 @@ def four_players(report):
         pad.on(6)
     report.check("four players: forwarding", device.wait_for_decision("Running", 30), device.decision())
     time.sleep(8)
+    plays_as(report, "four players", everyone)
+    without_a_drop(report, everyone)
+    for pad in everyone + [first]:
+        pad.off(1)
+    tv.undock()
+
+
+def plays_as(report, label, players):
+    """Each of [players], in order, moves its own player's output and no other. None is not pressed."""
     outputs = [device.BUILT_IN, "Dock Pad 2", "Dock Pad 3", "Dock Pad 4"]
     with pads.Listener() as listener:
-        for player, (pad, output) in enumerate(zip(everyone, outputs), 1):
+        for player, (pad, output) in enumerate(zip(players, outputs), 1):
+            if pad is None:
+                continue
             events = listener.during(lambda: pad.press("south"), 1)
             reached = {name for name, kind, code, value in events
                        if kind == 1 and value == 1 and name != pad.name}
             # The firmware may add its own copy of a press; no other player may move.
             others = reached & set(outputs) - {output}
-            report.check(f"four players: Player {player} plays as {output}",
+            report.check(f"{label}: Player {player} plays as {output}",
                          output in reached and not others, str(sorted(reached)))
-    without_a_drop(report)
-    for pad in everyone + [first]:
-        pad.off(1)
-    tv.undock()
 
 
 def dock_pads():
@@ -120,29 +127,32 @@ def dock_pads():
     return {name: path for path, name in device.input_nodes().items() if name.startswith("Dock Pad")}
 
 
-def without_a_drop(report):
+def without_a_drop(report, everyone):
     """A new order, and the Retroid's controls and back, leave the daemon and its Dock Pads alone."""
+    a, b, c, d = everyone
     daemon, before = device.daemons(), dock_pads()
 
-    def same(label):
+    def same(label, players):
         time.sleep(8)
         report.check(f"{label} keeps the daemon", device.daemons() == daemon, f"{daemon} {device.daemons()}")
         report.check(f"{label} keeps every Dock Pad", len(before) == 3 and dock_pads() == before,
                      f"{before} {dock_pads()}")
+        plays_as(report, f"after {label}", players)
 
     ui.tap_id(ids.rail("Controllers"), wait=3)
     order = seats()
     move(2, "down")
     report.check("Players 2 and 3 swapped", seats() == [order[0], order[2], order[1], order[3]], str(seats()))
-    same("swapping Players 2 and 3")
+    same("swapping Players 2 and 3", [a, c, b, d])
     move(1, "down")
     report.check("Players 1 and 2 swapped", seats() == [order[2], order[0], order[1], order[3]], str(seats()))
-    same("swapping Players 1 and 2")
+    same("swapping Players 1 and 2", [c, a, b, d])
     ui.tap_id(ids.rail("Dock"), wait=3)
     ui.tap_id(ids.RETROID_CONTROLS, wait=3)
-    same("the Retroid's controls on")
+    # Controller 1 waits, and Android sees it as itself again.
+    same("the Retroid's controls on", [None, a, b, d])
     ui.tap_id(ids.RETROID_CONTROLS, wait=3)
-    same("the Retroid's controls off")
+    same("the Retroid's controls off", [c, a, b, d])
 
 
 def run(report):

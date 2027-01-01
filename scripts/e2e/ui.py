@@ -163,6 +163,10 @@ def key(name, wait=0.6):
     time.sleep(wait)
 
 
+def keyboard_shown():
+    return "mInputShown=true" in device.sh("dumpsys input_method")
+
+
 def screenshot(path):
     with open(path, "wb") as file:
         file.write(device.adb("exec-out", "screencap", "-p", binary=True))

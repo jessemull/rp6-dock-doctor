@@ -37,9 +37,9 @@ def step(name):
     return box, (under_ring(box, ui.nodes()) if box else set())
 
 
-def walk(report, tab, wanted):
-    ui.tap_id(ids.rail(tab), wait=2)
-    reached, unchanged, previous = set(), 0, None
+def enter_pane():
+    """From a tab's name to the top of its pane: where the ring is, and the IDs passed on the way."""
+    reached = set()
     # The first press after a touch only shows the focus, still on the tab's name.
     for _ in range(3):
         box, words = step("RIGHT")
@@ -53,6 +53,13 @@ def walk(report, tab, wanted):
         if above == box:
             break
         box = above
+    return box, reached
+
+
+def walk(report, tab, wanted):
+    ui.tap_id(ids.rail(tab), wait=2)
+    box, reached = enter_pane()
+    unchanged, previous = 0, None
     for _ in range(30):
         # Rows with several controls are walked across before going down.
         for _ in range(3):
