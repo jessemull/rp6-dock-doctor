@@ -22,7 +22,7 @@ The criteria are in `.agents/review/criteria/performance.md` (PERF). Read it fir
 - **No finding without a number.** A count (`action: command × times`, with the `path:line` of each call) or a timing with how it was taken. Anything else is "not proven" and goes under Not on the fix list.
 - **A count that matches today's test is not a pass.** The test pins what the code does, including known repeats. Judge the count against what the action needs.
 - **Say how each number was got:** counted by a test, traced by reading, or measured on the Retroid. Never turn a count into seconds without a timing.
-- **The handheld is shared.** Check that nothing else is using it (`pgrep -fl 'scripts/e2e|run\.py'`) before an install, a tap, or a suite. The owner turns real controllers off. If it is not free, skip phase 3 and say so.
+- **The handheld is shared.** Check that nothing else is using it (`pgrep -fl 'scripts/e2e|run\.py'`) before an install, a tap, or a suite. The owner turns real controllers off. If it is not free, skip phase 4 and say so.
 
 ## 1. Count
 
@@ -51,17 +51,29 @@ Each agent returns two things:
 
 Compare the tables with phase 1. Where they disagree, one of them is wrong: find out which. Where a test is missing, write a throwaway one against `FakeHandheld` outside the repository's tracked files, or delete it afterwards, to get the count.
 
-## 3. Measure
+## 3. Sweep
+
+Tracing actions misses what no action list names. So go the other way: start from the code and walk up to whatever triggers it. Run one agent per group, in parallel, with fresh context. Give these agents the findings so far, and ask only for what is missing from them and for any proposed fix that would miss a call site or break something.
+
+| Group | Every one of these, found with `rg` |
+| --- | --- |
+| Root commands | each `shell` call and each function that reads a device list, up to its trigger, including boot, recovery, retries, and failures |
+| Background | timers, loops, receivers, listeners, services, file and preference access, binder calls, regexes and parsing per tick, and every daemon source file |
+| Screens | every file in `ui/`: main-thread work, recomposition, what a tab builds when it opens, polling while hidden |
+
+Each agent ends with a table that has one line per site: site, trigger, and a finding number, "new", or "fine". A site with no line was not checked.
+
+## 4. Measure
 
 Follow [Performance in docs/DEVICE_TESTING.md](../../../docs/DEVICE_TESTING.md#performance): the `performance` suite for background work and forwarding delay, and `app_speed.py` for app start and tabs. Record the numbers, the build, and the commit.
 
-## 4. Verify
+## 5. Verify
 
-Give every finding to one agent with fresh context, as claims to disprove: open each cited line, follow the calls again, and check that nothing can change between two reads of the same thing (a comment in the code may say why). Drop what it disproves, and say how many were dropped.
+Give every finding, from both directions, to one agent with fresh context, as claims to disprove: open each cited line, follow the calls again, and check that nothing can change between two reads of the same thing (a comment in the code may say why). Drop what it disproves, and say how many were dropped.
 
-## 5. Report
+## 6. Report
 
-Use `.agents/review/REPORT_TEMPLATE.md` exactly. Put the number in the Problem cell. Order each table by what the user would notice first, then by what runs during a game.
+Use `.agents/review/REPORT_TEMPLATE.md` exactly. Put the number in the Problem cell. A measurement that no finding explains is a finding too: say that its cause is not known. Order each table by what the user would notice first, then by what runs during a game.
 
 Under Record, in place of a ledger, give the cost table: action, one controller, four controllers, needed, and how it was counted. Save the report to `.review/performance-<short head sha>/REPORT.md`, which is gitignored.
 
