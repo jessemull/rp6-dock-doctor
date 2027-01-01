@@ -11,6 +11,10 @@ internal class DeviceLists(
     private val kernelRead = lazy(readKernel)
     private val androidRead = lazy(readAndroid)
 
+    /** The text [kernel] was parsed from, for the problem report. Empty until it is read. */
+    @Volatile
+    var kernelText = ""
+
     val kernel: List<ProcInputEntry> by kernelRead
     val android: List<FrameworkDevice> by androidRead
 

@@ -199,6 +199,7 @@ class InputMirrorGraph(
             devices = inputDeviceRepository,
             extrasBaselines = extrasStore::rawFile,
             bounceCounters = bondedGamepadReconnecter::bounceSummary,
+            kernelText = androidInputDevices::kernelText,
         ).build(appSummary)
 
     /** Forget the app log, the hook events and the daemon output, for a clean capture of the next attempt. */

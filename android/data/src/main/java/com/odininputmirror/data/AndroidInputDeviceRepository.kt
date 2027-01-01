@@ -165,6 +165,14 @@ internal class AndroidInputDeviceRepository(
     /** Every node's own unique string, empty for a node that has none (a firmware twin). */
     fun nodeUniqs(): Map<String, String> = readProcEntries().associate { it.path to it.uniq }
 
+    /** The kernel's list as the surrounding [inOneRead] read it, or empty outside one. */
+    fun kernelText(): String =
+        held
+            .get()
+            ?.also { it.kernel }
+            ?.kernelText
+            .orEmpty()
+
     private fun readProcEntries(): List<ProcInputEntry> = held.get()?.kernel ?: fetchProcEntries()
 
     private fun fetchProcEntries(): List<ProcInputEntry> {
@@ -177,6 +185,7 @@ internal class AndroidInputDeviceRepository(
                     .onFailure { AppLog.w("InputDevices", "Could not read the input device list", it) }
                     .getOrDefault("")
             }
+        held.get()?.kernelText = raw
         return raw.split(BLANK_LINE).mapNotNull { parseProcInputBlock(it) }
     }
 
