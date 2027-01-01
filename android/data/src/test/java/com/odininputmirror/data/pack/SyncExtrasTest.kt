@@ -20,6 +20,7 @@ class SyncExtrasTest {
     val temp = TemporaryFolder()
 
     private val handheld = Handheld()
+    private val charging = ChargingWatch { handheld.timeMs }
     private val pack = shippedRp6()
     private lateinit var store: SystemExtrasRestoreStore
     private lateinit var runner: HookRunner
@@ -209,6 +210,56 @@ class SyncExtrasTest {
         sync(choices("performance" to "standard"))
 
         assertEquals("4", handheld["fan_mode"])
+    }
+
+    @Test
+    fun aPoweredDockDoesNotHideTheHandheldsOwnFanMode() {
+        handheld["fan_mode"] = "6"
+        charging.begin(mapOf("fan_mode" to "4"), mapOf("fan_mode" to "6"), isCharging = false)
+        startCharging()
+
+        sync(choices("fan" to "sport", "performance" to "high"))
+        assertEquals("5", handheld["fan_mode"])
+
+        restoreAll()
+        assertEquals("6", handheld["fan_mode"])
+    }
+
+    @Test
+    fun theChosenFanModeComesBackWhenChargingStartsAgainWhileDocked() {
+        charging.begin(mapOf("fan_mode" to "4"), mapOf("fan_mode" to "4"), isCharging = false)
+        sync(choices("fan" to "sport"))
+        charging.onValue("fan_mode", "5")
+        startCharging()
+        handheld.refuses = { "fan_mode" in it }
+
+        sync(choices("fan" to "sport"))
+        assertEquals("4", handheld["fan_mode"])
+
+        handheld.refuses = { false }
+        nowMs += 60_000
+        sync(choices("fan" to "sport"))
+        assertEquals("5", handheld["fan_mode"])
+        handheld.commands.clear()
+        sync(choices("fan" to "sport"))
+        assertTrue(handheld.commands.isEmpty())
+    }
+
+    @Test
+    fun chargingIsLeftAloneWithTheFanOnMatchHandheld() {
+        charging.begin(mapOf("fan_mode" to "4"), mapOf("fan_mode" to "5"), isCharging = false)
+        sync(switches("stick_lights"))
+        startCharging()
+
+        sync(switches("stick_lights"))
+
+        assertEquals("4", handheld["fan_mode"])
+    }
+
+    private fun startCharging() {
+        charging.onCharging(true)
+        handheld["fan_mode"] = "4"
+        charging.onValue("fan_mode", "4")
     }
 
     @Test
@@ -421,6 +472,7 @@ class SyncExtrasTest {
             File(temp.root, "plan"),
             pause = handheld::pause,
             clock = { handheld.timeMs },
+            charging = charging,
         )
 
     private fun runner() =

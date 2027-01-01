@@ -449,6 +449,12 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   handheld's own, again. For a handheld whose fan was Off that is Smart in the faster modes, as the
   firmware itself chooses, and Off in Standard. Other extras are written during that second. Fan Off is
   written only once Standard has been. Two extras that change one setting share its first original value.
+- The firmware also sets the fan to Smart each time the battery starts charging (Retroid's setting that
+  turns the fan on while charging, on by default), and forgets the mode before it once anything else
+  writes the fan. A powered dock starts charging before the app sees the display. The pack lists this as
+  `chargingRewrites`. `ChargingWatch` follows the setting and the battery, so the mode from before
+  charging is what undocking puts back. When charging starts again while docked, the next tick writes the
+  chosen fan mode again. An app started after charging began takes the mode it finds as the handheld's own.
 - Do Not Disturb that was already on when docking is left alone, and stays on after undocking.
 - Uninstall backstop: while any extra is applied, the app keeps `input_mirror --keeper` running and
   mirrors the baselines into `input_mirror.restore`. If the app's data disappears, the keeper puts

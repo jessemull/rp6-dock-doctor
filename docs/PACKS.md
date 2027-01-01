@@ -58,6 +58,7 @@ permit) rejects its pack rather than being dropped from it.
 | `permittedSetprops` | Allowlist of `setprop` keys. |
 | `permittedSettings` | Allowlist of `{ "namespace", "key" }` for `settings put/get`. |
 | `systemExtras[]` | The switches and lists on the Extras tab; see below. |
+| `chargingRewrites[]` | `system` settings the firmware itself writes when the battery starts charging: `type`, `namespace`, `key` and the `value` it writes. What one held before is saved as the handheld's own, and an extra that sets it writes it again. |
 | `dockHooks[]` / `undockHooks[]` | Device-level hooks run on a real dock and undock. |
 
 ### System extra (`systemExtras[]`)

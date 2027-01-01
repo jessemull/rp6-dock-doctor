@@ -50,10 +50,19 @@ internal class HookRunner(
     private class Attempt(
         val actions: List<HookAction>,
         val atMs: Long,
-    )
+    ) {
+        /** Whether it is too soon to try [next] after this failed. */
+        fun blocks(
+            next: List<HookAction>,
+            nowMs: Long,
+        ) = actions == next && nowMs - atMs < RETRY_MS
+    }
 
     // Extras whose change the firmware answered, when writing over that answer failed, and when it did.
     private val uncorrected = mutableMapOf<String, Long>()
+
+    // How much of what charging changed has been written over.
+    private var answeredCharging = 0
 
     /** One pass of [syncExtras]. */
     private class Sync(
@@ -64,6 +73,10 @@ internal class HookRunner(
     ) {
         val wanted = device.wantedExtras(settings)
         val choices = settings.systemExtraChoices
+
+        /** The extra that is set to write [target], or null. */
+        fun ownerOf(target: String): String? =
+            wanted.entries.firstOrNull { (_, actions) -> actions.any { it.target == target } }?.key
 
         fun chosenOption(extra: SystemExtraPack) = extra.options.firstOrNull { it.id == choices[extra.id] }
     }
@@ -108,13 +121,14 @@ internal class HookRunner(
         val tracked = extras.trackedExtraIds()
         val gone =
             device.systemExtras.filter {
-                it.id !in sync.wanted && it.id in tracked && mayTry(it.id, emptyList(), nowMs)
+                it.id !in sync.wanted && it.id in tracked && failures[it.id]?.blocks(emptyList(), nowMs) != true
             }
         if (gone.isNotEmpty()) putBack(gone, sync)
         val tried = applyDue(sync)
         val overdue = device.systemExtras.filter { nowMs - (uncorrected[it.id] ?: nowMs) >= RETRY_MS }
         overdue.forEach { correctFirmware(it, sync) }
-        return gone.isNotEmpty() || tried || overdue.isNotEmpty()
+        val recharged = answerCharging(sync)
+        return gone.isNotEmpty() || tried || overdue.isNotEmpty() || recharged
     }
 
     private fun applyDue(sync: Sync): Boolean {
@@ -159,7 +173,7 @@ internal class HookRunner(
         val needed = sync.chosenOption(extra)?.requires?.extraId
         // The fan is only safe to turn off once the handheld really is in the mode that allows it.
         val ready = needed == null || (needed in applied && applied[needed] == sync.wanted[needed])
-        return ready && applied[extra.id] != actions && mayTry(extra.id, actions, sync.nowMs)
+        return ready && applied[extra.id] != actions && failures[extra.id]?.blocks(actions, sync.nowMs) != true
     }
 
     private fun tryToApply(
@@ -184,15 +198,6 @@ internal class HookRunner(
             ApplyOutcome.Superseded -> Unit
         }
         return outcome
-    }
-
-    private fun mayTry(
-        extraId: String,
-        actions: List<HookAction>,
-        nowMs: Long,
-    ): Boolean {
-        val last = failures[extraId] ?: return true
-        return last.actions != actions || nowMs - last.atMs >= RETRY_MS
     }
 
     private fun putBack(
@@ -235,19 +240,44 @@ internal class HookRunner(
         val corrected =
             cause.firmwareRewrites.map { rewrite ->
                 val target = rewrite.action.target
-                val owner = sync.wanted.entries.firstOrNull { (_, actions) -> actions.any { it.target == target } }
-                when {
-                    owner == null ->
-                        extras.writeOriginal(privileged, cause.id, target) { rewrite.whileDocked(it, option) }
-                    owner.key == cause.id || applied[owner.key] != owner.value -> true
-                    else ->
-                        extras.exclusive {
-                            val writes = owner.value.filter { it.type in RESTORED_TYPES }
-                            owner.key !in extras.trackedExtraIds() || runActions(writes, sync.device, null)
-                        }
+                when (val owner = sync.ownerOf(target)) {
+                    null -> extras.writeOriginal(privileged, cause.id, target) { rewrite.whileDocked(it, option) }
+                    cause.id -> true
+                    else -> writeAgain(owner, sync)
                 }
             }
         if (corrected.all { it }) uncorrected.remove(cause.id) else uncorrected[cause.id] = sync.nowMs
+    }
+
+    // False when that failed. An extra that is not applied yet writes its own values when it is.
+    private fun writeAgain(
+        extraId: String,
+        sync: Sync,
+    ): Boolean {
+        val actions = sync.wanted.getValue(extraId)
+        if (applied[extraId] != actions) return true
+        return extras.exclusive {
+            val writes = actions.filter { it.type in RESTORED_TYPES }
+            extraId !in extras.trackedExtraIds() || runActions(writes, sync.device, null)
+        }
+    }
+
+    // Charging can start again while docked. An extra that sets what the firmware then changed writes it
+    // again; with none the handheld does what it does undocked.
+    private fun answerCharging(sync: Sync): Boolean {
+        val seen = extras.charging.rewriteCount
+        if (seen == answeredCharging || failures[CHARGING]?.blocks(emptyList(), sync.nowMs) == true) return false
+        val owners =
+            sync.device.chargingRewrites
+                .mapNotNull { sync.ownerOf(it.target) }
+                .distinct()
+        if (owners.all { writeAgain(it, sync) }) {
+            answeredCharging = seen
+            failures.remove(CHARGING)
+        } else {
+            failures[CHARGING] = Attempt(emptyList(), sync.nowMs)
+        }
+        return owners.isNotEmpty()
     }
 
     private enum class ApplyOutcome { Applied, Failed, NotSaved, Superseded }
@@ -313,6 +343,7 @@ internal class HookRunner(
         applied.clear()
         failures.clear()
         uncorrected.clear()
+        answeredCharging = extras.charging.rewriteCount
     }
 
     // Closes each chosen app. The one on screen is kept for [reopenClosedApp], so docking or
@@ -416,14 +447,6 @@ internal class HookRunner(
         return delivered("settings $ns/$key", privileged.settingsPut(permit, value, device.permittedSettings))
     }
 
-    private fun notPermitted(
-        type: String,
-        what: String,
-    ): Boolean {
-        HookEventLog.record("SKIP $type not permitted: $what")
-        return true
-    }
-
     private fun delivered(
         what: String,
         ok: Boolean,
@@ -452,6 +475,8 @@ internal class HookRunner(
         }
 
     private companion object {
+        // Stands in for an extra's id in [failures].
+        const val CHARGING = "charging"
         const val RETRY_MS = 60_000L
 
         // Undone from the baseline saved before them.
@@ -475,4 +500,12 @@ private fun logFailure(
     val msg = "FAIL $label: ${failure.message}"
     HookEventLog.record(msg)
     AppLog.w("HookRunner", msg, failure)
+}
+
+private fun notPermitted(
+    type: String,
+    what: String,
+): Boolean {
+    HookEventLog.record("SKIP $type not permitted: $what")
+    return true
 }

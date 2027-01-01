@@ -51,6 +51,14 @@
       "key": "vibrate_on"
     }
   ],
+  "chargingRewrites": [
+    {
+      "type": "settings",
+      "namespace": "system",
+      "key": "fan_mode",
+      "value": "4"
+    }
+  ],
   "systemExtras": [
     {
       "id": "gamepad_takeover",

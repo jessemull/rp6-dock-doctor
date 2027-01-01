@@ -52,6 +52,20 @@
         }
       }
     },
+    "chargingRewrites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "namespace", "key", "value"],
+        "additionalProperties": false,
+        "properties": {
+          "type": { "const": "settings" },
+          "namespace": { "const": "system" },
+          "key": { "type": "string", "minLength": 1 },
+          "value": { "type": "string" }
+        }
+      }
+    },
     "dockHooks": { "type": "array", "items": { "$ref": "hook-action.schema.json" } },
     "undockHooks": { "type": "array", "items": { "$ref": "hook-action.schema.json" } }
   },

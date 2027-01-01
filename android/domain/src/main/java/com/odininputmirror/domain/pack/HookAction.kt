@@ -114,6 +114,8 @@ data class DevicePack(
     val systemExtras: List<SystemExtraPack>,
     val dockHooks: List<HookAction>,
     val undockHooks: List<HookAction>,
+    // What the firmware writes to a system setting whenever the battery starts charging.
+    val chargingRewrites: List<HookAction> = emptyList(),
 )
 
 data class HookActionCatalog(

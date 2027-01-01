@@ -142,6 +142,13 @@ internal fun parseDevicePack(json: JSONObject): DevicePack {
     systemExtras.forEach { extra ->
         packRequire(extra.optionsHoldTogether(systemExtras)) { PackFault.ExtraOptionsInvalid(extra.id) }
     }
+    val chargingRewrites = json.optJSONArray("chargingRewrites").orEmptyJsonArray().mapObjects(::parseHookAction)
+    chargingRewrites.forEach { rewrite ->
+        // Only these can be watched without the privileged service.
+        packRequire(rewrite.type == "settings" && rewrite.namespace == "system") {
+            PackFault.HookMissing(rewrite.type, "namespace")
+        }
+    }
 
     return DevicePack(
         id = json.getString("id"),
@@ -152,6 +159,7 @@ internal fun parseDevicePack(json: JSONObject): DevicePack {
         systemExtras = systemExtras,
         dockHooks = json.optJSONArray("dockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
         undockHooks = json.optJSONArray("undockHooks").orEmptyJsonArray().mapObjects(::parseHookAction),
+        chargingRewrites = chargingRewrites,
     )
 }
 

@@ -31,6 +31,7 @@ internal class SystemExtrasRestoreStore(
     private val pause: (Long) -> Unit = Thread::sleep,
     /** A clock that only moves forward, in milliseconds. */
     val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    val charging: ChargingWatch = ChargingWatch(),
     private val flushFolder: (File) -> Unit = ::flushToDisk,
 ) {
     private val lock = Any()
@@ -318,7 +319,8 @@ internal class SystemExtrasRestoreStore(
         when (
             val read = shell.readSettings(permit).takeIf { it != SettingsRead.Failed } ?: shell.readSettings(permit)
         ) {
-            is SettingsRead.Value -> BaselineRead.Saved(RestoredValue.Settings(permit, read.value))
+            is SettingsRead.Value ->
+                BaselineRead.Saved(RestoredValue.Settings(permit, charging.ownValue(permit.key, read.value)))
             SettingsRead.Unset -> BaselineRead.Saved(settingsSentinel(extra, action, permit))
             SettingsRead.Failed -> BaselineRead.Failed
         }
