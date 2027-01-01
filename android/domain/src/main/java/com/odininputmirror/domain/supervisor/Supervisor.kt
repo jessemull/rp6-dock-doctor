@@ -202,6 +202,7 @@ class Supervisor(
                 observedGeneration = tickResetGeneration
                 dockSession.observe(docked, settings.masterEnabled, restarted)
             }
+        var starting: DockSessionStart? = null
         when (edge) {
             is DockSessionTracker.Edge.Started -> {
                 // Only a real dock closes apps; its pad may still be on the way.
@@ -213,7 +214,7 @@ class Supervisor(
                     DockSessionStart.TurnedOn -> sessionChoice = null
                     DockSessionStart.Docked -> Unit
                 }
-                env.onDockSessionStarted(edge.reason, settings)
+                starting = edge.reason
             }
             is DockSessionTracker.Edge.Ended -> {
                 sessionChoice = null
@@ -223,8 +224,32 @@ class Supervisor(
             }
             null -> Unit
         }
-        // Outside a session, extras a killed, stopped or replaced process left applied are put back.
-        env.reconcileExtras(dockSession.isActive, now)
+        if (starting == null) {
+            // Outside a session, extras a killed, stopped or replaced process left applied are put back.
+            env.reconcileExtras(dockSession.isActive, now)
+            return play(now, seen, settings)
+        }
+        // The extras and Auto-Close take a second or more, and the player is waiting for the controller.
+        return try {
+            play(now, seen, settings)
+        } finally {
+            // One that lands while the controller starts has put everything back: the next tick starts over.
+            if (!resetSinceTickStarted()) {
+                env.onDockSessionStarted(starting, settings)
+                env.reconcileExtras(dockSession.isActive, now)
+            }
+        }
+    }
+
+    /** Decides what plays now, and has it play. */
+    private fun play(
+        now: Long,
+        seen: Observation,
+        settings: MirrorSettings,
+    ): Long {
+        val docked = seen.docked
+        val runtime = seen.runtime
+        val mirrorRunning = seen.mirrorRunning
         val sessionShown = inDockSession to sessionChoice
         val controller = sessionControllerFor(settings)
         if (sessionShown != (inDockSession to sessionChoice)) publish(seen, mirrorRunning)

@@ -1027,6 +1027,35 @@ class SupervisorTest {
     }
 
     @Test
+    fun `docking starts the controller before the extras`() {
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.dockWithPad()
+
+        supervisor.tick(AFTER_GRACE + TICK, uiVisible = false)
+
+        assertEquals(listOf("start", "extras"), env.steps.filter { it == "start" || it == "extras" })
+    }
+
+    @Test
+    fun `a controller that will not start does not cost the dock its extras`() {
+        env.dockWithPad()
+        env.startFails = true
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.Resumed), env.sessionStarts)
+    }
+
+    @Test
+    fun `a dock with no controller still applies the extras`() {
+        env.docked = true
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(listOf(DockSessionStart.Resumed), env.sessionStarts)
+    }
+
+    @Test
     fun `docking and undocking are real dock edges`() {
         supervisor.tick(AFTER_GRACE, uiVisible = false)
         env.dockWithPad()
@@ -1428,6 +1457,7 @@ class SupervisorTest {
 
         override fun startMirror(request: MirrorStartRequest) {
             order += "start"
+            steps += "start"
             if (startFails) error("not delivered")
             starts += request
             running = !exitsAtOnce
@@ -1488,6 +1518,7 @@ class SupervisorTest {
         ) {
             closeForEdge()
             sessionStarts += reason
+            steps += "extras"
         }
 
         override fun onDockSessionEnded(
