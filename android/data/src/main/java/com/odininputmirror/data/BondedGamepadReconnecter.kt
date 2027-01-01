@@ -149,6 +149,12 @@ class BondedGamepadReconnecter(
             return 0
         }
 
+        // Asked for once: each question about one pad is a call into the Bluetooth process, and a pad in
+        // play is on this list.
+        val connected =
+            runCatching { host.connectedDevices.orEmpty().map { normalizeMac(it.address) } }
+                .onFailure { AppLog.w(TAG, "Could not list connected controllers", it) }
+                .getOrNull()
         // Read every tick, ahead of the rate limit, so a pad that connects and drops between two
         // allowed attempts is still recorded as seen this session.
         var connectedOrConnecting = 0
@@ -163,9 +169,13 @@ class BondedGamepadReconnecter(
                 continue
             }
             val state =
-                runCatching { host.getConnectionState(device) }
-                    .onFailure { AppLog.w(TAG, "Could not read HID connection state", it) }
-                    .getOrNull()
+                if (connected != null && mac in connected) {
+                    BluetoothProfile.STATE_CONNECTED
+                } else {
+                    runCatching { host.getConnectionState(device) }
+                        .onFailure { AppLog.w(TAG, "Could not read HID connection state", it) }
+                        .getOrNull()
+                }
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     connectedOrConnecting++
@@ -187,11 +197,7 @@ class BondedGamepadReconnecter(
         }
         // A controller nothing has recorded yet, such as one just picked up, would be cut off too.
         // Unreadable counts as connected: better no restart than cutting off a pad in play.
-        val anyConnected =
-            runCatching { host.connectedDevices.orEmpty().isNotEmpty() }
-                .onFailure { AppLog.w(TAG, "Could not list connected controllers", it) }
-                .getOrDefault(true)
-        if (anyConnected) connectedOrConnecting++
+        if (connected == null || connected.isNotEmpty()) connectedOrConnecting++
         // A pad taken off its slot while down no longer counts.
         droppedSinceMs.keys.retainAll(allowlist)
         // Every drop gets its full wait: a pad that has been down longer must not cut short another's.
