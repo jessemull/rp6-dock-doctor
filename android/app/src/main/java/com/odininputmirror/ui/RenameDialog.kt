@@ -13,13 +13,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -30,6 +35,7 @@ import androidx.core.widget.doAfterTextChanged
 import com.odininputmirror.R
 import com.odininputmirror.data.PadNames
 import com.odininputmirror.ui.theme.dockColors
+import kotlinx.coroutines.delay
 
 /**
  * Asks what to call a controller. The buttons work from a controller; the name is typed by touch, as the
@@ -42,10 +48,23 @@ internal fun RenameDialog(
     onRename: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var text by remember(target) { mutableStateOf(target.name) }
-    val rename = { name: String ->
-        onRename(name)
+    // Null until the name is edited, so Save on an untouched one changes nothing.
+    var typed by rememberSaveable(target) { mutableStateOf<String?>(null) }
+    val save = {
+        typed?.let(onRename)
         onDismiss()
+    }
+    // On Cancel, as the first button throws a name away.
+    val first = remember { FocusRequester() }
+    var firstFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        // The dialog's window takes focus a few frames after it opens; keep asking until it sticks.
+        repeat(WINDOW_FOCUS_ATTEMPTS) {
+            if (firstFocused) return@LaunchedEffect
+            // requestFocus throws while the node is not attached; the D-pad still reaches it.
+            runCatching { first.requestFocus() }
+            delay(WINDOW_FOCUS_RETRY_MS)
+        }
     }
     SettingsDialog(
         title = stringResource(R.string.controller_rename_title),
@@ -53,16 +72,19 @@ internal fun RenameDialog(
         tag = TestIds.DIALOG_RENAME,
         content = {
             NameField(
-                name = target.name,
+                name = typed ?: target.name,
                 hint = target.original,
-                onChange = { text = it },
-                onDone = { rename(text) },
+                onChange = { typed = it },
+                onDone = save,
             )
         },
     ) {
         RowAction(
             stringResource(R.string.controller_rename_original),
-            onClick = { rename("") },
+            onClick = {
+                onRename("")
+                onDismiss()
+            },
             enabled = target.name != target.original,
             modifier = Modifier.testTag(TestIds.DIALOG_ORIGINAL_NAME),
         )
@@ -70,12 +92,16 @@ internal fun RenameDialog(
             stringResource(R.string.settings_cancel),
             ButtonKind.Plain,
             onClick = onDismiss,
-            modifier = Modifier.testTag(TestIds.DIALOG_CANCEL),
+            modifier =
+                Modifier
+                    .focusRequester(first)
+                    .onFocusChanged { firstFocused = it.isFocused }
+                    .testTag(TestIds.DIALOG_CANCEL),
         )
         SettingsButton(
             stringResource(R.string.settings_save),
             ButtonKind.Primary,
-            onClick = { rename(text) },
+            onClick = save,
             modifier = Modifier.testTag(TestIds.DIALOG_CONFIRM),
         )
     }

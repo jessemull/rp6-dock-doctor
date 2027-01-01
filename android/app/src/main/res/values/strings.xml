@@ -226,14 +226,14 @@
     <string name="settings_empty_the_log_before_reproducing">Start a fresh log. Clear it, make the problem happen again, then share the report.</string>
     <string name="settings_clear">Clear</string>
     <string name="settings_reset_rp6_dock_doctor">Reset Everything</string>
-    <string name="settings_restore_stock_then_clear_settings">Turn the app off, undo every change it made, then erase all settings, controller choices, and button mappings. Forwarding stays off.</string>
+    <string name="settings_restore_stock_then_clear_settings">Turn the app off, undo every change it made, then erase all settings, controller choices, controller names, and button mappings. Forwarding stays off.</string>
     <string name="settings_reset">Reset</string>
     <string name="settings_cancel">Cancel</string>
     <string name="settings_done">Done</string>
     <string name="settings_clear_logs_confirm_title">Clear Logs?</string>
     <string name="settings_clear_logs_confirm_body">This deletes the current log. Share or save a report first if you need it.</string>
     <string name="settings_reset_confirm_title">Reset Everything?</string>
-    <string name="settings_this_restores_stock_then_restores">This turns the app off, undoes every change it made, and erases all settings, controller choices, button mappings and saved Bluetooth controllers.\n\nForwarding stays off until you turn the app back on from the Dock tab.</string>
+    <string name="settings_this_restores_stock_then_restores">This turns the app off, undoes every change it made, and erases all settings, controller choices, controller names, button mappings and saved Bluetooth controllers.\n\nForwarding stays off until you turn the app back on from the Dock tab.</string>
     <string name="help_start">Getting Started</string>
     <string name="help_start_description">What the app does and how to set it up.</string>
     <string name="help_use_description">Common tasks, fixes, and how to reach support.</string>
@@ -329,7 +329,7 @@
     <string name="help_settings_restore_backup_text">Replaces all of those with the ones in a backup. The app stays on or off as it was, and asks before it changes anything.\n\nApps on the Auto-Close tab come back only if they are installed, so install them first. Extras your device doesn\'t have are left out.</string>
     <string name="help_settings_check_for_updates_text">Opens the page with every version in your browser. Yours is listed in Android\'s Settings &gt; Apps &gt; RP6 Dock Doctor. The app itself never goes online.</string>
     <string name="help_settings_empties_the_log_clear_it">Starts a fresh log. Clear it, make the problem happen again, then share the report.</string>
-    <string name="help_settings_runs_restore_stock_then_returns">Turns the app off and undoes every change it made, then erases all settings, controller choices, button mappings, and saved Bluetooth controllers.\n\nIf something can\'t be undone, nothing is erased. No app is closed.\n\nAfterwards the app stays off, even while docked, until you turn on Enable RP6 Dock Doctor on the Dock tab. To run setup again, open Dock and choose Setup.</string>
+    <string name="help_settings_runs_restore_stock_then_returns">Turns the app off and undoes every change it made, then erases all settings, controller choices, controller names, button mappings, and saved Bluetooth controllers.\n\nIf something can\'t be undone, nothing is erased. No app is closed.\n\nAfterwards the app stays off, even while docked, until you turn on Enable RP6 Dock Doctor on the Dock tab. To run setup again, open Dock and choose Setup.</string>
     <string name="help_use_before_you_uninstall">Uninstalling</string>
     <string name="help_use_run_restore_stock_in_settings">You can uninstall at any time, even while docked. Hidden controllers come back, and any dock extras that are on, like Fan, go back to how they were within a few seconds.\n\nTo keep your settings, save a backup in Settings first.</string>
     <string name="help_use_force_stop">After a Force Stop</string>

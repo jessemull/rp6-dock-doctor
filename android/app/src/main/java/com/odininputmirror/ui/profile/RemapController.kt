@@ -104,6 +104,8 @@ class RemapController(
         val profileKey = key ?: return
         scope.launch {
             val remaps = withContext(ioDispatcher) { profiles.remaps(profileKey) }
+            // Another controller may have been opened meanwhile.
+            if (key != profileKey) return@launch
             openedWith = remaps
             _state.update { it.copy(remaps = remaps) }
         }

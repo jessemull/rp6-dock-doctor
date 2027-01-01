@@ -1,17 +1,26 @@
 package com.odininputmirror.ui
 
+import android.view.InputDevice
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyPress
+import androidx.test.platform.app.InstrumentationRegistry
 import com.odininputmirror.data.PadNames
 import com.odininputmirror.ui.profile.RETROID_POCKET_6
+import com.odininputmirror.ui.profile.RawNavGate
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import android.view.KeyEvent as AndroidKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -33,9 +43,19 @@ class RenameDialogTest {
 
     private val calls = mutableListOf<String>()
 
+    private val bridge = GamepadBridge()
+
     private fun show(name: String = "Blue Xbox") {
-        compose.setContent {
-            DockDoctorTheme {
+        // A controller is in use, not the touchscreen: buttons only take the focus then.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        compose.setContent { Box(name) }
+        compose.waitForIdle()
+    }
+
+    @Composable
+    private fun Box(name: String) {
+        DockDoctorTheme {
+            CompositionLocalProvider(LocalGamepadBridge provides bridge) {
                 RenameDialog(
                     RenameTarget("uniq/aa", name, "Xbox Wireless Controller"),
                     onRename = { calls += "name:$it" },
@@ -43,7 +63,6 @@ class RenameDialogTest {
                 )
             }
         }
-        compose.waitForIdle()
     }
 
     private fun find(view: View): EditText? =
@@ -67,6 +86,52 @@ class RenameDialogTest {
         click(TestIds.DIALOG_CONFIRM)
 
         assertEquals(listOf("name:Couch Pad", "closed"), calls)
+    }
+
+    @Test
+    fun savingAnUntouchedNameOnlyCloses() {
+        show()
+        click(TestIds.DIALOG_CONFIRM)
+
+        assertEquals(listOf("closed"), calls)
+    }
+
+    @Test
+    fun theFocusStartsOnCancel() {
+        show()
+        compose.mainClock.advanceTimeBy(1_000)
+
+        compose.onNodeWithTag(TestIds.DIALOG_CANCEL).assertIsFocused()
+    }
+
+    @Test
+    fun aTypedNameOutlivesARestartOfTheScreen() {
+        val restarts = StateRestorationTester(compose)
+        restarts.setContent { Box("Blue Xbox") }
+        compose.waitForIdle()
+        compose.runOnUiThread { field().setText("Couch Pad") }
+
+        restarts.emulateSavedInstanceStateRestore()
+        assertEquals("Couch Pad", field().text.toString())
+        click(TestIds.DIALOG_CONFIRM)
+
+        assertEquals(listOf("name:Couch Pad", "closed"), calls)
+    }
+
+    @Test
+    fun theBoxIsTheWindowForInjectedKeysAndDropsAPadsOwnWhileTheRawStreamNavigates() {
+        show()
+        assertEquals(ShadowDialog.getLatestDialog().window!!.decorView, bridge.topWindow)
+
+        val press =
+            AndroidKeyEvent(0L, 0L, AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_BUTTON_A, 0, 0, 0, 0, 0, PAD)
+        try {
+            RawNavGate.shared.live = true
+            assertTrue(compose.onNodeWithTag(TestIds.DIALOG_CANCEL).performKeyPress(KeyEvent(press)))
+            assertEquals("the press reached Cancel", emptyList<String>(), calls)
+        } finally {
+            RawNavGate.shared.live = false
+        }
     }
 
     @Test
@@ -108,5 +173,9 @@ class RenameDialogTest {
         compose.waitForIdle()
 
         assertEquals(listOf("name:" + ("Blue Xbox" + "x".repeat(30)).take(PadNames.MAX_LENGTH), "closed"), calls)
+    }
+
+    private companion object {
+        const val PAD = InputDevice.SOURCE_GAMEPAD
     }
 }

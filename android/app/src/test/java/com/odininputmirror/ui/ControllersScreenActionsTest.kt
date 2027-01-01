@@ -3,6 +3,9 @@ package com.odininputmirror.ui
 import android.app.Application
 import android.os.Looper
 import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasAnyAncestor
@@ -11,6 +14,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -34,6 +39,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.InputDeviceBuilder
+import org.robolectric.shadows.ShadowDialog
 
 /** The Controllers tab wired to its view model: the map prompt, a pressed pad and Bluetooth. */
 @RunWith(RobolectricTestRunner::class)
@@ -128,6 +134,39 @@ class ControllersScreenActionsTest {
         assertEquals(listOf(2), mapped)
         compose.onNodeWithText(text(R.string.setup_wizard_map_buttons_body)).assertDoesNotExist()
     }
+
+    @Test
+    fun aNameTypedOnTheTabIsSavedAndShown() {
+        graph.settingsRepository.setControllerSlotIds(
+            listOf("uniq/serial-1", "", "", ""),
+            listOf("Couch Pad", "", "", ""),
+        )
+        val viewModel = show()
+
+        compose.onNodeWithContentDescription(text(R.string.controllers_rename_open, 1)).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.runOnUiThread { nameField().setText("Blue Pad") }
+        compose.onNodeWithTag(TestIds.DIALOG_CONFIRM).performClick()
+        compose.waitForIdle()
+
+        assertEquals(mapOf("uniq/serial-1" to "Blue Pad"), graph.padNames.all())
+        assertEquals(
+            "Blue Pad",
+            viewModel.state.value.rows[0]
+                .displayName,
+        )
+        compose.onNodeWithTag(TestIds.DIALOG_RENAME).assertDoesNotExist()
+    }
+
+    private fun nameField(view: View = ShadowDialog.getLatestDialog().window!!.decorView): EditText =
+        checkNotNull(findField(view))
+
+    private fun findField(view: View): EditText? =
+        when (view) {
+            is EditText -> view
+            is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { findField(view.getChildAt(it)) }
+            else -> null
+        }
 
     @Test
     fun theMapOfferCanBeDeclined() {

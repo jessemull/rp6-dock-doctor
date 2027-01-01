@@ -36,6 +36,7 @@ import com.odininputmirror.ui.profile.RemapController
 import com.odininputmirror.ui.profile.SetupNavigation
 import com.odininputmirror.ui.profile.SetupPressSource
 import com.odininputmirror.ui.profile.UndockedSetup
+import com.odininputmirror.ui.profile.shownName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -426,6 +427,7 @@ class MirrorViewModel(
         layouts.onControllers(available, status.manualInternalGuid, status.manualInternalId)
 
         _state.update {
+            val setupPads = if (it.setupShown) graph.setupPadsNow(available, externalDevice) else it.setupPads
             it.copy(
                 devices = available,
                 localDevice = localDevice,
@@ -433,8 +435,9 @@ class MirrorViewModel(
                 dockPads =
                     dockPlayers(status.controllerSlotIds, available, externalDevice, status.extraPads, names),
                 padLabels = padLabels(available.mapNotNull { pad -> pad.stableId?.let { it to pad.name } }, names),
-                setupPads =
-                    if (it.setupShown) graph.setupPadsNow(available, externalDevice) else it.setupPads,
+                setupPads = setupPads,
+                // The title falls back to this once the controller drops out of the list.
+                setupName = setupPads.shownName(it.setupChosenPlayer, it.setupName),
                 enabled = status.running,
                 homeAsBack = status.homeAsBack,
                 selectR1Home = status.selectR1Home,

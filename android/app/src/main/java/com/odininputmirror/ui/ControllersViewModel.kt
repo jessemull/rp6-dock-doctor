@@ -323,16 +323,20 @@ class ControllersViewModel(
                     if (bonded != null) graph.seenPads.retainOnly(bonded)
                     var slots = ControllerSlots.normalize(settings.controllerSlotIds)
                     var names = ControllerSlots.normalize(settings.controllerSlotNames)
-                    forgetNamesOfUnpaired(slots, devices, bonded)
-                    val forgotten =
-                        forgottenSlots(slots, devices, bonded, graph.seenPads.everBonded(), unpairedMacs)
-                    if (forgotten.isNotEmpty()) {
+                    // One view of it for the whole pass: Android can report another meanwhile.
+                    val unpaired = unpairedMacs.toSet()
+                    forgetNamesOfUnpaired(slots, devices, bonded, unpaired)
+                    val forgotten = forgottenSlots(slots, devices, bonded, graph.seenPads.everBonded(), unpaired)
+                    // Saved by something else since they were read, such as a restored backup: looked at next time.
+                    val slotsChanged = forgotten.isNotEmpty() && savedSlots() != slots
+                    if (forgotten.isNotEmpty() && !slotsChanged) {
                         slots = slots.mapIndexed { index, id -> if (index in forgotten) "" else id }
                         names = names.mapIndexed { index, name -> if (index in forgotten) "" else name }
                         graph.settingsRepository.setControllerSlotIds(slots, names)
                         AppLog.i(TAG, "Cleared ${forgotten.size} slot(s) whose pad is no longer paired")
                         clearedForgotten = true
                     }
+                    if (!slotsChanged) forgetPairings(devices, bonded, unpaired)
                     val labeled =
                         controllerSlotRows(
                             slots = slots,
@@ -343,11 +347,8 @@ class ControllersViewModel(
                             seenPads = graph.seenPads.all(),
                             ownNames = graph.padNames.all(),
                         )
-                    if (labeled.namesToBackfill != null) {
-                        val latest = graph.settingsRepository.getSettings()
-                        if (ControllerSlots.normalize(latest.controllerSlotIds) == slots) {
-                            graph.settingsRepository.setControllerSlotIds(slots, labeled.namesToBackfill)
-                        }
+                    if (labeled.namesToBackfill != null && savedSlots() == slots) {
+                        graph.settingsRepository.setControllerSlotIds(slots, labeled.namesToBackfill)
                     }
                     // Only what was read here: presses and saves keep changing the rest meanwhile.
                     val listFailed = listingError
@@ -373,11 +374,14 @@ class ControllersViewModel(
         if (clearedForgotten) withContext(io) { wakeSupervisor() }
     }
 
+    private fun savedSlots() = ControllerSlots.normalize(graph.settingsRepository.getSettings().controllerSlotIds)
+
     /** Notes which pads in a slot or with a name are paired, and drops the names of those no longer so. */
     private fun forgetNamesOfUnpaired(
         slots: List<String>,
         devices: List<ControllerDevice>,
         bonded: Set<String>?,
+        unpaired: Set<String>,
     ) {
         val named =
             graph.padNames
@@ -387,8 +391,26 @@ class ControllersViewModel(
         if (bonded != null) {
             graph.seenPads.noteBonded((slots + named).mapNotNull(::bluetoothMacOf).filter { it in bonded }.toSet())
         }
-        val gone = forgottenSlots(named, devices, bonded, graph.seenPads.everBonded(), unpairedMacs)
+        val gone = forgottenSlots(named, devices, bonded, graph.seenPads.everBonded(), unpaired)
         graph.padNames.forget(gone.map { named[it] })
+    }
+
+    /**
+     * Drops what was known of the pairing of a pad that is unpaired and gone, once its slot and name are
+     * cleared: used by cable later, it must keep the slot and name it is given then.
+     */
+    private fun forgetPairings(
+        devices: List<ControllerDevice>,
+        bonded: Set<String>?,
+        unpaired: Set<String>,
+    ) {
+        val connected = devices.mapNotNull { pad -> pad.stableId?.let(::bluetoothMacOf) }.toSet()
+        val gone =
+            (graph.seenPads.everBonded() + unpaired).filter { mac ->
+                mac !in connected && (mac in unpaired || (bonded != null && mac !in bonded))
+            }
+        graph.seenPads.forgetBonded(gone.toSet())
+        unpairedMacs.removeAll(gone.toSet())
     }
 
     private fun wakeSupervisor() {

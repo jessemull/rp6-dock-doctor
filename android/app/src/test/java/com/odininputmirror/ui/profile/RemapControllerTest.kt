@@ -65,6 +65,17 @@ class RemapControllerTest {
     }
 
     @Test
+    fun aReloadForAControllerLeftMeanwhileChangesNothing() {
+        openAndAwait()
+        profiles.stored = Remaps.swapFaceButtons()
+        controller.reload()
+        controller.close()
+        scheduler.advanceUntilIdle()
+
+        assertEquals(Remaps(), controller.state.value.remaps)
+    }
+
+    @Test
     fun pickSetsRemap() {
         openAndAwait()
         controller.startPicking(GamepadRole.A)

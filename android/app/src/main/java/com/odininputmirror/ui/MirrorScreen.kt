@@ -78,7 +78,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val notificationSettingsFailed = stringResource(R.string.settings_could_not_open_notification_settings)
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory)
-    FaceKeyReloads(viewModel)
+    FaceKeyReloads(viewModel, settingsViewModel)
     PreloadPadDrawings()
     val gestures =
         remember(viewModel) {
@@ -332,7 +332,7 @@ private fun ControllerSetupOverlay(
     val bridge = LocalGamepadBridge.current
     LaunchedEffect(viewModel, bridge) { viewModel.rawNav.presses.collect { bridge.navigate?.invoke(it) } }
     ControllerSetupScreen(
-        test = if (testState.open) testState else testState.copy(controllerName = state.setupName),
+        test = testState.copy(controllerName = state.setupName.ifBlank { testState.controllerName }),
         wizard = wizardState,
         remap = remapState,
         layout = padLayout,
@@ -384,12 +384,19 @@ private fun ControllerSetupOverlay(
 
 /** Lets the activity have the controllers' face buttons read again, for as long as the app is up. */
 @Composable
-private fun FaceKeyReloads(viewModel: MirrorViewModel) {
+private fun FaceKeyReloads(
+    viewModel: MirrorViewModel,
+    settingsViewModel: SettingsViewModel,
+) {
     val bridge = LocalGamepadBridge.current
     DisposableEffect(viewModel, bridge) {
         bridge.reloadFaceKeys = { viewModel.faceKeys.load(bridge.faceKeys) }
         bridge.reloadFaceKeys?.invoke()
         onDispose { bridge.reloadFaceKeys = null }
+    }
+    // A backup brings other button maps with it.
+    LaunchedEffect(settingsViewModel, bridge) {
+        settingsViewModel.backup.restored.collect { bridge.reloadFaceKeys?.invoke() }
     }
 }
 

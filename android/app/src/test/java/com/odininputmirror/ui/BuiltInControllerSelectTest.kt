@@ -29,9 +29,13 @@ class BuiltInControllerSelectTest {
     private fun show(
         choices: List<BuiltInChoice>,
         selectedGuid: String? = null,
+        padLabels: Map<String, String> = emptyMap(),
     ) = compose.setContent {
         DockDoctorTheme {
-            BuiltInControllerSelect(choices, selectedGuid, enabled = true, onSelect = { picks += it })
+            BuiltInControllerSelect(choices, selectedGuid, enabled = true, padLabels = padLabels, onSelect = {
+                picks +=
+                    it
+            })
         }
     }
 
@@ -47,6 +51,16 @@ class BuiltInControllerSelectTest {
 
         compose.onNodeWithText(retroid.name).assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(listOf<ControllerDevice?>(retroid), picks) }
+    }
+
+    @Test
+    fun aControllerGoesByTheNameTheUserGaveIt() {
+        val named = forwarded.copy(stableId = "uniq/aa")
+        show(listOf(BuiltInChoice(retroid), BuiltInChoice(named)), padLabels = mapOf("uniq/aa" to "Blue Pad"))
+        compose.onNodeWithText("Automatic", substring = true).performClick()
+
+        compose.onNodeWithText("Blue Pad").assertExists()
+        compose.onNodeWithText(forwarded.name).assertDoesNotExist()
     }
 
     // The firmware's copy of a forwarded pad carries the built-in pad's guid.

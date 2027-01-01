@@ -67,8 +67,8 @@ import com.odininputmirror.ui.profile.RawNavGate
 import com.odininputmirror.ui.theme.dockColors
 import kotlinx.coroutines.delay
 
-private const val MENU_FOCUS_ATTEMPTS = 10
-private const val MENU_FOCUS_RETRY_MS = 30L
+internal const val WINDOW_FOCUS_ATTEMPTS = 10
+internal const val WINDOW_FOCUS_RETRY_MS = 30L
 
 /** Below the select when it fits, above it otherwise, left edges aligned. */
 private object BelowOrAbove : PopupPositionProvider {
@@ -159,11 +159,11 @@ internal fun ControllerMenuItem(
     if (focusFirst && enabled) {
         // The popup window takes focus a few frames after it opens; keep asking until it sticks.
         LaunchedEffect(Unit) {
-            repeat(MENU_FOCUS_ATTEMPTS) {
+            repeat(WINDOW_FOCUS_ATTEMPTS) {
                 if (focused) return@LaunchedEffect
                 // requestFocus throws while the node is not attached; the D-pad still reaches it.
                 runCatching { requester.requestFocus() }
-                delay(MENU_FOCUS_RETRY_MS)
+                delay(WINDOW_FOCUS_RETRY_MS)
             }
         }
     }

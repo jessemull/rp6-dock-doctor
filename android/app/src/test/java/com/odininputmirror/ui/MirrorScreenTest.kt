@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.CompositionLocalProvider
@@ -68,6 +69,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
 import kotlin.coroutines.CoroutineContext
 
@@ -567,6 +569,31 @@ class MirrorScreenTest {
                 .isEmpty(),
         )
     }
+
+    @Test
+    fun aNameGivenOnTheMappingScreenStaysInItsTitleAfterTheControllerDrops() {
+        graph.settingsRepository.setControllerSlotIds(listOf("", "uniq/two", "", ""), listOf("", "Second Pad", "", ""))
+        openPlayerTwo()
+        compose.onNodeWithTag(TestIds.SETUP_RENAME).performClick()
+        compose.waitForIdle()
+        compose.runOnUiThread { nameField(ShadowDialog.getLatestDialog().window!!.decorView)!!.setText("Blue Pad") }
+        compose.onNodeWithTag(TestIds.DIALOG_CONFIRM).performClick()
+        drain()
+
+        assertEquals(mapOf("uniq/two" to "Blue Pad"), graph.padNames.all())
+        compose.onNodeWithText("Blue Pad").assertExists()
+
+        publish { it }
+        compose.onNodeWithText("Blue Pad").assertExists()
+        compose.onNodeWithText("Second Pad").assertDoesNotExist()
+    }
+
+    private fun nameField(view: View): EditText? =
+        when (view) {
+            is EditText -> view
+            is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { nameField(view.getChildAt(it)) }
+            else -> null
+        }
 
     @Test
     fun pressToMapOpensForTheControllerAndBackLeavesIt() {

@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +63,7 @@ import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.stickDirections
 import com.odininputmirror.ui.RenameDialog
 import com.odininputmirror.ui.RenameTarget
+import com.odininputmirror.ui.RenameTargetSaver
 import com.odininputmirror.ui.RowAction
 import com.odininputmirror.ui.SetupPadChoice
 import com.odininputmirror.ui.TestIds
@@ -671,7 +673,7 @@ private fun BrowseFooter(
     upRight: FocusRequester?,
     selects: @Composable () -> Unit,
 ) {
-    var renaming by remember { mutableStateOf<RenameTarget?>(null) }
+    var renaming by rememberSaveable(stateSaver = RenameTargetSaver) { mutableStateOf<RenameTarget?>(null) }
     renaming?.let { target ->
         RenameDialog(target, onRename = { onRename(target, it) }, onDismiss = { renaming = null })
     }

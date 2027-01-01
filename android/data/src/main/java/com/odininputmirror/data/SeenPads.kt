@@ -60,6 +60,14 @@ class SeenPads(
         prefs.edit().putStringSet(KEY_BONDED, HashSet(known + macs)).apply()
     }
 
+    /** Forget that [macs] were ever paired. */
+    @Synchronized
+    fun forgetBonded(macs: Set<String>) {
+        val known = everBonded()
+        val kept = known - macs
+        if (kept.size != known.size) prefs.edit().putStringSet(KEY_BONDED, HashSet(kept)).apply()
+    }
+
     @Synchronized
     fun clear() {
         prefs

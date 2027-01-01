@@ -1,5 +1,6 @@
 package com.odininputmirror.ui
 
+import androidx.compose.runtime.saveable.listSaver
 import com.odininputmirror.data.PadNames
 import com.odininputmirror.data.nameOf
 import kotlinx.coroutines.channels.awaitClose
@@ -13,6 +14,13 @@ data class RenameTarget(
     val name: String,
     val original: String,
 )
+
+/** Keeps an open rename box through a restart of the screen. */
+internal val RenameTargetSaver =
+    listSaver<RenameTarget?, String>(
+        save = { target -> target?.let { listOf(it.stableId, it.name, it.original) }.orEmpty() },
+        restore = { (stableId, name, original) -> RenameTarget(stableId, name, original) },
+    )
 
 /** What to offer renaming for the pad [stableId], which reports [original]; null without an id to keep it by. */
 internal fun renameTarget(
@@ -40,11 +48,10 @@ internal fun PadNames.rename(
     name: String,
 ) = set(target.stableId, name, target.original)
 
-/** Emits now and after every change of a name. */
+/** Emits after every change of a name. */
 internal fun PadNames.changes(): Flow<Unit> =
     callbackFlow {
         val listener: () -> Unit = { trySend(Unit) }
         addListener(listener)
-        send(Unit)
         awaitClose { removeListener(listener) }
     }.conflate()

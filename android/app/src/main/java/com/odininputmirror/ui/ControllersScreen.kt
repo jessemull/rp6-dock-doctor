@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +74,7 @@ fun ControllersScreen(
     val context = LocalContext.current
     var pendingFocus by remember { mutableStateOf<PendingSlotFocus?>(null) }
     var mapPromptPlayer by remember { mutableStateOf<Int?>(null) }
-    var renaming by remember { mutableStateOf<RenameTarget?>(null) }
+    var renaming by rememberSaveable(stateSaver = RenameTargetSaver) { mutableStateOf<RenameTarget?>(null) }
     val scope = rememberCoroutineScope()
     val gamepad = LocalGamepadBridge.current
     RightStickScroll(gamepad, scroll)
