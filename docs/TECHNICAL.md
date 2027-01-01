@@ -456,6 +456,8 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   charging is what undocking puts back. When charging starts again while docked, the next tick writes the
   chosen fan mode again. An app started after charging began takes the mode it finds as the handheld's own.
 - Do Not Disturb that was already on when docking is left alone, and stays on after undocking.
+- With the Do Not Disturb extra on, a Do Not Disturb schedule that starts while docked ends when you undock,
+  until its next start. Android's off command also snoozes every schedule running at that moment.
 - Uninstall backstop: while any extra is applied, the app keeps `input_mirror --keeper` running and
   mirrors the baselines into `input_mirror.restore`. If the app's data disappears, the keeper puts
   those values back through `execv` (no shell); see [PROTOCOL.md](PROTOCOL.md). A keeper left by an
