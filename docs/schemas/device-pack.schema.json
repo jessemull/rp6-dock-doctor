@@ -36,7 +36,8 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "dockActions"],
+        "required": ["id"],
+        "oneOf": [{ "required": ["dockActions"] }, { "required": ["options"] }],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_]*$" },
@@ -45,11 +46,80 @@
           "advanced": { "type": "boolean" },
           "requiresPresentProp": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
           "dockActions": { "type": "array", "minItems": 1, "items": { "$ref": "hook-action.schema.json" } },
-          "undockActions": { "type": "array", "items": { "$ref": "hook-action.schema.json" } }
+          "undockActions": { "type": "array", "items": { "$ref": "hook-action.schema.json" } },
+          "options": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/option" } },
+          "firmwareRewrites": { "type": "array", "items": { "$ref": "#/definitions/firmwareRewrite" } }
+        }
+      }
+    },
+    "chargingRewrites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "namespace", "key", "value"],
+        "additionalProperties": false,
+        "properties": {
+          "type": { "const": "settings" },
+          "namespace": { "const": "system" },
+          "key": { "type": "string", "minLength": 1 },
+          "value": { "type": "string" }
         }
       }
     },
     "dockHooks": { "type": "array", "items": { "$ref": "hook-action.schema.json" } },
     "undockHooks": { "type": "array", "items": { "$ref": "hook-action.schema.json" } }
+  },
+  "definitions": {
+    "option": {
+      "type": "object",
+      "required": ["id", "dockActions"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_]*$" },
+        "label": { "type": "string", "minLength": 1 },
+        "dockActions": { "type": "array", "minItems": 1, "items": { "$ref": "hook-action.schema.json" } },
+        "number": {
+          "type": "object",
+          "required": ["min", "max", "default"],
+          "additionalProperties": false,
+          "properties": {
+            "min": { "type": "integer" },
+            "max": { "type": "integer" },
+            "default": { "type": "integer" }
+          }
+        },
+        "requires": {
+          "type": "object",
+          "required": ["extra", "options"],
+          "additionalProperties": false,
+          "properties": {
+            "extra": { "type": "string", "minLength": 1 },
+            "options": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          }
+        }
+      }
+    },
+    "firmwareRewrite": {
+      "type": "object",
+      "required": ["type", "key"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["setprop", "settings"] },
+        "namespace": { "enum": ["system", "secure", "global"] },
+        "key": { "type": "string", "minLength": 1 },
+        "docked": {
+          "type": "object",
+          "required": ["insteadOf", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "insteadOf": { "type": "string" },
+            "value": { "type": "string" },
+            "exceptOptions": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          }
+        }
+      },
+      "if": { "properties": { "type": { "const": "settings" } } },
+      "then": { "required": ["namespace"] }
+    }
   }
 }

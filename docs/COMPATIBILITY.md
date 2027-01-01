@@ -26,10 +26,21 @@ An extra that names a `requiresPresentProp` in its pack is hidden, and never app
 where that property is unset. Whether an extra that does apply has a visible effect still needs a
 person with a dock ([DEVICE_TESTING.md](DEVICE_TESTING.md) M5).
 
-| Firmware | Extra | Property | Present | Effect on hardware |
-|---|---|---|---|---|
-| `RP6_V1.0.0.406_20260616` | Run Fan Faster | `persist.vendor.fan.mode` | No, so the extra is hidden | Not checked |
-| `RP6_V1.0.0.406_20260616` | Retroid Gamepad Takeover (Settings → Advanced) | `persist.sys.retroid.gamepad_takeover` | Not recorded | Not checked: M5 is still open |
+| Firmware | Extra | Setting or property | Effect on hardware |
+|---|---|---|---|
+| `RP6_V1.0.0.406_20260616` | Retroid Gamepad Takeover (Settings → Advanced) | `persist.sys.retroid.gamepad_takeover` | Not checked: M5 is still open |
+| `RP6_V1.0.0.406_20260616` | Performance | `performance_mode` and `persist.vendor.debug.mode` | Raises the lowest speeds, not the highest. For Standard, Performance and High Performance the fastest core idles at 1.84, 2.48 and 3.19 GHz. One GameNative game ran at the same speeds in every mode. Emulators not checked. |
+| `RP6_V1.0.0.406_20260616` | Fan | `fan_mode`, `fan_speed` | Works. Quiet about 4200 rpm, Smart about 3600 when cool, Sport about 7200. Customize at 0, 50 and 100 gives about 7000, 9900 and 12000. Off stops it. |
+| `RP6_V1.0.0.406_20260616` | Refresh Rate | `min_refresh_rate`, `peak_refresh_rate` | The TV stays at 60 Hz, but frame timing changes. In one game, two runs each: at 60 Hz about 1% uneven frames and 46 ms of delay, at 120 Hz 15–20% and 5–12 ms. |
+| `RP6_V1.0.0.406_20260616` | Charge Separation | `is_charging_separation` | Works: the battery went from charging at about 3 A to 0, still on dock power. |
+| `RP6_V1.0.0.406_20260616` | Turn Off Stick Lights | `joystick_light_enabled` | Works: seen to go off on docking and come back after undocking |
+| `RP6_V1.0.0.406_20260616` | Turn Off Vibration | `vibrate_on` | Works: test vibrations were not felt with it on, and were with it off. Rumble in a game not checked. |
+| `RP6_V1.0.0.406_20260616` | Do Not Disturb | `zen_mode`, set with `cmd notification set_dnd` | Works: a test notification was silent with it on and heard with it off. A Do Not Disturb schedule that starts while docked is ended for that night by undocking. |
+
+The firmware sets the fan itself within 0.3 seconds of a performance change: Quiet for Standard, Smart
+for the other two. It also sets the fan to Smart each time the battery starts charging, which a powered dock
+causes. The app writes the fan again after both. Retroid's L2/R2 mode is not an extra, because
+it changes only the Retroid's own triggers, not those of a controller being forwarded.
 
 ## What the app says when the service is missing
 

@@ -85,6 +85,13 @@ internal object TestIds {
 
     fun extra(id: String): String = "extras:extra:$id"
 
+    fun extraOption(
+        extraId: String,
+        optionId: String,
+    ): String = "extras:option:$extraId:$optionId"
+
+    fun extraNumber(extraId: String): String = "extras:number:$extraId"
+
     fun autoCloseApp(packageName: String): String = "autoclose:app:$packageName"
 
     fun autoClosePick(packageName: String): String = "autoclose:pick:$packageName"

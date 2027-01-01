@@ -16,6 +16,9 @@ import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.model.RestoreDetail
 import com.odininputmirror.domain.model.RestoreStep
+import com.odininputmirror.domain.pack.ExtraOption
+import com.odininputmirror.domain.pack.OptionRequirement
+import com.odininputmirror.domain.pack.SystemExtraPack
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.usecase.UndoSystemChanges
 import com.odininputmirror.forgetPublishedState
@@ -67,6 +70,25 @@ class SettingsViewModelTest {
     @After
     fun resetMainDispatcher() = Dispatchers.resetMain()
 
+    private val extras =
+        listOf(
+            extra("performance", ExtraOption("standard", "", emptyList()), ExtraOption("high", "", emptyList())),
+            extra(
+                "fan",
+                ExtraOption(
+                    "off",
+                    "",
+                    emptyList(),
+                    requires = OptionRequirement("performance", setOf("standard")),
+                ),
+            ),
+        )
+
+    private fun extra(
+        id: String,
+        vararg options: ExtraOption,
+    ) = SystemExtraPack(id, id, "", emptyList(), emptyList(), options = options.toList())
+
     private fun viewModel(
         report: String = "diag",
         repository: MirrorSettingsRepository? = null,
@@ -96,6 +118,7 @@ class SettingsViewModelTest {
                             DockPadSettingsUiState(
                                 masterEnabled = settings.state.masterEnabled,
                                 connectDebounceMs = settings.state.connectDebounceMs,
+                                systemExtras = extras,
                             )
                         },
                         loadInstalledApps = {
@@ -121,6 +144,52 @@ class SettingsViewModelTest {
             assertFalse(settings.state.masterEnabled)
             assertEquals(1, wakes.get())
             assertFalse(vm.state.value.dockPad.masterEnabled)
+        }
+
+    @Test
+    fun choosingAnOptionKeepsTheOthersAndMatchHandheldForgetsIt() =
+        runTest(dispatcher) {
+            val (vm, wakes) = viewModel()
+            advanceUntilIdle()
+
+            vm.setSystemExtraChoice("performance", "standard")
+            vm.setSystemExtraChoice("fan", "off")
+            advanceUntilIdle()
+            assertEquals(mapOf("performance" to "standard", "fan" to "off"), settings.state.systemExtraChoices)
+            assertEquals(2, wakes.get())
+
+            vm.setSystemExtraChoice("fan", null)
+            advanceUntilIdle()
+            assertEquals(mapOf("performance" to "standard"), settings.state.systemExtraChoices)
+        }
+
+    @Test
+    fun fanOffGoesBackToMatchHandheldWhenPerformanceChanges() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+            for (next in listOf("high", null)) {
+                settings.state =
+                    settings.state.copy(systemExtraChoices = mapOf("performance" to "standard", "fan" to "off"))
+
+                vm.setSystemExtraChoice("performance", next)
+                advanceUntilIdle()
+
+                assertEquals(next, settings.state.systemExtraChoices["performance"])
+                assertFalse("fan" in settings.state.systemExtraChoices)
+            }
+        }
+
+    @Test
+    fun anExtrasNumberIsSaved() =
+        runTest(dispatcher) {
+            val (vm, _) = viewModel()
+            advanceUntilIdle()
+
+            vm.setSystemExtraNumber("fan", 70)
+            advanceUntilIdle()
+
+            assertEquals(mapOf("fan" to 70), settings.state.systemExtraNumbers)
         }
 
     @Test
@@ -682,6 +751,14 @@ class SettingsViewModelTest {
         override fun setSystemExtrasEnabled(enabled: Boolean) = Unit
 
         override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
+
+        override fun setSystemExtraChoices(choices: Map<String, String>) {
+            state = state.copy(systemExtraChoices = choices)
+        }
+
+        override fun setSystemExtraNumbers(numbers: Map<String, Int>) {
+            state = state.copy(systemExtraNumbers = numbers)
+        }
 
         override fun setSetupCompleted(completed: Boolean) {
             state = state.copy(setupCompleted = completed)

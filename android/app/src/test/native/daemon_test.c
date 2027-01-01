@@ -2338,7 +2338,7 @@ static void keeper_needs_all_three_files(void) {
 static void golden_restore_plan_parses(void) {
     struct restore_plan plan;
     CHECK(restore_plan_parse(read_golden("restore-plan.txt"), &plan) == RESTORE_LOADED);
-    CHECK(plan.count == 3);
+    CHECK(plan.count == 4);
     CHECK(plan.entries[0].kind == RESTORE_SETPROP);
     CHECK(strcmp(plan.entries[0].key, "persist.vendor.fan.mode") == 0 && strcmp(plan.entries[0].value, "2") == 0);
     CHECK(plan.entries[1].kind == RESTORE_SETTINGS_PUT);
@@ -2346,6 +2346,7 @@ static void golden_restore_plan_parses(void) {
     CHECK(strcmp(plan.entries[1].key, "screen_brightness_mode") == 0 && strcmp(plan.entries[1].value, "1") == 0);
     CHECK(plan.entries[2].kind == RESTORE_SETTINGS_DELETE);
     CHECK(strcmp(plan.entries[2].namespace_name, "global") == 0);
+    CHECK(plan.entries[3].kind == RESTORE_DND_OFF);
 }
 
 static void a_restore_plan_with_any_bad_line_is_rejected(void) {
@@ -2358,6 +2359,9 @@ static void a_restore_plan_with_any_bad_line_is_rejected(void) {
     CHECK(restore_plan_parse("rp6dd-restore 1\nsettings\tvendor\tk\t1\n", &plan) == RESTORE_REJECTED);
     CHECK(restore_plan_parse("rp6dd-restore 1\nsettings\tsystem\tk\t1\x1b\n", &plan) == RESTORE_REJECTED);
     CHECK(restore_plan_parse("rp6dd-restore 1\nsetprop\ta.b\t1\textra\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\ndnd\tpriority\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\ndnd\toff\t1\n", &plan) == RESTORE_REJECTED);
+    CHECK(restore_plan_parse("rp6dd-restore 1\ndnd\n", &plan) == RESTORE_REJECTED);
     CHECK(restore_plan_parse("rp6dd-restore 1\nsetprop\tok.key\t1\nrm\t-rf\t/\n", &plan) == RESTORE_REJECTED);
     CHECK(plan.count == 0);
 }
@@ -2416,10 +2420,11 @@ static void replay_runs_each_entry_without_a_shell(void) {
     CHECK(restore_plan_parse(read_golden("restore-plan.txt"), &plan) == RESTORE_LOADED);
     recorded_count = 0;
     CHECK(restore_plan_replay(&plan, record_restore) == 0);
-    CHECK(recorded_count == 3);
+    CHECK(recorded_count == 4);
     CHECK(strcmp(recorded_argv[0], "/system/bin/setprop|persist.vendor.fan.mode|2|") == 0);
     CHECK(strcmp(recorded_argv[1], "/system/bin/settings|put|system|screen_brightness_mode|1|") == 0);
     CHECK(strcmp(recorded_argv[2], "/system/bin/settings|delete|global|stay_on_while_plugged_in|") == 0);
+    CHECK(strcmp(recorded_argv[3], "/system/bin/cmd|notification|set_dnd|off|") == 0);
 }
 
 // The keeper runs in a child at test speed; each replayed command is appended to this file.
@@ -2427,13 +2432,20 @@ static char keeper_log_path[300];
 static int log_restore(char *const argv[]) {
     FILE *f = fopen(keeper_log_path, "a");
     if (f != NULL) {
-        fprintf(f, "%s %s\n", argv[0], argv[1]);
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        fprintf(f, "%lld %s %s\n", now.tv_sec * 1000000LL + now.tv_nsec / 1000, argv[0], argv[1]);
         fclose(f);
     }
     return 0;
 }
 
 enum keeper_ending { APP_DATA_GONE, HEARTBEAT_ONLY_GONE, STOPPED_BY_SIGNAL };
+
+#define KEEPER_TEST_BEAT_US 50000
+
+// Between the last command of the first replay and the first of the second.
+static long long keeper_replay_gap_us;
 
 // Returns the number of commands the keeper replayed.
 static int run_keeper_until(enum keeper_ending ending) {
@@ -2453,7 +2465,7 @@ static int run_keeper_until(enum keeper_ending ending) {
         keep_running = 1;
         owner_gone = 0;
         restore_runner = log_restore;
-        keeper_beat_us = 10000;
+        keeper_beat_us = KEEPER_TEST_BEAT_US;
         struct daemon_args args;
         memset(&args, 0, sizeof(args));
         args.keeper = 1;
@@ -2483,7 +2495,13 @@ static int run_keeper_until(enum keeper_ending ending) {
     FILE *f = fopen(keeper_log_path, "r");
     if (f != NULL) {
         char line[512];
+        long long previous = 0;
         while (fgets(line, sizeof(line), f) != NULL) {
+            long long at = atoll(line);
+            if (replayed == 4) {
+                keeper_replay_gap_us = at - previous;
+            }
+            previous = at;
             replayed++;
         }
         fclose(f);
@@ -2495,8 +2513,11 @@ static int run_keeper_until(enum keeper_ending ending) {
     return replayed;
 }
 
-static void the_keeper_puts_extras_back_when_the_app_data_is_gone(void) {
-    CHECK(run_keeper_until(APP_DATA_GONE) == 3);
+static void the_keeper_puts_extras_back_twice_when_the_app_data_is_gone(void) {
+    keeper_replay_gap_us = 0;
+    CHECK(run_keeper_until(APP_DATA_GONE) == 8);
+    // The firmware needs that time to answer the first replay.
+    CHECK(keeper_replay_gap_us >= KEEPER_TEST_BEAT_US);
 }
 
 static void the_keeper_replays_nothing_while_the_app_is_alive(void) {
@@ -4989,7 +5010,7 @@ int main(void) {
         {"a restore plan with any bad line is rejected", a_restore_plan_with_any_bad_line_is_rejected},
         {"the watch keeps its plan when the file goes", the_watch_keeps_its_plan_when_the_file_goes},
         {"replay runs each entry without a shell", replay_runs_each_entry_without_a_shell},
-        {"the keeper puts extras back when the app data is gone", the_keeper_puts_extras_back_when_the_app_data_is_gone},
+        {"the keeper puts extras back twice when the app data is gone", the_keeper_puts_extras_back_twice_when_the_app_data_is_gone},
         {"the keeper replays nothing while the app is alive", the_keeper_replays_nothing_while_the_app_is_alive},
         {"multi_pad shutdown keeps unrestored nodes collectable", multi_pad_shutdown_keeps_unrestored_nodes_collectable},
         {"an unrestored node survives the next session", an_unrestored_node_survives_the_next_session},

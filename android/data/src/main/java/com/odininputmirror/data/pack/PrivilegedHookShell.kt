@@ -66,6 +66,17 @@ internal class PrivilegedHookShell(
         )
     }
 
+    /** Android undoes a direct write to `zen_mode`, so Do Not Disturb has a command of its own. */
+    fun setDoNotDisturb(on: Boolean): Boolean = shell.exec("cmd notification set_dnd ${if (on) "priority" else "off"}")
+
+    /** Whether Do Not Disturb is on, in any of its modes; null when the read fails. */
+    fun readDoNotDisturb(): Boolean? =
+        when (val read = readSettings(ZEN_MODE)) {
+            is SettingsRead.Value -> read.value != "0"
+            SettingsRead.Unset -> false
+            SettingsRead.Failed -> null
+        }
+
     /**
      * Read a settings value. Distinguishes a failed privileged read from an unset key:
      * `settings get` prints the literal `null` when the key is unset; a failed PServer read is "".
@@ -94,6 +105,7 @@ internal class PrivilegedHookShell(
 
     private companion object {
         const val VALUE_MARKER = "v="
+        val ZEN_MODE = SettingsPermit("global", "zen_mode")
 
         // "ResumedActivity: ActivityRecord{e4ec43f u0 com.example.app/.MainActivity t597}"
         val RESUMED_PACKAGE = Regex("""\su\d+\s([A-Za-z][A-Za-z0-9_.]*)/""")

@@ -33,7 +33,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.ui.profile.ControllerSetupActions
@@ -71,7 +70,6 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val settingsViewModel: SettingsViewModel =
         viewModel(factory = SettingsViewModel.factory)
     val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
-    val extrasProblems by MirrorStateStore.extrasProblems.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -282,13 +280,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
                             onMapButtons = viewModel::openControllerSetup,
                         )
                     RailTab.Extras ->
-                        ExtrasPane(
-                            dockPad = settingsState.dockPad,
-                            busy = state.busy,
-                            problems = extrasProblems,
-                            onSystemExtrasMaster = settingsViewModel::setSystemExtrasEnabled,
-                            onToggleSystemExtra = settingsViewModel::toggleSystemExtra,
-                        )
+                        ExtrasTab(settingsState, busy = state.busy, settingsViewModel)
                     RailTab.Emulators ->
                         EmulatorsPane(
                             dockPad = settingsState.dockPad,

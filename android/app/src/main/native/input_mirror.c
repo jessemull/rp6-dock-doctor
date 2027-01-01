@@ -1303,6 +1303,10 @@ static int run_keeper(const struct daemon_args *args) {
     if (owner_gone && access(args->restore_file_path, F_OK) != 0 && watch.plan.count > 0) {
         fprintf(stderr, "app data is gone; putting back %d dock extra value(s)\n", watch.plan.count);
         restore_plan_replay(&watch.plan, restore_runner);
+        // The firmware sets the fan itself a moment after the performance mode changes, so what the
+        // first pass wrote may be gone again.
+        usleep(keeper_beat_us);
+        restore_plan_replay(&watch.plan, restore_runner);
     }
 
     // codeql[cpp/path-injection]: the root caller chooses this path on the command line.

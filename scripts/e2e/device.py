@@ -61,8 +61,15 @@ def setting(namespace, key):
     return sh(f"settings get {namespace} {key}").strip()
 
 
+ZEN_MODES = {"1": "priority", "2": "none", "3": "alarms"}
+
+
 def put_setting(namespace, key, value):
-    if value in (None, "null"):
+    if key == "zen_mode":
+        # Android undoes a direct write to it. Going from total silence straight to another mode leaves
+        # the ringer silent for good, so it is switched off first.
+        sh(f"cmd notification set_dnd off; sleep 1; cmd notification set_dnd {ZEN_MODES.get(value, 'off')}")
+    elif value in (None, "null"):
         sh(f"settings delete {namespace} {key}")
     else:
         sh(f"settings put {namespace} {key} {quote(value)}")

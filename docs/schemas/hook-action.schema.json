@@ -6,7 +6,7 @@
   "required": ["type"],
   "additionalProperties": false,
   "properties": {
-    "type": { "enum": ["notify", "mirror.stop", "forceStop", "launch", "setprop", "settings"] },
+    "type": { "enum": ["notify", "mirror.stop", "forceStop", "launch", "setprop", "settings", "dnd"] },
     "title": { "type": "string", "minLength": 1 },
     "text": { "type": "string" },
     "titleKey": { "enum": ["product_name"] },
@@ -23,6 +23,10 @@
     {
       "if": { "properties": { "type": { "const": "settings" } } },
       "then": { "required": ["namespace", "key", "value"] }
+    },
+    {
+      "if": { "properties": { "type": { "const": "dnd" } } },
+      "then": { "required": ["value"], "properties": { "value": { "enum": ["priority"] } } }
     }
   ]
 }

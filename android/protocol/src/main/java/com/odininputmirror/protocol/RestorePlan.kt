@@ -55,6 +55,11 @@ sealed interface RestoreEntry {
         override val line get() = "settings-delete\t$namespace\t$key"
         override val isValid get() = validNamespace(namespace) && validKey(key)
     }
+
+    data object DoNotDisturbOff : RestoreEntry {
+        override val line get() = "dnd\toff"
+        override val isValid get() = true
+    }
 }
 
 private const val MAX_KEY = 96

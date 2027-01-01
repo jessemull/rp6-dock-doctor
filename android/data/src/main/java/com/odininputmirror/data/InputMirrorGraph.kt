@@ -3,6 +3,7 @@ package com.odininputmirror.data
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
+import com.odininputmirror.data.pack.ChargingWatch
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.data.pack.HookEventLog
 import com.odininputmirror.data.pack.PackLoader
@@ -240,6 +241,8 @@ class InputMirrorGraph(
         SystemExtrasRestoreStore(
             File(appContext.filesDir, "system_extras_baselines.json"),
             restorePlanFile = files.restorePlanFile,
+            charging =
+                ChargingWatch().apply { start(appContext, packLoader.loadDevicePack()?.chargingRewrites.orEmpty()) },
         )
     }
 

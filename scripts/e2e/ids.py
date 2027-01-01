@@ -79,6 +79,14 @@ def extra(id):
     return f"extras:extra:{id}"
 
 
+def extra_option(extra_id, option):
+    return f"extras:option:{extra_id}:{option}"
+
+
+def extra_number(extra_id):
+    return f"extras:number:{extra_id}"
+
+
 def auto_close_app(package):
     return f"autoclose:app:{package}"
 

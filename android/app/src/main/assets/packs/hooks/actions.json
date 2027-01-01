@@ -6,6 +6,7 @@
     "forceStop",
     "launch",
     "setprop",
-    "settings"
+    "settings",
+    "dnd"
   ]
 }

@@ -54,6 +54,10 @@ internal class FakeSettings : MirrorSettingsRepository {
 
     override fun setEnabledSystemExtraIds(ids: List<String>) = Unit
 
+    override fun setSystemExtraChoices(choices: Map<String, String>) = Unit
+
+    override fun setSystemExtraNumbers(numbers: Map<String, Int>) = Unit
+
     override fun setSetupCompleted(completed: Boolean) = Unit
 
     override fun resetToDefaults() = Unit
