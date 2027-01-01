@@ -1,4 +1,4 @@
-"""Each dock extra: applied when docked, put back on undock, and switchable while docked."""
+"""Each dock extra: applied while docked, changed while docked, and put back."""
 
 import time
 
@@ -10,16 +10,39 @@ import ui
 
 ORDER = 50
 
-LANDSCAPE = "Lock to Landscape"
-FAN = "Run Fan Faster"
-KEYS = {LANDSCAPE: "tv_landscape", FAN: "fan_performance"}
-# What the handheld is set to before docking: values no extra uses, so a restore is visible.
-BEFORE = {"accelerometer_rotation": "1", "user_rotation": "3", "screen_off_timeout": "600000"}
+# What the handheld is set to before docking: values no extra uses, so a restore is visible. The
+# firmware sets the fan when performance changes, so the fan is last.
+BEFORE = {
+    "accelerometer_rotation": "1", "user_rotation": "3", "performance_mode": "0",
+    "min_refresh_rate": "90.0", "peak_refresh_rate": "90.0", "is_charging_separation": "0",
+    "joystick_light_enabled": "1,1", "vibrate_on": "1", "zen_mode": "0", "fan_speed": "33", "fan_mode": "1",
+}
+DEBUG_MODE = "persist.vendor.debug.mode"
+SWITCHES = {
+    "tv_landscape": {"accelerometer_rotation": "0", "user_rotation": "1"},
+    "charge_separation": {"is_charging_separation": "1"},
+    "stick_lights": {"joystick_light_enabled": "0,0"},
+    "vibration": {"vibrate_on": "0"},
+    "do_not_disturb": {"zen_mode": "1"},
+}
+OPTIONS = {
+    ("performance", "performance"): {"performance_mode": "1", DEBUG_MODE: "1"},
+    ("performance", "high"): {"performance_mode": "2", DEBUG_MODE: "2"},
+    ("fan", "smart"): {"fan_mode": "4"},
+    ("fan", "sport"): {"fan_mode": "5"},
+    ("fan", "customize"): {"fan_mode": "6", "fan_speed": "50"},
+    ("refresh_rate", "hz_60"): {"min_refresh_rate": "60.0", "peak_refresh_rate": "60.0"},
+    ("refresh_rate", "hz_120"): {"min_refresh_rate": "120.0", "peak_refresh_rate": "120.0"},
+}
+
+
+def namespace(key):
+    return "global" if key == "zen_mode" else "system"
 
 
 def values():
-    found = {key: device.setting("system", key) for key in BEFORE}
-    found["fan"] = device.sh("getprop persist.vendor.fan.mode").strip()
+    found = {key: device.setting(namespace(key), key) for key in BEFORE}
+    found[DEBUG_MODE] = device.sh(f"getprop {DEBUG_MODE}").strip()
     return found
 
 
@@ -28,83 +51,127 @@ def open_tab(**settings):
     ui.tap_id(ids.rail("Extras"), wait=2)
 
 
-def applied(extra, now, original):
-    if extra == LANDSCAPE:
-        return now["accelerometer_rotation"] == "0" and now["user_rotation"] == "1"
-    return now["fan"] == "performance"
+def check(report, label, wanted, original, seconds=12):
+    """Everything in [wanted] is set and everything else is as it was, within [seconds]."""
+    expected = {**original, **wanted}
+    if "user_rotation" not in wanted:
+        # The rotation the screen is at moves by itself while auto-rotate is on.
+        expected.pop("user_rotation")
+    end = time.time() + seconds
+    while True:
+        now = values()
+        wrong = {key: f"{now[key]}, not {value}" for key, value in expected.items() if now[key] != value}
+        if not wrong or time.time() > end:
+            break
+        time.sleep(1)
+    report.check(label, not wrong, str(wrong))
 
 
-def changed(now, original):
-    # The rotation the screen is at moves by itself while auto-rotate is on.
-    return {key: now[key] for key in now if key != "user_rotation" and now[key] != original[key]}
-
-
-def check(report, label, wanted, original):
-    now = values()
-    wrong = [f"{extra} {'not ' if extra in wanted else ''}applied"
-             for extra in (LANDSCAPE, FAN) if applied(extra, now, original) != (extra in wanted)]
-    report.check(label, not wrong, f"{wrong}: {now}, before {original}")
-
-
-def restored(report, label, original):
-    now = values()
-    report.check(label, not changed(now, original), f"{changed(now, original)}, before {original}")
-
-
-def control(extra):
-    return ids.extra(KEYS[extra])
-
-
-def switch(id, wait=4):
+def switch(id, wait=1.5):
     ui.reveal(id)
     ui.tap_id(id, wait=wait)
 
 
+def choose(extra, option):
+    switch(ids.extra(extra))
+    ui.tap_id(ids.extra_option(extra, option), wait=1.5)
+
+
+def offers(extra, option):
+    switch(ids.extra(extra))
+    shown = ui.has_id(ids.extra_option(extra, option))
+    ui.key("BACK")
+    return shown
+
+
 def run(report):
-    for key, value in BEFORE.items():
-        device.put_setting("system", key, value)
+    state.put_settings([[namespace(key), key, value] for key, value in BEFORE.items()])
     open_tab()
     original = values()
-    # The fan option exists only on firmware that has the fan property.
-    fan = bool(original["fan"])
-    extras = [LANDSCAPE] + ([FAN] if fan else [])
+    extras = list(SWITCHES) + ["performance", "fan", "refresh_rate"]
     for extra in extras:
-        report.check(f"Extras tab offers {extra}", ui.reveal(control(extra)), str(ui.texts()[-12:]))
-    if not fan:
-        report.check("fan option hidden without the fan property", not ui.reveal(control(FAN)))
+        report.check(f"Extras tab offers {extra}", ui.reveal(ids.extra(extra)), str(ui.texts()[-12:]))
     report.check("advanced takeover extra is not offered", not ui.has_id(ids.extra("gamepad_takeover")))
 
-    # Choosing extras with Use Extras off applies nothing.
-    for extra in extras:
-        switch(control(extra), 1.5)
-    report.check("choices saved",
-                 all(KEYS[extra] in (state.saved("enabled_system_extra_ids") or "") for extra in extras),
-                 str(state.saved("enabled_system_extra_ids")))
+    choices(report, original)
+    while_docked(report, original)
+
+    state.launch(system_extras_enabled=True, enabled_system_extra_ids=list(SWITCHES),
+                 system_extra_choices=["performance=high", "fan=sport", "refresh_rate=hz_60"])
+    wanted = {**OPTIONS["performance", "high"], **OPTIONS["fan", "sport"], **OPTIONS["refresh_rate", "hz_60"]}
+    for values_of_one in SWITCHES.values():
+        wanted.update(values_of_one)
     tv.dock()
-    check(report, "Use Extras off: docking changes nothing", [], original)
-
-    # Help says a change made now applies at the next dock.
-    switch(ids.USE_EXTRAS, 6)
-    check(report, "Use Extras on while docked: waits for the next dock", [], original)
+    check(report, "every extra together: applied", wanted, original)
+    device.sh(f"am force-stop {device.PKG}")
+    state.open_app()
+    check(report, "after a force stop they are still applied", wanted, original)
     tv.undock(8)
-    tv.dock()
-    check(report, "the next dock applies them", extras, original)
-    switch(ids.USE_EXTRAS, 6)
-    check(report, "Use Extras off while docked: they stay until undock", extras, original)
-    tv.undock(8)
-    restored(report, "undocking puts everything back", original)
+    check(report, "every extra together: put back", {}, original)
 
-    for extra in extras:
-        state.launch(system_extras_enabled=True, enabled_system_extra_ids=[KEYS[extra]])
-        tv.dock()
-        check(report, f"{extra} alone: applied", [extra], original)
-        tv.undock(8)
-        restored(report, f"{extra} alone: put back", original)
-
-    state.launch(system_extras_enabled=True,
-                 enabled_system_extra_ids=["tv_landscape"])
     for turn in range(3):
         tv.dock(6)
         tv.undock(6)
-    time.sleep(3)
-    restored(report, "after three quick docks the first values are back", original)
+    check(report, "after three quick docks the first values are back", {}, original)
+
+    device.put_setting("global", "zen_mode", "2")
+    state.launch(system_extras_enabled=True, enabled_system_extra_ids=["do_not_disturb"])
+    tv.dock()
+    tv.undock(8)
+    left = device.setting("global", "zen_mode")
+    report.check("Do Not Disturb that was already on is left alone", left == "2", left)
+
+
+def choices(report, original):
+    """What can be chosen, with Use Extras off so nothing is applied."""
+    report.check("Fan Off needs Standard performance", not offers("fan", "off"))
+    choose("performance", "standard")
+    report.check("Standard performance offers Fan Off", offers("fan", "off"))
+    choose("fan", "off")
+    choose("performance", "high")
+    saved = state.saved("system_extra_choices") or ""
+    report.check("leaving Standard puts Fan back to Match Handheld",
+                 "performance=high" in saved and "fan=" not in saved, saved)
+    choose("performance", "match")
+    choose("fan", "customize")
+    report.check("Customize shows the fan speed", ui.reveal(ids.extra_number("fan")))
+    choose("fan", "match")
+    report.check("Match Handheld hides it", not ui.has_id(ids.extra_number("fan")))
+    switch(ids.extra("stick_lights"))
+    tv.dock()
+    check(report, "Use Extras off: docking changes nothing", {}, original, seconds=1)
+
+
+def while_docked(report, original):
+    """Docked, with stick lights chosen and Use Extras off: each change shows right away."""
+    lights = SWITCHES["stick_lights"]
+    switch(ids.USE_EXTRAS)
+    check(report, "Use Extras on while docked: applied right away", lights, original)
+    switch(ids.USE_EXTRAS)
+    check(report, "Use Extras off while docked: put back right away", {}, original)
+    switch(ids.extra("stick_lights"))
+    switch(ids.USE_EXTRAS)
+
+    for extra, wanted in SWITCHES.items():
+        switch(ids.extra(extra))
+        check(report, f"{extra} on while docked", wanted, original)
+        switch(ids.extra(extra))
+        check(report, f"{extra} off while docked", {}, original)
+    for extra in ("performance", "fan", "refresh_rate"):
+        for (owner, option), wanted in OPTIONS.items():
+            if owner == extra:
+                choose(extra, option)
+                check(report, f"{extra} set to {option} while docked", wanted, original)
+        choose(extra, "match")
+        check(report, f"{extra} back to Match Handheld", {}, original)
+
+    choose("fan", "customize")
+    choose("performance", "high")
+    both = {**OPTIONS["performance", "high"], **OPTIONS["fan", "customize"]}
+    check(report, "the fan keeps its choice when performance changes", both, original)
+    choose("fan", "match")
+    check(report, "the fan goes back on its own", OPTIONS["performance", "high"], original)
+    choose("performance", "match")
+    check(report, "performance goes back on its own", {}, original)
+    tv.undock(8)
+    check(report, "nothing is left after undocking", {}, original)
