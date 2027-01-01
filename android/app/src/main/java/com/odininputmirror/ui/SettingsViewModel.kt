@@ -169,7 +169,7 @@ class SettingsViewModel(
         }
         viewModelScope.launch {
             refreshDockPad()
-            MirrorStateStore.snapshot.collect { refreshDockPad() }
+            MirrorStateStore.snapshot.whileShown(_state).collect { refreshDockPad() }
         }
     }
 
