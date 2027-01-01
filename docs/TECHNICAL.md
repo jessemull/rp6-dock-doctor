@@ -425,8 +425,9 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   so a change made in Retroid's own settings while docked stays until undock. Outside a session every
   extra still applied is restored. A failed write or restore is retried after a minute, and a failed
   restore is shown on the Extras tab until it works. A Turn Off or Reset during the extras stops them.
-  The app log has a line with how long each change took. An app closed by Auto-Close is opened before
-  the extras change.
+  The app log has a line with how long each change took. After an undock, an app closed by Auto-Close is
+  opened before the extras go back. On a dock with a controller it is opened once forwarding has
+  started, which is after them.
 - The firmware sets the fan itself when the performance mode changes. The pack lists such settings as
   `firmwareRewrites`; a second after the change the app writes the fan's chosen mode, or the
   handheld's own, again. For a handheld whose fan was Off that is Smart in the faster modes, as the
