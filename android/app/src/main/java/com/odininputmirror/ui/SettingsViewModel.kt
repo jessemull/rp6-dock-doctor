@@ -2,7 +2,6 @@ package com.odininputmirror.ui
 
 import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -15,7 +14,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.odininputmirror.BuildConfig
-import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
@@ -27,6 +25,7 @@ import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.pack.SystemExtraPack
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import com.odininputmirror.domain.usecase.UndoSystemChanges
+import com.odininputmirror.wakeSupervisor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -44,6 +43,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private const val TAG = "Settings"
 
 data class DockPadSettingsUiState(
     val masterEnabled: Boolean = true,
@@ -98,10 +99,7 @@ class SettingsDependencies(
                 )
             },
             clearLogs = graph::clearLogs,
-            wakeSupervisor = {
-                appContext.startForegroundService(Intent(appContext, InputMirrorSupervisorService::class.java))
-                MirrorStateStore.wake()
-            },
+            wakeSupervisor = { appContext.wakeSupervisor(TAG) },
             loadDockPad = { loadDockPad(appContext, graph) },
             diagnosticsCacheDir = File(appContext.cacheDir, CACHE_FOLDER),
             resetProduct = { graph.resetProduct() },
@@ -519,7 +517,6 @@ class SettingsViewModel(
         "rp6-dock-doctor-diagnostics-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
 
     companion object {
-        private const val TAG = "Settings"
         private const val DOWNLOAD_FOLDER = "Rp6DockDoctor"
 
         val factory: ViewModelProvider.Factory =

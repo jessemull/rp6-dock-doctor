@@ -332,7 +332,7 @@ class Supervisor(
                     timing.intervalMs
                 }
                 AutoMirrorDecision.ApplyLiveSettings -> {
-                    stoppedForNextTick = applyLiveSettings(settings, devices, runtime)
+                    stoppedForNextTick = applyLiveSettings(now, settings, devices, runtime)
                     setState(if (stoppedForNextTick) SupervisorState.Restarting else forwardingState())
                     timing.intervalMs
                 }
@@ -429,12 +429,14 @@ class Supervisor(
 
     /** True when the daemon was stopped so the next tick starts a fresh one with the new options. */
     private fun applyLiveSettings(
+        now: Long,
         settings: MirrorSettings,
         devices: List<ControllerDevice>,
         runtime: MirrorRuntimeState,
     ): Boolean {
         if (resetSinceTickStarted()) return false
-        return when (liveSettingsWatch.next(settings.configGeneration)) {
+        return when (liveSettingsWatch.next(settings.configGeneration, now)) {
+            LiveSettingsWatch.Action.Wait -> false
             LiveSettingsWatch.Action.Push -> {
                 var deliveryError: Throwable? = null
                 val delivered =

@@ -25,7 +25,16 @@ class PadFaceKeysLoader(
     private var reader: Job? = null
     private var lastReport: String? = null
 
+    @Volatile
+    private var shown: PadFaceKeys? = null
+
+    /** Read again what [load] was last asked for, after a layout was saved. */
+    fun reload() {
+        shown?.let(::load)
+    }
+
     fun load(into: PadFaceKeys) {
+        shown = into
         requests.trySend(into)
         if (reader == null) reader = scope.launch(io) { for (keys in requests) read(keys) }
     }

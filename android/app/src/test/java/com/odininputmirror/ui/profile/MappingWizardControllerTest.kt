@@ -77,7 +77,9 @@ class MappingWizardControllerTest {
             val process = FakeProcess()
             val profiles = FakeProfiles()
             val settings = FakeSettings()
-            val controller = controllerWith(process = process, profiles = profiles, settings = settings)
+            val bumpsWhenSaved = mutableListOf<Int>()
+            val controller =
+                controllerWith(process, profiles, settings, onSaved = { bumpsWhenSaved += settings.bumps })
             controller.openAndAwait()
             process.tap(0x131)
             awaitUntil("never advanced") { controller.state.value.wizard.index == 1 }
@@ -86,6 +88,7 @@ class MappingWizardControllerTest {
             assertEquals("a:b1", profiles.saved!!.mapping.format())
             assertEquals(read, profiles.saved!!.fingerprint)
             awaitUntil("never bumped") { settings.bumps == 1 }
+            assertEquals("told once, after the new generation is stored", listOf(1), bumpsWhenSaved)
         }
 
     @Test
@@ -767,6 +770,7 @@ class MappingWizardControllerTest {
         profiles: FakeProfiles = FakeProfiles(),
         settings: FakeSettings = FakeSettings(),
         read: Layout = this.read,
+        onSaved: () -> Unit = {},
     ) = MappingWizardController(
         profiles = profiles,
         devices = FakeDevices(odinFallbackTraits(), read),
@@ -777,6 +781,7 @@ class MappingWizardControllerTest {
         ioDispatcher = dispatcher,
         mainDispatcher = dispatcher,
         nowMs = { scheduler.currentTime },
+        onSaved = onSaved,
     )
 
     private fun MappingWizardController.openAndAwait() {

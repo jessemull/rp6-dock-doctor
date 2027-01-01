@@ -76,15 +76,19 @@ class MainActivity : ComponentActivity() {
     @Volatile
     private var ignoreActivationUntilElapsed = 0L
 
+    private val reloadFaceKeys = Runnable { gamepad.reloadFaceKeys?.invoke() }
+
+    // A controller connecting is several events in a row, and each would be another slow read.
+    private fun reloadFaceKeysOnceQuiet() {
+        handler.removeCallbacks(reloadFaceKeys)
+        handler.postDelayed(reloadFaceKeys, DEVICE_QUIET_MS)
+    }
+
     private val inputDeviceListener =
         object : InputManager.InputDeviceListener {
-            override fun onInputDeviceAdded(deviceId: Int) {
-                gamepad.reloadFaceKeys?.invoke()
-            }
+            override fun onInputDeviceAdded(deviceId: Int) = reloadFaceKeysOnceQuiet()
 
-            override fun onInputDeviceChanged(deviceId: Int) {
-                gamepad.reloadFaceKeys?.invoke()
-            }
+            override fun onInputDeviceChanged(deviceId: Int) = reloadFaceKeysOnceQuiet()
 
             override fun onInputDeviceRemoved(deviceId: Int) {
                 ignoreActivationUntilElapsed = SystemClock.elapsedRealtime() + INPUT_REMOVE_GUARD_MS
@@ -123,8 +127,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // A started activity may start a foreground service; Application.onCreate may not, because
         // the process is also spawned in the background.
-        startSupervisor(TAG)
-        MirrorStateStore.setUiVisible(true)
+        val started = startSupervisor(TAG)
+        MirrorStateStore.setUiVisible(true, wake = !started)
         gamepad.reloadFaceKeys?.invoke()
         val inputManager = getSystemService(INPUT_SERVICE) as InputManager
         inputManager.registerInputDeviceListener(inputDeviceListener, handler)
@@ -133,6 +137,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         val inputManager = getSystemService(INPUT_SERVICE) as InputManager
         inputManager.unregisterInputDeviceListener(inputDeviceListener)
+        handler.removeCallbacks(reloadFaceKeys)
         super.onStop()
         MirrorStateStore.setUiVisible(false)
     }
@@ -183,8 +188,6 @@ class MainActivity : ComponentActivity() {
     private fun dispatchByLayout(event: KeyEvent): Boolean {
         val translated = gamepad.faceKeys.translate(event) ?: return false
         injectKey(translated)
-        // A layout saved since the last read applies from the next press.
-        if (event.action == KeyEvent.ACTION_UP) gamepad.reloadFaceKeys?.invoke()
         return true
     }
 
@@ -342,6 +345,9 @@ class MainActivity : ComponentActivity() {
         private const val HAT_INITIAL_MS = 350L
         private const val HAT_REPEAT_MS = 140L
         private const val INPUT_REMOVE_GUARD_MS = 400L
+
+        // How long controller events must have stopped for the buttons to be read again.
+        private const val DEVICE_QUIET_MS = 750L
 
         private fun isActivationKey(keyCode: Int): Boolean =
             when (keyCode) {

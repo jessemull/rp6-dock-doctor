@@ -183,20 +183,20 @@ class SupervisorTest {
         env.settings = env.settings.copy(configGeneration = 2)
         env.appliedGeneration = 1
 
-        repeat(3) { supervisor.tick(AFTER_GRACE + it, uiVisible = false) }
+        repeat(3) { supervisor.tick(AFTER_GRACE + it * TICK, uiVisible = false) }
         assertEquals(3, env.calls.count { it.startsWith("push") })
         assertEquals(0, env.stops)
 
-        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 3 * TICK, uiVisible = false)
         assertEquals(1, env.stops)
         assertEquals(SupervisorState.Restarting, supervisor.state)
 
         env.running = true
-        supervisor.tick(AFTER_GRACE + 4, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 4 * TICK, uiVisible = false)
         assertEquals(1, env.stops)
         assertEquals(SupervisorState.Active, supervisor.state)
 
-        supervisor.tick(AFTER_GRACE + 5, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 5 * TICK, uiVisible = false)
         assertEquals(1, env.warnings.count { "still not adopted" in it })
     }
 
@@ -207,10 +207,10 @@ class SupervisorTest {
         env.runtime = runtimeFor(env.settings)
         env.settings = env.settings.copy(configGeneration = 2)
         env.appliedGeneration = 1
-        repeat(3) { supervisor.tick(AFTER_GRACE + it, uiVisible = false) }
+        repeat(3) { supervisor.tick(AFTER_GRACE + it * TICK, uiVisible = false) }
         env.onListControllers = { env.turnOff() }
 
-        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 3 * TICK, uiVisible = false)
 
         assertEquals(0, env.stops)
         assertTrue(env.warnings.isEmpty())
@@ -1583,6 +1583,7 @@ class SupervisorTest {
             )
 
         const val AFTER_GRACE = SupervisorBootGrace.MS + 1_000L
+        const val TICK = 2_500L
         val CHECK = SupervisorTiming().postLaunchCheckMs
 
         val INTERNAL =

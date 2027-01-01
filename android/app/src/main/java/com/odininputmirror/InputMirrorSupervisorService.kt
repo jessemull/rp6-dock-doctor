@@ -254,7 +254,6 @@ class InputMirrorSupervisorService : Service() {
         if (intent?.action != InputMirrorSupervisorIntents.ACTION_SET_SESSION_CHOICE) return
         val choice = InputMirrorSupervisorIntents.sessionChoiceOf(intent) ?: return
         supervisor.requestSessionChoice(choice)
-        MirrorStateStore.wake()
     }
 
     // Internal so a host test can check the wiring.

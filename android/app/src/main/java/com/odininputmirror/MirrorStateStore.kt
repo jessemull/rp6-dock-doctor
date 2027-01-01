@@ -97,13 +97,19 @@ object MirrorStateStore {
     // any number of them collapse into one.
     private val wakeups = Channel<Unit>(Channel.CONFLATED)
 
-    /** Called from the Activity lifecycle. A hidden→visible flip wakes the supervisor so the device
-     * list refreshes immediately instead of waiting out the current idle interval. */
-    fun setUiVisible(visible: Boolean) {
+    /**
+     * Called from the Activity lifecycle. A hidden→visible flip wakes the supervisor so the device
+     * list refreshes immediately instead of waiting out the current idle interval; [wake] is false when
+     * something else is about to wake it.
+     */
+    fun setUiVisible(
+        visible: Boolean,
+        wake: Boolean = true,
+    ) {
         val wasVisible = synchronized(this) { uiVisible.also { uiVisible = visible } }
         if (visible && !wasVisible) {
             justShown.set(true)
-            wake()
+            if (wake) wake()
         }
     }
 

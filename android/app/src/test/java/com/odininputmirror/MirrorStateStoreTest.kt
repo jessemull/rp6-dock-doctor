@@ -105,6 +105,16 @@ class MirrorStateStoreTest {
             assertEquals("waited out the sleep", SHORT_SLEEP_MS, currentTime)
         }
 
+    @Test
+    fun `showing the app leaves the wake to a start that already sends one`() =
+        runTest {
+            MirrorStateStore.setUiVisible(true, wake = false)
+            assertTrue(MirrorStateStore.uiVisible)
+            MirrorStateStore.wakeUnlessJustShown()
+            MirrorStateStore.awaitNextTick(SHORT_SLEEP_MS)
+            assertEquals(SHORT_SLEEP_MS, currentTime)
+        }
+
     private companion object {
         const val SLEEP_MS = 4_000L
         const val SHORT_SLEEP_MS = 400L

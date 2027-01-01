@@ -123,6 +123,8 @@ class MappingWizardController(
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
     /** Injectable for virtual-time tests. */
     private val nowMs: () -> Long = ::monotonicMs,
+    /** The mapping was written, and the config generation that carries it raised. */
+    private val onSaved: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(WizardUiState())
     val state: StateFlow<WizardUiState> = _state.asStateFlow()
@@ -350,6 +352,7 @@ class MappingWizardController(
                             !profiles.saveUser(profileKey, UserProfile(faceLink.profileMapping(mapping), layout))
                     }
                     settings.bumpConfigGeneration()
+                    onSaved()
                 }
             }
             withContext(mainDispatcher) {
