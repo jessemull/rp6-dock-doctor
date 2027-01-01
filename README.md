@@ -100,7 +100,7 @@ These are planned and **not in the app yet**. The [roadmap](docs/ROADMAP.md) has
 - **Controller names.** Give each controller your own name.
 - **Safer Bluetooth Reconnect.** Leave Bluetooth alone while headphones or speakers are connected.
 - **Custom shortcuts.** Choose the buttons on every controller, with new screenshot, recent apps, volume and media actions.
-- **Extra buttons.** Give paddles and spare buttons something to do.
+- **Extra buttons.** Give the remaining spare buttons, such as a third and fourth paddle, something to do.
 - **Stick and button tuning.** Dead zones, stick curves, rapid fire and D-pad as stick.
 - **Quick menu.** Change settings over a running game.
 - **Per-game mappings.** Give one game its own button layout, after v0.2.0.
