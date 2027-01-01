@@ -1,6 +1,7 @@
 package com.odininputmirror.data
 
 import android.content.Context
+import android.os.Trace
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -177,6 +178,16 @@ internal class PServerShell(
     // Call with [lock] held. A command too long for the service is staged in an app-owned script
     // (root can read filesDir) and run as `sh <script>`, which always fits.
     private fun send(command: String): Result<String?> {
+        // Named so a trace of an optimized build shows how many commands ran and for how long.
+        Trace.beginSection(TRACE_COMMAND)
+        return try {
+            transactBounded(command)
+        } finally {
+            Trace.endSection()
+        }
+    }
+
+    private fun transactBounded(command: String): Result<String?> {
         val wrapped = bounded(command)
         if (wrapped.toByteArray().size <= MAX_COMMAND_BYTES) return pserver.executeAsRoot(wrapped)
         val script = File(filesDir, "$COMMAND_SCRIPT_PREFIX${readSeq.incrementAndGet()}.sh")
@@ -204,6 +215,7 @@ internal class PServerShell(
 
     internal companion object {
         const val TAG = "PServerShell"
+        const val TRACE_COMMAND = "pserver"
         const val DAEMON_SCRIPT = "pserver_daemon.sh"
         const val STAGING_PREFIX = "rp6dockdoctor_pserver_"
         const val STAGING_SUFFIX = ".out"
