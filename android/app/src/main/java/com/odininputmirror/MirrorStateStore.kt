@@ -9,7 +9,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Single source of truth for the mirror snapshot, shared process-wide between the background
@@ -33,7 +35,13 @@ object MirrorStateStore {
         status: MirrorStatus,
     ) {
         _snapshot.value = Snapshot(devices, status)
+        _published.update { it + 1 }
     }
+
+    private val _published = MutableStateFlow(0L)
+
+    /** Counts what [publish] was given: one that changed nothing is not seen on [snapshot]. */
+    val published: StateFlow<Long> = _published.asStateFlow()
 
     private val _undoReport = MutableStateFlow<UndoSystemChanges.Report?>(null)
 
@@ -92,7 +100,18 @@ object MirrorStateStore {
      * list refreshes immediately instead of waiting out the current idle interval. */
     fun setUiVisible(visible: Boolean) {
         val wasVisible = synchronized(this) { uiVisible.also { uiVisible = visible } }
-        if (visible && !wasVisible) wake()
+        if (visible && !wasVisible) {
+            justShown.set(true)
+            wake()
+        }
+    }
+
+    // Set when showing the app woke the supervisor, until the resume that follows.
+    private val justShown = AtomicBoolean(false)
+
+    /** Wakes the supervisor for a resume that did not follow [setUiVisible], such as from a dialog. */
+    fun wakeUnlessJustShown() {
+        if (!justShown.getAndSet(false)) wake()
     }
 
     /**

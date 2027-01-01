@@ -5,6 +5,7 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorRuntimeState
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
@@ -63,6 +64,7 @@ class Supervisor(
     private val announcer = MirrorStartAnnouncer()
     private val launchWatch = LaunchWatch(confirmMs = timing.restartThrottleMs)
     private val liveSettingsWatch = LiveSettingsWatch()
+    private val arrangeWatch = ArrangeWatch()
     private val protocolGuard = DaemonProtocolGuard()
     private val resolveDecision = ResolveAutoMirrorDecisionUseCase()
     private var heldGeneration: Long? = null
@@ -250,18 +252,9 @@ class Supervisor(
         if (verdict == DaemonProtocolGuard.Verdict.Relaunch) {
             env.warn("The running daemon reports another protocol; relaunching the bundled one")
         }
-        val current = if (switched && seen.mirrorRunning) stopForSwitch(seen) else seen
-        return decide(now, current, settings, verdict, builtInPlays)
-    }
-
-    /**
-     * The player changed what plays this dock: stop now, and let the start that follows count as a
-     * fresh one, so neither direction waits out the restart throttle.
-     */
-    private fun stopForSwitch(seen: Observation): Observation {
-        stopMirror("controller switched")
-        startGate.reset()
-        return Observation(seen.docked, seen.allDevices, env.isMirrorRunning(), env.runtime())
+        // The player changed what plays this dock: a restart that takes must not wait out the throttle.
+        if (switched && mirrorRunning) startGate.reset()
+        return decide(now, seen, settings, verdict, builtInPlays)
     }
 
     private fun decide(
@@ -292,14 +285,16 @@ class Supervisor(
                 builtInPlays = builtInPlays,
             ) ?: return standDown(seen, if (builtInPlays) StandDown.HandheldDocked else StandDown.Pending)
         // Also true when the boot grace or a reset then holds the start.
-        val startsDaemon = decision is AutoMirrorDecision.Start || decision is AutoMirrorDecision.Restart
+        val startsDaemon = decision.startsDaemon
         // A start held by the boot grace is logged as that, not as a start.
         val booting = startsDaemon && SupervisorBootGrace.inGracePeriod(now)
         logDecision(if (booting) "BootGrace" else decision.toString())
 
+        arrangeWatch.onDecision(decision)
         val acted = act(now, decision, seen, settings, verdict)
         var runningNow = mirrorRunning
-        if (startsDaemon || acted.stoppedForNextTick) {
+        val changedWhoPlays = startsDaemon || decision is AutoMirrorDecision.Arrange
+        if (changedWhoPlays || acted.stoppedForNextTick) {
             // The snapshot above predates this tick's action; publish the outcome now.
             runningNow = env.isMirrorRunning()
             publish(seen, runningNow)
@@ -347,10 +342,40 @@ class Supervisor(
                     setState(if (stoppedForNextTick) SupervisorState.Restarting else forwardingState())
                     timing.intervalMs
                 }
+                is AutoMirrorDecision.Arrange -> {
+                    stoppedForNextTick = !arrange(decision.seats, settings, devices)
+                    setState(if (stoppedForNextTick) SupervisorState.Restarting else forwardingState())
+                    timing.intervalMs
+                }
                 is AutoMirrorDecision.Start -> launch(now, decision.request, devices, restart = false, verdict)
                 is AutoMirrorDecision.Restart -> launch(now, decision.request, devices, restart = true, verdict)
             }
         return Acted(sleepMs, stoppedForNextTick)
+    }
+
+    /** False when the daemon did not take the seats and was stopped, for a fresh start with them. */
+    private fun arrange(
+        seats: MirrorSeats,
+        settings: MirrorSettings,
+        devices: List<ControllerDevice>,
+    ): Boolean {
+        if (resetSinceTickStarted()) return true
+        if (!arrangeWatch.mayAsk(seats)) {
+            env.warn("The daemon never moved its controllers; restarting it")
+            stopMirror("controllers not moved")
+            return false
+        }
+        var deliveryError: Throwable? = null
+        val sent =
+            runCatching { pushConfig(settings, devices, seats.forwardedPlayerOne?.source, seats.extraPads, seats) }
+                .onFailure { deliveryError = it }
+                .getOrDefault(false)
+        if (sent == true) extraPadWatch.onRequested(seats.extraPads)
+        if (sent == false) {
+            env.warn("Could not move the daemon's controllers; restarting it", deliveryError)
+            stopMirror("could not move controllers")
+        }
+        return sent != false
     }
 
     /** False when the daemon could not be told and was stopped, for a fresh start with every pad. */
@@ -389,11 +414,13 @@ class Supervisor(
         devices: List<ControllerDevice>,
         source: String?,
         extras: List<ExtraPadSlot>,
+        moveTo: MirrorSeats? = null,
     ): Boolean? {
+        val from = System.nanoTime()
         // The tables are slow privileged reads, so they are built before the lock is taken.
-        val mapping = env.mappingFor(devices, source?.ifEmpty { null })
-        val extraMappings = env.extraMappingsFor(devices, extras)
-        return unlessReset { env.applyLiveSettings(settings, mapping, extraMappings) }
+        val (mapping, extraMappings) = env.tablesFor(devices, source?.ifEmpty { null }, extras)
+        return unlessReset { env.applyLiveSettings(settings, mapping, extraMappings, moveTo) }
+            .also { env.logTime(if (moveTo == null) "Sending settings" else "Moving controllers", from) }
     }
 
     /** Runs [block] under the daemon lock, or not at all (null) after a reset since the tick started. */
@@ -452,11 +479,10 @@ class Supervisor(
             setState(SupervisorState.WaitingForExternalController)
             return timing.intervalMs
         }
-        val request =
-            planned.copy(
-                mapping = env.mappingFor(devices, planned.source.ifEmpty { null }),
-                extraMappings = env.extraMappingsFor(devices, planned.extraPads),
-            )
+        val from = System.nanoTime()
+        val (mapping, extraMappings) =
+            env.tablesFor(devices, planned.source.ifEmpty { null }, planned.extraPads)
+        val request = planned.copy(mapping = mapping, extraMappings = extraMappings)
         if (launchWatch.failing) {
             env.warn("The daemon keeps exiting right after launch; see the daemon log")
             setState(SupervisorState.MirrorStartFailed)
@@ -466,6 +492,7 @@ class Supervisor(
         if (restart) stopMirror("restart")
         val delivered = startMirror(request)
         if (delivered == true) {
+            env.logTime(if (restart) "Restarting the daemon" else "Starting the daemon", from)
             extraPadWatch.reset()
             launchWatch.onLaunch(now)
             setState(forwardingState())
@@ -665,6 +692,16 @@ class Supervisor(
         }
     }
 }
+
+private const val NANOS_PER_MS = 1_000_000L
+
+private val AutoMirrorDecision.startsDaemon: Boolean
+    get() = this is AutoMirrorDecision.Start || this is AutoMirrorDecision.Restart
+
+private fun SupervisorEnvironment.logTime(
+    what: String,
+    fromNanos: Long,
+) = log("$what took ${(System.nanoTime() - fromNanos) / NANOS_PER_MS} ms")
 
 private fun forwardedPadIds(
     allDevices: List<ControllerDevice>,

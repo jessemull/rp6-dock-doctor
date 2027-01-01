@@ -2,6 +2,7 @@ package com.odininputmirror.ui
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -67,6 +68,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 import kotlin.coroutines.CoroutineContext
 
 /** The app's shell: what it shows before, during and after setup, and where the rail leads. */
@@ -451,6 +453,8 @@ class MirrorScreenTest {
 
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        // No supervisor runs here, so the screen reads for itself once it has waited for one.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
         drain()
 
         assertTrue(viewModel.state.value.homeAsBack)

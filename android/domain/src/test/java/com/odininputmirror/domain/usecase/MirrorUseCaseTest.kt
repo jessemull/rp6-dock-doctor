@@ -117,6 +117,26 @@ class MirrorUseCaseTest {
     }
 
     @Test
+    fun aControllerOneWaitingWhileTheRetroidsControlsPlayIsStillHeld() {
+        val waiting = ExtraPadSlot(1, "/dev/input/event9")
+        val other = ExtraPadSlot(2, "/dev/input/event10")
+        val runtime =
+            FakeMirrorRuntimeRepository(
+                runningRuntime().copy(source = null, pausedPlayerOne = waiting, startedExtraPads = listOf(other)),
+            )
+        val settings = FakeMirrorSettingsRepository()
+        val dock = FakeDockStateRepository(docked = true)
+
+        fun status(running: Boolean) =
+            GetMirrorStatusUseCase(FakeMirrorProcessRepository(running), settings, runtime, dock)()
+
+        assertEquals(setOf(waiting.source, other.source), status(running = true).forwardedSources.toSet())
+        assertEquals(waiting, status(running = true).heldPlayerOne)
+        assertEquals(emptyList<String>(), status(running = false).forwardedSources)
+        assertNull(status(running = false).heldPlayerOne)
+    }
+
+    @Test
     fun getMirrorStatusCarriesTheSupervisorViewAndWhatTheCallerRead() {
         val process = FakeMirrorProcessRepository(running = false)
         val settings = FakeMirrorSettingsRepository()
@@ -1058,6 +1078,7 @@ class MirrorUseCaseTest {
         val runtime =
             MirrorRuntimeState(
                 target = "/dev/input/event2",
+                targetGuid = "local-guid",
                 expectedRunning = true,
                 startedExtraPads = listOf(ExtraPadSlot(2, "/dev/input/event9", "g2", "uniq/bb")),
             )
@@ -1082,6 +1103,7 @@ class MirrorUseCaseTest {
         val runtime =
             MirrorRuntimeState(
                 target = "/dev/input/event2",
+                targetGuid = "local-guid",
                 expectedRunning = true,
                 startedExtraPads = listOf(ExtraPadSlot(2, "/dev/input/event9", "g2", "uniq/bb")),
             )

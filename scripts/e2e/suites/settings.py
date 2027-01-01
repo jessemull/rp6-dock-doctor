@@ -8,6 +8,7 @@ import ids
 import pads
 import state
 import ui
+from suites.navigation import enter_pane, step
 
 ORDER = 80
 
@@ -39,6 +40,36 @@ def delay(report, title, id, key, value):
     device.sh(f"input text {value}; input keyevent ENTER")
     time.sleep(3)
     report.check(f"{title}: saved", state.saved(key) == str(value), f"{key} is {state.saved(key)!r}")
+
+
+def focus(id, steps=30):
+    """Walks the D-pad from the tabs to a row, as a controller would."""
+    enter_pane()
+    for _ in range(steps):
+        if id in step("DOWN")[1]:
+            return True
+    return False
+
+
+def delay_by_controller(report):
+    """Buttons only: no touch and no on-screen keyboard."""
+    before = int(state.saved("connect_debounce_ms"))
+    report.check("controller: the D-pad reaches the connect delay", focus(ids.CONNECT_DELAY))
+    ui.key("DPAD_CENTER")
+    ui.key("DPAD_RIGHT")
+    ui.key("DPAD_RIGHT")
+    report.check("controller: no keyboard opens", not ui.keyboard_shown())
+    report.check("controller: nothing is saved while the number changes",
+                 state.saved("connect_debounce_ms") == str(before), state.saved("connect_debounce_ms"))
+    ui.key("DPAD_CENTER", wait=2)
+    report.check("controller: A saves the changed delay",
+                 state.saved("connect_debounce_ms") == str(before + 100), state.saved("connect_debounce_ms"))
+    ui.key("DPAD_CENTER")
+    ui.key("DPAD_LEFT")
+    ui.key("BACK", wait=2)
+    report.check("controller: B keeps the saved delay and stays on Settings",
+                 state.saved("connect_debounce_ms") == str(before + 100) and ui.has_id(ids.CONNECT_DELAY),
+                 state.saved("connect_debounce_ms"))
 
 
 def report_is_clean(report, label, text):
@@ -100,6 +131,9 @@ def run(report):
     notifications(report)
     delay(report, "Wait After Connecting (ms)", ids.CONNECT_DELAY, "connect_debounce_ms", 1500)
     delay(report, "Wait After Disconnecting (ms)", ids.DISCONNECT_DELAY, "disconnect_debounce_ms", 2000)
+    state.open_app()
+    ui.tap_id(ids.rail("Settings"), wait=2)
+    delay_by_controller(report)
     state.open_app()
     ui.tap_id(ids.rail("Settings"), wait=2)
     reports(report)

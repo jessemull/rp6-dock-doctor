@@ -22,6 +22,7 @@ import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.domain.model.selectPlayerOne
 import com.odininputmirror.domain.profile.FaceLink
+import com.odininputmirror.domain.usecase.heldPlayerOne
 import com.odininputmirror.startSupervisor
 import com.odininputmirror.ui.profile.ControllerTestController
 import com.odininputmirror.ui.profile.MappingWizardController
@@ -40,11 +41,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class MirrorUiState(
     val devices: List<ControllerDevice> = emptyList(),
@@ -103,7 +106,8 @@ data class MirrorUiState(
     val playersTwoToFourOnly: Boolean = false,
     // The connected controllers that have a player, for the Dock tab.
     val dockPads: List<DockPlayer> = emptyList(),
-    // The pads the daemon is reading, none of which can be picked as the built-in controller.
+    // The pads the daemon holds, Controller 1 included while the Retroid's controls play. None of them
+    // can be picked as the built-in controller.
     val forwardedPaths: List<String> = emptyList(),
     // Null until read: the first-run wizard opens only once this says setup never finished.
     val setupCompleted: Boolean? = null,
@@ -313,10 +317,14 @@ class MirrorViewModel(
         undocked.close()
     }
 
-    // Pull a fresh reading immediately on resume so opening the app doesn't wait for the next
-    // supervisor tick; steady-state updates arrive through the observed snapshot.
+    // The supervisor's next tick reads the controllers and publishes them, so a read here would only
+    // repeat that slow one. It is made when no tick comes.
     fun onResume() {
-        viewModelScope.launch { refresh() }
+        val seen = MirrorStateStore.published.value
+        MirrorStateStore.wakeUnlessJustShown()
+        viewModelScope.launch {
+            withTimeoutOrNull(TICK_WAIT_MS) { MirrorStateStore.published.first { it != seen } } ?: refresh()
+        }
     }
 
     private suspend fun initialLoad() {
@@ -611,6 +619,9 @@ class MirrorViewModel(
         private const val TAG = "MirrorUi"
         private const val SERVICE_RECHECK_MS = 5_000L
 
+        /** Longer than a tick that reads the controllers takes. */
+        private const val TICK_WAIT_MS = 3_000L
+
         val factory: ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
@@ -630,7 +641,7 @@ internal data class ControllerPlaceholders(
 /**
  * Which pads the mirror screen should name for [status].
  *
- * The live external pick is [selectPlayerOne]. When that returns nothing, a saved source is
+ * The live external pick is the one the supervisor makes: [heldPlayerOne], else [selectPlayerOne]. When that returns nothing, a saved source is
  * matched on stable id, then guid. The event path is not an identity: the kernel reuses it, and a
  * pad that now owns the old number must not be labeled as the saved controller. The built-in pad is
  * only the one listed now: a saved target would hide that none is, and there is no Player 1
@@ -643,9 +654,16 @@ internal fun displayedControllers(
 ): Pair<ControllerDevice?, ControllerDevice?> {
     val autoLocal = available.firstOrNull { it.isInternal }
     val autoExternal =
-        autoLocal?.let {
-            available.selectPlayerOne(
-                it,
+        autoLocal?.let { local ->
+            status.heldPlayerOne?.let {
+                available.heldPlayerOne(
+                    it,
+                    status.controllerSlotIds,
+                    status.favoriteExternalId,
+                    status.manualExternalGuid,
+                )
+            } ?: available.selectPlayerOne(
+                local,
                 status.controllerSlotIds,
                 status.manualExternalGuid,
                 status.manualExternalName,

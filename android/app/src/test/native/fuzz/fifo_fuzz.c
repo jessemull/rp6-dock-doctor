@@ -1,6 +1,6 @@
 /*
  * libFuzzer harness for the text the root daemon reads from files the app writes, other than the
- * config: control-fifo lines and add-extra requests, hidden-state lines and the restore plan.
+ * config: control-fifo lines, add-extra and arrange requests, hidden-state lines and the restore plan.
  * Unity-includes the daemon sources the same way daemon_test.c does.
  */
 #include <stdint.h>
@@ -19,6 +19,7 @@
 #include "../../../main/native/mapping.c"
 #include "../../../main/native/mouse.c"
 #include "../../../main/native/multi_pad.c"
+#include "../../../main/native/pad_source.c"
 #include "../../../main/native/restore_plan.c"
 #include "../../../main/native/source_state.c"
 
@@ -37,6 +38,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     (void)parse_control_line(text, payload, sizeof(payload));
     struct add_extra_request request;
     (void)parse_add_extra(text, &request);
+    struct arrange_request arrange;
+    (void)parse_arrange(text, &arrange);
     struct hidden_node node;
     (void)parse_hidden_state_line(text, &node);
     static struct restore_plan plan;

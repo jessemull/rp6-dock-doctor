@@ -33,9 +33,10 @@ data class NavPress(
  * When the activity should drop what the docked controller sends Android: while the setup screen
  * navigates from the daemon's raw stream instead, and only as long as that stream keeps answering.
  *
- * A pad event Android delivers is always matched by a raw line a moment later. If none arrives for
- * [STALE_MS] after one was dropped, the stream has broken, and the remapped events navigate again
- * rather than leaving the screen with no way to move.
+ * A pad event Android delivers is matched by a raw line a moment before or after it. If none arrives
+ * for [STALE_MS] after one that was still waiting for its line, nor for the next press, the stream has
+ * broken, and the remapped events navigate again rather than leaving the screen with no way to move.
+ * One press without a line proves nothing: it may be another controller's, which has none.
  */
 class RawNavGate(
     private val nowMs: () -> Long = ::monotonicMs,
@@ -45,25 +46,44 @@ class RawNavGate(
         set(value) {
             field = value
             unmatchedSince = 0L
+            doubtedSince = 0L
+            lastRawAt = null
         }
 
     @Volatile
     private var unmatchedSince = 0L
 
+    /** When a press arrived with an earlier one still unmatched after [STALE_MS]; 0 for none. */
+    @Volatile
+    private var doubtedSince = 0L
+
+    @Volatile
+    private var lastRawAt: Long? = null
+
     fun rawSeen() {
+        lastRawAt = nowMs()
         unmatchedSince = 0L
+        doubtedSince = 0L
     }
 
     /** Whether a pad event Android delivered should be dropped. */
     fun shouldDrop(): Boolean {
         if (!live) return false
         val now = nowMs()
+        // Its line may already have been read. By time and not one for one, since a remap or a stick
+        // sends a different number of events on each side.
+        if (lastRawAt?.let { now - it < MATCH_MS } == true) return true
         val since = unmatchedSince.takeIf { it != 0L } ?: now.also { unmatchedSince = it }
-        return now - since < STALE_MS
+        if (now - since < STALE_MS) return true
+        val doubted = doubtedSince.takeIf { it != 0L } ?: now.also { doubtedSince = it }
+        return now - doubted < MATCH_MS
     }
 
     companion object {
         private const val STALE_MS = 1_500L
+
+        /** How far apart Android and the raw stream may deliver the same press. */
+        private const val MATCH_MS = 500L
 
         /** The one the activity consults; the setup screen's navigator drives it. */
         val shared = RawNavGate()

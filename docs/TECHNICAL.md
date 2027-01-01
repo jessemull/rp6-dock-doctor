@@ -79,6 +79,14 @@ shipped as an app asset:
    already translated.
 4. Writes `pid` and `heartbeat` files the app polls to track liveness.
 
+What belongs to a physical controller (its open device, stick ranges and hidden nodes) is kept in
+one struct, [`pad_source.h`](../android/app/src/main/native/pad_source.h), apart from what belongs
+to a player (the output pad, mapping and held buttons). The `arrange` command exchanges those
+structs between players, so a new player order destroys no Dock Pad and Android sees no disconnect.
+Before it moves them, it releases whatever those players hold. `arrange` can also pause Player 1.
+The daemon then keeps Controller 1 open but gives it back to Android, so the Retroid's own controls
+can take over while Players 2–4 play on.
+
 On a handheld with rear buttons (`rearKeys` in `HANDHELD_PROFILES`), every controller also has the
 controls M1 (`BTN_Z`) and M2 (`BTN_C`), the codes the built-in controller reports for them. Dock Pads
 declare both. The controller database's `paddle1` and `paddle2` are M1 and M2. The daemon forwards a
@@ -184,7 +192,12 @@ The switch on screen keeps the value the user chose throughout; the app does not
 the fifo cannot be written at all, the supervisor stops the daemon straight away and the next tick
 starts a fresh one. A newer change starts the count over.
 
-The one thing that still restarts the daemon is changing **which devices** are mirrored.
+A new player order, and switching Use Retroid's Controls When Docked while Controllers 2–4 play, go
+through the `arrange` command in the same way. The heartbeat's `players` line confirms them: after 2
+commands without the wanted answer the daemon is restarted once.
+
+What still restarts the daemon is changing **which devices** are mirrored: another controller for a
+player, or a move into or out of an empty one. A pad that joins as Player 2–4 does not.
 
 ## App ↔ daemon protocol
 
@@ -200,7 +213,7 @@ version: each is a small value that is rebuilt or rewritten in normal use.
 | File | Version | Newer than this build |
 |---|---|---|
 | Settings (`SharedPreferences`, `schema_version`) | 3. Ordered migrations run once, on first touch: v1 moves the old favourite and priority list into the four slots and deletes those keys; v2 moves the launch record out to its own file; v3 turns Automatic Forwarding and the stored TV/handheld override into the one When Docked choice (a stored override wins, otherwise Automatic Forwarding decides) and deletes those keys and the old rumble settings. One setting is not migrated: Select + R1 Home (`select_r1_home`), while never set, follows the switch it had when it closed the app (`combo_hold_kill_app`). | Read but never written. The supervisor stops forwarding, puts back hidden controllers and Bluetooth left off by an interrupted bounce, and starts nothing else (no daemon, no extras); the app shows a dialog whose only action is Reset. |
-| Launch record (`input_mirror_runtime` prefs) | None of its own: written by start, stop, adding a Dock Pad and Reset, so checking whether the daemon runs writes no settings. | — |
+| Launch record (`input_mirror_runtime` prefs) | None of its own: written by start, stop, adding a Dock Pad, moving controllers between players and Reset, so checking whether the daemon runs writes no settings. | — |
 | Hidden-state file | Header line, version 1. | Kept as `.future-<time>`, not healed. |
 | Restore plan (`input_mirror.restore`) | Header line, format 1. Rewritten from the baselines whenever they change. | Not replayed. |
 | Extras baselines (`system_extras_baselines.json`) | `"version": 1`. | Kept untouched. Nothing is restored from it, no new baselines are saved over it, and dock writes that would need one are skipped. A notification says so. |
@@ -239,9 +252,11 @@ few of them:
 - Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots. Match order
   depends on which pick it is:
   - **Controller slots** (`controllerSlotIds`) are the assignment source of truth. An assigned
-    Controller 1 matches stableId only. While that pad is absent, or while the Retroid's controls
-    play the dock, Players 2–4 run on their own (`--no-primary`), and the daemon restarts with Player 1
-    when it takes over again.
+    Controller 1 matches stableId only. While that pad is absent, Players 2–4 run on their own
+    (`--no-primary`), and the daemon restarts with Player 1 when it arrives. While the Retroid's
+    controls play the dock, the daemon holds a connected Controller 1 paused (`--primary-paused`), so
+    switching back needs no restart. One that connects during that time is not attached until the
+    switch back, which then restarts the daemon once.
   - An empty Controller 1 with any other slot set auto-picks the first eligible pad that is not
     reserved for Controllers 2–4.
   - With any slot set, Controllers 2–4 use only the pads assigned to those slots. A pad that turns
@@ -314,15 +329,16 @@ adb install -r .\android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
 The daemon is one binary split across a few translation units — `input_mirror.c` holds the mirror
-loop and its handlers, `multi_pad.c` the P2–P4 virtual Dock Pads, `config.c` the live configuration,
-`control.c` the control fifo's commands, `args.c` the command line, `restore_plan.c` the keeper's
-restore plan, `hide_nodes.c` the hide/restore/heal of `/dev/input` entries, `mapping.c` the
-per-controller remapping, `capture.c` the wizard's capture step and monitor echo, `mouse.c` the
-virtual pointer (uinput identity `0x2323:0x0001`), `source_state.c` what the controller itself holds, to
-catch up when the kernel drops events (`SYN_DROPPED`), `log_trim.c` the in-place trim that keeps the
-daemon's log bounded within one session, and `evdev.c` the few write primitives the rest share. The
-build script compiles every `.c` in that directory, so adding a module means dropping a file in rather
-than editing the script.
+loop and its handlers, `pad_source.c` a physical controller and its hidden nodes, `multi_pad.c` the
+P2–P4 virtual Dock Pads, `config.c` the live configuration, `control.c` the control fifo's commands,
+`args.c` the command line, `restore_plan.c` the keeper's restore plan, `hide_nodes.c` the
+hide/restore/heal of `/dev/input` entries, `mapping.c` the per-controller remapping, `capture.c` the
+wizard's capture step and monitor echo, `mouse.c` the virtual pointer (uinput identity
+`0x2323:0x0001`), `source_state.c` what the controller itself holds, to catch up when the kernel
+drops events (`SYN_DROPPED`), `log_trim.c` the in-place trim that keeps the daemon's log bounded
+within one session, and `evdev.c` the few write primitives the rest share. The build script compiles
+every `.c` in that directory, so adding a module means dropping a file in rather than editing the
+script.
 
 It builds with `-Werror` and the usual hardening for something that runs as root
 (`-fstack-protector-strong`, `-D_FORTIFY_SOURCE=2`, PIE, full RELRO, non-executable stack). Because

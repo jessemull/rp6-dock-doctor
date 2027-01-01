@@ -2,6 +2,7 @@ package com.odininputmirror.domain.usecase
 
 import com.odininputmirror.domain.model.MirrorStatus
 import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.model.seats
 import com.odininputmirror.domain.repository.DockStateRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.repository.MirrorRuntimeRepository
@@ -49,12 +50,8 @@ class GetMirrorStatusUseCase(
             controllerSlotIds = settings.controllerSlotIds,
             masterEnabled = settings.masterEnabled,
             settingsTooNew = !mirrorSettingsRepository.isSchemaSupported(),
-            forwardedSources =
-                if (isRunning) {
-                    listOfNotNull(runtime.source?.ifEmpty { null }) + runtime.startedExtraPads.map { it.source }
-                } else {
-                    emptyList()
-                },
+            forwardedSources = if (isRunning) runtime.seats.pads.map { it.source } else emptyList(),
+            heldPlayerOne = runtime.seats.playerOne?.takeIf { isRunning },
             extraPads = if (isRunning) runtime.startedExtraPads else emptyList(),
             supervisor = supervisor,
         )

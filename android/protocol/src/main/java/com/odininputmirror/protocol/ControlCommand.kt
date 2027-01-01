@@ -54,6 +54,14 @@ sealed class ControlCommand(
             }.joinToString(" "),
         )
 
+    /**
+     * Move the controllers the daemon holds between the seats they fill, pause or resume Player 1's,
+     * and re-read the config file. Ignored when it asks for anything else.
+     */
+    data class Arrange(
+        val seats: PlayerSeats,
+    ) : ControlCommand("arrange ${seats.wire}")
+
     /** Open or close a capture step on Dock Pad [slot] (2–4). */
     data class SlotCapture(
         val slot: Int,

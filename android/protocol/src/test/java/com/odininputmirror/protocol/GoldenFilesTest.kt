@@ -152,6 +152,7 @@ class GoldenFilesTest {
                 ControlCommand.SlotCapture(slot = 2, want = SlotCaptureWant.BUTTON),
                 ControlCommand.SlotMonitor(slot = 3, on = true),
                 ControlCommand.CapturePress,
+                ControlCommand.Arrange(PlayerSeats(listOf("/dev/input/event12", "/dev/input/event9", null, null))),
             )
         // The daemon also parses `rumble`, which the app never sends.
         val sent = goldenLines("control-commands.txt").filterNot { it.startsWith("rumble ") }
@@ -195,7 +196,9 @@ class GoldenFilesTest {
                         "add-extra",
                         "slot-capture",
                         "slot-mapping",
+                        "arrange",
                     ),
+                players = PlayerSeats(listOf("/dev/input/event9", "/dev/input/event12", null, null)),
             )
         assertEquals(heartbeat, Heartbeat.decode(text))
         assertEquals(text, heartbeat.encode(timestampMs = 123456))
@@ -215,6 +218,23 @@ class GoldenFilesTest {
         assertFalse(Heartbeat.decode("1\nformat 1\nprotocol ${PROTOCOL_VERSION + 1}\n").speaksOurProtocol)
         assertFalse(Heartbeat.decode("1\nformat 1\nprotocol 2\n").speaksOurProtocol)
         assertFalse(Heartbeat.decode("1\nformat 2\nprotocol $PROTOCOL_VERSION\n").speaksOurProtocol)
+    }
+
+    @Test
+    fun aPausedSeatingReadsBackAndAnythingElseDoesNot() {
+        val paused = PlayerSeats(listOf(null, "/dev/input/event12", null, null), playerOnePaused = true)
+        assertEquals("pause - /dev/input/event12 - -", paused.wire)
+        assertEquals(paused, PlayerSeats.decode(paused.wire))
+        assertNull(PlayerSeats.decode("forward - - -"))
+        assertNull(PlayerSeats.decode("swap - - - -"))
+        assertNull(Heartbeat.decode("1\nprotocol $PROTOCOL_VERSION\n").players)
+    }
+
+    @Test
+    fun aPausedPlayerOneIsAskedForByFlag() {
+        val launch = DaemonLaunch("s", "t", "h", "c", "f", "cap", "p", "hb", primaryPaused = true)
+        assertTrue(launch.argv().contains(DaemonFlag.PRIMARY_PAUSED))
+        assertFalse(launch.copy(primaryPaused = false).argv().contains(DaemonFlag.PRIMARY_PAUSED))
     }
 
     @Test

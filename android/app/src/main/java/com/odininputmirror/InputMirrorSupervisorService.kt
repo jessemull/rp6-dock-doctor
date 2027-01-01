@@ -20,11 +20,13 @@ import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.ExtraPadSlot
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.model.reseated
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.supervisor.DockSessionEnd
 import com.odininputmirror.domain.supervisor.DockSessionStart
@@ -272,7 +274,7 @@ class InputMirrorSupervisorService : Service() {
 
         override fun listControllers() = graph.inputDeviceRepository.getConnectedControllers()
 
-        override fun runtime() = graph.runtimeRepository.getRuntime()
+        override fun runtime() = graph.runtimeRepository.getRuntime().reseated(graph.processRepository.daemonSeats())
 
         override fun isMirrorRunning() = graph.processRepository.isRunning()
 
@@ -282,10 +284,18 @@ class InputMirrorSupervisorService : Service() {
 
         override fun isRunningBinaryCurrent() = graph.processRepository.isRunningBinaryCurrent()
 
+        override fun tablesFor(
+            devices: List<ControllerDevice>,
+            sourcePath: String?,
+            extras: List<ExtraPadSlot>,
+        ) = graph.inputDeviceRepository.inOneRead {
+            mappingFor(devices, sourcePath) to extraMappingsFor(devices, extras)
+        }
+
         // Keyed from the device list, because a profile belongs to the REAL controller and only the
         // list knows which real device is behind the source path — the source itself is the
         // firmware's twin, whose identity every external pad shares.
-        override fun mappingFor(
+        private fun mappingFor(
             devices: List<ControllerDevice>,
             sourcePath: String?,
         ): ControllerMapping {
@@ -294,7 +304,7 @@ class InputMirrorSupervisorService : Service() {
             return graph.bindingsFor(key, sourcePath)
         }
 
-        override fun extraMappingsFor(
+        private fun extraMappingsFor(
             devices: List<ControllerDevice>,
             extras: List<ExtraPadSlot>,
         ): Map<Int, ControllerMapping> =
@@ -308,7 +318,13 @@ class InputMirrorSupervisorService : Service() {
             settings: MirrorSettings,
             mapping: ControllerMapping,
             extraMappings: Map<Int, ControllerMapping>,
-        ) = graph.processRepository.applyLiveSettings(settings, mapping, extraMappings)
+            moveTo: MirrorSeats?,
+        ): Boolean {
+            if (moveTo == null) return graph.processRepository.applyLiveSettings(settings, mapping, extraMappings)
+            if (!graph.processRepository.arrange(moveTo, settings, mapping, extraMappings)) return false
+            graph.runtimeRepository.saveSeats(moveTo)
+            return true
+        }
 
         override fun addExtraPads(
             joined: List<ExtraPadSlot>,

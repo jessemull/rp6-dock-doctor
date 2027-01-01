@@ -109,7 +109,7 @@ class SetupReadsTest {
         val second = thread { answers += reads.of(key, PATH, 1) }
         // It has to be waiting before the read ends, or it would only be handed the kept reading.
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (second.state != Thread.State.BLOCKED && asked == 1 && System.nanoTime() < deadline) Thread.sleep(1)
+        while (second.state != Thread.State.BLOCKED && asked == 1 && System.nanoTime() < deadline) Thread.onSpinWait()
         finish.countDown()
         first.join()
         second.join()

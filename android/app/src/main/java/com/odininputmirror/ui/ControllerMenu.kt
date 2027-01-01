@@ -186,6 +186,8 @@ internal fun ControllerMenuLabel(
     presence: Presence?,
     // A second, muted line under the name; wraps rather than truncating.
     note: String? = null,
+    // For an option that cannot be chosen.
+    muted: Boolean = false,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -196,7 +198,7 @@ internal fun ControllerMenuLabel(
         Column(Modifier.weight(1f).padding(vertical = if (note != null) 6.dp else 0.dp)) {
             Text(
                 name,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (muted) MaterialTheme.dockColors.textMuted else MaterialTheme.colorScheme.onSurface,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 lineHeight = 16.sp,

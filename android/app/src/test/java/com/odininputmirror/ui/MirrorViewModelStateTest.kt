@@ -1,6 +1,7 @@
 package com.odininputmirror.ui
 
 import com.odininputmirror.domain.model.ControllerDevice
+import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.MirrorStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -98,6 +99,22 @@ class MirrorViewModelStateTest {
             )
         assertNull(local)
         assertNull(external)
+    }
+
+    @Test
+    fun theControllerPlayingAsPlayerOneIsNamedHoweverTheyAreListed() {
+        val local = device("Built-in", "/dev/input/event5", "builtin", internal = true, number = 1)
+        val playing = device("Playing", "/dev/input/event9", "a", number = 2, stableId = "uniq/a")
+        val other = device("Other", "/dev/input/event11", "b", number = 0, stableId = "uniq/b")
+        // A hidden controller is listed first, whoever plays.
+        val listed = listOf(other, local, playing)
+        val held = ExtraPadSlot(1, playing.path, sourceStableId = playing.stableId)
+
+        assertEquals("Playing", displayed(status().copy(heldPlayerOne = held), listed).second?.name)
+        assertEquals("Other", displayed(status(), listed).second?.name)
+        // A choice of Controller 1 comes first.
+        val chosen = status().copy(heldPlayerOne = held, controllerSlotIds = listOf("uniq/b", "", "", ""))
+        assertEquals("Other", displayed(chosen, listed).second?.name)
     }
 
     private fun device(

@@ -2,7 +2,9 @@ package com.odininputmirror.domain.repository
 
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.DaemonSeats
 import com.odininputmirror.domain.model.ExtraPadSlot
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 
@@ -55,6 +57,20 @@ interface MirrorProcessRepository : PressSource {
 
     /** Ask the running daemon to start Dock Pads for [pads]; false when it could not be told. */
     fun addExtraPads(pads: List<ExtraPadSlot>): Boolean = false
+
+    /**
+     * Move the running daemon's controllers to [seats] and hand it [settings] with the tables that go
+     * with them, in one step. False when it could not be told; [daemonSeats] confirms it was done.
+     */
+    fun arrange(
+        seats: MirrorSeats,
+        settings: MirrorSettings,
+        mapping: ControllerMapping,
+        extraMappings: Map<Int, ControllerMapping>,
+    ): Boolean = false
+
+    /** Who plays which seat of the running daemon, or null when there is no fresh heartbeat to tell. */
+    fun daemonSeats(): DaemonSeats? = null
 
     /**
      * Generation of the config the running daemon has adopted, or null when it cannot be read — no

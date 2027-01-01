@@ -24,8 +24,13 @@ data class MirrorStatus(
     val masterEnabled: Boolean = true,
     /** Settings written by a newer app version: forwarding and extras are held until a reset. */
     val settingsTooNew: Boolean = false,
-    /** The nodes the running daemon reads: Player 1's and each Dock Pad's. Empty while stopped. */
+    /**
+     * The nodes the running daemon holds: Player 1's, also while the Retroid's controls play, and each
+     * Dock Pad's. Empty while stopped.
+     */
     val forwardedSources: List<String> = emptyList(),
+    /** The controller the running daemon holds as Player 1, also while the Retroid's controls play. */
+    val heldPlayerOne: ExtraPadSlot? = null,
     /** The Dock Pads the running daemon was started with, each with its player number. */
     val extraPads: List<ExtraPadSlot> = emptyList(),
     /** What only the supervisor knows; null until it has published. */
