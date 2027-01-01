@@ -317,6 +317,14 @@ private fun StatusTableRow(
 }
 
 @Composable
+private fun DockPlayer.line(): String =
+    if (battery == null) {
+        stringResource(R.string.dock_detail_player_pad, player, name)
+    } else {
+        stringResource(R.string.dock_detail_player_pad_battery, player, name, battery)
+    }
+
+@Composable
 private fun StatusDetail(
     row: DockStatusRow,
     fontSize: TextUnit,
@@ -324,9 +332,7 @@ private fun StatusDetail(
     modifier: Modifier = Modifier,
 ) {
     val lines =
-        row.players.map { stringResource(R.string.dock_detail_player_pad, it.player, it.name) }.ifEmpty {
-            listOf(row.detailText ?: stringResource(row.detail))
-        }
+        row.players.map { it.line() }.ifEmpty { listOf(row.detailText ?: stringResource(row.detail)) }
     val tag = stateTag(stateTag("dock:detail", row.title), row.detail)
     Column(modifier = modifier.testTag(tag)) {
         lines.forEach { line ->

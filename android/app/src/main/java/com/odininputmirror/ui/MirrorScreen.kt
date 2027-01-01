@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -222,6 +223,12 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
             anchorFocus()
             delay(40)
         }
+    }
+
+    // Also on a return to the app, and when the mapping screen closes.
+    LifecycleResumeEffect(selectedTab) {
+        if (selectedTab == RailTab.Dock || selectedTab == RailTab.Controllers) controllersViewModel.batteriesShown()
+        onPauseOrDispose { }
     }
 
     Box(

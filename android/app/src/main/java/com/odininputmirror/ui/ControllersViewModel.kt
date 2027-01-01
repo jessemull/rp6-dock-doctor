@@ -68,6 +68,8 @@ data class ControllersUiState(
     val awayPads: List<AwayPad> = emptyList(),
     // Stable id -> name with a short tag, for pads that share a name with another listed pad.
     val padLabels: Map<String, String> = emptyMap(),
+    // Stable id -> percent, for the connected pads that report one.
+    val batteries: Map<String, Int> = emptyMap(),
     // The stable id of the pad whose button was just pressed, for a few seconds.
     val pressedId: String? = null,
     // The latest press placed on a pad, for the Pressed badge on its slot.
@@ -136,6 +138,9 @@ class ControllersViewModel(
         }
         viewModelScope.launch { graph.padNames.changes().collect { refresh() } }
         viewModelScope.launch {
+            MirrorStateStore.batteries.collect { levels -> _state.update { it.copy(batteries = levels) } }
+        }
+        viewModelScope.launch {
             MirrorStateStore.bluetoothRestartFailed.collect { failed ->
                 _state.update { it.copy(bluetoothRestartFailed = failed) }
             }
@@ -195,6 +200,9 @@ class ControllersViewModel(
             true
         }
     }
+
+    /** A tab that shows battery levels has opened. */
+    fun batteriesShown() = graph.padBatteries.shown()
 
     /** Android's Bluetooth settings opened, so an earlier failure to open them no longer applies. */
     fun bluetoothSettingsOpened() {

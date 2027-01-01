@@ -1,5 +1,6 @@
 package com.odininputmirror.ui
 
+import com.odininputmirror.data.ofPad
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ExtraPadSlot
 import com.odininputmirror.domain.model.seatedPads
@@ -9,6 +10,8 @@ import com.odininputmirror.domain.supervisor.PadPlayer
 data class DockPlayer(
     val player: Int,
     val name: String,
+    /** In percent; null when it reports none. */
+    val battery: Int? = null,
 )
 
 /**
@@ -21,10 +24,11 @@ internal fun dockPlayers(
     playerOne: ControllerDevice?,
     startedExtras: List<ExtraPadSlot> = emptyList(),
     ownNames: Map<String, String> = emptyMap(),
+    batteries: Map<String, Int> = emptyMap(),
 ): List<DockPlayer> =
     seatedPads(slotIds, devices, playerOne, startedExtras)
         .named(devices, ownNames)
-        .map { (player, _, name) -> DockPlayer(player, name) }
+        .map { (player, pad, name) -> DockPlayer(player, name, batteries.ofPad(pad.stableId)) }
 
 /** [dockPlayers] for the supervisor's notices, which tell controllers apart by id. */
 internal fun padPlayers(

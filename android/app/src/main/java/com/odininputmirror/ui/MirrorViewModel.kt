@@ -176,7 +176,7 @@ class MirrorViewModel(
     /** The user's names for controllers; a change shows here at once. */
     val padNames: PadNames = graph.padNames
 
-    // What [applyStatus] last showed, to show again when a controller is renamed.
+    // What [applyStatus] last showed, to show again when a controller is renamed or its battery is read.
     private var reading: Pair<MirrorStatus, List<ControllerDevice>>? = null
 
     private val presses = SetupPressSource(graph.processRepository)
@@ -291,6 +291,9 @@ class MirrorViewModel(
         }
         viewModelScope.launch {
             graph.padNames.changes().collect { reading?.let { (status, devices) -> applyStatus(status, devices) } }
+        }
+        viewModelScope.launch {
+            MirrorStateStore.batteries.collect { reading?.let { (status, devices) -> applyStatus(status, devices) } }
         }
         viewModelScope.launch {
             val completed =
@@ -439,7 +442,14 @@ class MirrorViewModel(
                 localDevice = localDevice,
                 externalDevice = externalDevice,
                 dockPads =
-                    dockPlayers(status.controllerSlotIds, available, externalDevice, status.extraPads, names),
+                    dockPlayers(
+                        status.controllerSlotIds,
+                        available,
+                        externalDevice,
+                        status.extraPads,
+                        names,
+                        MirrorStateStore.batteries.value,
+                    ),
                 padLabels = padLabels(available.mapNotNull { pad -> pad.stableId?.let { it to pad.name } }, names),
                 setupPads = setupPads,
                 // The title falls back to this once the controller drops out of the list.

@@ -53,6 +53,7 @@ class ControllerSlotCardTest {
 
     private var row by mutableStateOf(row("uniq/aa", "My Pad", connected = true))
     private var choices by mutableStateOf(SlotChoices(listOf(mine, other), listOf(away)))
+    private var batteries by mutableStateOf(emptyMap<String, Int>())
     private var pending by mutableStateOf<PendingSlotFocus?>(null)
     private lateinit var inputMode: InputModeManager
 
@@ -86,6 +87,7 @@ class ControllerSlotCardTest {
                             row = row,
                             choices = choices,
                             padLabels = emptyMap(),
+                            batteries = batteries,
                             pressedButton = null,
                             busy = false,
                             pendingFocus = pending,
@@ -104,6 +106,27 @@ class ControllerSlotCardTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun theBatteryShowsInTheSelectAndItsMenuForConnectedPadsThatReportOne() {
+        show()
+        compose.onNodeWithContentDescription("Battery", substring = true).assertDoesNotExist()
+
+        batteries = mapOf("uniq/aa" to 80, "uniq/bb" to 15)
+        compose.onNodeWithContentDescription("Battery 80%", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Battery 15%", substring = true).assertDoesNotExist()
+        open("My Pad")
+        compose.onNodeWithContentDescription("Battery 15%", substring = true).assertExists()
+    }
+
+    @Test
+    fun anOffPadShowsNoBattery() {
+        batteries = mapOf("uniq/cc" to 80)
+        row = row("uniq/cc", "Couch Pad", connected = false)
+        show()
+
+        compose.onNodeWithContentDescription("Battery", substring = true).assertDoesNotExist()
     }
 
     private fun open(label: String) = compose.onNode(hasText(label) and hasClickAction()).performClick()

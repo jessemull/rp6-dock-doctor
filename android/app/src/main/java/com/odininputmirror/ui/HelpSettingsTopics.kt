@@ -136,6 +136,10 @@ internal fun ControllersTopic() {
         stringResource(R.string.help_settings_connection_messages_text),
     )
     HelpSetting(
+        stringResource(R.string.help_settings_battery),
+        stringResource(R.string.help_settings_battery_text),
+    )
+    HelpSetting(
         stringResource(R.string.help_settings_empty_slots),
         stringResource(R.string.help_settings_clearing_every_slot_returns_the),
     )

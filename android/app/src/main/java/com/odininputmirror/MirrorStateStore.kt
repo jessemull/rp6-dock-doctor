@@ -85,6 +85,15 @@ object MirrorStateStore {
         _bluetoothRestartFailed.value = failed
     }
 
+    private val _batteries = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    /** The battery levels, in percent, of the connected controllers that report one, by stable id. */
+    val batteries: StateFlow<Map<String, Int>> = _batteries.asStateFlow()
+
+    fun publishBatteries(levels: Map<String, Int>) {
+        _batteries.value = levels
+    }
+
     // Whether the UI is currently on-screen. The supervisor skips its one privileged PServer call
     // per tick (the controller enumeration) when undocked AND the UI is hidden, since nobody reads
     // the device list then and the undocked auto-mirror decision ignores it — so a pocketed handheld

@@ -7,6 +7,8 @@ data class PadPlayer(
     val stableId: String,
     val player: Int,
     val name: String,
+    /** In percent; null when it reports none. */
+    val battery: Int? = null,
 )
 
 /**
@@ -20,6 +22,7 @@ data class PadPlayer(
  * - Forwarding stops and starts as the last controller drops and the first one joins. The named notice
  *   covers that, so [allows] holds back "deactivated" and "activated" for it. [stopIsOverdue] says when
  *   forwarding has not come back although the controller has.
+ * - A battery running low waits for a tick with nobody joining or dropping; see [LowBatteryWatch].
  */
 class PadAnnouncer(
     private val confirmMs: Long = CONFIRM_MS,
@@ -34,7 +37,14 @@ class PadAnnouncer(
         data class Left(
             val name: String,
         ) : Notice
+
+        data class Low(
+            val name: String,
+            val percent: Int,
+        ) : Notice
     }
+
+    private val lowBattery = LowBatteryWatch()
 
     private data class Pad(
         val stableId: String,
@@ -91,7 +101,7 @@ class PadAnnouncer(
         pads = kept + new.map { Pad(it, nameOf(it)) }
         // With nobody left to play, the named notice said all there was to say.
         if (notices.any { it is Notice.Left } && pads.orEmpty().none { it.name != null }) heldOff = false
-        return notices
+        return notices.ifEmpty { lowBattery.observe(players) }
     }
 
     /** Whether [notice] is still to be shown, given whether the mirror is running; call with null too. */

@@ -48,7 +48,7 @@ internal fun DockPanePlayersPreview() {
                     enabled = true,
                     dockPads =
                         listOf(
-                            DockPlayer(1, "Pad (B2:C3)"),
+                            DockPlayer(1, "Pad (B2:C3)", battery = 100),
                             DockPlayer(2, "Pad (D4:E5)"),
                             DockPlayer(
                                 3,

@@ -32,8 +32,16 @@ class PadNoticeTextTest {
     }
 
     @Test
+    fun `a low battery is named with its level`() {
+        assertEquals("Blue Xbox battery low (15%)", text(Notice.Low("Blue Xbox", 15)))
+    }
+
+    @Test
     fun `the log names no controller`() {
-        assertEquals(listOf("joined", "left"), listOf(Notice.Joined("A", 1), Notice.Left("B")).map { it.logWord() })
+        assertEquals(
+            listOf("joined", "left", "battery low"),
+            listOf(Notice.Joined("A", 1), Notice.Left("B"), Notice.Low("C", 9)).map { it.logWord() },
+        )
     }
 
     private fun text(vararg notices: Notice) = notices.toList().toastText(ApplicationProvider.getApplicationContext())

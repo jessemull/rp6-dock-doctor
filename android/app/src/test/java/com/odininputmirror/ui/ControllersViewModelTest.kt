@@ -83,6 +83,16 @@ class ControllersViewModelTest {
     }
 
     @Test
+    fun batteryLevelsReachTheScreenWithoutAnotherListing() {
+        val viewModel = viewModel()
+
+        MirrorStateStore.publishBatteries(mapOf("uniq/aa" to 60))
+        idle()
+        assertEquals(mapOf("uniq/aa" to 60), viewModel.state.value.batteries)
+        MirrorStateStore.publishBatteries(emptyMap())
+    }
+
+    @Test
     fun openingBluetoothSettingsClearsTheEarlierFailure() {
         val viewModel = viewModel()
         viewModel.bluetoothSettingsFailed()

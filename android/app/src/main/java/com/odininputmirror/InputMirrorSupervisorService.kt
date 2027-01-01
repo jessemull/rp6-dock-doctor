@@ -15,6 +15,7 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.ofPad
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
@@ -26,6 +27,7 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
 import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.model.isOwnVirtualDockPad
 import com.odininputmirror.domain.model.reseated
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.supervisor.DockSessionEnd
@@ -127,6 +129,7 @@ class InputMirrorSupervisorService : Service() {
         graph = appGraph
         notificationManager = getSystemService(NotificationManager::class.java)
         supervisor = Supervisor(Environment())
+        graph.padBatteries.listener = MirrorStateStore::publishBatteries
         ensureNotificationChannel()
         // A foreground start the framework refuses (ForegroundServiceStartNotAllowedException) throws
         // here, not at the caller's startForegroundService, so it is caught here.
@@ -199,6 +202,9 @@ class InputMirrorSupervisorService : Service() {
         wakeListeners.unregister()
         scope.cancel()
         if (::graph.isInitialized) {
+            // Nobody is left to say when a controller goes.
+            graph.padBatteries.listener = null
+            MirrorStateStore.publishBatteries(emptyMap())
             runCatching { graph.bondedGamepadReconnecter.close() }
                 .onFailure { AppLog.w(TAG, "Could not close the HID profile", it) }
         }
@@ -443,6 +449,11 @@ class InputMirrorSupervisorService : Service() {
             if (enumerated) {
                 runCatching { graph.seenPads.noteConnected(devices) }
                     .onFailure { AppLog.w(TAG, "Could not remember connected pads", it) }
+                graph.padBatteries.connected(
+                    devices.filterNot { it.isInternal || it.isOwnVirtualDockPad() }.mapNotNull { it.stableId },
+                    // With the app off nothing asks a controller anything during a game.
+                    keepFresh = docked && graph.settingsRepository.getSettings().masterEnabled,
+                )
             }
         }
 
@@ -478,6 +489,7 @@ class InputMirrorSupervisorService : Service() {
                     playerOne: ControllerDevice?,
                     startedExtraPads: List<ExtraPadSlot>,
                 ) = padPlayers(settings.controllerSlotIds, devices, playerOne, startedExtraPads, graph.padNames.all())
+                    .map { it.copy(battery = MirrorStateStore.batteries.value.ofPad(it.stableId)) }
 
                 override fun announce(notices: List<PadAnnouncer.Notice>) {
                     // Names stay out of the log: the user may have chosen them.

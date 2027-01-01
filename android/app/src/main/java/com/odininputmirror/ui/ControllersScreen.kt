@@ -192,6 +192,7 @@ fun ControllersScreen(
                             row = row,
                             choices = choices,
                             padLabels = state.padLabels,
+                            batteries = state.batteries,
                             pressedButton = state.pressedButton?.takeIf { it.isOn(row) },
                             busy = busy,
                             pendingFocus = pendingFocus,

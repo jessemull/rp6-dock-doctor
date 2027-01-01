@@ -1,5 +1,7 @@
 package com.odininputmirror
 
+import android.Manifest
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.os.SystemClock
@@ -312,6 +314,49 @@ class SupervisorEnvironmentTest {
             )
 
         assertEquals(listOf(PadPlayer("uniq/aa", 2, "Blue Xbox")), players)
+    }
+
+    @Test
+    fun playersCarryTheirBatteryUntilTheServiceGoes() {
+        val pad = ControllerDevice("Xbox Wireless Controller", FIRST, "guid", 2, stableId = "uniq/aa")
+        MirrorStateStore.publishBatteries(mapOf("uniq/aa" to 15))
+
+        val players =
+            env.padNotices.players(
+                MirrorSettings(controllerSlotIds = listOf("", "uniq/aa")),
+                listOf(pad),
+                null,
+                emptyList(),
+            )
+        assertEquals(listOf(15), players.map { it.battery })
+
+        controller.destroy()
+        assertEquals(emptyMap<String, Int>(), MirrorStateStore.batteries.value)
+    }
+
+    @Test
+    fun aListedLowEnergyPadIsAskedForItsBattery() {
+        val adapter = context.getSystemService(BluetoothManager::class.java).adapter
+        shadowOf(context).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
+        shadowOf(adapter).setEnabled(true)
+        val device = adapter.getRemoteDevice("AA:BB:CC:12:34:56")
+        shadowOf(device).setType(BluetoothDevice.DEVICE_TYPE_LE)
+        shadowOf(device).setConnected(true)
+        shadowOf(adapter).setBondedDevices(setOf(device))
+        val pads =
+            listOf(
+                ControllerDevice("Retroid", SECOND, "b", 1, isInternal = true),
+                ControllerDevice("Xbox", FIRST, "x", 2, stableId = "uniq/aa:bb:cc:12:34:56"),
+            )
+
+        // A tick that did not look says nothing about what is connected.
+        env.observed(docked = true, devices = pads, enumerated = false)
+        assertTrue(shadowOf(device).bluetoothGatts.isEmpty())
+        env.observed(docked = true, devices = pads, enumerated = true)
+
+        val deadline = System.nanoTime() + 5_000_000_000
+        while (shadowOf(device).bluetoothGatts.isEmpty() && System.nanoTime() < deadline) Thread.sleep(10)
+        assertEquals(1, shadowOf(device).bluetoothGatts.size)
     }
 
     @Test

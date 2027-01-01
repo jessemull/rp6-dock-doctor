@@ -24,10 +24,12 @@ internal fun Notice.logWord(): String =
     when (this) {
         is Notice.Joined -> "joined"
         is Notice.Left -> "left"
+        is Notice.Low -> "battery low"
     }
 
 private fun Notice.text(context: Context): String =
     when (this) {
         is Notice.Joined -> context.getString(R.string.pad_joined_notice, name, player)
         is Notice.Left -> context.getString(R.string.pad_left_notice, name)
+        is Notice.Low -> context.getString(R.string.pad_battery_low_notice, name, percent)
     }

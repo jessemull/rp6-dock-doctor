@@ -282,6 +282,21 @@ class MirrorViewModelTest {
     }
 
     @Test
+    fun aBatteryLevelShowsOnItsPlayerAsSoonAsItIsRead() {
+        val vm = viewModel()
+        val pad = ControllerDevice("Pad", "/dev/input/event9", "pad", 2, stableId = "uniq/two")
+        vm.applyStatus(status().copy(controllerSlotIds = listOf("", "uniq/two", "", "")), listOf(pad))
+
+        MirrorStateStore.publishBatteries(mapOf("uniq/two" to 60))
+        scheduler.runCurrent()
+        assertEquals(listOf(DockPlayer(2, "Pad", battery = 60)), vm.state.value.dockPads)
+
+        MirrorStateStore.publishBatteries(emptyMap())
+        scheduler.runCurrent()
+        assertEquals(listOf(DockPlayer(2, "Pad")), vm.state.value.dockPads)
+    }
+
+    @Test
     fun applyStatusListsTheConnectedPadsByPlayer() {
         val vm = viewModel()
         val pad = ControllerDevice("Pad", "/dev/input/event9", "pad", 2, stableId = "uniq/two")

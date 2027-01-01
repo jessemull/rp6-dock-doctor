@@ -1,0 +1,58 @@
+package com.odininputmirror.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.odininputmirror.R
+import com.odininputmirror.domain.supervisor.LOW_PERCENT
+import com.odininputmirror.ui.theme.dockColors
+
+private const val CHUNKS = 4
+private const val CHUNK_PERCENT = 25
+
+/** How many of the battery's four chunks are filled: one for each quarter begun, and never none. */
+internal fun batteryChunks(percent: Int): Int = ((percent + CHUNK_PERCENT - 1) / CHUNK_PERCENT).coerceIn(1, CHUNKS)
+
+/** A battery in four chunks, red when it is low. The percentage is said to screen readers. */
+@Composable
+internal fun BatteryIcon(
+    percent: Int,
+    modifier: Modifier = Modifier,
+) {
+    val color =
+        if (percent <= LOW_PERCENT) MaterialTheme.dockColors.statusBad else MaterialTheme.colorScheme.onSurfaceVariant
+    val label = stringResource(R.string.controllers_battery, percent)
+    Canvas(modifier.semantics { contentDescription = label }.size(width = 24.dp, height = 12.dp)) {
+        val line = 1.dp.toPx()
+        val tip = 2.dp.toPx()
+        val body = Size(size.width - tip, size.height)
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(line / 2, line / 2),
+            size = Size(body.width - line, body.height - line),
+            cornerRadius = CornerRadius(2.5.dp.toPx()),
+            style = Stroke(line),
+        )
+        drawRect(color, Offset(body.width, size.height / 3), Size(tip * 3 / 4, size.height / 3))
+        val gap = 1.dp.toPx()
+        val inset = line + gap
+        val chunk = (body.width - 2 * inset - (CHUNKS - 1) * gap) / CHUNKS
+        repeat(batteryChunks(percent)) { index ->
+            drawRect(
+                color = color,
+                topLeft = Offset(inset + index * (chunk + gap), inset),
+                size = Size(chunk, body.height - 2 * inset),
+            )
+        }
+    }
+}
