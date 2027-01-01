@@ -118,11 +118,15 @@ internal class RootMirrorProcessRepository(
                 " ===",
         )
 
-        // Kill any prior input_mirror, then confirm it is gone via a short first-line binder reply.
-        // Use a short exec and a one-token reply: this service can lose a longer file-staged read
-        // or a long inlined script. Relaunching the same nodes only causes a brief pad flicker.
-        shell.exec(stopMirrorCommand(binary))
-        val guardResult = shell.readFirstLine(daemonBusyProbe(binary)).trim()
+        // Confirm that no input_mirror is left via a short first-line binder reply, and stop one unless
+        // that is certain. Use a short exec and a one-token reply: this service can lose a longer
+        // file-staged read or a long inlined script. Relaunching the same nodes only causes a brief pad
+        // flicker.
+        var guardResult = shell.readFirstLine(daemonBusyProbe(binary)).trim()
+        if (guardResult != "CLEAR") {
+            shell.exec(stopMirrorCommand(binary))
+            guardResult = shell.readFirstLine(daemonBusyProbe(binary)).trim()
+        }
         if (guardResult != "CLEAR") {
             AppLog.w(
                 "RootMirrorProcess",

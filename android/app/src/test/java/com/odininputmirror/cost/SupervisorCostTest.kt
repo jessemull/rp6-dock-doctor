@@ -142,7 +142,7 @@ class SupervisorCostTest(
         val start = tickUntil { LAUNCH in it }
 
         assertEquals(
-            mapOf(KERNEL_LIST to 1, ANDROID_LIST to 1, STOP to 1, PROBE to 1, CLEAN to 1, LAUNCH to 1),
+            mapOf(KERNEL_LIST to 1, ANDROID_LIST to 1, PROBE to 1, CLEAN to 1, LAUNCH to 1),
             start,
         )
     }
