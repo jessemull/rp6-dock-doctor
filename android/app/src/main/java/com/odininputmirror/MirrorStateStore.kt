@@ -9,6 +9,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -33,7 +34,13 @@ object MirrorStateStore {
         status: MirrorStatus,
     ) {
         _snapshot.value = Snapshot(devices, status)
+        _published.update { it + 1 }
     }
+
+    private val _published = MutableStateFlow(0L)
+
+    /** Counts what [publish] was given: one that changed nothing is not seen on [snapshot]. */
+    val published: StateFlow<Long> = _published.asStateFlow()
 
     private val _undoReport = MutableStateFlow<UndoSystemChanges.Report?>(null)
 

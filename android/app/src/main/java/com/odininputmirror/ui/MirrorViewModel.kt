@@ -40,11 +40,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class MirrorUiState(
     val devices: List<ControllerDevice> = emptyList(),
@@ -103,7 +105,8 @@ data class MirrorUiState(
     val playersTwoToFourOnly: Boolean = false,
     // The connected controllers that have a player, for the Dock tab.
     val dockPads: List<DockPlayer> = emptyList(),
-    // The pads the daemon is reading, none of which can be picked as the built-in controller.
+    // The pads the daemon holds, Controller 1 included while the Retroid's controls play. None of them
+    // can be picked as the built-in controller.
     val forwardedPaths: List<String> = emptyList(),
     // Null until read: the first-run wizard opens only once this says setup never finished.
     val setupCompleted: Boolean? = null,
@@ -313,10 +316,13 @@ class MirrorViewModel(
         undocked.close()
     }
 
-    // Pull a fresh reading immediately on resume so opening the app doesn't wait for the next
-    // supervisor tick; steady-state updates arrive through the observed snapshot.
+    // Showing the app wakes the supervisor, whose tick reads the controllers and publishes them, so a
+    // read here would only repeat that slow one. It is made when no tick comes.
     fun onResume() {
-        viewModelScope.launch { refresh() }
+        val seen = MirrorStateStore.published.value
+        viewModelScope.launch {
+            withTimeoutOrNull(TICK_WAIT_MS) { MirrorStateStore.published.first { it != seen } } ?: refresh()
+        }
     }
 
     private suspend fun initialLoad() {
@@ -610,6 +616,9 @@ class MirrorViewModel(
     companion object {
         private const val TAG = "MirrorUi"
         private const val SERVICE_RECHECK_MS = 5_000L
+
+        /** Longer than a tick that reads the controllers takes. */
+        private const val TICK_WAIT_MS = 3_000L
 
         val factory: ViewModelProvider.Factory =
             viewModelFactory {

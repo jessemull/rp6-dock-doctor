@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.domain.model.ControllerDevice
@@ -85,6 +86,27 @@ class MirrorViewModelTest {
     }
 
     private fun status() = graph.getMirrorStatus(running = false)
+
+    @Test
+    fun openingTheAppReadsTheControllersOnlyWhenNoTickDoes() {
+        val vm = viewModel()
+        vm.applyStatus(status().copy(docked = true), emptyList())
+
+        vm.onResume()
+        scheduler.advanceTimeBy(1_000)
+        // The tick the app woke, which found nothing new.
+        MirrorStateStore.publish(emptyList(), status())
+        scheduler.advanceTimeBy(10_000)
+        scheduler.runCurrent()
+        assertTrue("read the controllers a second time", vm.state.value.docked)
+
+        vm.onResume()
+        scheduler.advanceTimeBy(2_000)
+        assertTrue("did not wait for the tick", vm.state.value.docked)
+        scheduler.advanceTimeBy(2_000)
+        scheduler.runCurrent()
+        assertFalse("never read the controllers itself", vm.state.value.docked)
+    }
 
     @Test
     fun applyStatusShowsWhatTheSupervisorSaysIncludingAClearedSwitch() {
