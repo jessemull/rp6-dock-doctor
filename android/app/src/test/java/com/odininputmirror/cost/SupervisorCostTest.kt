@@ -106,9 +106,8 @@ class SupervisorCostTest(
         val start = tickUntil { LAUNCH in it }
 
         // Should be one of each list, however many controllers there are.
-        val kernelLists = if (pads == 1) 7 else 20
         assertEquals(
-            mapOf(KERNEL_LIST to kernelLists, ANDROID_LIST to 2, STOP to 1, PROBE to 1, CLEAN to 1, LAUNCH to 1),
+            mapOf(KERNEL_LIST to 3, ANDROID_LIST to 2, STOP to 1, PROBE to 1, CLEAN to 1, LAUNCH to 1),
             start,
         )
     }
@@ -124,7 +123,7 @@ class SupervisorCostTest(
         val push = handheld.cost { supervisor.tick(SystemClock.elapsedRealtime(), false) }
 
         // Should be one of each list, however many controllers there are.
-        assertEquals(mapOf(KERNEL_LIST to (if (pads == 1) 5 else 17), ANDROID_LIST to 1), push)
+        assertEquals(mapOf(KERNEL_LIST to 2, ANDROID_LIST to 1), push)
     }
 
     @Test

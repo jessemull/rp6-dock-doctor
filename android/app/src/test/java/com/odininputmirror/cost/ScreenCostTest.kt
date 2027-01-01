@@ -132,7 +132,8 @@ class ScreenCostTest(
     fun comingBackToTheApp() {
         val vm = openApp()
 
-        assertEquals(lists, after { vm.onResume() })
+        // The supervisor's next tick reads them for the screen.
+        assertEquals(nothing, after { vm.onResume() })
         assertEquals(lists, after { vm.faceKeys.load(PadFaceKeys()) })
     }
 
