@@ -36,6 +36,7 @@ import com.odininputmirror.domain.supervisor.SupervisorBootGrace
 import com.odininputmirror.domain.supervisor.SupervisorEnvironment
 import com.odininputmirror.domain.supervisor.SupervisorState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -166,7 +167,11 @@ class InputMirrorSupervisorService : Service() {
 
     private fun startSupervising() {
         loopStartedUptimeMs = SystemClock.uptimeMillis()
-        loop = scope.launch(Dispatchers.IO) { superviseUntilStopped() }
+        // Started only once it is in [loop]: a first tick that finished sooner would find nothing supervising,
+        // and the state it reports, which is not said again until it changes, would be lost.
+        val supervising = scope.launch(Dispatchers.IO, CoroutineStart.LAZY) { superviseUntilStopped() }
+        loop = supervising
+        supervising.start()
         watchdog?.cancel()
         watchdog =
             scope.launch {
