@@ -13,6 +13,7 @@ import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.SupervisorView
+import com.odininputmirror.domain.repository.InputDeviceRepository
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import com.odininputmirror.domain.supervisor.MirrorStartAnnouncer
 import com.odininputmirror.domain.supervisor.SupervisorState
@@ -84,7 +85,7 @@ class SupervisorEnvironmentTest {
         startedWith(FIRST, SECOND)
         val before = graph.runtimeRepository.getRuntime()
         val daemon = ListeningDaemon(graph.processRepository)
-        withProcess(daemon) {
+        withInGraph("processRepository", daemon) {
             assertEquals(true, env.applyLiveSettings(env.settings(), ControllerMapping(), emptyMap(), null))
             assertEquals(listOf("reload"), daemon.sent)
             assertEquals(before, graph.runtimeRepository.getRuntime())
@@ -115,13 +116,34 @@ class SupervisorEnvironmentTest {
         ) = sent.add("arrange")
     }
 
-    private fun withProcess(
-        process: MirrorProcessRepository,
+    @Test
+    fun everyTableIsBuiltInOneReadOfTheDevices() {
+        val devices = CountedReads(graph.inputDeviceRepository)
+        withInGraph("inputDeviceRepository", devices) {
+            env.tablesFor(emptyList(), FIRST, listOf(ExtraPadSlot(2, SECOND)))
+        }
+        assertEquals(1, devices.reads)
+    }
+
+    private class CountedReads(
+        real: InputDeviceRepository,
+    ) : InputDeviceRepository by real {
+        var reads = 0
+
+        override fun <T> inOneRead(block: () -> T): T {
+            reads++
+            return block()
+        }
+    }
+
+    private fun withInGraph(
+        name: String,
+        value: Any,
         block: () -> Unit,
     ) {
-        val field = InputMirrorGraph::class.java.getDeclaredField("processRepository").apply { isAccessible = true }
+        val field = InputMirrorGraph::class.java.getDeclaredField(name).apply { isAccessible = true }
         val real = field.get(graph)
-        field.set(graph, process)
+        field.set(graph, value)
         try {
             block()
         } finally {

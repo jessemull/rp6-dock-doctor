@@ -3776,6 +3776,23 @@ static void a_move_ends_open_sessions(void) {
     three_players_close(&t);
 }
 
+// How often a process has gone to sleep, and so been woken. -1 when it cannot be read.
+static long times_slept(pid_t pid) {
+    char path[64], line[128];
+    long count = -1;
+    snprintf(path, sizeof(path), "/proc/%d/status", (int)pid);
+    FILE *file = fopen(path, "r");
+    while (file != NULL && fgets(line, sizeof(line), file) != NULL) {
+        if (sscanf(line, "voluntary_ctxt_switches: %ld", &count) == 1) {
+            break;
+        }
+    }
+    if (file != NULL) {
+        fclose(file);
+    }
+    return count;
+}
+
 static void player_one_pauses_and_resumes(void) {
     struct three_players t;
     three_players_open(&t, NULL);
@@ -3795,6 +3812,15 @@ static void player_one_pauses_and_resumes(void) {
     press(&e->source, BTN_SOUTH, 0);
     CHECK(!target_saw(e, BTN_SOUTH, 1, 100));
     CHECK(press_arrives(&e->extra, t.pads[0], BTN_EAST));
+
+    // Its input is Android's, so it does not wake the daemon.
+    const int presses = 100;
+    const long slept = times_slept(e->child);
+    for (int i = 0; i < presses; i++) {
+        press(&e->source, BTN_SOUTH, i % 2 == 0);
+        usleep(2000);
+    }
+    CHECK(slept > 0 && times_slept(e->child) - slept < presses / 2);
 
     // A swap while paused: the controller that leaves the seat plays, the one that takes it does not.
     send_arrange(e, "pause", b, a, c);
