@@ -18,15 +18,15 @@ from suites.edge_cases import start, stop
 ORDER = 210
 BY_NAME = True
 
-WATCH_S = 25
+# Longer than the 30 s between the looks a docked session does take, so at least one is counted.
+WATCH_S = 35
 PRESSES = 40
 CLOCK_TICKS = 100
 
-# What a docked minute runs today: two list reads, each two commands, every 2.5 s. An unchanged
-# session needs none, so lower this with the code and never raise it.
-DOCKED_COMMANDS_PER_MINUTE = 100
-# Leaving the app lists the controllers twice more, out of sight. Should be none.
-LEAVING_COMMANDS = 8
+# One look at the device list every 30 s, which a watch sees once or twice. Lower these with the code
+# and never raise them.
+DOCKED_COMMANDS_PER_MINUTE = 4
+LEAVING_COMMANDS = 0
 LEAVING_S = 15
 FORWARD_MS = 1.0
 
