@@ -352,6 +352,7 @@ struct mirror_state {
 
     const char *heartbeat_file_path;
     int heartbeat_fd;  // held open for the whole run; rewritten in place each beat
+    int heartbeat_length;  // bytes the last beat left in the file; 0 when unknown, as after an open
     int heartbeat_created;  // the opening beat made the file; later reopens must never re-create it
     int heartbeat_missing_beats;  // consecutive beats the heartbeat PATH has been gone
     int beats_since_log_trim;
@@ -475,6 +476,7 @@ static void write_heartbeat(struct mirror_state *s) {
     if (s->heartbeat_fd < 0 && !s->heartbeat_created) {
         // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
         s->heartbeat_fd = open_heartbeat_file(s->heartbeat_file_path, 1);
+        s->heartbeat_length = 0;
         if (s->heartbeat_fd >= 0) {
             s->heartbeat_created = 1;
         }
@@ -503,6 +505,7 @@ static void write_heartbeat(struct mirror_state *s) {
     if (s->heartbeat_fd < 0) {
         // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
         s->heartbeat_fd = open_heartbeat_file(s->heartbeat_file_path, 0);
+        s->heartbeat_length = 0;
         if (s->heartbeat_fd < 0) {
             return;
         }
@@ -523,12 +526,17 @@ static void write_heartbeat(struct mirror_state *s) {
         return;
     }
 
-    // Trim any tail left by a longer previous stamp. now_ms() is monotonic so this never actually
-    // shortens in practice; keeping it makes the file exact regardless.
-    if (ftruncate(s->heartbeat_fd, (off_t)length) != 0) {
-        // Harmless to the reader (it takes line 1); still worth logging when it fails.
-        fprintf(stderr, "heartbeat: ftruncate %s: %s\n", s->heartbeat_file_path, strerror(errno));
+    // Trim the tail of a longer previous body, as when a controller leaves the players line: the app
+    // would read it as more lines. Most beats are no shorter, so most skip this. The first after an
+    // open never does, since an earlier run may have left the file longer.
+    if (s->heartbeat_length == 0 || length < s->heartbeat_length) {
+        if (ftruncate(s->heartbeat_fd, (off_t)length) != 0) {
+            fprintf(stderr, "heartbeat: ftruncate %s: %s\n", s->heartbeat_file_path, strerror(errno));
+            s->heartbeat_length = 0;  // the tail is still there, so the next beat tries again
+            return;
+        }
     }
+    s->heartbeat_length = length;
 }
 
 /*

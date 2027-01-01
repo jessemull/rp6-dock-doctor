@@ -2109,6 +2109,66 @@ static void heartbeat_self_exit_after_missing_beats(void) {
     owner_gone = 0;
 }
 
+// One beat, then whether the file is exactly what it wrote: nothing of an older body after it.
+static int beat_is_exact(struct mirror_state *s) {
+    write_heartbeat(s);
+    char body[1024] = {0};
+    FILE *f = fopen(s->heartbeat_file_path, "r");
+    size_t length = f != NULL ? fread(body, 1, sizeof(body) - 1, f) : 0;
+    if (f != NULL) fclose(f);
+    char players[PLAYERS_LINE_MAX];
+    format_players(players, sizeof(players), s);
+    char expected[HEARTBEAT_MAX_BYTES];
+    format_heartbeat(expected, sizeof(expected), atoll(body), s->config_generation, players);
+    return length == strlen(expected) && strcmp(body, expected) == 0;
+}
+
+static void a_beat_is_trimmed_only_when_it_gets_shorter(void) {
+    char path[] = "/tmp/daemon_beat_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    close(fd);
+    // A longer body from an earlier run.
+    char old[700];
+    memset(old, 'x', sizeof(old) - 1);
+    old[sizeof(old) - 1] = '\0';
+    write_file_text(path, old);
+
+    struct mirror_state s;
+    memset(&s, 0, sizeof(s));
+    struct multi_pad_state extras;
+    multi_pad_init(&extras, 0x18d1, 0);
+    s.extras = &extras;
+    s.heartbeat_file_path = path;
+    s.heartbeat_fd = -1;
+    s.pad.fd = 0;
+    snprintf(s.pad.path, sizeof(s.pad.path), "/dev/input/event12");
+    CHECK(beat_is_exact(&s));
+
+    // The controller leaves the players line, and comes back.
+    s.pad.fd = -1;
+    CHECK(beat_is_exact(&s));
+    s.pad.fd = 0;
+    CHECK(beat_is_exact(&s));
+
+    // A beat as long as the last leaves the file's size alone, which a marker past its end shows.
+    FILE *f = fopen(path, "a");
+    CHECK(f != NULL);
+    fputs("marker", f);
+    fclose(f);
+    struct stat before, after;
+    CHECK(stat(path, &before) == 0);
+    write_heartbeat(&s);
+    CHECK(stat(path, &after) == 0 && after.st_size == before.st_size);
+
+    // Reopened after a failed write, the file's length is unknown again.
+    close(s.heartbeat_fd);
+    s.heartbeat_fd = -1;
+    CHECK(beat_is_exact(&s));
+    close(s.heartbeat_fd);
+    unlink(path);
+}
+
 static void dropped_extra_does_not_rewrite_the_last_kept_extra(void) {
     struct daemon_args args;
     char *argv[] = {
@@ -4966,6 +5026,7 @@ int main(void) {
         {"a pad that cannot be read after a drop is released", a_pad_that_cannot_be_read_after_a_drop_is_released},
         {"a node is on record before it is hidden", a_node_is_on_record_before_it_is_hidden},
         {"heal drops an empty or zeroed file", heal_drops_an_empty_or_zeroed_file},
+        {"a beat is trimmed only when it gets shorter", a_beat_is_trimmed_only_when_it_gets_shorter},
         {"results are held back until the flush", results_are_held_back_until_the_flush},
         {"results past the buffer keep their order", results_past_the_buffer_keep_their_order},
         {"results reach the log before the daemon sleeps", results_reach_the_log_before_the_daemon_sleeps},
