@@ -108,6 +108,7 @@ class Supervisor(
         val sleepMs =
             try {
                 val sleep = runTick(nowMs, uiVisible)
+                if (!resetSinceTickStarted()) env.announceLowBatteries(padAnnouncer, nowMs, announcer.isOnDue)
                 padAnnouncer.nextCheckMs(nowMs)?.let { minOf(it, sleep) } ?: sleep
             } catch (failure: Exception) {
                 if (failure is CancellationException || failure is InterruptedException) throw failure
@@ -626,8 +627,12 @@ class Supervisor(
     ) {
         if (launchWatch.failing && mirrorRunning) return
         val notice = announcer.next(mirrorRunning)
-        if (padAnnouncer.allows(notice, mirrorRunning) && notice != null) env.announce(notice)
-        if (padAnnouncer.stopIsOverdue(now, mirrorRunning)) env.announce(MirrorStartAnnouncer.Notice.Off)
+        val allowed = notice.takeIf { padAnnouncer.allows(it, mirrorRunning) }
+        val overdue = MirrorStartAnnouncer.Notice.Off.takeIf { padAnnouncer.stopIsOverdue(now, mirrorRunning) }
+        for (said in listOfNotNull(allowed, overdue)) {
+            env.announce(said)
+            padAnnouncer.onNotice(now)
+        }
     }
 
     private fun announcePadModeIfNeeded(mode: PadMode) {
@@ -797,6 +802,15 @@ private fun SupervisorEnvironment.announcePads(
     val connected = devices.filterNot { it.isInternal }.mapNotNull { it.stableId }.distinct()
     val notices = announcer.observe(nowMs, connected, playing)
     if (notices.isNotEmpty()) padNotices.announce(notices)
+}
+
+private fun SupervisorEnvironment.announceLowBatteries(
+    announcer: PadAnnouncer,
+    nowMs: Long,
+    isOnDue: Boolean,
+) {
+    val low = announcer.lowBatteries(nowMs, isOnDue)
+    if (low.isNotEmpty()) padNotices.announce(low)
 }
 
 private fun forwardedPadIds(

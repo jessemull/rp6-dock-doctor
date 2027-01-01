@@ -425,6 +425,24 @@ class SupervisorTest {
     }
 
     @Test
+    fun `a low battery is said after activated, not under it`() {
+        env.batteries = mapOf(PAD.stableId to 10)
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        val shown = AFTER_GRACE + CHECK
+        val sleep = supervisor.tick(shown, uiVisible = false)
+
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        assertTrue(env.named.isEmpty())
+        assertTrue(sleep <= PadAnnouncer.READ_MS)
+
+        supervisor.tick(shown + PadAnnouncer.READ_MS, uiVisible = false)
+        supervisor.tick(shown + PadAnnouncer.READ_MS * 2, uiVisible = false)
+
+        assertEquals(listOf(PadAnnouncer.Notice.Low(PAD.name, 10)), env.named)
+    }
+
+    @Test
     fun `a controller dropping and coming back is named instead of forwarding going off and on`() {
         env.dockWithPad()
         supervisor.tick(AFTER_GRACE, uiVisible = false)
@@ -1814,6 +1832,7 @@ class SupervisorTest {
         }
 
         val named = mutableListOf<PadAnnouncer.Notice>()
+        var batteries = emptyMap<String?, Int>()
 
         override val padNotices =
             object : PadNotices {
@@ -1823,7 +1842,9 @@ class SupervisorTest {
                     playerOne: ControllerDevice?,
                     startedExtraPads: List<ExtraPadSlot>,
                 ) = seatedPads(settings.controllerSlotIds, devices, playerOne, startedExtraPads)
-                    .map { (player, device) -> PadPlayer(device.stableId.orEmpty(), player, device.name) }
+                    .map { (player, device) ->
+                        PadPlayer(device.stableId.orEmpty(), player, device.name, batteries[device.stableId])
+                    }
 
                 override fun announce(notices: List<PadAnnouncer.Notice>) {
                     named += notices

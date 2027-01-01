@@ -15,13 +15,19 @@ internal class LowBatteryWatch {
         for (pad in players) {
             val percent = pad.battery ?: continue
             if (percent > CHARGED_PERCENT) said.removeAll { sameStableId(it, pad.stableId) }
-            if (percent > LOW_PERCENT || said.any { sameStableId(it, pad.stableId) }) continue
+            if (!isNews(pad)) continue
             if (notices.size == MAX_NOTICES) break
             said += pad.stableId
             notices += PadAnnouncer.Notice.Low(pad.name, percent)
         }
         return notices
     }
+
+    /** Whether any of the [players] has a low battery that has not been said. */
+    fun hasNews(players: List<PadPlayer>): Boolean = players.any(::isNews)
+
+    private fun isNews(pad: PadPlayer): Boolean =
+        pad.battery != null && pad.battery <= LOW_PERCENT && said.none { sameStableId(it, pad.stableId) }
 
     private companion object {
         const val CHARGED_PERCENT = 20

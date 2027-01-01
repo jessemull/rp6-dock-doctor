@@ -3,6 +3,7 @@ package com.odininputmirror.domain.supervisor
 import com.odininputmirror.domain.supervisor.PadAnnouncer.Notice.Joined
 import com.odininputmirror.domain.supervisor.PadAnnouncer.Notice.Low
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LowBatteryWatchTest {
@@ -15,8 +16,14 @@ class LowBatteryWatchTest {
         player: Int = 1,
     ) = PadPlayer(id, player, "Pad $player", battery)
 
-    private fun see(vararg players: PadPlayer) =
-        announcer.observe(nowMs++, players.map { it.stableId }, players.toList())
+    private fun look(vararg players: PadPlayer) =
+        announcer.observe(nowMs, players.map { it.stableId }, players.toList())
+
+    /** One look at the controllers, once any earlier notice has been read. */
+    private fun see(vararg players: PadPlayer): List<PadAnnouncer.Notice> {
+        nowMs += PadAnnouncer.READ_MS
+        return look(*players) + announcer.lowBatteries(nowMs, isOnDue = false)
+    }
 
     @Test
     fun `a low battery is said once, from 15 percent`() {
@@ -51,13 +58,28 @@ class LowBatteryWatchTest {
     }
 
     @Test
-    fun `it waits for a tick without another notice`() {
+    fun `it waits until the notice before it has been read`() {
         val low = pad(10)
         val joining = pad(10, "uniq/bb", 2)
         see()
 
         assertEquals(listOf(Joined("Pad 1", 1), Joined("Pad 2", 2)), see(low, joining))
-        assertEquals(listOf(Low("Pad 1", 10), Low("Pad 2", 10)), see(low, joining))
+        assertEquals(PadAnnouncer.READ_MS, announcer.nextCheckMs(nowMs))
+        nowMs += PadAnnouncer.READ_MS - 1
+        assertEquals(emptyList<Any>(), announcer.lowBatteries(nowMs, isOnDue = false))
+        nowMs++
+        assertEquals(listOf(Low("Pad 1", 10), Low("Pad 2", 10)), announcer.lowBatteries(nowMs, isOnDue = false))
+        assertNull("nothing left to say", announcer.nextCheckMs(nowMs))
+    }
+
+    @Test
+    fun `it waits while activated is still due`() {
+        see()
+        look(pad(10))
+        nowMs += PadAnnouncer.READ_MS
+
+        assertEquals(emptyList<Any>(), announcer.lowBatteries(nowMs, isOnDue = true))
+        assertEquals(listOf(Low("Pad 1", 10)), announcer.lowBatteries(nowMs, isOnDue = false))
     }
 
     @Test
