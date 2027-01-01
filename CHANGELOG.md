@@ -45,7 +45,7 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 - Switching Use Retroid's Controls When Docked, also from the notification or the tile, no longer disconnects Controllers 2–4 while Controller 1 is on. The exception is a Controller 1 that was turned on while the Retroid's controls were already playing: the first switch to it still restarts forwarding.
 - Built-In Controller in Settings lists the controllers that are being used, marked "In use", instead of leaving them out.
 - The list of buttons on the mapping screen has a label on each row and shorter names.
-- The app opens faster and does far less in the background. It reads the controllers again only when something changes, so docked with nothing changing it runs about 2 privileged commands a minute instead of 86.
+- The app opens faster and does far less in the background. It reads the controllers again only when something changes, so docked with nothing changing it runs about 2 privileged commands a minute.
 - New app icon: a controller with a heartbeat line through it, on a blue background.
 - The tab rail shows the app's name at the top and has an Exit button at the bottom, which closes the app and leaves forwarding running.
 - Select + Start no longer closes the app; Select + R1 goes to the home screen instead. Virtual Mouse moved from Select + R3 to L3 + R3, held for one second.
