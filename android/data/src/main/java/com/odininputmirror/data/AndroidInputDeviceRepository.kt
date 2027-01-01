@@ -177,7 +177,7 @@ internal class AndroidInputDeviceRepository(
                     .onFailure { AppLog.w("InputDevices", "Could not read the input device list", it) }
                     .getOrDefault("")
             }
-        return raw.split(Regex("\\n\\s*\\n")).mapNotNull { parseProcInputBlock(it) }
+        return raw.split(BLANK_LINE).mapNotNull { parseProcInputBlock(it) }
     }
 
     override fun getConnectedControllers(): List<ControllerDevice> {
@@ -629,30 +629,30 @@ internal class AndroidInputDeviceRepository(
 
     internal fun parseProcInputBlock(block: String): ProcInputEntry? {
         val identityMatch =
-            Regex("I: Bus=([0-9A-Fa-f]+) Vendor=([0-9A-Fa-f]+) Product=([0-9A-Fa-f]+)(?: Version=([0-9A-Fa-f]+))?")
+            PROC_IDENTITY
                 .find(block)
                 ?: return null
-        val name = Regex("N: Name=\"([^\"]+)\"").find(block)?.groupValues?.getOrNull(1) ?: return null
-        val handlersLine = Regex("H: Handlers=(.+)").find(block)?.groupValues?.getOrNull(1) ?: return null
-        val eventName = Regex("\\bevent\\d+\\b").find(handlersLine)?.value ?: return null
+        val name = PROC_NAME.find(block)?.groupValues?.getOrNull(1) ?: return null
+        val handlersLine = PROC_HANDLERS.find(block)?.groupValues?.getOrNull(1) ?: return null
+        val eventName = EVENT_NODE.find(handlersLine)?.value ?: return null
         // `[^\n]*`, not `.+`: an empty value is the normal case, and `\s*` would run on into the
         // next line and read that as the value.
         val phys =
-            Regex("P: Phys=([^\\n]*)")
+            PROC_PHYS
                 .find(block)
                 ?.groupValues
                 ?.getOrNull(1)
                 ?.trim()
                 .orEmpty()
         val uniq =
-            Regex("U: Uniq=([^\\n]*)")
+            PROC_UNIQ
                 .find(block)
                 ?.groupValues
                 ?.getOrNull(1)
                 ?.trim()
                 .orEmpty()
         val inputNumber =
-            Regex("S: Sysfs=\\S*/input(\\d+)\\s*$", RegexOption.MULTILINE)
+            PROC_INPUT_NUMBER
                 .find(block)
                 ?.groupValues
                 ?.getOrNull(1)
@@ -660,31 +660,20 @@ internal class AndroidInputDeviceRepository(
 
         return ProcInputEntry(
             name = name,
-            handlers = handlersLine.split(Regex("\\s+")).filter { it.isNotBlank() },
+            handlers = handlersLine.split(SPACES).filter { it.isNotBlank() },
             path = "/dev/input/$eventName",
             eventName = eventName,
             bus = identityMatch.groupValues[1].toInt(16),
             vendorId = identityMatch.groupValues[2].toInt(16),
             productId = identityMatch.groupValues[3].toInt(16),
             version = identityMatch.groupValues[4].toIntOrNull(16) ?: 0,
-            keyBits = capabilityBits(block, "KEY"),
-            absBits = capabilityBits(block, "ABS"),
+            keyBits = capabilityBits(block, PROC_KEY_BITS),
+            absBits = capabilityBits(block, PROC_ABS_BITS),
             phys = phys,
             uniq = uniq,
             inputNumber = inputNumber ?: Int.MAX_VALUE,
         )
     }
-
-    private fun capabilityBits(
-        block: String,
-        kind: String,
-    ): Set<Int> =
-        Regex("B: $kind=(.+)")
-            .find(block)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.let(::parseCapabilityBits)
-            ?: emptySet()
 
     private fun isPhysicalGameController(device: InputDevice?): Boolean {
         device ?: return false
@@ -758,3 +747,28 @@ internal fun guidOf(
 private fun Int.hasSource(source: Int): Boolean = (this and source) == source
 
 private val NUMBERED_PAD = Regex("/name/(.+)/(\\d{1,3})$")
+
+// One device in /proc/bus/input/devices, a field at a time.
+private val BLANK_LINE = Regex("\\n\\s*\\n")
+private val PROC_IDENTITY =
+    Regex("I: Bus=([0-9A-Fa-f]+) Vendor=([0-9A-Fa-f]+) Product=([0-9A-Fa-f]+)(?: Version=([0-9A-Fa-f]+))?")
+private val PROC_NAME = Regex("N: Name=\"([^\"]+)\"")
+private val PROC_HANDLERS = Regex("H: Handlers=(.+)")
+private val EVENT_NODE = Regex("\\bevent\\d+\\b")
+private val PROC_PHYS = Regex("P: Phys=([^\\n]*)")
+private val PROC_UNIQ = Regex("U: Uniq=([^\\n]*)")
+private val PROC_INPUT_NUMBER = Regex("S: Sysfs=\\S*/input(\\d+)\\s*$", RegexOption.MULTILINE)
+private val SPACES = Regex("\\s+")
+private val PROC_KEY_BITS = Regex("B: KEY=(.+)")
+private val PROC_ABS_BITS = Regex("B: ABS=(.+)")
+
+private fun capabilityBits(
+    block: String,
+    pattern: Regex,
+): Set<Int> =
+    pattern
+        .find(block)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.let(::parseCapabilityBits)
+        ?: emptySet()
