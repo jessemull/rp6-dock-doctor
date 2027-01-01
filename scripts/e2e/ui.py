@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
 import device
+import ids
 
 # The focus highlight's outline colour, RGBA.
 RING = b"\x6f\x81\x9a\xff"
@@ -171,6 +172,20 @@ def key(name, wait=0.6):
     require_front()
     device.sh(f"input keyevent {name}")
     time.sleep(wait)
+
+
+def type_name(text):
+    """Types [text] over the name in the rename box and saves it."""
+    button = find(ids.DIALOG_CANCEL)
+    if not button:
+        raise RuntimeError(f"no rename box: {texts()[:14]}")
+    # The name field is missing from the accessibility tree: it is 36 dp high, 18 dp above the buttons.
+    density = int(re.findall(r"\d+", device.sh("wm density"))[-1]) / 160
+    tap_at(find(ids.DIALOG_RENAME).centre[0], int(button.bounds[1] - 36 * density), wait=2)
+    device.sh("input keyevent 123; input keyevent " + "67 " * 30)
+    device.sh(f"input text {device.quote(text.replace(' ', '%s'))}")
+    time.sleep(1)
+    tap_id(ids.DIALOG_CONFIRM, wait=2.5)
 
 
 def keyboard_shown():

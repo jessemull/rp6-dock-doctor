@@ -12,15 +12,16 @@ TABS = {
     "Dock": [ids.MASTER, ids.RETROID_CONTROLS, ids.OPEN_SETUP, ids.ADD_TILE],
     "Gestures": [ids.GESTURE_HOME_AS_BACK, ids.GESTURE_SELECT_L1, ids.GESTURE_SELECT_R1,
                  ids.GESTURE_VIRTUAL_MOUSE],
-    # The Map Buttons row is off with no controller connected; each card's Map still takes focus.
-    "Controllers": [ids.BLUETOOTH, ids.slot(1, "map")],
+    # The Map Buttons row is off with no controller connected; each card's own buttons still take focus.
+    "Controllers": [ids.BLUETOOTH, ids.slot(1, "rename"), ids.slot(1, "map")],
     "Extras": [ids.USE_EXTRAS, ids.extra_number("fan"),
                *(ids.extra(extra) for extra in ("tv_landscape", "performance", "fan", "refresh_rate", "charge_separation",
                                                 "stick_lights", "vibration", "do_not_disturb"))],
     "Emulators": [ids.AUTO_CLOSE_ADD],
     "Settings": [ids.NOTIFICATIONS, ids.BLUETOOTH_RECONNECT, ids.extra("gamepad_takeover"),
                  ids.CONNECT_DELAY, ids.DISCONNECT_DELAY,
-                 ids.SHARE_REPORT, ids.SAVE_REPORT, ids.CLEAR_LOGS, ids.RESET_APP, ids.LICENSES],
+                 ids.SAVE_BACKUP, ids.RESTORE_BACKUP, ids.SHARE_REPORT, ids.SAVE_REPORT, ids.CLEAR_LOGS,
+                 ids.RESET_APP, ids.CHECK_UPDATES, ids.LICENSES],
     "Help": [ids.help_topic(topic) for topic in ("about-app", "dock", "settings", "tasks", "support")],
 }
 # Text right of this is in the pane, not in the tab rail.

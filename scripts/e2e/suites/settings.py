@@ -1,5 +1,6 @@
-"""The Settings tab: notification switch, both delays, reports, Clear Logs and Licenses."""
+"""The Settings tab: notification switch, both delays, backup, reports, Clear Logs and Licenses."""
 
+import json
 import re
 import time
 
@@ -102,6 +103,43 @@ def reports(report):
     ui.tap_id(ids.rail("Settings"), wait=2)
 
 
+def backup(report):
+    """Saved to a file, and back from it after the settings are gone."""
+    before = files()
+    delay_was, seats = state.saved("connect_debounce_ms"), state.saved("controller_slot_ids")
+    press(ids.SAVE_BACKUP, wait=5)
+    new = sorted(files() - before)
+    report.check("Save Backup writes one file to Downloads", len(new) == 1, str(new))
+    if len(new) != 1:
+        return
+    name = new[0]
+    try:
+        text = device.sh(f"cat {FOLDER}/{name}")
+        report.check("the backup is JSON and leaves out the on/off switch",
+                     isinstance(json.loads(text), dict) and 'master_enabled' not in text, text[:200])
+        state.launch()
+        ui.tap_id(ids.rail("Settings"), wait=2)
+        press(ids.RESTORE_BACKUP, wait=4)
+        # Android's file picker opens on recent files; its package name differs between builds.
+        picker = device.front()
+        if not picker.endswith(".documentsui"):
+            report.check("Restore Backup opens the file picker", False, picker)
+            return
+        ui.tap(name, wait=3, packages=(picker,))
+        report.check("Restore Backup asks first", ui.has_id(ids.DIALOG_RESTORE_BACKUP), str(ui.texts()[-6:]))
+        report.check("nothing is restored before the answer",
+                     state.saved("controller_slot_ids") != seats, state.saved("controller_slot_ids"))
+        ui.tap_id(ids.DIALOG_CONFIRM, wait=4)
+        report.check("the delay is back", state.saved("connect_debounce_ms") == delay_was,
+                     state.saved("connect_debounce_ms"))
+        report.check("the controllers are back", state.saved("controller_slot_ids") == seats,
+                     state.saved("controller_slot_ids"))
+    finally:
+        device.sh(f"rm {FOLDER}/{name}")
+        state.open_app()
+        ui.tap_id(ids.rail("Settings"), wait=2)
+
+
 def logs(report):
     def size():
         return len(device.app_log())
@@ -137,6 +175,7 @@ def run(report):
     state.open_app()
     ui.tap_id(ids.rail("Settings"), wait=2)
     reports(report)
+    backup(report)
     logs(report)
     licenses(report)
     if not had_folder:
