@@ -992,6 +992,16 @@ static void control_parses_monitor_commands(void) {
     close(fds[1]);
 }
 
+static void only_whole_commands_are_taken(void) {
+    char payload[CONTROL_LINE_MAX];
+    static const char *const longer[] = {"reloadxyz", "monitor once", "monitor offline", "capture buttons",
+                                         "capture stick 2", "capture pressed", "capture offset", "rumbles 1"};
+    for (size_t i = 0; i < sizeof(longer) / sizeof(longer[0]); i++) {
+        CHECK(parse_control_line(longer[i], payload, sizeof(payload)) == CONTROL_NONE);
+    }
+    CHECK(parse_control_line(" reload \r\n", payload, sizeof(payload)) == CONTROL_RELOAD);
+}
+
 static void control_drains_every_queued_line(void) {
     int fds[2];
     CHECK(pipe(fds) == 0);
@@ -3643,7 +3653,7 @@ static void three_players_open(struct three_players *t, const char *flag) {
         t->pads[i] = open_dock_pad(2 + i, t->names[i], sizeof(t->names[i]));
         CHECK(t->pads[i] >= 0);
     }
-    CHECK(players_are(&t->e, flag == NULL ? "forward" : "pause", t->e.source.path, t->e.extra.path, t->third.path));
+    CHECK(players_are(&t->e, flag != NULL && strcmp(flag, "--primary-paused") == 0 ? "pause" : "forward", t->e.source.path, t->e.extra.path, t->third.path));
 }
 
 static void three_players_close(struct three_players *t) {
@@ -3699,6 +3709,12 @@ static void controllers_change_seats_without_new_dock_pads(void) {
     // Anything but a rearrangement, or a config that does not read, changes nothing.
     send_arrange(e, "forward", c, b, "-");
     send_arrange(e, "forward", c, b, e->target.path);
+    char fills_a_seat[256];
+    snprintf(fills_a_seat, sizeof(fills_a_seat), "arrange forward %s %s - %s\n", c, b, a);
+    send_line(e, fills_a_seat);
+    // Seen before the config breaks, which would refuse them all by itself.
+    CHECK(press_arrives(&e->source, t.pads[1], BTN_SOUTH));
+    CHECK(players_are(e, "forward", c, b, a));
     write_file_text(e->config, "{");
     send_arrange(e, "forward", a, b, c);
     CHECK(press_arrives(&t.third, e->target_reader, BTN_THUMBL));
@@ -3710,6 +3726,53 @@ static void controllers_change_seats_without_new_dock_pads(void) {
     CHECK(e2e_wait(e) == 0);
     CHECK(access(a, F_OK) == 0 && access(b, F_OK) == 0 && access(e->twin.path, F_OK) == 0);
     CHECK(access(e->hidden, F_OK) != 0);
+    three_players_close(&t);
+}
+
+// Whatever a player has open ends when its controller moves: none of it follows to the next one.
+static void a_move_ends_open_sessions(void) {
+    struct three_players t;
+    three_players_open(&t, "--virtual-mouse");
+    struct e2e *e = &t.e;
+    const char *a = e->source.path, *b = e->extra.path, *c = t.third.path;
+    write_file_text(e->config, "{\"generation\": 2}");
+
+    // A capture step on Players 1 and 2 would swallow their presses.
+    send_line(e, "capture button\nslot-capture 2 button\n");
+    send_arrange(e, "forward", b, a, c);
+    CHECK(players_are(e, "forward", b, a, c));
+    CHECK(press_arrives(&e->extra, e->target_reader, BTN_SOUTH));
+    CHECK(press_arrives(&e->source, t.pads[0], BTN_SOUTH));
+
+    // A monitor would go on recording them.
+    send_line(e, "monitor on\nslot-monitor 2 on\n");
+    CHECK(press_arrives(&e->extra, e->target_reader, BTN_SOUTH));
+    CHECK(file_gets(e->capture, " 304 1"));
+    send_arrange(e, "forward", a, b, c);
+    CHECK(players_are(e, "forward", a, b, c));
+    write_file_text(e->capture, "");
+    CHECK(press_arrives(&e->source, e->target_reader, BTN_SOUTH));
+    CHECK(press_arrives(&e->extra, t.pads[0], BTN_SOUTH));
+    struct stat recorded;
+    CHECK(stat(e->capture, &recorded) == 0 && recorded.st_size == 0);
+
+    // The pointer would take the next controller's presses as clicks.
+    press(&e->source, BTN_THUMBL, 1);
+    CHECK(target_saw(e, BTN_THUMBL, 1, TEST_WAIT_MS));
+    press(&e->source, BTN_THUMBR, 1);
+    CHECK(target_saw(e, BTN_THUMBR, 1, TEST_WAIT_MS));
+    usleep((useconds_t)(MOUSE_TOGGLE_HOLD_MS + 300) * 1000);
+    while (target_saw(e, BTN_THUMBL, 0, 50) || target_saw(e, BTN_THUMBR, 0, 50)) {
+    }
+    press(&e->source, BTN_SOUTH, 1);
+    CHECK(!target_saw(e, BTN_SOUTH, 1, 100));
+    press(&e->source, BTN_SOUTH, 0);
+    send_arrange(e, "forward", c, b, a);
+    CHECK(players_are(e, "forward", c, b, a));
+    CHECK(press_arrives(&t.third, e->target_reader, BTN_SOUTH));
+    dock_pads_are_the_same(&t);
+    kill(e->child, SIGTERM);
+    CHECK(e2e_wait(e) == 0);
     three_players_close(&t);
 }
 
@@ -3966,7 +4029,7 @@ static void config_keeps_a_button_bound_to_an_axis_the_target_lacks(void) {
 }
 
 // A real pad with a stick, read by the daemon through its own descriptor.
-static int create_test_stick_pad(struct test_uinput *dev) {
+static int create_ranged_stick_pad(struct test_uinput *dev, const char *name, int minimum, int maximum) {
     dev->path[0] = '\0';
     dev->fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
     if (dev->fd < 0) {
@@ -3980,13 +4043,15 @@ static int create_test_stick_pad(struct test_uinput *dev) {
     static const int axes[] = {ABS_X, ABS_Y};
     for (size_t i = 0; i < sizeof(axes) / sizeof(axes[0]); i++) {
         struct uinput_abs_setup abs = {.code = (unsigned short)axes[i],
-                                       .absinfo = {.minimum = -32768, .maximum = 32767}};
+                                       .absinfo = {.value = (minimum + maximum + 1) / 2,
+                                                   .minimum = minimum,
+                                                   .maximum = maximum}};
         ok = ok && ioctl(dev->fd, UI_ABS_SETUP, &abs) == 0;
     }
     struct uinput_setup setup;
     memset(&setup, 0, sizeof(setup));
     setup.id = (struct input_id){BUS_USB, 0x045e, 0x3001, 1};
-    snprintf(setup.name, sizeof(setup.name), "rp6-host-test-stick-pad");
+    snprintf(setup.name, sizeof(setup.name), "%s", name);
     char sysname[64] = {0};
     if (!ok || ioctl(dev->fd, UI_DEV_SETUP, &setup) != 0 || ioctl(dev->fd, UI_DEV_CREATE) != 0 ||
         ioctl(dev->fd, UI_GET_SYSNAME(sizeof(sysname)), sysname) < 0 ||
@@ -3997,9 +4062,86 @@ static int create_test_stick_pad(struct test_uinput *dev) {
     return 0;
 }
 
+static int create_test_stick_pad(struct test_uinput *dev) {
+    return create_ranged_stick_pad(dev, "rp6-host-test-stick-pad", -32768, 32767);
+}
+
 static void pad_reports(const struct test_uinput *dev, unsigned short type, unsigned short code, int value) {
     CHECK(emit_event(dev->fd, type, code, value) == 0);
     CHECK(emit_event(dev->fd, EV_SYN, SYN_REPORT, 0) == 0);
+}
+
+// Wait up to [ms] for the left stick's X to arrive within one step of `value`.
+static int stick_arrives(int reader, int value, int ms) {
+    long long deadline = now_ms() + ms;
+    while (now_ms() < deadline) {
+        struct input_event ev;
+        if (read(reader, &ev, sizeof(ev)) != (ssize_t)sizeof(ev)) {
+            usleep(1000);
+        } else if (ev.type == EV_ABS && ev.code == ABS_X && abs(ev.value - value) <= 1) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Two controllers whose sticks travel differently, as Players 2 and 3 with no Player 1 at all.
+static void players_two_and_three_trade_sticks_without_a_player_one(void) {
+    struct e2e e;
+    e2e_open(&e);
+    destroy_test_uinput(&e.source);
+    destroy_test_uinput(&e.extra);
+    CHECK(create_ranged_stick_pad(&e.source, "Stick Pad A", -32768, 32767) == 0);
+    CHECK(create_ranged_stick_pad(&e.extra, "Stick Pad B", 0, 255) == 0);
+    const char *a = e.source.path, *b = e.extra.path;
+    write_file_text(e.config, "{\"generation\": 1}");
+    const char *argv[] = {"input_mirror", "--no-primary", e.target.path, "--extra-source", a, "--slot", "2",
+                          "--extra-hide-node", a, "--extra-source", b, "--slot", "3", "--extra-hide-node", b,
+                          "--hidden-state-file", e.hidden, "--config-file", e.config, "--capture-file", e.capture,
+                          "--control-fifo", e.fifo, "--pid-file", e.pid, "--heartbeat-file", e.heartbeat};
+    fflush(NULL);
+    e.child = fork();
+    CHECK(e.child >= 0);
+    if (e.child == 0) {
+        keep_running = 1;
+        owner_gone = 0;
+        _exit(input_mirror_main((int)(sizeof(argv) / sizeof(argv[0])), (char **)argv));
+    }
+    char names[2][32];
+    int two = open_dock_pad(2, names[0], sizeof(names[0]));
+    int three = open_dock_pad(3, names[1], sizeof(names[1]));
+    CHECK(two >= 0 && three >= 0);
+    CHECK(players_are(&e, "pause", "-", a, b));
+    pad_reports(&e.source, EV_ABS, ABS_X, 32767);
+    CHECK(stick_arrives(two, 32767, TEST_WAIT_MS));
+
+    // The stick still pushed is let go on Player 2, and each pad then reaches the full travel of its
+    // new player's stick.
+    write_file_text(e.config, "{\"generation\": 2}");
+    send_arrange(&e, "pause", "-", b, a);
+    CHECK(stick_arrives(two, 0, TEST_WAIT_MS));
+    CHECK(players_are(&e, "pause", "-", b, a));
+    CHECK(file_gets(e.heartbeat, "generation 2\n"));
+    pad_reports(&e.extra, EV_ABS, ABS_X, 255);
+    CHECK(stick_arrives(two, 32767, TEST_WAIT_MS));
+    pad_reports(&e.source, EV_ABS, ABS_X, 0);
+    pad_reports(&e.source, EV_ABS, ABS_X, 32767);
+    CHECK(stick_arrives(three, 255, TEST_WAIT_MS));
+
+    // With no Player 1 there is nobody to resume.
+    send_arrange(&e, "forward", "-", a, b);
+    usleep(100 * 1000);
+    CHECK(players_are(&e, "pause", "-", b, a));
+
+    // Killed outright, it restores nothing; the record it kept through the move brings both back.
+    CHECK(access(a, F_OK) != 0 && access(b, F_OK) != 0);
+    kill(e.child, SIGKILL);
+    CHECK(e2e_wait(&e) == -1);
+    restore_from_state_file(e.hidden, NULL, 0);
+    CHECK(access(a, F_OK) == 0 && access(b, F_OK) == 0);
+    close(two);
+    close(three);
+    e2e_close(&e);
 }
 
 // Swing the other stick axis until the kernel's queue for the daemon has overflowed.
@@ -4357,6 +4499,7 @@ int main(void) {
         {"press capture reports down and up", press_capture_reports_down_and_up},
         {"monitor expires and yields to capture", monitor_expires_and_yields_to_capture},
         {"control parses monitor commands", control_parses_monitor_commands},
+        {"only whole commands are taken", only_whole_commands_are_taken},
         {"control drains every queued line", control_drains_every_queued_line},
         {"control keeps each rumble payload", control_keeps_each_rumble_payload},
         {"config refuses an oversized file", config_refuses_an_oversized_file},
@@ -4459,6 +4602,9 @@ int main(void) {
         {"the daemon runs a session from grab to exit", the_daemon_runs_a_session_from_grab_to_exit},
         {"the daemon refuses the built in pad and a stranger", the_daemon_refuses_the_built_in_pad_and_a_stranger},
         {"controllers change seats without new dock pads", controllers_change_seats_without_new_dock_pads},
+        {"a move ends open sessions", a_move_ends_open_sessions},
+        {"players two and three trade sticks without a player one",
+         players_two_and_three_trade_sticks_without_a_player_one},
         {"player one pauses and resumes", player_one_pauses_and_resumes},
         {"the daemon starts with player one paused", the_daemon_starts_with_player_one_paused},
         {"a paused player one that is gone is done without", a_paused_player_one_that_is_gone_is_done_without},

@@ -762,8 +762,6 @@ static void apply_extra_tables(struct multi_pad_state *extras, const struct conf
     }
 }
 
-// Flip mouse mode if L3+R3 has been held past the threshold. Checked every loop because the hold
-// may complete on a poll timeout with no new event.
 // Whether the controller has events still to be read, a release perhaps among them: a hold that looks
 // complete waits for them. Asked only after the hold's time was read, so a release made before then
 // cannot be missed, however long the daemon was stalled in between.
@@ -772,6 +770,8 @@ static int input_waiting(const struct mirror_state *s) {
     return poll(&source, 1, 0) > 0 && (source.revents & POLLIN) != 0;
 }
 
+// Flip mouse mode if L3+R3 has been held past the threshold. Checked every loop because the hold
+// may complete on a poll timeout with no new event.
 static void maybe_toggle_mouse_mode(struct mirror_state *s) {
     if (!s->virtual_mouse || !s->thumbl_pressed || !s->thumbr_pressed || s->mouse_combo_triggered ||
         s->mouse_combo_pressed_at_ms == 0 || now_ms() - s->mouse_combo_pressed_at_ms < MOUSE_TOGGLE_HOLD_MS ||
@@ -1169,16 +1169,8 @@ static int apply_arrange(struct mirror_state *s, const char *payload, const char
     return 1;
 }
 
-// A paused controller's input belongs to Android. It is read only so that nothing old is waiting when
-// it plays again, and to notice it going away, which costs Players 2–4 nothing.
-static void discard_paused_input(struct mirror_state *s, short revents) {
-    struct input_event ignored[EVENT_BATCH_SIZE];
-    if ((revents & (POLLERR | POLLHUP | POLLNVAL)) == 0) {
-        ssize_t got = read(s->pad.fd, ignored, sizeof(ignored));
-        if (got > 0 || (got < 0 && errno == EINTR)) {
-            return;
-        }
-    }
+// A paused controller that goes away costs Players 2–4 nothing.
+static void drop_paused_source(struct mirror_state *s) {
     fprintf(stderr, "paused source %s went away\n", s->pad.path);
     pad_source_close(&s->pad);
 }
@@ -1438,8 +1430,10 @@ static int run_pads_only(const struct daemon_args *args) {
                            commands[ci].command == CONTROL_SLOT_MONITOR) {
                     apply_slot_session(&extras, commands[ci].command, commands[ci].payload);
                 } else if (commands[ci].command == CONTROL_ARRANGE) {
+                    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
                     rearranged |= apply_arrange(&s, commands[ci].payload, args->config_path, &progress);
                 } else if (commands[ci].command == CONTROL_RELOAD) {
+                    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
                     reload_config(&s, args->config_path);
                 }
             }
@@ -1670,7 +1664,9 @@ int main(int argc, char **argv) {
         struct pollfd fds[2 + MAX_EXTRA_PAD_SLOTS];
         memset(fds, 0, sizeof(fds));
         fds[0].fd = s.pad.fd;
-        fds[0].events = POLLIN;
+        // A paused controller's input belongs to Android, and is drained before it plays again. Only its
+        // going away, which poll() always reports, is of interest until then.
+        fds[0].events = s.paused ? 0 : POLLIN;
         int poll_count = 1;
         int control_index = -1;
         if (s.control_fd >= 0) {
@@ -1738,8 +1734,10 @@ int main(int argc, char **argv) {
             } else if (command == CONTROL_SLOT_CAPTURE || command == CONTROL_SLOT_MONITOR) {
                 apply_slot_session(&extras, command, commands[ci].payload);
             } else if (command == CONTROL_ARRANGE) {
+                // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
                 rearranged |= apply_arrange(&s, commands[ci].payload, config_path, &progress);
             } else if (command == CONTROL_RELOAD) {
+                // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
                 reload_config(&s, config_path);
             }
         }
@@ -1764,7 +1762,7 @@ int main(int argc, char **argv) {
 
         if (s.paused) {
             if (fds[0].revents != 0) {
-                discard_paused_input(&s, fds[0].revents);
+                drop_paused_source(&s);
             }
             continue;
         }

@@ -194,9 +194,8 @@ static void teardown_slot(struct extra_pad_slot *slot) {
         if (ioctl(slot->pad.fd, EVIOCGRAB, 0) < 0) {
             fprintf(stderr, "extra slot %d: EVIOCGRAB release failed: %s\n", slot->slot, strerror(errno));
         }
-        close(slot->pad.fd);
-        slot->pad.fd = -1;
     }
+    pad_source_close(&slot->pad);
     if (slot->uinput_fd >= 0) {
         if (ioctl(slot->uinput_fd, UI_DEV_DESTROY) < 0) {
             fprintf(stderr, "extra slot %d: UI_DEV_DESTROY failed: %s\n", slot->slot, strerror(errno));

@@ -20,34 +20,41 @@ static void copy_control_line(char *dest, size_t dest_size, const char *line) {
     dest[i] = '\0';
 }
 
+// Whether `line` is `command` and nothing more.
+static int is_command(const char *line, const char *command) {
+    const size_t length = strlen(command);
+    return strncmp(line, command, length) == 0 && line[length + strspn(line + length, " \t\r\n")] == '\0';
+}
+
 // Classify one control-fifo line. Unknown lines are CONTROL_NONE so a newer app talking to an older
-// daemon degrades to "no-op" rather than to a parse error. Rumble payload is copied into `payload`.
+// daemon degrades to "no-op" rather than to a parse error. A command's arguments are copied into
+// `payload`.
 enum control_command parse_control_line(const char *line, char *payload, size_t payload_size) {
     while (*line == ' ' || *line == '\t') {
         line++;
     }
-    if (strncmp(line, "capture button", 14) == 0) {
+    if (is_command(line, "capture button")) {
         return CONTROL_CAPTURE_BUTTON;
     }
-    if (strncmp(line, "capture stick", 13) == 0) {
+    if (is_command(line, "capture stick")) {
         return CONTROL_CAPTURE_STICK;
     }
-    if (strncmp(line, "capture press", 13) == 0) {
+    if (is_command(line, "capture press")) {
         return CONTROL_CAPTURE_PRESS;
     }
-    if (strncmp(line, "capture off", 11) == 0) {
+    if (is_command(line, "capture off")) {
         return CONTROL_CAPTURE_OFF;
     }
-    if (strncmp(line, "monitor on", 10) == 0) {
+    if (is_command(line, "monitor on")) {
         return CONTROL_MONITOR_ON;
     }
-    if (strncmp(line, "monitor off", 11) == 0) {
+    if (is_command(line, "monitor off")) {
         return CONTROL_MONITOR_OFF;
     }
-    if (strncmp(line, "reload", 6) == 0) {
+    if (is_command(line, "reload")) {
         return CONTROL_RELOAD;
     }
-    if (strncmp(line, "rumble", 6) == 0) {
+    if (strncmp(line, "rumble ", 7) == 0) {
         copy_control_line(payload, payload_size, line);
         return CONTROL_RUMBLE;
     }
@@ -70,8 +77,6 @@ enum control_command parse_control_line(const char *line, char *payload, size_t 
     return CONTROL_NONE;
 }
 
-// Drain everything currently queued on the control fifo into `out` (one entry per complete line).
-// Several commands may arrive between polls; every one must run, not only the last.
 // Bytes already read from the fifo and not yet returned. A drain that fills `max` leaves the rest
 // here, so the next poll still runs every queued line.
 static char control_pending[CONTROL_LINE_MAX * 4];
@@ -121,6 +126,8 @@ static int take_control_lines(struct control_event *out, int max, int count) {
     return count;
 }
 
+// Drain everything currently queued on the control fifo into `out` (one entry per complete line).
+// Several commands may arrive between polls; every one must run, not only the last.
 int drain_control(int fd, struct control_event *out, int max) {
     int count = take_control_lines(out, max, 0);
     while (count < max) {
