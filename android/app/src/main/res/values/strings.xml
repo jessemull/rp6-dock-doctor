@@ -571,6 +571,7 @@
     <string name="pack_problem_no_pack_title">No dock extras for this model</string>
     <string name="pack_problem_no_pack_text">Controller forwarding still works. Dock extras are off. To request support, send a device report on the project page.</string>
     <string name="pack_problem_restore_failed">Couldn\'t restore your settings. Turn RP6 Dock Doctor on, then off, on the Dock tab to try again.</string>
+    <string name="pack_problem_restore_failed_docked">Couldn\'t put a setting back. The app tries again every minute, and when you undock.</string>
     <string name="pack_problem_not_loaded">Some device settings could not be loaded.</string>
     <string name="pack_notice_title">RP6 Dock Doctor</string>
     <string name="pack_notice_display_connected">Display connected.</string>

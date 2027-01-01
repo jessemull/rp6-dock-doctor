@@ -200,6 +200,18 @@ class SyncExtrasTest {
     }
 
     @Test
+    fun theFanGoesBackAtOnceAfterAPerformanceChangeThatFailed() {
+        sync(choices("fan" to "sport", "performance" to "high"))
+        handheld.refuses = { "performance_mode" in it }
+        sync(choices("fan" to "sport", "performance" to "standard"))
+        handheld.refuses = { false }
+
+        sync(choices("performance" to "standard"))
+
+        assertEquals("4", handheld["fan_mode"])
+    }
+
+    @Test
     fun theFanGoesBackAfterPerformanceWhenTheAppRestartedWhileDocked() {
         handheld["fan_mode"] = "5"
         sync(choices("performance" to "high"))

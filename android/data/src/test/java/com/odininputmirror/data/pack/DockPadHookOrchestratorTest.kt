@@ -158,7 +158,7 @@ class DockPadHookOrchestratorTest {
 
         shell.delivers = false
         docked.reconcile(sessionActive = true, settings = off, nowMs = 1_000)
-        assertEquals(listOf(DockPadHookOrchestrator.PackProblem.RestoreFailed), docked.currentProblems())
+        assertEquals(listOf(DockPadHookOrchestrator.PackProblem.RestoreFailedWhileDocked), docked.currentProblems())
 
         shell.delivers = true
         docked.reconcile(sessionActive = true, settings = off, nowMs = 61_000)

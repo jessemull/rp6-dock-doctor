@@ -110,7 +110,8 @@ class Supervisor(
                 setState(SupervisorState.Error)
                 timing.errorIntervalMs
             }
-        // First, so the app does not wait for the extras.
+        // First, so that after an undock the app does not wait for the extras. On a dock with a pad it opens
+        // a tick later, once forwarding has started, and so after them.
         val nextSleepMs = reopenGate.afterTick(nowMs, sleepMs)
         // A Reset or Turn Off during this tick, or during the extras, restored them itself, and settings
         // read before it must not apply them again.

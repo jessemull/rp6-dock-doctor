@@ -57,6 +57,9 @@ internal fun PackProblem.notice(context: Context): Pair<String, String> =
         PackProblem.RestoreFailed ->
             context.getString(R.string.pack_problem_extras_title) to
                 context.getString(R.string.pack_problem_restore_failed)
+        PackProblem.RestoreFailedWhileDocked ->
+            context.getString(R.string.pack_problem_extras_title) to
+                context.getString(R.string.pack_problem_restore_failed_docked)
         // Each issue is already in the app log and the hook log, which a device report includes.
         is PackProblem.PacksNotLoaded ->
             context.getString(R.string.app_name) to context.getString(R.string.pack_problem_not_loaded)

@@ -216,9 +216,9 @@ internal class HookRunner(
         val changed = gone.flatMap { it.changes }.map { it.target }.toSet()
         val staying =
             sync.device.systemExtras.filter { extra ->
-                extra.id in applied && extra.firmwareRewrites.any { it.action.target in changed }
+                extra.id in left && extra.firmwareRewrites.any { it.action.target in changed }
             }
-        (gone + staying).forEach { correctFirmware(it, sync) }
+        (gone + staying).distinct().forEach { correctFirmware(it, sync) }
     }
 
     /**

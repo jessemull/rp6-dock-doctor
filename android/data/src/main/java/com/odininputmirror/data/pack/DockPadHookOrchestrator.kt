@@ -93,8 +93,11 @@ class DockPadHookOrchestrator private constructor(
             val problems: List<PackIssue>,
         ) : PackProblem
 
-        /** An extra that should have gone back is still applied: it could not be written back. */
+        /** An undock left an extra applied: it could not be written back. */
         data object RestoreFailed : PackProblem
+
+        /** An extra turned off while docked is still applied. It is tried again every minute. */
+        data object RestoreFailedWhileDocked : PackProblem
     }
 
     // Worker thread only: when reconcile last tried a restore, so a failing restore is retried on
@@ -127,8 +130,9 @@ class DockPadHookOrchestrator private constructor(
 
     /** Everything wrong now, for the app to show for as long as it lasts. */
     fun currentProblems(): List<PackProblem> {
-        val stuck = (restoreFailed && hasPendingRestores()) || runner.hasFailedRestore()
-        return loadProblems() + listOfNotNull(PackProblem.RestoreFailed.takeIf { stuck })
+        val undocked = PackProblem.RestoreFailed.takeIf { restoreFailed && hasPendingRestores() }
+        val docked = PackProblem.RestoreFailedWhileDocked.takeIf { runner.hasFailedRestore() }
+        return loadProblems() + listOfNotNull(undocked, docked)
     }
 
     /** True while a dock left extras applied that have not been restored and verified. */
