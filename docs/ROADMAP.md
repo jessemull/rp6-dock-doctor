@@ -68,7 +68,7 @@ Choose how the Retroid is set up while docked. Everything goes back when you und
 - **Shortcuts on every controller.** Controllers 2–4 get them too, not only Controller 1.
 - **Custom shortcuts.** Choose the buttons for each one.
 - **More actions.** Take a screenshot, open recent apps, change the volume and control media.
-- **Extra buttons.** Give paddles and other spare buttons something to do.
+- **Extra buttons.** Give the remaining spare buttons, such as a third and fourth paddle, something to do.
 - **Dead zones and stick curves.** Tune how each controller's sticks respond.
 - **Rapid fire.** Repeat a button while it is held.
 - **D-pad as stick.** Use the D-pad in games that only read the left stick.
@@ -91,7 +91,7 @@ Choose how the Retroid is set up while docked. Everything goes back when you und
 
 ## 7. Videos and release
 
-- **Full device testing.** Run every device suite, plus the manual checks for reboot, uninstall and a real dock.
+- **Full device testing.** Run every device suite, plus all the manual checks in [DEVICE_TESTING.md](DEVICE_TESTING.md).
 - **Demo videos and screenshots.** Show docking, picking up a controller and a second player joining, with short clips of rumble, dock settings and the quick menu.
 - **README.** Put the main video at the top and update the comparison with Docking Enhancer.
 - **Stable v0.2.0.** Publish it, announce it and send it to handheld setup guides.
