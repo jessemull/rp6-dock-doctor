@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
+import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.supervisor.MirrorStartAnnouncer
@@ -104,7 +105,7 @@ class SupervisorEnvironmentTest {
     @Test
     fun extrasProblemsArePublishedUntilTheServiceGoes() {
         // No pack is shipped for the test device, which is a problem of its own.
-        env.reconcileExtras(sessionActive = false, nowMs = 0L)
+        env.reconcileExtras(sessionActive = false, settings = MirrorSettings(), nowMs = 0L)
         assertEquals(false, MirrorStateStore.extrasProblems.value.isEmpty())
 
         controller.destroy()

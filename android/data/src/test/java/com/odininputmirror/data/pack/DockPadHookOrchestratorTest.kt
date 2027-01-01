@@ -41,12 +41,12 @@ class DockPadHookOrchestratorTest {
     @Test
     fun aDockAppliesAnEnabledExtraAndUndockPutsItBack() {
         val orchestrator = orchestrator("Retroid Pocket 6")
-        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator.start(DockSessionStart.Docked, extrasOn())
 
         assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])
         assertTrue("gamepad_takeover" in store.trackedExtraIds())
 
-        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+        orchestrator.end(DockSessionEnd.Undocked, extrasOn())
 
         assertEquals("0", shell.props["persist.sys.retroid.gamepad_takeover"])
         assertTrue(store.trackedExtraIds().isEmpty())
@@ -61,7 +61,7 @@ class DockPadHookOrchestratorTest {
                 writesAtEachFlush += shell.commands.count { it.startsWith("setprop") }
             }
 
-        orchestrator("Retroid Pocket 6").onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator("Retroid Pocket 6").start(DockSessionStart.Docked, extrasOn())
 
         assertEquals(listOf(0, 0), writesAtEachFlush.take(2))
         assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])
@@ -70,12 +70,12 @@ class DockPadHookOrchestratorTest {
     @Test
     fun aFailedRestoreOnUndockIsReportedOnce() {
         val orchestrator = orchestrator("Retroid Pocket 6")
-        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator.start(DockSessionStart.Docked, extrasOn())
         notices.clear()
         shell.delivers = false
 
-        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
-        orchestrator.reconcile(sessionActive = false, nowMs = 1_000)
+        orchestrator.end(DockSessionEnd.Undocked, extrasOn())
+        orchestrator.reconcile(sessionActive = false, settings = extrasOn(), nowMs = 1_000)
 
         assertEquals(1, notices.count { it == DockPadHookOrchestrator.PackProblem.RestoreFailed.toString() })
     }
@@ -84,21 +84,21 @@ class DockPadHookOrchestratorTest {
     fun aRestoreThatWorksOrATurnOffPostsNoRestoreNotice() {
         val orchestrator = orchestrator("Retroid Pocket 6")
         val failed = DockPadHookOrchestrator.PackProblem.RestoreFailed.toString()
-        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
-        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
-        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator.start(DockSessionStart.Docked, extrasOn())
+        orchestrator.end(DockSessionEnd.Undocked, extrasOn())
+        orchestrator.start(DockSessionStart.Docked, extrasOn())
         shell.delivers = false
-        orchestrator.onDockSessionEnded(DockSessionEnd.TurnedOff, extrasOn())
+        orchestrator.end(DockSessionEnd.TurnedOff, extrasOn())
 
         assertTrue(failed !in notices)
     }
 
     @Test
     fun undockRestoresATrackedExtraWhenTheDevicePackCannotLoad() {
-        orchestrator("Retroid Pocket 6").onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator("Retroid Pocket 6").start(DockSessionStart.Docked, extrasOn())
         assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])
 
-        orchestrator("Pixel").onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+        orchestrator("Pixel").end(DockSessionEnd.Undocked, extrasOn())
 
         assertEquals("0", shell.props["persist.sys.retroid.gamepad_takeover"])
         assertTrue(store.trackedExtraIds().isEmpty())
@@ -106,9 +106,9 @@ class DockPadHookOrchestratorTest {
 
     @Test
     fun reconcileRestoresLeftoverExtrasWhenNoSessionIsActive() {
-        orchestrator("Retroid Pocket 6").onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator("Retroid Pocket 6").start(DockSessionStart.Docked, extrasOn())
 
-        orchestrator("Retroid Pocket 6").reconcile(sessionActive = false, nowMs = 1_000)
+        orchestrator("Retroid Pocket 6").reconcile(sessionActive = false, settings = extrasOn(), nowMs = 1_000)
 
         assertEquals("0", shell.props["persist.sys.retroid.gamepad_takeover"])
         assertTrue(store.trackedExtraIds().isEmpty())
@@ -125,34 +125,34 @@ class DockPadHookOrchestratorTest {
     fun aFailedRestoreStaysAProblemUntilItWorks() {
         val failed = listOf(DockPadHookOrchestrator.PackProblem.RestoreFailed)
         val docked = orchestrator("Retroid Pocket 6")
-        docked.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
-        docked.reconcile(sessionActive = true, nowMs = 1_000)
+        docked.start(DockSessionStart.Docked, extrasOn())
+        docked.reconcile(sessionActive = true, settings = extrasOn(), nowMs = 1_000)
         assertTrue(docked.currentProblems().isEmpty())
 
         shell.delivers = false
-        docked.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+        docked.end(DockSessionEnd.Undocked, extrasOn())
         assertEquals(failed, docked.currentProblems())
 
         // Docked again, the extras are meant to be applied, so nothing is wrong.
         shell.delivers = true
-        docked.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        docked.start(DockSessionStart.Docked, extrasOn())
         assertTrue(docked.currentProblems().isEmpty())
         shell.delivers = false
-        docked.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+        docked.end(DockSessionEnd.Undocked, extrasOn())
 
         // A new process finds the saved values, not the notification.
         val restarted = orchestrator("Retroid Pocket 6")
-        restarted.reconcile(sessionActive = false, nowMs = 1_000)
+        restarted.reconcile(sessionActive = false, settings = extrasOn(), nowMs = 1_000)
         assertEquals(failed, restarted.currentProblems())
 
         shell.delivers = true
-        restarted.reconcile(sessionActive = false, nowMs = 100_000)
+        restarted.reconcile(sessionActive = false, settings = extrasOn(), nowMs = 100_000)
         assertTrue(restarted.currentProblems().isEmpty())
     }
 
     @Test
     fun savedExtrasAreWrittenBackForTurnOffWithoutADevicePack() {
-        orchestrator("Retroid Pocket 6").onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator("Retroid Pocket 6").start(DockSessionStart.Docked, extrasOn())
 
         val outcome = restoreSavedExtras(orchestrator("Pixel"))
 
@@ -174,9 +174,9 @@ class DockPadHookOrchestratorTest {
     @Test
     fun reconcileLeavesExtrasAloneDuringASession() {
         val orchestrator = orchestrator("Retroid Pocket 6")
-        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator.start(DockSessionStart.Docked, extrasOn())
 
-        orchestrator.reconcile(sessionActive = true, nowMs = 1_000)
+        orchestrator.reconcile(sessionActive = true, settings = extrasOn(), nowMs = 1_000)
 
         assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])
     }
@@ -184,15 +184,15 @@ class DockPadHookOrchestratorTest {
     @Test
     fun aFailedReconcileIsRetriedOnlyAfterTheBackoff() {
         val orchestrator = orchestrator("Retroid Pocket 6")
-        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator.start(DockSessionStart.Docked, extrasOn())
         shell.delivers = false
-        orchestrator.reconcile(sessionActive = false, nowMs = 1_000)
+        orchestrator.reconcile(sessionActive = false, settings = extrasOn(), nowMs = 1_000)
         shell.delivers = true
 
-        orchestrator.reconcile(sessionActive = false, nowMs = 30_000)
+        orchestrator.reconcile(sessionActive = false, settings = extrasOn(), nowMs = 30_000)
         assertEquals("1", shell.props["persist.sys.retroid.gamepad_takeover"])
 
-        orchestrator.reconcile(sessionActive = false, nowMs = 61_000)
+        orchestrator.reconcile(sessionActive = false, settings = extrasOn(), nowMs = 61_000)
         assertEquals("0", shell.props["persist.sys.retroid.gamepad_takeover"])
     }
 
@@ -201,11 +201,11 @@ class DockPadHookOrchestratorTest {
         val files = InputMirrorFiles(temp.newFolder("app")) { ByteArrayInputStream(byteArrayOf(1)) }
         val orchestrator = orchestrator("Retroid Pocket 6", ExtrasKeeper(files, shell, monoNow = { 0L }))
 
-        orchestrator.onDockSessionStarted(DockSessionStart.Docked, extrasOn())
+        orchestrator.start(DockSessionStart.Docked, extrasOn())
         assertEquals(1, shell.launches)
 
         files.keeperPidFile.writeText("42\n")
-        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, extrasOn())
+        orchestrator.end(DockSessionEnd.Undocked, extrasOn())
         assertTrue(shell.commands.any { it.contains("pidof rp6dd_keeper") && it.contains("kill -TERM") })
     }
 
@@ -215,7 +215,7 @@ class DockPadHookOrchestratorTest {
     fun anUpdateWhileUndockedGivesARemovedExtrasTimeoutBack() {
         leftByTheRemovedScreenExtra()
 
-        orchestrator("Retroid Pocket 6").reconcile(sessionActive = false, nowMs = 1_000)
+        orchestrator("Retroid Pocket 6").reconcile(sessionActive = false, settings = extrasOn(), nowMs = 1_000)
 
         assertEquals("600000", shell.settings[SCREEN_TIMEOUT])
         assertTrue(store.trackedExtraIds().isEmpty())
@@ -227,12 +227,12 @@ class DockPadHookOrchestratorTest {
         val stillOn = extrasOn().copy(enabledSystemExtraIds = listOf("handheld_screen_dim"))
         val orchestrator = orchestrator("Retroid Pocket 6")
 
-        orchestrator.onDockSessionStarted(DockSessionStart.Resumed, stillOn)
-        orchestrator.reconcile(sessionActive = true, nowMs = 1_000)
+        orchestrator.start(DockSessionStart.Resumed, stillOn)
+        orchestrator.reconcile(sessionActive = true, settings = stillOn, nowMs = 1_000)
         assertEquals("15000", shell.settings[SCREEN_TIMEOUT])
         assertTrue(shell.commands.none { it.startsWith("settings put") })
 
-        orchestrator.onDockSessionEnded(DockSessionEnd.Undocked, stillOn)
+        orchestrator.end(DockSessionEnd.Undocked, stillOn)
         assertEquals("600000", shell.settings[SCREEN_TIMEOUT])
         assertTrue(store.trackedExtraIds().isEmpty())
     }
@@ -247,6 +247,23 @@ class DockPadHookOrchestratorTest {
             }
         shell.settings[SCREEN_TIMEOUT] = "15000"
         store = SystemExtrasRestoreStore(saved)
+    }
+
+    // As the supervisor does: the session first, and the extras at the end of the same tick.
+    private fun DockPadHookOrchestrator.start(
+        reason: DockSessionStart,
+        settings: MirrorSettings,
+    ) {
+        onDockSessionStarted(reason, settings)
+        reconcile(sessionActive = true, settings = settings, nowMs = 0)
+    }
+
+    private fun DockPadHookOrchestrator.end(
+        reason: DockSessionEnd,
+        settings: MirrorSettings,
+    ) {
+        onDockSessionEnded(reason, settings)
+        reconcile(sessionActive = false, settings = settings, nowMs = 0)
     }
 
     private fun extrasOn() =

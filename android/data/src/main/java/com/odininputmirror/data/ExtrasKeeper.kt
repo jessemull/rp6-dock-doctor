@@ -16,15 +16,24 @@ internal class ExtrasKeeper(
 ) {
     private var lastLaunchAtMs: Long? = null
 
-    /** Start the keeper unless one is already beating. Launches at most once per [RELAUNCH_MS]. */
+    // An update leaves the old build's keeper running, and it may not read this build's plan.
+    private var ofThisBuild = false
+
+    /**
+     * Start the keeper unless one of this build is already beating. Launches at most once per
+     * [RELAUNCH_MS].
+     */
     @Synchronized
     fun ensureRunning() {
-        if (isAlive()) return
+        if (!ofThisBuild) ofThisBuild = files.isInstalledKeeperCurrent()
+        if (ofThisBuild && isAlive()) return
         val last = lastLaunchAtMs
         val now = monoNow()
         if (last != null && now - last < RELAUNCH_MS) return
         lastLaunchAtMs = now
         if (!shell.isAvailable) return
+        // Stopped before the new copy goes in, so a stop that is not delivered is tried again.
+        if (!ofThisBuild && isAlive() && !clearKeeper(files.keeperBinary)) return
         val binary =
             runCatching { files.ensureKeeperInstalled() }
                 .getOrElse {

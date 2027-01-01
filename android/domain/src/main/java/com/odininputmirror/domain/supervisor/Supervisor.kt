@@ -76,6 +76,7 @@ class Supervisor(
     // The reset count behind the last look at the dock session; null before the first.
     private var observedGeneration: Long? = null
     private val reopenGate = ReopenGate(env)
+    private val extrasGate = ExtrasGate(env)
     private val extraPadWatch = ExtraPadWatch(warn = { env.warn(it) })
     private val stateLock = Any()
 
@@ -98,6 +99,7 @@ class Supervisor(
         uiVisible: Boolean,
     ): Long {
         reopenGate.forwardingSettled = false
+        extrasGate.settings = null
         val sleepMs =
             try {
                 runTick(nowMs, uiVisible)
@@ -108,6 +110,9 @@ class Supervisor(
                 setState(SupervisorState.Error)
                 timing.errorIntervalMs
             }
+        // A Reset or Turn Off during this tick restored the extras itself, and settings read before it must
+        // not apply them again.
+        if (!resetSinceTickStarted()) extrasGate.afterTick(dockSession.isActive, nowMs)
         return reopenGate.afterTick(nowMs, sleepMs)
     }
 
@@ -148,7 +153,7 @@ class Supervisor(
             val running = env.isMirrorRunning()
             if (!running) healOrphanedHideNodes()
             // The saved values have their own format, and no session is run on these settings.
-            env.reconcileExtras(false, now)
+            env.reconcileExtras(false, settings, now)
             return standDown(Observation(docked, allDevices, running, runtime), StandDown.SettingsTooNew)
         }
 
@@ -221,8 +226,7 @@ class Supervisor(
             }
             null -> Unit
         }
-        // Outside a session, extras a killed, stopped or replaced process left applied are put back.
-        env.reconcileExtras(dockSession.isActive, now)
+        extrasGate.settings = settings
         val sessionShown = inDockSession to sessionChoice
         val controller = sessionControllerFor(settings)
         if (sessionShown != (inDockSession to sessionChoice)) publish(seen, mirrorRunning)

@@ -102,6 +102,9 @@ class DockPadHookOrchestrator private constructor(
     // Worker thread only: the last restore outside a dock session left an extra applied.
     private var restoreFailed = false
 
+    // Worker thread only: an undock whose restore has not run yet, and which says so if it fails.
+    private var undockRestorePending = false
+
     private fun reportLoadProblems(callbacks: Callbacks) {
         loadProblems().forEach(callbacks::postProblem)
     }
@@ -134,23 +137,37 @@ class DockPadHookOrchestrator private constructor(
     fun pendingRestoreIds(): Set<String> = extras.trackedExtraIds()
 
     /**
-     * Restore extras left applied while no dock session is active: after a process death, Force
-     * stop, reboot, or update while docked, no session end ever runs. Retries a failed restore every
+     * In a dock session, make the handheld match the extras in [settings]. Outside one, restore every
+     * extra still applied: after an undock or a turn off, and also after a process death, Force stop,
+     * reboot, or update while docked, where no session end ever runs. Retries a failed restore every
      * [RECONCILE_RETRY_MS] while baselines remain.
      */
     fun reconcile(
         sessionActive: Boolean,
+        settings: MirrorSettings,
         nowMs: Long,
     ) {
         extras.retryUnsaved()
+        if (sessionActive) {
+            devicePack()?.let { runner.syncExtras(it, settings, nowMs) }
+        } else {
+            restoreLeftovers(nowMs)
+        }
         syncKeeper()
-        if (sessionActive || !hasPendingRestores()) return
+    }
+
+    private fun restoreLeftovers(nowMs: Long) {
+        val undocked = undockRestorePending
+        undockRestorePending = false
+        if (!hasPendingRestores()) return
         val last = lastReconcileAtMs
         if (last != null && nowMs - last < RECONCILE_RETRY_MS) return
         lastReconcileAtMs = nowMs
         HookEventLog.record("reconcile — restore leftover extras")
         runner.restoreAllSystemExtras()
         restoreFailed = hasPendingRestores()
+        // Turn Off reports its own restore; an undock would otherwise fail with nothing on screen.
+        if (undocked && restoreFailed) callbacks.postProblem(PackProblem.RestoreFailed)
     }
 
     fun devicePack(): DevicePack? = loader.loadDevicePack()
@@ -166,6 +183,7 @@ class DockPadHookOrchestrator private constructor(
     ) {
         // What is applied from here on is meant to be.
         restoreFailed = false
+        undockRestorePending = false
         val device = devicePack()
         if (device == null) {
             if (hasPendingRestores()) {
@@ -180,13 +198,11 @@ class DockPadHookOrchestrator private constructor(
             device = device,
             offeredApps = offeredApps(),
             enabledHookPackages = settings.hookPackageNames.toSet(),
-            enabledSystemExtraIds = settings.enabledSystemExtraIds.toSet(),
-            systemExtrasMaster = settings.systemExtrasEnabled,
             realDock = reason == DockSessionStart.Docked,
         )
-        syncKeeper()
     }
 
+    /** The next [reconcile] restores the extras, once forwarding has been dealt with. */
     fun onDockSessionEnded(
         reason: DockSessionEnd,
         settings: MirrorSettings,
@@ -194,7 +210,6 @@ class DockPadHookOrchestrator private constructor(
         val device = devicePack()
         if (device == null) {
             HookEventLog.record("dock session end ($reason) without a device pack")
-            runner.restoreAllSystemExtras()
         } else {
             HookEventLog.record("dock session end ($reason)")
             runner.runDockEnd(
@@ -204,12 +219,8 @@ class DockPadHookOrchestrator private constructor(
                 realUndock = reason == DockSessionEnd.Undocked,
             )
         }
-        syncKeeper()
-        restoreFailed = hasPendingRestores()
-        // Turn Off reports its own restore; an undock would otherwise fail with nothing on screen.
-        if (reason == DockSessionEnd.Undocked && hasPendingRestores()) {
-            callbacks.postProblem(PackProblem.RestoreFailed)
-        }
+        lastReconcileAtMs = null
+        undockRestorePending = reason == DockSessionEnd.Undocked
     }
 
     /**

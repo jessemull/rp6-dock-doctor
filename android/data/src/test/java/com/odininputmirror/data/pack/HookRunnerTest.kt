@@ -1,6 +1,7 @@
 package com.odininputmirror.data.pack
 
 import com.odininputmirror.data.fixtures.RecordingShell
+import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.pack.DevicePack
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.HookActionCatalog
@@ -46,7 +47,7 @@ class HookRunnerTest {
                 permitted = setOf("allowed.key"),
                 dockHooks = listOf(HookAction("setprop", key = "secret", value = "1")),
             )
-        runner.runDockStart(device, emptyList(), emptySet(), emptySet(), false, realDock = true)
+        runner.runDockStart(device, emptyList(), emptySet(), realDock = true)
         assertTrue(shell.executed.none { it.contains("setprop") })
     }
 
@@ -81,7 +82,7 @@ class HookRunnerTest {
             )
         val device = devicePack(permitted = setOf("a.key"), extras = listOf(extra))
 
-        subject.runDockStart(device, emptyList(), emptySet(), setOf("takeover"), true, realDock = true)
+        subject.syncExtras(device, extrasOn("takeover"), 0)
 
         assertTrue(shell.executed.none { it.startsWith("setprop") })
         assertTrue(HookEventLog.snapshot().any { it.contains("could not be read or saved") })
@@ -101,7 +102,7 @@ class HookRunnerTest {
             )
         val device = devicePack(permitted = setOf("persist.vendor.fan.mode"), extras = listOf(fan))
 
-        runner.runDockStart(device, emptyList(), emptySet(), setOf("fan"), true, realDock = true)
+        runner.syncExtras(device, extrasOn("fan"), 0)
 
         assertTrue(shell.executed.none { it.contains("setprop") })
         assertTrue(HookEventLog.snapshot().any { it.contains("SKIP systemExtra fan") })
@@ -111,7 +112,7 @@ class HookRunnerTest {
     fun theAppOnScreenIsClosedAtTheEdgeAndReopenedWhenAsked() {
         shell.readResult = { ON_SCREEN_RETROARCH }
         val enabled = setOf(RETROARCH)
-        runner.runDockStart(devicePack(), listOf(RETROARCH), enabled, emptySet(), false, realDock = true)
+        runner.runDockStart(devicePack(), listOf(RETROARCH), enabled, realDock = true)
         assertTrue(shell.executed.none { it.contains("am start") })
         runner.reopenClosedApp()
         runner.runDockEnd(devicePack(), listOf(RETROARCH), enabled, realUndock = true)
@@ -127,7 +128,7 @@ class HookRunnerTest {
     fun anAppInTheBackgroundIsClosedButNotReopened() {
         shell.readResult = { ON_SCREEN_RETROARCH }
         val enabled = setOf(RETROARCH, "org.ppsspp.ppsspp")
-        runner.runDockStart(devicePack(), listOf(RETROARCH, "org.ppsspp.ppsspp"), enabled, emptySet(), false, true)
+        runner.runDockStart(devicePack(), listOf(RETROARCH, "org.ppsspp.ppsspp"), enabled, realDock = true)
 
         val forPpsspp = shell.executed.filter { it.contains("org.ppsspp.ppsspp") }
         assertEquals(1, forPpsspp.size)
@@ -136,7 +137,7 @@ class HookRunnerTest {
 
     @Test
     fun anUnreadableScreenOnlyCloses() {
-        runner.runDockStart(devicePack(), listOf(RETROARCH), setOf(RETROARCH), emptySet(), false, realDock = true)
+        runner.runDockStart(devicePack(), listOf(RETROARCH), setOf(RETROARCH), realDock = true)
         assertTrue(shell.executed.none { it.contains("am start") })
         assertEquals(1, shell.executed.count { it.contains("force-stop") })
     }
@@ -144,14 +145,14 @@ class HookRunnerTest {
     @Test
     fun anAppNotAddedIsNeverTouched() {
         shell.readResult = { ON_SCREEN_RETROARCH }
-        runner.runDockStart(devicePack(), listOf(RETROARCH), emptySet(), emptySet(), false, realDock = true)
+        runner.runDockStart(devicePack(), listOf(RETROARCH), emptySet(), realDock = true)
         runner.runDockEnd(devicePack(), listOf(RETROARCH), emptySet(), realUndock = true)
         assertTrue(shell.executed.none { it.contains(RETROARCH) })
     }
 
     @Test
     fun anAddedAppNoLongerOfferedIsNeverTouched() {
-        runner.runDockStart(devicePack(), emptyList(), setOf(RETROARCH), emptySet(), false, realDock = true)
+        runner.runDockStart(devicePack(), emptyList(), setOf(RETROARCH), realDock = true)
         assertTrue(shell.executed.none { it.contains(RETROARCH) })
     }
 
@@ -168,7 +169,7 @@ class HookRunnerTest {
             devicePack(
                 dockHooks = listOf(HookAction("forceStop", packageName = "com.other")),
             )
-        runner.runDockStart(device, emptyList(), setOf("com.retroarch"), emptySet(), false, realDock = true)
+        runner.runDockStart(device, emptyList(), setOf("com.retroarch"), realDock = true)
         assertTrue(shell.executed.none { it.contains("force-stop") })
     }
 
@@ -178,7 +179,7 @@ class HookRunnerTest {
             devicePack(
                 dockHooks = listOf(HookAction("forceStop", packageName = "com.retroarch")),
             )
-        runner.runDockStart(device, emptyList(), setOf("com.retroarch"), emptySet(), false, realDock = true)
+        runner.runDockStart(device, emptyList(), setOf("com.retroarch"), realDock = true)
         assertEquals(1, shell.executed.count { it.contains("force-stop") && it.contains("com.retroarch") })
     }
 
@@ -189,23 +190,8 @@ class HookRunnerTest {
             devicePack(
                 dockHooks = listOf(HookAction("forceStop", packageName = "com.retroarch")),
             )
-        runner.runDockStart(device, emptyList(), setOf("com.retroarch"), emptySet(), false, realDock = true)
+        runner.runDockStart(device, emptyList(), setOf("com.retroarch"), realDock = true)
         assertTrue(HookEventLog.snapshot().any { it.contains("FAIL forceStop com.retroarch") })
-    }
-
-    @Test
-    fun undockDoesNotRunSystemExtraUndockActions() {
-        val extra =
-            SystemExtraPack(
-                id = "takeover",
-                label = "Takeover",
-                description = "test",
-                dockActions = emptyList(),
-                undockActions = listOf(HookAction("setprop", key = "allowed.key", value = "0")),
-            )
-        val device = devicePack(permitted = setOf("allowed.key")).copy(systemExtras = listOf(extra))
-        runner.runDockEnd(device, emptyList(), emptySet(), realUndock = true)
-        assertTrue(shell.executed.none { it.contains("setprop") })
     }
 
     @Test
@@ -215,48 +201,24 @@ class HookRunnerTest {
                 permitted = setOf("allowed.key"),
                 dockHooks = listOf(HookAction("setprop", key = "allowed.key", value = "1")),
             )
-        runner.runDockStart(device, emptyList(), emptySet(), emptySet(), false, realDock = true)
+        runner.runDockStart(device, emptyList(), emptySet(), realDock = true)
         assertEquals(1, shell.executed.count { it.contains("setprop") && it.contains("allowed.key") })
     }
 
     @Test
     fun aRealDockClosesEnabledEmulatorsAndNotifies() {
-        runner.runDockStart(noticePack(), listOf(RETROARCH), setOf("com.retroarch"), emptySet(), false, realDock = true)
+        runner.runDockStart(noticePack(), listOf(RETROARCH), setOf("com.retroarch"), realDock = true)
 
         assertEquals(1, shell.executed.count { it.contains("force-stop") && it.contains("com.retroarch") })
         assertEquals(listOf("docked"), notified)
     }
 
     @Test
-    fun turningOnWhileDockedAppliesExtrasButClosesNothing() {
-        shell.readResult = { "v=0" }
-        val device = noticePack().copy(systemExtras = listOf(TAKEOVER))
+    fun turningOnOrOffWhileDockedClosesNothing() {
+        runner.runDockStart(noticePack(), listOf(RETROARCH), setOf(RETROARCH), realDock = false)
+        runner.runDockEnd(noticePack(), listOf(RETROARCH), setOf(RETROARCH), realUndock = false)
 
-        runner.runDockStart(
-            device,
-            listOf(RETROARCH),
-            setOf("com.retroarch"),
-            setOf("takeover"),
-            true,
-            realDock = false,
-        )
-
-        assertTrue(shell.executed.none { it.contains("force-stop") })
-        assertTrue(shell.executed.any { it.contains("setprop") && it.contains("allowed.key") })
-        assertTrue(notified.isEmpty())
-    }
-
-    @Test
-    fun turningOffWhileDockedRestoresExtrasButClosesNothing() {
-        shell.readResult = { "v=0" }
-        val device = noticePack().copy(systemExtras = listOf(TAKEOVER))
-        runner.runDockStart(device, emptyList(), emptySet(), setOf("takeover"), true, realDock = false)
-        shell.executed.clear()
-
-        runner.runDockEnd(device, listOf(RETROARCH), setOf("com.retroarch"), realUndock = false)
-
-        assertTrue(shell.executed.none { it.contains("force-stop") })
-        assertTrue(shell.executed.any { it.contains("setprop") && it.contains("allowed.key") })
+        assertTrue(shell.executed.isEmpty())
         assertTrue(notified.isEmpty())
     }
 
@@ -273,7 +235,7 @@ class HookRunnerTest {
                             .SettingsPermit("system", "user_rotation"),
                     ),
             )
-        runner.runDockStart(device, emptyList(), emptySet(), emptySet(), false, realDock = true)
+        runner.runDockStart(device, emptyList(), emptySet(), realDock = true)
         assertEquals(1, shell.executed.count { it.contains("settings put") && it.contains("user_rotation") })
     }
 
@@ -301,8 +263,6 @@ class HookRunnerTest {
             devicePack(dockHooks = listOf(HookAction("mirror.stop"))),
             emptyList(),
             emptySet(),
-            emptySet(),
-            false,
             realDock = true,
         )
         assertEquals(1, stops)
@@ -314,8 +274,6 @@ class HookRunnerTest {
             devicePack(dockHooks = listOf(HookAction("reboot"))),
             emptyList(),
             emptySet(),
-            emptySet(),
-            false,
             realDock = true,
         )
         assertTrue(shell.executed.isEmpty())
@@ -339,7 +297,7 @@ class HookRunnerTest {
                 dockHooks = listOf(HookAction("setprop", key = "allowed.key", value = "1")),
             )
 
-        runner.runDockStart(device, emptyList(), emptySet(), emptySet(), false, realDock = true)
+        runner.runDockStart(device, emptyList(), emptySet(), realDock = true)
 
         assertTrue(HookEventLog.snapshot().any { it.contains("FAIL setprop allowed.key not delivered") })
         assertTrue(HookEventLog.snapshot().none { it.contains("not permitted") })
@@ -349,7 +307,7 @@ class HookRunnerTest {
     fun extrasStayUntouchedWhileTheMasterSwitchIsOff() {
         val device = noticePack().copy(systemExtras = listOf(TAKEOVER))
 
-        runner.runDockStart(device, emptyList(), emptySet(), setOf("takeover"), false, realDock = true)
+        runner.syncExtras(device, extrasOn("takeover").copy(systemExtrasEnabled = false), 0)
 
         assertTrue(shell.executed.none { it.contains("setprop") })
     }
@@ -471,6 +429,9 @@ class HookRunnerTest {
         assertEquals(listOf("SKIP unimplemented reboot"), logged())
     }
 
+    private fun extrasOn(vararg ids: String) =
+        MirrorSettings(systemExtrasEnabled = true, enabledSystemExtraIds = ids.toList())
+
     private fun dockWith(vararg hooks: HookAction) {
         val device =
             devicePack(permitted = setOf("allowed.key"), dockHooks = hooks.toList()).copy(
@@ -480,7 +441,7 @@ class HookRunnerTest {
                             .SettingsPermit("system", "user_rotation"),
                     ),
             )
-        runner.runDockStart(device, emptyList(), setOf(RETROARCH), emptySet(), false, realDock = true)
+        runner.runDockStart(device, emptyList(), setOf(RETROARCH), realDock = true)
     }
 
     // Without the time each line starts with.

@@ -83,7 +83,7 @@ interface SupervisorEnvironment {
     /** [restartingOff] when restarting Bluetooth is turned off: an earlier failure is no longer news. */
     fun endDockSession(restartingOff: Boolean)
 
-    /** Extras, Auto-Close and the dock notice; see [DockSessionStart] for what each start runs. */
+    /** Auto-Close and the dock notice; see [DockSessionStart] for what each start runs. */
     fun onDockSessionStarted(
         reason: DockSessionStart,
         settings: MirrorSettings,
@@ -103,9 +103,13 @@ interface SupervisorEnvironment {
     /** The per-dock switch as last kept, so a restarted process resumes the dock it was on. */
     var savedSessionChoice: DockController?
 
-    /** Put back extras left applied while no session is active; called every tick. */
+    /**
+     * Apply and restore extras so they match [settings] in a session, and restore all of them outside
+     * one. Called every tick, after forwarding: each change takes the privileged service a moment.
+     */
     fun reconcileExtras(
         sessionActive: Boolean,
+        settings: MirrorSettings,
         nowMs: Long,
     )
 

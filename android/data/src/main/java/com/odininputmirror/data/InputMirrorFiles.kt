@@ -154,6 +154,10 @@ internal class InputMirrorFiles(
     val keeperHeartbeatFile: File
         get() = File(filesDir, "$KEEPER_NAME.heartbeat")
 
+    /** Whether the installed keeper, which a running one was started from, is the one this build bundles. */
+    fun isInstalledKeeperCurrent(): Boolean =
+        runCatching { keeperBinary.inputStream().use { it.sha256() }.contentEquals(assetSha) }.getOrDefault(false)
+
     fun ensureBinaryInstalled(): File = installBundledBinary("input_mirror")
 
     fun ensureKeeperInstalled(): File = installBundledBinary(KEEPER_NAME)
