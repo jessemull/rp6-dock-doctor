@@ -40,6 +40,7 @@ internal fun ExtraOptionSelect(
     enabled: Boolean,
     // Null for Match Handheld.
     onSelect: (String?) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focus = remember { FocusRequester() }
@@ -68,7 +69,7 @@ internal fun ExtraOptionSelect(
             focusRequester = focus,
             arrowDescription = stringResource(R.string.extras_open_option_list, title),
             modifier =
-                Modifier
+                modifier
                     .testTag(TestIds.extra(extraId))
                     .fillMaxWidth()
                     .onSizeChanged { widthPx = it.width },

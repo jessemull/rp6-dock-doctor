@@ -7,8 +7,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -57,6 +61,24 @@ internal fun ExtrasPane(
     saveFailures: Int = 0,
 ) {
     val enabled = dockPad.masterEnabled && !busy
+    val extras = dockPad.systemExtras.filterNot { it.advanced }
+    val order =
+        extras.flatMap { extra ->
+            listOfNotNull(extra.id, dockPad.chosenOption(extra)?.number?.let { numberKey(extra.id) })
+        }
+    val stops = remember { mutableMapOf<String, FocusRequester>() }
+
+    fun stop(key: String) = stops.getOrPut(key) { FocusRequester() }
+
+    // The D-pad goes by distance, which skips a list between two full-width rows, or such a row between
+    // two lists. So every row names the ones above and below it.
+    fun Modifier.inOrder(key: String): Modifier {
+        val index = order.indexOf(key)
+        return focusProperties {
+            order.getOrNull(index - 1)?.let { up = stop(it) }
+            order.getOrNull(index + 1)?.let { down = stop(it) }
+        }.focusRequester(stop(key))
+    }
     PaneColumn {
         SectionHeader(
             stringResource(R.string.app_rail_extras),
@@ -72,7 +94,7 @@ internal fun ExtrasPane(
                 onCheckedChange = onSystemExtrasMaster,
                 modifier = Modifier.testTag(TestIds.USE_EXTRAS),
             )
-            dockPad.systemExtras.filterNot { it.advanced }.forEach { extra ->
+            extras.forEach { extra ->
                 SettingsGroupDivider()
                 val (title, description) = extrasCopy(extra.id, extra.label, extra.description)
                 // Prefer which extras are selected anytime; Use Extras only gates applying them.
@@ -83,7 +105,7 @@ internal fun ExtrasPane(
                         checked = extra.id in dockPad.enabledSystemExtraIds,
                         enabled = enabled,
                         onCheckedChange = { onToggleSystemExtra(extra.id, it) },
-                        modifier = Modifier.testTag(TestIds.extra(extra.id)),
+                        modifier = Modifier.inOrder(extra.id).testTag(TestIds.extra(extra.id)),
                     )
                 } else {
                     val chosen = dockPad.chosenOption(extra)
@@ -95,6 +117,7 @@ internal fun ExtrasPane(
                             chosen = chosen,
                             enabled = enabled,
                             onSelect = { onSystemExtraChoice(extra.id, it) },
+                            modifier = Modifier.inOrder(extra.id),
                         )
                     }
                     chosen?.number?.let { range ->
@@ -106,6 +129,7 @@ internal fun ExtrasPane(
                             enabled = enabled,
                             saveFailures = saveFailures,
                             onChange = { onSystemExtraNumber(extra.id, it) },
+                            modifier = Modifier.inOrder(numberKey(extra.id)),
                         )
                     }
                 }
@@ -113,6 +137,9 @@ internal fun ExtrasPane(
         }
     }
 }
+
+// An extra's number row in the D-pad order.
+private fun numberKey(extraId: String) = "$extraId:number"
 
 // Only Fan has one, so the words are the fan's.
 @Composable
@@ -123,13 +150,14 @@ private fun ExtraNumberRow(
     enabled: Boolean,
     saveFailures: Int,
     onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) = NumberValueRow(
     title = stringResource(R.string.extras_fan_speed),
     description = stringResource(R.string.extras_fan_speed_description, range.min, range.max),
     value = value.toLong(),
     disabled = !enabled,
     onChange = { onChange(it.toInt()) },
-    modifier = Modifier.testTag(TestIds.extraNumber(extraId)),
+    modifier = modifier.testTag(TestIds.extraNumber(extraId)),
     maxDigits = range.max.toString().length,
     saveFailures = saveFailures,
     max = range.max.toLong(),

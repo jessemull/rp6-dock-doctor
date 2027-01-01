@@ -5,14 +5,22 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.core.view.children
 import com.odininputmirror.data.pack.PackLoader
 import com.odininputmirror.domain.pack.SystemExtraPack
@@ -151,6 +159,32 @@ class ExtrasPaneTest {
             .onNodeWithTag(
                 TestIds.extra("performance"),
             ).assertContentDescriptionContains("Performance", substring = true)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun theControllerStopsOnEveryRowBothWays() {
+        show(mapOf("fan" to "customize"))
+        val rows =
+            extras.filterNot { it.advanced }.flatMap { extra ->
+                listOfNotNull(
+                    TestIds.extra(extra.id),
+                    TestIds.extraNumber("fan").takeIf {
+                        extra.id ==
+                            "fan"
+                    },
+                )
+            }
+        compose.onNodeWithTag(TestIds.USE_EXTRAS).requestFocus()
+
+        fun press(key: Key): String {
+            compose.onRoot().performKeyInput { pressKey(key) }
+            compose.waitForIdle()
+            return compose.onNode(isFocused()).fetchSemanticsNode().config[SemanticsProperties.TestTag]
+        }
+
+        assertEquals(rows, rows.map { press(Key.DirectionDown) })
+        assertEquals(rows.reversed().drop(1) + TestIds.USE_EXTRAS, rows.map { press(Key.DirectionUp) })
     }
 
     @Test
