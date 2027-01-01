@@ -1417,6 +1417,7 @@ static int run_pads_only(const struct daemon_args *args) {
         int extra_slot_map[MAX_EXTRA_PAD_SLOTS];
         int extra_poll_base = poll_count;
         poll_count += multi_pad_poll_sources(&extras, fds, extra_poll_base, extra_slot_map);
+        capture_flush();
         int queued = control_has_queued_line();
         if (poll(fds, (nfds_t)poll_count, queued ? 0 : (int)HEARTBEAT_INTERVAL_MS) < 0) {
             if (errno == EINTR) {
@@ -1455,6 +1456,7 @@ static int run_pads_only(const struct daemon_args *args) {
         }
     }
 
+    capture_flush();
     multi_pad_shutdown(&extras);
     settle_hidden_state(args->hidden_state_path, NULL, 0, &extras);
     if (s.control_fd >= 0) {
@@ -1688,6 +1690,7 @@ int main(int argc, char **argv) {
         int extra_poll_base = poll_count;
         poll_count += multi_pad_poll_sources(&extras, fds, extra_poll_base, extra_slot_map);
 
+        capture_flush();
         int queued = control_has_queued_line();
         int poll_result = poll(fds, (nfds_t)poll_count, queued ? 0 : timeout_ms);
         if (poll_result < 0) {
@@ -1824,6 +1827,8 @@ int main(int argc, char **argv) {
         }
         check_holds(&s);
     }
+
+    capture_flush();
 
     // Quiesce the target before teardown so a stick/button held at disconnect does not stick.
     release_target_holds(&s);

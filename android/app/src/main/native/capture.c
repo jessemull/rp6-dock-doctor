@@ -7,6 +7,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "evdev.h"
+
 // Capture expires this long after the last command. Long enough that a user reading the prompt is
 // never cut off, short enough that a crashed app does not leave the pad mute for a whole session.
 // Not const so the host tests can expire a session without waiting for it.
@@ -21,26 +23,57 @@ static const double CAPTURE_DEFLECTION = 0.35;
 // the deflection, so an axis hovering at the threshold does not flicker down and up.
 static const double CAPTURE_RELEASE = 0.25;
 
-// Append one result. Opened per line because capture is not a hot path — nothing is being forwarded
-// while it is open — and appending is what makes a fast double press impossible to lose.
+// Lines waiting for capture_flush, all for one file. Held back because opening and writing the log for
+// every line, ahead of the event it describes, delayed what the game sees. Room for several full
+// batches of events.
+static char pending[8192];
+static size_t pending_length = 0;
+static const char *pending_path = NULL;
+
+// The app clears the log by deleting it, so it is opened by name each time: an fd kept open would go
+// on writing to the deleted file.
+static int open_log(const char *path) {
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
+    int fd = open(path, O_WRONLY | O_APPEND | O_CLOEXEC);
+    if (fd >= 0 || errno != ENOENT) {
+        return fd;
+    }
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
+    fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    // Explicit, since umask can strip bits off the O_CREAT mode: the app reads this root-owned file.
+    if (fd >= 0 && fchmod(fd, 0644) != 0) {
+        fprintf(stderr, "capture: chmod %s: %s\n", path, strerror(errno));
+    }
+    return fd;
+}
+
+void capture_flush(void) {
+    if (pending_length == 0) {
+        return;
+    }
+    int fd = open_log(pending_path);
+    if (fd < 0) {
+        fprintf(stderr, "capture: cannot open %s: %s\n", pending_path, strerror(errno));
+    } else {
+        if (write_full(fd, pending, pending_length) != 0) {
+            fprintf(stderr, "capture: write %s: %s\n", pending_path, strerror(errno));
+        }
+        close(fd);
+    }
+    pending_length = 0;  // dropped if it could not be written: forwarding never waits for the log
+}
+
 static void capture_emit(const struct capture *c, const char *line) {
     if (c->log_path == NULL) {
         return;
     }
-    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
-    int fd = open(c->log_path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
-    if (fd < 0) {
-        fprintf(stderr, "capture: cannot open %s: %s\n", c->log_path, strerror(errno));
-        return;
+    size_t length = strlen(line);
+    if (pending_path != c->log_path || length > sizeof(pending) - pending_length) {
+        capture_flush();
+        pending_path = c->log_path;
     }
-    size_t len = strlen(line);
-    if (write(fd, line, len) != (ssize_t)len) {
-        fprintf(stderr, "capture: write %s: %s\n", c->log_path, strerror(errno));
-    }
-    if (fchmod(fd, 0644) != 0) {
-        fprintf(stderr, "capture: chmod %s: %s\n", c->log_path, strerror(errno));
-    }
-    close(fd);
+    memcpy(pending + pending_length, line, length);
+    pending_length += length;
 }
 
 void capture_begin(struct capture *c, enum capture_want want, long long now_ms) {

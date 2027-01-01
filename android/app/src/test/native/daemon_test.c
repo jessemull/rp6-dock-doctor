@@ -806,6 +806,7 @@ static void monitored_state(struct mirror_state *s) {
 }
 
 static void read_monitor(char *out, size_t size) {
+    capture_flush();
     memset(out, 0, size);
     int fd = open(monitor_path, O_RDONLY);
     if (fd >= 0) {
@@ -963,6 +964,69 @@ static void press_capture_reports_down_and_up(void) {
 
     char payload[CONTROL_LINE_MAX];
     CHECK(parse_control_line("capture press", payload, sizeof(payload)) == CONTROL_CAPTURE_PRESS);
+    unlink(monitor_path);
+}
+
+static long size_of(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 ? (long)st.st_size : -1;
+}
+
+static void results_are_held_back_until_the_flush(void) {
+    struct mirror_state s;
+    monitored_state(&s);
+    monitor_begin(&s.capture, now_ms());
+    forward(&s, EV_KEY, BTN_EAST, 1);
+    forward(&s, EV_KEY, BTN_EAST, 0);
+    CHECK(size_of(monitor_path) == 0);
+    struct input_event sent[4];
+    CHECK(read_target(sent, 4) == 2);  // the game did not wait for the log
+    capture_flush();
+    long flushed = size_of(monitor_path);
+    CHECK(flushed > 0);
+    capture_flush();
+    CHECK(size_of(monitor_path) == flushed);  // once
+
+    // An existing log keeps its mode: only a new one has it set.
+    CHECK(chmod(monitor_path, 0600) == 0);
+    forward(&s, EV_KEY, BTN_EAST, 1);
+    char log[128];
+    read_monitor(log, sizeof(log));
+    CHECK(strcmp(log, "out 1 305 1\nout 1 305 0\nout 1 305 1\n") == 0);
+    struct stat st;
+    CHECK(stat(monitor_path, &st) == 0 && (st.st_mode & 0777) == 0600);
+
+    // The app clears the log by deleting it. The next results start a new one, which it can read.
+    CHECK(unlink(monitor_path) == 0);
+    mode_t mask = umask(077);
+    forward(&s, EV_KEY, BTN_EAST, 0);
+    read_monitor(log, sizeof(log));
+    umask(mask);
+    CHECK(strcmp(log, "out 1 305 0\n") == 0);
+    CHECK(stat(monitor_path, &st) == 0 && (st.st_mode & 0777) == 0644);
+    unlink(monitor_path);
+}
+
+static void results_past_the_buffer_keep_their_order(void) {
+    struct mirror_state s;
+    monitored_state(&s);
+    monitor_begin(&s.capture, now_ms());
+    const int lines = 2000;  // several buffers' worth
+    for (int i = 0; i < lines; i++) {
+        struct input_event ev = {.type = EV_ABS, .code = ABS_X, .value = i};
+        monitor_source(&s.capture, &ev);
+    }
+    CHECK(size_of(monitor_path) > 0);
+    capture_flush();
+    FILE *log = fopen(monitor_path, "r");
+    CHECK(log != NULL);
+    int next = 0;
+    int value = 0;
+    while (log != NULL && fscanf(log, "in 3 0 %d\n", &value) == 1 && value == next) {
+        next++;
+    }
+    CHECK(next == lines);
+    if (log != NULL) fclose(log);
     unlink(monitor_path);
 }
 
@@ -2438,6 +2502,7 @@ static void a_dock_pad_capture_swallows_and_records_the_press(void) {
     dock_pad_feed(&rig, EV_KEY, BTN_WEST, 1);
     CHECK(dock_pad_drain(&rig, out, 8) == 0);
     char text[128] = {0};
+    capture_flush();
     FILE *log = fopen(log_path, "r");
     CHECK(log != NULL);
     if (log != NULL) {
@@ -2450,6 +2515,7 @@ static void a_dock_pad_capture_swallows_and_records_the_press(void) {
     multi_pad_monitor(&rig.state, 2, 1, now_ms());
     dock_pad_feed(&rig, EV_KEY, BTN_WEST, 0);
     CHECK(dock_pad_drain(&rig, out, 8) == 1);
+    capture_flush();
     log = fopen(log_path, "r");
     memset(text, 0, sizeof(text));
     if (log != NULL) {
@@ -2505,6 +2571,7 @@ static void a_dock_pad_sends_mapped_home_and_back_except_while_monitoring(void) 
     }
     // The withheld presses were reported all the same.
     char text[256] = {0};
+    capture_flush();
     FILE *log = fopen(log_path, "r");
     CHECK(log != NULL);
     if (log != NULL) {
@@ -2518,6 +2585,7 @@ static void a_dock_pad_sends_mapped_home_and_back_except_while_monitoring(void) 
     dock_pad_feed(&rig, EV_KEY, BTN_MODE, 1);
     CHECK(last_written(out, dock_pad_drain(&rig, out, 8), BTN_MODE) == 1);
     multi_pad_monitor(&rig.state, 2, 0, now_ms());
+    capture_flush();
     unlink(log_path);
     dock_pad_rig_close(&rig);
 }
@@ -4290,6 +4358,61 @@ static void players_two_and_three_trade_sticks_without_a_player_one(void) {
 }
 
 // Swing the other stick axis until the kernel's queue for the daemon has overflowed.
+// A result must not sit in the daemon until something else wakes it, a heartbeat a second later.
+static void results_reach_the_log_before_the_daemon_sleeps(void) {
+    for (int pads_only = 0; pads_only < 2; pads_only++) {
+        struct e2e e;
+        e2e_open(&e);
+        const char *more[] = {"--extra-source", e.extra.path, "--slot", "2", NULL};
+        const char *argv[] = {"input_mirror", "--no-primary", e.target.path, "--extra-source", e.extra.path,
+                              "--slot", "2", "--hidden-state-file", e.hidden, "--capture-file", e.capture,
+                              "--control-fifo", e.fifo, "--pid-file", e.pid, "--heartbeat-file", e.heartbeat};
+        if (!pads_only) {
+            e2e_start(&e, e.source.path, more);
+        } else {
+            fflush(NULL);
+            e.child = fork();
+            CHECK(e.child >= 0);
+            if (e.child == 0) {
+                keep_running = 1;
+                owner_gone = 0;
+                _exit(input_mirror_main((int)(sizeof(argv) / sizeof(argv[0])), (char **)argv));
+            }
+        }
+        char name[32];
+        int dock_pad = open_dock_pad(2, name, sizeof(name));
+        CHECK(dock_pad >= 0);
+        send_line(&e, "slot-monitor 2 on\n");
+        for (int i = 0; i < 3; i++) {
+            usleep(100 * 1000);
+            unlink(e.capture);
+            long long pressed = now_ms();
+            press(&e.extra, BTN_SOUTH, i % 2 == 0);
+            CHECK(file_gets(e.capture, i % 2 == 0 ? "out 1 304 1\n" : "out 1 304 0\n"));
+            CHECK(now_ms() - pressed < 500);
+        }
+
+        if (pads_only) {
+            kill(e.child, SIGTERM);
+        } else {
+            // Recorded on the very pass that ends the run.
+            CHECK(kill(e.child, SIGSTOP) == 0);
+            int status = 0;
+            CHECK(waitpid(e.child, &status, WUNTRACED) == e.child && WIFSTOPPED(status));
+            unlink(e.capture);
+            press(&e.extra, BTN_SOUTH, 0);
+            destroy_test_uinput(&e.source);
+            CHECK(kill(e.child, SIGCONT) == 0);
+        }
+        CHECK(e2e_wait(&e) == 0);
+        if (!pads_only) {
+            CHECK(size_of(e.capture) > 0);
+        }
+        close(dock_pad);
+        e2e_close(&e);
+    }
+}
+
 static void pad_floods(const struct test_uinput *dev) {
     for (int i = 1; i <= 400; i++) {
         pad_reports(dev, EV_ABS, ABS_Y, i * 50);
@@ -4765,6 +4888,9 @@ int main(void) {
         {"a drop in mouse mode lets go of the click", a_drop_in_mouse_mode_lets_go_of_the_click},
         {"a drop does not replay queued axis events", a_drop_does_not_replay_queued_axis_events},
         {"a pad that cannot be read after a drop is released", a_pad_that_cannot_be_read_after_a_drop_is_released},
+        {"results are held back until the flush", results_are_held_back_until_the_flush},
+        {"results past the buffer keep their order", results_past_the_buffer_keep_their_order},
+        {"results reach the log before the daemon sleeps", results_reach_the_log_before_the_daemon_sleeps},
         {"leaving the mouse does not wait for the touch to end", leaving_the_mouse_does_not_wait_for_the_touch_to_end},
         {"the touch that hides the cursor lasts long enough", the_touch_that_hides_the_cursor_lasts_long_enough},
         {"the daemon lets go of a button released while it was stalled",

@@ -71,6 +71,12 @@ int capture_feed(struct capture *c,
  */
 int capture_expired(const struct capture *c, long long now_ms);
 
+/**
+ * Write the results held back so far to the log. Everything here only buffers its lines, so the main
+ * loop calls this before each poll(): nothing may wait there while the daemon sleeps.
+ */
+void capture_flush(void);
+
 /** Start (or keep alive) echoing forwarded events. Ends any open capture step. */
 void monitor_begin(struct capture *c, long long now_ms);
 
