@@ -189,6 +189,19 @@ class ThemeScreenshotTest {
     }
 
     @Test
+    fun renameBoxWithSaveFocused() {
+        show {
+            RenameDialog(
+                RenameTarget("uniq/aa", "Couch Pad", "Xbox Wireless Controller"),
+                onRename = {},
+                onDismiss = {},
+            )
+        }
+        focus(compose.onNodeWithTag(TestIds.DIALOG_CONFIRM))
+        capture("rename_dialog") { compose.onNode(isDialog()) }
+    }
+
+    @Test
     fun togglesFocusedFilledButtonAndNumberBoxes() {
         show {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
