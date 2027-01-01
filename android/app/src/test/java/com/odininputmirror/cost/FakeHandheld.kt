@@ -95,9 +95,23 @@ internal class FakeHandheld(
         )
     }
 
+    /** Another controller connects. */
+    fun connect() {
+        val pad = Node(JOINING_NODE, "Late Pad", 0x2dc8, 0x3019, "e4:17:d8:00:00:09")
+        nodes += pad
+        list(pad)
+    }
+
+    /** Controller 1 is switched off: Android never knew of it, hidden as it was, and the daemon ends. */
+    fun dropControllerOne() {
+        nodes.removeAll { it.path == external.first().path }
+        stopDaemon()
+    }
+
     private fun startDaemon(command: String) {
         daemonRuns = true
         hidden += HIDE_FLAG.findAll(command).map { it.groupValues[1] }
+        nodes.filter { it.path in hidden }.forEach { inputs.removeInputDevice(it.number) }
         SLOT_FLAG.findAll(command).map { it.groupValues[1].toInt() }.forEach { player ->
             val dockPad = Node(DOCK_PAD_NODES + player, "Dock Pad $player", 0x2323, 1 + player, "")
             nodes += dockPad
@@ -108,6 +122,7 @@ internal class FakeHandheld(
 
     private fun stopDaemon() {
         daemonRuns = false
+        nodes.filter { it.path in hidden }.forEach(::list)
         hidden.clear()
         heartbeat.delete()
         nodes.filter { it.number > DOCK_PAD_NODES }.forEach { inputs.removeInputDevice(it.number) }
@@ -192,6 +207,7 @@ internal class FakeHandheld(
         const val CLEAN = "clear its files"
         const val LAUNCH = "launch the daemon"
 
+        private const val JOINING_NODE = 15
         private const val DOCK_PAD_NODES = 20
         private val SLOT_FLAG = Regex("""--slot'? '?(\d)""")
         private val HIDE_FLAG = Regex("""hide-node'? '?(/dev/input/event\d+)""")

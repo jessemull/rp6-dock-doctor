@@ -246,8 +246,6 @@ class MirrorViewModel(
             reads = setupReads,
         )
 
-    private val layouts = LayoutPrefetch(graph.inputDeviceRepository, viewModelScope, io)
-
     fun openControllerSetup(player: Int = 1) = controllerSetup.open(player)
 
     fun closeControllerSetup() = controllerSetup.close()
@@ -407,7 +405,6 @@ class MirrorViewModel(
         available: List<ControllerDevice>,
     ) {
         val (localDevice, externalDevice) = displayedControllers(status, available, placeholders)
-        layouts.onControllers(available, status.manualInternalGuid, status.manualInternalId)
 
         _state.update {
             it.copy(

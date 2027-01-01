@@ -130,7 +130,7 @@ class SupervisorEnvironmentTest {
     ) : InputDeviceRepository by real {
         var reads = 0
 
-        override fun <T> inOneRead(block: () -> T): T {
+        override fun <T> inKnownRead(block: () -> T): T {
             reads++
             return block()
         }

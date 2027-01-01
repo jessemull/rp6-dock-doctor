@@ -114,6 +114,7 @@ class InputMirrorSupervisorService : Service() {
             isDockActive = { graph.dockStateRepository.isDockActive() },
             onDockReading = { dockDebouncer.observe(it, SystemClock.elapsedRealtime()) },
             displaySettleMs = ::displaySettleMs,
+            onDeviceChanged = { graph.inputDeviceRepository.controllersChanged() },
             wake = MirrorStateStore::wake,
         )
 
@@ -272,7 +273,7 @@ class InputMirrorSupervisorService : Service() {
             )
         }
 
-        override fun listControllers() = graph.inputDeviceRepository.getConnectedControllers()
+        override fun listControllers() = graph.getConnectedDevices()
 
         override fun runtime() = graph.runtimeRepository.getRuntime().reseated(graph.processRepository.daemonSeats())
 
@@ -288,7 +289,7 @@ class InputMirrorSupervisorService : Service() {
             devices: List<ControllerDevice>,
             sourcePath: String?,
             extras: List<ExtraPadSlot>,
-        ) = graph.inputDeviceRepository.inOneRead {
+        ) = graph.inputDeviceRepository.inKnownRead {
             mappingFor(devices, sourcePath) to extraMappingsFor(devices, extras)
         }
 

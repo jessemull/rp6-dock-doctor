@@ -122,10 +122,9 @@ class ScreenCostTest(
 
     @Test
     fun openingTheApp() {
-        // Should be one of each list: the second is the built-in pad's layout, read for later.
         val cost = after { model { MirrorViewModel(context, handheld.graph, dispatcher) } }
 
-        assertEquals(mapOf(KERNEL_LIST to 2, ANDROID_LIST to 2), cost)
+        assertEquals(lists, cost)
     }
 
     @Test
@@ -134,7 +133,7 @@ class ScreenCostTest(
 
         // The supervisor's next tick reads them for the screen.
         assertEquals(nothing, after { vm.onResume() })
-        assertEquals(lists, after { vm.faceKeys.load(PadFaceKeys()) })
+        assertEquals(nothing, after { vm.faceKeys.load(PadFaceKeys()) })
     }
 
     @Test

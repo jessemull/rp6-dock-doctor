@@ -18,6 +18,7 @@ import org.robolectric.shadows.ShadowDisplayManager
 class SystemWakeListenersTest {
     private var docked = false
     private var wakes = 0
+    private var changes = 0
     private val readings = mutableListOf<Boolean>()
 
     private fun TestScope.listeners() =
@@ -26,6 +27,7 @@ class SystemWakeListenersTest {
             isDockActive = { docked },
             onDockReading = { readings += it },
             displaySettleMs = { connecting -> if (connecting) CONNECT_MS else DISCONNECT_MS },
+            onDeviceChanged = { changes++ },
             wake = { wakes++ },
         )
 
@@ -82,6 +84,8 @@ class SystemWakeListenersTest {
             runCurrent()
 
             assertEquals(1, wakes)
+            // At once, for a tick that lands before the settled one.
+            assertEquals(1, changes)
         }
 
     @Test

@@ -36,7 +36,7 @@ class PadFaceKeysLoader(
         val report = mutableListOf<String>()
         runCatching {
             // Everything below asks about the same moment, and each list is a slow privileged command.
-            devices.inOneRead {
+            devices.inKnownRead {
                 val pads = devices.getConnectedControllers().filterNot { it.isInternal }
                 val listed = devices.frameworkDevices().associateBy { it.path }
                 pads.forEach { pad ->

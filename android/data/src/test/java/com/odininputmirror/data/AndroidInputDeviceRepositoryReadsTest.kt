@@ -104,7 +104,7 @@ class AndroidInputDeviceRepositoryReadsTest {
     }
 
     @Test
-    fun theBuiltInPadsTraitsAreKeptUntilTheLayoutsAreForgotten() {
+    fun theBuiltInPadsTraitsAreKeptUntilTheControllersChange() {
         // Android lists nothing on a JVM, so the pad is listed the way a mirrored, hidden one is.
         val hidden =
             AndroidInputDeviceRepository(
@@ -119,7 +119,7 @@ class AndroidInputDeviceRepositoryReadsTest {
 
         proc = pad(keys = "5", abs = "3")
         assertEquals(setOf(0, 1), hidden.targetTraits()?.keys)
-        hidden.forgetLayouts()
+        hidden.controllersChanged()
         assertEquals(setOf(0, 2), hidden.targetTraits()?.keys)
     }
 

@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.SystemClock
 import com.odininputmirror.InputMirrorSupervisorService
 import com.odininputmirror.MainApplication
+import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.cost.FakeHandheld.Companion.ANDROID_LIST
 import com.odininputmirror.cost.FakeHandheld.Companion.CLEAN
 import com.odininputmirror.cost.FakeHandheld.Companion.KERNEL_LIST
@@ -15,6 +16,8 @@ import com.odininputmirror.domain.supervisor.SupervisorState
 import com.odininputmirror.forgetPublishedState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
@@ -30,7 +33,6 @@ import java.time.Duration
  * while a game is playing, and everything else the app asks the handheld waits behind them.
  *
  * A count that goes up is a regression. One that goes down is an improvement: lower the number here.
- * A line marked "Should be" is a repeat nobody has fixed yet, not a target.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class SupervisorCostTest(
@@ -40,6 +42,7 @@ class SupervisorCostTest(
     private val handheld = FakeHandheld(context, pads)
     private val service: ServiceController<InputMirrorSupervisorService>
     private val supervisor: Supervisor
+    private val nothing = emptyMap<String, Int>()
     private val lists = mapOf(KERNEL_LIST to 1, ANDROID_LIST to 1)
 
     init {
@@ -59,9 +62,12 @@ class SupervisorCostTest(
         forgetPublishedState()
     }
 
-    private fun tick(uiVisible: Boolean = false): Map<String, Int> {
-        // Past the boot grace and the dock delay.
-        ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+    /** One tick [afterMs] the last; the default is past the boot grace and the dock delay. */
+    private fun tick(
+        uiVisible: Boolean = false,
+        afterMs: Long = 30_000,
+    ): Map<String, Int> {
+        ShadowSystemClock.advanceBy(Duration.ofMillis(afterMs))
         handheld.beat()
         return handheld.cost { supervisor.tick(SystemClock.elapsedRealtime(), uiVisible) }
     }
@@ -85,29 +91,58 @@ class SupervisorCostTest(
     @Test
     fun undockedWithTheAppClosedCostsNothing() {
         tick()
-        assertEquals(emptyMap<String, Int>(), tick())
+        assertEquals(nothing, tick())
     }
 
     @Test
     fun undockedWithTheAppOpenListsTheControllersOnce() {
-        tick(uiVisible = true)
         assertEquals(lists, tick(uiVisible = true))
+        repeat(3) { assertEquals(nothing, tick(uiVisible = true, afterMs = IDLE_MS)) }
     }
 
     @Test
-    fun playingWithNothingChangedListsTheControllersOnce() {
+    fun playingWithNothingChangedCostsOneReadEveryHalfMinute() {
         play()
-        repeat(3) { assertEquals(lists, tick()) }
+        tick(afterMs = PLAYING_MS)
+        val halfAMinute = List(12) { tick(afterMs = PLAYING_MS) }.flatMap { it.entries }
+
+        // The slow check that nothing was missed.
+        assertEquals(listOf(KERNEL_LIST to 1), halfAMinute.map { it.toPair() })
     }
+
+    @Test
+    fun aControllerThatConnectsWhilePlayingIsSeenAtTheNextTick() {
+        play()
+        tick(afterMs = PLAYING_MS)
+        handheld.connect()
+
+        assertEquals(lists, tick(afterMs = PLAYING_MS))
+        assertTrue(devices().any { it.name == "Late Pad" })
+        assertEquals(nothing, tick(afterMs = PLAYING_MS))
+    }
+
+    @Test
+    fun aHiddenControllerOneThatDropsIsSeenAtTheNextTick() {
+        play()
+        tick(afterMs = PLAYING_MS)
+        handheld.dropControllerOne()
+
+        tick(afterMs = PLAYING_MS)
+        assertFalse(devices().any { it.name == "Test Pad 1" })
+    }
+
+    private fun devices() =
+        MirrorStateStore.snapshot.value
+            ?.devices
+            .orEmpty()
 
     @Test
     fun dockingStartsTheDaemonOnce() {
         dock()
         val start = tickUntil { LAUNCH in it }
 
-        // Should be one of each list, however many controllers there are.
         assertEquals(
-            mapOf(KERNEL_LIST to 3, ANDROID_LIST to 2, STOP to 1, PROBE to 1, CLEAN to 1, LAUNCH to 1),
+            mapOf(KERNEL_LIST to 1, ANDROID_LIST to 1, STOP to 1, PROBE to 1, CLEAN to 1, LAUNCH to 1),
             start,
         )
     }
@@ -122,8 +157,7 @@ class SupervisorCostTest(
 
         val push = handheld.cost { supervisor.tick(SystemClock.elapsedRealtime(), false) }
 
-        // Should be one of each list, however many controllers there are.
-        assertEquals(mapOf(KERNEL_LIST to 2, ANDROID_LIST to 1), push)
+        assertEquals(nothing, push)
     }
 
     @Test
@@ -138,6 +172,8 @@ class SupervisorCostTest(
 
     companion object {
         private const val MOST_TICKS = 10
+        private const val PLAYING_MS = 2_500L
+        private const val IDLE_MS = 8_000L
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "controllers: {0}")

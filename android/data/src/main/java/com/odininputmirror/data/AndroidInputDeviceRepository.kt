@@ -1,5 +1,6 @@
 package com.odininputmirror.data
 
+import android.os.SystemClock
 import android.view.InputDevice
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DOCK_PAD_TRAITS
@@ -36,22 +37,33 @@ internal class AndroidInputDeviceRepository(
     private val learnedVendorProvider: () -> Int? = { null },
     private val onLearnedVendorChanged: (Int?) -> Unit = {},
     private val rearKeys: Boolean = false,
+    private val nowMs: () -> Long = SystemClock::elapsedRealtime,
 ) : InputDeviceRepository {
     private fun handheldSnapshot(entries: List<ProcInputEntry>): HandheldSnapshot =
         HandheldSnapshot(entries, pathExists, hiddenNodesProvider(), learnedVendorProvider())
 
-    /** What [inOneRead] has read so far, each list only once something asks for it. */
-    private inner class HeldRead {
-        val proc by lazy(LazyThreadSafetyMode.NONE) { fetchProcEntries() }
-        val hub by lazy(LazyThreadSafetyMode.NONE) { fetchFrameworkDevices() }
-    }
-
     // Per thread, so one caller's held read never answers another's later question.
-    private val held = ThreadLocal<HeldRead>()
+    private val held = ThreadLocal<DeviceLists>()
 
-    override fun <T> inOneRead(block: () -> T): T {
+    private val known =
+        KeptDeviceLists(
+            readKernel = ::fetchProcEntries,
+            readAndroid = ::fetchFrameworkDevices,
+            stateNow = { InputDevice.getDeviceIds().toSet() to mirrorRunningProvider() },
+            nowMs = nowMs,
+        )
+
+    override fun <T> inOneRead(block: () -> T): T =
+        holding({ DeviceLists(::fetchProcEntries, ::fetchFrameworkDevices) }, block)
+
+    override fun <T> inKnownRead(block: () -> T): T = holding(known::current, block)
+
+    private fun <T> holding(
+        lists: () -> DeviceLists,
+        block: () -> T,
+    ): T {
         if (held.get() != null) return block()
-        held.set(HeldRead())
+        held.set(lists())
         return try {
             block()
         } finally {
@@ -59,9 +71,14 @@ internal class AndroidInputDeviceRepository(
         }
     }
 
-    // Read once and kept until the controllers change ([forgetLayouts]), since every setup screen asks.
+    // Taken from every listing, since every setup screen asks for it.
     @Volatile
-    private var builtIn: TargetTraits? = null
+    private var builtIn: BuiltInPad? = null
+
+    private class BuiltInPad(
+        val entry: ProcInputEntry,
+        val traits: TargetTraits,
+    )
 
     /**
      * What the internal pad can actually receive, straight from the running system: its capability
@@ -69,22 +86,35 @@ internal class AndroidInputDeviceRepository(
      */
     override fun dockPadTraits(): TargetTraits = DOCK_PAD_TRAITS.copy(rearKeys = rearKeys)
 
-    override fun targetTraits(): TargetTraits? = builtIn ?: inOneRead(::readTargetTraits)?.also { builtIn = it }
+    override fun targetTraits(): TargetTraits? {
+        if (builtIn == null) inKnownRead(::getConnectedControllers)
+        return builtIn?.traits
+    }
 
-    private fun readTargetTraits(): TargetTraits? {
-        val procEntries = readProcEntries()
-        val internal = getConnectedControllers().firstOrNull { it.isInternal } ?: return null
-        val entry = procEntries.firstOrNull { it.path == internal.path } ?: return null
-        if (entry.keyBits.isEmpty() && entry.absBits.isEmpty()) {
-            return null
-        }
+    private fun noteBuiltIn(
+        devices: List<ControllerDevice>,
+        procEntries: List<ProcInputEntry>,
+    ) {
+        val internal = devices.firstOrNull { it.isInternal }
+        if (internal == null) held.get()?.incomplete = true
+        // A failed read says nothing about the pad.
+        if (procEntries.isEmpty()) return
+        val entry = procEntries.firstOrNull { it.path == internal?.path }
+        if (entry != null && entry == builtIn?.entry) return
+        builtIn = entry?.takeIf { it.keyBits.isNotEmpty() || it.absBits.isNotEmpty() }?.let(::builtInPad)
+    }
+
+    private fun builtInPad(entry: ProcInputEntry): BuiltInPad {
         val layout = keyLayouts.resolve(entry.vendorId, entry.productId)
-        return TargetTraits(
-            keys = entry.keyBits,
-            axes = entry.absBits,
-            keyLabels = layout.keyLabels,
-            axisLabels = layout.axisLabels,
-            rearKeys = rearKeys,
+        return BuiltInPad(
+            entry,
+            TargetTraits(
+                keys = entry.keyBits,
+                axes = entry.absBits,
+                keyLabels = layout.keyLabels,
+                axisLabels = layout.axisLabels,
+                rearKeys = rearKeys,
+            ),
         )
     }
 
@@ -150,7 +180,7 @@ internal class AndroidInputDeviceRepository(
 
     override fun frameworkDevice(path: String): FrameworkDevice? = frameworkDevices().firstOrNull { it.path == path }
 
-    override fun frameworkDevices(): List<FrameworkDevice> = held.get()?.hub ?: fetchFrameworkDevices()
+    override fun frameworkDevices(): List<FrameworkDevice> = held.get()?.android ?: fetchFrameworkDevices()
 
     private fun fetchFrameworkDevices(): List<FrameworkDevice> = parseDumpsysInput(shell.read("dumpsys input"))
 
@@ -162,14 +192,15 @@ internal class AndroidInputDeviceRepository(
         return Layout(keys = entry.keyBits, axes = entry.absBits)
     }
 
-    override fun forgetLayouts() {
+    override fun controllersChanged() {
+        known.drop()
         builtIn = null
     }
 
     /** Every node's own unique string, empty for a node that has none (a firmware twin). */
     fun nodeUniqs(): Map<String, String> = readProcEntries().associate { it.path to it.uniq }
 
-    private fun readProcEntries(): List<ProcInputEntry> = held.get()?.proc ?: fetchProcEntries()
+    private fun readProcEntries(): List<ProcInputEntry> = held.get()?.kernel ?: fetchProcEntries()
 
     private fun fetchProcEntries(): List<ProcInputEntry> {
         // Prefer PServer (same view the daemon uses). The staged read can come back empty, so fall
@@ -208,6 +239,7 @@ internal class AndroidInputDeviceRepository(
             ).sortedBy { it.controllerNumber }
 
         return resolveInternalController(devices, manualInternalGuidProvider(), manualInternalIdProvider())
+            .also { noteBuiltIn(it, procEntries) }
     }
 
     // Once per poll: keep what this read says about an unlisted handheld's vendor. Read before

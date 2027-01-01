@@ -78,7 +78,7 @@ class InputMirrorGraph(
         RootMirrorProcessRepository(
             mirrorRuntimeRepository = runtimeRepository,
             files = files,
-            nodeUniqs = { androidInputDevices.nodeUniqs() },
+            nodeUniqs = { androidInputDevices.inKnownRead { androidInputDevices.nodeUniqs() } },
             shell = shell,
         )
     val processRepository: MirrorProcessRepository = rootProcess
@@ -291,6 +291,7 @@ class InputMirrorGraph(
                 seenPads.clear()
                 padLayouts.clear()
                 learnedHandheldStore.setFirmwareVendor(null)
+                androidInputDevices.controllersChanged()
             },
         )
 

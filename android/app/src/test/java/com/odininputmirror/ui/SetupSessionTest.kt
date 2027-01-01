@@ -779,29 +779,4 @@ class SetupSessionTest {
 
         assertFalse(wizard.state.value.loading)
     }
-
-    @Test
-    fun layoutsAreReadOncePerChangeOfControllers() {
-        var forgotten = 0
-        var reads = 0
-        val devices =
-            object : InputDeviceRepository {
-                override fun getConnectedControllers() = emptyList<ControllerDevice>()
-
-                override fun forgetLayouts() {
-                    forgotten++
-                }
-
-                override fun targetTraits() = null.also { reads++ }
-            }
-        val prefetch = LayoutPrefetch(devices, scope, now)
-        val pad = ControllerDevice("Pad", "/dev/input/event9", "guid", 1)
-
-        prefetch.onControllers(listOf(pad), null)
-        prefetch.onControllers(listOf(pad), null)
-        prefetch.onControllers(listOf(pad), "another-built-in")
-
-        assertEquals(2, forgotten)
-        assertEquals(2, reads)
-    }
 }
