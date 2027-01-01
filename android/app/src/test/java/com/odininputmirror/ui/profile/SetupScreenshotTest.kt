@@ -72,7 +72,7 @@ class SetupScreenshotTest {
         name: String,
         remap: RemapUiState,
         layout: PadLayout = PadLayout.OFFSET,
-    ) = capture(name) {
+    ) = capture(name, focus = remap.picking != null) {
         ControllerSetupScreen(
             SetupFixtures.rearTest(),
             WizardUiState(),
