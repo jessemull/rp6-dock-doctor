@@ -317,12 +317,11 @@ private fun StatusTableRow(
 }
 
 @Composable
-private fun DockPlayer.line(): String =
-    if (battery == null) {
-        stringResource(R.string.dock_detail_player_pad, player, name)
-    } else {
-        stringResource(R.string.dock_detail_player_pad_battery, player, name, battery)
-    }
+private fun DockPlayer.line(): String {
+    if (battery == null) return stringResource(R.string.dock_detail_player_pad, player, name)
+    val percent = battery.percent ?: return stringResource(R.string.dock_detail_player_pad_no_battery, player, name)
+    return stringResource(R.string.dock_detail_player_pad_battery, player, name, percent)
+}
 
 @Composable
 private fun StatusDetail(

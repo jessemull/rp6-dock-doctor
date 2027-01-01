@@ -23,8 +23,14 @@ sealed interface BatteryReading {
     ) : BatteryReading
 }
 
+/** What is known of a connected controller's battery: [percent] is null when it has no level to show. */
+data class PadBattery(
+    val percent: Int?,
+)
+
 /**
- * The battery levels of the connected controllers that report one, by stable id.
+ * The batteries of the connected controllers by stable id. One that is still being asked for the first
+ * time is left out, so that nothing says it has no level before that is known.
  *
  * A controller is asked when it connects, and again as its level gets old. One at a time, on a thread of
  * its own: [read] can take seconds, and nothing that forwards input may wait for it. One that did not
@@ -40,7 +46,7 @@ class PadBatteries(
     private class Pad(
         val mac: String,
     ) {
-        var level: Int? = null
+        var battery: PadBattery? = null
         var askedAtMs: Long? = null
         var asking = false
         var askAgain = false
@@ -58,15 +64,18 @@ class PadBatteries(
     }
 
     private var pads = emptyMap<String, Pad>()
-    private var published = emptyMap<String, Int>()
+
+    // They have no Bluetooth address to ask at, as by cable.
+    private var cannotBeAsked = emptyList<String>()
+    private var published = emptyMap<String, PadBattery>()
     private val logged = mutableSetOf<String>()
 
     // Nobody has looked at the controllers since the last look, so any of them may have come and gone.
     private var unseen = false
 
-    /** Told the levels now, and after every change, on whichever thread made it. */
+    /** Told the batteries now, and after every change, on whichever thread made it. */
     @set:Synchronized
-    var listener: ((Map<String, Int>) -> Unit)? = null
+    var listener: ((Map<String, PadBattery>) -> Unit)? = null
         set(value) {
             field = value
             value?.invoke(published)
@@ -87,6 +96,7 @@ class PadBatteries(
             stableIds
                 .mapNotNull { id -> BondedGamepadReconnecter.macFromStableId(id)?.let { id to (known[id] ?: Pad(it)) } }
                 .toMap()
+        cannotBeAsked = stableIds - pads.keys
         publish()
         askDue(if (keepFresh) KEEP_FRESH_MS else null)
     }
@@ -102,10 +112,10 @@ class PadBatteries(
         val asked = pad.askedAtMs
         if (pad.asking || asked == null) return pad
         return Pad(pad.mac).apply {
-            if (pad.level != null && nowMs() - asked < KEEP_FRESH_MS) {
-                level = pad.level
-                askedAtMs = asked
-            }
+            val isLevel = pad.battery?.percent != null
+            val isFresh = nowMs() - asked < KEEP_FRESH_MS
+            if (isFresh || !isLevel) battery = pad.battery
+            if (isFresh && isLevel) askedAtMs = asked
         }
     }
 
@@ -133,7 +143,7 @@ class PadBatteries(
         tookMs: Long,
     ) {
         pad.asking = false
-        pad.level = (reading as? BatteryReading.Level)?.percent
+        pad.battery = PadBattery((reading as? BatteryReading.Level)?.percent)
         pad.leftAlone = reading == BatteryReading.None || (reading is BatteryReading.Failed && pad.failed)
         // Not being able to ask says nothing about whether it answers.
         if (reading != BatteryReading.Unavailable) pad.failed = reading is BatteryReading.Failed
@@ -160,10 +170,12 @@ class PadBatteries(
     }
 
     private fun publish() {
-        val levels = pads.mapNotNull { (id, pad) -> pad.level?.let { id to it } }.toMap()
-        if (levels == published) return
-        published = levels
-        listener?.invoke(levels)
+        val batteries =
+            pads.mapNotNull { (id, pad) -> pad.battery?.let { id to it } }.toMap() +
+                cannotBeAsked.associateWith { PadBattery(null) }
+        if (batteries == published) return
+        published = batteries
+        listener?.invoke(batteries)
     }
 
     companion object {

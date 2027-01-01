@@ -115,7 +115,7 @@ def rename(report):
     called("a new name with the controller off", "Spare Pad")
     ui.tap_id(card(1, "rename"))
     ui.tap_id(ids.DIALOG_ORIGINAL_NAME, wait=2.5)
-    called("Use Original Name", None)
+    called("Reset", None)
 
 
 def four_players(report):

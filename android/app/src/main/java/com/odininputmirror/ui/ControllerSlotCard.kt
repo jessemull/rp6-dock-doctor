@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
+import com.odininputmirror.data.PadBattery
 import com.odininputmirror.data.ofPad
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.isFavorite
@@ -90,7 +91,7 @@ internal fun ControllerSlotCard(
     row: ControllerSlotRow,
     choices: SlotChoices,
     padLabels: Map<String, String>,
-    batteries: Map<String, Int>,
+    batteries: Map<String, PadBattery>,
     pressedButton: PressedButton?,
     busy: Boolean,
     pendingFocus: PendingSlotFocus?,
@@ -162,6 +163,7 @@ internal fun ControllerSlotCard(
     // away (amber): the slot still remembers that pad until the user clears it.
     val away = !empty && !row.connected
     val showPresence = !empty
+    val battery = batteries.ofPad(row.stableId).takeIf { row.connected }
     val valueLabel =
         when {
             empty && !canOpenSelect -> stringResource(R.string.controllers_connect_a_controller_to_your)
@@ -192,6 +194,7 @@ internal fun ControllerSlotCard(
                     fontWeight = FontWeight.Medium,
                     lineHeight = 18.sp,
                 )
+                if (battery != null) BatteryIcon(battery.percent, Modifier.padding(start = 8.dp))
                 if (showPressed) {
                     PressedBadge(Modifier.padding(start = 8.dp).graphicsLayer { alpha = pressedAlpha.value })
                 }
@@ -218,7 +221,6 @@ internal fun ControllerSlotCard(
                     interaction = selectInteraction,
                     focusRequester = selectFocus,
                     presence = if (showPresence) (if (away) Presence.Away else Presence.Connected) else null,
-                    battery = batteries.ofPad(row.stableId).takeUnless { away },
                     modifier =
                         Modifier
                             .testTag(TestIds.slot(row.index + 1, "select"))
@@ -294,7 +296,6 @@ internal fun ControllerSlotCard(
                                     name = padLabels[device.stableId] ?: device.name,
                                     selected = selected,
                                     presence = Presence.Connected,
-                                    battery = batteries.ofPad(device.stableId),
                                 )
                             }
                         }

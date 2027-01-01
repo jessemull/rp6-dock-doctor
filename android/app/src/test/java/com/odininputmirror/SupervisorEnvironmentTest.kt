@@ -9,6 +9,7 @@ import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BatteryReading
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.PadBatteries
+import com.odininputmirror.data.PadBattery
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DockController
@@ -323,7 +324,7 @@ class SupervisorEnvironmentTest {
     @Test
     fun playersCarryTheirBatteryUntilTheServiceGoes() {
         val pad = ControllerDevice("Xbox Wireless Controller", FIRST, "guid", 2, stableId = "uniq/aa")
-        MirrorStateStore.publishBatteries(mapOf("uniq/aa" to 15))
+        MirrorStateStore.publishBatteries(mapOf("uniq/aa" to PadBattery(15)))
 
         val players =
             env.padNotices.players(
@@ -335,7 +336,7 @@ class SupervisorEnvironmentTest {
         assertEquals(listOf(15), players.map { it.battery })
 
         controller.destroy()
-        assertEquals(emptyMap<String, Int>(), MirrorStateStore.batteries.value)
+        assertEquals(emptyMap<String, PadBattery>(), MirrorStateStore.batteries.value)
     }
 
     @Test

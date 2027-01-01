@@ -19,19 +19,35 @@ import com.odininputmirror.ui.theme.dockColors
 
 private const val CHUNKS = 4
 private const val CHUNK_PERCENT = 25
+private val DashWidth = 8.dp
+private val DashHeight = 1.5.dp
 
 /** How many of the battery's four chunks are filled: one for each quarter begun, and never none. */
 internal fun batteryChunks(percent: Int): Int = ((percent + CHUNK_PERCENT - 1) / CHUNK_PERCENT).coerceIn(1, CHUNKS)
 
-/** A battery in four chunks, red when it is low. The percentage is said to screen readers. */
+/**
+ * A battery in four chunks, red when it is low, or with a dash in it when there is no level ([percent] null).
+ * Screen readers are told which.
+ */
 @Composable
 internal fun BatteryIcon(
-    percent: Int,
+    percent: Int?,
     modifier: Modifier = Modifier,
 ) {
     val color =
-        if (percent <= LOW_PERCENT) MaterialTheme.dockColors.statusBad else MaterialTheme.colorScheme.onSurfaceVariant
-    val label = stringResource(R.string.controllers_battery, percent)
+        if (percent != null &&
+            percent <= LOW_PERCENT
+        ) {
+            MaterialTheme.dockColors.statusBad
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    val label =
+        if (percent == null) {
+            stringResource(R.string.controllers_no_battery_info)
+        } else {
+            stringResource(R.string.controllers_battery, percent)
+        }
     Canvas(modifier.semantics { contentDescription = label }.size(width = 24.dp, height = 12.dp)) {
         val line = 1.dp.toPx()
         val tip = 2.dp.toPx()
@@ -44,6 +60,11 @@ internal fun BatteryIcon(
             style = Stroke(line),
         )
         drawRect(color, Offset(body.width, size.height / 3), Size(tip * 3 / 4, size.height / 3))
+        if (percent == null) {
+            val dash = Size(DashWidth.toPx(), DashHeight.toPx())
+            drawRect(color, Offset((body.width - dash.width) / 2, (body.height - dash.height) / 2), dash)
+            return@Canvas
+        }
         val gap = 1.dp.toPx()
         val inset = line + gap
         val chunk = (body.width - 2 * inset - (CHUNKS - 1) * gap) / CHUNKS

@@ -7,6 +7,7 @@ import android.os.Looper
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.PadBattery
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.repository.MirrorSettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -86,9 +87,9 @@ class ControllersViewModelTest {
     fun batteryLevelsReachTheScreenWithoutAnotherListing() {
         val viewModel = viewModel()
 
-        MirrorStateStore.publishBatteries(mapOf("uniq/aa" to 60))
+        MirrorStateStore.publishBatteries(mapOf("uniq/aa" to PadBattery(60)))
         idle()
-        assertEquals(mapOf("uniq/aa" to 60), viewModel.state.value.batteries)
+        assertEquals(mapOf("uniq/aa" to PadBattery(60)), viewModel.state.value.batteries)
         MirrorStateStore.publishBatteries(emptyMap())
     }
 

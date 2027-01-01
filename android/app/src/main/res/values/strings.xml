@@ -57,6 +57,7 @@
     <string name="dock_controller_connected">Connected</string>
     <string name="controllers_presence_away">Not connected</string>
     <string name="controllers_battery">Battery %1$d%%</string>
+    <string name="controllers_no_battery_info">No Battery Info</string>
     <string name="dock_no_built_in_controller_detected">Not Found</string>
     <string name="dock_no_external_controller_detected">None</string>
     <string name="dock_connecting">Connecting…</string>
@@ -75,6 +76,7 @@
     <string name="dock_detail_your_controller">Your controller</string>
     <string name="dock_detail_player_pad">Player %1$d: %2$s</string>
     <string name="dock_detail_player_pad_battery">Player %1$d: %2$s · %3$d%%</string>
+    <string name="dock_detail_player_pad_no_battery">Player %1$d: %2$s · No Battery Info</string>
     <string name="dock_detail_retroid_not_found">Retroid\'s own controls aren\'t responding</string>
     <string name="dock_detail_turn_on_controller">Turn on your controller or choose one on the Controllers tab</string>
     <string name="dock_overall_checking">Checking…</string>
@@ -292,11 +294,11 @@
     <string name="help_settings_controllers_2_3_and_4">Controllers 2–4</string>
     <string name="help_settings_each_filled_slot_becomes_a">Each one shows up in emulators as a Dock Pad with the same number while it\'s connected. Set each one up once in your emulator\'s controller settings. To change a player number, choose the controller in a different row.</string>
     <string name="help_settings_rename">Renaming a Controller</string>
-    <string name="help_settings_rename_text">Choose the pencil on a controller, touch the name, and type a new one. Rename on the mapping screen does the same. It works while the controller is off.\n\nOnly Dock Doctor shows the new name. Emulators keep the one they had. Use Original Name takes yours away again.</string>
+    <string name="help_settings_rename_text">Choose the pencil on a controller, touch the name, and type a new one. Rename on the mapping screen does the same. It works while the controller is off.\n\nOnly Dock Doctor shows the new name. Emulators keep the one they had. Reset brings back the original name.</string>
     <string name="help_settings_connection_messages">Connection Messages</string>
     <string name="help_settings_connection_messages_text">While you\'re docked, a short message says when a player\'s controller connects or disconnects, and when its battery runs low.</string>
     <string name="help_settings_battery">Controller Battery</string>
-    <string name="help_settings_battery_text">A battery next to a controller\'s name shows how full it is. The Dock tab shows the percentage.\n\nOnly Bluetooth controllers that report a level have one, such as the Xbox Wireless Controller. PlayStation and Nintendo controllers don\'t show one yet.\n\nIt needs the Bluetooth permission, called Nearby devices in Android\'s settings.</string>
+    <string name="help_settings_battery_text">The battery on each player\'s row of the Controllers tab shows how full the controller is. The Dock tab shows the percentage.\n\nA battery with a dash in it, or No Battery Info on the Dock tab, means the app can\'t read a level. It can for Bluetooth controllers that report one, such as the Xbox Wireless Controller. PlayStation and Nintendo controllers don\'t show one yet.\n\nIt needs the Bluetooth permission, called Nearby devices in Android\'s settings.</string>
     <string name="help_settings_empty_slots">Leaving Every Controller Empty</string>
     <string name="help_settings_clearing_every_slot_returns_the">If every row is set to None, the app uses any connected controller. Choose them again when you want a fixed player order.</string>
     <string name="help_settings_these_shortcuts_work_on_the">Button shortcuts on Controller 1 while you\'re docked and forwarding is running. Select + L1 Back and Select + R1 Home start on. The others start off.\n\nIf you map a button a shortcut uses to Home or Back, that shortcut won\'t work.</string>
@@ -588,7 +590,6 @@
     <string name="controller_rename">Rename</string>
     <string name="controller_rename_title">Rename Controller</string>
     <string name="controller_rename_field">Name</string>
-    <string name="controller_rename_original">Use Original Name</string>
     <string name="controllers_move_up">Move up, Controller %1$d</string>
     <string name="controllers_move_down">Move down, Controller %1$d</string>
     <string name="controller_setup_choose_controller">Choose a controller</string>

@@ -21,10 +21,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.odininputmirror.R
+import com.odininputmirror.data.PadBattery
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.ui.profile.RETROID_POCKET_6
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +55,7 @@ class ControllerSlotCardTest {
 
     private var row by mutableStateOf(row("uniq/aa", "My Pad", connected = true))
     private var choices by mutableStateOf(SlotChoices(listOf(mine, other), listOf(away)))
-    private var batteries by mutableStateOf(emptyMap<String, Int>())
+    private var batteries by mutableStateOf(emptyMap<String, PadBattery>())
     private var pending by mutableStateOf<PendingSlotFocus?>(null)
     private lateinit var inputMode: InputModeManager
 
@@ -109,20 +111,29 @@ class ControllerSlotCardTest {
     }
 
     @Test
-    fun theBatteryShowsInTheSelectAndItsMenuForConnectedPadsThatReportOne() {
+    fun theBatteryShowsBesideTheTitleAndNotInTheMenu() {
         show()
         compose.onNodeWithContentDescription("Battery", substring = true).assertDoesNotExist()
 
-        batteries = mapOf("uniq/aa" to 80, "uniq/bb" to 15)
-        compose.onNodeWithContentDescription("Battery 80%", substring = true).assertExists()
-        compose.onNodeWithContentDescription("Battery 15%", substring = true).assertDoesNotExist()
+        batteries = mapOf("uniq/aa" to PadBattery(80), "uniq/bb" to PadBattery(15))
+        val battery = compose.onNodeWithContentDescription("Battery 80%").fetchSemanticsNode().boundsInRoot
+        val title = compose.onNodeWithText("Controller 2").fetchSemanticsNode().boundsInRoot
+        assertTrue("$battery $title", battery.left >= title.right && battery.center.y in title.top..title.bottom)
         open("My Pad")
-        compose.onNodeWithContentDescription("Battery 15%", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Battery 15%", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPadWithNoLevelSaysSo() {
+        batteries = mapOf("uniq/aa" to PadBattery(null))
+        show()
+
+        compose.onNodeWithContentDescription("No Battery Info").assertExists()
     }
 
     @Test
     fun anOffPadShowsNoBattery() {
-        batteries = mapOf("uniq/cc" to 80)
+        batteries = mapOf("uniq/cc" to PadBattery(80))
         row = row("uniq/cc", "Couch Pad", connected = false)
         show()
 

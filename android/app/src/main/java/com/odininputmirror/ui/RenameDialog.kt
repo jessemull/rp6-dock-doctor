@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -80,7 +81,7 @@ internal fun RenameDialog(
         },
     ) {
         RowAction(
-            stringResource(R.string.controller_rename_original),
+            stringResource(R.string.settings_reset),
             onClick = {
                 onRename("")
                 onDismiss()
@@ -88,6 +89,8 @@ internal fun RenameDialog(
             enabled = target.name != target.original,
             modifier = Modifier.testTag(TestIds.DIALOG_ORIGINAL_NAME),
         )
+        // The odd one out goes on the left, as in setup.
+        Spacer(Modifier.weight(1f))
         SettingsButton(
             stringResource(R.string.settings_cancel),
             ButtonKind.Plain,

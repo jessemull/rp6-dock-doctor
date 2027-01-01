@@ -492,7 +492,14 @@ class InputMirrorSupervisorService : Service() {
                     playerOne: ControllerDevice?,
                     startedExtraPads: List<ExtraPadSlot>,
                 ) = padPlayers(settings.controllerSlotIds, devices, playerOne, startedExtraPads, graph.padNames.all())
-                    .map { it.copy(battery = MirrorStateStore.batteries.value.ofPad(it.stableId)) }
+                    .map {
+                        it.copy(
+                            battery =
+                                MirrorStateStore.batteries.value
+                                    .ofPad(it.stableId)
+                                    ?.percent,
+                        )
+                    }
 
                 override fun announce(notices: List<PadAnnouncer.Notice>) {
                     // Names stay out of the log: the user may have chosen them.

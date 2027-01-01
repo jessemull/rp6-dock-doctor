@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.odininputmirror.data.PadBattery
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.domain.pack.ExtraNumber
 import com.odininputmirror.domain.pack.ExtraOption
@@ -48,7 +49,7 @@ internal fun DockPanePlayersPreview() {
                     enabled = true,
                     dockPads =
                         listOf(
-                            DockPlayer(1, "Pad (B2:C3)", battery = 100),
+                            DockPlayer(1, "Pad (B2:C3)", battery = PadBattery(100)),
                             DockPlayer(2, "Pad (D4:E5)"),
                             DockPlayer(
                                 3,

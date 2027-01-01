@@ -199,8 +199,6 @@ internal fun ControllerMenuLabel(
     note: String? = null,
     // For an option that cannot be chosen.
     muted: Boolean = false,
-    // In percent; null shows no battery.
-    battery: Int? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -227,7 +225,6 @@ internal fun ControllerMenuLabel(
                 )
             }
         }
-        if (battery != null) BatteryIcon(battery)
         if (selected) {
             Icon(
                 imageVector = Icons.Filled.Check,
@@ -253,8 +250,6 @@ internal fun SelectBox(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     presence: Presence? = null,
-    // In percent; null shows no battery.
-    battery: Int? = null,
     // What the select chooses, as a darker section at its start, inside the same outline.
     prefix: String? = null,
     arrowDescription: String = stringResource(R.string.controllers_open_pad_list),
@@ -313,8 +308,6 @@ internal fun SelectBox(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        // The name gives way to it, never the other way round.
-        if (battery != null) BatteryIcon(battery, Modifier.padding(start = 8.dp, end = 2.dp))
         Icon(
             imageVector = Icons.Filled.ArrowDropDown,
             contentDescription = arrowDescription,

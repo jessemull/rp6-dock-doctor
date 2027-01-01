@@ -291,7 +291,7 @@ few of them:
 
 ## Controller battery
 
-`PadBatteries` keeps the level of each connected controller that reports one, and `GattBatteryReader`
+`PadBatteries` keeps the level of each connected controller, or that it has none to show, and `GattBatteryReader`
 reads it from Bluetooth's battery service (`180F`, characteristic `2A19`) as an ordinary app. Only paired
 Bluetooth LE or dual-mode controllers connected over Bluetooth are asked, one at a time, on a thread of its own, for at
 most 10 seconds each.
@@ -303,13 +303,15 @@ most 10 seconds each.
 - After a time in which the app did not look at the controllers (undocked, off screen), each counts as newly
   connected. A level under 10 minutes old is kept until it is next read.
 - It needs the same permission as Bluetooth Reconnect, `BLUETOOTH_CONNECT`. Controllers in no slot are asked too,
-  because the Controllers tab shows their level in its lists.
+  so that the level is there as soon as one is chosen for a player.
 - A failed read shows no level rather than an old one, and is logged once for each controller without its address.
   A level that is read is logged with the time it took.
 - Android's own ways to ask (`InputDevice.getBatteryState`, and `dumpsys input`, which reads every battery)
   are not used for it. The system holds the lock all input needs while it waits for the controller, and one
   that does not answer stopped all input for 10 to 20 seconds on the RP6.
-- PlayStation and older Nintendo controllers report through the kernel instead, and show nothing.
+- PlayStation and older Nintendo controllers report through the kernel instead, which the app does not read.
+- A controller with no level, for any of these reasons, shows a battery with a dash in it, and No Battery Info on the
+  Dock tab. Until it has first been asked it shows neither.
 - `LowBatteryWatch` says a player's battery is low once at 15% or less, and again only after it has been above 20%.
   It waits for other messages to have been on screen for 4 seconds, since a new one replaces them.
 

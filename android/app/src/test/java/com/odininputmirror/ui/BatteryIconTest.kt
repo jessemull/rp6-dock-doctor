@@ -2,6 +2,7 @@ package com.odininputmirror.ui
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import com.odininputmirror.data.PadBattery
 import com.odininputmirror.ui.theme.DockDoctorTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -25,17 +26,23 @@ class BatteryIconTest {
     }
 
     @Test
-    fun theDockTabSaysThePercentageOnlyWhereThereIsOne() {
+    fun theDockTabSaysThePercentageOrThatThereIsNoneOnceKnown() {
         val mirror =
             MirrorUiState(
                 loading = false,
                 docked = true,
                 enabled = true,
-                dockPads = listOf(DockPlayer(1, "Blue Xbox", battery = 100), DockPlayer(2, "8BitDo")),
+                dockPads =
+                    listOf(
+                        DockPlayer(1, "Blue Xbox", battery = PadBattery(100)),
+                        DockPlayer(2, "8BitDo", PadBattery(null)),
+                        DockPlayer(3, "New"),
+                    ),
             )
         compose.setContent { DockDoctorTheme { DockStatusTable(dockStatus(mirror, masterEnabled = true)) } }
 
         compose.onNodeWithText("Player 1: Blue Xbox · 100%").assertExists()
-        compose.onNodeWithText("Player 2: 8BitDo").assertExists()
+        compose.onNodeWithText("Player 2: 8BitDo · No Battery Info").assertExists()
+        compose.onNodeWithText("Player 3: New").assertExists()
     }
 }

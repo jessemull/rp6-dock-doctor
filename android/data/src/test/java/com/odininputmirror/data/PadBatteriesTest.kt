@@ -19,7 +19,10 @@ class PadBatteriesTest {
     private val asked = mutableListOf<String>()
     private val waiting = ArrayDeque<Runnable>()
     private var answer: (String) -> BatteryReading = { BatteryReading.Level(80) }
-    private var levels = emptyMap<String, Int>()
+    private var batteriesShown = emptyMap<String, PadBattery>()
+
+    /** The controllers with a level; the others have none to show, or are still being asked. */
+    private val levels get() = batteriesShown.mapNotNull { (id, it) -> it.percent?.let { id to it } }.toMap()
     private val batteries =
         PadBatteries(
             read = { mac ->
@@ -34,7 +37,7 @@ class PadBatteriesTest {
     fun listen() {
         AppLog.init(folder.root)
         AppLog.clear()
-        batteries.listener = { levels = it }
+        batteries.listener = { batteriesShown = it }
     }
 
     /** One look at the controllers, and every answer it led to. Returns how many were asked. */
@@ -54,12 +57,30 @@ class PadBatteriesTest {
 
     @Test
     fun `a controller is asked once as it connects, and one without an address never`() {
-        assertEquals(1, look(BLUE, "2dc8:301b/name/pad"))
+        assertEquals(1, look(BLUE, CABLE))
         assertEquals(mapOf(BLUE to 80), levels)
         now += 1_000
         assertEquals(0, look(BLUE))
         assertEquals(1, look(BLUE, RED))
         assertEquals(mapOf(BLUE to 80, RED to 80), levels)
+    }
+
+    @Test
+    fun `a controller has no level to show only once that is known`() {
+        val noLevel = PadBattery(null)
+        batteries.connected(listOf(BLUE, CABLE), keepFresh = true)
+        assertEquals("one is still being asked", mapOf(CABLE to noLevel), batteriesShown)
+
+        for (reading in listOf(BatteryReading.None, FAILED, BatteryReading.Unavailable)) {
+            answer = { reading }
+            look()
+            look(BLUE)
+            assertEquals("$reading", mapOf(BLUE to noLevel), batteriesShown)
+        }
+
+        batteries.notLooking()
+        batteries.connected(listOf(BLUE), keepFresh = true)
+        assertEquals("it does not come and go while asked again", mapOf(BLUE to noLevel), batteriesShown)
     }
 
     @Test
@@ -197,12 +218,13 @@ class PadBatteriesTest {
     fun `a new listener is told the levels there are`() {
         look(BLUE)
         batteries.listener = null
-        levels = emptyMap()
-        batteries.listener = { levels = it }
+        batteriesShown = emptyMap()
+        batteries.listener = { batteriesShown = it }
         assertTrue(levels == mapOf(BLUE to 80))
     }
 
     private companion object {
+        const val CABLE = "2dc8:301b/name/pad"
         const val BLUE = "uniq/aa:bb:cc:12:34:56"
         const val BLUE_MAC = "AA:BB:CC:12:34:56"
         const val RED = "uniq/aa:bb:cc:12:34:57"

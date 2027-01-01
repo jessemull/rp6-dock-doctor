@@ -19,6 +19,7 @@ import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BondedGamepadReconnecter
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.PadBattery
 import com.odininputmirror.data.PadNames
 import com.odininputmirror.data.nameOf
 import com.odininputmirror.domain.model.ControllerDevice
@@ -69,7 +70,7 @@ data class ControllersUiState(
     // Stable id -> name with a short tag, for pads that share a name with another listed pad.
     val padLabels: Map<String, String> = emptyMap(),
     // Stable id -> percent, for the connected pads that report one.
-    val batteries: Map<String, Int> = emptyMap(),
+    val batteries: Map<String, PadBattery> = emptyMap(),
     // The stable id of the pad whose button was just pressed, for a few seconds.
     val pressedId: String? = null,
     // The latest press placed on a pad, for the Pressed badge on its slot.
@@ -138,7 +139,7 @@ class ControllersViewModel(
         }
         viewModelScope.launch { graph.padNames.changes().collect { refresh() } }
         viewModelScope.launch {
-            MirrorStateStore.batteries.collect { levels -> _state.update { it.copy(batteries = levels) } }
+            MirrorStateStore.batteries.collect { found -> _state.update { it.copy(batteries = found) } }
         }
         viewModelScope.launch {
             MirrorStateStore.bluetoothRestartFailed.collect { failed ->

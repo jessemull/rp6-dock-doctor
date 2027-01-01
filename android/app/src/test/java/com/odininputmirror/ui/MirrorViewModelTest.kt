@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelStore
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.PadBattery
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.PadMode
@@ -287,9 +288,9 @@ class MirrorViewModelTest {
         val pad = ControllerDevice("Pad", "/dev/input/event9", "pad", 2, stableId = "uniq/two")
         vm.applyStatus(status().copy(controllerSlotIds = listOf("", "uniq/two", "", "")), listOf(pad))
 
-        MirrorStateStore.publishBatteries(mapOf("uniq/two" to 60))
+        MirrorStateStore.publishBatteries(mapOf("uniq/two" to PadBattery(60)))
         scheduler.runCurrent()
-        assertEquals(listOf(DockPlayer(2, "Pad", battery = 60)), vm.state.value.dockPads)
+        assertEquals(listOf(DockPlayer(2, "Pad", battery = PadBattery(60))), vm.state.value.dockPads)
 
         MirrorStateStore.publishBatteries(emptyMap())
         scheduler.runCurrent()
