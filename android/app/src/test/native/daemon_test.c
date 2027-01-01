@@ -1760,6 +1760,8 @@ static void log_trim_keeps_the_newest_whole_lines(void) {
     unlink(path);
 }
 
+static int file_gets(const char *path, const char *text);
+
 static int home(struct mirror_state *s, int value) {
     struct input_event ev;
     memset(&ev, 0, sizeof(ev));
@@ -3527,6 +3529,32 @@ static void the_keeper_runs_a_command_and_reports_its_exit(void) {
     CHECK(restore_run_command(missing) == -1);
 }
 
+static void a_shell_command_runs_at_normal_priority(void) {
+    char path[] = "/tmp/daemon_nice_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    close(fd);
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (child == 0) {
+        // The daemon's own -20 where that is allowed, or any other value that is not normal.
+        int daemon_nice = -20;
+        if (setpriority(PRIO_PROCESS, 0, daemon_nice) != 0) {
+            daemon_nice = 5;
+            if (setpriority(PRIO_PROCESS, 0, daemon_nice) != 0) _exit(2);
+        }
+        char command[128];
+        snprintf(command, sizeof(command), "echo \"nice $(nice).\" > %s", path);
+        run_detached(command);
+        _exit(getpriority(PRIO_PROCESS, 0) == daemon_nice ? 0 : 1);  // its own stays
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    CHECK(file_gets(path, "nice 0."));
+    unlink(path);
+}
+
 static void control_refuses_a_line_its_payload_cannot_hold(void) {
     int fds[2];
     CHECK(pipe(fds) == 0);
@@ -5027,6 +5055,7 @@ int main(void) {
         {"a node is on record before it is hidden", a_node_is_on_record_before_it_is_hidden},
         {"heal drops an empty or zeroed file", heal_drops_an_empty_or_zeroed_file},
         {"a beat is trimmed only when it gets shorter", a_beat_is_trimmed_only_when_it_gets_shorter},
+        {"a shell command runs at normal priority", a_shell_command_runs_at_normal_priority},
         {"results are held back until the flush", results_are_held_back_until_the_flush},
         {"results past the buffer keep their order", results_past_the_buffer_keep_their_order},
         {"results reach the log before the daemon sleeps", results_reach_the_log_before_the_daemon_sleeps},

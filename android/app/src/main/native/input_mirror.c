@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/poll.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -221,6 +222,11 @@ static void run_detached(const char *command) {
     if (pid == 0) {
         // Restore default SIGCHLD so system()'s internal waitpid works in the child.
         signal(SIGCHLD, SIG_DFL);
+        // The daemon's own priority is for forwarding. Inherited, it would put a JVM starting up on a
+        // par with the controllers.
+        if (setpriority(PRIO_PROCESS, 0, 0) != 0) {
+            fprintf(stderr, "setpriority: %s\n", strerror(errno));
+        }
         _exit(system(command) == -1 ? EXIT_FAILURE : EXIT_SUCCESS);
     }
     // Parent: with SIGCHLD ignored (set in main) the child is auto-reaped; never wait on it.
