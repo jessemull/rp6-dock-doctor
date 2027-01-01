@@ -33,6 +33,10 @@ class Node:
         return (left + right) // 2, (top + bottom) // 2
 
 
+# Where a page ends on the RP6, above the navigation bar.
+PAGE_BOTTOM = 1020
+
+
 def label(element):
     return element.get("text") or element.get("content-desc") or ""
 
@@ -139,10 +143,12 @@ def tap_id(id, wait=1.5, packages=(device.PKG,)):
 
 
 def reveal(id, x=1100):
-    """Scrolls down, then back up, until the control with this ID shows."""
+    """Scrolls down, then back up, until the control with this ID shows and can be tapped."""
     for down in (True, False):
         for _ in range(5):
-            if has_id(id):
+            node = find(id)
+            # A row cut off by the bottom of the page has its centre below it, where a tap does nothing.
+            if node and node.centre[1] < PAGE_BOTTOM:
                 return True
             scroll(down, x=x)
     return has_id(id)
