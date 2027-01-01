@@ -51,6 +51,7 @@ void capture_flush(void) {
     if (pending_length == 0) {
         return;
     }
+    // codeql[cpp/path-injection]: the root caller chooses this path on the command line.
     int fd = open_log(pending_path);
     if (fd < 0) {
         fprintf(stderr, "capture: cannot open %s: %s\n", pending_path, strerror(errno));
