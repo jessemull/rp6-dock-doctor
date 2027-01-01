@@ -289,6 +289,23 @@ few of them:
 - A disconnect while docked costs the supervisor one extra tick, with one listing of the controllers,
   about 2 seconds later: that is how `PadAnnouncer` tells a disconnect from a blip.
 
+## Controller battery
+
+`PadBatteries` keeps the level of each connected controller that reports one, and `GattBatteryReader`
+reads it from Bluetooth's battery service (`180F`, characteristic `2A19`) as an ordinary app. Only paired
+Bluetooth LE or dual-mode controllers connected over Bluetooth are asked, one at a time, on a thread of its own, for at
+most 10 seconds each.
+
+- A controller is asked when it connects, every 10 minutes while docked with the app on, and when the Dock or
+  Controllers tab opens with a level over a minute old. One that fails is asked once more a minute later,
+  then not until it connects again.
+- A failed read shows no level rather than an old one, and is logged once for each controller without its address.
+- Android's own ways to ask (`InputDevice.getBatteryState`, and `dumpsys input`, which reads every battery)
+  are not used for it. The system holds the lock all input needs while it waits for the controller, and one
+  that does not answer stopped all input for 10 to 20 seconds on the RP6.
+- PlayStation and older Nintendo controllers report through the kernel instead, and show nothing.
+- `LowBatteryWatch` says a player's battery is low once at 15% or less, and again only after it has been above 20%.
+
 ## Known limitations
 
 - Event node paths (`/dev/input/eventX`) are unstable across reconnects and reboots. Match order

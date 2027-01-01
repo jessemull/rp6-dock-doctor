@@ -2,16 +2,9 @@
 
 Planned work for RP6 Dock Doctor. Nothing here has a release date, and nothing here is in the app yet.
 
-Steps 1–5 come before the stable v0.2.0 release, in this order. Per-game mappings come first after it.
+Steps 1–4 come before the stable v0.2.0 release, in this order. Per-game mappings come first after it.
 
-## 1. Controller battery
-
-- **Battery level.** Show the level of each Bluetooth LE controller that reports one, such as the Xbox Wireless Controller.
-- **Low battery.** Say when one runs low.
-
-**Done when:** the level shows while docked, and a controller that reports none shows nothing.
-
-## 2. Rumble
+## 1. Rumble
 
 - **Rumble on Controllers 1–4.** Game vibration reaches the controller in your hands instead of staying on the Retroid.
 - **Rumble strength.** Set how strong it is, or turn it off.
@@ -25,7 +18,7 @@ Steps 1–5 come before the stable v0.2.0 release, in this order. Per-game mappi
 
 **Reference:** Docking Enhancer (GPL-2.0), [rumble_sink.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/rumble_sink.c), [pad_out.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/pad_out.c) and [vibrate_setting.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/vibrate_setting.c).
 
-## 3. Shortcuts and tuning
+## 2. Shortcuts and tuning
 
 - **Shortcuts on every controller.** Controllers 2–4 get them too, not only Controller 1.
 - **Custom shortcuts.** Choose the buttons for each one.
@@ -41,7 +34,7 @@ Steps 1–5 come before the stable v0.2.0 release, in this order. Per-game mappi
 
 **Reference:** Docking Enhancer, [combos.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/combos.c) and [ExtraButtons.kt](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/domain/src/main/java/com/odininputmirror/domain/profile/ExtraButtons.kt).
 
-## 4. Quick menu
+## 3. Quick menu
 
 - **A menu over the game.** Open it from the controller to change brightness, volume, rumble and dock settings, and to see each controller's status.
 
@@ -51,7 +44,7 @@ Steps 1–5 come before the stable v0.2.0 release, in this order. Per-game mappi
 
 **Reference:** Docking Enhancer, [quick_menu.c](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/native/quick_menu.c) and [OverlayQuickMenu.kt](https://github.com/Ezequiel-CE/Docking-Enhancer/blob/909eb6a/android/app/src/main/java/com/odininputmirror/quickmenu/OverlayQuickMenu.kt).
 
-## 5. Videos and release
+## 4. Videos and release
 
 - **Full device testing.** Run every device suite, plus all the manual checks in [DEVICE_TESTING.md](DEVICE_TESTING.md).
 - **Demo videos and screenshots.** Show docking, picking up a controller and a second player joining, with short clips of rumble, dock settings and the quick menu.

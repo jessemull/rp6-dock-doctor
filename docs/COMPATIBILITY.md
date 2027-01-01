@@ -42,6 +42,15 @@ for the other two. It also sets the fan to Smart each time the battery starts ch
 causes. The app writes the fan again after both. Retroid's L2/R2 mode is not an extra, because
 it changes only the Retroid's own triggers, not those of a controller being forwarded.
 
+## Controller batteries
+
+Which controllers show a battery level. The others show nothing.
+
+| Controller | Connection | Battery level | Checked |
+|---|---|---|---|
+| Xbox Wireless Controller (`045E:0B13`) | Bluetooth LE | Reported, also while docked | 2027-01-01 |
+| 8BitDo N30 Pro 2 | Classic Bluetooth | Not reported | 2026-12-31 |
+
 ## What the app says when the service is missing
 
 The first screen tells these apart, because the advice differs:
