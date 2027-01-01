@@ -38,7 +38,7 @@ internal data class BuiltInChoice(
 )
 
 /**
- * What the Built-In Controller menu lists. A pad being forwarded cannot be the Retroid's own controls,
+ * What the Built-In Controller menu lists. A pad the daemon holds cannot be the Retroid's own controls,
  * so it is marked as in use; the Dock Pads the app itself creates for Players 2–4 are left out. With
  * nothing forwarded every pad can be picked, so a wrong automatic pick can always be corrected.
  */

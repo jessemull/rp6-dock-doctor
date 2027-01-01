@@ -55,6 +55,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -138,6 +139,7 @@ internal fun NumberValueRow(
         }
     }
     BackHandler(enabled = adjustment.active) { adjust(Adjusted.Cancel) }
+    LaunchedEffect(disabled) { if (disabled && adjustment.active) adjust(Adjusted.Cancel) }
 
     LaunchedEffect(value, saveFailures) {
         if (!fieldFocused && !adjustment.active && localText.toLongOrNull() != value) {
@@ -188,7 +190,9 @@ internal fun NumberValueRow(
                 // A screen reader does not see the platform field, so the row says the number and opens it.
                 .semantics(mergeDescendants = true) {
                     stateDescription = localText
-                    if (!disabled) {
+                    if (disabled) {
+                        disabled()
+                    } else {
                         onClick {
                             openEditor()
                             true

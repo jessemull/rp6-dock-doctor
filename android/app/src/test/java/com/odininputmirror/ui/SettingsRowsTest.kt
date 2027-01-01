@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -48,6 +49,7 @@ class SettingsRowsTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private var shown by mutableStateOf(true)
+    private var greyed by mutableStateOf(false)
     private val saved = mutableListOf<Long>()
 
     private fun showNumberRow() {
@@ -151,6 +153,7 @@ class SettingsRowsTest {
         disabled: Boolean = false,
         value: Long = 300,
     ): SemanticsNodeInteraction {
+        greyed = disabled
         lateinit var inputMode: InputModeManager
         compose.setContent {
             inputMode = LocalInputModeManager.current
@@ -161,7 +164,7 @@ class SettingsRowsTest {
                             "On connect",
                             "Delay",
                             value = value,
-                            disabled = disabled,
+                            disabled = greyed,
                             onChange = { saved += it },
                             modifier = Modifier.testTag("row"),
                             max = 5_000,
@@ -252,6 +255,17 @@ class SettingsRowsTest {
         val row = focusNumberRow(disabled = true)
         row.press(Key.DirectionCenter, Key.DirectionRight)
         assertShown("300")
+        row.assertIsNotEnabled()
+    }
+
+    @Test
+    fun aNumberGreyedWhileBeingChangedGoesBackToTheOldOne() {
+        val row = focusNumberRow()
+        row.press(Key.DirectionCenter, Key.DirectionRight)
+        compose.runOnIdle { greyed = true }
+        assertShown("300")
+        compose.onNodeWithText("A Save", substring = true).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(emptyList<Long>(), saved) }
     }
 
     @Test
