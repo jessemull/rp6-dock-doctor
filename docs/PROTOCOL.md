@@ -9,7 +9,7 @@ The contract is defined once, in the `:protocol` Gradle module (Kotlin), and pin
 `hidden-state.txt`, which only the native tests read. The native tests read all of them but
 `heartbeat-v1.txt`, which `GoldenFilesTest` only decodes. `mapping-cases.txt` pins what a binding table
 does to events rather than a format: `mapping.c` and the app's `BindingSimulator` both run it.
-`PROTOCOL_VERSION` is 6; a daemon that writes no `protocol` line is treated as version 1. The daemon
+`PROTOCOL_VERSION` is 7; a daemon that writes no `protocol` line is treated as version 1. The daemon
 refuses any flag it does not know with exit status 2 (heal mode too), and the app only ever builds flags
 of its own protocol version and launches the binary it bundles.
 
@@ -17,8 +17,8 @@ of its own protocol version and launches the binary it bundles.
 app keeps a daemon only when its protocol and heartbeat format match this build. If they do not
 match, the supervisor relaunches the bundled daemon once; if the relaunched one still does not
 match, it stops forwarding and holds, with a notification and a status message, for the rest of
-the process. A matching protocol is protocol 6, which advertises `capture`, `monitor`,
-`raw-monitor`, `pads-only`, `add-extra`, `slot-capture` and `slot-mapping`. `rumble` is not
+the process. A matching protocol is protocol 7, which advertises `capture`, `monitor`,
+`raw-monitor`, `pads-only`, `add-extra`, `slot-capture`, `slot-mapping` and `arrange`. `rumble` is not
 advertised while the fifo command is a stub, and the app sends no rumble commands.
 
 **Command line.** `input_mirror SOURCE TARGET [options]`, where `SOURCE` and `TARGET` are
@@ -28,6 +28,7 @@ advertised while the fifo command is a stub, and the app sends no rumble command
 |---|---|
 | `--home-as-back`, `--select-r1-home`, `--select-l1-back`, `--virtual-mouse` | Starting values of the live options. Used until a config is adopted, and as the fallback when it is unusable. |
 | `--nintendo-layout` | The built-in pad is in a Nintendo-layout mode: swap A/B and X/Y on unmapped buttons. Fixed for the daemon's lifetime. |
+| `--primary-paused` | Open `SOURCE` but leave it to Android, neither grabbed nor hidden, until an `arrange forward`. If it cannot be opened or is not the expected controller, the daemon runs without it. |
 | `--hide-node PATH` (repeatable) | A node to unlink while running and recreate on exit. |
 | `--hidden-state-file PATH` | Where the daemon records what it hid (`input_mirror.hidden`), so a crash can be healed. |
 | `--config-file PATH` | The live config (`input_mirror.config.json`). |
@@ -50,8 +51,8 @@ status 2.
 is not connected. `TARGET` is the built-in pad, opened only to read its vendor for the Dock Pads and
 closed again. It takes the extra-player options plus `--hidden-state-file`, `--config-file`,
 `--control-fifo`, `--capture-file`, `--pid-file` and `--heartbeat-file`, and refuses the Player 1
-options (`--hide-node`, the live options and `--nintendo-layout`). The app starts the full
-mode again when Controller 1 arrives.
+options (`--hide-node`, `--primary-paused`, the live options and `--nintendo-layout`). The app starts the full
+mode again when Controller 1 arrives, or at the switch back if the Retroid's controls are playing.
 
 `input_mirror --heal --hidden-state-file PATH` is a separate mode: it recreates whatever a dead
 daemon left hidden and exits.
@@ -139,7 +140,18 @@ always writes all four keys. The file may be at most 16 KB; a larger one is igno
 | `slot-capture SLOT button\|stick\|press\|off` | The same capture step for Dock Pad `SLOT` (2–4): that pad stops reaching its Dock Pad and its next press is reported in the source pad's codes. Ignored when the slot is not running. |
 | `slot-monitor SLOT on\|off` | Echo what Dock Pad `SLOT` sends into the capture file, in the Dock Pad's codes. |
 | `add-extra SLOT SOURCE [id VVVV PPPP] [uniq VALUE] [HIDE_NODE ...]` | Start Dock Pad `SLOT` (2–4) from `SOURCE` without a restart, hiding the given nodes. `id` (vendor and product, four hex digits each) and `uniq` are the identity `SOURCE` must still have; fields are separated by spaces, so a value cannot contain one. Ignored when the slot is busy, the identity differs, a path is not `/dev/input/eventN`, or a path is the Player 1 source or the built-in pad. Works in both modes. |
+| `arrange forward\|pause P1 P2 P3 P4` | Move the controllers the daemon holds between players, each `/dev/input/eventN`, or `-` for an empty seat. See below. Works in both modes. |
 | `rumble SLOT STRONG WEAK DURATION_MS` | Test/injected rumble request (stub: parsed and logged; no `EV_FF` upload yet). The app does not send it today. |
+
+`arrange` states the whole seating. It is carried out only when it names exactly the controllers held
+now, in the seats that are filled now, and the config file reads; otherwise nothing changes, and sending
+it again is harmless. Players whose controller changes let go of everything they hold, and their capture
+and monitor sessions end. The config is re-read in the same step, so a controller and its mapping change
+together before the next input event. No Dock Pad is recreated. `forward` plays Player 1 as usual.
+`pause` keeps Controller 1 open but gives it back to Android, ungrabbed and no longer hidden, for when
+the built-in controls play; its input is discarded, and capture and monitor commands for Player 1 are
+ignored. A paused controller that disconnects leaves its seat empty and the daemon running. With no
+Controller 1, `forward` is refused.
 
 A command line stays under 512 bytes. The daemon discards a longer one up to its newline, and the
 commands after it still run.
@@ -151,9 +163,11 @@ view cannot leave the pad mute or keep growing the capture file.
 `CLOCK_MONOTONIC` timestamp in milliseconds (`now_ms()` in `evdev.c`). The app judges liveness by it,
 against `SystemClock.uptimeMillis()`, the same clock: more than 5 s old, or ahead of it, is stale. The
 file's modification time is not used, since the wall clock can change under a running daemon. The
-lines after it are `key value` pairs: `format 1`, `protocol 6`, `generation N` (the config the
-daemon is actually running, used for the live-option ack), and `capabilities capture monitor raw-monitor pads-only add-extra slot-capture slot-mapping`.
-The whole file is at most 160 bytes. Unknown keys are ignored. The
+lines after it are `key value` pairs: `format 1`, `protocol 7`, `generation N` (the config the
+daemon is actually running, used for the live-option ack),
+`capabilities capture monitor raw-monitor pads-only add-extra slot-capture slot-mapping arrange`, and
+`players forward|pause P1 P2 P3 P4`, who plays which seat in the form `arrange` takes, which is how an
+`arrange` is confirmed. The whole file is at most 384 bytes. Unknown keys are ignored. The
 pid file holds the daemon's pid. The daemon deletes both on exit only if they are still its own. If the
 heartbeat **path** stays missing for several beats, the daemon shuts itself down (restoring hidden
 nodes) — deleting the file is how the owner asks a live daemon to leave.

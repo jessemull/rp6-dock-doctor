@@ -25,6 +25,9 @@ void source_state_init(struct source_state *state, int fd, const struct axis_ran
 /** Record one event as read from the controller. Called for every one, before it is acted on. */
 void source_state_note(struct source_state *state, const struct input_event *event);
 
+/** Throw away what `fd` still has queued. Bounded, so a pad that never stops reporting cannot hold us. */
+void source_drain(int fd);
+
 /** Whether this event says the kernel threw events away. */
 int source_events_dropped(const struct input_event *event);
 

@@ -31,18 +31,24 @@ import com.odininputmirror.domain.model.isOwnVirtualDockPad
 import com.odininputmirror.domain.model.sameStableId
 import com.odininputmirror.ui.theme.dockColors
 
+/** One controller in the Built-In Controller menu; one that is [inUse] is listed but cannot be picked. */
+internal data class BuiltInChoice(
+    val device: ControllerDevice,
+    val inUse: Boolean = false,
+)
+
 /**
- * What the Built-In Controller menu may offer: neither a pad being forwarded nor the Dock Pads the
- * app itself creates for Players 2–4 can be the Retroid's own controls. With nothing forwarded every
- * pad is offered, so a wrong automatic pick can always be corrected.
+ * What the Built-In Controller menu lists. A pad the daemon holds cannot be the Retroid's own controls,
+ * so it is marked as in use; the Dock Pads the app itself creates for Players 2–4 are left out. With
+ * nothing forwarded every pad can be picked, so a wrong automatic pick can always be corrected.
  */
 internal fun builtInControllerChoices(
     devices: List<ControllerDevice>,
     forwardedPaths: List<String>,
-): List<ControllerDevice> =
-    devices.filter { device ->
-        !device.isOwnVirtualDockPad() && device.path !in forwardedPaths
-    }
+): List<BuiltInChoice> =
+    devices
+        .filterNot { it.isOwnVirtualDockPad() }
+        .map { BuiltInChoice(it, inUse = it.path in forwardedPaths) }
 
 /**
  * Settings' Built-In Controller choice: Automatic, or one of the connected pads. A saved stable id
@@ -50,7 +56,7 @@ internal fun builtInControllerChoices(
  */
 @Composable
 internal fun BuiltInControllerSelect(
-    devices: List<ControllerDevice>,
+    choices: List<BuiltInChoice>,
     selectedGuid: String?,
     selectedId: String? = null,
     enabled: Boolean,
@@ -72,6 +78,8 @@ internal fun BuiltInControllerSelect(
             refocus = false
         }
     }
+    // A forwarded pad can share the built-in one's guid, so only those that can be picked are matched.
+    val devices = choices.filterNot { it.inUse }.map { it.device }
     val picked =
         if (!selectedId.isNullOrBlank()) {
             devices.firstOrNull { sameStableId(it.stableId, selectedId) }
@@ -121,7 +129,7 @@ internal fun BuiltInControllerSelect(
                         .height(1.dp)
                         .background(MaterialTheme.colorScheme.outline),
                 )
-                if (devices.isEmpty()) {
+                if (choices.isEmpty()) {
                     ControllerMenuItem(enabled = false, onClick = {}) {
                         Text(
                             stringResource(R.string.settings_no_controllers_detected),
@@ -132,10 +140,10 @@ internal fun BuiltInControllerSelect(
                         )
                     }
                 }
-                devices.forEach { device ->
+                choices.forEach { (device, inUse) ->
                     val selected = device == picked
                     ControllerMenuItem(
-                        enabled = device.guid.isNotEmpty(),
+                        enabled = !inUse && device.guid.isNotEmpty(),
                         focusFirst = selected,
                         selected = selected,
                         onClick = {
@@ -143,7 +151,13 @@ internal fun BuiltInControllerSelect(
                             if (!selected) onSelect(device)
                         },
                     ) {
-                        ControllerMenuLabel(name = device.name, selected = selected, presence = Presence.Connected)
+                        ControllerMenuLabel(
+                            name = device.name,
+                            selected = selected,
+                            presence = Presence.Connected,
+                            note = if (inUse) stringResource(R.string.settings_built_in_in_use) else null,
+                            muted = inUse,
+                        )
                     }
                 }
             }

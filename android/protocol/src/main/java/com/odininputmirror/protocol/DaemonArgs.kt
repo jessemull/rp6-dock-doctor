@@ -29,6 +29,7 @@ object DaemonFlag {
     const val KEEPER = "--keeper"
     const val RESTORE_FILE = "--restore-file"
     const val NO_PRIMARY = "--no-primary"
+    const val PRIMARY_PAUSED = "--primary-paused"
 
     val ALL: Set<String> =
         setOf(
@@ -57,6 +58,7 @@ object DaemonFlag {
             KEEPER,
             RESTORE_FILE,
             NO_PRIMARY,
+            PRIMARY_PAUSED,
         )
 }
 
@@ -120,6 +122,8 @@ data class DaemonLaunch(
     val sourceVendor: Int? = null,
     val sourceProduct: Int? = null,
     val sourceUniq: String? = null,
+    /** Open [source] but leave it to Android until an `arrange` resumes it. */
+    val primaryPaused: Boolean = false,
 ) {
     /** The arguments after the binary, unquoted. The caller quotes them for its shell. */
     fun argv(): List<String> =
@@ -131,6 +135,7 @@ data class DaemonLaunch(
             if (selectL1Back) add(DaemonFlag.SELECT_L1_BACK)
             if (virtualMouse) add(DaemonFlag.VIRTUAL_MOUSE)
             if (nintendoLayout) add(DaemonFlag.NINTENDO_LAYOUT)
+            if (primaryPaused) add(DaemonFlag.PRIMARY_PAUSED)
             addSourceIdentity(
                 DaemonFlag.SOURCE_VENDOR,
                 DaemonFlag.SOURCE_PRODUCT,

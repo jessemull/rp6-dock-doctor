@@ -28,6 +28,9 @@ data class MirrorStartRequest(
     // flags it actually got; a toggle saved while the launch was in flight then shows up as a newer
     // generation and is pushed on the next tick instead of being silently acknowledged.
     val configGeneration: Long = 0L,
-    // False for Players 2–4 with no Controller 1: [source] is empty and only [extraPads] run.
+    // False when nobody plays Player 1 through the daemon: [source] is empty and only [extraPads] run.
     val playerOne: Boolean = true,
+    // Controller 1 while the Retroid's controls play: held but left to Android, so that switching back
+    // needs no restart. Only with [playerOne] false.
+    val pausedPlayerOne: ExtraPadSlot? = null,
 )

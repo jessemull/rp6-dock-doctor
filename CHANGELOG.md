@@ -41,6 +41,9 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 
 ### Changed
 
+- Putting connected controllers in a different player order moves them without disconnecting anyone. Games keep every controller, and only a move into or out of an empty player restarts forwarding.
+- Switching Use Retroid's Controls When Docked, also from the notification or the tile, no longer disconnects Controllers 2–4 while Controller 1 is on. The exception is a Controller 1 that was turned on while the Retroid's controls were already playing: the first switch to it still restarts forwarding.
+- Built-In Controller in Settings lists the controllers that are being used, marked "In use", instead of leaving them out.
 - The list of buttons on the mapping screen has a label on each row and shorter names.
 - New app icon: a controller with a heartbeat line through it, on a blue background.
 - The tab rail shows the app's name at the top and has an Exit button at the bottom, which closes the app and leaves forwarding running.
@@ -51,6 +54,8 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 
 ### Fixed
 
+- The connect and disconnect delays in Settings can be changed with a controller: press A, use Left and Right, then A to save or B to cancel.
+- On the mapping screens, one D-pad press no longer sometimes moves two places.
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
 - A privileged read can no longer pick up another call's output.
 - Starting the forwarding daemon waits for this app's own daemon, not for any copy that happens to be running.

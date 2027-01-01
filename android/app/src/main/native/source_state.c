@@ -40,9 +40,7 @@ int source_events_dropped(const struct input_event *event) {
     return event->type == EV_SYN && event->code == SYN_DROPPED;
 }
 
-// Throw away what is still queued: it is older than the state about to be read, and an axis would
-// otherwise step back through it. Bounded, so a pad that never stops reporting cannot hold us here.
-static void drain_queue(int fd) {
+void source_drain(int fd) {
     struct input_event stale[64];
     struct pollfd p = {.fd = fd, .events = POLLIN};
     for (int i = 0; i < MAX_DRAIN_READS && poll(&p, 1, 0) > 0 && (p.revents & POLLIN); i++) {
@@ -77,7 +75,8 @@ static int feed_keys(const struct source_state *state, const unsigned long *held
 
 int source_state_resync(struct source_state *state, int fd, const char *name, const struct axis_range *axes,
                         source_event_fn feed, void *ctx) {
-    drain_queue(fd);
+    // What is queued is older than the state about to be read: an axis would step back through it.
+    source_drain(fd);
     unsigned long held[(KEY_CNT + BITS_PER_LONG_WORD - 1) / BITS_PER_LONG_WORD];
     memset(held, 0, sizeof(held));
     int readable = ioctl(fd, EVIOCGKEY(sizeof(held)), held) >= 0;

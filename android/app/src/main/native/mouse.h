@@ -72,16 +72,16 @@ int mouse_wants_frames(const struct mouse_state *m, long long now_ms);
 /** Zero the state and mark both devices absent. Call before anything else. */
 void mouse_init(struct mouse_state *m);
 
-/** Read the source's stick ranges. Must happen BEFORE the source is grabbed. */
+/** Read the source's stick ranges. Called again whenever another controller takes Player 1's seat. */
 void mouse_bind_source_axes(struct mouse_state *m, int source_fd);
 
 /**
  * Create the touch helper that hides the cursor on the way out.
  *
- * Created on every mirror start regardless of the setting, since mouse mode can be switched on live,
- * and kept for the whole session so it is fully enumerated by the time it is needed. Its name is one
- * the firmware's mapping service skips, so it raises no "connected" toast. Returns 0, or -1 if it
- * could not be created.
+ * Created when Player 1's controller is first forwarded, whatever the setting, since mouse mode can
+ * be switched on live, and kept for the whole session so it is fully enumerated by the time it is
+ * needed. Its name is one the firmware's mapping service skips, so it raises no "connected" toast.
+ * Returns 0, or -1 if it could not be created.
  */
 int mouse_create_touch_device(struct mouse_state *m);
 

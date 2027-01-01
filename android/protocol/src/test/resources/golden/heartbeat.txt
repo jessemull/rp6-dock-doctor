@@ -1,5 +1,6 @@
 123456
 format 1
-protocol 6
+protocol 7
 generation 7
-capabilities capture monitor raw-monitor pads-only add-extra slot-capture slot-mapping
+capabilities capture monitor raw-monitor pads-only add-extra slot-capture slot-mapping arrange
+players forward /dev/input/event9 /dev/input/event12 - -

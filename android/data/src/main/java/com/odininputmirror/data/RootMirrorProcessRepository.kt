@@ -7,7 +7,9 @@ import com.odininputmirror.domain.model.CaptureRead
 import com.odininputmirror.domain.model.CaptureResult
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.DaemonHandshake
+import com.odininputmirror.domain.model.DaemonSeats
 import com.odininputmirror.domain.model.ExtraPadSlot
+import com.odininputmirror.domain.model.MirrorSeats
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.repository.MirrorProcessRepository
@@ -19,6 +21,7 @@ import com.odininputmirror.protocol.DaemonLaunch
 import com.odininputmirror.protocol.DaemonPadsOnly
 import com.odininputmirror.protocol.ExtraSource
 import com.odininputmirror.protocol.Heartbeat
+import com.odininputmirror.protocol.PlayerSeats
 import com.odininputmirror.protocol.SlotCaptureWant
 import java.io.File
 import java.text.SimpleDateFormat
@@ -74,9 +77,10 @@ internal class RootMirrorProcessRepository(
         )
         files.ensureControlFifo()
 
-        val extraSources = toExtraSources(request.extraPads)
+        val uniqs = readNodeUniqs()
+        val extraSources = toExtraSources(request.extraPads, uniqs)
         val argv =
-            if (!request.playerOne) {
+            if (!request.playerOne && request.pausedPlayerOne == null) {
                 DaemonPadsOnly(
                     target = request.target,
                     hiddenStateFile = files.hiddenStateFile.absolutePath,
@@ -88,7 +92,7 @@ internal class RootMirrorProcessRepository(
                     extraSources = extraSources,
                 ).argv()
             } else {
-                launchArgs(request, extraSources)
+                launchArgs(request, extraSources, uniqs)
             }
 
         // Foreground invocation only; launchDaemon backgrounds it appropriately per backend. The
@@ -104,7 +108,11 @@ internal class RootMirrorProcessRepository(
         val launch = "{ $invocation >>${files.daemonLogFile.absolutePath.shellQuote()} 2>&1; }"
         files.prepareDaemonLog(
             "=== ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(nowMillis()))} " +
-                (if (request.playerOne) "start ${request.source} -> ${request.target}" else "start Players 2-4 only") +
+                when {
+                    request.playerOne -> "start ${request.source} -> ${request.target}"
+                    request.pausedPlayerOne == null -> "start Players 2-4 only"
+                    else -> "start Players 2-4 with ${request.pausedPlayerOne?.source} paused"
+                } +
                 (if (request.hideNodes.isEmpty()) "" else " hide=${request.hideNodes.joinToString(",")}") +
                 (if (request.nintendoLayout) " nintendo-layout" else "") +
                 " ===",
@@ -255,6 +263,31 @@ internal class RootMirrorProcessRepository(
         mapping: ControllerMapping,
         extraMappings: Map<Int, ControllerMapping>,
     ): Boolean {
+        writeLiveConfig(settings, mapping, extraMappings)
+        return send(ControlCommand.Reload)
+    }
+
+    // The daemon re-reads the config as it moves the controllers, so there is no separate reload: one
+    // would run the new tables on the old seats.
+    override fun arrange(
+        seats: MirrorSeats,
+        settings: MirrorSettings,
+        mapping: ControllerMapping,
+        extraMappings: Map<Int, ControllerMapping>,
+    ): Boolean {
+        writeLiveConfig(settings, mapping, extraMappings)
+        val paths = List(PlayerSeats.PLAYERS) { index -> seats.pads.firstOrNull { it.slot == index + 1 }?.source }
+        return send(ControlCommand.Arrange(PlayerSeats(paths, seats.playerOnePaused)))
+    }
+
+    override fun daemonSeats(): DaemonSeats? =
+        freshHeartbeat()?.players?.let { DaemonSeats(it.paths, it.playerOnePaused) }
+
+    private fun writeLiveConfig(
+        settings: MirrorSettings,
+        mapping: ControllerMapping,
+        extraMappings: Map<Int, ControllerMapping>,
+    ) {
         files.writeConfig(
             daemonConfig(
                 generation = settings.configGeneration,
@@ -266,7 +299,6 @@ internal class RootMirrorProcessRepository(
                 extraMappings = extraMappings,
             ).encode(),
         )
-        return send(ControlCommand.Reload)
     }
 
     // The daemon stops forwarding while a capture step is open — pressing A to map it must not also
@@ -304,7 +336,7 @@ internal class RootMirrorProcessRepository(
         send(if (player > 1) ControlCommand.SlotMonitor(player, false) else ControlCommand.MonitorOff)
 
     override fun addExtraPads(pads: List<ExtraPadSlot>): Boolean =
-        toExtraSources(pads).all { send(ControlCommand.AddExtra(it)) }
+        toExtraSources(pads, readNodeUniqs()).all { send(ControlCommand.AddExtra(it)) }
 
     override fun clearCaptures() {
         files.captureFile.delete()
@@ -313,9 +345,18 @@ internal class RootMirrorProcessRepository(
     private fun launchArgs(
         request: MirrorStartRequest,
         extraSources: List<ExtraSource>,
-    ): List<String> =
-        DaemonLaunch(
-            source = request.source,
+        uniqs: Map<String, String>,
+    ): List<String> {
+        val playerOne =
+            request.pausedPlayerOne ?: ExtraPadSlot(
+                slot = 1,
+                source = request.source,
+                sourceGuid = request.sourceGuid,
+                sourceStableId = request.sourceStableId,
+                hideNodes = request.hideNodes,
+            )
+        return DaemonLaunch(
+            source = playerOne.source,
             target = request.target,
             hiddenStateFile = files.hiddenStateFile.absolutePath,
             configFile = files.configFile.absolutePath,
@@ -328,18 +369,19 @@ internal class RootMirrorProcessRepository(
             virtualMouse = request.virtualMouse,
             selectL1Back = request.selectL1Back,
             nintendoLayout = request.nintendoLayout,
-            hideNodes = request.hideNodes,
+            hideNodes = playerOne.hideNodes,
             extraSources = extraSources,
-            sourceVendor = vendorProduct(request.sourceGuid)?.first,
-            sourceProduct = vendorProduct(request.sourceGuid)?.second,
-            sourceUniq = checkableUniq(request.source, request.sourceStableId, readNodeUniqs()),
+            sourceVendor = vendorProduct(playerOne.sourceGuid)?.first,
+            sourceProduct = vendorProduct(playerOne.sourceGuid)?.second,
+            sourceUniq = checkableUniq(playerOne.source, playerOne.sourceStableId, uniqs),
+            primaryPaused = request.pausedPlayerOne != null,
         ).argv()
-
-    private fun toExtraSources(pads: List<ExtraPadSlot>): List<ExtraSource> {
-        if (pads.isEmpty()) return emptyList()
-        val uniqs = readNodeUniqs()
-        return pads.map { it.toExtraSource(checkableUniq(it.source, it.sourceStableId, uniqs)) }
     }
+
+    private fun toExtraSources(
+        pads: List<ExtraPadSlot>,
+        uniqs: Map<String, String>,
+    ): List<ExtraSource> = pads.map { it.toExtraSource(checkableUniq(it.source, it.sourceStableId, uniqs)) }
 
     private fun readNodeUniqs(): Map<String, String> =
         runCatching(nodeUniqs)
@@ -407,11 +449,9 @@ internal class RootMirrorProcessRepository(
         }
 
     private fun freshHeartbeat(): Heartbeat? {
-        if (!isHeartbeatFresh()) {
-            return null
-        }
-        // Missing or half written reads as no report yet; the next read tries again.
-        return runCatching { Heartbeat.decode(files.heartbeatFile.readText()) }.getOrNull()
+        val text = beatingText(files.heartbeatFile, uptimeNow) ?: return null
+        // Half written reads as no report yet; the next read tries again.
+        return runCatching { Heartbeat.decode(text) }.getOrNull()
     }
 
     private fun isHeartbeatFresh(): Boolean = isBeating(files.heartbeatFile, uptimeNow)

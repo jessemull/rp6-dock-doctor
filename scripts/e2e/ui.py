@@ -43,7 +43,11 @@ def label(element):
 
 def nodes():
     # The plain dump returns "null root node" for this app on the RP6; the all-windows one does not.
-    device.sh("rm -f /sdcard/e2e.xml; uiautomator dump --windows /sdcard/e2e.xml >/dev/null 2>&1")
+    # With auto-rotate off, a dump saves the screen's current rotation over the user's; put it back.
+    device.sh("auto=$(settings get system accelerometer_rotation); "
+              "rotation=$(settings get system user_rotation); "
+              "rm -f /sdcard/e2e.xml; uiautomator dump --windows /sdcard/e2e.xml >/dev/null 2>&1; "
+              'if [ "$auto" = 0 ]; then settings put system user_rotation "$rotation"; fi')
     xml = device.sh("cat /sdcard/e2e.xml 2>/dev/null")
     if not xml.startswith("<?xml"):
         return []
@@ -167,6 +171,10 @@ def key(name, wait=0.6):
     require_front()
     device.sh(f"input keyevent {name}")
     time.sleep(wait)
+
+
+def keyboard_shown():
+    return "mInputShown=true" in device.sh("dumpsys input_method")
 
 
 def screenshot(path):

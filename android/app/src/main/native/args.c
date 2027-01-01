@@ -10,7 +10,7 @@
 void print_usage(FILE *out, const char *program) {
     fprintf(out,
             "Usage: %s /dev/input/eventSOURCE /dev/input/eventTARGET [--home-as-back] [--select-r1-home] "
-            "[--select-l1-back] [--virtual-mouse] [--nintendo-layout] [--hide-node PATH]... "
+            "[--select-l1-back] [--virtual-mouse] [--nintendo-layout] [--primary-paused] [--hide-node PATH]... "
             "[--source-vendor HEX] [--source-product HEX] [--source-uniq VALUE] "
             "[--extra-source PATH --slot N [--extra-vendor HEX] [--extra-product HEX] [--extra-uniq VALUE] "
             "[--extra-hide-node PATH]...]... "
@@ -122,6 +122,8 @@ int parse_args(int argc, char **argv, struct daemon_args *out) {
             out->virtual_mouse = 1;
         } else if (strcmp(argv[index], "--nintendo-layout") == 0) {
             out->nintendo_layout = 1;
+        } else if (strcmp(argv[index], "--primary-paused") == 0) {
+            out->primary_paused = 1;
         } else if ((value = option_value(argc, argv, &index, "--hidden-state-file")) != NULL) {
             out->hidden_state_path = value;
         } else if ((value = option_value(argc, argv, &index, "--config-file")) != NULL) {
@@ -223,7 +225,8 @@ int parse_args(int argc, char **argv, struct daemon_args *out) {
     // Options that only mean something with a Player 1 source are refused, not ignored.
     if (out->no_primary && (out->hide_count > 0 || out->home_as_back ||
                             out->select_r1_home || out->select_l1_back ||
-                            out->virtual_mouse || out->nintendo_layout)) {
+                            out->virtual_mouse || out->nintendo_layout ||
+                            out->primary_paused)) {
         fprintf(stderr, "--no-primary takes only Player 2-4 and file options\n");
         return -1;
     }

@@ -92,7 +92,6 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 
 These are planned and **not in the app yet**. The [roadmap](docs/ROADMAP.md) has the details and the order.
 
-- **Smoother controller swaps.** Reorder controllers without briefly disconnecting them.
 - **More devices.** Support the Retroid Pocket 5 and Retroid Pocket Nova.
 - **Rumble.** Feel game vibration on Controllers 1–4, with a strength setting and a test.
 - **Update check.** See when a new version is out.

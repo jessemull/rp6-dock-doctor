@@ -26,6 +26,8 @@ struct daemon_args {
     int keeper;
     // Players 2–4 only: no Player 1 source, and the target is opened only to be protected.
     int no_primary;
+    // Player 1's controller is held but left to Android until an `arrange forward`.
+    int primary_paused;
     const char *restore_file_path;
     const char *source_path;
     const char *target_path;

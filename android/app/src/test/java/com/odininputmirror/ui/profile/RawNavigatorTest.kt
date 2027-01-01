@@ -14,10 +14,10 @@ import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.repository.MirrorProcessRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -30,6 +30,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -168,25 +170,38 @@ class RawNavigatorTest {
             opening.countDown()
             answer.await(5, TimeUnit.SECONDS)
         }
-        val threads = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // Two threads: one held by the slow daemon, one for whatever would go ahead without it.
+        val pool = Executors.newFixedThreadPool(2) as ThreadPoolExecutor
+        val io = pool.asCoroutineDispatcher()
+        val threads = CoroutineScope(SupervisorJob() + io)
         try {
-            val navigator = RawNavigator(process, gate, threads, Dispatchers.IO) { 0L }
+            val navigator = RawNavigator(process, gate, threads, io) { 0L }
             navigator.start(1, canMonitor = { true }) { meaning() }
             assertTrue("the monitor never began", opening.await(5, TimeUnit.SECONDS))
 
             navigator.stop(endMonitor = true)
             navigator.start(2, canMonitor = { true }) { meaning() }
-            // Long enough for either to go ahead without waiting for the first.
-            Thread.sleep(100)
+            // Everything that can run without waiting for the first has run.
+            awaitThreads("the other work never finished") { pool.activeCount == 1 && pool.queue.isEmpty() }
             answer.countDown()
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (!gate.live && System.nanoTime() < deadline) Thread.sleep(5)
+            awaitThreads("the new monitor never opened") { gate.live }
 
-            assertTrue("the new monitor never opened", gate.live)
             // Ended when the screen closed, and again once the slow one had opened.
             assertEquals(listOf("beginMonitor", "endMonitor", "endMonitor", "beginMonitor"), process.calls.toList())
         } finally {
             threads.cancel()
+            pool.shutdownNow()
+        }
+    }
+
+    private fun awaitThreads(
+        message: String,
+        condition: () -> Boolean,
+    ) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!condition()) {
+            assertTrue(message, System.nanoTime() < deadline)
+            Thread.onSpinWait()
         }
     }
 
@@ -337,6 +352,63 @@ class RawNavigatorTest {
         }
 
     @Test
+    fun aPressReadBeforeAndroidDeliversItLeavesNothingWaiting() {
+        gate.live = true
+        scheduler.advanceTimeBy(1_000)
+        gate.rawSeen()
+        scheduler.advanceTimeBy(20)
+        assertTrue(gate.shouldDrop())
+
+        // After a pause Android delivers the next press first; its raw line follows.
+        scheduler.advanceTimeBy(2_000)
+        assertTrue(gate.shouldDrop())
+        gate.rawSeen()
+        scheduler.advanceTimeBy(2_000)
+        assertTrue(gate.shouldDrop())
+    }
+
+    @Test
+    fun aPressAndroidDeliversFirstIsMatchedByItsRawLine() {
+        gate.live = true
+        repeat(3) {
+            scheduler.advanceTimeBy(2_000)
+            assertTrue(gate.shouldDrop())
+            scheduler.advanceTimeBy(30)
+            gate.rawSeen()
+        }
+    }
+
+    @Test
+    fun aStreamThatBreaksRightAfterALineStillLetsThePadThrough() {
+        gate.live = true
+        scheduler.advanceTimeBy(1_000)
+        gate.rawSeen()
+        scheduler.advanceTimeBy(100)
+        assertTrue(gate.shouldDrop())
+        scheduler.advanceTimeBy(500)
+        assertTrue(gate.shouldDrop())
+        scheduler.advanceTimeBy(1_600)
+        assertTrue(gate.shouldDrop())
+        scheduler.advanceTimeBy(600)
+        assertFalse(gate.shouldDrop())
+    }
+
+    @Test
+    fun onePressWithoutALineDoesNotLetTheNextOneThroughTwice() {
+        gate.live = true
+        // Another controller's press, which has no raw line.
+        assertTrue(gate.shouldDrop())
+
+        // Long after, this controller's: Android first, its line a moment later.
+        scheduler.advanceTimeBy(5_000)
+        assertTrue(gate.shouldDrop())
+        scheduler.advanceTimeBy(30)
+        gate.rawSeen()
+        scheduler.advanceTimeBy(5_000)
+        assertTrue(gate.shouldDrop())
+    }
+
+    @Test
     fun theGateDropsPadEventsOnlyWhileRawLinesKeepAnswering() {
         assertFalse(gate.shouldDrop())
         gate.live = true
@@ -347,6 +419,8 @@ class RawNavigatorTest {
         assertTrue(gate.shouldDrop())
         // No raw line has answered for longer than the stream ever takes: let the pad through.
         scheduler.advanceTimeBy(1_600)
+        assertTrue(gate.shouldDrop())
+        scheduler.advanceTimeBy(600)
         assertFalse(gate.shouldDrop())
         gate.rawSeen()
         assertTrue(gate.shouldDrop())
