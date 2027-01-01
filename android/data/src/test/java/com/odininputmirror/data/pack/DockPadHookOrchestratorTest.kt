@@ -3,6 +3,8 @@ package com.odininputmirror.data.pack
 import com.odininputmirror.data.ExtrasKeeper
 import com.odininputmirror.data.InputMirrorFiles
 import com.odininputmirror.data.MirrorShell
+import com.odininputmirror.data.fixtures.answerEach
+import com.odininputmirror.data.fixtures.eachCommand
 import com.odininputmirror.data.restoreSavedExtras
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.pack.HookAction
@@ -331,6 +333,11 @@ class DockPadHookOrchestratorTest {
         override fun exec(command: String): Boolean {
             commands += command
             if (!delivers) return false
+            eachCommand(command, ::apply)
+            return true
+        }
+
+        private fun apply(command: String) {
             Regex("""^setprop '([^']*)' '([^']*)'$""").find(command)?.let {
                 val (key, value) = it.destructured
                 if (value.isEmpty()) props.remove(key) else props[key] = value
@@ -339,10 +346,11 @@ class DockPadHookOrchestratorTest {
                 val (ns, key, value) = it.destructured
                 settings[SettingsPermit(ns, key)] = value
             }
-            return true
         }
 
-        override fun read(command: String): String {
+        override fun read(command: String): String = answerEach(command, ::answer)
+
+        private fun answer(command: String): String {
             Regex("""^v=\$\(settings get '([^']+)' '([^']+)'\) && echo "v=\${'$'}v"$""").find(command)?.let {
                 return "v=" + (settings[SettingsPermit(it.groupValues[1], it.groupValues[2])] ?: "null")
             }

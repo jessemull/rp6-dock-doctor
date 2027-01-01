@@ -1,6 +1,7 @@
 package com.odininputmirror.data.pack
 
 import com.odininputmirror.data.fixtures.RecordingShell
+import com.odininputmirror.data.fixtures.answerEach
 import com.odininputmirror.domain.pack.DevicePack
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.HookActionCatalog
@@ -85,6 +86,20 @@ class HookRunnerTest {
 
         assertTrue(shell.executed.none { it.startsWith("setprop") })
         assertTrue(HookEventLog.snapshot().any { it.contains("could not be read or saved") })
+    }
+
+    @Test
+    fun everyExtraIsAppliedWithOneReadAndOneWrite() {
+        shell.readResult = { answerEach(it) { "v=0" } }
+        val second =
+            TAKEOVER.copy(id = "second", dockActions = listOf(HookAction("setprop", key = "b.key", value = "2")))
+        val device = devicePack(permitted = setOf("allowed.key", "b.key"), extras = listOf(TAKEOVER, second))
+
+        runner.runDockStart(device, emptyList(), emptySet(), setOf("takeover", "second"), true, realDock = true)
+
+        assertEquals(1, shell.reads.size)
+        assertEquals(listOf("setprop 'allowed.key' '1'; setprop 'b.key' '2'"), shell.executed)
+        assertEquals(listOf("setprop allowed.key", "setprop b.key"), logged())
     }
 
     @Test

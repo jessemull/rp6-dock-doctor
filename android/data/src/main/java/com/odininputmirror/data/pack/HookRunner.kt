@@ -4,7 +4,6 @@ import com.odininputmirror.data.AppLog
 import com.odininputmirror.domain.pack.DevicePack
 import com.odininputmirror.domain.pack.HookAction
 import com.odininputmirror.domain.pack.HookActionCatalog
-import com.odininputmirror.domain.pack.SettingsPermit
 import com.odininputmirror.domain.pack.SystemExtraPack
 
 /**
@@ -54,41 +53,40 @@ internal class HookRunner(
         allowedPackages = enabledHookPackages
         if (realDock) runActions(device.dockHooks, device, null)
         if (systemExtrasMaster) {
-            device.systemExtras
-                .filter { it.id in enabledSystemExtraIds }
-                .forEach { extra ->
-                    if (!support.isSupported(extra)) {
-                        HookEventLog.record(
-                            "SKIP systemExtra ${extra.id}: ${extra.requiresPresentProp} not on this firmware",
-                        )
-                        return@forEach
-                    }
-                    runCatchingLog("systemExtra dock ${extra.id}") { applyExtra(extra, device) }
-                }
+            val wanted = device.systemExtras.filter { it.id in enabledSystemExtraIds }
+            val (supported, missing) = wanted.partition(support::isSupported)
+            missing.forEach {
+                HookEventLog.record("SKIP systemExtra ${it.id}: ${it.requiresPresentProp} not on this firmware")
+            }
+            if (supported.isNotEmpty()) runCatchingLog("systemExtra dock") { applyExtras(supported, device) }
         }
         if (realDock) restartApps(offeredApps, enabledHookPackages, device)
     }
 
-    // The baseline and the writes it undoes are one step against a restore on another thread: a
+    // All the reads, then one save, then all the writes. The baseline and the writes it undoes are one step against a restore on another thread: a
     // restore landing between them would drop the baseline before the value changed. Other actions
     // run outside it, since mirror.stop takes the daemon lock that a restoring caller may hold.
-    private fun applyExtra(
-        extra: SystemExtraPack,
+    private fun applyExtras(
+        wanted: List<SystemExtraPack>,
         device: DevicePack,
     ) {
-        val (writes, others) = extra.dockActions.partition { it.type == "setprop" || it.type == "settings" }
         val saved =
             extras.exclusive {
-                extras.captureUndockBaseline(privileged, extra, device).also {
-                    if (it) runActions(writes, device, null)
+                extras.captureUndockBaselines(privileged, wanted, device).also { saved ->
+                    val actions = wanted.filter { it.id in saved }.flatMap { it.dockActions }
+                    runCatchingLog("systemExtra dock writes") { write(actions.filter(::isWrite), device) }
                 }
             }
-        if (saved) {
-            runActions(others, device, null)
-        } else {
-            HookEventLog.record("SKIP systemExtra ${extra.id}: current value could not be read or saved")
+        wanted.forEach { extra ->
+            if (extra.id in saved) {
+                runActions(extra.dockActions.filterNot(::isWrite), device, null)
+            } else {
+                HookEventLog.record("SKIP systemExtra ${extra.id}: current value could not be read or saved")
+            }
         }
     }
+
+    private fun isWrite(action: HookAction) = action.type == "setprop" || action.type == "settings"
 
     /**
      * End of a dock session. Every applied extra goes back; apps are closed and the device's
@@ -164,8 +162,7 @@ internal class HookRunner(
             }
             "forceStop" -> forceStop(action, app)
             "launch" -> launch(action, app)
-            "setprop" -> setprop(action, device)
-            "settings" -> putSetting(action, device)
+            "setprop", "settings" -> write(listOf(action), device)
             else -> HookEventLog.record("SKIP unimplemented ${action.type}")
         }
     }
@@ -200,35 +197,48 @@ internal class HookRunner(
         }
     }
 
-    private fun setprop(
-        action: HookAction,
+    // One command for all of them, since each costs a wait on the service.
+    private fun write(
+        actions: List<HookAction>,
         device: DevicePack,
     ) {
-        val key = action.key ?: return
-        val value = action.value ?: return
-        when {
-            key !in device.permittedSetprops -> HookEventLog.record("SKIP setprop not permitted: $key")
-            privileged.setprop(key, value, device.permittedSetprops) -> HookEventLog.record("setprop $key")
-            else -> HookEventLog.record("FAIL setprop $key not delivered")
+        val permitted = device.permittedKeys()
+        val writes = actions.mapNotNull { permittedWrite(it, permitted) }
+        if (writes.isEmpty()) return
+        val delivered = privileged.write(writes, permitted)
+        writes.forEach {
+            val name = "${typeOf(it.target)} ${nameOf(it.target)}"
+            HookEventLog.record(if (delivered) name else "FAIL $name not delivered")
         }
     }
 
-    private fun putSetting(
+    private fun permittedWrite(
         action: HookAction,
-        device: DevicePack,
-    ) {
-        val ns = action.namespace ?: return
-        val key = action.key ?: return
-        val value = action.value ?: return
-        val permit = SettingsPermit(ns, key)
-        when {
-            permit !in device.permittedSettings ->
-                HookEventLog.record("SKIP settings not permitted: $ns/$key")
-            privileged.settingsPut(permit, value, device.permittedSettings) ->
-                HookEventLog.record("settings $ns/$key")
-            else -> HookEventLog.record("FAIL settings $ns/$key not delivered")
+        permitted: Set<DeviceKey>,
+    ): DeviceWrite? {
+        if (action.type !in catalog.allowedTypes) {
+            HookEventLog.record("SKIP unknown type ${action.type}")
+            return null
+        }
+        val key = action.deviceKey() ?: return null
+        val value = action.value ?: return null
+        if (key !in permitted) {
+            HookEventLog.record("SKIP ${typeOf(key)} not permitted: ${nameOf(key)}")
+            return null
+        }
+        return when (key) {
+            is DeviceKey.Prop -> DeviceWrite.Setprop(key.name, value)
+            is DeviceKey.Setting -> DeviceWrite.Settings(key.permit, value)
         }
     }
+
+    private fun typeOf(key: DeviceKey) = if (key is DeviceKey.Prop) "setprop" else "settings"
+
+    private fun nameOf(key: DeviceKey) =
+        when (key) {
+            is DeviceKey.Prop -> key.name
+            is DeviceKey.Setting -> "${key.permit.namespace}/${key.permit.key}"
+        }
 
     private fun resolvePackage(
         raw: String?,
