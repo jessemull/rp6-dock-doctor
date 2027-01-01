@@ -20,7 +20,7 @@ Contracts a reviewer must trace on both sides. The Kotlin side of the app ↔ da
 - Control fifo commands: every subclass of `ControlCommand` (reload, the capture steps, monitor on and off, add-extra, slot-capture, slot-monitor), parsed in `control.c`.
 - Heartbeat lines (`CLOCK_MONOTONIC` ms, `generation N`, protocol and capability lines), capture-file lines (presses, `rest`, `in`, `out`), and the pid file.
 - Hidden-state file: written and read by `hide_nodes.c`.
-- Restore plan: `RestorePlan.kt`, written by `SystemExtrasRestoreStore`, replayed as root by `restore_plan.c` (`setprop` and `settings` commands).
+- Restore plan: `RestorePlan.kt`, written by `SystemExtrasRestoreStore`, replayed as root by `restore_plan.c` (`setprop`, `settings` and `cmd notification set_dnd` commands).
 - Pack JSON: `assets/packs/**` versus `PackLoader`, `docs/PACKS.md` and `docs/schemas/`.
 - Virtual pad identity: name `Dock Pad N` and vendor `0x2323`, in `multi_pad.c`, `SlotAssigner.isOwnVirtualDockPad`, and the TECHNICAL RP6 notes.
 - Persisted preferences and stored profiles (`known_bt_pads`, mapping and profile codecs).

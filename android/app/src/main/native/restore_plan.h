@@ -13,7 +13,7 @@
 #define RESTORE_KEY_MAX 96
 #define RESTORE_VALUE_MAX 256
 
-enum restore_kind { RESTORE_SETPROP, RESTORE_SETTINGS_PUT, RESTORE_SETTINGS_DELETE };
+enum restore_kind { RESTORE_SETPROP, RESTORE_SETTINGS_PUT, RESTORE_SETTINGS_DELETE, RESTORE_DND_OFF };
 
 struct restore_entry {
     enum restore_kind kind;

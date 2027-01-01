@@ -62,18 +62,20 @@ heartbeat files, so the mirror's liveness checks and stops never see it. The app
 dock extra is applied and stops it with a signal once they are all restored. It re-reads the restore
 plan whenever the file changes, and keeps the last copy when the file disappears. When its heartbeat
 has been missing for five beats and the plan file is gone too, the app's data was deleted (an
-uninstall or Clear storage), so it replays the last plan it read and then exits. A signal, or a missing
+uninstall or Clear storage), so it replays the last plan it read, replays it again a second later and
+then exits. The second pass is for the fan, which the firmware sets itself when the performance mode
+changes. A signal, or a missing
 heartbeat while the plan is still there, replays nothing.
 
 **Restore plan** (`input_mirror.restore`, in the app's own directory, written by the app). A header
 `rp6dd-restore 1`, then one tab-separated line per value: `setprop KEY VALUE`,
-`settings NAMESPACE KEY VALUE` or `settings-delete NAMESPACE KEY`. A header alone means nothing is
+`settings NAMESPACE KEY VALUE`, `settings-delete NAMESPACE KEY` or `dnd off`. A header alone means nothing is
 pending; the app empties the file, never deletes it. Keys are `[A-Za-z0-9._-]` (not starting with
 `-` or `.`), at most 96 characters; namespaces are `system`, `secure` or `global`; values are
 printable ASCII, at most 256 characters; at most 16 lines. One bad line, or another format number,
 rejects the whole plan. A plan that cannot be opened or read through is not used either, and the
 keeper reads it again on its next beat. Each line runs through `execv` of `/system/bin/setprop` or
-`/system/bin/settings`, never a shell.
+`/system/bin/settings`, and `dnd off` through `/system/bin/cmd notification set_dnd off`, never a shell.
 
 **Hidden-state file.** A header line `# input_mirror hidden-state 1`, then one line per still-hidden
 node: `path maj min twin_vendor_hex mode_octal uid gid selinux_or_-`. Only `/dev/input/eventN` with

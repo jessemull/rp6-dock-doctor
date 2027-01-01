@@ -14,6 +14,7 @@
 
 static const char *const SETPROP_BINARY = "/system/bin/setprop";
 static const char *const SETTINGS_BINARY = "/system/bin/settings";
+static const char *const CMD_BINARY = "/system/bin/cmd";
 
 // Property and setting names: what the device packs allowlist, and nothing that could read as an
 // option or a path.
@@ -101,6 +102,12 @@ static int parse_entry(char *line, struct restore_entry *out) {
         out->kind = RESTORE_SETTINGS_DELETE;
         snprintf(out->namespace_name, sizeof(out->namespace_name), "%s", fields[1]);
         snprintf(out->key, sizeof(out->key), "%s", fields[2]);
+        return 0;
+    }
+    // Android undoes a direct write to zen_mode, so Do Not Disturb has a line of its own.
+    if (count == 2 && strcmp(fields[0], "dnd") == 0 && strcmp(fields[1], "off") == 0) {
+        out->kind = RESTORE_DND_OFF;
+        snprintf(out->key, sizeof(out->key), "set_dnd");
         return 0;
     }
     return -1;
@@ -253,6 +260,13 @@ int restore_plan_replay(const struct restore_plan *plan, int (*run)(char *const 
                 argv[4] = (char *)entry->value;
                 argv[5] = NULL;
                 break;
+            case RESTORE_DND_OFF:
+                argv[0] = (char *)CMD_BINARY;
+                argv[1] = "notification";
+                argv[2] = "set_dnd";
+                argv[3] = "off";
+                argv[4] = NULL;
+                break;
             case RESTORE_SETTINGS_DELETE:
             default:
                 argv[0] = (char *)SETTINGS_BINARY;
@@ -276,7 +290,7 @@ int restore_run_command(char *const argv[]) {
         return -1;
     }
     if (pid == 0) {
-        // codeql[cpp/uncontrolled-process-operation]: argv[0] is setprop or settings; parse_entry checks the rest.
+        // codeql[cpp/uncontrolled-process-operation]: argv[0] is setprop, settings or cmd; parse_entry checks the rest.
         execv(argv[0], argv);
         _exit(127);
     }
