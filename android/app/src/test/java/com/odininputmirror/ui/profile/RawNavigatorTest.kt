@@ -357,14 +357,14 @@ class RawNavigatorTest {
         scheduler.advanceTimeBy(1_000)
         gate.rawSeen()
         scheduler.advanceTimeBy(20)
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
 
         // After a pause Android delivers the next press first; its raw line follows.
         scheduler.advanceTimeBy(2_000)
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
         gate.rawSeen()
         scheduler.advanceTimeBy(2_000)
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
     }
 
     @Test
@@ -372,7 +372,7 @@ class RawNavigatorTest {
         gate.live = true
         repeat(3) {
             scheduler.advanceTimeBy(2_000)
-            assertTrue(gate.shouldDrop())
+            assertTrue(gate.shouldDrop(null))
             scheduler.advanceTimeBy(30)
             gate.rawSeen()
         }
@@ -384,48 +384,48 @@ class RawNavigatorTest {
         scheduler.advanceTimeBy(1_000)
         gate.rawSeen()
         scheduler.advanceTimeBy(100)
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
         scheduler.advanceTimeBy(500)
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
         scheduler.advanceTimeBy(1_600)
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
         scheduler.advanceTimeBy(600)
-        assertFalse(gate.shouldDrop())
+        assertFalse(gate.shouldDrop(null))
     }
 
     @Test
     fun onePressWithoutALineDoesNotLetTheNextOneThroughTwice() {
         gate.live = true
         // Another controller's press, which has no raw line.
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
 
         // Long after, this controller's: Android first, its line a moment later.
         scheduler.advanceTimeBy(5_000)
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
         scheduler.advanceTimeBy(30)
         gate.rawSeen()
         scheduler.advanceTimeBy(5_000)
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
     }
 
     @Test
     fun theGateDropsPadEventsOnlyWhileRawLinesKeepAnswering() {
-        assertFalse(gate.shouldDrop())
+        assertFalse(gate.shouldDrop(null))
         gate.live = true
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
         scheduler.advanceTimeBy(1_000)
         gate.rawSeen()
         scheduler.advanceTimeBy(1_000)
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
         // No raw line has answered for longer than the stream ever takes: let the pad through.
         scheduler.advanceTimeBy(1_600)
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
         scheduler.advanceTimeBy(600)
-        assertFalse(gate.shouldDrop())
+        assertFalse(gate.shouldDrop(null))
         gate.rawSeen()
-        assertTrue(gate.shouldDrop())
+        assertTrue(gate.shouldDrop(null))
         gate.live = false
-        assertFalse(gate.shouldDrop())
+        assertFalse(gate.shouldDrop(null))
     }
 
     @Test
@@ -454,7 +454,7 @@ class RawNavigatorTest {
             val navigator = RawNavigator(process, gate, scope, dispatcher) { scheduler.currentTime }
             val navigation =
                 SetupNavigation(navigator, canMonitor = { true }) {
-                    NavSession(1) {
+                    NavSession(1, playsAs = { null }) {
                         reads++
                         meaning()
                     }

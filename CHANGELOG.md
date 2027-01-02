@@ -63,6 +63,7 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 - Buttons and the touchscreen no longer freeze for seconds at a time while a controller that does not report its battery is connected.
 - The connect and disconnect delays and the fan speed can be changed with a controller: minus and plus beside the number change it. The number still opens the keyboard.
 - On the mapping screens, one D-pad press no longer sometimes moves two places.
+- While docked, any connected controller can move around any controller's mapping screen, not only the one being mapped.
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
 - A privileged read can no longer pick up another call's output.
 - Starting the forwarding daemon waits for this app's own daemon, not for any copy that happens to be running.

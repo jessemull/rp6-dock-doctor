@@ -244,7 +244,7 @@ class MirrorViewModel(
             onUndocked = undocked::navigable,
         ) {
             controllerSetup.target?.takeIf { !it.undocked }?.let { target ->
-                NavSession(target.player) {
+                NavSession(target.player, playsAs = { playsAs(target.player, graph) }) {
                     controllerSetup.awaitTestStopped()
                     val source = if (target.player > 1) target.source else graph.runtimeRepository.getRuntime().source
                     source?.let { setupReads.of(target.key, it, target.player).meaning }

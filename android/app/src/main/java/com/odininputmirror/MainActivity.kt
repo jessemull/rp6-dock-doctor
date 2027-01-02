@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.ui.GamepadBridge
+import com.odininputmirror.ui.HeldDirections
 import com.odininputmirror.ui.LocalGamepadBridge
 import com.odininputmirror.ui.MirrorScreen
 import com.odininputmirror.ui.MirrorViewModel
@@ -60,12 +61,12 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-    private var hatDirection = 0
+    private val directions = HeldDirections()
     private val hatRepeat =
         object : Runnable {
             override fun run() {
-                if (hatDirection != 0) {
-                    sendDpadTap(hatDirection)
+                if (directions.held != 0) {
+                    sendDpadTap(directions.held)
                     handler.postDelayed(this, HAT_REPEAT_MS)
                 }
             }
@@ -165,8 +166,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 return true
             }
-            // The setup screen is navigating from the raw stream: what Android gets is remapped.
-            if (isFromPad(event) && RawNavGate.shared.shouldDrop()) return true
+            // The setup screen is navigating from the raw stream: what Android gets from that pad is remapped.
+            if (isFromPad(event) && RawNavGate.shared.shouldDrop(event.device)) return true
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isFromPad(event)) {
                 event.device?.let { gamepad.padPressListener?.invoke(it) }
             }
@@ -211,7 +212,7 @@ class MainActivity : ComponentActivity() {
     // Left stick and D-pad move Compose focus. Right stick free-scrolls the pane.
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
-            if (RawNavGate.shared.shouldDrop()) return true
+            if (RawNavGate.shared.shouldDrop(event.device)) return true
             // While a text field owns focus / IME, do not inject D-pad focus walks or free-scroll —
             // those steal the caret and dismiss editing on Retroid. Scroll still works via touch.
             if (gamepad.suppressFocusAnchor) return true
@@ -255,14 +256,17 @@ class MainActivity : ComponentActivity() {
                 x >= 0.5f -> KeyEvent.KEYCODE_DPAD_RIGHT
                 else -> 0
             }
-        if (direction == hatDirection) return
+        if (!directions.moved(event.deviceId, direction)) return
+        if (direction != 0) event.device?.let { gamepad.padPressListener?.invoke(it) }
+        walk()
+    }
+
+    /** Taps the direction now held, then repeats it. */
+    private fun walk() {
         handler.removeCallbacks(hatRepeat)
-        hatDirection = direction
-        if (direction != 0) {
-            event.device?.let { gamepad.padPressListener?.invoke(it) }
-            sendDpadTap(direction)
-            handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
-        }
+        if (directions.held == 0) return
+        sendDpadTap(directions.held)
+        handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
     }
 
     // A press from the docked controller's raw stream, by what the control is on the pad itself.
@@ -280,15 +284,13 @@ class MainActivity : ComponentActivity() {
         val direction = press.key in setOf(NavKey.UP, NavKey.DOWN, NavKey.LEFT, NavKey.RIGHT)
         if (direction) {
             // The same tap-then-repeat as the hat, so holding a direction walks the tiles.
-            if (press.down) {
-                handler.removeCallbacks(hatRepeat)
-                hatDirection = keyCode
-                sendDpadTap(keyCode)
-                handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
-            } else if (hatDirection == keyCode) {
-                handler.removeCallbacks(hatRepeat)
-                hatDirection = 0
-            }
+            val changed =
+                if (press.down) {
+                    directions.moved(HeldDirections.RAW, keyCode)
+                } else {
+                    directions.released(HeldDirections.RAW, keyCode)
+                }
+            if (changed) walk()
             return
         }
         val now = SystemClock.uptimeMillis()
@@ -334,7 +336,7 @@ class MainActivity : ComponentActivity() {
         Choreographer.getInstance().removeFrameCallback(scrollFrame)
         handler.removeCallbacks(hatRepeat)
         stickY = 0f
-        hatDirection = 0
+        directions.clear()
     }
 
     companion object {

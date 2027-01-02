@@ -107,7 +107,7 @@ internal fun TakesInjectedKeys() {
  * the same press again, remapped.
  */
 internal fun Modifier.dropsRawPadKeys(): Modifier =
-    onPreviewKeyEvent { isFromPad(it.nativeKeyEvent) && RawNavGate.shared.shouldDrop() }
+    onPreviewKeyEvent { isFromPad(it.nativeKeyEvent) && RawNavGate.shared.shouldDrop(it.nativeKeyEvent.device) }
 
 /** Tighter than Material's menu: 4dp top and bottom, 32dp items, flat surface with a hairline. */
 @Composable
