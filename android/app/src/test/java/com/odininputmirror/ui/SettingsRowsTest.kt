@@ -1,5 +1,7 @@
 package com.odininputmirror.ui
 
+import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -12,13 +14,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -39,6 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsRowsTest {
@@ -314,5 +320,138 @@ class SettingsRowsTest {
 
         val description = compose.onNodeWithText("Two lines", substring = true).fetchSemanticsNode()
         assertEquals(description.size.height.toFloat(), description.boundsInRoot.height, 0.5f)
+    }
+
+    private var stored by mutableStateOf(300L)
+    private var failures by mutableStateOf(0)
+
+    private fun showStored(min: Long = 0) {
+        lateinit var inputMode: InputModeManager
+        compose.setContent {
+            inputMode = LocalInputModeManager.current
+            CompositionLocalProvider(LocalGamepadBridge provides GamepadBridge()) {
+                NumberValueRow(
+                    "On connect",
+                    "Delay",
+                    value = stored,
+                    disabled = greyed,
+                    onChange = { saved += it },
+                    tag = "row",
+                    saveFailures = failures,
+                    limits = NumberLimits(min, max = 5_000),
+                )
+            }
+        }
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+    }
+
+    // Without waiting for the next frame, which a real press does not either.
+    private fun click(tag: String) {
+        val node = compose.onNodeWithTag(TestIds.part("row", tag)).fetchSemanticsNode()
+        compose.runOnUiThread { node.config[SemanticsActions.OnClick].action!!() }
+    }
+
+    private fun runFrames(ms: Int) =
+        repeat(ms / 100) {
+            Snapshot.sendApplyNotifications()
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.mainClock.advanceTimeBy(100)
+        }
+
+    @Test
+    fun aPressInTheFrameAfterASaveIsSavedToo() {
+        showStored()
+        compose.mainClock.autoAdvance = false
+        click(TestIds.RAISE)
+        Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idle()
+        var ms = 0
+        while (saved.isEmpty() && ms++ < 2_000) compose.mainClock.advanceTimeBy(1, ignoreFrameDuration = true)
+        assertEquals(listOf(350L), saved)
+        click(TestIds.RAISE)
+        runFrames(1_000)
+        assertEquals(listOf(350L, 400L), saved)
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun goingBackToTheOldNumberDuringASlowSaveIsSavedAndStays() {
+        showStored()
+        click(TestIds.RAISE)
+        runFrames(1_000)
+        compose.runOnIdle { assertEquals(listOf(350L), saved) }
+        click(TestIds.LOWER)
+        runFrames(1_000)
+        compose.runOnIdle { assertEquals(listOf(350L, 300L), saved) }
+        compose.runOnIdle { stored = 350 }
+        assertShown("300")
+        compose.runOnIdle { stored = 300 }
+        assertShown("300")
+        // Set elsewhere, as by Restore Backup.
+        compose.runOnIdle { stored = 900 }
+        assertShown("900")
+    }
+
+    @Test
+    fun aNumberThatCouldNotBeSavedGoesBack() {
+        showStored()
+        click(TestIds.RAISE)
+        runFrames(1_000)
+        assertShown("350")
+        compose.runOnIdle { failures++ }
+        assertShown("300")
+    }
+
+    @Test
+    fun aHeldButtonStopsAtTheLowestNumber() {
+        showStored(min = 100)
+        part(TestIds.part("row", TestIds.LOWER)).performKeyInput {
+            keyDown(Key.DirectionCenter)
+            advanceEventTime(3_000)
+            keyUp(Key.DirectionCenter)
+        }
+        assertShown("100")
+        compose.onNodeWithTag(TestIds.part("row", TestIds.LOWER)).assertIsNotEnabled().assertIsFocused()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.runOnIdle { assertEquals(listOf(100L), saved) }
+    }
+
+    @Test
+    fun aNumberSteppedJustBeforeTheRowIsGreyedIsStillSaved() {
+        showStored()
+        click(TestIds.RAISE)
+        compose.runOnIdle { greyed = true }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.runOnIdle { assertEquals(listOf(350L), saved) }
+    }
+
+    @Test
+    fun backUpAndDownLeaveTheKeyboardAndStayOnTheNumber() {
+        showStored()
+        val leaving =
+            listOf<(EditText) -> Unit>(
+                { it.onKeyPreIme(KeyEvent.KEYCODE_BACK, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)) },
+                { it.onKeyDown(KeyEvent.KEYCODE_DPAD_UP, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)) },
+                {
+                    it.onKeyDown(
+                        KeyEvent.KEYCODE_DPAD_DOWN,
+                        KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN),
+                    )
+                },
+            )
+        for (leave in leaving) {
+            part(TestIds.part("row", TestIds.FIELD)).press(Key.DirectionCenter)
+            compose.runOnIdle { assertTrue(field()!!.isFocused) }
+            compose.runOnIdle { leave(field()!!) }
+            compose.runOnIdle { assertFalse(field()!!.isFocused) }
+            compose.onNodeWithTag(TestIds.part("row", TestIds.FIELD)).assertIsFocused()
+        }
+    }
+
+    @Test
+    fun aScreenReaderHearsTheNewNumberOnTheButtonPressed() {
+        showStored()
+        click(TestIds.RAISE)
+        compose.onNodeWithTag(TestIds.part("row", TestIds.RAISE)).assert(hasStateDescription("350"))
     }
 }

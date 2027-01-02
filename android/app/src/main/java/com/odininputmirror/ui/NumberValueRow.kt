@@ -80,6 +80,33 @@ internal class NumberLimits(
 }
 
 /**
+ * Numbers given to be saved and not yet seen back. Saving takes a moment, in which the stored number is
+ * an older one: not what the next number is compared with, and not to be shown.
+ */
+internal class SentNumbers {
+    private val sent = mutableListOf<Long>()
+
+    fun latest(stored: Long): Long = sent.lastOrNull() ?: stored
+
+    fun add(number: Long) {
+        sent += number
+    }
+
+    fun clear() = sent.clear()
+
+    /** Whether [stored], just read back, is the number now: the last one sent, or one set elsewhere. */
+    fun isCurrent(stored: Long): Boolean {
+        val own = sent.indexOf(stored)
+        if (own in 0 until sent.lastIndex) {
+            sent.subList(0, own + 1).clear()
+            return false
+        }
+        sent.clear()
+        return true
+    }
+}
+
+/**
  * A number between minus and plus, in one frame. The D-pad stops at all three.
  * A or a touch on the number opens Android's keyboard. The field is a platform EditText, for Retroid's
  * DummyIme, and takes focus only while it is being typed in.
@@ -102,8 +129,10 @@ internal fun NumberValueRow(
 ) {
     var localText by remember { mutableStateOf(value.toString()) }
     var typing by remember { mutableStateOf(false) }
-    // Presses not saved yet: a run of them is saved once, when it ends.
-    var unsavedSteps by remember { mutableIntStateOf(0) }
+    // A run of presses is saved once, when it ends. Each press restarts the wait, so they are only counted up.
+    var presses by remember { mutableIntStateOf(0) }
+    var stepped by remember { mutableStateOf(false) }
+    val sent = remember { SentNumbers() }
     val context = LocalContext.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -124,11 +153,14 @@ internal fun NumberValueRow(
     }
 
     fun commit() {
-        unsavedSteps = 0
-        val current = valueRef.value
+        stepped = false
+        val current = sent.latest(valueRef.value)
         val parsed = localText.toLongOrNull()?.coerceIn(limits.min, limits.max)
         localText = (parsed ?: current).toString()
-        if (parsed != null && parsed != current) onChangeRef.value(parsed)
+        if (parsed != null && parsed != current) {
+            sent.add(parsed)
+            onChangeRef.value(parsed)
+        }
     }
 
     // Losing focus saves what was typed. The ring goes back to the number, where the D-pad left it.
@@ -145,22 +177,27 @@ internal fun NumberValueRow(
     fun change(by: Long) {
         val from = localText.toLongOrNull() ?: valueRef.value
         localText = (from + by).coerceIn(limits.min, limits.max).toString()
-        unsavedSteps++
+        stepped = true
+        presses++
     }
-    LaunchedEffect(unsavedSteps) {
-        if (unsavedSteps == 0) return@LaunchedEffect
+    LaunchedEffect(presses) {
+        if (!stepped) return@LaunchedEffect
         delay(SAVE_AFTER_MS)
         commit()
     }
-    LaunchedEffect(value, saveFailures) {
-        if (!typing && unsavedSteps == 0) localText = value.toString()
+    LaunchedEffect(value) {
+        if (sent.isCurrent(value) && !typing && !stepped) localText = value.toString()
+    }
+    LaunchedEffect(saveFailures) {
+        sent.clear()
+        if (!typing && !stepped) localText = value.toString()
     }
 
     val gamepad = LocalGamepadBridge.current
     DisposableEffect(gamepad) {
         onDispose {
             // Leaving the pane keeps what was typed or stepped to.
-            if (typing || unsavedSteps > 0) commit()
+            if (typing || stepped) commit()
             gamepad.suppressFocusAnchor = false
         }
     }
@@ -196,6 +233,7 @@ internal fun NumberValueRow(
             StepButton(
                 icon = Icons.Filled.Remove,
                 label = stringResource(R.string.settings_number_lower, title),
+                number = localText,
                 active = !disabled && shown > limits.min,
                 onStep = { held -> change(-limits.step(held)) },
                 modifier = Modifier.testTag(TestIds.part(tag, TestIds.LOWER)),
@@ -253,6 +291,7 @@ internal fun NumberValueRow(
             StepButton(
                 icon = Icons.Filled.Add,
                 label = stringResource(R.string.settings_number_raise, title),
+                number = localText,
                 active = !disabled && shown < limits.max,
                 onStep = { held -> change(limits.step(held)) },
                 modifier = Modifier.testTag(TestIds.part(tag, TestIds.RAISE)),
@@ -266,6 +305,7 @@ internal fun NumberValueRow(
 private fun StepButton(
     icon: ImageVector,
     label: String,
+    number: String,
     active: Boolean,
     onStep: (Boolean) -> Unit,
     modifier: Modifier,
@@ -273,7 +313,7 @@ private fun StepButton(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val held by interaction.collectIsPressedAsState()
-    val stepped by rememberUpdatedState(onStep)
+    val step by rememberUpdatedState(onStep)
     val canStep by rememberUpdatedState(active)
     // The release that ends a hold is a click too, and must not add a step.
     val repeated = remember { mutableStateOf(false) }
@@ -284,7 +324,7 @@ private fun StepButton(
         var steps = 0
         while (canStep) {
             repeated.value = true
-            stepped(steps++ >= SMALL_HELD_STEPS)
+            step(steps++ >= SMALL_HELD_STEPS)
             delay(REPEAT_MS)
         }
     }
@@ -307,6 +347,8 @@ private fun StepButton(
                     shape = shape,
                 ).semantics {
                     contentDescription = label
+                    // So that a screen reader says the new number after a press.
+                    stateDescription = number
                     if (!active) disabled()
                 }.clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                     if (active && !repeated.value) onStep(false)
@@ -338,6 +380,7 @@ private class NumberEditText(
         isFocusable = false
     }
 
+    // The click is still performed, by super; a screen reader uses the box around the field.
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (isEnabled && !isFocused && event.action == MotionEvent.ACTION_UP) onTouched()

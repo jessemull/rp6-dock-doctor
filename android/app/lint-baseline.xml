@@ -177,15 +177,4 @@
             column="32"/>
     </issue>
 
-    <issue
-        id="ClickableViewAccessibility"
-        message="`onTouch` lambda should call `View#performClick` when a click is detected"
-        errorLine1="                    setOnTouchListener { v, _ ->"
-        errorLine2="                                       ^">
-        <location
-            file="src/main/java/com/odininputmirror/ui/NumberValueRow.kt"
-            line="224"
-            column="40"/>
-    </issue>
-
 </issues>
