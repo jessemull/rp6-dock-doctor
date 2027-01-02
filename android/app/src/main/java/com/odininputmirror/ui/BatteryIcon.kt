@@ -7,7 +7,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -19,14 +23,14 @@ import com.odininputmirror.ui.theme.dockColors
 
 private const val CHUNKS = 4
 private const val CHUNK_PERCENT = 25
-private val DashWidth = 8.dp
-private val DashHeight = 1.5.dp
+private const val HALF_PERCENT = 50
 
 /** How many of the battery's four chunks are filled: one for each quarter begun, and never none. */
 internal fun batteryChunks(percent: Int): Int = ((percent + CHUNK_PERCENT - 1) / CHUNK_PERCENT).coerceIn(1, CHUNKS)
 
 /**
- * A battery in four chunks, red when it is low, or with a dash in it when there is no level ([percent] null).
+ * A battery in four chunks: green, yellow from half down and red when it is low. With no level ([percent]
+ * null) it is grey with a question mark in it.
  * Screen readers are told which.
  */
 @Composable
@@ -35,12 +39,11 @@ internal fun BatteryIcon(
     modifier: Modifier = Modifier,
 ) {
     val color =
-        if (percent != null &&
-            percent <= LOW_PERCENT
-        ) {
-            MaterialTheme.dockColors.statusBad
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+        when {
+            percent == null -> MaterialTheme.colorScheme.onSurfaceVariant
+            percent <= LOW_PERCENT -> MaterialTheme.dockColors.statusBad
+            percent <= HALF_PERCENT -> MaterialTheme.dockColors.statusWait
+            else -> MaterialTheme.dockColors.statusGood
         }
     val label =
         if (percent == null) {
@@ -61,8 +64,7 @@ internal fun BatteryIcon(
         )
         drawRect(color, Offset(body.width, size.height / 3), Size(tip * 3 / 4, size.height / 3))
         if (percent == null) {
-            val dash = Size(DashWidth.toPx(), DashHeight.toPx())
-            drawRect(color, Offset((body.width - dash.width) / 2, (body.height - dash.height) / 2), dash)
+            drawQuestionMark(color, body.width / 2)
             return@Canvas
         }
         val gap = 1.dp.toPx()
@@ -76,4 +78,20 @@ internal fun BatteryIcon(
             )
         }
     }
+}
+
+/** Drawn rather than written, so it stays this size whatever the text size is. */
+private fun DrawScope.drawQuestionMark(
+    color: Color,
+    x: Float,
+) {
+    val top = 2.7.dp.toPx()
+    val hook = 3.4.dp.toPx()
+    val mark =
+        Path().apply {
+            arcTo(Rect(x - hook / 2, top, x + hook / 2, top + hook), 180f, 270f, forceMoveTo = true)
+            lineTo(x, 7.dp.toPx())
+        }
+    drawPath(mark, color, style = Stroke(1.2.dp.toPx()))
+    drawCircle(color, 0.75.dp.toPx(), Offset(x, 8.9.dp.toPx()))
 }

@@ -138,6 +138,16 @@ class ThemeScreenshotTest {
     }
 
     @Test
+    fun batteries() {
+        show {
+            Row(Modifier.testTag("batteries").padding(8.dp), Arrangement.spacedBy(8.dp)) {
+                listOf(100, 51, 50, 16, 15, null).forEach { BatteryIcon(it) }
+            }
+        }
+        capture("batteries") { compose.onNodeWithTag("batteries") }
+    }
+
+    @Test
     fun settingsTab() {
         val viewModel =
             SettingsViewModel(

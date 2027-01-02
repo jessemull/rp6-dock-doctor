@@ -310,7 +310,7 @@ most 10 seconds each.
   are not used for it. The system holds the lock all input needs while it waits for the controller, and one
   that does not answer stopped all input for 10 to 20 seconds on the RP6.
 - PlayStation and older Nintendo controllers report through the kernel instead, which the app does not read.
-- A controller with no level, for any of these reasons, shows a battery with a dash in it, and No Battery Info on the
+- A controller with no level, for any of these reasons, shows a battery with a question mark in it, and No Battery Info on the
   Dock tab. Until it has first been asked it shows neither.
 - `LowBatteryWatch` says a player's battery is low once at 15% or less, and again only after it has been above 20%.
   It waits for other messages to have been on screen for 4 seconds, since a new one replaces them.
