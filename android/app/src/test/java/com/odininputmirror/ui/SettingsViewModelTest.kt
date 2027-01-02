@@ -13,7 +13,6 @@ import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.InputMirrorGraph
-import com.odininputmirror.data.SettingsBackup
 import com.odininputmirror.data.pack.AutoCloseApp
 import com.odininputmirror.domain.model.MirrorSettings
 import com.odininputmirror.domain.model.PrivilegedError
@@ -47,7 +46,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.atomic.AtomicInteger
@@ -657,37 +655,6 @@ class SettingsViewModelTest {
             assertEquals(1, media.deleted)
         }
 
-    @Test
-    fun aBackupIsNotReadPastTheMostOneCanHold() =
-        runTest(dispatcher) {
-            var checked = 0
-            val (vm, _) =
-                viewModel(
-                    backup =
-                        BackupActions({ "" }, {
-                            checked++
-                            error("too much to read")
-                        }, {}),
-                )
-            val file = Uri.parse("content://files/huge")
-            val content = ByteArray(SettingsBackup.MAX_CHARS * 2).inputStream()
-            shadowOf(context.contentResolver).registerInputStream(file, content)
-            advanceUntilIdle()
-
-            vm.backup.open(file)
-            advanceUntilIdle()
-
-            assertEquals(0, checked)
-            // One chunk past the limit at most; the rest is never asked for.
-            assertTrue("${content.available()} left", content.available() > SettingsBackup.MAX_CHARS * 9 / 10)
-            assertTrue(vm.state.value.resultIsError)
-            assertTrue(
-                vm.state.value.result
-                    .orEmpty()
-                    .contains(context.getString(R.string.backup_too_large)),
-            )
-        }
-
     private fun restoring(extras: String) =
         runTest(dispatcher) {
             val graph = InputMirrorGraph(context, false)
@@ -696,9 +663,13 @@ class SettingsViewModelTest {
             val (vm, wakes) =
                 viewModel(
                     backup =
-                        BackupActions(graph.backup::export, graph.backup::check) {
-                            settings.setConnectDebounceMs(1_234)
-                        },
+                        BackupActions(
+                            export = graph.backup::export,
+                            check = graph.backup::check,
+                            restore = { settings.setConnectDebounceMs(1_234) },
+                            list = { emptyList() },
+                            read = { error("not read") },
+                        ),
                 )
             var restores = 0
             val watching = launch { vm.backup.restored.collect { restores++ } }
@@ -733,7 +704,13 @@ class SettingsViewModelTest {
     fun aSavedBackupIsAFinishedFileInTheDownloadsFolder() =
         runTest(dispatcher) {
             val media = Robolectric.buildContentProvider(KeepingMedia::class.java).create("media").get()
-            val (vm, _) = viewModel(backup = BackupActions({ "the backup" }, { error("not read") }, {}))
+            val (vm, _) =
+                viewModel(
+                    backup =
+                        BackupActions({
+                            "the backup"
+                        }, { error("not read") }, {}, { emptyList() }, { error("not read") }),
+                )
             advanceUntilIdle()
 
             vm.backup.save()

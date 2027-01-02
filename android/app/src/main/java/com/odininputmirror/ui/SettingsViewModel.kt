@@ -68,6 +68,8 @@ data class SettingsUiState(
     val undoReport: UndoSystemChanges.Report? = null,
     // Why the last Reset failed, shown in its dialog.
     val resetError: String? = null,
+    // The backups to pick from, while the list is open.
+    val backups: List<String>? = null,
     // A backup that was read and found good, until the user says whether to restore it.
     val backupToRestore: SettingsBackup.Checked? = null,
 )
@@ -106,7 +108,14 @@ class SettingsDependencies(
             diagnosticsCacheDir = File(appContext.cacheDir, CACHE_FOLDER),
             resetProduct = { graph.resetProduct() },
             turnOff = { graph.turnOff() },
-            backup = BackupActions(graph.backup::export, graph.backup::check, graph::restoreBackup),
+            backup =
+                BackupActions(
+                    export = graph.backup::export,
+                    check = graph.backup::check,
+                    restore = graph::restoreBackup,
+                    list = graph.backupFiles::list,
+                    read = graph.backupFiles::read,
+                ),
         )
 
         // Must match res/xml/diagnostics_paths.xml.
@@ -170,6 +179,7 @@ class SettingsViewModel(
         BackupController(
             appContext = appContext,
             actions = deps.backup,
+            listed = { names -> _state.update { it.copy(backups = names) } },
             waiting = { checked -> _state.update { it.copy(backupToRestore = checked) } },
             run = { failure, action -> run(failure, action = action) },
             restoring = { restore ->

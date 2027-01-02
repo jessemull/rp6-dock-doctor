@@ -33,10 +33,8 @@ def files():
 
 
 def delay(report, title, id, key, value):
-    # The number field is missing from the accessibility tree, so it is tapped at its row's right end.
     ui.reveal(id)
-    row = ui.find(id)
-    ui.tap_at(row.bounds[2] - 90, row.centre[1], wait=2)
+    ui.tap_id(ids.part(id, "field"), wait=2)
     device.sh("input keyevent 123; " + "input keyevent 67; " * 6)
     device.sh(f"input text {value}; input keyevent ENTER")
     time.sleep(3)
@@ -44,7 +42,7 @@ def delay(report, title, id, key, value):
 
 
 def focus(id, steps=30):
-    """Walks the D-pad from the tabs to a row, as a controller would."""
+    """Walks the D-pad from the tabs to a control, as a controller would."""
     enter_pane()
     for _ in range(steps):
         if id in step("DOWN")[1]:
@@ -53,24 +51,26 @@ def focus(id, steps=30):
 
 
 def delay_by_controller(report):
-    """Buttons only: no touch and no on-screen keyboard."""
-    before = int(state.saved("connect_debounce_ms"))
-    report.check("controller: the D-pad reaches the connect delay", focus(ids.CONNECT_DELAY))
+    """Buttons only: minus and plus change the number, and A on it opens the keyboard."""
+    def now():
+        return state.saved("connect_debounce_ms")
+
+    before = int(now())
+    raise_, field = ids.part(ids.CONNECT_DELAY, "raise"), ids.part(ids.CONNECT_DELAY, "field")
+    report.check("controller: the D-pad reaches plus", focus(raise_))
     ui.key("DPAD_CENTER")
-    ui.key("DPAD_RIGHT")
-    ui.key("DPAD_RIGHT")
-    report.check("controller: no keyboard opens", not ui.keyboard_shown())
-    report.check("controller: nothing is saved while the number changes",
-                 state.saved("connect_debounce_ms") == str(before), state.saved("connect_debounce_ms"))
     ui.key("DPAD_CENTER", wait=2)
-    report.check("controller: A saves the changed delay",
-                 state.saved("connect_debounce_ms") == str(before + 100), state.saved("connect_debounce_ms"))
-    ui.key("DPAD_CENTER")
+    report.check("controller: two presses of plus add 100", now() == str(before + 100), now())
     ui.key("DPAD_LEFT")
+    ui.key("DPAD_CENTER", wait=2)
+    report.check("controller: A on the number opens the keyboard", ui.keyboard_shown())
     ui.key("BACK", wait=2)
-    report.check("controller: B keeps the saved delay and stays on Settings",
-                 state.saved("connect_debounce_ms") == str(before + 100) and ui.has_id(ids.CONNECT_DELAY),
-                 state.saved("connect_debounce_ms"))
+    report.check("controller: B closes it and stays on the number",
+                 not ui.keyboard_shown() and ui.find(field).focused, str(ui.ids_shown()[-12:]))
+    ui.key("DPAD_LEFT")
+    ui.key("DPAD_CENTER")
+    ui.key("DPAD_CENTER", wait=2)
+    report.check("controller: two presses of minus take 100", now() == str(before), now())
 
 
 def report_is_clean(report, label, text):
@@ -120,13 +120,10 @@ def backup(report):
         state.launch()
         ui.tap_id(ids.rail("Settings"), wait=2)
         press(ids.RESTORE_BACKUP, wait=4)
-        # Android's file picker, whose package name differs between builds.
-        picker = device.front()
-        if not picker.endswith(".documentsui"):
-            report.check("Restore Backup opens the file picker", False, picker)
-            return
-        report.check("the picker lists the backup", ui.wait_for(name, 15), str(ui.texts()))
-        ui.tap(name, wait=3, packages=(picker,))
+        row = ids.part("backup", name)
+        report.check("the list shows the backup, newest first and ready for A",
+                     ui.wait_for_id(row) and ui.find(row).focused, str(ui.ids_shown()[-6:]))
+        ui.key("DPAD_CENTER", wait=3)
         report.check("Restore Backup asks first", ui.has_id(ids.DIALOG_RESTORE_BACKUP), str(ui.texts()[-6:]))
         report.check("nothing is restored before the answer",
                      state.saved("controller_slot_ids") != seats, state.saved("controller_slot_ids"))

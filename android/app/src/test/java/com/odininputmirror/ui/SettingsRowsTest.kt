@@ -5,10 +5,8 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,13 +18,12 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -56,7 +53,14 @@ class SettingsRowsTest {
         compose.setContent {
             CompositionLocalProvider(LocalGamepadBridge provides GamepadBridge()) {
                 if (shown) {
-                    NumberValueRow("On connect", "Delay", value = 300, disabled = false, onChange = { saved += it })
+                    NumberValueRow(
+                        "On connect",
+                        "Delay",
+                        value = 300,
+                        disabled = false,
+                        onChange = { saved += it },
+                        tag = "row",
+                    )
                 }
             }
         }
@@ -80,7 +84,7 @@ class SettingsRowsTest {
     @Test
     fun aScreenReaderHearsTheNumber() {
         showNumberRow()
-        compose.onNode(hasText("On connect") and hasStateDescription("300")).assertHasClickAction()
+        compose.onNode(hasContentDescription("On connect") and hasStateDescription("300")).assertHasClickAction()
     }
 
     @Test
@@ -106,7 +110,8 @@ class SettingsRowsTest {
                     value = 300,
                     disabled = false,
                     onChange = { saved += it },
-                    max = 5_000,
+                    tag = "row",
+                    limits = NumberLimits(max = 5_000),
                 )
             }
         }
@@ -128,7 +133,8 @@ class SettingsRowsTest {
                     value = 5_000,
                     disabled = false,
                     onChange = { saved += it },
-                    max = 5_000,
+                    tag = "row",
+                    limits = NumberLimits(max = 5_000),
                 )
             }
         }
@@ -149,123 +155,129 @@ class SettingsRowsTest {
         compose.runOnIdle { field()!!.onEditorAction(EditorInfo.IME_ACTION_DONE) }
     }
 
-    private fun focusNumberRow(
-        disabled: Boolean = false,
-        value: Long = 300,
-    ): SemanticsNodeInteraction {
-        greyed = disabled
+    private fun showForController(value: Long = 300) {
         lateinit var inputMode: InputModeManager
         compose.setContent {
             inputMode = LocalInputModeManager.current
             CompositionLocalProvider(LocalGamepadBridge provides GamepadBridge()) {
-                Column {
-                    if (shown) {
-                        NumberValueRow(
-                            "On connect",
-                            "Delay",
-                            value = value,
-                            disabled = greyed,
-                            onChange = { saved += it },
-                            modifier = Modifier.testTag("row"),
-                            max = 5_000,
-                        )
-                    }
-                    Box(Modifier.testTag("other").size(10.dp).focusable())
+                if (shown) {
+                    NumberValueRow(
+                        "On connect",
+                        "Delay",
+                        value = value,
+                        disabled = greyed,
+                        onChange = { saved += it },
+                        tag = "row",
+                        limits = NumberLimits(max = 5_000),
+                    )
                 }
             }
         }
         compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
-        return compose.onNodeWithTag("row").apply { requestFocus() }
     }
 
-    private fun SemanticsNodeInteraction.press(
-        first: Key,
-        second: Key? = null,
-        third: Key? = null,
-        fourth: Key? = null,
-    ) = performKeyInput { listOfNotNull(first, second, third, fourth).forEach { pressKey(it) } }
+    private fun part(tag: String) = compose.onNodeWithTag(tag).apply { requestFocus() }
+
+    private fun SemanticsNodeInteraction.press(key: Key) = performKeyInput { pressKey(key) }
 
     private fun assertShown(number: String) = compose.runOnIdle { assertEquals(number, field()!!.text.toString()) }
 
     @Test
-    fun aControllerChangesAndSavesANumberWithoutTheKeyboard() {
-        val row = focusNumberRow()
-        row.press(Key.DirectionCenter)
-        compose.onNodeWithText("A Save", substring = true).assertExists()
-        row.press(Key.DirectionRight)
+    fun minusAndPlusChangeTheNumberAndARunOfPressesIsSavedOnce() {
+        showForController()
+        part(TestIds.part("row", TestIds.RAISE)).press(Key.DirectionCenter)
+        part(TestIds.part("row", TestIds.RAISE)).press(Key.DirectionCenter)
+        part(TestIds.part("row", TestIds.LOWER)).press(Key.DirectionCenter)
         assertShown("350")
-        row.press(Key.DirectionLeft)
-        row.press(Key.DirectionLeft)
-        assertShown("250")
-        compose.runOnIdle {
-            assertEquals(emptyList<Long>(), saved)
-            assertFalse(field()!!.isFocused)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.runOnIdle { assertEquals(listOf(350L), saved) }
+    }
+
+    @Test
+    fun theDpadStopsAtMinusTheNumberAndPlus() {
+        showForController()
+        part(TestIds.part("row", TestIds.LOWER)).press(Key.DirectionRight)
+        compose.onNodeWithTag(TestIds.part("row", TestIds.FIELD)).assertIsFocused().press(Key.DirectionRight)
+        compose.onNodeWithTag(TestIds.part("row", TestIds.RAISE)).assertIsFocused()
+        assertShown("300")
+    }
+
+    @Test
+    fun aOnTheNumberOpensItForTheKeyboard() {
+        showForController()
+        part(TestIds.part("row", TestIds.FIELD)).press(Key.DirectionCenter)
+        compose.runOnIdle { assertTrue(field()!!.isFocused) }
+    }
+
+    @Test
+    fun aHeldButtonKeepsGoingInLargerStepsAndLettingGoAddsNone() {
+        showForController(value = 1_000)
+        val raise = part(TestIds.part("row", TestIds.RAISE))
+        raise.performKeyInput {
+            keyDown(Key.DirectionCenter)
+            // Five small steps, then two large ones.
+            advanceEventTime(1_050)
+            keyUp(Key.DirectionCenter)
         }
-
-        row.press(Key.DirectionCenter)
-        compose.runOnIdle { assertEquals(listOf(250L), saved) }
-        compose.onNodeWithText("A Save", substring = true).assertDoesNotExist()
+        assertShown("1750")
+        // The next press is an ordinary one.
+        raise.press(Key.DirectionCenter)
+        assertShown("1800")
     }
 
     @Test
-    fun backPutsTheOldNumberBack() {
-        val row = focusNumberRow()
-        row.press(Key.DirectionCenter, Key.DirectionRight, Key.Back)
-        assertShown("300")
-        // The row is itself again: the D-pad no longer changes the number.
-        row.press(Key.DirectionRight)
-        assertShown("300")
-        compose.runOnIdle { assertEquals(emptyList<Long>(), saved) }
-    }
-
-    @Test
-    fun aNumberBeingChangedStaysWithinItsLimits() {
-        val row = focusNumberRow(value = 4_980)
-        row.press(Key.DirectionCenter, Key.DirectionRight)
+    fun aNumberStaysWithinItsLimits() {
+        showForController(value = 4_980)
+        part(TestIds.part("row", TestIds.RAISE)).press(Key.DirectionCenter)
         assertShown("5000")
-        repeat(40) { row.press(Key.DirectionLeft) }
-        assertShown("0")
+        compose.onNodeWithTag(TestIds.part("row", TestIds.RAISE)).assertIsNotEnabled().assertIsFocused()
     }
 
     @Test
-    fun upAndDownDoNotLeaveANumberBeingChanged() {
-        val row = focusNumberRow()
-        row.press(Key.DirectionCenter, Key.DirectionRight, Key.DirectionDown, Key.DirectionUp)
-        row.assertIsFocused()
-        compose.runOnIdle { assertEquals(emptyList<Long>(), saved) }
-    }
-
-    @Test
-    fun aNumberBeingChangedIsSavedWhenFocusMovesOn() {
-        val row = focusNumberRow()
-        row.press(Key.DirectionCenter, Key.DirectionRight)
-        compose.onNodeWithTag("other").requestFocus()
-        compose.runOnIdle { assertEquals(listOf(350L), saved) }
-    }
-
-    @Test
-    fun aNumberBeingChangedIsSavedWhenTheRowGoes() {
-        focusNumberRow().press(Key.DirectionCenter, Key.DirectionRight)
-        compose.runOnIdle { shown = false }
-        compose.runOnIdle { assertEquals(listOf(350L), saved) }
+    fun aSteppedNumberIsSavedWhenTheRowGoes() {
+        showForController()
+        compose.mainClock.autoAdvance = false
+        part(TestIds.part("row", TestIds.RAISE)).press(Key.DirectionCenter)
+        shown = false
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals(listOf(350L), saved)
+        compose.mainClock.autoAdvance = true
     }
 
     @Test
     fun aDisabledNumberCannotBeChangedWithAController() {
-        val row = focusNumberRow(disabled = true)
-        row.press(Key.DirectionCenter, Key.DirectionRight)
+        greyed = true
+        showForController()
+        for (tag in listOf(
+            TestIds.part("row", TestIds.LOWER),
+            TestIds.part("row", TestIds.FIELD),
+            TestIds.part("row", TestIds.RAISE),
+        )) {
+            part(tag).assertIsNotEnabled().press(Key.DirectionCenter)
+        }
         assertShown("300")
-        row.assertIsNotEnabled()
+        compose.runOnIdle {
+            assertFalse(field()!!.isFocused)
+            assertEquals(emptyList<Long>(), saved)
+        }
     }
 
     @Test
-    fun aNumberGreyedWhileBeingChangedGoesBackToTheOldOne() {
-        val row = focusNumberRow()
-        row.press(Key.DirectionCenter, Key.DirectionRight)
-        compose.runOnIdle { greyed = true }
-        assertShown("300")
-        compose.onNodeWithText("A Save", substring = true).assertDoesNotExist()
-        compose.runOnIdle { assertEquals(emptyList<Long>(), saved) }
+    fun aButtonAtWorkKeepsTheDpadAndTakesNoPress() {
+        lateinit var inputMode: InputModeManager
+        var working by mutableStateOf(false)
+        var presses = 0
+        compose.setContent {
+            inputMode = LocalInputModeManager.current
+            RowAction("Restore", onClick = { presses++ }, enabled = !working, loading = working)
+        }
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        val button = compose.onNodeWithText("Restore").apply { requestFocus() }
+        working = true
+        button.assertIsFocused().assertIsNotEnabled().press(Key.DirectionCenter)
+        working = false
+        button.assertIsFocused().press(Key.DirectionCenter)
+        compose.runOnIdle { assertEquals(1, presses) }
     }
 
     @Test
@@ -284,5 +296,23 @@ class SettingsRowsTest {
             row.requestFocus()
         }
         compose.runOnIdle { assertEquals(1, reported) }
+    }
+
+    @Test
+    fun theDpadScrollsTheWholeRowIntoViewNotOnlyItsButton() {
+        lateinit var inputMode: InputModeManager
+        compose.setContent {
+            inputMode = LocalInputModeManager.current
+            PaneColumn(Modifier.height(200.dp)) {
+                Spacer(Modifier.height(400.dp))
+                ActionRow("Title", "Two lines\nof text\nor three") { RowAction("Open", onClick = {}) }
+            }
+        }
+        compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        compose.onNodeWithText("Open").requestFocus().assertIsFocused()
+        compose.waitForIdle()
+
+        val description = compose.onNodeWithText("Two lines", substring = true).fetchSemanticsNode()
+        assertEquals(description.size.height.toFloat(), description.boundsInRoot.height, 0.5f)
     }
 }

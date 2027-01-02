@@ -2,6 +2,7 @@ package com.odininputmirror.data
 
 import android.content.Context
 import android.os.Build
+import android.os.Process
 import android.os.SystemClock
 import com.odininputmirror.data.pack.ChargingWatch
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
@@ -306,6 +307,13 @@ class InputMirrorGraph(
             },
         )
 
+    val backupFiles =
+        BackupFiles(
+            shell,
+            // The folder itself, past the view of it that hides other apps' files.
+            "/data/media/${Process.myUid() / UIDS_PER_USER}/Download/Rp6DockDoctor",
+        )
+
     val backup =
         SettingsBackup(
             settingsPrefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE),
@@ -346,6 +354,7 @@ class InputMirrorGraph(
 
     private companion object {
         const val NANOS_PER_MS = 1_000_000
+        const val UIDS_PER_USER = 100_000
         const val RESTORE_TAG = "UndoSystemChanges"
     }
 }

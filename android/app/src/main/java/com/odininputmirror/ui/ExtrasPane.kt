@@ -72,13 +72,15 @@ internal fun ExtrasPane(
 
     // The D-pad goes by distance, which skips a list between two full-width rows, or such a row between
     // two lists. So every row names the ones above and below it.
-    fun Modifier.inOrder(key: String): Modifier {
+    fun Modifier.between(key: String): Modifier {
         val index = order.indexOf(key)
         return focusProperties {
             order.getOrNull(index - 1)?.let { up = stop(it) }
             order.getOrNull(index + 1)?.let { down = stop(it) }
-        }.focusRequester(stop(key))
+        }
     }
+
+    fun Modifier.inOrder(key: String) = between(key).focusRequester(stop(key))
     PaneColumn {
         SectionHeader(
             stringResource(R.string.app_rail_extras),
@@ -129,7 +131,8 @@ internal fun ExtrasPane(
                             enabled = enabled,
                             saveFailures = saveFailures,
                             onChange = { onSystemExtraNumber(extra.id, it) },
-                            modifier = Modifier.inOrder(numberKey(extra.id)),
+                            modifier = Modifier.between(numberKey(extra.id)),
+                            fieldFocus = stop(numberKey(extra.id)),
                         )
                     }
                 }
@@ -137,6 +140,9 @@ internal fun ExtrasPane(
         }
     }
 }
+
+// A fan speed is a percentage.
+private const val NUMBER_STEP = 5L
 
 // An extra's number row in the D-pad order.
 private fun numberKey(extraId: String) = "$extraId:number"
@@ -150,17 +156,20 @@ private fun ExtraNumberRow(
     enabled: Boolean,
     saveFailures: Int,
     onChange: (Int) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
+    fieldFocus: FocusRequester,
 ) = NumberValueRow(
     title = stringResource(R.string.extras_fan_speed),
     description = stringResource(R.string.extras_fan_speed_description, range.min, range.max),
     value = value.toLong(),
     disabled = !enabled,
     onChange = { onChange(it.toInt()) },
-    modifier = modifier.testTag(TestIds.extraNumber(extraId)),
+    tag = TestIds.extraNumber(extraId),
+    modifier = modifier,
+    fieldFocus = fieldFocus,
     maxDigits = range.max.toString().length,
     saveFailures = saveFailures,
-    max = range.max.toLong(),
+    limits = NumberLimits(range.min.toLong(), range.max.toLong(), step = NUMBER_STEP, heldStep = NUMBER_STEP),
 )
 
 // The notification's own words, for as long as the problem lasts.

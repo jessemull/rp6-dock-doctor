@@ -212,8 +212,8 @@ class ThemeScreenshotTest {
                 }
                 RowAction("Next", onClick = {}, filled = true)
                 RowAction("Done", onClick = {}, filled = true)
-                NumberValueRow("Delay", "On", 500, disabled = false, onChange = {})
-                NumberValueRow("Delay", "Off", 500, disabled = true, onChange = {})
+                NumberValueRow("Delay", "On", 500, disabled = false, onChange = {}, tag = "on")
+                NumberValueRow("Delay", "Off", 500, disabled = true, onChange = {}, tag = "off")
             }
         }
         focus(compose.onNodeWithText("Next"))

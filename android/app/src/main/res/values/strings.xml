@@ -186,7 +186,8 @@
     <string name="settings_resetting">Resetting… This can take a few seconds.</string>
     <string name="settings_built_in_controller">Built-In Controller</string>
     <string name="settings_choose_this_handheld_s_default">Pick the Retroid\'s own controller if the app detected the wrong one.</string>
-    <string name="settings_number_adjust_hint">◀ ▶ Change · A Save · B Cancel</string>
+    <string name="settings_number_lower">Lower %1$s</string>
+    <string name="settings_number_raise">Raise %1$s</string>
     <string name="settings_built_in_in_use">In use</string>
     <string name="settings_no_controllers_detected">No controllers detected</string>
     <string name="settings_notifications">Notifications</string>
@@ -199,7 +200,9 @@
     <string name="settings_restore">Restore</string>
     <string name="settings_restore_backup_confirm_title">Restore Backup?</string>
     <string name="settings_restore_backup_confirm_body">This replaces your settings, controller choices, controller names, and button maps with the ones in the file. The app stays on or off as it is now.</string>
-    <string name="settings_could_not_open_file_picker">Could not open the file picker.</string>
+    <string name="settings_choose_backup">Choose a Backup</string>
+    <string name="settings_no_backups">There are no backups yet. Choose Save Backup first, or copy one into the %1$s folder in Downloads.</string>
+    <string name="settings_result_could_not_list_backups">Could not look for backups</string>
     <string name="settings_result_could_not_save_backup">Could not save the backup</string>
     <string name="settings_result_could_not_restore_backup">Could not restore the backup</string>
     <string name="settings_result_backup_restored">Backup restored.</string>
@@ -216,6 +219,7 @@
     <string name="settings_open">Open</string>
     <string name="settings_could_not_open_releases">Could not open a browser. The releases are at %1$s</string>
     <string name="settings_licenses">Licenses</string>
+    <string name="settings_licenses_description">The open source software this app uses.</string>
     <string name="settings_keeps_the_supervisor_alive_in">Shows what is connected and lets you switch controllers.</string>
     <string name="settings_status_notification">Show Status Notification</string>
     <string name="settings_allow_the_status_notification_or">Shows whether your controller is connected, and lets you switch controllers from there.</string>
@@ -333,7 +337,7 @@
     <string name="help_settings_packages_a_report_you_can">Sends a report of what the app has been doing. Attach it when you ask for help.</string>
     <string name="help_settings_saves_that_same_report_under">Saves the same report to your Downloads folder.</string>
     <string name="help_settings_save_backup_text">Saves your settings, controller choices, controller names, and button maps to a file in your Downloads folder. Uninstalling the app leaves the file there.\n\nThe file holds the Bluetooth addresses of your controllers, so think twice before you share it.</string>
-    <string name="help_settings_restore_backup_text">Replaces all of those with the ones in a backup. The app stays on or off as it was, and asks before it changes anything.\n\nApps on the Auto-Close tab come back only if they are installed, so install them first. Extras your device doesn\'t have are left out.</string>
+    <string name="help_settings_restore_backup_text">Shows the backups in the Rp6DockDoctor folder in Downloads, newest first. The one you choose replaces all of those. The app stays on or off as it was, and asks before it changes anything.\n\nApps on the Auto-Close tab come back only if they are installed, so install them first. Extras your device doesn\'t have are left out.</string>
     <string name="help_settings_check_for_updates_text">Opens the page with every version in your browser. Yours is listed in Android\'s Settings &gt; Apps &gt; RP6 Dock Doctor. The app itself never goes online.</string>
     <string name="help_settings_empties_the_log_clear_it">Starts a fresh log. Clear it, make the problem happen again, then share the report.</string>
     <string name="help_settings_runs_restore_stock_then_returns">Turns the app off and undoes every change it made, then erases all settings, controller choices, controller names, button mappings, and saved Bluetooth controllers.\n\nIf something can\'t be undone, nothing is erased. No app is closed.\n\nAfterwards the app stays off, even while docked, until you turn on Enable RP6 Dock Doctor on the Dock tab. To run setup again, open Dock and choose Setup.</string>

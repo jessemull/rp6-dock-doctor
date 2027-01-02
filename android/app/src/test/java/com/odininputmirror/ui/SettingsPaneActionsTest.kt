@@ -1,24 +1,26 @@
 package com.odininputmirror.ui
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Looper
-import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -26,7 +28,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
+import androidx.test.platform.app.InstrumentationRegistry
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.AndroidMirrorSettingsRepository
@@ -73,6 +78,8 @@ class SettingsPaneActionsTest {
     private var turnOffReport = UndoSystemChanges.Report(emptyList())
     private var appOn = true
     private lateinit var viewModel: SettingsViewModel
+    private val files = linkedMapOf<String, String>()
+    private var listing: () -> List<String> = { files.keys.toList() }
 
     private fun text(
         id: Int,
@@ -105,6 +112,8 @@ class SettingsPaneActionsTest {
                                     restoring.await()
                                     restores++
                                 },
+                                list = { listing() },
+                                read = { files.getValue(it) },
                             ),
                         loadInstalledApps = { emptyList() },
                         loadDockPad = {
@@ -155,9 +164,8 @@ class SettingsPaneActionsTest {
     private fun reconnectRow() = compose.onNodeWithTag(TestIds.BLUETOOTH_RECONNECT).performScrollTo()
 
     private fun openBackup(content: String) {
-        val file = Uri.parse("content://files/backup.json")
-        shadowOf(compose.activity.contentResolver).registerInputStream(file, content.byteInputStream())
-        viewModel.backup.open(file)
+        files["backup.json"] = content
+        viewModel.backup.open("backup.json")
     }
 
     @Test
@@ -243,17 +251,52 @@ class SettingsPaneActionsTest {
         }
     }
 
-    @Test
-    fun restoreOpensTheFilePickerWhereBackupsAreSaved() {
-        show()
-        compose.onNodeWithTag(TestIds.RESTORE_BACKUP).performScrollTo().performClick()
+    private fun chooseBackup() = compose.onNodeWithTag(TestIds.RESTORE_BACKUP).performScrollTo().performClick()
 
-        val opened = shadowOf(compose.activity).nextStartedActivityForResult.intent
-        assertEquals(Intent.ACTION_OPEN_DOCUMENT, opened.action)
-        assertEquals(
-            "content://com.android.externalstorage.documents/document/primary%3ADownload%2FRp6DockDoctor",
-            opened.extras?.get(DocumentsContract.EXTRA_INITIAL_URI).toString(),
-        )
+    @Test
+    fun aBackupIsPickedFromTheListWithAController() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        show()
+        files["rp6-dock-doctor-backup-20270102-090000.json"] = "newest"
+        files["from my pc.json"] = graph.backup.export()
+        chooseBackup()
+        await { viewModel.state.value.backups != null }
+
+        val newest = compose.onNodeWithTag(TestIds.part(TestIds.BACKUP, "rp6-dock-doctor-backup-20270102-090000.json"))
+        newest.assertTextContains("Jan 2, 2027", substring = true)
+        newest.assertIsFocused()
+        // The list stops asking for focus once it has it.
+        compose.mainClock.advanceTimeBy(1_000)
+        newest.performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag(TestIds.part(TestIds.BACKUP, "from my pc.json")).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+
+        await { viewModel.state.value.backupToRestore != null }
+        assertNull(viewModel.state.value.backups)
+    }
+
+    @Test
+    fun withNoBackupsTheListSaysSoAndCloses() {
+        show()
+        chooseBackup()
+        await { viewModel.state.value.backups != null }
+        assertEquals(1, dialogShows(text(R.string.settings_no_backups, DOWNLOAD_FOLDER)).size)
+        inDialog(R.string.settings_cancel).performClick()
+        await { viewModel.state.value.backups == null }
+    }
+
+    @Test
+    fun aFolderThatCannotBeReadIsAnErrorNotAnEmptyList() {
+        listing = { error("no answer") }
+        show()
+        chooseBackup()
+        await {
+            text(R.string.settings_result_could_not_list_backups) in
+                viewModel.state.value.result
+                    .orEmpty()
+        }
+        assertNull(viewModel.state.value.backups)
     }
 
     @Test
@@ -373,15 +416,18 @@ class SettingsPaneActionsTest {
     }
 
     @Test
-    fun licencesOpenFromAbout() {
+    fun licensesOpenFromAboutAndBackReturnsToTheButton() {
         show()
 
-        compose.onNodeWithText(text(R.string.settings_licenses)).performScrollTo().performClick()
+        compose.onNodeWithTag(TestIds.LICENSES).performScrollTo().performClick()
 
         compose.onNodeWithText(text(R.string.settings_status_notification)).assertDoesNotExist()
         compose.onNodeWithContentDescription(text(R.string.help_back)).assertExists()
         val firstParagraph = readLicenses(RuntimeEnvironment.getApplication()).substringBefore("\n\n")
         compose.onNodeWithText(firstParagraph).assertExists()
+
+        compose.onNodeWithContentDescription(text(R.string.help_back)).performClick()
+        await { compose.onAllNodes(hasTestTag(TestIds.LICENSES) and isFocused()).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

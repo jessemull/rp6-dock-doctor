@@ -123,7 +123,7 @@ class ThemeTest {
         compose.setContent {
             DockDoctorTheme(dark) {
                 scheme = MaterialTheme.colorScheme
-                NumberValueRow("Delay", "", 500, disabled = false, onChange = {})
+                NumberValueRow("Delay", "", 500, disabled = false, onChange = {}, tag = "on")
             }
         }
         compose.waitForIdle()

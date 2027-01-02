@@ -65,17 +65,8 @@ class SettingsBackup internal constructor(
 
     /** Reads [text]; throws [BackupException] when any of it is not as [export] writes it. */
     fun check(text: String): Checked {
-        if (text.length > MAX_CHARS) refuse(BackupException.Reason.TooLarge)
-        val root =
-            try {
-                JSONObject(text)
-            } catch (error: JSONException) {
-                refuse(BackupException.Reason.NotABackup, error)
-            } catch (error: StackOverflowError) {
-                // The parser calls itself for each level of a file nested thousands deep.
-                refuse(BackupException.Reason.NotABackup, error)
-            }
-        if (root.opt(APP) != APP_NAME) refuse(BackupException.Reason.NotABackup)
+        if (text.toByteArray().size > MAX_BYTES) refuse(BackupException.Reason.TooLarge)
+        val root = parse(text)
         val format = root.opt(FORMAT) as? Int ?: damaged()
         val schema = root.opt(SCHEMA) as? Int ?: damaged()
         if (format > FORMAT_VERSION || schema > AndroidMirrorSettingsRepository.SCHEMA_VERSION) {
@@ -251,7 +242,31 @@ class SettingsBackup internal constructor(
 
     companion object {
         /** Far more than any real backup holds. */
-        const val MAX_CHARS = 1_000_000
+        const val MAX_BYTES = 1_000_000
+
+        /** Whether [text] is a backup of this app, of any version. [check] says if it can be restored. */
+        internal fun isBackup(text: String): Boolean =
+            try {
+                parse(text)
+                true
+            } catch (_: BackupException) {
+                false
+            }
+
+        private fun parse(text: String): JSONObject {
+            val root =
+                try {
+                    JSONObject(text)
+                } catch (error: JSONException) {
+                    refuse(BackupException.Reason.NotABackup, error)
+                } catch (error: StackOverflowError) {
+                    // The parser calls itself for each level of a file nested thousands deep.
+                    refuse(BackupException.Reason.NotABackup, error)
+                }
+            if (root.opt(APP) != APP_NAME) refuse(BackupException.Reason.NotABackup)
+            return root
+        }
+
         private const val FORMAT_VERSION = 1
         private const val APP = "app"
         private const val APP_NAME = "rp6-dock-doctor"

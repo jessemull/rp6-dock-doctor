@@ -1,12 +1,6 @@
 package com.odininputmirror.ui
 
-import android.content.Context
-import android.content.Intent
 import android.os.Build
-import android.os.Environment
-import android.provider.DocumentsContract
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,25 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.odininputmirror.R
-import com.odininputmirror.data.AppLog
-
-/**
- * Android's file picker, opened where backups are saved: its list of recent files leaves them out.
- * With no such folder it opens in Downloads.
- */
-private object OpenBackup : ActivityResultContracts.OpenDocument() {
-    override fun createIntent(
-        context: Context,
-        input: Array<String>,
-    ): Intent =
-        super.createIntent(context, input).putExtra(
-            DocumentsContract.EXTRA_INITIAL_URI,
-            DocumentsContract.buildDocumentUri(
-                "com.android.externalstorage.documents",
-                "primary:${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOAD_FOLDER",
-            ),
-        )
-}
 
 /** Saving the settings to a file, and putting one back. */
 @Composable
@@ -48,11 +23,6 @@ internal fun BackupSettings(
     LaunchedEffect(state.working) {
         if (!state.working) pressed = null
     }
-    val noPicker = stringResource(R.string.settings_could_not_open_file_picker)
-    val picker =
-        rememberLauncherForActivityResult(OpenBackup) { file ->
-            if (file != null) settingsViewModel.backup.open(file)
-        }
     SettingsGroup {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ActionRow(
@@ -79,18 +49,24 @@ internal fun BackupSettings(
             RowAction(
                 stringResource(R.string.settings_restore),
                 onClick = {
-                    // Any type: a file copied from a PC often loses its own.
-                    runCatching { picker.launch(arrayOf("*/*")) }
-                        .onFailure {
-                            AppLog.w("BackupSettings", "Could not open the file picker", it)
-                            settingsViewModel.noteResult(noPicker, isError = true)
-                        }
+                    pressed = TestIds.RESTORE_BACKUP
+                    settingsViewModel.backup.choose()
                 },
                 enabled = !state.working,
                 loading = state.working && pressed == TestIds.RESTORE_BACKUP,
                 modifier = Modifier.testTag(TestIds.RESTORE_BACKUP),
             )
         }
+    }
+    state.backups?.let { names ->
+        BackupList(
+            names = names,
+            onPick = { name ->
+                pressed = TestIds.RESTORE_BACKUP
+                settingsViewModel.backup.open(name)
+            },
+            onClose = settingsViewModel.backup::closeList,
+        )
     }
     state.backupToRestore?.let { backup ->
         SettingsDialog(

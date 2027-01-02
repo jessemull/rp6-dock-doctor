@@ -61,7 +61,7 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 ### Fixed
 
 - Buttons and the touchscreen no longer freeze for seconds at a time while a controller that does not report its battery is connected.
-- The connect and disconnect delays in Settings can be changed with a controller: press A, use Left and Right, then A to save or B to cancel.
+- The connect and disconnect delays and the fan speed can be changed with a controller: minus and plus beside the number change it. The number still opens the keyboard.
 - On the mapping screens, one D-pad press no longer sometimes moves two places.
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
 - A privileged read can no longer pick up another call's output.

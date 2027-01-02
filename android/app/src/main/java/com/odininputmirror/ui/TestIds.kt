@@ -67,6 +67,11 @@ internal object TestIds {
     const val DIALOG_SETTINGS_TOO_NEW = "dialog:settings_too_new"
     const val DIALOG_SAVE_MAPPING = "dialog:save_mapping"
     const val DIALOG_RESTORE_BACKUP = "dialog:restore_backup"
+    const val LOWER = "lower"
+    const val FIELD = "field"
+    const val RAISE = "raise"
+    const val BACKUP = "backup"
+    const val DIALOG_CHOOSE_BACKUP = "dialog:choose_backup"
     const val DIALOG_RENAME = "dialog:rename"
     const val DIALOG_ORIGINAL_NAME = "dialog:original_name"
     const val DIALOG_CANCEL = "dialog:cancel"
@@ -96,6 +101,12 @@ internal object TestIds {
         extraId: String,
         optionId: String,
     ): String = "extras:option:$extraId:$optionId"
+
+    /** One part of [owner]: a number row's [LOWER], [FIELD] or [RAISE], or a [BACKUP] by its file name. */
+    fun part(
+        owner: String,
+        name: String,
+    ): String = "$owner:$name"
 
     fun extraNumber(extraId: String): String = "extras:number:$extraId"
 

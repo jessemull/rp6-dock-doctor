@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -27,6 +28,7 @@ import com.odininputmirror.label
 import com.odininputmirror.text
 import com.odininputmirror.ui.profile.AnchorFocus
 import com.odininputmirror.ui.profile.FocusAnchor
+import com.odininputmirror.ui.profile.anchoredBy
 
 @Composable
 internal fun SettingsPane(
@@ -197,14 +199,27 @@ internal fun SettingsPane(
                 )
             }
             SettingsGroupDivider()
-            HelpTopicRow(
-                label = stringResource(R.string.settings_licenses),
-                anchor = if (returnToLicenses) licensesAnchor else null,
-                modifier = Modifier.testTag(TestIds.LICENSES),
-                onFocused = if (returnToLicenses) ({ returnToLicenses = false }) else null,
+            ActionRow(
+                title = stringResource(R.string.settings_licenses),
+                description = stringResource(R.string.settings_licenses_description),
             ) {
-                returnToLicenses = true
-                showLicenses = true
+                val returning =
+                    if (returnToLicenses) {
+                        Modifier
+                            .anchoredBy(
+                                licensesAnchor,
+                            ).onFocusChanged { if (it.isFocused) returnToLicenses = false }
+                    } else {
+                        Modifier
+                    }
+                RowAction(
+                    stringResource(R.string.settings_open),
+                    onClick = {
+                        returnToLicenses = true
+                        showLicenses = true
+                    },
+                    modifier = Modifier.testTag(TestIds.LICENSES).then(returning),
+                )
             }
         }
     }
@@ -317,9 +332,9 @@ private fun AdvancedSettings(
             value = dockPad.connectDebounceMs,
             disabled = !dockPad.masterEnabled || busy,
             onChange = settingsViewModel::setConnectDebounceMs,
-            modifier = Modifier.testTag(TestIds.CONNECT_DELAY),
+            tag = TestIds.CONNECT_DELAY,
             saveFailures = state.saveFailures,
-            max = MirrorSettings.MAX_DEBOUNCE_MS,
+            limits = NumberLimits(max = MirrorSettings.MAX_DEBOUNCE_MS),
         )
         SettingsGroupDivider()
         NumberValueRow(
@@ -328,9 +343,9 @@ private fun AdvancedSettings(
             value = dockPad.disconnectDebounceMs,
             disabled = !dockPad.masterEnabled || busy,
             onChange = settingsViewModel::setDisconnectDebounceMs,
-            modifier = Modifier.testTag(TestIds.DISCONNECT_DELAY),
+            tag = TestIds.DISCONNECT_DELAY,
             saveFailures = state.saveFailures,
-            max = MirrorSettings.MAX_DEBOUNCE_MS,
+            limits = NumberLimits(max = MirrorSettings.MAX_DEBOUNCE_MS),
         )
     }
 }

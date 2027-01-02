@@ -170,7 +170,7 @@ class SettingsBackupTest {
         refused(Reason.NotABackup, "{}")
         refused(Reason.NotABackup, "{\"app\":\"another-app\"}")
         refused(Reason.NotABackup, "{\"app\":" + "[".repeat(200_000))
-        refused(Reason.TooLarge, " ".repeat(SettingsBackup.MAX_CHARS + 1))
+        refused(Reason.TooLarge, " ".repeat(SettingsBackup.MAX_BYTES + 1))
     }
 
     @Test

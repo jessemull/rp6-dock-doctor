@@ -10,7 +10,6 @@ import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import com.odininputmirror.R
-import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -18,12 +17,13 @@ import java.util.Locale
 /** Under Downloads: where a file manager or a PC over USB finds what the app saves, and an uninstall leaves it. */
 internal const val DOWNLOAD_FOLDER = "Rp6DockDoctor"
 
-private const val CHUNK_BYTES = 8_192
+/** When a file was saved, in its name. */
+internal const val DOWNLOAD_STAMP = "yyyyMMdd-HHmmss"
 
 internal fun downloadName(
     what: String,
     type: String,
-) = "rp6-dock-doctor-$what-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.$type"
+) = "rp6-dock-doctor-$what-${SimpleDateFormat(DOWNLOAD_STAMP, Locale.US).format(Date())}.$type"
 
 /** Saves [text] as [name] in [DOWNLOAD_FOLDER], leaving no half-made file when it cannot. */
 internal fun writeDownload(
@@ -74,20 +74,3 @@ private fun ContentResolver.createDownload(
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         },
     )
-
-/** The text of [file], or null when it holds more than [maxBytes], which is as far as it is read. */
-internal fun ContentResolver.readText(
-    file: Uri,
-    maxBytes: Int,
-): String? {
-    val content = ByteArrayOutputStream()
-    checkNotNull(openInputStream(file)) { "Nothing opened the file" }.use { input ->
-        val chunk = ByteArray(CHUNK_BYTES)
-        while (content.size() <= maxBytes) {
-            val read = input.read(chunk)
-            if (read < 0) return String(content.toByteArray())
-            content.write(chunk, 0, read)
-        }
-    }
-    return null
-}

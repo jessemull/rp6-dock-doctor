@@ -1,7 +1,6 @@
 package com.odininputmirror.ui
 
 import android.content.Context
-import android.net.Uri
 import androidx.annotation.StringRes
 import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
@@ -16,12 +15,18 @@ class BackupActions(
     val export: () -> String,
     val check: (String) -> SettingsBackup.Checked,
     val restore: (SettingsBackup.Checked) -> Unit,
+    /** The names of the saved backups, newest first. */
+    val list: () -> List<String>,
+    /** The text of one of them. */
+    val read: (String) -> String,
 )
 
 /** Save Backup and Restore Backup, for [SettingsViewModel]. */
 class BackupController internal constructor(
     private val appContext: Context,
     private val actions: BackupActions,
+    /** Shows these backups to pick from, and closes the list with null. */
+    private val listed: (List<String>?) -> Unit,
     /** Holds a good backup while the user is asked, and lets it go with null. */
     private val waiting: (SettingsBackup.Checked?) -> Unit,
     /** Runs one settings action in the background and shows what it returns, or the failure text. */
@@ -43,15 +48,23 @@ class BackupController internal constructor(
             appContext.getString(R.string.settings_result_saved_to_downloads, DOWNLOAD_FOLDER, name)
         }
 
-    /** Read the file the user picked. A good one waits for their answer. */
-    fun open(file: Uri) =
-        run(appContext.getString(R.string.settings_result_could_not_restore_backup)) {
-            val text =
-                appContext.contentResolver.readText(file, SettingsBackup.MAX_CHARS)
-                    ?: throw UserFacingException(appContext.getString(R.string.backup_too_large))
-            waiting(explained { actions.check(text) })
+    /** Look for backups and show them to pick from. */
+    fun choose() =
+        run(appContext.getString(R.string.settings_result_could_not_list_backups)) {
+            listed(actions.list())
             null
         }
+
+    fun closeList() = listed(null)
+
+    /** Read the backup the user picked. A good one waits for their answer. */
+    fun open(name: String) {
+        closeList()
+        run(appContext.getString(R.string.settings_result_could_not_restore_backup)) {
+            waiting(explained { actions.check(actions.read(name)) })
+            null
+        }
+    }
 
     fun dismiss() = waiting(null)
 

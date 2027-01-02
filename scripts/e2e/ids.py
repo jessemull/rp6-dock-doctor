@@ -53,6 +53,7 @@ DIALOG_TURN_OFF_APP = "dialog:turn_off_app"
 DIALOG_CLEAR_LOGS = "dialog:clear_logs"
 DIALOG_SETTINGS_TOO_NEW = "dialog:settings_too_new"
 DIALOG_SAVE_MAPPING = "dialog:save_mapping"
+DIALOG_CHOOSE_BACKUP = "dialog:choose_backup"
 DIALOG_RESTORE_BACKUP = "dialog:restore_backup"
 DIALOG_RENAME = "dialog:rename"
 DIALOG_ORIGINAL_NAME = "dialog:original_name"
@@ -72,6 +73,11 @@ CHANGE_CANCEL = "change:cancel"
 CHANGE_DONE = "change:done"
 
 HEADLINE = "dock:headline"
+
+
+def part(owner, name):
+    """A number row's lower, field or raise, or a backup by its file name."""
+    return f"{owner}:{name}"
 
 
 def rail(tab):
