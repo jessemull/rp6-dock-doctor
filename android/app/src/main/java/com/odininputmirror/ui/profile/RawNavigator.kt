@@ -75,8 +75,7 @@ class RawNavGate(
 
     /** Whether a pad event Android delivered from [device] should be dropped. */
     fun shouldDrop(device: InputDevice?): Boolean {
-        if (!live) return false
-        if (device != null && mapped?.matches(device) == false) return false
+        if (!isMapped(device)) return false
         val now = nowMs()
         // Its line may already have been read. By time and not one for one, since a remap or a stick
         // sends a different number of events on each side.
@@ -86,6 +85,9 @@ class RawNavGate(
         val doubted = doubtedSince.takeIf { it != 0L } ?: now.also { doubtedSince = it }
         return now - doubted < MATCH_MS
     }
+
+    /** Whether the raw stream is to answer for [device]: an event of its that is not dropped means it has broken. */
+    fun isMapped(device: InputDevice?): Boolean = live && (device == null || mapped?.matches(device) != false)
 
     companion object {
         private const val STALE_MS = 1_500L

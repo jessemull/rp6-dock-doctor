@@ -43,6 +43,17 @@ class HeldDirectionsTest {
         assertEquals(DOWN, directions.held)
     }
 
+    @Test
+    fun aDirectionHeldBeforeTheRawStreamTookOverEndsWhenItsOwnControllerLetsGo() {
+        directions.moved(7, DOWN)
+        assertTrue(directions.moved(7, 0))
+        assertEquals(0, directions.held)
+        // Once the stream holds one, the controller's own idle events leave it be.
+        directions.moved(HeldDirections.RAW, UP)
+        assertFalse(directions.moved(7, 0))
+        assertEquals(UP, directions.held)
+    }
+
     private companion object {
         const val UP = 19
         const val DOWN = 20

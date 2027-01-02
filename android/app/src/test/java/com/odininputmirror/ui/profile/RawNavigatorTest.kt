@@ -12,6 +12,7 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.mappingSlots
 import com.odininputmirror.domain.profile.ControllerMeaning
 import com.odininputmirror.domain.repository.MirrorProcessRepository
+import com.odininputmirror.ui.dockPadMatch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,6 +28,7 @@ import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -444,6 +446,16 @@ class RawNavigatorTest {
             scheduler.runCurrent()
 
             assertEquals(listOf(NavPress(NavKey.DOWN, true), NavPress(NavKey.DOWN, false)), presses)
+        }
+
+    @Test
+    fun theGateKnowsWhatTheMappedControllerPlaysAsBeforeItOpens() =
+        runNavTest {
+            val navigator = RawNavigator(FakeProcess(), gate, scope, dispatcher) { scheduler.currentTime }
+            val two = dockPadMatch(2)
+            navigator.start(2, canMonitor = { true }, playsAs = { two.also { assertFalse(gate.live) } }) { meaning() }
+            awaitUntil("the monitor never started") { gate.live }
+            assertSame(two, gate.mapped)
         }
 
     @Test

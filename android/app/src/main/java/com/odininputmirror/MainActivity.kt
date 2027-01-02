@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.ui.GamepadBridge
 import com.odininputmirror.ui.HeldDirections
+import com.odininputmirror.ui.HeldScroll
 import com.odininputmirror.ui.LocalGamepadBridge
 import com.odininputmirror.ui.MirrorScreen
 import com.odininputmirror.ui.MirrorViewModel
@@ -49,13 +50,13 @@ class MainActivity : ComponentActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
 
-    private var stickY = 0f
+    private val scroll = HeldScroll(STICK_DEADZONE)
     private var scrolledAtNanos = 0L
     private val scrollFrame =
         object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
-                if (abs(stickY) < STICK_DEADZONE) return
-                gamepad.scrollConsumer?.invoke(stickScrollPx(stickY, frameTimeNanos - scrolledAtNanos))
+                if (scroll.y == 0f) return
+                gamepad.scrollConsumer?.invoke(stickScrollPx(scroll.y, frameTimeNanos - scrolledAtNanos))
                 scrolledAtNanos = frameTimeNanos
                 Choreographer.getInstance().postFrameCallback(this)
             }
@@ -212,23 +213,39 @@ class MainActivity : ComponentActivity() {
     // Left stick and D-pad move Compose focus. Right stick free-scrolls the pane.
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
-            if (RawNavGate.shared.shouldDrop(event.device)) return true
+            if (RawNavGate.shared.shouldDrop(event.device)) {
+                endHeld(event)
+                return true
+            }
+            // That stream has broken, and will not say that a direction held on it was let go.
+            if (RawNavGate.shared.isMapped(event.device) && directions.moved(HeldDirections.RAW, 0)) walk()
             // While a text field owns focus / IME, do not inject D-pad focus walks or free-scroll —
             // those steal the caret and dismiss editing on Retroid. Scroll still works via touch.
             if (gamepad.suppressFocusAnchor) return true
             // Drop stick/hat noise right after a pad disappears (same window as activation guard).
             if (SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed) return true
-            handleStickScroll(event.getAxisValue(MotionEvent.AXIS_RZ))
+            handleStickScroll(event.deviceId, event.getAxisValue(MotionEvent.AXIS_RZ))
             handleFocusNav(event)
             return true
         }
         return super.onGenericMotionEvent(event)
     }
 
-    private fun handleStickScroll(y: Float) {
-        val wasActive = abs(stickY) >= STICK_DEADZONE
-        stickY = y
-        val isActive = abs(y) >= STICK_DEADZONE
+    // A direction or stick already held when the raw stream took over is let go here; that stream never saw
+    // it pushed.
+    private fun endHeld(event: MotionEvent) {
+        if (directionOf(event) == 0 && directions.moved(event.deviceId, 0)) walk()
+        val y = event.getAxisValue(MotionEvent.AXIS_RZ)
+        if (abs(y) < STICK_DEADZONE) handleStickScroll(event.deviceId, y)
+    }
+
+    private fun handleStickScroll(
+        source: Int,
+        y: Float,
+    ) {
+        val wasActive = scroll.y != 0f
+        scroll.moved(source, y)
+        val isActive = scroll.y != 0f
         if (isActive && !wasActive) {
             scrolledAtNanos = System.nanoTime()
             Choreographer.getInstance().postFrameCallback(scrollFrame)
@@ -241,6 +258,14 @@ class MainActivity : ComponentActivity() {
     // pushed past its (larger) travel threshold. A direction only fires once per "push": it taps
     // immediately, then auto-repeats while held, and resets when the input returns to center.
     private fun handleFocusNav(event: MotionEvent) {
+        val direction = directionOf(event)
+        if (!directions.moved(event.deviceId, direction)) return
+        if (direction != 0) event.device?.let { gamepad.padPressListener?.invoke(it) }
+        walk()
+    }
+
+    /** The D-pad key [event]'s hat or left stick stands for, or 0. */
+    private fun directionOf(event: MotionEvent): Int {
         val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
         val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
         val leftX = event.getAxisValue(MotionEvent.AXIS_X)
@@ -248,17 +273,13 @@ class MainActivity : ComponentActivity() {
         // Prefer the hat when it is engaged; otherwise read the left stick past its threshold.
         val x = if (abs(hatX) >= 0.5f) hatX else leftX.takeIf { abs(it) >= STICK_FOCUS_THRESHOLD } ?: 0f
         val y = if (abs(hatY) >= 0.5f) hatY else leftY.takeIf { abs(it) >= STICK_FOCUS_THRESHOLD } ?: 0f
-        val direction =
-            when {
-                y <= -0.5f -> KeyEvent.KEYCODE_DPAD_UP
-                y >= 0.5f -> KeyEvent.KEYCODE_DPAD_DOWN
-                x <= -0.5f -> KeyEvent.KEYCODE_DPAD_LEFT
-                x >= 0.5f -> KeyEvent.KEYCODE_DPAD_RIGHT
-                else -> 0
-            }
-        if (!directions.moved(event.deviceId, direction)) return
-        if (direction != 0) event.device?.let { gamepad.padPressListener?.invoke(it) }
-        walk()
+        return when {
+            y <= -0.5f -> KeyEvent.KEYCODE_DPAD_UP
+            y >= 0.5f -> KeyEvent.KEYCODE_DPAD_DOWN
+            x <= -0.5f -> KeyEvent.KEYCODE_DPAD_LEFT
+            x >= 0.5f -> KeyEvent.KEYCODE_DPAD_RIGHT
+            else -> 0
+        }
     }
 
     /** Taps the direction now held, then repeats it. */
@@ -335,7 +356,7 @@ class MainActivity : ComponentActivity() {
     private fun stopRepeats() {
         Choreographer.getInstance().removeFrameCallback(scrollFrame)
         handler.removeCallbacks(hatRepeat)
-        stickY = 0f
+        scroll.clear()
         directions.clear()
     }
 
