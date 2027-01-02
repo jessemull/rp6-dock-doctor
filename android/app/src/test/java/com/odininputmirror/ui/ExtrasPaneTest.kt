@@ -110,13 +110,17 @@ class ExtrasPaneTest {
     @Test
     fun theFanSpeedShowsOnlyForCustomize() {
         show(mapOf("fan" to "customize"))
-        compose.onNodeWithTag(TestIds.extraNumber("fan")).performScrollTo().assertIsDisplayed()
+        compose
+            .onNodeWithTag(
+                TestIds.part(TestIds.extraNumber("fan"), TestIds.FIELD),
+            ).performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
     fun anotherFanModeHasNoSpeedAndCanGoBackToTheHandhelds() {
         show(mapOf("fan" to "sport"))
-        compose.onNodeWithTag(TestIds.extraNumber("fan")).assertDoesNotExist()
+        compose.onNodeWithTag(TestIds.part(TestIds.extraNumber("fan"), TestIds.FIELD)).assertDoesNotExist()
         openMenu("fan")
         option("fan", "match").performClick()
 
@@ -169,7 +173,7 @@ class ExtrasPaneTest {
             extras.filterNot { it.advanced }.flatMap { extra ->
                 listOfNotNull(
                     TestIds.extra(extra.id),
-                    TestIds.extraNumber("fan").takeIf {
+                    TestIds.part(TestIds.extraNumber("fan"), TestIds.FIELD).takeIf {
                         extra.id ==
                             "fan"
                     },
@@ -190,7 +194,7 @@ class ExtrasPaneTest {
     @Test
     fun aNewFanSpeedIsReported() {
         show(mapOf("fan" to "customize"))
-        compose.onNodeWithTag(TestIds.extraNumber("fan")).performScrollTo().performClick()
+        compose.onNodeWithTag(TestIds.part(TestIds.extraNumber("fan"), TestIds.FIELD)).performScrollTo().performClick()
         val field = checkNotNull(findEditText(compose.activity.window.decorView))
         compose.runOnUiThread {
             field.isFocusable = true

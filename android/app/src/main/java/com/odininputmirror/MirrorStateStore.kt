@@ -1,6 +1,7 @@
 package com.odininputmirror
 
 import androidx.annotation.StringRes
+import com.odininputmirror.data.PadBattery
 import com.odininputmirror.data.pack.DockPadHookOrchestrator.PackProblem
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.MirrorStatus
@@ -83,6 +84,18 @@ object MirrorStateStore {
 
     fun publishBluetoothRestartFailed(failed: Boolean) {
         _bluetoothRestartFailed.value = failed
+    }
+
+    private val _batteries = MutableStateFlow<Map<String, PadBattery>>(emptyMap())
+
+    /**
+     * The batteries of the connected controllers, by stable id: with no level for one that reports none,
+     * and absent until it has been asked.
+     */
+    val batteries: StateFlow<Map<String, PadBattery>> = _batteries.asStateFlow()
+
+    fun publishBatteries(batteries: Map<String, PadBattery>) {
+        _batteries.value = batteries
     }
 
     // Whether the UI is currently on-screen. The supervisor skips its one privileged PServer call

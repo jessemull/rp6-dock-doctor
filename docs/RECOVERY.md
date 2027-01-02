@@ -49,7 +49,8 @@ the external pad's node still hidden. Nothing supervises it until the app starts
 
 You can uninstall at any time, docked or not.
 
-Uninstalling deletes the app's data. The daemon notices its heartbeat file is gone, exits within a
+Uninstalling deletes the app's data. To keep your settings, choose Save Backup in Settings first: the file
+stays in your Downloads folder. The daemon notices its heartbeat file is gone, exits within a
 few seconds, and restores the nodes it hid. While a dock extra is applied, a small keeper process
 also runs; when the app's data disappears it writes back the values those extras replaced, then
 exits. The same happens after **Clear storage**.
@@ -59,11 +60,13 @@ exits. The same happens after **Clear storage**.
 `versionCode` only ever increases, and Android refuses to install a lower one over a higher one. The
 supported path is:
 
-1. Uninstall.
-2. Install the older APK.
+1. To keep your settings, choose Save Backup in Settings.
+2. Uninstall.
+3. Install the older APK, and choose Restore Backup in its Settings.
 
-Saved data is forward-only: settings written by a newer build are not guaranteed to load in an older
-one, so do not try to carry them back.
+Saved data is forward-only. A backup from a newer version is refused when its format or settings are
+newer than the older build's, and a build from before Save Backup cannot read one at all. Either way
+nothing is changed, and you set the app up again.
 
 ## Manual recovery
 

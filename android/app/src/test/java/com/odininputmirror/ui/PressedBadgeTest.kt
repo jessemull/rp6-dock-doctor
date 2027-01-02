@@ -35,14 +35,19 @@ class PressedBadgeTest {
                     row = ControllerSlotRow(1, padId, "8BitDo N30 Pro 2", true, canMoveUp = true, canMoveDown = false),
                     choices = SlotChoices(emptyList(), emptyList()),
                     padLabels = emptyMap(),
+                    batteries = emptyMap(),
                     pressedButton = pressed,
                     busy = false,
                     pendingFocus = null,
                     onPendingFocusConsumed = {},
-                    onSelectDevice = {},
-                    onSelectAway = {},
-                    onMoveUp = {},
-                    onMoveDown = {},
+                    actions =
+                        SlotActions(
+                            onSelectDevice = {},
+                            onSelectAway = {},
+                            onMoveUp = {},
+                            onMoveDown = {},
+                            onRename = {},
+                        ),
                 )
             }
         }

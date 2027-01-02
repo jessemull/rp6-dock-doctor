@@ -222,8 +222,8 @@ class AndroidMirrorSettingsRepository internal constructor(
         }
     }
 
-    private companion object {
-        const val TAG = "MirrorSettings"
+    internal companion object {
+        private const val TAG = "MirrorSettings"
 
         // Bump with a new entry at the end of `migrations`; never reorder or edit a shipped one.
         const val SCHEMA_VERSION = 3
@@ -239,8 +239,8 @@ class AndroidMirrorSettingsRepository internal constructor(
          * themselves would take two different locks and protect nothing. The schema lock is shared
          * for the same reason: two instances must not both run the migrations.
          */
-        val generationLock = Any()
-        val schemaLock = Any()
+        private val generationLock = Any()
+        private val schemaLock = Any()
     }
 
     override fun setDockController(choice: DockController) = write { putString(KEY_DOCK_CONTROLLER, choice.name) }
@@ -338,6 +338,32 @@ class AndroidMirrorSettingsRepository internal constructor(
         write { putString(KEY_SYSTEM_EXTRA_NUMBERS, numbers.asLines()) }
 
     override fun setSetupCompleted(completed: Boolean) = write { putBoolean(KEY_SETUP_COMPLETED, completed) }
+
+    /**
+     * Puts [values], written by schema [from], in place of every setting and mapping, and runs the
+     * migrations they have not been through. The master switch and whether setup was done stay, and the
+     * generation advances so a running daemon takes the new options. False when it could not be saved.
+     */
+    internal fun restore(
+        from: Int,
+        values: Map<String, Any>,
+    ): Boolean =
+        synchronized(generationLock) {
+            synchronized(schemaLock) {
+                if (!isSchemaSupported()) return false
+                val kept = prefs.all.filterKeys { it == KEY_MASTER_ENABLED || it == KEY_SETUP_COMPLETED }
+                val edit = prefs.edit().clear()
+                for ((key, value) in values + kept) edit.putAny(key, value ?: continue)
+                edit
+                    .putLong(KEY_CONFIG_GENERATION, prefs.getLong(KEY_CONFIG_GENERATION, 0L) + 1)
+                    .putInt(KEY_SCHEMA_VERSION, from)
+                    .commit()
+                    .also {
+                        schema = null
+                        schemaVersion()
+                    }
+            }
+        }
 
     // The one write a newer schema allows: it is how the user gets out of one.
     override fun resetToDefaults() {

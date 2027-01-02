@@ -12,18 +12,23 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 
 ### Added
 
+- Controllers can be renamed, from the Controllers tab or the mapping screen. Only the app shows the new name; emulators keep the one they had.
+- While docked, a message names each player's controller as it connects or disconnects.
+- The battery level of Bluetooth controllers that report one, such as the Xbox Wireless Controller, on the Dock and Controllers tabs. PlayStation and Nintendo controllers don't show one yet. A message says when a player's controller is down to 15% while docked.
+- Save Backup and Restore Backup in Settings: settings, controller choices and names, and button maps in one file under Downloads.
+- Check for Updates in Settings opens the releases page in the browser. The app still has no internet permission.
 - Seven dock settings on the Extras tab: Performance, Fan (with a speed for Customize), Refresh Rate, Charge Separation, Turn Off Stick Lights, Turn Off Vibration and Do Not Disturb.
 - Extras apply right away while docked, one at a time, and go back on their own when turned off. Undocking puts back all of them.
 - Light mode. The app follows Android's light and dark setting, and changes with it while open.
 - M1 and M2 on the mapping screen, named Right Rear Paddle and Left Rear Paddle. Buttons on Controllers 1–4 can press the Retroid's rear buttons, and rear paddles listed in the controller database do so by default.
 - Any button on Controllers 1–4 can be mapped to the Retroid's Home or Back on the mapping screen. Nothing is mapped to them until you choose it.
 - Button shortcuts on Controller 1: hold Select + L1 for one second to go back, and Select + R1 for one second to go to the home screen. Both are on by default. Holding all three of Select, L1 and R1 does neither.
-- A Bluetooth Reconnect switch under Settings > Advanced. It is on by default; turn it off to stop the app restarting Bluetooth, which interrupts headphones and speakers, to reconnect a dropped controller. It only restarts while docked, with no Bluetooth controller connected and the external controllers in use.
+- A Bluetooth Reconnect switch under Settings > Advanced. It is on by default; turn it off to stop the app restarting Bluetooth to reconnect a dropped controller. It only restarts while docked, with no Bluetooth controller, headphones or speakers connected and the external controllers in use.
 - Auto-Close can close any app you installed. Add App lists installed apps; system apps, the home screen and RP6 Dock Doctor itself are never listed, so they are never closed.
 - Players 2–4 play without Controller 1. When it is off, the Dock Pads still appear, and the Dock tab says so; when it turns on, it joins as Player 1.
 - A controller turned on for Players 2–4 while you play joins without interrupting the others.
 - Auto-Close opens again only the chosen app that was on screen when it was closed, on a real dock or undock.
-- A Map button on each controller in the Controllers tab, for all four players. The mapping screen shows what the game sees for each press, and a wrong control can be changed there.
+- Button mapping for all four players, from the gamepad button on each controller in the Controllers tab. The mapping screen shows what the game sees for each press, and a wrong control can be changed there.
 - Controllers 2–4 get the same automatic SDL_GameControllerDB profile as Controller 1, and their own button fixes.
 - Automatic swap to Bluetooth or USB pads when an external display connects, and back to the built-in pad when it disconnects.
 - One Dock setting, Use Retroid's Controls When Docked. The notification and a Quick Settings tile switch the controller for the current dock only, and the switch ends when you undock. The tile is unavailable while undocked or with the app off.
@@ -56,8 +61,9 @@ First release of the RP6 Dock Doctor fork. Changes are listed against Docking En
 ### Fixed
 
 - Buttons and the touchscreen no longer freeze for seconds at a time while a controller that does not report its battery is connected.
-- The connect and disconnect delays in Settings can be changed with a controller: press A, use Left and Right, then A to save or B to cancel.
+- The connect and disconnect delays and the fan speed can be changed with a controller: minus and plus beside the number change it. The number still opens the keyboard.
 - On the mapping screens, one D-pad press no longer sometimes moves two places.
+- While docked, any connected controller can move around any controller's mapping screen, not only the one being mapped. The Retroid's own buttons can't on Controller 1's, as Android can't tell them from Controller 1.
 - Long privileged commands no longer fail silently. The root service ignores commands over about 250 bytes, so those now run from a script.
 - A privileged read can no longer pick up another call's output.
 - Starting the forwarding daemon waits for this app's own daemon, not for any copy that happens to be running.

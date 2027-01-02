@@ -20,6 +20,9 @@ class MirrorStartAnnouncer {
     private var launched = false
     private var shownOn = false
 
+    /** A launch whose "on" has yet to be said. */
+    val isOnDue: Boolean get() = launched && !shownOn
+
     fun onLaunch(delivered: Boolean) {
         if (delivered) {
             launched = true

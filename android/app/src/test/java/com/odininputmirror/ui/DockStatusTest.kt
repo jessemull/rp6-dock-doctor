@@ -191,6 +191,19 @@ class DockStatusTest {
     }
 
     @Test
+    fun ownNamesAreShownForPlayersAndForThePadThatIsNotPlaying() {
+        val first = pad.copy(stableId = "uniq/one")
+        val names = mapOf("uniq/one" to "Blue", "uniq/two" to "Red")
+        val players =
+            dockPlayers(listOf("uniq/one", "uniq/two", "", ""), listOf(builtIn, first, second), first, ownNames = names)
+        assertEquals(listOf(DockPlayer(1, "Blue"), DockPlayer(2, "Red")), players)
+
+        val idle =
+            ready.copy(externalDevice = first, dockPads = players.take(1), dockController = DockController.BuiltIn)
+        assertEquals("Blue", status(idle).controller.detailText)
+    }
+
+    @Test
     fun everyConnectedControllerIsListedInPlayerOrder() {
         val first = pad.copy(stableId = "uniq/one")
 

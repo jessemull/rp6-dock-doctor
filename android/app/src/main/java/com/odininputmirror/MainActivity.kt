@@ -27,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.ui.GamepadBridge
+import com.odininputmirror.ui.GatedMotion
+import com.odininputmirror.ui.HeldDirections
+import com.odininputmirror.ui.HeldScroll
 import com.odininputmirror.ui.LocalGamepadBridge
 import com.odininputmirror.ui.MirrorScreen
 import com.odininputmirror.ui.MirrorViewModel
@@ -48,24 +51,25 @@ class MainActivity : ComponentActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
 
-    private var stickY = 0f
+    private val scroll = HeldScroll(STICK_DEADZONE)
     private var scrolledAtNanos = 0L
     private val scrollFrame =
         object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
-                if (abs(stickY) < STICK_DEADZONE) return
-                gamepad.scrollConsumer?.invoke(stickScrollPx(stickY, frameTimeNanos - scrolledAtNanos))
+                if (scroll.y == 0f) return
+                gamepad.scrollConsumer?.invoke(stickScrollPx(scroll.y, frameTimeNanos - scrolledAtNanos))
                 scrolledAtNanos = frameTimeNanos
                 Choreographer.getInstance().postFrameCallback(this)
             }
         }
 
-    private var hatDirection = 0
+    private val directions = HeldDirections()
+    private val gated = GatedMotion(RawNavGate.shared, directions, scroll)
     private val hatRepeat =
         object : Runnable {
             override fun run() {
-                if (hatDirection != 0) {
-                    sendDpadTap(hatDirection)
+                if (directions.held != 0) {
+                    sendDpadTap(directions.held)
                     handler.postDelayed(this, HAT_REPEAT_MS)
                 }
             }
@@ -102,7 +106,7 @@ class MainActivity : ComponentActivity() {
     private val requestStartupPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
             if (granted[Manifest.permission.BLUETOOTH_CONNECT] == false) {
-                AppLog.w(TAG, "BLUETOOTH_CONNECT denied; a controller that drops while docked cannot be reconnected")
+                AppLog.w(TAG, "BLUETOOTH_CONNECT denied; no reconnecting a dropped controller and no battery levels")
                 Toast.makeText(this, R.string.bluetooth_connect_denied, Toast.LENGTH_LONG).show()
             }
         }
@@ -165,8 +169,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 return true
             }
-            // The setup screen is navigating from the raw stream: what Android gets is remapped.
-            if (isFromPad(event) && RawNavGate.shared.shouldDrop()) return true
+            // The setup screen is navigating from the raw stream: what Android gets from that pad is remapped.
+            if (isFromPad(event) && RawNavGate.shared.shouldDrop(event.device)) return true
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && isFromPad(event)) {
                 event.device?.let { gamepad.padPressListener?.invoke(it) }
             }
@@ -211,23 +215,35 @@ class MainActivity : ComponentActivity() {
     // Left stick and D-pad move Compose focus. Right stick free-scrolls the pane.
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
-            if (RawNavGate.shared.shouldDrop()) return true
+            if (dropped(event)) return true
             // While a text field owns focus / IME, do not inject D-pad focus walks or free-scroll —
             // those steal the caret and dismiss editing on Retroid. Scroll still works via touch.
             if (gamepad.suppressFocusAnchor) return true
             // Drop stick/hat noise right after a pad disappears (same window as activation guard).
             if (SystemClock.elapsedRealtime() < ignoreActivationUntilElapsed) return true
-            handleStickScroll(event.getAxisValue(MotionEvent.AXIS_RZ))
+            handleStickScroll(event.deviceId, event.getAxisValue(MotionEvent.AXIS_RZ))
             handleFocusNav(event)
             return true
         }
         return super.onGenericMotionEvent(event)
     }
 
-    private fun handleStickScroll(y: Float) {
-        val wasActive = abs(stickY) >= STICK_DEADZONE
-        stickY = y
-        val isActive = abs(y) >= STICK_DEADZONE
+    private fun dropped(event: MotionEvent): Boolean {
+        val held = directions.held
+        val y = event.getAxisValue(MotionEvent.AXIS_RZ)
+        val dropped = gated.drops(event.deviceId, event.device, directionOf(event), y)
+        if (directions.held != held) walk()
+        if (scroll.y == 0f) Choreographer.getInstance().removeFrameCallback(scrollFrame)
+        return dropped
+    }
+
+    private fun handleStickScroll(
+        source: Int,
+        y: Float,
+    ) {
+        val wasActive = scroll.y != 0f
+        scroll.moved(source, y)
+        val isActive = scroll.y != 0f
         if (isActive && !wasActive) {
             scrolledAtNanos = System.nanoTime()
             Choreographer.getInstance().postFrameCallback(scrollFrame)
@@ -240,6 +256,14 @@ class MainActivity : ComponentActivity() {
     // pushed past its (larger) travel threshold. A direction only fires once per "push": it taps
     // immediately, then auto-repeats while held, and resets when the input returns to center.
     private fun handleFocusNav(event: MotionEvent) {
+        val direction = directionOf(event)
+        if (!directions.moved(event.deviceId, direction)) return
+        if (direction != 0) event.device?.let { gamepad.padPressListener?.invoke(it) }
+        walk()
+    }
+
+    /** The D-pad key [event]'s hat or left stick stands for, or 0. */
+    private fun directionOf(event: MotionEvent): Int {
         val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
         val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
         val leftX = event.getAxisValue(MotionEvent.AXIS_X)
@@ -247,22 +271,21 @@ class MainActivity : ComponentActivity() {
         // Prefer the hat when it is engaged; otherwise read the left stick past its threshold.
         val x = if (abs(hatX) >= 0.5f) hatX else leftX.takeIf { abs(it) >= STICK_FOCUS_THRESHOLD } ?: 0f
         val y = if (abs(hatY) >= 0.5f) hatY else leftY.takeIf { abs(it) >= STICK_FOCUS_THRESHOLD } ?: 0f
-        val direction =
-            when {
-                y <= -0.5f -> KeyEvent.KEYCODE_DPAD_UP
-                y >= 0.5f -> KeyEvent.KEYCODE_DPAD_DOWN
-                x <= -0.5f -> KeyEvent.KEYCODE_DPAD_LEFT
-                x >= 0.5f -> KeyEvent.KEYCODE_DPAD_RIGHT
-                else -> 0
-            }
-        if (direction == hatDirection) return
-        handler.removeCallbacks(hatRepeat)
-        hatDirection = direction
-        if (direction != 0) {
-            event.device?.let { gamepad.padPressListener?.invoke(it) }
-            sendDpadTap(direction)
-            handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
+        return when {
+            y <= -0.5f -> KeyEvent.KEYCODE_DPAD_UP
+            y >= 0.5f -> KeyEvent.KEYCODE_DPAD_DOWN
+            x <= -0.5f -> KeyEvent.KEYCODE_DPAD_LEFT
+            x >= 0.5f -> KeyEvent.KEYCODE_DPAD_RIGHT
+            else -> 0
         }
+    }
+
+    /** Taps the direction now held, then repeats it. */
+    private fun walk() {
+        handler.removeCallbacks(hatRepeat)
+        if (directions.held == 0) return
+        sendDpadTap(directions.held)
+        handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
     }
 
     // A press from the docked controller's raw stream, by what the control is on the pad itself.
@@ -280,15 +303,13 @@ class MainActivity : ComponentActivity() {
         val direction = press.key in setOf(NavKey.UP, NavKey.DOWN, NavKey.LEFT, NavKey.RIGHT)
         if (direction) {
             // The same tap-then-repeat as the hat, so holding a direction walks the tiles.
-            if (press.down) {
-                handler.removeCallbacks(hatRepeat)
-                hatDirection = keyCode
-                sendDpadTap(keyCode)
-                handler.postDelayed(hatRepeat, HAT_INITIAL_MS)
-            } else if (hatDirection == keyCode) {
-                handler.removeCallbacks(hatRepeat)
-                hatDirection = 0
-            }
+            val changed =
+                if (press.down) {
+                    directions.moved(HeldDirections.RAW, keyCode)
+                } else {
+                    directions.released(HeldDirections.RAW, keyCode)
+                }
+            if (changed) walk()
             return
         }
         val now = SystemClock.uptimeMillis()
@@ -333,8 +354,8 @@ class MainActivity : ComponentActivity() {
     private fun stopRepeats() {
         Choreographer.getInstance().removeFrameCallback(scrollFrame)
         handler.removeCallbacks(hatRepeat)
-        stickY = 0f
-        hatDirection = 0
+        scroll.clear()
+        directions.clear()
     }
 
     companion object {

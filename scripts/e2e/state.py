@@ -191,9 +191,9 @@ def clear_app(wait=5):
     open_app(wait)
 
 
-def saved(name):
+def saved(name, file="input_mirror"):
     """One saved setting as text, or None when the app has not written it."""
-    xml = device.run_as("cat shared_prefs/input_mirror.xml 2>/dev/null")
+    xml = device.run_as(f"cat shared_prefs/{file}.xml 2>/dev/null")
     if not xml.startswith("<?xml"):
         return None
     for element in ElementTree.fromstring(xml):

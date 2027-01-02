@@ -198,9 +198,7 @@ def fan_speed(report, original):
     """A speed typed on the screen, then docked."""
     choose("fan", "customize")
     ui.reveal(ids.extra_number("fan"))
-    # The number field is missing from the accessibility tree, so it is tapped at its row's right end.
-    row = ui.find(ids.extra_number("fan"))
-    ui.tap_at(row.bounds[2] - 90, row.centre[1], wait=2)
+    ui.tap_id(ids.part(ids.extra_number("fan"), "field"), wait=2)
     device.sh("input keyevent 123; " + "input keyevent 67; " * 4)
     device.sh("input text 70; input keyevent ENTER")
     time.sleep(3)

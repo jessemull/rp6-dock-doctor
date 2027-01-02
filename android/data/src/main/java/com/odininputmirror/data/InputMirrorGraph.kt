@@ -2,6 +2,7 @@ package com.odininputmirror.data
 
 import android.content.Context
 import android.os.Build
+import android.os.Process
 import android.os.SystemClock
 import com.odininputmirror.data.pack.ChargingWatch
 import com.odininputmirror.data.pack.DockPadHookOrchestrator
@@ -9,6 +10,7 @@ import com.odininputmirror.data.pack.HookEventLog
 import com.odininputmirror.data.pack.PackLoader
 import com.odininputmirror.data.pack.SystemExtraSupport
 import com.odininputmirror.data.pack.SystemExtrasRestoreStore
+import com.odininputmirror.data.pack.autoCloseApps
 import com.odininputmirror.domain.model.ControllerMapping
 import com.odininputmirror.domain.model.MappingKey
 import com.odininputmirror.domain.model.PrivilegedServiceStatus
@@ -72,7 +74,8 @@ class InputMirrorGraph(
     /** Whether this handheld has M1 and M2. Known from its model, so nothing is read. */
     val hasRearKeys: Boolean = hasRearKeys(Build.MODEL.orEmpty())
 
-    val settingsRepository: MirrorSettingsRepository = AndroidMirrorSettingsRepository(appContext)
+    private val storedSettings = AndroidMirrorSettingsRepository(appContext)
+    val settingsRepository: MirrorSettingsRepository = storedSettings
     val runtimeRepository: MirrorRuntimeRepository = AndroidMirrorRuntimeRepository(appContext)
     val dockStateRepository: DockStateRepository = AndroidDisplayDockStateRepository(appContext, forceDockMode)
     private val files = InputMirrorFiles(appContext, makeFifo)
@@ -238,6 +241,8 @@ class InputMirrorGraph(
     val sessionChoices = SessionChoiceStore(appContext)
     val seenPads = SeenPads(appContext.getSharedPreferences(SeenPads.PREFS, Context.MODE_PRIVATE))
     val padLayouts = PadLayouts(appContext.getSharedPreferences(PadLayouts.PREFS, Context.MODE_PRIVATE))
+    val padNames = PadNames(appContext.getSharedPreferences(PadNames.PREFS, Context.MODE_PRIVATE))
+    val padBatteries = PadBatteries(GattBatteryReader(appContext)::read)
 
     private val extrasStore by lazy {
         SystemExtrasRestoreStore(
@@ -296,10 +301,42 @@ class InputMirrorGraph(
                 bondedGamepadReconnecter.forgetPads()
                 seenPads.clear()
                 padLayouts.clear()
+                padNames.clear()
                 learnedHandheldStore.setFirmwareVendor(null)
                 androidInputDevices.controllersChanged()
             },
         )
+
+    val backupFiles =
+        BackupFiles(
+            shell,
+            // The folder itself, past the view of it that hides other apps' files.
+            "/data/media/${Process.myUid() / UIDS_PER_USER}/Download/$DOWNLOAD_FOLDER",
+        )
+
+    val backup =
+        SettingsBackup(
+            settingsPrefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE),
+            layoutPrefs = appContext.getSharedPreferences(PadLayouts.PREFS, Context.MODE_PRIVATE),
+            namePrefs = appContext.getSharedPreferences(PadNames.PREFS, Context.MODE_PRIVATE),
+            settings = storedSettings,
+            closable = {
+                autoCloseApps(appContext.packageManager, appContext.packageName).map { it.packageName }.toSet()
+            },
+            extras = { packLoader.loadDevicePack()?.systemExtras.orEmpty() },
+        )
+
+    /** Puts [checked] in place of the settings, mappings and names; the supervisor's next tick acts on them. */
+    fun restoreBackup(checked: SettingsBackup.Checked) {
+        val started = System.nanoTime()
+        daemonLock.withLock { backup.restore(checked) }
+        controllerProfiles.forgetResolved()
+        padNames.notifyChanged()
+        AppLog.i(
+            "SettingsBackup",
+            "Settings restored from a backup in ${(System.nanoTime() - started) / NANOS_PER_MS} ms",
+        )
+    }
 
     private fun restoreExtrasForUndo(): UndoSystemChanges.ExtrasOutcome {
         val hooks =
@@ -316,6 +353,8 @@ class InputMirrorGraph(
     }
 
     private companion object {
+        const val NANOS_PER_MS = 1_000_000
+        const val UIDS_PER_USER = 100_000
         const val RESTORE_TAG = "UndoSystemChanges"
     }
 }

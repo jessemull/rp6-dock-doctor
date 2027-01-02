@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -78,7 +79,7 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
     val notificationSettingsFailed = stringResource(R.string.settings_could_not_open_notification_settings)
     val controllersViewModel: ControllersViewModel =
         viewModel(factory = ControllersViewModel.factory)
-    FaceKeyReloads(viewModel)
+    FaceKeyReloads(viewModel, settingsViewModel)
     PreloadPadDrawings()
     val gestures =
         remember(viewModel) {
@@ -224,6 +225,12 @@ fun MirrorScreen(viewModel: MirrorViewModel) {
         }
     }
 
+    // Also on a return to the app, and when the mapping screen closes.
+    LifecycleResumeEffect(selectedTab) {
+        if (selectedTab == RailTab.Dock || selectedTab == RailTab.Controllers) controllersViewModel.batteriesShown()
+        onPauseOrDispose { }
+    }
+
     Box(
         modifier =
             Modifier
@@ -334,7 +341,7 @@ private fun ControllerSetupOverlay(
     LaunchedEffect(viewModel, bridge) { viewModel.rawNav.presses.collect { bridge.navigate?.invoke(it) } }
     val exitHold = viewModel.controllerTest.exitHold.collectAsStateWithLifecycle()
     ControllerSetupScreen(
-        test = if (testState.open) testState else testState.copy(controllerName = state.setupName),
+        test = testState.copy(controllerName = state.setupName.ifBlank { testState.controllerName }),
         wizard = wizardState,
         remap = remapState,
         exitHold = { exitHold.value },
@@ -367,6 +374,7 @@ private fun ControllerSetupOverlay(
                             onTesting = { viewModel.setTesting(it) },
                             onNavigable = { viewModel.navigation.navigable(it) },
                             onShown = { viewModel.setSetupShown(it) },
+                            onRename = { target, name -> viewModel.padNames.rename(target, name) },
                         ),
                     mapping =
                         MappingActions(
@@ -386,12 +394,19 @@ private fun ControllerSetupOverlay(
 
 /** Lets the activity have the controllers' face buttons read again, for as long as the app is up. */
 @Composable
-private fun FaceKeyReloads(viewModel: MirrorViewModel) {
+private fun FaceKeyReloads(
+    viewModel: MirrorViewModel,
+    settingsViewModel: SettingsViewModel,
+) {
     val bridge = LocalGamepadBridge.current
     DisposableEffect(viewModel, bridge) {
         bridge.reloadFaceKeys = { viewModel.faceKeys.load(bridge.faceKeys) }
         bridge.reloadFaceKeys?.invoke()
         onDispose { bridge.reloadFaceKeys = null }
+    }
+    // A backup brings other button maps with it.
+    LaunchedEffect(settingsViewModel, bridge) {
+        settingsViewModel.backup.restored.collect { bridge.reloadFaceKeys?.invoke() }
     }
 }
 

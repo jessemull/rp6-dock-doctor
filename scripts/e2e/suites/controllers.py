@@ -89,6 +89,35 @@ def assign(report):
         pad.off(1)
 
 
+def rename(report):
+    """A name of the user's own, given on the card, with the controller on and then off."""
+    pad = pads.Pad("E2E Seat A")
+    state.launch([pad])
+    pad.on(3)
+    ui.tap_id(ids.rail("Controllers"), wait=3)
+
+    def called(label, name):
+        kept = state.saved(pad.id, "pad_names")
+        report.check(f"{label}: saved", kept == name, repr(kept))
+        words = ui.words(card(1))
+        report.check(f"{label}: shown on the card", (name or pad.name) in words, str(words))
+
+    ui.tap_id(card(1, "rename"))
+    report.check("the pencil opens the rename box", ui.has_id(ids.DIALOG_RENAME), str(ui.texts()[-6:]))
+    ui.type_name("Couch Pad")
+    called("a new name", "Couch Pad")
+    report.check("the assignment keeps the controller's own name",
+                 (state.saved("controller_slot_names") or "").split("\n")[0] == pad.name,
+                 state.saved("controller_slot_names"))
+    pad.off(6)
+    ui.tap_id(card(1, "rename"))
+    ui.type_name("Spare Pad")
+    called("a new name with the controller off", "Spare Pad")
+    ui.tap_id(card(1, "rename"))
+    ui.tap_id(ids.DIALOG_ORIGINAL_NAME, wait=2.5)
+    called("Reset", None)
+
+
 def four_players(report):
     first = pads.Pad("E2E First")
     everyone = [pads.Pad(f"E2E Seat {letter}") for letter in "ABCD"]
@@ -157,4 +186,5 @@ def without_a_drop(report, everyone):
 
 def run(report):
     assign(report)
+    rename(report)
     four_players(report)

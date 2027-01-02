@@ -12,6 +12,8 @@ import com.odininputmirror.forgetPublishedState
 import com.odininputmirror.ui.ControllersViewModel
 import com.odininputmirror.ui.MirrorViewModel
 import com.odininputmirror.ui.PadFaceKeys
+import com.odininputmirror.ui.playsAs
+import com.odininputmirror.ui.profile.PadMatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -20,6 +22,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -162,6 +165,18 @@ class ScreenCostTest(
         assertEquals(mapOf(KERNEL_LIST to 1), vm.openMap())
         mappingFromTheOpenScreen(vm)
         if (pads > 1) assertEquals(mapOf(KERNEL_LIST to 1), vm.openMap(player = 2))
+    }
+
+    @Test
+    fun whatAPlayerPlaysAsComesFromWhatIsAlreadyKnown() {
+        assertNull("not playing", playsAs(1, handheld.graph))
+        forward()
+        handheld.graph.getConnectedDevices()
+
+        var player1: PadMatch? = null
+        assertEquals(nothing, after { player1 = playsAs(1, handheld.graph) })
+        assertEquals(PadMatch("Retroid Pocket Controller", 0x2022, 0x3001, "descriptor-7"), player1)
+        assertEquals(PadMatch("Dock Pad 2", 0x2323, 3), playsAs(2, handheld.graph))
     }
 
     private fun mappingFromTheOpenScreen(vm: MirrorViewModel) {

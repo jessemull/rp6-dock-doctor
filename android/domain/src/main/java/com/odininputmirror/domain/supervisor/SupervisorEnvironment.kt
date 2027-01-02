@@ -141,6 +141,9 @@ interface SupervisorEnvironment {
 
     fun announceNoPad()
 
+    /** Names controllers as they join and drop. */
+    val padNotices: PadNotices
+
     /** Called only when the decision changed since the last one. */
     fun logDecision(decision: String)
 
@@ -150,4 +153,17 @@ interface SupervisorEnvironment {
         message: String,
         error: Throwable? = null,
     )
+}
+
+/** What naming controllers needs of the device. */
+interface PadNotices {
+    /** Who plays this dock among [devices], by the names the user knows them by. */
+    fun players(
+        settings: MirrorSettings,
+        devices: List<ControllerDevice>,
+        playerOne: ControllerDevice?,
+        startedExtraPads: List<ExtraPadSlot>,
+    ): List<PadPlayer>
+
+    fun announce(notices: List<PadAnnouncer.Notice>)
 }

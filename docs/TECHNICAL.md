@@ -32,7 +32,7 @@ Colours come from `MaterialTheme.colorScheme`, plus `MaterialTheme.dockColors` f
 focus tokens Material has no slot for; only `ui/theme/Theme.kt` sees the raw
 palettes, one dark and one light. `DockDoctorTheme` follows Android's setting. The activity handles `uiMode`
 itself, so anything outside Compose has to be repainted when it changes: the window background in
-`MainActivity` and the platform field in `NumberValueRow`. Gamepad
+`MainActivity` and the platform fields in `NumberValueRow` and `RenameDialog`. Gamepad
 plumbing between `MainActivity` and composables (right-stick scroll, window focus, pad presses)
 goes through `LocalGamepadBridge`. View models are built with `viewModelFactory` and take their
 dispatchers as constructor parameters so tests can swap them.
@@ -101,7 +101,7 @@ The stock firmware ships a privileged `PServerBinder` service. The app obtains i
 drives it with a raw binder transaction that executes a shell command as root — no Magisk, no `su`.
 Same technique as ClusterTune and PULSE.
 
-Two properties of the service shape the implementation:
+These properties of the service shape the implementation:
 
 - It **returns only the first line of stdout and no exit code**, so reads stage their full output
   through a file the app reads back, and status checks use a token in stdout rather than an exit
@@ -234,7 +234,41 @@ The TV connect and disconnect delays are kept between 0 and 5000 ms, and a longe
 earlier build reads as 5000.
 
 Unversioned: the config JSON (rewritten for each session), the Bluetooth allowlist and bounce
-counters (`known_bt_pads`), and the `seen_pads`, `pad_layouts` and `learned_handheld` preferences.
+counters (`known_bt_pads`), and the `seen_pads`, `pad_layouts`, `pad_names` and `learned_handheld`
+preferences.
+
+`pad_names` holds the user's own controller names by stable id. They are only shown: matching, the
+daemon and the emulators keep using the name the controller reports. They stay out of the log and the
+diagnostics report. Unpairing a controller in Android drops its name as it clears its slot; Reset drops
+all of them.
+
+### Backup file
+
+`SettingsBackup` writes one JSON file with a format version, the settings schema, and the `input_mirror`,
+`pad_layouts` and `pad_names` preferences. It leaves out the master switch, whether setup was done, the
+config generation, and everything about the running daemon, Bluetooth restarts and logs.
+
+Restore Backup lists the backups itself, since Android's file picker cannot be used with a controller.
+`BackupFiles` reads `Download/Rp6DockDoctor` as root, past the view of it that shows an app only the files it
+made: after a reinstall, or for a file copied from a PC, that would be none. One root command returns every
+plain `.json` file of up to 1 MB that names the app, and those that parse as a backup are listed, by the date in
+their name. The one chosen is then read again.
+
+A backup can come from anywhere, and some settings decide what runs as root, so the whole file is checked
+before anything is written:
+
+- Only known keys of the right type are taken. A wrong type, an unreadable button map or a file over
+  1 MB refuses the file. So does a format or schema newer than the build's.
+- Auto-Close packages must be ones the Auto-Close tab offers now. Extras, their options and numbers must
+  be in the device pack. Others are left out.
+- Button maps are decoded and written again, so nothing unread is kept. One in a newer format than the
+  build reads is left out when a backup is saved, and a restore then removes it from the device, as it
+  replaces every button map.
+- A controller in two slots keeps only the first.
+
+It is then written under the daemon lock, one commit per preferences file. If one cannot be written, all
+three are put back as they were. An older schema goes through
+the migrations, the config generation advances, and the supervisor's next tick acts on the new settings.
 
 ## Latency
 
@@ -258,6 +292,35 @@ few of them:
 - A controller can come back in another mode with the same ids and event node, which none of those
   notice. Press to Map therefore shows its steps at once but takes no press until one more read has
   confirmed the controller. If it changed, the screen reads it again and asks the user to start over.
+- A disconnect while docked costs the supervisor one extra tick, with one listing of the controllers,
+  about 2 seconds later: that is how `PadAnnouncer` tells a disconnect from a blip.
+
+## Controller battery
+
+`PadBatteries` keeps the level of each connected controller, or that it has none to show, and `GattBatteryReader`
+reads it from Bluetooth's battery service (`180F`, characteristic `2A19`) as an ordinary app. Only paired
+Bluetooth LE or dual-mode controllers connected over Bluetooth are asked, one at a time, on a thread of its own, for at
+most 10 seconds each.
+
+- A controller is asked when it connects, every 10 minutes while docked with the app on, and when the Dock or
+  Controllers tab opens with a level over a minute old. One that fails is asked once more a minute later,
+  then not until it connects again. One that cannot be asked (no permission, Bluetooth off or not
+  answering, in use by cable) is checked every minute, which reaches no controller.
+- After a time in which the app did not look at the controllers (undocked, off screen), each counts as newly
+  connected. A level under 10 minutes old is kept until it is next read.
+- It needs the same permission as Bluetooth Reconnect, `BLUETOOTH_CONNECT`. Controllers in no slot are asked too,
+  so that the level is there as soon as one is chosen for a player.
+- A failed read shows no level rather than an old one, and is logged once for each controller without its address.
+  A level that is read is logged with the time it took.
+- Android's own ways to ask (`InputDevice.getBatteryState`, and `dumpsys input`, which reads every battery)
+  are not used for it. The system holds the lock all input needs while it waits for the controller, and one
+  that does not answer stopped all input for 10 to 20 seconds on the RP6.
+- PlayStation and older Nintendo controllers report through the kernel instead, which the app does not read.
+- A controller with no level, for any of these reasons, shows a battery with a question mark in it, and No Battery Info on the
+  Dock tab. Until it has first been asked it shows neither. One that cannot be asked, such as a wired
+  controller, shows that at once.
+- `LowBatteryWatch` says a player's battery is low once at 15% or less, and again only after it has been above 20%.
+  It waits for other messages to have been on screen for 4 seconds, since a new one replaces them.
 
 ## Known limitations
 
@@ -283,7 +346,7 @@ few of them:
     counts while connected (including while forwarded and hidden, read back from `/proc`), and a
     Bluetooth pad in a slot also counts while it is off but still paired. A pad without a
     Bluetooth MAC counts only while connected. Forgetting a pad in Android settings clears its
-    slot; nothing is cleared while the paired list cannot be read (no permission, Bluetooth off,
+    slot and the name it was given; nothing is cleared while the paired list cannot be read (no permission, Bluetooth off,
     or an empty list). An address the app has never seen paired is not cleared by the list: some
     USB pads report their Bluetooth address.
 - Controller GUIDs still derive from vendor + product only, so two identical controllers share a GUID;
@@ -292,7 +355,7 @@ few of them:
   carries the MAC keeps it, else the oldest pad does. Each other pad gets
   `<vendor>:<product>/name/<name>/<n>`, numbered from 2 in input order. That id survives a
   reconnect of the same pads, unlike the kernel input number, but two identical pads can swap
-  places when they reconnect in the opposite order.
+  places, and with them the names the user gave them, when they reconnect in the opposite order.
 - "Home as Back" injects a framework-level Back key, on the release of a press shorter than 700 ms;
   a longer hold (how many pads power off) sends nothing. Apps reading controllers directly via evdev
   (some emulators) may not react to it.
@@ -395,6 +458,10 @@ Lint, Detekt and Kover are set once in the convention plugins in `android/build-
   of allowlisted pads bounces the adapter through PServer (`cmd bluetooth_manager disable/enable`),
   which drops every Bluetooth device briefly. It does so once per drop, after 12 seconds of
   continuous disconnection, and never while a controller or other input device is connected over Bluetooth.
+  While an A2DP, headset, hearing aid or LE Audio device is connected, or its state cannot be read, and
+  for 12 seconds after it goes, the drop stays pending and no bounce is counted. LE Audio is also looked
+  for among the audio system's outputs. On Android 13 a profile that cannot be read mostly reports itself
+  disconnected, which the app cannot tell apart.
   With Bluetooth Reconnect off it never does; a bounce already interrupted is still finished.
 - Application id: `com.jessemull.rp6dockdoctor`, and `com.jessemull.rp6dockdoctor.debug` for debug
   builds (Kotlin package namespace remains `com.odininputmirror` from the upstream fork). The two
@@ -416,6 +483,8 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   Android reports itself) via
   `PServerShell.read`, which root writes to a file in the app's `filesDir`. Files an earlier version
   left under `/data/local/tmp` are swept at start.
+- Restore Backup lists and reads the files in `/data/media/<user>/Download/Rp6DockDoctor` (`find`, `grep`, `date`,
+  `cat`, `head`), plain files only. Nothing is written there as root; see [Backup file](#backup-file).
 - The diagnostics report runs `getprop ro.build.display.id` and `getenforce`.
 - `dumpsys activity activities`, to see which app is on screen before Auto-Close closes it.
 - Debug builds only: `DeviceCheckReceiver` runs any command it is sent through `PServerShell`, for

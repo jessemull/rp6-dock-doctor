@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,7 +37,9 @@ import androidx.lifecycle.ViewModelStore
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
+import com.odininputmirror.data.BatteryReading
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.PadBatteries
 import com.odininputmirror.data.pack.DockPadHookOrchestrator.PackProblem
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
@@ -69,6 +72,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
 import kotlin.coroutines.CoroutineContext
 
@@ -411,6 +415,40 @@ class MirrorScreenTest {
     }
 
     @Test
+    fun openingATabThatShowsBatteriesReadsOldLevelsAgain() {
+        var now = 0L
+        var asked = 0
+        val batteries =
+            PadBatteries(
+                read = { BatteryReading.Level(80).also { asked++ } },
+                background = { it.run() },
+                nowMs = { now },
+            )
+        batteries.connected(listOf("uniq/aa:bb:cc:12:34:56"), keepFresh = false)
+        val field = InputMirrorGraph::class.java.getDeclaredField("padBatteries").apply { isAccessible = true }
+        val real = field.get(graph)
+        field.set(graph, batteries)
+        try {
+            start()
+            for ((tab, reads) in listOf(RailTab.Gestures to 0, RailTab.Controllers to 1, RailTab.Dock to 1)) {
+                now += PadBatteries.SHOWN_MS
+                asked = 0
+                tab(tab)
+                assertEquals(tab.name, reads, asked)
+            }
+
+            compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            now += PadBatteries.SHOWN_MS
+            asked = 0
+            compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.waitForIdle()
+            assertEquals("back in the app", 1, asked)
+        } finally {
+            field.set(graph, real)
+        }
+    }
+
+    @Test
     fun theDockAndGestureSwitchesAreStored() {
         start()
 
@@ -589,6 +627,31 @@ class MirrorScreenTest {
                 .isEmpty(),
         )
     }
+
+    @Test
+    fun aNameGivenOnTheMappingScreenStaysInItsTitleAfterTheControllerDrops() {
+        graph.settingsRepository.setControllerSlotIds(listOf("", "uniq/two", "", ""), listOf("", "Second Pad", "", ""))
+        openPlayerTwo()
+        compose.onNodeWithTag(TestIds.SETUP_RENAME).performClick()
+        compose.waitForIdle()
+        compose.runOnUiThread { nameField(ShadowDialog.getLatestDialog().window!!.decorView)!!.setText("Blue Pad") }
+        compose.onNodeWithTag(TestIds.DIALOG_CONFIRM).performClick()
+        drain()
+
+        assertEquals(mapOf("uniq/two" to "Blue Pad"), graph.padNames.all())
+        compose.onNodeWithText("Blue Pad").assertExists()
+
+        publish { it }
+        compose.onNodeWithText("Blue Pad").assertExists()
+        compose.onNodeWithText("Second Pad").assertDoesNotExist()
+    }
+
+    private fun nameField(view: View): EditText? =
+        when (view) {
+            is EditText -> view
+            is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { nameField(view.getChildAt(it)) }
+            else -> null
+        }
 
     @Test
     fun pressToMapOpensForTheControllerAndBackLeavesIt() {

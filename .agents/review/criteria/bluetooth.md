@@ -14,7 +14,7 @@ rg -n "BluetoothAdapter|BluetoothDevice|getProfileProxy|bluetooth_manager|BLUETO
 
 ## Criteria
 
-- **BT-01** (MUST) Only allowlisted pads (MACs from configured `stableId`s and `known_bt_pads`) are ever considered; devices the user did not configure are never acted on. Verify: trace the allowlist from `remember()` to the bounce decision.
+- **BT-01** (MUST) Only allowlisted pads (MACs from configured `stableId`s and `known_bt_pads`) are ever considered; devices the user did not configure are never acted on, except that a connected controller's battery level is read whether it is in a slot or not. Verify: trace the allowlist from `remember()` to the bounce decision.
 - **BT-02** (MUST) The adapter bounce stays rate-limited (`MIN_INTERVAL_MS`, `MAX_BOUNCES_PER_BOOT`) and only fires when docked, Bluetooth Reconnect is on, permission is granted, the shell is available, the adapter is on, the HID proxy is ready, no allowlisted pad is connected or connecting, and at least one that was connected earlier in this dock session has dropped (`BluetoothBouncePolicy.shouldBounce`). Verify: read every guard; a loosened bound needs a stated reason.
 - **BT-03** (MUST) The bounce's side effect (every Bluetooth device drops for a few seconds) is documented for users, and the documented ways to stop it (the master switch, the Bluetooth Reconnect switch, and choosing Retroid's buttons) are honored. Verify: the README and the settings path.
 - **BT-04** (MUST) `BLUETOOTH_CONNECT` is checked before adapter or device calls, and `SecurityException` is handled. Verify: read each call.

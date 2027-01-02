@@ -128,6 +128,18 @@ internal fun ControllersTopic() {
         stringResource(R.string.help_settings_opens_mapping_for_the_assigned),
     )
     HelpSetting(
+        stringResource(R.string.help_settings_rename),
+        stringResource(R.string.help_settings_rename_text),
+    )
+    HelpSetting(
+        stringResource(R.string.help_settings_connection_messages),
+        stringResource(R.string.help_settings_connection_messages_text),
+    )
+    HelpSetting(
+        stringResource(R.string.help_settings_battery),
+        stringResource(R.string.help_settings_battery_text),
+    )
+    HelpSetting(
         stringResource(R.string.help_settings_empty_slots),
         stringResource(R.string.help_settings_clearing_every_slot_returns_the),
     )
@@ -251,6 +263,14 @@ internal fun SettingsTopic() {
         stringResource(R.string.help_settings_disconnect_debounce),
     )
     HelpSetting(
+        stringResource(R.string.settings_save_backup),
+        stringResource(R.string.help_settings_save_backup_text),
+    )
+    HelpSetting(
+        stringResource(R.string.settings_restore_backup),
+        stringResource(R.string.help_settings_restore_backup_text),
+    )
+    HelpSetting(
         stringResource(R.string.settings_built_in_controller),
         stringResource(R.string.help_settings_chooses_which_controller_is_the),
     )
@@ -269,5 +289,9 @@ internal fun SettingsTopic() {
     HelpSetting(
         stringResource(R.string.settings_reset_rp6_dock_doctor),
         stringResource(R.string.help_settings_runs_restore_stock_then_returns),
+    )
+    HelpSetting(
+        stringResource(R.string.settings_check_for_updates),
+        stringResource(R.string.help_settings_check_for_updates_text),
     )
 }

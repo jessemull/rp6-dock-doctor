@@ -32,59 +32,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
-import com.odininputmirror.domain.model.ControllerDevice
-import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.DockController
-import com.odininputmirror.domain.model.ExtraPadSlot
-import com.odininputmirror.domain.model.SlotAssigner
-import com.odininputmirror.domain.model.isFavorite
 import com.odininputmirror.ui.theme.dockColors
-
-/** A connected controller and the player it is. */
-data class DockPlayer(
-    val player: Int,
-    val name: String,
-)
-
-/**
- * The connected controllers by the player each is: the ones in the Controllers slots, and, while
- * Controller 1 is left empty, the pad picked for it. With every slot empty, the others get the
- * numbers the daemon gives them. Pads of one model get the tags [distinctPadLabels] makes from
- * every connected pad.
- */
-internal fun dockPlayers(
-    slotIds: List<String>,
-    devices: List<ControllerDevice>,
-    playerOne: ControllerDevice?,
-    startedExtras: List<ExtraPadSlot> = emptyList(),
-): List<DockPlayer> {
-    val externals = devices.filterNot { it.isInternal }
-    val slots = ControllerSlots.normalize(slotIds)
-    val found =
-        slots
-            .mapIndexedNotNull { index, id ->
-                if (id.isBlank()) return@mapIndexedNotNull null
-                externals.firstOrNull { it.isFavorite(id) }?.let { index + 1 to it }
-            }.toMutableList()
-    val picked = playerOne?.takeIf { slots[0].isBlank() && it.path.isNotBlank() && !it.isInternal }
-    if (picked != null && found.none { it.second.path == picked.path }) found.add(0, 1 to picked)
-    val local = devices.firstOrNull { it.isInternal }
-    if (!ControllerSlots.isConfigured(slots) && picked != null && local != null) {
-        SlotAssigner
-            .assign(devices, local, picked, previousExtras = startedExtras)
-            .extraPads
-            .forEach { extra ->
-                externals.firstOrNull { it.path == extra.source }?.let { found.add(extra.slot to it) }
-            }
-    }
-    val labels =
-        distinctPadLabels(
-            (externals + found.map { it.second }).mapNotNull { pad ->
-                pad.stableId?.let { it to pad.name }
-            },
-        )
-    return found.map { (player, pad) -> DockPlayer(player, labels[pad.stableId] ?: pad.name) }
-}
 
 internal data class DockStatusRow(
     @StringRes val title: Int,
@@ -132,7 +81,10 @@ private class DockFacts(
 ) {
     private val playing = mirror.sessionChoice.takeIf { mirror.inDockSession } ?: mirror.dockController
     val playingBuiltIn = playing == DockController.BuiltIn
-    val externalName = mirror.externalDevice?.takeUnless { it.path.isBlank() }?.name
+    val externalName =
+        mirror.externalDevice?.takeUnless { it.path.isBlank() }?.let { pad ->
+            mirror.dockPads.firstOrNull { it.player == 1 }?.name ?: pad.name
+        }
 
     // With the Retroid's controls playing, the Controller 1 pad is not a player.
     val players = mirror.dockPads.filterNot { playingBuiltIn && it.player == 1 }
@@ -365,6 +317,13 @@ private fun StatusTableRow(
 }
 
 @Composable
+private fun DockPlayer.line(): String {
+    if (battery == null) return stringResource(R.string.dock_detail_player_pad, player, name)
+    val percent = battery.percent ?: return stringResource(R.string.dock_detail_player_pad_no_battery, player, name)
+    return stringResource(R.string.dock_detail_player_pad_battery, player, name, percent)
+}
+
+@Composable
 private fun StatusDetail(
     row: DockStatusRow,
     fontSize: TextUnit,
@@ -372,9 +331,7 @@ private fun StatusDetail(
     modifier: Modifier = Modifier,
 ) {
     val lines =
-        row.players.map { stringResource(R.string.dock_detail_player_pad, it.player, it.name) }.ifEmpty {
-            listOf(row.detailText ?: stringResource(row.detail))
-        }
+        row.players.map { it.line() }.ifEmpty { listOf(row.detailText ?: stringResource(row.detail)) }
     val tag = stateTag(stateTag("dock:detail", row.title), row.detail)
     Column(modifier = modifier.testTag(tag)) {
         lines.forEach { line ->

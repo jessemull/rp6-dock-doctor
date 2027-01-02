@@ -1,5 +1,6 @@
-"""The Settings tab: notification switch, both delays, reports, Clear Logs and Licenses."""
+"""The Settings tab: notification switch, both delays, backup, reports, Clear Logs and Licenses."""
 
+import json
 import re
 import time
 
@@ -32,18 +33,21 @@ def files():
 
 
 def delay(report, title, id, key, value):
-    # The number field is missing from the accessibility tree, so it is tapped at its row's right end.
     ui.reveal(id)
-    row = ui.find(id)
-    ui.tap_at(row.bounds[2] - 90, row.centre[1], wait=2)
+    ui.tap_id(ids.part(id, "field"), wait=2)
     device.sh("input keyevent 123; " + "input keyevent 67; " * 6)
     device.sh(f"input text {value}; input keyevent ENTER")
     time.sleep(3)
     report.check(f"{title}: saved", state.saved(key) == str(value), f"{key} is {state.saved(key)!r}")
 
 
+def players(slot_ids):
+    """Each player's controller in order. Android adds spaces after an empty last line when it writes the file."""
+    return [line.strip() for line in slot_ids.rstrip().split("\n")]
+
+
 def focus(id, steps=30):
-    """Walks the D-pad from the tabs to a row, as a controller would."""
+    """Walks the D-pad from the tabs to a control, as a controller would."""
     enter_pane()
     for _ in range(steps):
         if id in step("DOWN")[1]:
@@ -52,24 +56,30 @@ def focus(id, steps=30):
 
 
 def delay_by_controller(report):
-    """Buttons only: no touch and no on-screen keyboard."""
-    before = int(state.saved("connect_debounce_ms"))
-    report.check("controller: the D-pad reaches the connect delay", focus(ids.CONNECT_DELAY))
+    """Buttons only: minus and plus change the number, and A on it opens the keyboard."""
+    def now():
+        return state.saved("connect_debounce_ms")
+
+    before = int(now())
+    lower, field, raise_ = (ids.part(ids.CONNECT_DELAY, name) for name in ("lower", "field", "raise"))
+    # Down lands on minus, the nearest of the three; the others are to its right.
+    reached = focus(lower) and field in step("RIGHT")[1] and raise_ in step("RIGHT")[1]
+    report.check("controller: the D-pad reaches minus, the number and plus", reached)
+    if not reached:
+        return
     ui.key("DPAD_CENTER")
-    ui.key("DPAD_RIGHT")
-    ui.key("DPAD_RIGHT")
-    report.check("controller: no keyboard opens", not ui.keyboard_shown())
-    report.check("controller: nothing is saved while the number changes",
-                 state.saved("connect_debounce_ms") == str(before), state.saved("connect_debounce_ms"))
     ui.key("DPAD_CENTER", wait=2)
-    report.check("controller: A saves the changed delay",
-                 state.saved("connect_debounce_ms") == str(before + 100), state.saved("connect_debounce_ms"))
-    ui.key("DPAD_CENTER")
+    report.check("controller: two presses of plus add 100", now() == str(before + 100), now())
     ui.key("DPAD_LEFT")
+    ui.key("DPAD_CENTER", wait=2)
+    report.check("controller: A on the number opens the keyboard", ui.keyboard_shown())
     ui.key("BACK", wait=2)
-    report.check("controller: B keeps the saved delay and stays on Settings",
-                 state.saved("connect_debounce_ms") == str(before + 100) and ui.has_id(ids.CONNECT_DELAY),
-                 state.saved("connect_debounce_ms"))
+    report.check("controller: B closes it and stays on the number",
+                 not ui.keyboard_shown() and ui.find(field).focused, str(ui.ids_shown()[-12:]))
+    ui.key("DPAD_LEFT")
+    ui.key("DPAD_CENTER")
+    ui.key("DPAD_CENTER", wait=2)
+    report.check("controller: two presses of minus take 100", now() == str(before), now())
 
 
 def report_is_clean(report, label, text):
@@ -100,6 +110,43 @@ def reports(report):
     report.check("Share Report opens the share sheet", front and front != device.PKG, front)
     state.open_app()
     ui.tap_id(ids.rail("Settings"), wait=2)
+
+
+def backup(report):
+    """Saved to a file, and back from it after the settings are gone."""
+    before = files()
+    delay_was, seats = state.saved("connect_debounce_ms"), state.saved("controller_slot_ids")
+    press(ids.SAVE_BACKUP, wait=5)
+    new = sorted(files() - before)
+    report.check("Save Backup writes one file to Downloads", len(new) == 1, str(new))
+    if len(new) != 1:
+        return
+    name = new[0]
+    try:
+        text = device.sh(f"cat {FOLDER}/{name}")
+        report.check("the backup is JSON and leaves out the on/off switch",
+                     isinstance(json.loads(text), dict) and 'master_enabled' not in text, text[:200])
+        state.launch()
+        ui.tap_id(ids.rail("Settings"), wait=2)
+        # With the D-pad, as nothing takes the focus after a touch.
+        report.check("the D-pad reaches Restore Backup", focus(ids.RESTORE_BACKUP))
+        ui.key("DPAD_CENTER", wait=4)
+        row = ids.part("backup", name)
+        report.check("the list shows the backup, newest first and ready for A",
+                     ui.wait_for_id(row) and ui.find(row).focused, str(ui.ids_shown()[-6:]))
+        ui.key("DPAD_CENTER", wait=3)
+        report.check("Restore Backup asks first", ui.has_id(ids.DIALOG_RESTORE_BACKUP), str(ui.texts()[-6:]))
+        report.check("nothing is restored before the answer",
+                     state.saved("controller_slot_ids") != seats, state.saved("controller_slot_ids"))
+        ui.tap_id(ids.DIALOG_CONFIRM, wait=4)
+        report.check("the delay is back", state.saved("connect_debounce_ms") == delay_was,
+                     state.saved("connect_debounce_ms"))
+        report.check("the controllers are back", players(state.saved("controller_slot_ids")) == players(seats),
+                     state.saved("controller_slot_ids"))
+    finally:
+        device.sh(f"rm {FOLDER}/{name}")
+        state.open_app()
+        ui.tap_id(ids.rail("Settings"), wait=2)
 
 
 def logs(report):
@@ -137,6 +184,7 @@ def run(report):
     state.open_app()
     ui.tap_id(ids.rail("Settings"), wait=2)
     reports(report)
+    backup(report)
     logs(report)
     licenses(report)
     if not had_folder:

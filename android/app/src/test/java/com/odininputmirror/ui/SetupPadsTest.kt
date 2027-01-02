@@ -15,7 +15,7 @@ class SetupPadsTest {
                 devices = listOf(device("b", "Xbox"), device("a", "8BitDo")),
                 playerOne = device("a", "8BitDo"),
             )
-        assertEquals(listOf(SetupPadChoice(1, "8BitDo"), SetupPadChoice(2, "Xbox")), pads)
+        assertEquals(listOf(SetupPadChoice(1, "8BitDo"), SetupPadChoice(2, "Xbox")), pads.withoutRename())
     }
 
     @Test
@@ -26,7 +26,7 @@ class SetupPadsTest {
                 devices = listOf(device("auto", "8BitDo"), device("b", "Xbox")),
                 playerOne = device("auto", "8BitDo"),
             )
-        assertEquals(listOf(SetupPadChoice(1, "8BitDo"), SetupPadChoice(2, "Xbox")), pads)
+        assertEquals(listOf(SetupPadChoice(1, "8BitDo"), SetupPadChoice(2, "Xbox")), pads.withoutRename())
     }
 
     @Test
@@ -37,8 +37,23 @@ class SetupPadsTest {
                 devices = listOf(device("a", "8BitDo")),
                 playerOne = device("a", "8BitDo"),
             )
-        assertEquals(listOf(SetupPadChoice(1, "8BitDo")), pads)
+        assertEquals(listOf(SetupPadChoice(1, "8BitDo")), pads.withoutRename())
     }
+
+    @Test
+    fun anOwnNameIsShownAndOffersTheReportedOneBack() {
+        val pads =
+            setupPadChoices(
+                slotIds = listOf("a", "b", "", ""),
+                devices = listOf(device("a", "8BitDo"), device("b", "Xbox")),
+                playerOne = null,
+                ownNames = mapOf("a" to "Couch"),
+            )
+        assertEquals(listOf("Couch", "Xbox"), pads.map { it.name })
+        assertEquals(RenameTarget("a", "Couch", "8BitDo"), pads[0].rename)
+    }
+
+    private fun List<SetupPadChoice>.withoutRename() = map { it.copy(rename = null) }
 
     @Test
     fun sameNamePadsGetTheControllersStyleTag() {
@@ -57,7 +72,7 @@ class SetupPadsTest {
                 SetupPadChoice(1, "8BitDo N30 Pro 2 (B2:C3)"),
                 SetupPadChoice(2, "8BitDo N30 Pro 2 (E5:F6)"),
             ),
-            pads,
+            pads.withoutRename(),
         )
     }
 

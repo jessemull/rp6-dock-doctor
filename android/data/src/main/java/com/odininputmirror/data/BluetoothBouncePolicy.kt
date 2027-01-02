@@ -1,8 +1,10 @@
 package com.odininputmirror.data
 
+import android.bluetooth.BluetoothProfile
+
 /**
  * Pure guards for [BondedGamepadReconnecter]: rate limit, per-boot bounce cap, and which pads may
- * cause a bounce. Kept free of Android Bluetooth APIs so JVM tests can cover the decision.
+ * cause a bounce. Takes plain values, so JVM tests can cover the decision.
  */
 object BluetoothBouncePolicy {
     const val MIN_INTERVAL_MS = 45_000L
@@ -63,4 +65,12 @@ object BluetoothBouncePolicy {
         connectedOrConnecting: Int,
         droppedSeenThisSession: Int,
     ): Boolean = connectedOrConnecting == 0 && droppedSeenThisSession > 0
+
+    /**
+     * Whether a bounce would cut off headphones or speakers, from the connection state of each audio
+     * profile. Null is one that could not be read, and counts as connected. Android 13 mostly reports
+     * such a one as disconnected instead, which cannot be told apart.
+     */
+    fun wouldCutAudio(audioStates: Collection<Int?>): Boolean =
+        audioStates.any { it != BluetoothProfile.STATE_DISCONNECTED }
 }

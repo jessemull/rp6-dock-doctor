@@ -132,6 +132,18 @@ def presets(report, pad, mapping):
     verify(report, "Standard preset again", pad, mapping, device.BUILT_IN, plain)
 
 
+def rename(report, pad, mapping):
+    """The mapping screen's own Rename. Reset below leaves the name alone."""
+    open_screen(1)
+    ui.tap_id(ids.SETUP_RENAME, wait=2)
+    ui.type_name("Couch Pad")
+    report.check("Rename shows the new name on the mapping screen",
+                 ui.has_id(ids.SETUP_CLOSE) and ui.has("Couch Pad"), str(ui.texts()[:12]))
+    report.check("Rename saves it", state.saved(pad.id, "pad_names") == "Couch Pad",
+                 repr(state.saved(pad.id, "pad_names")))
+    close()
+
+
 def press_to_map(report, pad, mapping):
     open_screen(1)
     ui.tap_id(ids.SETUP_MAP_ALL, wait=3)
@@ -268,7 +280,7 @@ def end(pad, other):
 
 def run(report):
     pad, mapping, other = session(1)
-    for part in (presets, press_to_map, reset, one_control, rear_keys, system_keys):
+    for part in (presets, rename, press_to_map, reset, one_control, rear_keys, system_keys):
         try:
             part(report, pad, mapping)
         except (RuntimeError, StopIteration) as error:

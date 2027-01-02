@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,9 @@ import com.odininputmirror.domain.profile.FaceSide
 import com.odininputmirror.domain.profile.Remaps
 import com.odininputmirror.domain.profile.RoleTarget
 import com.odininputmirror.domain.profile.stickDirections
+import com.odininputmirror.ui.RenameDialog
+import com.odininputmirror.ui.RenameTarget
+import com.odininputmirror.ui.RenameTargetSaver
 import com.odininputmirror.ui.RowAction
 import com.odininputmirror.ui.SetupPadChoice
 import com.odininputmirror.ui.TestIds
@@ -89,6 +93,8 @@ class SessionActions(
     val onNavigable: (Boolean) -> Unit = {},
     /** Whether the screen is showing, so Press to Map and Test never listen off screen. */
     val onShown: (Boolean) -> Unit = {},
+    /** Call a controller by the name typed; empty goes back to its own. */
+    val onRename: (RenameTarget, String) -> Unit = { _, _ -> },
 )
 
 /** What the screen is doing; one at a time. */
@@ -350,6 +356,8 @@ fun ControllerSetupScreen(
                             enabled = browsing,
                             // Nothing is known about the pad until it has been read.
                             resettable = test.hasBeenRead,
+                            rename = pads.firstOrNull { it.player == chosenPlayer }?.rename,
+                            onRename = actions.session.onRename,
                             onReset = { confirmingReset = true },
                             onClose = actions.onClose,
                             upLeft = rearShown?.m2,
@@ -641,11 +649,14 @@ private fun BrowseActions(
 
 internal const val RESET_FOOTER_TAG = "reset:footer"
 
-/** The drawing and preset selects on the left; Reset and Close on the right. */
+/** The drawing and preset selects on the left; Rename, Reset and Close on the right. */
 @Composable
 private fun BrowseFooter(
     enabled: Boolean,
     resettable: Boolean,
+    /** The controller on screen; null while there is none to rename. */
+    rename: RenameTarget?,
+    onRename: (RenameTarget, String) -> Unit,
     onReset: () -> Unit,
     onClose: () -> Unit,
     /** Where up goes from the selects and from the buttons; null leaves it to the screen. */
@@ -653,10 +664,21 @@ private fun BrowseFooter(
     upRight: FocusRequester?,
     selects: @Composable () -> Unit,
 ) {
+    var renaming by rememberSaveable(stateSaver = RenameTargetSaver) { mutableStateOf<RenameTarget?>(null) }
+    renaming?.let { target ->
+        RenameDialog(target, onRename = { onRename(target, it) }, onDismiss = { renaming = null })
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.upTo(upLeft), verticalAlignment = Alignment.CenterVertically) { selects() }
         Spacer(Modifier.weight(1f))
         Spacer(Modifier.width(16.dp))
+        RowAction(
+            stringResource(R.string.controller_rename),
+            { renaming = rename },
+            Modifier.upTo(upRight).testTag(TestIds.SETUP_RENAME),
+            enabled = enabled && rename != null,
+        )
+        Spacer(Modifier.width(8.dp))
         RowAction(
             stringResource(R.string.controller_setup_reset),
             onReset,

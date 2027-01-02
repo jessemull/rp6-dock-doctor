@@ -11,4 +11,5 @@ internal fun forgetPublishedState() {
     MirrorStateStore.publishProblem(null)
     MirrorStateStore.publishUndoReport(null)
     MirrorStateStore.publishBluetoothRestartFailed(false)
+    MirrorStateStore.publishBatteries(emptyMap())
 }

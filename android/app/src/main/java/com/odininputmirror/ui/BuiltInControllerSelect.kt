@@ -60,6 +60,8 @@ internal fun BuiltInControllerSelect(
     selectedGuid: String?,
     selectedId: String? = null,
     enabled: Boolean,
+    // Names to show instead of the reported ones, by stable id.
+    padLabels: Map<String, String> = emptyMap(),
     // The picked device, or null for automatic. Devices without a guid cannot be saved as a pick.
     onSelect: (ControllerDevice?) -> Unit,
 ) {
@@ -89,7 +91,7 @@ internal fun BuiltInControllerSelect(
     val label =
         when {
             selectedGuid == null -> stringResource(R.string.mirror_automatic_detect)
-            picked != null -> picked.name
+            picked != null -> padLabels[picked.stableId] ?: picked.name
             else -> stringResource(R.string.mirror_saved_built_in_controller)
         }
     Box(modifier = Modifier.width(BuiltInSelectWidth)) {
@@ -152,7 +154,7 @@ internal fun BuiltInControllerSelect(
                         },
                     ) {
                         ControllerMenuLabel(
-                            name = device.name,
+                            name = padLabels[device.stableId] ?: device.name,
                             selected = selected,
                             presence = Presence.Connected,
                             note = if (inUse) stringResource(R.string.settings_built_in_in_use) else null,

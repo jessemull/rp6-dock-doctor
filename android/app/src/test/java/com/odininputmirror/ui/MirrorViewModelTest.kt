@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelStore
 import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.PadBattery
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.DockController
 import com.odininputmirror.domain.model.PadMode
@@ -263,6 +264,37 @@ class MirrorViewModelTest {
         store.clear()
 
         assertNull(AndroidPadInput.active)
+    }
+
+    @Test
+    fun aRenamedPadIsShownByItsNewNameAtOnce() {
+        val viewModel = viewModel()
+        val builtIn = ControllerDevice("Built-in", "/dev/input/event5", "b", 1, isInternal = true)
+        val pad = ControllerDevice("Xbox", "/dev/input/event9", "x", 2, stableId = "uniq/a")
+        viewModel.applyStatus(status(), listOf(builtIn, pad))
+
+        viewModel.padNames.rename(RenameTarget("uniq/a", "Xbox", "Xbox"), "Blue")
+        scheduler.runCurrent()
+
+        val state = viewModel.state.value
+        assertEquals(listOf("Blue"), state.dockPads.map { it.name })
+        // Matching still goes by the name the pad reports.
+        assertEquals("Xbox", state.externalDevice?.name)
+    }
+
+    @Test
+    fun aBatteryLevelShowsOnItsPlayerAsSoonAsItIsRead() {
+        val vm = viewModel()
+        val pad = ControllerDevice("Pad", "/dev/input/event9", "pad", 2, stableId = "uniq/two")
+        vm.applyStatus(status().copy(controllerSlotIds = listOf("", "uniq/two", "", "")), listOf(pad))
+
+        MirrorStateStore.publishBatteries(mapOf("uniq/two" to PadBattery(60)))
+        scheduler.runCurrent()
+        assertEquals(listOf(DockPlayer(2, "Pad", battery = PadBattery(60))), vm.state.value.dockPads)
+
+        MirrorStateStore.publishBatteries(emptyMap())
+        scheduler.runCurrent()
+        assertEquals(listOf(DockPlayer(2, "Pad")), vm.state.value.dockPads)
     }
 
     @Test

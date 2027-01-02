@@ -138,6 +138,16 @@ class ThemeScreenshotTest {
     }
 
     @Test
+    fun batteries() {
+        show {
+            Row(Modifier.testTag("batteries").padding(8.dp), Arrangement.spacedBy(8.dp)) {
+                listOf(100, 51, 50, 16, 15, null).forEach { BatteryIcon(it) }
+            }
+        }
+        capture("batteries") { compose.onNodeWithTag("batteries") }
+    }
+
+    @Test
     fun settingsTab() {
         val viewModel =
             SettingsViewModel(
@@ -150,6 +160,7 @@ class ThemeScreenshotTest {
                         wakeSupervisor = {},
                         resetProduct = { PrivilegedResult.Ok(Unit) },
                         turnOff = { UndoSystemChanges.Report(emptyList()) },
+                        backup = NoBackup,
                         loadInstalledApps = { emptyList() },
                         loadDockPad = { DockPadSettingsUiState() },
                         diagnosticsCacheDir = context.cacheDir.resolve("diagnostics"),
@@ -188,6 +199,19 @@ class ThemeScreenshotTest {
     }
 
     @Test
+    fun renameBoxWithSaveFocused() {
+        show {
+            RenameDialog(
+                RenameTarget("uniq/aa", "Couch Pad", "Xbox Wireless Controller"),
+                onRename = {},
+                onDismiss = {},
+            )
+        }
+        focus(compose.onNodeWithTag(TestIds.DIALOG_CONFIRM))
+        capture("rename_dialog") { compose.onNode(isDialog()) }
+    }
+
+    @Test
     fun togglesFocusedFilledButtonAndNumberBoxes() {
         show {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -198,8 +222,8 @@ class ThemeScreenshotTest {
                 }
                 RowAction("Next", onClick = {}, filled = true)
                 RowAction("Done", onClick = {}, filled = true)
-                NumberValueRow("Delay", "On", 500, disabled = false, onChange = {})
-                NumberValueRow("Delay", "Off", 500, disabled = true, onChange = {})
+                NumberValueRow("Delay", "On", 500, disabled = false, onChange = {}, tag = "on")
+                NumberValueRow("Delay", "Off", 500, disabled = true, onChange = {}, tag = "off")
             }
         }
         focus(compose.onNodeWithText("Next"))

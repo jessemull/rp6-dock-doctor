@@ -78,7 +78,7 @@ class RemapController(
                         (if (player > 1) devices.dockPadTraits() else devices.targetTraits()) to profiles.remaps(key)
                     }
                 if (traits == null) {
-                    AppLog.w(TAG, "Remap could not start for $controllerName: target traits unreadable")
+                    AppLog.w(TAG, "Remap could not start for player $player: target traits unreadable")
                     _state.value =
                         RemapUiState(
                             open = true,
@@ -106,6 +106,8 @@ class RemapController(
         val profileKey = key ?: return
         scope.launch {
             val remaps = withContext(ioDispatcher) { profiles.remaps(profileKey) }
+            // Another controller may have been opened meanwhile.
+            if (key != profileKey) return@launch
             openedWith = remaps
             _state.update { it.copy(remaps = remaps) }
         }

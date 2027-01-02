@@ -12,6 +12,8 @@ import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.InputMirrorGraph
+import com.odininputmirror.data.PadNames
+import com.odininputmirror.data.nameOf
 import com.odininputmirror.domain.model.ControllerDevice
 import com.odininputmirror.domain.model.ControllerSlots
 import com.odininputmirror.domain.model.DockController
@@ -34,6 +36,7 @@ import com.odininputmirror.ui.profile.RemapController
 import com.odininputmirror.ui.profile.SetupNavigation
 import com.odininputmirror.ui.profile.SetupPressSource
 import com.odininputmirror.ui.profile.UndockedSetup
+import com.odininputmirror.ui.profile.shownName
 import com.odininputmirror.wakeSupervisor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -43,6 +46,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -107,6 +111,8 @@ data class MirrorUiState(
     val playersTwoToFourOnly: Boolean = false,
     // The connected controllers that have a player, for the Dock tab.
     val dockPads: List<DockPlayer> = emptyList(),
+    // Names to show instead of the reported ones, by stable id.
+    val padLabels: Map<String, String> = emptyMap(),
     // The pads the daemon holds, Controller 1 included while the Retroid's controls play. None of them
     // can be picked as the built-in controller.
     val forwardedPaths: List<String> = emptyList(),
@@ -121,6 +127,7 @@ data class SetupPadChoice(
     val name: String,
     /** The controller's model, which its drawing is remembered by. */
     val model: String? = null,
+    val rename: RenameTarget? = null,
 )
 
 /** The graph calls of [MirrorViewModel] that a test has to control or fail. */
@@ -166,6 +173,12 @@ class MirrorViewModel(
     private val _state = MutableStateFlow(MirrorUiState())
     val state: StateFlow<MirrorUiState> = _state.asStateFlow()
     private val optionWrites = Mutex()
+
+    /** The user's names for controllers; a change shows here at once. */
+    val padNames: PadNames = graph.padNames
+
+    // What [applyStatus] last showed, to show again when a controller is renamed or its battery is read.
+    private var reading: Pair<MirrorStatus, List<ControllerDevice>>? = null
 
     private val presses = SetupPressSource(graph.processRepository)
 
@@ -231,7 +244,7 @@ class MirrorViewModel(
             onUndocked = undocked::navigable,
         ) {
             controllerSetup.target?.takeIf { !it.undocked }?.let { target ->
-                NavSession(target.player) {
+                NavSession(target.player, playsAs = { playsAs(target.player, graph) }) {
                     controllerSetup.awaitTestStopped()
                     val source = if (target.player > 1) target.source else graph.runtimeRepository.getRuntime().source
                     source?.let { setupReads.of(target.key, it, target.player).meaning }
@@ -276,6 +289,13 @@ class MirrorViewModel(
         undocked.close()
         viewModelScope.launch {
             MirrorStateStore.problem.collect { problem -> _state.update { it.copy(problem = problem) } }
+        }
+        viewModelScope.launch {
+            // Both are shown with the last reading, which may be one that could not be shown.
+            merge(graph.padNames.changes(), MirrorStateStore.batteries).collect {
+                runCatching { reading?.let { (status, devices) -> applyStatus(status, devices) } }
+                    .onFailure { AppLog.w(TAG, "Could not show the latest names and batteries", it) }
+            }
         }
         viewModelScope.launch {
             val completed =
@@ -413,17 +433,29 @@ class MirrorViewModel(
         status: MirrorStatus,
         available: List<ControllerDevice>,
     ) {
-        val (localDevice, externalDevice) = displayedControllers(status, available, placeholders)
+        reading = status to available
+        val names = graph.padNames.all()
+        val (localDevice, externalDevice) = displayedControllers(status, available, placeholders, names)
 
         _state.update {
+            val setupPads = if (it.setupShown) graph.setupPadsNow(available, externalDevice) else it.setupPads
             it.copy(
                 devices = available,
                 localDevice = localDevice,
                 externalDevice = externalDevice,
                 dockPads =
-                    dockPlayers(status.controllerSlotIds, available, externalDevice, status.extraPads),
-                setupPads =
-                    if (it.setupShown) graph.setupPadsNow(available, externalDevice) else it.setupPads,
+                    dockPlayers(
+                        status.controllerSlotIds,
+                        available,
+                        externalDevice,
+                        status.extraPads,
+                        names,
+                        MirrorStateStore.batteries.value,
+                    ),
+                padLabels = padLabels(available.mapNotNull { pad -> pad.stableId?.let { it to pad.name } }, names),
+                setupPads = setupPads,
+                // The title falls back to this once the controller drops out of the list.
+                setupName = setupPads.shownName(it.setupChosenPlayer, it.setupName),
                 enabled = status.running,
                 homeAsBack = status.homeAsBack,
                 selectR1Home = status.selectR1Home,
@@ -656,6 +688,7 @@ internal fun displayedControllers(
     status: MirrorStatus,
     available: List<ControllerDevice>,
     placeholders: ControllerPlaceholders,
+    ownNames: Map<String, String> = emptyMap(),
 ): Pair<ControllerDevice?, ControllerDevice?> {
     val autoLocal = available.firstOrNull { it.isInternal }
     val autoExternal =
@@ -681,12 +714,14 @@ internal fun displayedControllers(
     val externalDevice =
         autoExternal
             ?: if (ControllerSlots.playerOneId(status.controllerSlotIds) != null) {
+                val id = ControllerSlots.playerOneId(status.controllerSlotIds)
                 ControllerDevice(
-                    name = status.favoriteExternalName ?: placeholders.playerOne,
+                    // Away, so nothing matches it by name and the one shown can stand in.
+                    name = ownNames.nameOf(id) ?: status.favoriteExternalName ?: placeholders.playerOne,
                     path = "",
                     guid = "",
                     controllerNumber = 0,
-                    stableId = ControllerSlots.playerOneId(status.controllerSlotIds),
+                    stableId = id,
                 )
             } else if (savedExternalIsLocal ||
                 (status.manualExternalGuid != null && !ControllerSlots.isConfigured(status.controllerSlotIds))

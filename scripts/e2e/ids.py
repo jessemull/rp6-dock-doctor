@@ -28,10 +28,13 @@ NOTIFICATIONS = "settings:notifications"
 CONNECT_DELAY = "settings:connect_delay"
 BLUETOOTH_RECONNECT = "settings:bluetooth_reconnect"
 DISCONNECT_DELAY = "settings:disconnect_delay"
+SAVE_BACKUP = "settings:save_backup"
+RESTORE_BACKUP = "settings:restore_backup"
 SHARE_REPORT = "settings:share_report"
 SAVE_REPORT = "settings:save_report"
 CLEAR_LOGS = "settings:clear_logs"
 RESET_APP = "settings:reset"
+CHECK_UPDATES = "settings:check_updates"
 LICENSES = "settings:licenses"
 LICENSES_PAGE = "licenses:page"
 
@@ -50,11 +53,16 @@ DIALOG_TURN_OFF_APP = "dialog:turn_off_app"
 DIALOG_CLEAR_LOGS = "dialog:clear_logs"
 DIALOG_SETTINGS_TOO_NEW = "dialog:settings_too_new"
 DIALOG_SAVE_MAPPING = "dialog:save_mapping"
+DIALOG_CHOOSE_BACKUP = "dialog:choose_backup"
+DIALOG_RESTORE_BACKUP = "dialog:restore_backup"
+DIALOG_RENAME = "dialog:rename"
+DIALOG_ORIGINAL_NAME = "dialog:original_name"
 DIALOG_CANCEL = "dialog:cancel"
 DIALOG_CONFIRM = "dialog:confirm"
 DIALOG_KEEP_OFF = "dialog:keep_off"
 
 SETUP_MAP_ALL = "setup:map_all"
+SETUP_RENAME = "setup:rename"
 SETUP_CLOSE = "setup:close"
 SETUP_NEXT = "setup:next"
 SETUP_STEP = "setup:step"
@@ -65,6 +73,11 @@ CHANGE_CANCEL = "change:cancel"
 CHANGE_DONE = "change:done"
 
 HEADLINE = "dock:headline"
+
+
+def part(owner, name):
+    """A number row's lower, field or raise, or a backup by its file name."""
+    return f"{owner}:{name}"
 
 
 def rail(tab):

@@ -38,10 +38,13 @@ internal object TestIds {
     const val CONNECT_DELAY = "settings:connect_delay"
     const val BLUETOOTH_RECONNECT = "settings:bluetooth_reconnect"
     const val DISCONNECT_DELAY = "settings:disconnect_delay"
+    const val SAVE_BACKUP = "settings:save_backup"
+    const val RESTORE_BACKUP = "settings:restore_backup"
     const val SHARE_REPORT = "settings:share_report"
     const val SAVE_REPORT = "settings:save_report"
     const val CLEAR_LOGS = "settings:clear_logs"
     const val RESET_APP = "settings:reset"
+    const val CHECK_UPDATES = "settings:check_updates"
     const val LICENSES = "settings:licenses"
     const val LICENSES_PAGE = "licenses:page"
     const val BACK_ARROW = "back_arrow"
@@ -63,6 +66,14 @@ internal object TestIds {
     const val DIALOG_TURN_OFF_FAILED = "dialog:turn_off_failed"
     const val DIALOG_SETTINGS_TOO_NEW = "dialog:settings_too_new"
     const val DIALOG_SAVE_MAPPING = "dialog:save_mapping"
+    const val DIALOG_RESTORE_BACKUP = "dialog:restore_backup"
+    const val LOWER = "lower"
+    const val FIELD = "field"
+    const val RAISE = "raise"
+    const val BACKUP = "backup"
+    const val DIALOG_CHOOSE_BACKUP = "dialog:choose_backup"
+    const val DIALOG_RENAME = "dialog:rename"
+    const val DIALOG_ORIGINAL_NAME = "dialog:original_name"
     const val DIALOG_CANCEL = "dialog:cancel"
     const val DIALOG_CONFIRM = "dialog:confirm"
     const val DIALOG_KEEP_OFF = "dialog:keep_off"
@@ -70,6 +81,7 @@ internal object TestIds {
 
     const val SETUP_TEST = "setup:test"
     const val SETUP_MAP_ALL = "setup:map_all"
+    const val SETUP_RENAME = "setup:rename"
     const val SETUP_CLOSE = "setup:close"
     const val SETUP_PREVIOUS = "setup:previous"
     const val SETUP_NEXT = "setup:next"
@@ -89,6 +101,12 @@ internal object TestIds {
         extraId: String,
         optionId: String,
     ): String = "extras:option:$extraId:$optionId"
+
+    /** One part of [owner]: a number row's [LOWER], [FIELD] or [RAISE], or a [BACKUP] by its file name. */
+    fun part(
+        owner: String,
+        name: String,
+    ): String = "$owner:$name"
 
     fun extraNumber(extraId: String): String = "extras:number:$extraId"
 

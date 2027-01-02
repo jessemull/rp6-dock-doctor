@@ -67,8 +67,8 @@ import com.odininputmirror.ui.profile.RawNavGate
 import com.odininputmirror.ui.theme.dockColors
 import kotlinx.coroutines.delay
 
-private const val MENU_FOCUS_ATTEMPTS = 10
-private const val MENU_FOCUS_RETRY_MS = 30L
+internal const val WINDOW_FOCUS_ATTEMPTS = 10
+internal const val WINDOW_FOCUS_RETRY_MS = 30L
 
 /** Below the select when it fits, above it otherwise, left edges aligned. */
 private object BelowOrAbove : PopupPositionProvider {
@@ -91,6 +91,24 @@ private object BelowOrAbove : PopupPositionProvider {
     }
 }
 
+/** Sends what the activity injects to the menu or dialog this is in, for as long as that is the one on top. */
+@Composable
+internal fun TakesInjectedKeys() {
+    val bridge = LocalGamepadBridge.current
+    val root = LocalView.current.rootView
+    DisposableEffect(bridge, root) {
+        bridge.addWindow(root)
+        onDispose { bridge.removeWindow(root) }
+    }
+}
+
+/**
+ * While the mapping screen navigates from the raw stream, what Android delivers to a menu or dialog from
+ * the controller being mapped is the same press again, remapped. Every other controller's is let through.
+ */
+internal fun Modifier.dropsRawPadKeys(): Modifier =
+    onPreviewKeyEvent { isFromPad(it.nativeKeyEvent) && RawNavGate.shared.shouldDrop(it.nativeKeyEvent.device) }
+
 /** Tighter than Material's menu: 4dp top and bottom, 32dp items, flat surface with a hairline. */
 @Composable
 internal fun ControllerMenu(
@@ -100,17 +118,12 @@ internal fun ControllerMenu(
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(6.dp)
-    val bridge = LocalGamepadBridge.current
     Popup(
         popupPositionProvider = BelowOrAbove,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
-        val root = LocalView.current.rootView
-        DisposableEffect(bridge, root) {
-            bridge.addWindow(root)
-            onDispose { bridge.removeWindow(root) }
-        }
+        TakesInjectedKeys()
         Column(
             modifier =
                 Modifier
@@ -123,9 +136,7 @@ internal fun ControllerMenu(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .border(1.dp, MaterialTheme.colorScheme.outline, shape)
                     .padding(4.dp)
-                    // While the screen navigates from the raw stream, what Android delivers to this
-                    // window is the same press again, remapped.
-                    .onPreviewKeyEvent { isFromPad(it.nativeKeyEvent) && RawNavGate.shared.shouldDrop() }
+                    .dropsRawPadKeys()
                     .focusGroup(),
         ) { content() }
     }
@@ -148,11 +159,11 @@ internal fun ControllerMenuItem(
     if (focusFirst && enabled) {
         // The popup window takes focus a few frames after it opens; keep asking until it sticks.
         LaunchedEffect(Unit) {
-            repeat(MENU_FOCUS_ATTEMPTS) {
+            repeat(WINDOW_FOCUS_ATTEMPTS) {
                 if (focused) return@LaunchedEffect
                 // requestFocus throws while the node is not attached; the D-pad still reaches it.
                 runCatching { requester.requestFocus() }
-                delay(MENU_FOCUS_RETRY_MS)
+                delay(WINDOW_FOCUS_RETRY_MS)
             }
         }
     }

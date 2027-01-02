@@ -5,20 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,19 +13,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
@@ -48,6 +28,7 @@ import com.odininputmirror.label
 import com.odininputmirror.text
 import com.odininputmirror.ui.profile.AnchorFocus
 import com.odininputmirror.ui.profile.FocusAnchor
+import com.odininputmirror.ui.profile.anchoredBy
 
 @Composable
 internal fun SettingsPane(
@@ -58,6 +39,7 @@ internal fun SettingsPane(
     val state by settingsViewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val notificationSettingsFailed = stringResource(R.string.settings_could_not_open_notification_settings)
+    val noBrowser = stringResource(R.string.settings_could_not_open_releases, RELEASES_URL)
 
     val notifications by rememberAppNotificationState()
     val requestNotifications =
@@ -109,6 +91,13 @@ internal fun SettingsPane(
         AdvancedSettings(state, busy = mirror.busy, settingsViewModel)
 
         SectionHeader(
+            stringResource(R.string.settings_backup),
+            stringResource(R.string.settings_backup_description),
+            spaced = true,
+        )
+        BackupSettings(state, settingsViewModel)
+
+        SectionHeader(
             stringResource(R.string.settings_troubleshooting),
             stringResource(R.string.settings_export_logs_if_something_breaks),
             spaced = true,
@@ -123,6 +112,7 @@ internal fun SettingsPane(
                     selectedGuid = mirror.manualInternalGuid,
                     selectedId = mirror.manualInternalId,
                     enabled = canPickBuiltIn,
+                    padLabels = mirror.padLabels,
                     onSelect = onSelectBuiltIn,
                 )
             }
@@ -196,14 +186,40 @@ internal fun SettingsPane(
             spaced = true,
         )
         SettingsGroup {
-            HelpTopicRow(
-                label = stringResource(R.string.settings_licenses),
-                anchor = if (returnToLicenses) licensesAnchor else null,
-                modifier = Modifier.testTag(TestIds.LICENSES),
-                onFocused = if (returnToLicenses) ({ returnToLicenses = false }) else null,
+            ActionRow(
+                title = stringResource(R.string.settings_check_for_updates),
+                description = stringResource(R.string.settings_check_for_updates_description),
             ) {
-                returnToLicenses = true
-                showLicenses = true
+                RowAction(
+                    stringResource(R.string.settings_open),
+                    onClick = {
+                        if (!openReleases(context)) settingsViewModel.noteResult(noBrowser, isError = true)
+                    },
+                    modifier = Modifier.testTag(TestIds.CHECK_UPDATES),
+                )
+            }
+            SettingsGroupDivider()
+            ActionRow(
+                title = stringResource(R.string.settings_licenses),
+                description = stringResource(R.string.settings_licenses_description),
+            ) {
+                val returning =
+                    if (returnToLicenses) {
+                        Modifier
+                            .anchoredBy(
+                                licensesAnchor,
+                            ).onFocusChanged { if (it.isFocused) returnToLicenses = false }
+                    } else {
+                        Modifier
+                    }
+                RowAction(
+                    stringResource(R.string.settings_open),
+                    onClick = {
+                        returnToLicenses = true
+                        showLicenses = true
+                    },
+                    modifier = Modifier.testTag(TestIds.LICENSES).then(returning),
+                )
             }
         }
     }
@@ -316,9 +332,9 @@ private fun AdvancedSettings(
             value = dockPad.connectDebounceMs,
             disabled = !dockPad.masterEnabled || busy,
             onChange = settingsViewModel::setConnectDebounceMs,
-            modifier = Modifier.testTag(TestIds.CONNECT_DELAY),
+            tag = TestIds.CONNECT_DELAY,
             saveFailures = state.saveFailures,
-            max = MirrorSettings.MAX_DEBOUNCE_MS,
+            limits = NumberLimits(max = MirrorSettings.MAX_DEBOUNCE_MS),
         )
         SettingsGroupDivider()
         NumberValueRow(
@@ -327,9 +343,9 @@ private fun AdvancedSettings(
             value = dockPad.disconnectDebounceMs,
             disabled = !dockPad.masterEnabled || busy,
             onChange = settingsViewModel::setDisconnectDebounceMs,
-            modifier = Modifier.testTag(TestIds.DISCONNECT_DELAY),
+            tag = TestIds.DISCONNECT_DELAY,
             saveFailures = state.saveFailures,
-            max = MirrorSettings.MAX_DEBOUNCE_MS,
+            limits = NumberLimits(max = MirrorSettings.MAX_DEBOUNCE_MS),
         )
     }
 }
@@ -369,52 +385,6 @@ internal fun SettingsFeedback(
     }
 }
 
-@Composable
-private fun SettingsDialog(
-    title: String,
-    body: String,
-    onDismiss: () -> Unit,
-    tag: String,
-    buttons: @Composable RowScope.() -> Unit,
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier =
-                Modifier
-                    .exposeTestIds()
-                    .testTag(tag)
-                    .padFaceKeys()
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 24.dp, vertical = 22.dp),
-        ) {
-            Text(
-                title,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                body,
-                // Reset puts its progress and failure here.
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            )
-            Spacer(Modifier.height(18.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                content = buttons,
-            )
-        }
-    }
-}
-
 internal fun shareSettingsReport(
     context: Context,
     uri: Uri,
@@ -432,5 +402,13 @@ internal fun shareSettingsReport(
     }.onFailure { AppLog.w(SETTINGS_PANE_TAG, "Could not open the share sheet", it) }
         .isSuccess
 }
+
+/** Opened in the browser, so the app itself needs no internet access. False when nothing can open it. */
+private fun openReleases(context: Context): Boolean =
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, RELEASES_URL.toUri())) }
+        .onFailure { AppLog.w(SETTINGS_PANE_TAG, "Could not open the releases page", it) }
+        .isSuccess
+
+internal const val RELEASES_URL = "https://github.com/jessemull/rp6-dock-doctor/releases"
 
 private const val SETTINGS_PANE_TAG = "SettingsPane"

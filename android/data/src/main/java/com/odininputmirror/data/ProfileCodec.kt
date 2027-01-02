@@ -52,6 +52,9 @@ internal object ProfileCodec {
             }
         }.joinToString("\n")
 
+    /** Whether [text] is a record in the form this version writes. */
+    fun isCurrent(text: String): Boolean = text.lineSequence().first() == HEADER
+
     fun decode(text: String?): ProfileRecord {
         val lines = text?.lines() ?: return ProfileRecord()
         val header = lines.firstOrNull()

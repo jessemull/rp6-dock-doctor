@@ -13,6 +13,7 @@ import com.odininputmirror.domain.model.MirrorStartRequest
 import com.odininputmirror.domain.model.PadMode
 import com.odininputmirror.domain.model.SupervisorView
 import com.odininputmirror.domain.model.reseated
+import com.odininputmirror.domain.model.seatedPads
 import com.odininputmirror.domain.model.seats
 import com.odininputmirror.domain.model.withSeats
 import org.junit.Assert.assertEquals
@@ -421,6 +422,93 @@ class SupervisorTest {
         supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
 
         assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+    }
+
+    @Test
+    fun `a low battery is said after activated, not under it`() {
+        env.batteries = mapOf(PAD.stableId to 10)
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        val shown = AFTER_GRACE + CHECK
+        supervisor.tick(shown, uiVisible = false)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+
+        // Woken for it, sooner than the next look would be.
+        val sleep = supervisor.tick(shown + PadAnnouncer.READ_MS - 100, uiVisible = false)
+        assertTrue(env.named.isEmpty())
+        assertEquals(100L, sleep)
+
+        supervisor.tick(shown + PadAnnouncer.READ_MS, uiVisible = false)
+        supervisor.tick(shown + PadAnnouncer.READ_MS * 2, uiVisible = false)
+
+        assertEquals(listOf(PadAnnouncer.Notice.Low(PAD.name, 10)), env.named)
+    }
+
+    @Test
+    fun `a low battery seen long before forwarding starts still waits for activated`() {
+        env.batteries = mapOf(PAD.stableId to 10)
+        env.dockWithPad()
+        supervisor.tick(1, uiVisible = false)
+        assertTrue(env.starts.isEmpty())
+
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+
+        assertEquals(1, env.starts.size)
+        assertTrue(env.named.isEmpty())
+    }
+
+    @Test
+    fun `a controller dropping and coming back is named instead of forwarding going off and on`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        assertTrue(env.named.isEmpty())
+
+        env.devices = listOf(INTERNAL)
+        val dropped = AFTER_GRACE + 20_000
+        val sleep = supervisor.tick(dropped, uiVisible = false)
+        assertEquals("looks again once the drop counts", PadAnnouncer.CONFIRM_MS, sleep)
+        assertTrue(env.named.isEmpty())
+        supervisor.tick(dropped + sleep, uiVisible = false)
+        assertEquals(listOf(PadAnnouncer.Notice.Left(PAD.name)), env.named)
+
+        env.devices = listOf(INTERNAL, PAD)
+        supervisor.tick(dropped + 30_000, uiVisible = false)
+        supervisor.tick(dropped + 30_000 + CHECK, uiVisible = false)
+
+        assertEquals(PadAnnouncer.Notice.Joined(PAD.name, 1), env.named.last())
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        assertEquals(0, env.noPadNotices)
+    }
+
+    @Test
+    fun `undocking names no controller`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+
+        env.docked = false
+        supervisor.tick(AFTER_GRACE + 20_000, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 30_000, uiVisible = false)
+
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On, MirrorStartAnnouncer.Notice.Off), env.notices)
+        assertTrue(env.named.isEmpty())
+    }
+
+    @Test
+    fun `undocking just after the only controller drops still says forwarding is off`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+        env.devices = listOf(INTERNAL)
+        supervisor.tick(AFTER_GRACE + 20_000, uiVisible = false)
+
+        env.docked = false
+        supervisor.tick(AFTER_GRACE + 20_500, uiVisible = false)
+
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On, MirrorStartAnnouncer.Notice.Off), env.notices)
+        assertTrue(env.named.isEmpty())
     }
 
     @Test
@@ -1072,6 +1160,7 @@ class SupervisorTest {
 
         assertEquals(SupervisorState.Error, supervisor.state)
         assertEquals(SupervisorTiming().errorIntervalMs, sleep)
+        assertEquals("said as a look that did not happen", listOf(false), env.looks)
     }
 
     @Test
@@ -1308,6 +1397,92 @@ class SupervisorTest {
         assertEquals(0, env.stops)
     }
 
+    @Test
+    fun `a controller that joins is named by its own player, wherever Android lists it`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, SECOND, PAD)
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+
+        assertEquals(listOf(PadAnnouncer.Notice.Joined(SECOND.name, 2)), env.named)
+        assertEquals(PAD.path, env.runtime.source)
+    }
+
+    @Test
+    fun `no controller is named as Player 1 while the Retroid's controls play`() {
+        env.settings = env.settings.copy(dockController = DockController.BuiltIn)
+        dockTwoPads()
+        val tick = { ms: Long -> supervisor.tick(AFTER_GRACE + ms, uiVisible = false) }
+
+        env.devices = listOf(INTERNAL, SECOND)
+        tick(1_000)
+        tick(4_000)
+        assertTrue(env.named.isEmpty())
+
+        env.devices = listOf(INTERNAL)
+        tick(5_000)
+        tick(8_000)
+        assertEquals(listOf(PadAnnouncer.Notice.Left(SECOND.name)), env.named)
+    }
+
+    @Test
+    fun `a reset during the tick names nobody, and the session after it starts afresh`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD, SECOND)
+        env.onListControllers = { env.resetGeneration++ }
+
+        supervisor.tick(AFTER_GRACE + 1, uiVisible = false)
+        assertTrue(env.named.isEmpty())
+
+        env.onListControllers = {}
+        supervisor.tick(AFTER_GRACE + 2, uiVisible = false)
+        assertTrue("there as the session starts", env.named.isEmpty())
+
+        supervisor.tick(AFTER_GRACE + 3, uiVisible = false)
+        env.devices = listOf(INTERNAL, PAD)
+        supervisor.tick(AFTER_GRACE + 1_000, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 4_000, uiVisible = false)
+        assertEquals(listOf(PadAnnouncer.Notice.Left(SECOND.name)), env.named)
+    }
+
+    @Test
+    fun `settings from a newer version forget which controllers were there`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        env.schemaSupported = false
+        env.devices = listOf(INTERNAL)
+        supervisor.tick(AFTER_GRACE + 10_000, uiVisible = false)
+        env.schemaSupported = true
+        env.devices = listOf(INTERNAL, PAD)
+
+        supervisor.tick(AFTER_GRACE + 20_000, uiVisible = false)
+
+        assertTrue(env.named.isEmpty())
+    }
+
+    @Test
+    fun `a stop held for a blip is said when forwarding does not come back`() {
+        env.dockWithPad()
+        supervisor.tick(AFTER_GRACE, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + CHECK, uiVisible = false)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        env.devices = listOf(INTERNAL)
+        supervisor.tick(AFTER_GRACE + 10_000, uiVisible = false)
+        env.startFails = true
+        env.devices = listOf(INTERNAL, PAD)
+
+        supervisor.tick(AFTER_GRACE + 11_000, uiVisible = false)
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On), env.notices)
+        supervisor.tick(AFTER_GRACE + 11_000 + PadAnnouncer.RESTART_MS, uiVisible = false)
+        supervisor.tick(AFTER_GRACE + 60_000, uiVisible = false)
+
+        assertEquals(listOf(MirrorStartAnnouncer.Notice.On, MirrorStartAnnouncer.Notice.Off), env.notices)
+        assertTrue(env.named.isEmpty())
+    }
+
     private fun dockTwoPads() {
         env.dockWithPad()
         env.devices = listOf(INTERNAL, PAD, SECOND)
@@ -1393,6 +1568,7 @@ class SupervisorTest {
         var appliedGeneration: Long? = 0
         var startFails = false
         var listFails = false
+        val looks = mutableListOf<Boolean>()
         var liveDelivered = true
         var resetGeneration = 0L
         var onListControllers: () -> Unit = {}
@@ -1658,7 +1834,9 @@ class SupervisorTest {
             docked: Boolean,
             devices: List<ControllerDevice>,
             enumerated: Boolean,
-        ) = Unit
+        ) {
+            looks += enumerated
+        }
 
         override fun showState(state: SupervisorState) {
             states += state
@@ -1671,6 +1849,26 @@ class SupervisorTest {
         override fun announceNoPad() {
             noPadNotices++
         }
+
+        val named = mutableListOf<PadAnnouncer.Notice>()
+        var batteries = emptyMap<String?, Int>()
+
+        override val padNotices =
+            object : PadNotices {
+                override fun players(
+                    settings: MirrorSettings,
+                    devices: List<ControllerDevice>,
+                    playerOne: ControllerDevice?,
+                    startedExtraPads: List<ExtraPadSlot>,
+                ) = seatedPads(settings.controllerSlotIds, devices, playerOne, startedExtraPads)
+                    .map { (player, device) ->
+                        PadPlayer(device.stableId.orEmpty(), player, device.name, batteries[device.stableId])
+                    }
+
+                override fun announce(notices: List<PadAnnouncer.Notice>) {
+                    named += notices
+                }
+            }
 
         override fun logDecision(decision: String) {
             decisions += decision

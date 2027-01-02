@@ -22,6 +22,9 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 
 - **A controller for each player.** Assign Controllers 1–4, or leave them empty to use whatever is connected.
 - **Matching controllers told apart.** Two with the same name each get a short tag, and pressing a button lights up that controller's row.
+- **Name your controllers.** Give each one your own name, shown everywhere in the app.
+- **Know who joined.** While docked, a short message names each controller that connects, with its player, and each that disconnects.
+- **Battery levels.** See the battery of Bluetooth controllers that report one, such as Xbox, and get a message when it runs low while docked. PlayStation and Nintendo controllers don't show one yet.
 - **Play with the Retroid's own buttons.** One setting keeps the built-in controls in use whenever you dock.
 - **Switch for one dock.** Change controllers from the notification or a Quick Settings tile, and the switch ends when you undock.
 
@@ -55,9 +58,10 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 
 **Reliability**
 
-- **Bluetooth Reconnect.** Can restart Bluetooth to bring back a controller that dropped while docked. You can turn it off.
+- **Bluetooth Reconnect.** Can restart Bluetooth to bring back a controller that dropped while docked, but never while headphones or speakers are connected. You can turn it off.
 - **Recovery.** Changes left behind by a crash, an app update or an uninstall are undone.
 - **One switch to undo it all.** Turning the app off reverses every system change without closing an app.
+- **Backup and restore.** Save your settings, controller names and button maps to a file, and load them after a reinstall.
 - **Reset Everything.** Undoes every change, then erases the app's settings.
 
 **Setup and help**
@@ -72,7 +76,7 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 **Trust**
 
 - **No Magisk or `su`.** It uses a service in Retroid's stock firmware, and [what runs as root](#what-runs-as-root-pserver) is listed below.
-- **No internet permission.** The app does not ask Android for internet access.
+- **No internet permission.** The app does not ask Android for internet access. Check for Updates opens the releases page in your browser.
 - **Signed releases.** GitHub Actions builds each release from its tag and signs it, with a provenance attestation.
 
 ## Requirements
@@ -84,7 +88,7 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 ## Install
 
 1. Download the APK from [Releases](../../releases).
-2. Install and open it. Allow the Bluetooth (Nearby devices) prompt, which lets the app reconnect a dropped controller.
+2. Install and open it. Allow the Bluetooth (Nearby devices) prompt, which lets the app reconnect a dropped controller and read controller batteries.
 3. Run **Setup** from Dock (or complete the first-launch wizard): assign Controller 1–4. Assigned Controllers 2–4 are the only extras used. If Controller 1 is empty, the first connected pad that is not reserved for Controllers 2–4 becomes Player 1. Clearing every slot returns to using any connected pad.
 4. Dock + HDMI; assigned pads take their slots. Optionally add apps to close on dock and undock on the Auto-Close tab; the one on screen is reopened.
 
@@ -92,18 +96,13 @@ RP6 Dock Doctor is a free, open-source Android app that makes your controller ac
 
 These are planned and **not in the app yet**. The [roadmap](docs/ROADMAP.md) has the details and the order.
 
-- **More devices.** Support the Retroid Pocket 5 and Retroid Pocket Nova.
 - **Rumble.** Feel game vibration on Controllers 1–4, with a strength setting and a test.
-- **Update check.** See when a new version is out.
-- **Backup and restore.** Save your settings and button mappings to a file.
-- **Controller battery and notices.** See battery levels, and know when a controller connects, disconnects or runs low.
-- **Controller names.** Give each controller your own name.
-- **Safer Bluetooth Reconnect.** Leave Bluetooth alone while headphones or speakers are connected.
 - **Custom shortcuts.** Choose the buttons on every controller, with new screenshot, recent apps, volume and media actions.
 - **Extra buttons.** Give the remaining spare buttons, such as a third and fourth paddle, something to do.
 - **Stick and button tuning.** Dead zones, stick curves, rapid fire and D-pad as stick.
 - **Quick menu.** Change settings over a running game.
 - **Per-game mappings.** Give one game its own button layout, after v0.2.0.
+- **More devices.** Support the Retroid Pocket 5 and Retroid Pocket Nova, after v0.2.0.
 
 Later, if people ask: SDL3 controller support, PlayStation touchpad as a mouse, gyro, TV resolution, macros, pressing L + R to become Player 1, pairing in the app, and translations.
 
@@ -119,7 +118,7 @@ Later, if people ask: SDL3 controller support, PlayStation touchpad as a mouse, 
 
 ## Bluetooth reconnect (important)
 
-While docked and playing with your controller (not the Retroid's buttons), if a Controllers-assigned pad that was connected earlier in this dock session drops and stays gone for 12 seconds, and **no** controller or other input device is still connected over Bluetooth, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). Only Bluetooth connections count: a wired or other non-Bluetooth controller that is still connected does not prevent a bounce. Each drop causes at most one bounce: a pad you switch off is not tried again until it has connected again. A pad that never connected this session does not cause one. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. A bounce briefly drops **every** Bluetooth device on the handheld (headphones, other pads, etc.). At most three bounces per boot, at least 45 seconds apart. The app keeps checking until the adapter is back on, including after a restart if it was stopped in between. To disable this, turn off Bluetooth Reconnect under Settings > Advanced. Turning off the master switch or playing with the Retroid's buttons stops it too.
+While docked and playing with your controller (not the Retroid's buttons), if a Controllers-assigned pad that was connected earlier in this dock session drops and stays gone for 12 seconds, and **no** controller, other input device, headphones or speakers are still connected over Bluetooth, the app may bounce the Bluetooth adapter (`cmd bluetooth_manager disable` / `enable` via PServer). Only Bluetooth connections count: a wired or other non-Bluetooth controller that is still connected does not prevent a bounce. Each drop causes at most one bounce: a pad you switch off is not tried again until it has connected again. A pad that never connected this session does not cause one. When every slot is empty, a leftover pre-setup pick can still be allowlisted until you assign slots. While Bluetooth audio is connected the app waits, so a dropped controller has to be turned on by hand; if it is still gone when the audio disconnects, the bounce can happen then. A bounce briefly drops **every** Bluetooth device on the handheld. At most three bounces per boot, at least 45 seconds apart. The app keeps checking until the adapter is back on, including after a restart if it was stopped in between. To disable this, turn off Bluetooth Reconnect under Settings > Advanced. Turning off the master switch or playing with the Retroid's buttons stops it too.
 
 ## What runs as root (PServer)
 
@@ -129,6 +128,7 @@ Through Retroid’s `PServerBinder` the app can:
 - Run `input_mirror --keeper` while dock extras are applied, so an uninstall or Clear storage still puts those values back
 - Run `input_mirror --heal` when forwarding is off, to restore `/dev/input` nodes a crashed daemon left hidden
 - Read `/proc/bus/input/devices`, to tell which node is which controller
+- List and read the backups in `Download/Rp6DockDoctor` when you choose Restore Backup. Android would show the app only the files it saved itself, so after a reinstall it would find none
 - Run `getprop ro.build.display.id` and `getenforce` for the diagnostics report
 - Run allowlisted pack hooks: `setprop`, `getprop`, `settings put` / `settings get` / `settings delete`, `cmd notification set_dnd` (Do Not Disturb), `am force-stop`, and app launches. Before changing a value, the app reads it, then puts it back (or deletes it, if it was unset) when you undock or turn that extra off. Force-stop and launch only reach apps you added in Auto-Close, which offers user-installed apps with a launcher icon. System apps, the home screen and this app are never offered. An added app is launched again only if it was on screen when it was closed (read with `dumpsys activity activities`)
 - Bounce the Bluetooth adapter as described above
@@ -148,7 +148,7 @@ This list compares this repository's `main` with upstream `main` at `17af306` (D
 - Swaps pads when an external display connects or disconnects. The mode can also be switched by hand from the notification, a Quick Settings tile, and the Dock tab.
 - Controllers 1–4 slots, with Players 2–4 created as virtual pads by the daemon (`multi_pad.c`). Upstream forwards one pad through a favorite or manual pick.
 - Same-name pads are told apart by their stable IDs.
-- A Map button on every controller, with SDL_GameControllerDB profiles and button fixes applied to all four players. Any button can also press the Retroid's Home or Back, and its rear M1 and M2.
+- Button mapping for every controller, with SDL_GameControllerDB profiles and button fixes applied to all four players. Any button can also press the Retroid's Home or Back, and its rear M1 and M2.
 - Auto-Close closes the apps you add on dock and undock, and opens again only the one that was on screen. Retroid system extras are defined in versioned JSON device packs.
 - A rail UI with a first-run setup wizard (a device check, then Options with Add to Quick Settings, then Gestures, then Controllers), a Controllers tab, and a Help manual. Upstream has a main screen, a settings screen and a controller setup screen.
 - Bluetooth recovery: when an assigned pad drops while docked, the app can bounce the adapter, at most three times per boot. A setting turns this off.

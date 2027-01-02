@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,11 +30,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -56,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
 import com.odininputmirror.ui.theme.Inter
 import com.odininputmirror.ui.theme.dockColors
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun SectionHeader(
@@ -223,8 +228,16 @@ internal fun ActionRow(
                 .border(1.dp, MaterialTheme.colorScheme.outline, shape)
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         }
+    // Focus alone scrolls only as far as the button, which cuts off the text of a row at the edge.
+    val wholeRow = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
     Row(
-        modifier = modifier.fillMaxWidth().then(chrome),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .bringIntoViewRequester(wholeRow)
+                .onFocusChanged { if (it.hasFocus) scope.launch { wholeRow.bringIntoView() } }
+                .then(chrome),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -284,23 +297,24 @@ internal fun RowAction(
             accented -> MaterialTheme.dockColors.highlight.copy(alpha = BUTTON_BORDER_ALPHA)
             else -> MaterialTheme.colorScheme.outline
         }
+    // Keeps the D-pad's focus while it works: a button that cannot be focused hands it to the tabs.
     val action =
         if (selected != null) {
             Modifier.selectable(
                 selected = selected,
                 interactionSource = interaction,
                 indication = null,
-                enabled = canClick,
+                enabled = enabled || loading,
                 role = Role.RadioButton,
-                onClick = onClick,
+                onClick = { if (canClick) onClick() },
             )
         } else {
             Modifier.clickable(
                 interactionSource = interaction,
                 indication = null,
-                enabled = canClick,
+                enabled = enabled || loading,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = { if (canClick) onClick() },
             )
         }
     Box(
@@ -318,6 +332,7 @@ internal fun RowAction(
                 ).border(width = if (focused) 2.dp else 1.dp, color = borderColor, shape = shape)
                 .focusGap(focused && filled && canClick, ring = 2.dp, shape)
                 .then(action)
+                .semantics { if (!canClick) disabled() }
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
