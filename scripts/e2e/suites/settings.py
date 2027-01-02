@@ -41,6 +41,11 @@ def delay(report, title, id, key, value):
     report.check(f"{title}: saved", state.saved(key) == str(value), f"{key} is {state.saved(key)!r}")
 
 
+def players(slot_ids):
+    """Each player's controller in order. Android adds spaces after an empty last line when it writes the file."""
+    return [line.strip() for line in slot_ids.rstrip().split("\n")]
+
+
 def focus(id, steps=30):
     """Walks the D-pad from the tabs to a control, as a controller would."""
     enter_pane()
@@ -56,8 +61,12 @@ def delay_by_controller(report):
         return state.saved("connect_debounce_ms")
 
     before = int(now())
-    raise_, field = ids.part(ids.CONNECT_DELAY, "raise"), ids.part(ids.CONNECT_DELAY, "field")
-    report.check("controller: the D-pad reaches plus", focus(raise_))
+    lower, field, raise_ = (ids.part(ids.CONNECT_DELAY, name) for name in ("lower", "field", "raise"))
+    # Down lands on minus, the nearest of the three; the others are to its right.
+    reached = focus(lower) and field in step("RIGHT")[1] and raise_ in step("RIGHT")[1]
+    report.check("controller: the D-pad reaches minus, the number and plus", reached)
+    if not reached:
+        return
     ui.key("DPAD_CENTER")
     ui.key("DPAD_CENTER", wait=2)
     report.check("controller: two presses of plus add 100", now() == str(before + 100), now())
@@ -119,7 +128,9 @@ def backup(report):
                      isinstance(json.loads(text), dict) and 'master_enabled' not in text, text[:200])
         state.launch()
         ui.tap_id(ids.rail("Settings"), wait=2)
-        press(ids.RESTORE_BACKUP, wait=4)
+        # With the D-pad, as nothing takes the focus after a touch.
+        report.check("the D-pad reaches Restore Backup", focus(ids.RESTORE_BACKUP))
+        ui.key("DPAD_CENTER", wait=4)
         row = ids.part("backup", name)
         report.check("the list shows the backup, newest first and ready for A",
                      ui.wait_for_id(row) and ui.find(row).focused, str(ui.ids_shown()[-6:]))
@@ -130,8 +141,7 @@ def backup(report):
         ui.tap_id(ids.DIALOG_CONFIRM, wait=4)
         report.check("the delay is back", state.saved("connect_debounce_ms") == delay_was,
                      state.saved("connect_debounce_ms"))
-        # Android adds spaces after an empty last line when it writes the file; the app trims them.
-        report.check("the controllers are back", state.saved("controller_slot_ids").split() == seats.split(),
+        report.check("the controllers are back", players(state.saved("controller_slot_ids")) == players(seats),
                      state.saved("controller_slot_ids"))
     finally:
         device.sh(f"rm {FOLDER}/{name}")
