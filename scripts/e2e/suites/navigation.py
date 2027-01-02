@@ -19,8 +19,9 @@ TABS = {
                                                 "stick_lights", "vibration", "do_not_disturb"))],
     "Emulators": [ids.AUTO_CLOSE_ADD],
     "Settings": [ids.NOTIFICATIONS, ids.BLUETOOTH_RECONNECT, ids.extra("gamepad_takeover"),
-                 *(ids.part(delay, part) for delay in (ids.CONNECT_DELAY, ids.DISCONNECT_DELAY)
-                   for part in ("field", "raise")),
+                 # Down goes from plus to plus, so only the first number is walked across.
+                 ids.part(ids.CONNECT_DELAY, "field"), ids.part(ids.CONNECT_DELAY, "raise"),
+                 ids.part(ids.DISCONNECT_DELAY, "raise"),
                  ids.SAVE_BACKUP, ids.RESTORE_BACKUP, ids.SHARE_REPORT, ids.SAVE_REPORT, ids.CLEAR_LOGS,
                  ids.RESET_APP, ids.CHECK_UPDATES, ids.LICENSES],
     "Help": [ids.help_topic(topic) for topic in ("about-app", "dock", "settings", "tasks", "support")],
