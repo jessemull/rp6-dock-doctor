@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import com.odininputmirror.R
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.data.BackupException
+import com.odininputmirror.data.DOWNLOAD_FOLDER
 import com.odininputmirror.data.SettingsBackup
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -48,12 +49,24 @@ class BackupController internal constructor(
             appContext.getString(R.string.settings_result_saved_to_downloads, DOWNLOAD_FOLDER, name)
         }
 
+    // Whether the user is still there to pick from the backups being looked for.
+    @Volatile
+    private var looking = false
+
     /** Look for backups and show them to pick from. */
-    fun choose() =
+    fun choose() {
+        looking = true
         run(appContext.getString(R.string.settings_result_could_not_list_backups)) {
-            listed(actions.list())
+            val names = actions.list()
+            if (looking) listed(names)
             null
         }
+    }
+
+    /** The user left Settings: a list still being read would open by itself when they return. */
+    fun left() {
+        looking = false
+    }
 
     fun closeList() = listed(null)
 

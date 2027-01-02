@@ -2,6 +2,7 @@ package com.odininputmirror.ui
 
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ internal fun BackupSettings(
     LaunchedEffect(state.working) {
         if (!state.working) pressed = null
     }
+    DisposableEffect(settingsViewModel) { onDispose(settingsViewModel.backup::left) }
     SettingsGroup {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ActionRow(

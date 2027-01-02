@@ -311,7 +311,7 @@ class InputMirrorGraph(
         BackupFiles(
             shell,
             // The folder itself, past the view of it that hides other apps' files.
-            "/data/media/${Process.myUid() / UIDS_PER_USER}/Download/Rp6DockDoctor",
+            "/data/media/${Process.myUid() / UIDS_PER_USER}/Download/$DOWNLOAD_FOLDER",
         )
 
     val backup =

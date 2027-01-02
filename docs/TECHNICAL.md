@@ -32,7 +32,7 @@ Colours come from `MaterialTheme.colorScheme`, plus `MaterialTheme.dockColors` f
 focus tokens Material has no slot for; only `ui/theme/Theme.kt` sees the raw
 palettes, one dark and one light. `DockDoctorTheme` follows Android's setting. The activity handles `uiMode`
 itself, so anything outside Compose has to be repainted when it changes: the window background in
-`MainActivity` and the platform field in `NumberValueRow`. Gamepad
+`MainActivity` and the platform fields in `NumberValueRow` and `RenameDialog`. Gamepad
 plumbing between `MainActivity` and composables (right-stick scroll, window focus, pad presses)
 goes through `LocalGamepadBridge`. View models are built with `viewModelFactory` and take their
 dispatchers as constructor parameters so tests can swap them.
@@ -101,7 +101,7 @@ The stock firmware ships a privileged `PServerBinder` service. The app obtains i
 drives it with a raw binder transaction that executes a shell command as root — no Magisk, no `su`.
 Same technique as ClusterTune and PULSE.
 
-Two properties of the service shape the implementation:
+These properties of the service shape the implementation:
 
 - It **returns only the first line of stdout and no exit code**, so reads stage their full output
   through a file the app reads back, and status checks use a token in stdout rather than an exit
@@ -248,6 +248,12 @@ all of them.
 `pad_layouts` and `pad_names` preferences. It leaves out the master switch, whether setup was done, the
 config generation, and everything about the running daemon, Bluetooth restarts and logs.
 
+Restore Backup lists the backups itself, since Android's file picker cannot be used with a controller.
+`BackupFiles` reads `Download/Rp6DockDoctor` as root, past the view of it that shows an app only the files it
+made: after a reinstall, or for a file copied from a PC, that would be none. One root command returns every
+plain `.json` file of up to 1 MB that names the app, and those that parse as a backup are listed, by the date in
+their name. The one chosen is then read again.
+
 A backup can come from anywhere, and some settings decide what runs as root, so the whole file is checked
 before anything is written:
 
@@ -311,7 +317,8 @@ most 10 seconds each.
   that does not answer stopped all input for 10 to 20 seconds on the RP6.
 - PlayStation and older Nintendo controllers report through the kernel instead, which the app does not read.
 - A controller with no level, for any of these reasons, shows a battery with a question mark in it, and No Battery Info on the
-  Dock tab. Until it has first been asked it shows neither.
+  Dock tab. Until it has first been asked it shows neither. One that cannot be asked, such as a wired
+  controller, shows that at once.
 - `LowBatteryWatch` says a player's battery is low once at 15% or less, and again only after it has been above 20%.
   It waits for other messages to have been on screen for 4 seconds, since a new one replaces them.
 
@@ -476,6 +483,8 @@ All privileged work goes through `PServerBinder` (no Magisk/`su`). Typical comma
   Android reports itself) via
   `PServerShell.read`, which root writes to a file in the app's `filesDir`. Files an earlier version
   left under `/data/local/tmp` are swept at start.
+- Restore Backup lists and reads the files in `/data/media/<user>/Download/Rp6DockDoctor` (`find`, `grep`, `date`,
+  `cat`, `head`), plain files only. Nothing is written there as root; see [Backup file](#backup-file).
 - The diagnostics report runs `getprop ro.build.display.id` and `getenforce`.
 - `dumpsys activity activities`, to see which app is on screen before Auto-Close closes it.
 - Debug builds only: `DeviceCheckReceiver` runs any command it is sent through `PServerShell`, for

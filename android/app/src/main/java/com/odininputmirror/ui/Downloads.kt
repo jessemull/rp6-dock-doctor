@@ -10,15 +10,11 @@ import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import com.odininputmirror.R
+import com.odininputmirror.data.DOWNLOAD_FOLDER
+import com.odininputmirror.data.DOWNLOAD_STAMP
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-/** Under Downloads: where a file manager or a PC over USB finds what the app saves, and an uninstall leaves it. */
-internal const val DOWNLOAD_FOLDER = "Rp6DockDoctor"
-
-/** When a file was saved, in its name. */
-internal const val DOWNLOAD_STAMP = "yyyyMMdd-HHmmss"
 
 internal fun downloadName(
     what: String,

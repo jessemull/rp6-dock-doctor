@@ -269,7 +269,7 @@ class SettingsBackup internal constructor(
 
         private const val FORMAT_VERSION = 1
         private const val APP = "app"
-        private const val APP_NAME = "rp6-dock-doctor"
+        internal const val APP_NAME = "rp6-dock-doctor"
         private const val FORMAT = "format"
         private const val SCHEMA = "schema"
         private const val SETTINGS = "settings"

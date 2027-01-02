@@ -8,6 +8,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -20,10 +21,12 @@ class BackupFilesTest {
 
     private object RealShell : MirrorShell {
         override val isAvailable = true
+        var reads = 0
 
         override fun exec(command: String) = error("only reads")
 
         override fun read(command: String): String {
+            reads++
             val process = ProcessBuilder("sh", "-c", command).redirectErrorStream(false).start()
             return process.inputStream
                 .bufferedReader()
@@ -86,6 +89,53 @@ class BackupFilesTest {
                 override fun read(command: String) = ""
             }
         assertThrows(IllegalStateException::class.java) { BackupFiles(silent, dir.path).list() }
+        assertThrows(IllegalStateException::class.java) { BackupFiles(silent, dir.path).read("good.json") }
+    }
+
+    /** Each costs about 0.1 s on the RP6, and holds up forwarding meanwhile. */
+    @Test
+    fun anyNumberOfBackupsIsListedWithOneRootCommand() {
+        (1..12).forEach { file("backup $it.json", BACKUP, day = it) }
+        val before = RealShell.reads
+        assertEquals(12, files.list().size)
+        assertEquals(1, RealShell.reads - before)
+        files.read("backup 1.json")
+        assertEquals(2, RealShell.reads - before)
+    }
+
+    @Test
+    fun aBackupIsPlacedByTheDateInItsNameNotByWhenItWasCopied() {
+        file("rp6-dock-doctor-backup-20260101-120000.json", BACKUP, day = 20_000)
+        file("rp6-dock-doctor-backup-20261231-120000.json", BACKUP, day = 1)
+        assertEquals(
+            listOf("rp6-dock-doctor-backup-20261231-120000.json", "rp6-dock-doctor-backup-20260101-120000.json"),
+            files.list(),
+        )
+    }
+
+    @Test
+    fun theLimitCountsBackupsOnly() {
+        file("good.json", BACKUP, day = 1)
+        (2..130).forEach { file("rp6-dock-doctor note $it.json", "rp6-dock-doctor", day = it) }
+        assertEquals(listOf("good.json"), files.list())
+    }
+
+    @Test
+    fun onlyPlainFilesAreRead() {
+        val outside = folder.newFile("outside.json").apply { writeText(BACKUP) }
+        Files.createSymbolicLink(File(dir, "link.json").toPath(), outside.toPath())
+        ProcessBuilder("mkfifo", File(dir, "pipe.json").path).start().waitFor()
+        File(dir, "folder.json").mkdir()
+        file("good.json", BACKUP, day = 1)
+        assertEquals(listOf("good.json"), files.list())
+        assertEquals("", files.read("link.json"))
+        assertEquals("", files.read("pipe.json"))
+    }
+
+    @Test
+    fun aFileCannotPassPartOfItselfOffAsAnother() {
+        file("bad.json", "rp6-dock-doctor\n/end\n/00000000-0000-0000-0000-000000000000 1 fake.json\n$BACKUP", day = 1)
+        assertEquals(emptyList<String>(), files.list())
     }
 
     @Test

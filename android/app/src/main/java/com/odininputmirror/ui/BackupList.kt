@@ -16,10 +16,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.odininputmirror.R
+import com.odininputmirror.data.DOWNLOAD_FOLDER
+import com.odininputmirror.data.backupSavedAt
 import java.text.DateFormat
-import java.text.ParsePosition
-import java.text.SimpleDateFormat
-import java.util.Locale
 
 /** The saved backups, to pick one with a controller or by touch. */
 @Composable
@@ -31,6 +30,7 @@ internal fun BackupList(
     // Capped so Cancel always fits on the short landscape screen; the list scrolls instead.
     val maxHeight =
         with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * LIST_HEIGHT_FRACTION).toDp() }
+    val labels = remember(names) { backupLabels(names) }
     SettingsDialog(
         title = stringResource(R.string.settings_choose_backup),
         body = if (names.isEmpty()) stringResource(R.string.settings_no_backups, DOWNLOAD_FOLDER) else null,
@@ -45,7 +45,7 @@ internal fun BackupList(
                         focusFirst = index == 0,
                     ) {
                         Text(
-                            remember(name) { savedAt(name) ?: name },
+                            labels.getValue(name),
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
@@ -67,12 +67,21 @@ internal fun BackupList(
     }
 }
 
-/** When a backup named by [downloadName] was saved, or null for a file named otherwise. */
-internal fun savedAt(name: String): String? {
-    val stamp = BACKUP_NAME.matchEntire(name)?.groupValues?.get(1) ?: return null
-    val date = SimpleDateFormat(DOWNLOAD_STAMP, Locale.US).parse(stamp, ParsePosition(0)) ?: return null
-    return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(date)
+/**
+ * What to call each backup: when it was saved, to the minute, or its name if the app did not name it.
+ * Seconds are added to those saved in the same minute.
+ */
+internal fun backupLabels(names: List<String>): Map<String, String> {
+    fun label(
+        name: String,
+        timeStyle: Int,
+    ) = backupSavedAt(name)?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, timeStyle).format(it) } ?: name
+
+    val alike = names.groupingBy { label(it, DateFormat.SHORT) }.eachCount()
+    return names.associateWith { name ->
+        val short = label(name, DateFormat.SHORT)
+        if (alike.getValue(short) > 1) label(name, DateFormat.MEDIUM) else short
+    }
 }
 
-private val BACKUP_NAME = Regex("""rp6-dock-doctor-backup-(\d{8}-\d{6})\.json""")
 private const val LIST_HEIGHT_FRACTION = 0.5f

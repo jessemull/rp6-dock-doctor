@@ -6,6 +6,9 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -35,6 +38,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.AndroidMirrorSettingsRepository
+import com.odininputmirror.data.DOWNLOAD_FOLDER
 import com.odininputmirror.domain.model.PrivilegedError
 import com.odininputmirror.domain.model.PrivilegedResult
 import com.odininputmirror.domain.model.RestoreDetail
@@ -77,6 +81,7 @@ class SettingsPaneActionsTest {
     private val graph by lazy { compose.activity.appGraph }
     private var turnOffReport = UndoSystemChanges.Report(emptyList())
     private var appOn = true
+    private var shown by mutableStateOf(true)
     private lateinit var viewModel: SettingsViewModel
     private val files = linkedMapOf<String, String>()
     private var listing: () -> List<String> = { files.keys.toList() }
@@ -139,7 +144,7 @@ class SettingsPaneActionsTest {
             )
         compose.setContent {
             CompositionLocalProvider(LocalGamepadBridge provides GamepadBridge()) {
-                SettingsPane(MirrorUiState(), viewModel, onSelectBuiltIn = {})
+                if (shown) SettingsPane(MirrorUiState(), viewModel, onSelectBuiltIn = {})
                 SettingsFeedback(viewModel, SnackbarHostState())
             }
         }
@@ -274,6 +279,35 @@ class SettingsPaneActionsTest {
 
         await { viewModel.state.value.backupToRestore != null }
         assertNull(viewModel.state.value.backups)
+    }
+
+    @Test
+    fun aListReadAfterSettingsWasLeftIsNotShown() {
+        val asked = CountDownLatch(1)
+        listing = {
+            asked.await()
+            files.keys.toList()
+        }
+        show()
+        chooseBackup()
+        await { viewModel.state.value.working }
+        compose.runOnUiThread { shown = false }
+        compose.waitForIdle()
+        asked.countDown()
+        await { !viewModel.state.value.working }
+        assertNull(viewModel.state.value.backups)
+    }
+
+    @Test
+    fun backupsSavedInTheSameMinuteShowTheirSeconds() {
+        fun name(time: String) = "rp6-dock-doctor-backup-20270102-$time.json"
+        val labels =
+            backupLabels(
+                listOf(name("090005"), name("090010"), name("091500"), "from my pc.json"),
+            ).values.toList()
+        assertTrue(labels.toString(), ":00:05" in labels[0] && ":00:10" in labels[1])
+        assertFalse(labels.toString(), ":15:00" in labels[2])
+        assertEquals("from my pc.json", labels[3])
     }
 
     @Test

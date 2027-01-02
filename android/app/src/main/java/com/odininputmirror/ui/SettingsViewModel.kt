@@ -14,6 +14,7 @@ import com.odininputmirror.MirrorStateStore
 import com.odininputmirror.R
 import com.odininputmirror.appGraph
 import com.odininputmirror.data.AppLog
+import com.odininputmirror.data.DOWNLOAD_FOLDER
 import com.odininputmirror.data.InputMirrorGraph
 import com.odininputmirror.data.SettingsBackup
 import com.odininputmirror.data.pack.AutoCloseApp
