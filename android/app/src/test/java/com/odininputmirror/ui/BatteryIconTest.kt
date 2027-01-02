@@ -26,6 +26,24 @@ class BatteryIconTest {
     }
 
     @Test
+    fun theColourChangesAtHalfAndAtLow() {
+        val charges = listOf(null, 0, 15, 16, 50, 51, 100).associateWith(::batteryCharge)
+
+        assertEquals(
+            mapOf(
+                null to BatteryCharge.Unknown,
+                0 to BatteryCharge.Low,
+                15 to BatteryCharge.Low,
+                16 to BatteryCharge.Half,
+                50 to BatteryCharge.Half,
+                51 to BatteryCharge.Good,
+                100 to BatteryCharge.Good,
+            ),
+            charges,
+        )
+    }
+
+    @Test
     fun theDockTabSaysThePercentageOrThatThereIsNoneOnceKnown() {
         val mirror =
             MirrorUiState(

@@ -88,7 +88,10 @@ object MirrorStateStore {
 
     private val _batteries = MutableStateFlow<Map<String, PadBattery>>(emptyMap())
 
-    /** The battery levels, in percent, of the connected controllers that report one, by stable id. */
+    /**
+     * The batteries of the connected controllers, by stable id: with no level for one that reports none,
+     * and absent until it has been asked.
+     */
     val batteries: StateFlow<Map<String, PadBattery>> = _batteries.asStateFlow()
 
     fun publishBatteries(batteries: Map<String, PadBattery>) {

@@ -103,8 +103,8 @@ internal fun TakesInjectedKeys() {
 }
 
 /**
- * While the mapping screen navigates from the raw stream, what Android delivers to a menu or dialog is
- * the same press again, remapped.
+ * While the mapping screen navigates from the raw stream, what Android delivers to a menu or dialog from
+ * the controller being mapped is the same press again, remapped. Every other controller's is let through.
  */
 internal fun Modifier.dropsRawPadKeys(): Modifier =
     onPreviewKeyEvent { isFromPad(it.nativeKeyEvent) && RawNavGate.shared.shouldDrop(it.nativeKeyEvent.device) }

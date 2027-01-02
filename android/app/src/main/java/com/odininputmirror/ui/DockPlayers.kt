@@ -11,7 +11,7 @@ import com.odininputmirror.domain.supervisor.PadPlayer
 data class DockPlayer(
     val player: Int,
     val name: String,
-    /** Null until it has been asked. */
+    /** Null until it has been asked. One that cannot be asked, such as a wired one, has no level at once. */
     val battery: PadBattery? = null,
 )
 

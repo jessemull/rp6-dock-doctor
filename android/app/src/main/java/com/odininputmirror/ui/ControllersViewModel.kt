@@ -69,7 +69,7 @@ data class ControllersUiState(
     val awayPads: List<AwayPad> = emptyList(),
     // Stable id -> name with a short tag, for pads that share a name with another listed pad.
     val padLabels: Map<String, String> = emptyMap(),
-    // Stable id -> percent, for the connected pads that report one.
+    // By stable id, for the connected pads: with no level for one that reports none, and absent until asked.
     val batteries: Map<String, PadBattery> = emptyMap(),
     // The stable id of the pad whose button was just pressed, for a few seconds.
     val pressedId: String? = null,

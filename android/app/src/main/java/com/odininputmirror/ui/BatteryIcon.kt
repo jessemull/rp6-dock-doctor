@@ -28,6 +28,16 @@ private const val HALF_PERCENT = 50
 /** How many of the battery's four chunks are filled: one for each quarter begun, and never none. */
 internal fun batteryChunks(percent: Int): Int = ((percent + CHUNK_PERCENT - 1) / CHUNK_PERCENT).coerceIn(1, CHUNKS)
 
+internal enum class BatteryCharge { Unknown, Low, Half, Good }
+
+internal fun batteryCharge(percent: Int?): BatteryCharge =
+    when {
+        percent == null -> BatteryCharge.Unknown
+        percent <= LOW_PERCENT -> BatteryCharge.Low
+        percent <= HALF_PERCENT -> BatteryCharge.Half
+        else -> BatteryCharge.Good
+    }
+
 /**
  * A battery in four chunks: green, yellow from half down and red when it is low. With no level ([percent]
  * null) it is grey with a question mark in it.
@@ -39,11 +49,11 @@ internal fun BatteryIcon(
     modifier: Modifier = Modifier,
 ) {
     val color =
-        when {
-            percent == null -> MaterialTheme.colorScheme.onSurfaceVariant
-            percent <= LOW_PERCENT -> MaterialTheme.dockColors.statusBad
-            percent <= HALF_PERCENT -> MaterialTheme.dockColors.statusWait
-            else -> MaterialTheme.dockColors.statusGood
+        when (batteryCharge(percent)) {
+            BatteryCharge.Unknown -> MaterialTheme.colorScheme.onSurfaceVariant
+            BatteryCharge.Low -> MaterialTheme.dockColors.statusBad
+            BatteryCharge.Half -> MaterialTheme.dockColors.statusWait
+            BatteryCharge.Good -> MaterialTheme.dockColors.statusGood
         }
     val label =
         if (percent == null) {
