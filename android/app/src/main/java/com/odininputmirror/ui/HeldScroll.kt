@@ -17,13 +17,15 @@ internal class HeldScroll(
         stickY: Float,
     ) {
         when {
-            abs(stickY) >= deadZone -> {
+            !isRest(stickY) -> {
                 holder = source
                 y = stickY
             }
             holder == source -> clear()
         }
     }
+
+    fun isRest(stickY: Float) = abs(stickY) < deadZone
 
     fun clear() {
         holder = null

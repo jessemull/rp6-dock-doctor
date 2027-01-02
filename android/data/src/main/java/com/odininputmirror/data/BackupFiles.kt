@@ -74,7 +74,7 @@ class BackupFiles internal constructor(
         require('/' !in name)
         val path = "$folder/$name".shellQuote()
         val text = "head -c ${SettingsBackup.MAX_BYTES + 1} $path"
-        val output = shell.read("[ -f $path ] && [ ! -L $path ] && $text; printf '$END'")
+        val output = shell.read("[ -f $path ] && [ ! -L $path ] && $text && printf '$END'")
         check(output.endsWith(END)) { "The backup could not be read" }
         return output.removeSuffix(END)
     }

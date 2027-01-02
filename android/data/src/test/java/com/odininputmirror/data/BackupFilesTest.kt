@@ -128,8 +128,9 @@ class BackupFilesTest {
         File(dir, "folder.json").mkdir()
         file("good.json", BACKUP, day = 1)
         assertEquals(listOf("good.json"), files.list())
-        assertEquals("", files.read("link.json"))
-        assertEquals("", files.read("pipe.json"))
+        for (name in listOf("link.json", "pipe.json", "gone.json")) {
+            assertThrows(name, IllegalStateException::class.java) { files.read(name) }
+        }
     }
 
     @Test

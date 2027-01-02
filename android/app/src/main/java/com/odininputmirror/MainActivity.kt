@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.odininputmirror.data.AppLog
 import com.odininputmirror.ui.GamepadBridge
+import com.odininputmirror.ui.GatedMotion
 import com.odininputmirror.ui.HeldDirections
 import com.odininputmirror.ui.HeldScroll
 import com.odininputmirror.ui.LocalGamepadBridge
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
         }
 
     private val directions = HeldDirections()
+    private val gated = GatedMotion(RawNavGate.shared, directions, scroll)
     private val hatRepeat =
         object : Runnable {
             override fun run() {
@@ -213,12 +215,7 @@ class MainActivity : ComponentActivity() {
     // Left stick and D-pad move Compose focus. Right stick free-scrolls the pane.
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
-            if (RawNavGate.shared.shouldDrop(event.device)) {
-                endHeld(event)
-                return true
-            }
-            // That stream has broken, and will not say that a direction held on it was let go.
-            if (RawNavGate.shared.isMapped(event.device) && directions.moved(HeldDirections.RAW, 0)) walk()
+            if (dropped(event)) return true
             // While a text field owns focus / IME, do not inject D-pad focus walks or free-scroll —
             // those steal the caret and dismiss editing on Retroid. Scroll still works via touch.
             if (gamepad.suppressFocusAnchor) return true
@@ -231,12 +228,13 @@ class MainActivity : ComponentActivity() {
         return super.onGenericMotionEvent(event)
     }
 
-    // A direction or stick already held when the raw stream took over is let go here; that stream never saw
-    // it pushed.
-    private fun endHeld(event: MotionEvent) {
-        if (directionOf(event) == 0 && directions.moved(event.deviceId, 0)) walk()
+    private fun dropped(event: MotionEvent): Boolean {
+        val held = directions.held
         val y = event.getAxisValue(MotionEvent.AXIS_RZ)
-        if (abs(y) < STICK_DEADZONE) handleStickScroll(event.deviceId, y)
+        val dropped = gated.drops(event.deviceId, event.device, directionOf(event), y)
+        if (directions.held != held) walk()
+        if (scroll.y == 0f) Choreographer.getInstance().removeFrameCallback(scrollFrame)
+        return dropped
     }
 
     private fun handleStickScroll(

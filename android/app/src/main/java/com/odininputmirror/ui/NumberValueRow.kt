@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.SystemClock
 import android.text.InputFilter
 import android.text.InputType
 import android.util.TypedValue
@@ -82,20 +83,33 @@ internal class NumberLimits(
 /**
  * Numbers given to be saved and not yet seen back. Saving takes a moment, in which the stored number is
  * an older one: not what the next number is compared with, and not to be shown.
+ * They are forgotten after a while, as two saved close together may be seen back as one.
  */
-internal class SentNumbers {
+internal class SentNumbers(
+    private val nowMs: () -> Long = SystemClock::uptimeMillis,
+) {
     private val sent = mutableListOf<Long>()
+    private var lastSentMs = 0L
 
-    fun latest(stored: Long): Long = sent.lastOrNull() ?: stored
+    fun latest(stored: Long): Long {
+        forgetOld()
+        return sent.lastOrNull() ?: stored
+    }
 
     fun add(number: Long) {
         sent += number
+        lastSentMs = nowMs()
+    }
+
+    private fun forgetOld() {
+        if (nowMs() - lastSentMs > LONGEST_SAVE_MS) clear()
     }
 
     fun clear() = sent.clear()
 
     /** Whether [stored], just read back, is the number now: the last one sent, or one set elsewhere. */
     fun isCurrent(stored: Long): Boolean {
+        forgetOld()
         val own = sent.indexOf(stored)
         if (own in 0 until sent.lastIndex) {
             sent.subList(0, own + 1).clear()
@@ -411,6 +425,7 @@ private class NumberEditText(
 
 private val Context.keyboard get() = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
 
+private const val LONGEST_SAVE_MS = 5_000L
 private const val SAVE_AFTER_MS = 500L
 private const val HOLD_AFTER_MS = 400L
 private const val REPEAT_MS = 100L
